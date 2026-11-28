@@ -5,10 +5,6 @@ static const uint16_t high[CP_CONTROLS] = {11, 3,   127, 127, 500, 127, 8,   4, 
                                            2,  0,   0,   127, 127, 4,   700, 100, 1000, 2,   2,
                                            1,  200, 127, 127, 200, 200, 100, 15,  200,  200};
 static const uint16_t fm_high[12] = {3, 100, 15, 15, 100, 127, 127, 100, 127, 200, 200, 200};
-static uint32_t family(const CsState *s)
-{
-    return (s->metadata >> 4) & 3;
-}
 uint32_t cs_pages(const CsState *s)
 {
     (void)s;
@@ -16,25 +12,39 @@ uint32_t cs_pages(const CsState *s)
 }
 static void remember(CsState *s)
 {
-    if (family(s) == 3) {
+    if (cs_family(s) == 3) {
         s->fm[0] = s->value[CP_COLOR];
         for (uint32_t i = 0; i < 12; ++i)
             s->fm[i + 1] = s->value[16 + i];
     } else {
-        s->legacy_color = s->value[CP_COLOR];
+        if (cs_family(s) == CP_FAMILY_SYNC)
+            s->sync_amount = (uint8_t)s->value[CP_SYNC_AMOUNT];
+        else
+            s->legacy_color = s->value[CP_COLOR];
         for (uint32_t i = 0; i < 12; ++i)
             s->wavetable[i] = s->value[16 + i];
     }
 }
 static void activate(CsState *s)
 {
-    s->value[CP_COLOR] = family(s) == 3 ? s->fm[0] : s->legacy_color;
+    uint32_t source = cs_family(s);
+    s->value[CP_COLOR] = source == CP_FAMILY_FM     ? s->fm[0]
+                         : source == CP_FAMILY_SYNC ? s->sync_amount
+                                                    : s->legacy_color;
     for (uint32_t i = 0; i < 12; ++i)
-        s->value[16 + i] = family(s) == 3 ? s->fm[i + 1] : s->wavetable[i];
+        s->value[16 + i] = cs_family(s) == 3 ? s->fm[i + 1] : s->wavetable[i];
+}
+void cs_use_wave(CsState *s, uint32_t wave)
+{
+    uint32_t source = cp_wave_family(wave);
+    s->metadata = (s->metadata & ~CS_FAMILY_MASK) | (source << 4);
+    activate(s);
+    if (source == CP_FAMILY_WT)
+        s->value[CP_WT_TABLE] = (uint16_t)(wave - 2);
 }
 static uint32_t minimum(const CsState *s, uint32_t id)
 {
-    return id == CS_BPM ? 30 : id >= CP_CONTROLS || (family(s) == 3 && id >= 16) ? 0 : low[id];
+    return id == CS_BPM ? 30 : id >= CP_CONTROLS || (cs_family(s) == 3 && id >= 16) ? 0 : low[id];
 }
 static void list_reset(CsState *s)
 {
@@ -49,7 +59,7 @@ static int is_list(const CsState *s, uint32_t control)
         return 1;
     if (control == CP_WTFM_RATIO)
         return 1;
-    if (family(s) == 3 && control >= 16 && control < 28)
+    if (cs_family(s) == 3 && control >= 16 && control < 28)
         return control == CP_FM_ALG || control == CP_FM_RTA || control == CP_FM_RTB;
     return control == CP_WT_SHAPE || control == CP_WT_RESET || control == CP_WT_CLOCK ||
            (control == CP_WT_RATE && s->value[CP_WT_CLOCK]);
@@ -135,13 +145,13 @@ void cs_sync(CsState *s, const uint16_t values[CP_CONTROLS])
 {
     uint32_t changed = 0;
     for (uint32_t i = 0; i < CP_CONTROLS; ++i) {
-        uint32_t max = family(s) == 3 && i >= 16 && i < 28 ? fm_high[i - 16] : high[i];
+        uint32_t max = cs_family(s) == 3 && i >= 16 && i < 28 ? fm_high[i - 16] : high[i];
         if (values[i] < minimum(s, i) || values[i] > max)
             return;
         if (values[i] != s->value[i])
             changed |= 1u << i;
     }
-    if (family(s) != 3 && values[CP_WT_CLOCK] && values[CP_WT_RATE] > 7)
+    if (cs_family(s) != 3 && values[CP_WT_CLOCK] && values[CP_WT_RATE] > 7)
         return;
     if (!changed || s->revision == UINT32_MAX)
         return;
@@ -156,7 +166,7 @@ uint32_t cs_mapped_control(const CsState *s, uint32_t encoder)
 {
     if (encoder >= 8)
         return CS_NONE;
-    uint32_t page = s->page[s->track], source = family(s);
+    uint32_t page = s->page[s->track], source = cs_family(s);
     static const uint8_t voice[3][8] = {
         {CS_WAVE, CP_COLOR, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CP_DRIFT},
         {CS_WAVE, CP_WT_POS, CP_WT_DEPTH, CP_WT_RATE, CP_WT_SHAPE, CP_WT_CLOCK, CP_WT_RESET,
@@ -169,12 +179,12 @@ uint32_t cs_mapped_control(const CsState *s, uint32_t encoder)
          CP_FM_VELOCITY, CS_NONE}};
     static const uint8_t detail[8] = {CS_TUNE, CS_NONE, CS_NONE,    CS_NONE,
                                       CS_NONE, CS_NONE, CP_ARP_MIX, CS_LEVEL};
-    uint32_t bank = source < 2 ? 0 : source - 1;
+    uint32_t bank = source == CP_FAMILY_WT ? 1 : source == CP_FAMILY_FM ? 2 : 0;
     if (page == CS_VOICE)
         return voice[bank][encoder];
     if (page == CS_DETAIL)
         return detail[encoder];
-    return page == CS_FM_ENV && source >= 2 ? envelopes[source - 2][encoder] : CS_NONE;
+    return page == CS_FM_ENV && bank ? envelopes[bank - 1][encoder] : CS_NONE;
 }
 uint32_t cs_choice_value(const CsState *s, uint32_t control)
 {
@@ -183,8 +193,11 @@ uint32_t cs_choice_value(const CsState *s, uint32_t control)
     if (control == CS_BPM)
         return CP_ARP_BPM_RESERVED;
     if (control == CS_WAVE) {
-        uint32_t f = family(s);
-        return f < 2 ? f : f == 3 ? 7 : 2u + s->value[CP_WT_TABLE];
+        uint32_t f = cs_family(s);
+        return f == CP_FAMILY_SYNC ? CP_WAVE_SYNC
+               : f == CP_FAMILY_FM ? CP_WAVE_FM
+               : f == CP_FAMILY_WT ? 2u + s->value[CP_WT_TABLE]
+                                   : f;
     }
     return control < CP_CONTROLS ? s->value[control] : 0;
 }
@@ -195,8 +208,8 @@ uint32_t cs_choice_max(const CsState *s, uint32_t control)
     if (control == CS_BPM)
         return 300;
     if (control == CS_WAVE)
-        return 7;
-    if (family(s) == 3 && control >= 16 && control < 28)
+        return CP_WAVE_SYNC;
+    if (cs_family(s) == 3 && control >= 16 && control < 28)
         return fm_high[control - 16];
     if (control == CP_WT_RATE && s->value[CP_WT_CLOCK])
         return 7;
@@ -206,7 +219,7 @@ void cs_metadata(CsState *s, uint32_t metadata)
 {
     if (s->metadata == metadata || s->revision == UINT32_MAX)
         return;
-    if ((s->metadata ^ metadata) & 0x30) {
+    if ((s->metadata ^ metadata) & CS_FAMILY_MASK) {
         s->focus = 0;
         list_reset(s);
         if (s->token == UINT32_MAX) {
@@ -215,9 +228,9 @@ void cs_metadata(CsState *s, uint32_t metadata)
         }
         ++s->token;
     }
-    int changed_family = (s->metadata ^ metadata) & 0x30;
+    int changed_family = (s->metadata ^ metadata) & CS_FAMILY_MASK;
     s->metadata = metadata;
-    s->layout = (uint8_t)((s->layout & CS_SHARED_KEYBOARD) | family(s));
+    s->layout = (uint8_t)((s->layout & CS_SHARED_KEYBOARD) | cs_family(s));
     if (changed_family)
         activate(s);
     ++s->revision;
@@ -235,6 +248,7 @@ void cs_import(CsState *s, const CpPreset *p)
     /* Choose the incoming family before range-checking its active bank. Never
      * reinterpret queued WT values as FM ratios/envelopes during a preset load. */
     s->legacy_color = p->control[CP_COLOR];
+    s->sync_amount = p->sync_amount;
     for (uint32_t i = 0; i < 12; ++i)
         s->wavetable[i] = p->control[16 + i];
     for (uint32_t i = 0; i < 13; ++i)
@@ -248,7 +262,8 @@ void cs_import(CsState *s, const CpPreset *p)
         active[CP_COLOR] = p->fm[0];
         for (uint32_t i = 0; i < 12; ++i)
             active[16 + i] = p->fm[i + 1];
-    }
+    } else if (p->family == CP_FAMILY_SYNC)
+        active[CP_SYNC_AMOUNT] = p->sync_amount;
     cs_sync(s, active);
 }
 void cs_native_tune(CsState *s, uint32_t raw)
@@ -276,7 +291,7 @@ static int move(CsState *s, uint32_t token, uint32_t encoder, int32_t *detents, 
     s->focus_at = now;
     if (control == CS_TUNE || control == CS_LEVEL)
         return CS_NATIVE;
-    if ((control >= 16 && control < CP_CONTROLS && family(s) < 2) || control == CP_SOURCE)
+    if ((control >= 16 && control < CP_CONTROLS && cs_family(s) < 2) || control == CP_SOURCE)
         return CS_READONLY;
     /* Clamp before addition; even a malformed INT_MIN event cannot overflow. */
     uint32_t maximum = cs_choice_max(s, control),
@@ -332,27 +347,24 @@ int cs_edit(CsState *s, uint32_t token, uint32_t encoder, int32_t detents, uint3
     int discrete = is_list(s, control);
     uint32_t next = (uint32_t)((int32_t)current + detents), metadata = s->metadata;
     if (control == CS_WAVE)
-        metadata = (metadata & ~0x30u) | ((next < 2 ? next : next == 7 ? 3u : 2u) << 4);
-    int context_changed = !!((metadata ^ s->metadata) & 0x3c);
+        metadata = (metadata & ~CS_FAMILY_MASK) | (cp_wave_family(next) << 4);
+    int context_changed = !!((metadata ^ s->metadata) & CS_FAMILY_MASK);
     if (context_changed && s->token == UINT32_MAX) {
         s->visible = 0;
         return CS_READONLY;
     }
     if (control < CP_CONTROLS) {
         s->value[control] = (uint16_t)next;
-        if (family(s) == 2 && control == CP_WT_CLOCK) {
+        if (cs_family(s) == 2 && control == CP_WT_CLOCK) {
             s->value[CP_WT_RATE] = (uint16_t)(next ? 3 : 10);
             s->pending |= 1u << CP_WT_RATE;
             list_reset(s);
         }
     }
     s->metadata = metadata;
-    s->layout = (uint8_t)((s->layout & CS_SHARED_KEYBOARD) | family(s));
-    if (control == CS_WAVE) {
-        activate(s);
-        if (next >= 2 && next < 7)
-            s->value[CP_WT_TABLE] = (uint16_t)(next - 2);
-    }
+    s->layout = (uint8_t)((s->layout & CS_SHARED_KEYBOARD) | cs_family(s));
+    if (control == CS_WAVE)
+        cs_use_wave(s, next);
     remember(s);
     if (context_changed) {
         ++s->token;

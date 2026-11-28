@@ -216,7 +216,7 @@ test.each([
 test('valid checksum cannot hide bad versions, padding, shape or parameter ranges', () => {
   // Every field class, including each stable control ID and unavailable SOURCE.
   const edits = [
-    [4, 6],
+    [4, 7],
     [5, 15],
     [6, 1],
     [7, 1],

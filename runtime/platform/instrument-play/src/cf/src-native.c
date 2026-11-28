@@ -334,6 +334,13 @@ static void diagram_wavetable(uint8_t *b, const CvDisplay *d)
         }
     }
 }
+static int sync_sample(int x, int last, uint32_t amount)
+{
+    static const int8_t sine[] = {0, 2, 5, 6, 7, 6, 5, 2, 0, -2, -5, -6, -7, -6, -5, -2};
+    int ratio = 127 + 7 * (int)amount;
+    int phase = 512 + (2 * x - last) * ratio * 512 / (last * 127);
+    return sine[((uint32_t)phase >> 6) & 15];
+}
 static void diagram_legacy(uint8_t *b, const CvDisplay *d, int width)
 {
     static const int8_t wave[] = {0,  2,  4,  6,  7,  7,  6,  5,  4,  3,  3,  3,  3,  2, 0,
@@ -341,7 +348,10 @@ static void diagram_legacy(uint8_t *b, const CvDisplay *d, int width)
     for (int i = 1; i < width; ++i) {
         int pa = (i - 1) * 28 / (width - 1), pc = i * 28 / (width - 1);
         int a = wave[pa], c = wave[pc];
-        if (d->family) {
+        if (d->family == CP_FAMILY_SYNC) {
+            a = sync_sample(i - 1, width - 1, d->raw[CP_SYNC_AMOUNT]);
+            c = sync_sample(i, width - 1, d->raw[CP_SYNC_AMOUNT]);
+        } else if (d->family) {
             a = pa < 14 ? 7 - pa : pa - 21;
             c = pc < 14 ? 7 - pc : pc - 21;
         }
@@ -398,9 +408,9 @@ static uint32_t diagram_mask(uint32_t page, const CvDisplay *d)
 {
     uint32_t family = d->family;
     if (page == CS_VOICE)
-        return family < 2 ? 0x70 : family == 2 ? 0x1e : 0x40;
+        return family == CP_FAMILY_WT ? 0x1e : family == CP_FAMILY_FM ? 0x40 : 0x70;
     if (page == CS_FM_ENV)
-        return family < 2 ? 0 : family == 2 ? 0x07 : 0x0f;
+        return family == CP_FAMILY_WT ? 0x07 : family == CP_FAMILY_FM ? 0x0f : 0;
     return 0x40;
 }
 static void shared_diagram(const uint8_t *view, uint8_t *b, const CvDisplay *d)
@@ -414,7 +424,7 @@ static void shared_diagram(const uint8_t *view, uint8_t *b, const CvDisplay *d)
             diagram_legacy(b, d, 72);
     } else if (d->page == CS_DETAIL) {
         compact_mix(b, d);
-    } else if (d->family >= 2) {
+    } else if (d->family == CP_FAMILY_WT || d->family == CP_FAMILY_FM) {
         shared_envelope(view, b, d);
     }
 }
@@ -433,11 +443,12 @@ static void header_source(char out[16], const CvDisplay *d)
     static const char *const sources[] = {"VELVET", "REED",  "ANALOG", "GLASS",
                                           "VOCAL",  "ORGAN", "METAL"};
     static const char *const algorithms[] = {"FM TWIN", "FM STACK", "FM SUM", "FM CHAIN"};
-    const char *s = d->fault                  ? d->heading
-                    : d->family == 3          ? algorithms[d->raw[CP_FM_ALG] & 3]
-                    : d->family < 2           ? sources[d->family]
-                    : d->raw[CP_WT_TABLE] < 5 ? sources[2 + d->raw[CP_WT_TABLE]]
-                                              : "";
+    const char *s = d->fault                      ? d->heading
+                    : d->family == CP_FAMILY_SYNC ? "SYNC"
+                    : d->family == CP_FAMILY_FM   ? algorithms[d->raw[CP_FM_ALG] & 3]
+                    : d->family < 2               ? sources[d->family]
+                    : d->raw[CP_WT_TABLE] < 5     ? sources[2 + d->raw[CP_WT_TABLE]]
+                                                  : "";
     uint32_t n = 0;
     while (s[n] && n + 1 < 16) {
         out[n] = s[n];

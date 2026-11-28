@@ -171,24 +171,30 @@ static void apply_control(TkParams *p, uint32_t id, uint32_t value)
 
 static uint32_t preset_wave(const CpPreset *p)
 {
-    if (p->family == 3)
-        return 7;
-    return p->family == 2 ? 2u + p->control[CP_WT_TABLE] : p->family;
+    if (p->family == CP_FAMILY_SYNC)
+        return CP_WAVE_SYNC;
+    if (p->family == CP_FAMILY_FM)
+        return CP_WAVE_FM;
+    return p->family == CP_FAMILY_WT ? 2u + p->control[CP_WT_TABLE] : p->family;
 }
 
 static void load_preset_source(IsnSnapshot *snapshot, const CpPreset *saved, uint32_t wave)
 {
     const uint16_t *p = saved->control;
-    snapshot->sound_controls = MI_SOUND_VALID | wave | ((uint32_t)p[CP_DRIFT] << 3) |
+    snapshot->sound_controls = MI_SOUND_VALID | (wave & 7u) | ((uint32_t)p[CP_DRIFT] << 3) |
                                ((uint32_t)p[CP_ATTACK] << 10) | ((uint32_t)p[CP_RELEASE] << 17) |
                                ((uint32_t)p[CP_ARP_MIX] << 24);
+    if (wave == CP_WAVE_SYNC)
+        snapshot->sound_tune |= MI_SOUND_SYNC_TUNE;
     snapshot->source_valid = 1;
-    snapshot->source[0] = wave == 7 ? saved->fm[0] : p[CP_COLOR];
+    snapshot->source[0] = wave == CP_WAVE_FM     ? saved->fm[0]
+                          : wave == CP_WAVE_SYNC ? saved->sync_amount
+                                                 : p[CP_COLOR];
     for (uint32_t i = 0; i < 12; ++i)
-        snapshot->source[1 + i] = wave == 7 ? saved->fm[1 + i] : p[CP_WT_TABLE + i];
+        snapshot->source[1 + i] = wave == CP_WAVE_FM ? saved->fm[1 + i] : p[CP_WT_TABLE + i];
     for (uint32_t i = 0; i < 4; ++i)
         snapshot->source[13 + i] = p[CP_WTFM_DEPTH + i];
-    if (wave >= 2 && wave < 7)
+    if (cp_wave_family(wave) == CP_FAMILY_WT)
         snapshot->source[1] = (uint16_t)(wave - 2);
 }
 

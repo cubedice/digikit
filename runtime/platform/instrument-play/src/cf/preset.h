@@ -46,6 +46,7 @@ enum {
     CP_FM_VERSION = 1,
     CP_WTFM_VERSION = 1,
     CP_FM_DEPTH = CP_COLOR,
+    CP_SYNC_AMOUNT = CP_COLOR,
     CP_FM_ALG = 16,
     CP_FM_BAL = 17,
     CP_FM_RTA = 18,
@@ -61,6 +62,8 @@ enum {
 };
 /* Preserve CPST/CPS storage positions for older sounds, but never restore the
  * retired local-tempo or grid-clock modes into a live CANOPY instance. */
+enum { CP_FAMILY_WT = 2, CP_FAMILY_FM = 3, CP_FAMILY_SYNC = 4 };
+enum { CP_WAVE_FM = 7, CP_WAVE_SYNC = 8 };
 enum { CP_ARP_CLOCK = 2, CP_ARP_BPM_RESERVED = 120 };
 typedef struct {
     uint16_t control[CP_CONTROLS];
@@ -70,6 +73,7 @@ typedef struct {
     /* Remembered FM depth followed by the twelve active FM controls. The
      * original control bank always stores legacy COLOR and WT parameters. */
     uint16_t fm[13];
+    uint8_t sync_amount;
 } CpPreset;
 /* OCTAVES stores signed spread with a +3 bias: 0..6 means -3..+3 additional
  * octaves in one direction. V1 stored total upward octaves (1..3).
@@ -78,6 +82,13 @@ typedef struct {
  * Slot 12 was latch. It stays reserved at zero; older on-card values migrate
  * to zero without renumbering the remaining preset or transport controls. */
 int cp_valid(const CpPreset *p);
+static inline uint32_t cp_wave_family(uint32_t wave)
+{
+    return wave < 2               ? wave
+           : wave == CP_WAVE_SYNC ? CP_FAMILY_SYNC
+           : wave == CP_WAVE_FM   ? CP_FAMILY_FM
+                                  : CP_FAMILY_WT;
+}
 /* Initialize the extension without changing any legacy sound parameter. */
 void cp_wavetable_defaults(uint16_t controls[CP_CONTROLS]);
 void cp_fm_defaults(uint16_t fm[13]);

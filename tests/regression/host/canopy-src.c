@@ -60,6 +60,7 @@ int main(int argc, char **argv)
     assert(argc == 2);
     const char *scenario = argv[1];
     CsState ui;
+    assert(sizeof(CsState) == 192);
     cs_init(&ui);
     uint32_t token = cs_context(&ui, 0, 12, 1, 0, KB_ROOT, 0, 0, 0), id = 255;
     ui.pending = 0;
@@ -80,8 +81,8 @@ int main(int argc, char **argv)
              {CS_TUNE, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CP_ARP_MIX, CS_LEVEL}}};
         /* the track keyboard's layout is the only one */
         assert(cs_shared_keyboard(&ui) && cs_pages(&ui) == 3 && ui.value[CP_CHORD] == 0);
-        for (unsigned family = 0; family < 4; ++family) {
-            unsigned map = family < 2 ? 0 : family - 1;
+        for (unsigned family = 0; family <= CP_FAMILY_SYNC; ++family) {
+            unsigned map = family == CP_FAMILY_WT ? 1 : family == CP_FAMILY_FM ? 2 : 0;
             cs_metadata(&ui, family << 4);
             assert(cs_pages(&ui) == 3);
             for (unsigned page = 0; page < 3; ++page) {
@@ -228,12 +229,14 @@ int main(int argc, char **argv)
         assert(cs_edit(&ui, token, 0, -1, 1003, &id) == CS_READONLY && ui.value[CP_WT_TABLE] == 3);
         assert(cs_edit(&ui, token, 0, -3, 1004, &id) == CS_EDIT && ui.value[CP_WT_TABLE] == 2);
         assert(cs_edit(&ui, token, 0, INT32_MAX, 1005, &id) == CS_EDIT &&
-               cs_choice_value(&ui, CS_WAVE) == 7);
+               cs_choice_value(&ui, CS_WAVE) == CP_WAVE_SYNC);
         token = ui.token;
         for (unsigned i = 0; i < 3; ++i)
             assert(cs_edit(&ui, token, 0, 99, 1006 + i, &id) == CS_READONLY);
         assert(cs_edit(&ui, token, 0, -3, 1010, &id) == CS_READONLY);
-        assert(cs_edit(&ui, token, 0, -1, 1011, &id) == CS_EDIT && ui.value[CP_WT_TABLE] == 4);
+        assert(cs_edit(&ui, token, 0, -1, 1011, &id) == CS_EDIT &&
+               cs_choice_value(&ui, CS_WAVE) == CP_WAVE_FM);
+        assert(cs_edit(&ui, ui.token, 0, -4, 1012, &id) == CS_EDIT && ui.value[CP_WT_TABLE] == 4);
         token = cs_context(&ui, 0, 12, 1, CS_DETAIL, KB_PLAY, 0, 0, 0);
         assert(cs_edit(&ui, token, 0, INT32_MIN, 1014, &id) == CS_NATIVE &&
                ui.native_tune == 0x4000);
@@ -288,7 +291,7 @@ int main(int argc, char **argv)
     } else if (!strcmp(scenario, "choice-wave")) {
         token = cs_context(&ui, 0, 12, 1, CS_VOICE, KB_PLAY, 0, 0, 0);
         ui.value[CP_WT_TABLE] = ui.wavetable[0] = 3;
-        assert(cs_choice_value(&ui, CS_WAVE) == 0 && cs_choice_max(&ui, CS_WAVE) == 7);
+        assert(cs_choice_value(&ui, CS_WAVE) == 0 && cs_choice_max(&ui, CS_WAVE) == CP_WAVE_SYNC);
         assert(cs_edit(&ui, token, 0, 4, 0, &id) == CS_EDIT && ((ui.metadata >> 4) & 3) == 1 &&
                ui.value[CP_WT_TABLE] == 3);
         assert(cs_edit(&ui, token, 0, 4, 0, &id) == CS_STALE);
@@ -307,6 +310,16 @@ int main(int argc, char **argv)
         assert(cs_edit(&ui, token, 0, 24, 0, &id) == CS_EDIT && ((ui.metadata >> 4) & 3) == 2 &&
                ui.value[CP_WT_TABLE] == 4);
         assert(ui.value[CP_COLOR] == 64 && ui.value[CP_WT_POS] == 0 && ui.native_tune == 0x4000);
+        assert(cs_edit(&ui, ui.token, 0, 8, 0, &id) == CS_EDIT && cs_family(&ui) == CP_FAMILY_SYNC);
+        assert(cs_edit(&ui, ui.token, 1, 83, 0, &id) == CS_EDIT && id == CP_SYNC_AMOUNT);
+        CvDisplay sync;
+        cv_build(&sync, &ui, &status, 0, "", "", 0);
+        assert(!strcmp(sync.value[0], "SYNC") && !strcmp(sync.label[1], "SYNC") &&
+               !strcmp(sync.value[1], "83"));
+        IlpSnapshot locks = {.count = 2, .pair = {{CP_COLOR, 71}, {ILP_SYNC_AMOUNT, 97}}};
+        assert(cv_lock_mask(&ui, &locks) == 2);
+        assert(cs_edit(&ui, ui.token, 0, -32, 0, &id) == CS_EDIT && ui.value[CP_COLOR] == 64);
+        assert(cs_edit(&ui, ui.token, 0, 32, 0, &id) == CS_EDIT && ui.value[CP_SYNC_AMOUNT] == 83);
     } else if (!strcmp(scenario, "wavetable-fm")) {
         CvDisplay d;
         char feedback[32];

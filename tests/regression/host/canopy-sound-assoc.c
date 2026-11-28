@@ -50,7 +50,8 @@ static void test_record(void)
         for (uint32_t j = 0; j < i; ++j)
             assert(sr_offset(j) != sr_offset(i));
     }
-    assert(!sr_encode(&p, b) && sr_present(b) && !sr_decode(&got, b));
+    assert(!sr_encode(&p, b) && b[0] == SR_FORMAT && sr_present(b) && !sr_decode(&got, b));
+    assert(!got.sync_amount);
     same_preset(&p, &got);
     for (uint32_t bit = 0; bit < SR_BYTES * 8; ++bit) {
         b[bit / 8] ^= (uint8_t)(1u << (bit % 8));
@@ -89,7 +90,8 @@ static void test_record(void)
             q.control[CP_WT_RATE] = 1;
         if (q.control[CP_WT_CLOCK] && q.control[CP_WT_RATE] > 7)
             q.control[CP_WT_RATE] = 7;
-        q.family = (uint8_t)(next() % 4);
+        q.family = (uint8_t)(n % (CP_FAMILY_SYNC + 1));
+        q.sync_amount = (uint8_t)(n % 128);
         q.mode = (uint8_t)(next() % 2);
         q.shape.count = (uint8_t)(next() % 5);
         uint8_t at = 0;
@@ -98,7 +100,14 @@ static void test_record(void)
             q.shape.intervals[i] = at;
         }
         assert(cp_valid(&q));
-        assert(!sr_encode(&q, b) && !sr_decode(&got, b));
+        uint8_t record[CP_RECORD_BYTES];
+        int sync = q.family == CP_FAMILY_SYNC || q.sync_amount;
+        assert(!cp_encode(&q, record) && record[4] == (sync ? 6 : 5));
+        assert(!cp_decode(&got, record, sizeof(record)));
+        same_preset(&q, &got);
+        assert(!sr_encode(&q, b) && b[0] == (sync ? SR_SYNC_FORMAT : SR_FORMAT) &&
+               !sr_decode(&got, b));
+        assert(got.shape.intervals[0] == 0 && got.sync_amount == q.sync_amount);
         same_preset(&q, &got);
     }
     /* Stock records carry zeros: no extension. Other formats are carried
@@ -107,7 +116,7 @@ static void test_record(void)
     assert(!sr_present(b) && sr_decode(&got, b) < 0);
     b[0] = 0xc0;
     assert(!sr_present(b));
-    b[0] = 0xc2;
+    b[0] = 0xc3;
     assert(sr_present(b) && sr_decode(&got, b) < 0);
     /* Scatter writes only the twenty halfwords, gather inverts it. */
     uint8_t record[0x455], before[0x455], back[SR_BYTES];

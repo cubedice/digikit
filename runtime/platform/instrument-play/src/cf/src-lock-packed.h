@@ -23,7 +23,8 @@ enum {
     ILP_NOTE_FIRST = 53,
     ILP_NOTE_LAST = 55,
     ILP_NOTE_CENTER = 48,
-    ILP_NOTE_MAX = 96
+    ILP_NOTE_MAX = 96,
+    ILP_SYNC_AMOUNT = 56
 };
 
 /* Returns 1 on success. On failure output arguments remain untouched. The

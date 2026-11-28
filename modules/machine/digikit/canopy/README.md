@@ -4,8 +4,8 @@ This directory contains the four-note pad instrument with movement, presets and 
 [CANOPY design](../../../../docs/design/canopy.md). Its dynamic package uses V2
 reset/process callbacks and an assigned machine type. It requires the optional
 DTII 1.17 `core/instrument-play` adapter; ordinary firmware cannot admit it.
-The engine supports Velvet/Reed, factory wavetable and four-operator FM families,
-drift, wavetable FM and independent note envelopes controlled by the stock AMP page.
+The engine supports Velvet/Reed, factory wavetable, four-operator FM and hard sync,
+with drift, wavetable FM and independent note envelopes controlled by the stock AMP page.
 With the Track Keyboard adapter, SRC cycles **VOICE → FM ENV → DETAIL** for all
 sources. FM ENV shapes timbre. The stock AMP page shapes loudness. Firmware
 without the Track Keyboard adapter uses **KEYS → ARP → SOUND → ENV**.
@@ -87,6 +87,15 @@ is on F. For Velvet and Reed, FM ENV points to AMP.
 on G. LEVEL/DATA sets track level. The page changes preserve stored
 presets and lock IDs. These three pages are the only SRC layout.
 [Full encoder map](../../../../docs/design/dt2-track-arpeggiator.md#canopy-src-after-moving-keyboard-controls)
+
+### Hard sync
+
+On the VOICE page, turn **A / WAVE** past FM to **SYNC**. Turn **B / SYNC** to
+increase the slave oscillator's ratio from 1× to 8×. The played note resets the
+slave every cycle, so fractional ratios add harmonics locked to the note. At 0
+the sound is a sine. High notes cap the effective ratio to reduce aliasing.
+**H / DRFT** adds movement, and the stock AMP page shapes the level. The SYNC
+amount can be parameter-locked or assigned to a MOD destination.
 
 The track keyboard is CANOPY's only note engine: it plays CANOPY's tracks from
 the panel keys, the sequencer and MIDI on each track's channel in the DTII's

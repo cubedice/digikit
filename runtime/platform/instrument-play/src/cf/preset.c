@@ -31,8 +31,8 @@ int cp_valid(const CpPreset *p)
     for (i = 0; i < 13; ++i)
         if (p->fm[i] > fm_max[i])
             return 0;
-    if (p->bpm < 30 || p->bpm > 300 || p->family > 3 || p->mode > KB_ROOT || p->clock > 2 ||
-        (p->clock == 1 && p->control[CP_SWING]))
+    if (p->bpm < 30 || p->bpm > 300 || p->family > CP_FAMILY_SYNC || p->sync_amount > 127 ||
+        p->mode > KB_ROOT || p->clock > 2 || (p->clock == 1 && p->control[CP_SWING]))
         return 0;
     if (p->control[CP_WT_CLOCK] && p->control[CP_WT_RATE] > 7)
         return 0;
@@ -61,7 +61,8 @@ int cp_encode(const CpPreset *p, uint8_t b[CP_RECORD_BYTES])
     b[1] = 'P';
     b[2] = 'S';
     b[3] = 'T';
-    b[4] = 5;
+    int sync = p->family == CP_FAMILY_SYNC || p->sync_amount;
+    b[4] = sync ? 6 : 5;
     b[5] = CP_CONTROLS;
     for (uint32_t i = 0; i < 16; ++i) {
         b[8 + 2 * i] = (uint8_t)(p->control[i] >> 8);
@@ -90,6 +91,7 @@ int cp_encode(const CpPreset *p, uint8_t b[CP_RECORD_BYTES])
         b[121 + 2 * i] = (uint8_t)p->control[CP_WTFM_DEPTH + i];
     }
     b[128] = CP_WTFM_VERSION;
+    b[129] = p->sync_amount;
     uint32_t h = checksum(b, 140);
     for (uint32_t i = 0; i < 4; ++i)
         b[140 + i] = (uint8_t)(h >> (24 - 8 * i));
@@ -103,8 +105,9 @@ int cp_decode(CpPreset *out, const uint8_t *b, uint32_t length)
         return -1;
     int legacy = length == CP_LEGACY_BYTES;
     int wtfm = length == CP_RECORD_BYTES, fm = length >= CP_FM_BYTES;
+    int sync = wtfm && b[4] == 6;
     if ((legacy ? (b[4] != 1 && b[4] != 2) || b[5] != 16
-                : b[4] != (wtfm ? 5
+                : b[4] != (wtfm ? (sync ? 6 : 5)
                            : fm ? 4
                                 : 3) ||
                       b[5] != (wtfm ? 32 : 28)) ||
@@ -127,7 +130,7 @@ int cp_decode(CpPreset *out, const uint8_t *b, uint32_t length)
     if (wtfm) {
         if (b[128] != CP_WTFM_VERSION)
             return -1;
-        for (uint32_t i = 129; i < 140; ++i)
+        for (uint32_t i = sync ? 130 : 129; i < 140; ++i)
             if (b[i])
                 return -1;
     }
@@ -168,7 +171,10 @@ int cp_decode(CpPreset *out, const uint8_t *b, uint32_t length)
             return -1;
         p.control[CP_OCTAVES] += 2;
     }
+    if (!sync && b[40] > CP_FAMILY_FM)
+        return -1;
     p.family = b[40];
+    p.sync_amount = sync ? b[129] : 0;
     p.mode = b[41];
     p.clock = b[42];
     p.bpm = (uint16_t)((uint32_t)b[44] * 256 + b[45]);
