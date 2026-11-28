@@ -302,8 +302,9 @@ _rt_passive:
 _rt_step_next:
     CALL _tape_row; R6 = DM(T_MONITOR,I5);
 _rt_masks:
-    R0 = DM(RT_DIRTY,I4); R0 = LSHIFT R0 BY R8; IF EQ JUMP _rt_mask_length;
-    R1 = DM(_rt_dirty_mask); R1 = R1 OR R0; DM(_rt_dirty_mask) = R1;
+    // Test the word itself: a shift sets SZ, not the AZ that EQ reads.
+    R0 = DM(RT_DIRTY,I4); R0 = PASS R0; IF EQ JUMP _rt_mask_length;
+    R0 = LSHIFT R0 BY R8; R1 = DM(_rt_dirty_mask); R1 = R1 OR R0; DM(_rt_dirty_mask) = R1;
 _rt_mask_length:
     R0 = DM(RT_LENGTH,I4); R0 = PASS R0; IF EQ JUMP _rt_gate;
     R0 = 1; R0 = LSHIFT R0 BY R8; R1 = DM(_rt_tape_mask); R1 = R1 OR R0; DM(_rt_tape_mask) = R1;

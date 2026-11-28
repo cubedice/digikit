@@ -70,15 +70,15 @@ The baseline is fork main at `f6c1e16b3`. Each pair uses the same inputs and the
 | PRISM, heaviest block in its effect suite | 21,038 | 20,307 |
 | Overloop, transport restart during an active crossfade | 5,511 | 4,914 |
 | Overloop, same restart with the wet return active | 6,324 | 5,467 |
-| Relay, recording sequence | 10,418 | 9,787 |
-| Relay, slow and reverse playback across tape windows | 10,389 | 9,597 |
+| Relay, recording sequence | 10,418 | 9,788 |
+| Relay, slow and reverse playback across tape windows | 10,389 | 9,598 |
 | Track Keyboard, three helper tracks folded into the sounding buses | 1,809 | 1,363 |
 | Track Keyboard, fifteen helper tracks folded | 5,733 | 4,519 |
 
 - CANOPY's fixed wavetable position uses one set of frame coordinates per block. Scanning and moving envelopes retain per-sample updates. The FM lookup reuses the two sine-table bases and restores its index modifier. Across 420 blocks per voice type the output and instrument-state hashes matched. The average FM callback fell from 59,072 to 55,026 instructions.
 - PRISM shares the early HALO lines' write index and combines arithmetic with memory access in the heads, colour filter and late reverb. Six transitions over 1,170 blocks preserved output, tape, delay and reverb state, and status. The steady HALO-on workload at 0.5 fell from 8,070 to 7,529.
 - Overloop computes the seam boundary, crossfader direction and transport fade direction once per block. The stereo wet return uses one master gain ramp. Seven paired runs matched both audio channels, the loop tap, both tape buffers and status through capture, playback, crossfade, stop and restart. The cost test now includes the wet return during restart.
-- Relay's tape window lookup keeps a base adjusted for the current frame range. Samples and fractional positions use scaled integer-to-float conversion. The 121 recording blocks matched audio, track state, tape state and status. All 39 quality-test blocks matched audio over seven rates, including reverse playback.
+- Relay's tape window lookup keeps a base adjusted for the current frame range. Samples and fractional positions use scaled integer-to-float conversion. The 121 recording blocks matched audio, track state, tape state and status. All 39 quality-test blocks matched audio over seven rates, including reverse playback. Each unsaved track tests its dirty word before the status shift, which adds one instruction per block to both peaks.
 - The track keyboard folds each helper into its destination and clears the helper bus in the same loop. All 1,024 bus words matched with zero, one, three and fifteen helpers.
 
 A paired one-second run of the integrated images in the coupled DTII emulator used the same stock-ready snapshot and emulator core. The idle track hooks ran with no notes. Whole-DSP instruction count fell from 332,507,052 to 331,663,764 (0.25%), with identical stereo PCM. The table above measures the active callbacks individually. Physical hardware timing remains open.
