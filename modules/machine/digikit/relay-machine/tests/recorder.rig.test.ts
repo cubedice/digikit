@@ -85,5 +85,15 @@ it('records track 16, overdubs, undoes, and keeps an independent take with track
     expect((await transfer(6,9,0,32)).slice(2)).toEqual([32,0xe070]);
     expect((await transfer(7,2,0,1)).slice(2)).toEqual([1,0xf0006000]);
     expect((await transfer(8,3,0,0))[2]).toBe(0);
+    // An unsaved take stays in word 10 (bit 16 + track) once the transport
+    // stops its legacy row, and a clear marks a stopped, empty track as well.
+    const unsaved=(row:number[])=>row[10]!>>>16;
+    let row=await block(14,12);
+    expect([row[5],row[7]!&1]).toEqual([32,0]);
+    expect(unsaved(row)&0x9000).toBe(0x9000);
+    expect(unsaved(await block(0,12))&0x9000).toBe(0x9000);
+    row=await block(9,2);
+    expect([row[5],row[7]!&1]).toEqual([0,0]);
+    expect(unsaved(row)&0x9004).toBe(0x9004);
   } finally {await rig.close();}
 },90000);
