@@ -65,7 +65,7 @@ typedef struct {
     uint32_t phase, prepared;
     /* Stage 3 setup. Updates use the existing atomic configuration channel,
      * retain note ownership, and coalesce knob motion while an ACK is pending. */
-    int pad_family, pad_color, pad_drift, pad_attack, pad_release;
+    int pad_family, pad_color, pad_drift, pad_attack, pad_release, sync_amount;
     int arp_mix, arp_bpm, arp_rate, arp_gate;
     int arp_order, arp_octaves, arp_swing, arp_clock, arp_restart, pad_strum;
     int wt[12], fm[13], wtfm[4];
@@ -111,6 +111,7 @@ static void instance_defaults(IpInst *in)
     static const int fm0[13] = {32, 0, 50, 3, 8, 0, 5, 40, 50, 15, 100, 100, 100};
     static const int wtfm0[4] = {0, 3, 100, 100};
     in->pad_family = 0;
+    in->sync_amount = 0;
     in->pad_color = 64;
     in->pad_drift = 0;
     in->pad_attack = 5;
@@ -390,16 +391,16 @@ int instrument_keyboard_events(uint32_t track, uint32_t epoch, uint32_t generati
 int instrument_lock_source(uint32_t track, uint32_t wave, uint16_t *out)
 {
     IpInst *in = for_track(track);
-    if (!in || !out || wave > 7)
+    if (!in || !out || wave > CP_WAVE_SYNC)
         return 0;
     const CsState *s = SRC(in);
-    int fm = wave == 7;
-    out[0] = fm ? s->fm[0] : s->legacy_color;
+    int fm = wave == CP_WAVE_FM;
+    out[0] = fm ? s->fm[0] : wave == CP_WAVE_SYNC ? s->sync_amount : s->legacy_color;
     for (uint32_t i = 0; i < 12; ++i)
         out[1 + i] = fm ? s->fm[1 + i] : s->wavetable[i];
     for (uint32_t i = 0; i < 4; ++i)
         out[13 + i] = s->value[28 + i];
-    if (wave >= 2 && wave < 7)
+    if (cp_wave_family(wave) == CP_FAMILY_WT)
         out[1] = (uint16_t)(wave - 2);
     return 1;
 }
@@ -525,6 +526,7 @@ static void preset_snapshot(const IpInst *in, CpPreset *p)
         p->control[28 + i] = (uint16_t)in->wtfm[i];
     p->bpm = CP_ARP_BPM_RESERVED;
     p->family = (uint8_t)in->pad_family;
+    p->sync_amount = (uint8_t)in->sync_amount;
     p->mode = (uint8_t)in->mode;
     p->clock = CP_ARP_CLOCK;
     p->shape.count = in->shape.count;
@@ -587,8 +589,10 @@ static int src_encoder_raw(uint32_t token, uint32_t encoder, int32_t detents, ui
     int v = id < CP_CONTROLS ? s->value[id] : 0;
     switch (id) {
     case CP_COLOR:
-        if (cur->pad_family == 3)
+        if (cur->pad_family == CP_FAMILY_FM)
             cur->fm[0] = v;
+        else if (cur->pad_family == CP_FAMILY_SYNC)
+            cur->sync_amount = v;
         else
             cur->pad_color = v;
         break;
@@ -606,7 +610,7 @@ static int src_encoder_raw(uint32_t token, uint32_t encoder, int32_t detents, ui
             cur->fm[CP_FM_DECAY - 15] = v;
         break;
     case CS_WAVE:
-        cur->pad_family = (int)((s->metadata >> 4) & 3u);
+        cur->pad_family = (int)cs_family(s);
         cur->pad_color = s->legacy_color;
         for (uint32_t i = 0; i < 12; ++i)
             cur->wt[i] = s->wavetable[i];
@@ -650,7 +654,8 @@ void instrument_src_poll(uint32_t now)
     IsStatus *st = STS(in);
     is_poll(st, now, mi_status_reply);
     if (is_detail_confirmed(st, now)) {
-        if (in->pad_family == 3 && st->detail_schema < 4)
+        if ((in->pad_family == CP_FAMILY_FM && st->detail_schema < 4) ||
+            (in->pad_family == CP_FAMILY_SYNC && st->detail_schema < 5))
             return;
         if (st->detail_schema >= 5)
             cs_applied(SRC(in), st->generation, st->detail_control, st->detail, st->detail[42]);
@@ -680,10 +685,6 @@ void instrument_src_feedback(char out[32], uint32_t encoder)
 {
     cv_feedback(out, SRC(cur), encoder);
 }
-static uint32_t family_of(const CsState *s)
-{
-    return (s->metadata >> 4) & 3u;
-}
 static void lock_state(CsState *shown, const IlpSnapshot *snapshot);
 int instrument_src_lock_target(uint32_t encoder, const IlpSnapshot *snapshot, uint32_t *control_out,
                                uint32_t *id, uint32_t *base)
@@ -701,7 +702,7 @@ int instrument_src_lock_target(uint32_t encoder, const IlpSnapshot *snapshot, ui
     if ((control >= CP_CONTROLS && control != CS_WAVE) || control == CP_RESERVED12 ||
         control == CP_SOURCE)
         return CS_READONLY;
-    uint32_t wire = ilp_id_for(family_of(&shown), control);
+    uint32_t wire = ilp_id_for(cs_family(&shown), control);
     if (wire == UINT32_MAX)
         return CS_READONLY;
     *control_out = control;
@@ -734,15 +735,9 @@ static void lock_show(CsState *shown, uint32_t control, uint32_t value)
         shown->learned = (uint8_t)(value == 11);
         if (value)
             shown->value[control] = (uint16_t)(value - 1);
-    } else if (control == CS_WAVE) {
-        uint32_t family = value < 2 ? value : value == 7 ? 3 : 2;
-        shown->metadata = (shown->metadata & ~0x30u) | (family << 4);
-        shown->value[CP_COLOR] = family == 3 ? shown->fm[0] : shown->legacy_color;
-        for (uint32_t i = 0; i < 12; ++i)
-            shown->value[16 + i] = family == 3 ? shown->fm[1 + i] : shown->wavetable[i];
-        if (value >= 2 && value < 7)
-            shown->value[CP_WT_TABLE] = (uint16_t)(value - 2);
-    } else if (control < CP_CONTROLS)
+    } else if (control == CS_WAVE)
+        cs_use_wave(shown, value);
+    else if (control < CP_CONTROLS)
         shown->value[control] = (uint16_t)value;
 }
 static void lock_state(CsState *shown, const IlpSnapshot *snapshot)
@@ -757,13 +752,13 @@ static void lock_state(CsState *shown, const IlpSnapshot *snapshot)
     for (uint32_t i = 0; i < snapshot->count && i < ILP_LANES; ++i) {
         if (snapshot->pair[i].id == CS_WAVE)
             continue;
-        uint32_t control = ilp_control_for(family_of(shown), snapshot->pair[i].id);
+        uint32_t control = ilp_control_for(cs_family(shown), snapshot->pair[i].id);
         if (control != UINT32_MAX)
             lock_show(shown, control, snapshot->pair[i].value);
     }
     /* The DSP clamps a free-Hz rate to the last sync division when a clock
      * lock enables SYNC. The held-step view must show that effective value. */
-    if (family_of(shown) == 2 && shown->value[CP_WT_CLOCK] && shown->value[CP_WT_RATE] > 7)
+    if (cs_family(shown) == 2 && shown->value[CP_WT_CLOCK] && shown->value[CP_WT_RATE] > 7)
         shown->value[CP_WT_RATE] = 7;
 }
 void instrument_src_lock_feedback(char out[32], uint32_t encoder, const IlpSnapshot *snapshot,
@@ -919,6 +914,7 @@ static void preset_apply_locked(IpInst *in, const CpPreset *p)
     for (uint32_t i = 0; i < 4; ++i)
         in->wtfm[i] = p->control[28 + i];
     in->pad_family = p->family;
+    in->sync_amount = p->sync_amount;
     in->arp_clock = CP_ARP_CLOCK;
     in->arp_bpm = CP_ARP_BPM_RESERVED;
     in->pad_dirty = 1;
@@ -958,7 +954,8 @@ static int same_state(const CpPreset *a, const CpPreset *b)
     for (uint32_t n = 0; n < 13; ++n)
         if (a->fm[n] != b->fm[n])
             return 0;
-    if (a->family != b->family || a->mode != b->mode || a->shape.count != b->shape.count)
+    if (a->family != b->family || a->mode != b->mode || a->shape.count != b->shape.count ||
+        a->sync_amount != b->sync_amount)
         return 0;
     for (uint32_t n = 0; n < 4; ++n)
         if (a->shape.intervals[n] != b->shape.intervals[n])
@@ -1250,7 +1247,8 @@ int instrument_sound_proof_edit(uint32_t i, uint32_t sound, uint32_t generation,
     for (uint32_t n = 28; n < CP_CONTROLS; ++n)
         current.control[n] = preview.value[n];
     current.mode = preview.mode;
-    current.family = (uint8_t)((preview.metadata >> 4) & 3u);
+    current.family = (uint8_t)cs_family(&preview);
+    current.sync_amount = preview.sync_amount;
     if (!cp_valid(&current) || prepare(context, &current)) {
         dkrt_irq_restore(sr);
         return -1;

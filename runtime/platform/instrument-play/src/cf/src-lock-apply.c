@@ -1,9 +1,10 @@
 #include "src-lock-apply.h"
+#include "preset.h"
 
 int ilp_apply(const uint32_t base[32], const IlpSnapshot *snapshot, uint32_t output[32])
 {
     if (!base || !snapshot || !output || snapshot->count > ILP_LANES || (base[0] & 255u) != 11 ||
-        base[1] > 3)
+        base[1] > CP_FAMILY_SYNC)
         return ILP_INVALID;
     uint32_t bank[32], family = base[1];
     for (uint32_t i = 0; i < 32; ++i)

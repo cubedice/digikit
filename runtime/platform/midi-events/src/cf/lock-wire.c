@@ -26,15 +26,17 @@ int ml_encode(const MiTransport *t, const uint32_t *packet, uint32_t out[ML_WORD
     for (uint32_t i = 0; i < t->lock_count; ++i)
         if ((t->locks[i] >> 10) == 34) {
             wave_value = t->locks[i] & 1023u;
-            if (++wave > 1 || wave_value > 7)
+            if (++wave > 1 || wave_value > 8)
                 return 0;
         }
     const uint32_t sound = t->sound_controls >> 31;
     const uint32_t has_source = wave | sound;
     if (t->source_valid != has_source)
         return 0;
-    if (sound ? (t->sound_tune < 0x400 || t->sound_tune > 0x7c00 || t->source[0] > 127 ||
-                 t->source[1] > 1023 || (wave && wave_value != (t->sound_controls & 7u)))
+    uint32_t tune = t->sound_tune & ~MI_SOUND_SYNC_TUNE;
+    uint32_t sound_wave = mi_sound_wave(t->sound_controls, t->sound_tune);
+    if (sound ? (tune < 0x400 || tune > 0x7c00 || t->source[0] > 127 || t->source[1] > 1023 ||
+                 sound_wave > 8 || (wave && wave_value != sound_wave))
               : (t->sound_controls || t->sound_tune))
         return 0;
     uint32_t w[ML_WORDS];
@@ -56,8 +58,9 @@ int ml_encode(const MiTransport *t, const uint32_t *packet, uint32_t out[ML_WORD
     }
     if (sound) {
         w[7] |= t->sound_controls << 16;
-        w[16] |= t->sound_controls & 0x7fff0000u;
-        w[8] = t->source[0] | ((uint32_t)t->sound_tune << 7) | ((uint32_t)t->source[1] << 22);
+        w[16] |= (t->sound_controls & 0x7fff0000u) |
+                 ((uint32_t)(t->sound_tune & MI_SOUND_SYNC_TUNE) << 16);
+        w[8] = t->source[0] | (tune << 7) | ((uint32_t)t->source[1] << 22);
     }
     w[17] = check(w);
     for (uint32_t i = 0; i < ML_WORDS; ++i)
@@ -76,14 +79,16 @@ int ml_decode(const uint32_t side[ML_WORDS], const uint32_t *packet, uint16_t lo
     uint32_t n = (side[4] >> 8) & 7u;
     uint32_t has_source = (side[4] >> 16) & 1u, sound = (side[4] >> 17) & 1u;
     uint32_t wave = 0, wave_value = 0;
-    uint32_t controls = (side[7] >> 16) | (side[16] & 0xffff0000u);
+    uint32_t controls = (side[7] >> 16) | (side[16] & 0x7fff0000u);
+    uint16_t sync = (uint16_t)((side[16] >> 16) & MI_SOUND_SYNC_TUNE);
     uint16_t tune = 0;
-    if (n > MI_LOCKS || (controls & MI_SOUND_VALID) || (!sound && controls))
+    if (n > MI_LOCKS || (!sound && (controls || sync)))
         return 0;
     if (sound) {
         tune = (uint16_t)((side[8] >> 7) & 0x7fffu);
-        if (tune < 0x400 || tune > 0x7c00)
+        if (tune < 0x400 || tune > 0x7c00 || mi_sound_wave(controls, sync) > 8)
             return 0;
+        tune |= sync;
     }
     uint16_t tmp[MI_LOCKS];
     for (uint32_t i = 0; i < MI_LOCKS; ++i) {
@@ -92,11 +97,12 @@ int ml_decode(const uint32_t side[ML_WORDS], const uint32_t *packet, uint16_t lo
             return 0;
         if (i < n && (tmp[i] >> 10) == 34) {
             wave_value = tmp[i] & 1023u;
-            if (++wave > 1 || wave_value > 7)
+            if (++wave > 1 || wave_value > 8)
                 return 0;
         }
     }
-    if ((wave | sound) != has_source || (sound && wave && wave_value != (controls & 7u)))
+    if ((wave | sound) != has_source ||
+        (sound && wave && wave_value != mi_sound_wave(controls, tune)))
         return 0;
     uint16_t source_tmp[MI_SOURCE_VALUES];
     for (uint32_t i = 0; i < MI_SOURCE_VALUES; ++i) {

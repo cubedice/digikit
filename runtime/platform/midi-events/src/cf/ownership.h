@@ -18,12 +18,19 @@
 /* Mapper-only phrase commit; never accepted from physical MIDI. */
 #define MI_COMMIT 5u
 #define MI_LOCKS 5u
-/* Lock IDs from here are consumed by the CF mapper and stay off the DSP wire. */
+/* Recorded chord intervals are consumed by the CF mapper. */
 #define MI_LOCK_MAPPER_FIRST 53u
+#define MI_LOCK_MAPPER_LAST 55u
 #define MI_SOURCE_VALUES 17u
 /* Sound presets carry the effective wave followed by DRIFT, ATK, REL and MIX
  * (3 + 4 x 7 bits). The top bit distinguishes a Sound from a WAVE-only bank. */
 #define MI_SOUND_VALID UINT32_C(0x80000000)
+/* Sound snapshots use the spare high tune bit for the fourth WAVE bit. */
+#define MI_SOUND_SYNC_TUNE UINT16_C(0x8000)
+static inline uint32_t mi_sound_wave(uint32_t controls, uint16_t tune)
+{
+    return (controls & 7u) | ((tune & MI_SOUND_SYNC_TUNE) >> 12);
+}
 
 typedef struct {
     uint32_t epoch, sequence, token, generation;

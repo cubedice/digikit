@@ -98,11 +98,11 @@ static const char *const fm_labels[12] = {
     "FM DECAY",  "FM SUSTAIN",      "FM RELEASE",   "FM ENVELOPE",  "FM VELOCITY", "FM MOD WHEEL"};
 static int fm_mode(const CsState *s)
 {
-    return ((s->metadata >> 4) & 3) == 3;
+    return cs_family(s) == CP_FAMILY_FM;
 }
 uint8_t cv_lock_mask(const CsState *s, const IlpSnapshot *locks)
 {
-    uint32_t family = (s->metadata >> 4) & 3, mask = 0;
+    uint32_t family = cs_family(s), mask = 0;
     if (!locks)
         return 0;
     for (uint32_t i = 0; i < 8; ++i) {
@@ -128,9 +128,10 @@ static int pending(const CsState *s, uint32_t id)
 }
 static const char *label(const CsState *s, uint32_t id)
 {
-    return fm_mode(s) && id == CP_COLOR        ? "FM DEPTH"
-           : fm_mode(s) && id >= 16 && id < 28 ? fm_labels[id - 16]
-                                               : labels[id];
+    return cs_family(s) == CP_FAMILY_SYNC && id == CP_SYNC_AMOUNT ? "SYNC AMOUNT"
+           : fm_mode(s) && id == CP_COLOR                         ? "FM DEPTH"
+           : fm_mode(s) && id >= 16 && id < 28                    ? fm_labels[id - 16]
+                                                                  : labels[id];
 }
 static void value(char out[8], const CsState *s, uint32_t id, const char *tune, const char *level)
 {
@@ -143,10 +144,10 @@ static void value(char out[8], const CsState *s, uint32_t id, const char *tune, 
         return;
     }
     if (id == CS_WAVE) {
-        static const char *const waves[] = {"VELVT", "REED",  "ANLG",  "GLASS",
-                                            "VOCAL", "ORGAN", "METAL", "FM"};
+        static const char *const waves[] = {"VELVT", "REED",  "ANLG", "GLASS", "VOCAL",
+                                            "ORGAN", "METAL", "FM",   "SYNC"};
         uint32_t wave = cs_choice_value(s, id);
-        text(out, 8, wave < 8 ? waves[wave] : "--");
+        text(out, 8, wave <= CP_WAVE_SYNC ? waves[wave] : "--");
         return;
     }
     uint32_t n = s->value[id];
@@ -193,7 +194,7 @@ static void value(char out[8], const CsState *s, uint32_t id, const char *tune, 
             number(out, n);
         return;
     }
-    if (id >= CP_WT_TABLE && id < CP_CONTROLS && ((s->metadata >> 4) & 3) != 2) {
+    if (id >= CP_WT_TABLE && id < CP_CONTROLS && cs_family(s) != 2) {
         text(out, 8, "--");
         return;
     }
@@ -267,17 +268,17 @@ void cv_feedback(char out[32], const CsState *s, uint32_t encoder)
     const char *say = 0;
     out[0] = 0;
     if (id == CS_WAVE) {
-        static const char *const waves[] = {"Velvet", "Reed",  "Analog", "Glass",
-                                            "Vocal",  "Organ", "Metal",  "FM"};
+        static const char *const waves[] = {"Velvet", "Reed",  "Analog", "Glass",    "Vocal",
+                                            "Organ",  "Metal", "FM",     "Hard sync"};
         uint32_t wave = cs_choice_value(s, id);
-        say = wave < 8 ? waves[wave] : 0;
+        say = wave <= CP_WAVE_SYNC ? waves[wave] : 0;
     } else if (fm_mode(s)) {
         static const char *const algorithms[] = {"Twin", "Stack", "Sum", "Chain"};
         if (id == CP_FM_ALG && n < 4)
             say = algorithms[n];
         else if ((id == CP_FM_RTA || id == CP_FM_RTB) && (n == 5 || n == 7))
             say = n == 5 ? "Square root of 2" : "Square root of 3";
-    } else if (((s->metadata >> 4) & 3) == 2) {
+    } else if (cs_family(s) == 2) {
         static const char *const shapes[] = {"Sine", "Triangle", "Random"};
         static const char *const resets[] = {"Free running", "Restart on trig",
                                              "Restart on pattern"};
@@ -331,7 +332,7 @@ void cv_build_owner(CvDisplay *d, const CsState *s, const IsStatus *status, uint
     int fresh = is_fresh(status, now) && status->track == s->track &&
                 status->generation == s->generation && status->mode == owner_mode;
     d->page = (uint8_t)page;
-    d->family = (uint8_t)((s->metadata >> 4) & 3);
+    d->family = (uint8_t)cs_family(s);
     d->shared_keyboard = (uint8_t)cs_shared_keyboard(s);
     d->fresh = (uint8_t)fresh;
     d->focus_id = cs_focused(s, now) ? s->focus_id : CS_NONE;
@@ -348,7 +349,8 @@ void cv_build_owner(CvDisplay *d, const CsState *s, const IsStatus *status, uint
             "WHEL", "DEP",  "RAT",  "ENV",  "WHEL", "TUNE", "LEV",  "WAVE"};
         static const char *const fm_short[] = {"ALG", "BAL", "RTA", "RTB", "FDBK", "ATK",
                                                "DEC", "SUS", "REL", "ENV", "VEL",  "WHEL"};
-        const char *short_label = fm_mode(s) && id == CP_COLOR        ? "DEP"
+        const char *short_label = d->family == CP_FAMILY_SYNC && id == CP_SYNC_AMOUNT ? "SYNC"
+                                  : fm_mode(s) && id == CP_COLOR                      ? "DEP"
                                   : fm_mode(s) && id >= 16 && id < 28 ? fm_short[id - 16]
                                                                       : short_labels[id];
         if (!fm_mode(s) && id == CP_WT_ENV)
@@ -364,7 +366,7 @@ void cv_build_owner(CvDisplay *d, const CsState *s, const IsStatus *status, uint
             (!fresh || !is_detail_confirmed(status, now) || pending(s, id)))
             d->pending |= (uint8_t)(1u << i);
         if (id == CP_COLOR || id == CP_DRIFT || id == CP_ARP_MIX ||
-            (((s->metadata >> 4) & 3) == 2 &&
+            (cs_family(s) == 2 &&
              (id == CP_WT_POS || id == CP_WT_DEPTH || id == CP_WT_ATTACK || id == CP_WT_RELEASE ||
               id == CP_WT_ENV || id == CP_WT_VELOCITY || id == CP_WTFM_DEPTH || id == CP_WTFM_ENV ||
               id == CP_WTFM_WHEEL)) ||
@@ -480,10 +482,10 @@ void cv_build_owner(CvDisplay *d, const CsState *s, const IsStatus *status, uint
         text(d->heading, 22, (flags & (7u << 23)) ? "RELEASE" : "NO NOTES");
     else if (page == 2)
         text(d->heading, 22,
-             fm_mode(s)                      ? "FM"
-             : ((s->metadata >> 4) & 3) == 2 ? "WAVETABLE"
-             : ((s->metadata >> 4) & 3) == 1 ? "REED"
-                                             : "VELVET");
+             fm_mode(s)          ? "FM"
+             : cs_family(s) == 2 ? "WAVETABLE"
+             : cs_family(s) == 1 ? "REED"
+                                 : "VELVET");
     else if (!page)
         chord_name(d->heading, pitches, n);
     else if (!(status->fast[8] & 255))

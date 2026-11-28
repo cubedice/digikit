@@ -5,7 +5,8 @@
 enum { ML_WORDS = 18 };
 #define ML_MAGIC 0x434c4b31u
 /* Sound frames retain all five lock pairs. Header bit 17 marks a Sound.
- * The high halves of words 7 and 16 carry the 31-bit preset controls.
+ * The high halves of words 7 and 16 carry the 31-bit preset controls
+ * and the fourth WAVE bit in bit 31 of word 16.
  * Word 8 packs color:7, native tune:15 and source value 1:10. */
 /* Both routines leave outputs unchanged on failure. `packet` is the exact
  * retained note packet, so a late or unrelated sideband cannot be applied. */

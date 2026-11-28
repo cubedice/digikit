@@ -11,8 +11,8 @@ enum {
     CS_CLOCK = 35,
     CS_BPM = 36,
     CS_NONE = 255,
-    CS_SHARED_KEYBOARD = 4,
-    CS_LAYOUT_FAMILY = 3,
+    CS_SHARED_KEYBOARD = 8,
+    CS_FAMILY_MASK = 0x70,
     CS_FOCUS_MS = 750,
     CS_LIST_TICKS = 4
 };
@@ -21,16 +21,24 @@ typedef struct {
     uint32_t generation, track, token, revision, pending, focus_at, metadata;
     uint16_t value[CP_CONTROLS];
     uint8_t page[16], visible, mode, clock, learned, modal, focus, focus_id;
-    /* Base family in bits 0–1; bit 2 selects the shared keyboard layout.
-     * Keep the native tune words and proof-visible record stride unchanged. */
+    /* Base family in bits 0–2; bit 3 selects the shared keyboard layout. */
     uint8_t layout;
     uint32_t native_tune, native_tune_pending;
     /* Signed panel movement, not accelerated parameter increments. Keep each
      * encoder's partial list step separate from other knobs and contexts. */
     int8_t list_delta[8];
     uint8_t list_id[8];
-    uint16_t legacy_color, wavetable[12], fm[13];
+    /* Both amounts fit in the former 16-bit legacy color slot. */
+    uint8_t sync_amount, legacy_color;
+    uint16_t wavetable[12], fm[13];
 } CsState;
+static inline uint32_t cs_family(const CsState *s)
+{
+    return (s->metadata & CS_FAMILY_MASK) >> 4;
+}
+/* Change the family and displayed bank in a held-lock view, without making
+ * a live edit or issuing a new revision. The caller has validated wave. */
+void cs_use_wave(CsState *, uint32_t wave);
 /* Caller owns serial access. No retained view pointer or I/O. */
 void cs_init(CsState *);
 /* Import setup/preset/MIDI-selector changes into the same requested bank. */
@@ -50,7 +58,7 @@ uint32_t cs_pages(const CsState *);
 enum CsSharedPage { CS_VOICE, CS_FM_ENV, CS_DETAIL, CS_SHARED_PAGES };
 uint32_t cs_mapped_control(const CsState *, uint32_t encoder);
 /* View-only choices: Velvet/Reed are followed by the five persisted wavetable
- * identifiers, then FM. */
+ * identifiers, then FM and hard sync. */
 uint32_t cs_choice_value(const CsState *, uint32_t control);
 uint32_t cs_choice_max(const CsState *, uint32_t control);
 int cs_edit(CsState *, uint32_t token, uint32_t encoder, int32_t detents, uint32_t now_ms,

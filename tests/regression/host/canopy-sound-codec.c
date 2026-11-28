@@ -105,7 +105,8 @@ int main(void)
             p.control[CP_WT_RATE] = (uint16_t)(1 + next() % 7);
         for (uint32_t i = 0; i < 13; ++i)
             p.fm[i] = (uint16_t)(next() % (fm_high[i] + 1u));
-        p.family = (uint8_t)(sample % 4);
+        p.family = (uint8_t)(sample % (CP_FAMILY_SYNC + 1));
+        p.sync_amount = (uint8_t)(sample % 128);
         p.mode = (uint8_t)(sample % 2);
         p.shape.count = 4;
         p.shape.intervals[0] = 0;

@@ -496,7 +496,7 @@ int main(int argc, char **argv)
         assert(isn_take(&q, batch) == 1 && batch[0].lock_valid && !batch[0].lock_count &&
                batch[0].shared_lanes == 1);
     } else if (!strcmp(argv[1], "shared-keyboard")) {
-        static const char *const labels[3][3][8] = {
+        static const char *const labels[4][3][8] = {
             {{"WAVE", "COLR", "", "", "", "", "", "DRFT"},
              {"", "", "", "", "", "", "", ""},
              {"", "", "", "", "", "", "MIX", ""}},
@@ -505,6 +505,9 @@ int main(int argc, char **argv)
              {"", "", "", "", "", "", "MIX", ""}},
             {{"WAVE", "ALG", "BAL", "RTA", "RTB", "FDBK", "", "DRFT"},
              {"ATK", "DEC", "SUS", "REL", "DEP", "ENV", "VEL", ""},
+             {"", "", "", "", "", "", "MIX", ""}},
+            {{"WAVE", "SYNC", "", "", "", "", "", "DRFT"},
+             {"", "", "", "", "", "", "", ""},
              {"", "", "", "", "", "", "MIX", ""}}};
         compact_envelope_pixels();
         real_display = 1;
@@ -513,7 +516,7 @@ int main(int argc, char **argv)
         clear_paint(canvas);
         ip_src_draw((uint8_t *)v, canvas);
         assert(v[0x90 / 4] == 0 && mf_src_page_count(type_id) == 3);
-        for (uint32_t source = 0; source < 4; ++source) {
+        for (uint32_t source = 0; source <= CP_FAMILY_SYNC; ++source) {
             cs_metadata(&state, source << 4);
             if (source == 2) {
                 state.value[CP_WT_CLOCK] = 0;
@@ -541,8 +544,11 @@ int main(int argc, char **argv)
                 clear_paint(canvas);
                 ip_src_draw((uint8_t *)v, canvas);
                 assert(v[0x90 / 4] == page && mf_src_page_count(type_id) == 3);
+                unsigned map = source < 2 ? 0 : source - 1;
                 for (unsigned i = 0; i < 8; ++i)
-                    assert(!strcmp(label_text[i], labels[source < 2 ? 0 : source - 1][page][i]));
+                    assert(!strcmp(label_text[i], labels[map][page][i]));
+                if (source == CP_FAMILY_SYNC && page == CS_VOICE)
+                    assert(!strcmp(body_text[0], "SYNC"));
                 assert(ip_src_parameter((uint8_t *)v, 0) == (page == CS_DETAIL ? 0xca : 0));
                 assert(ip_src_parameter((uint8_t *)v, 7) == (page == CS_DETAIL ? 0xd1 : 0));
                 assert(ip_src_parameter((uint8_t *)v, 8) == 10);
@@ -560,7 +566,7 @@ int main(int argc, char **argv)
                         assert(canvas[12 * 128 + x] == 0 && canvas[30 * 128 + x] == 0);
                     assert(!(graph_mask & 0x1e));
                 }
-                if (source < 2 && page == CS_FM_ENV) {
+                if ((source < 2 || source == CP_FAMILY_SYNC) && page == CS_FM_ENV) {
                     /* no FM ENV controls: the stock placeholder in all eight cells, no words */
                     for (unsigned i = 0; i < 4; ++i)
                         assert(canvas[13 * 128 + 26 + 26 * i] == 1 &&
