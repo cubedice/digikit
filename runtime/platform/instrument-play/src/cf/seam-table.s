@@ -6,7 +6,7 @@
     .globl instrument_image
 instrument_image:
     .long 0x49505331
-    .long 5
+    .long 6
     .long 70
     .long cp_decode
     .long cp_encode

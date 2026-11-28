@@ -30,8 +30,14 @@ typedef struct {
     uint8_t list_id[8];
     /* Both amounts fit in the former 16-bit legacy color slot. */
     uint8_t sync_amount, legacy_color;
-    uint16_t wavetable[12], fm[13];
+    uint16_t wavetable[12];
+    /* FM values fit in a byte. Use the recovered space for the remembered
+     * Sync bank while keeping the exported 192-byte instance stride. */
+    uint8_t fm[13], sync_shape, sync_window;
+    int8_t sync_env;
+    uint8_t reserved[10];
 } CsState;
+_Static_assert(sizeof(CsState) == 192, "stable SRC state stride");
 static inline uint32_t cs_family(const CsState *s)
 {
     return (s->metadata & CS_FAMILY_MASK) >> 4;

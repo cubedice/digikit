@@ -1,4 +1,4 @@
-/* CANOPY Sound record extension, formats 1 and 2 (DTII 1.17 v3 Sound records).
+/* CANOPY Sound record extension, formats 1 through 3 (DTII 1.17 v3 Sound records).
  *
  * Forty bytes occupy twenty record halfwords that the stock writer zero-fills
  * and the stock reader never leaves in a live parameter: positions 4..28 in
@@ -14,13 +14,19 @@
 #define DK_CANOPY_SOUND_RECORD_H
 #include <stdint.h>
 #include "preset.h"
-enum { SR_BYTES = 40, SR_SLOTS = 20, SR_FORMAT = 0xc1, SR_SYNC_FORMAT = 0xc2 };
+enum {
+    SR_BYTES = 40,
+    SR_SLOTS = 20,
+    SR_FORMAT = 0xc1,
+    SR_SYNC_FORMAT = 0xc2,
+    SR_SYNC_CONTROLS_FORMAT = 0xc3
+};
 /* 0 on success. Only normalized current state (cp_valid, current clock). */
 int sr_encode(const CpPreset *p, uint8_t out[SR_BYTES]);
 /* 0 on success; anything invalid leaves *out untouched. */
 int sr_decode(CpPreset *out, const uint8_t in[SR_BYTES]);
 /* Nonzero for an extension of any CANOPY format, valid or not. Such bytes
- * are carried with their Sound unchanged; formats 1 and 2 decode. */
+ * are carried with their Sound unchanged; formats 1 through 3 decode. */
 int sr_present(const uint8_t in[SR_BYTES]);
 /* Record offset of extension halfword i (0..SR_SLOTS-1). */
 uint32_t sr_offset(uint32_t i);

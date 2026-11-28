@@ -2662,8 +2662,10 @@ remain separate from emulator results.
 
 SYNC is family 4, appended after FM in WAVE. VOICE B sets a continuous 0–127
 amount. VOICE H retains DRFT. Native TUNE, AMP and level apply as on the other
-sources. The FM ENV page points to the AMP page for this source, and DETAIL
-retains the pad/arp mix. SYNC has its own remembered control, independent of
+sources. VOICE C selects sine or rounded triangle, D tapers the reset window, and
+DETAIL retains the pad/arp mix. FM ENV supplies the timbre ADSR and a bipolar
+sweep of the ratio. FM and Sync share the stored ADSR timings. Sync's sweep
+depth is separate from FM's depth and from the native amplitude envelope. SYNC has its own remembered control, independent of
 Velvet/Reed COLOR and FM depth.
 
 The played pitch drives a master phase. The slave sine evaluates a fractional
@@ -2678,8 +2680,11 @@ CPSB carries the active amount in word 2 and word 18's low half for family 4.
 The remembered wavetable fields keep their previous representation. WAVE and
 the amount follow native Sound and trig-lock handling. The first custom MOD
 destination is Sync amount when SYNC is selected. Native Sounds and DigiKit
-presets that store hard sync use Sound record v2 and CPST v6, respectively.
+presets that use the original hard-sync amount use Sound record v2 and CPST
+v6. Shape, window and nonzero sweep depth use Sound record v3 and CPST v7.
+Tagged CPSB family 4 banks carry the new controls in their upper halfwords.
 Earlier records retain their sound, control numbers and packed lock ordinals.
+The stock Sound record and the transport bank keep their existing sizes.
 Install the matching firmware, CANOPY module, instrument service and track
 keyboard service together when deploying this source.
 

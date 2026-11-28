@@ -126,12 +126,29 @@ static int pending(const CsState *s, uint32_t id)
            : id == CS_TUNE ? !!s->native_tune_pending
                            : id < CP_CONTROLS && !!(s->pending & (1u << id));
 }
+static const char *sync_label(uint32_t id, int compact)
+{
+    static const char *const labels[] = {"SYNC ATTACK", "SYNC DECAY", "SYNC SUSTAIN",
+                                         "SYNC RELEASE", "RATIO ENVELOPE"};
+    static const char *const short_labels[] = {"ATK", "DEC", "SUS", "REL", "ENV"};
+    if (id >= CP_SYNC_ATTACK && id <= CP_SYNC_ENV)
+        return (compact ? short_labels : labels)[id - CP_SYNC_ATTACK];
+    if (id == CP_SYNC_SHAPE)
+        return compact ? "SHAP" : "SLAVE SHAPE";
+    if (id == CP_SYNC_WINDOW)
+        return compact ? "WIND" : "SYNC WINDOW";
+    if (id == CP_SYNC_AMOUNT)
+        return compact ? "SYNC" : "SYNC AMOUNT";
+    return 0;
+}
 static const char *label(const CsState *s, uint32_t id)
 {
-    return cs_family(s) == CP_FAMILY_SYNC && id == CP_SYNC_AMOUNT ? "SYNC AMOUNT"
-           : fm_mode(s) && id == CP_COLOR                         ? "FM DEPTH"
-           : fm_mode(s) && id >= 16 && id < 28                    ? fm_labels[id - 16]
-                                                                  : labels[id];
+    const char *sync = cs_family(s) == CP_FAMILY_SYNC ? sync_label(id, 0) : 0;
+    if (sync)
+        return sync;
+    return fm_mode(s) && id == CP_COLOR        ? "FM DEPTH"
+           : fm_mode(s) && id >= 16 && id < 28 ? fm_labels[id - 16]
+                                               : labels[id];
 }
 static void value(char out[8], const CsState *s, uint32_t id, const char *tune, const char *level)
 {
@@ -152,6 +169,22 @@ static void value(char out[8], const CsState *s, uint32_t id, const char *tune, 
     }
     uint32_t n = s->value[id];
     const char *v = 0;
+    if (cs_family(s) == CP_FAMILY_SYNC && id >= 16 && id < 28) {
+        if (id == CP_SYNC_SHAPE)
+            text(out, 8, n ? "TRI" : "SINE");
+        else if (id == CP_SYNC_ENV) {
+            int bias = CP_SYNC_ENV_NEUTRAL, amount = (int)n - bias;
+            if (amount) {
+                out[0] = amount < 0 ? '-' : '+';
+                unit(out + 1, (uint32_t)(amount < 0 ? -amount : amount), "%");
+            } else
+                text(out, 8, "0%");
+        } else if (id == CP_SYNC_SUSTAIN)
+            unit(out, n, "%");
+        else
+            number(out, n);
+        return;
+    }
     if (id == CP_WTFM_RATIO) {
         static const char *const ratios[] = {"0.25", "0.50", "0.75", "1.00", "1.25", "1.41",
                                              "1.50", "1.73", "2.00", "2.50", "3.00", "4.00",
@@ -272,6 +305,8 @@ void cv_feedback(char out[32], const CsState *s, uint32_t encoder)
                                             "Organ",  "Metal", "FM",     "Hard sync"};
         uint32_t wave = cs_choice_value(s, id);
         say = wave <= CP_WAVE_SYNC ? waves[wave] : 0;
+    } else if (cs_family(s) == CP_FAMILY_SYNC && id == CP_SYNC_SHAPE) {
+        say = n ? "Triangle" : "Sine";
     } else if (fm_mode(s)) {
         static const char *const algorithms[] = {"Twin", "Stack", "Sum", "Chain"};
         if (id == CP_FM_ALG && n < 4)
@@ -349,24 +384,30 @@ void cv_build_owner(CvDisplay *d, const CsState *s, const IsStatus *status, uint
             "WHEL", "DEP",  "RAT",  "ENV",  "WHEL", "TUNE", "LEV",  "WAVE"};
         static const char *const fm_short[] = {"ALG", "BAL", "RTA", "RTB", "FDBK", "ATK",
                                                "DEC", "SUS", "REL", "ENV", "VEL",  "WHEL"};
-        const char *short_label = d->family == CP_FAMILY_SYNC && id == CP_SYNC_AMOUNT ? "SYNC"
-                                  : fm_mode(s) && id == CP_COLOR                      ? "DEP"
-                                  : fm_mode(s) && id >= 16 && id < 28 ? fm_short[id - 16]
-                                                                      : short_labels[id];
-        if (!fm_mode(s) && id == CP_WT_ENV)
-            short_label = "PENV";
-        if (!fm_mode(s) && id == CP_WTFM_ENV)
-            short_label = "FENV";
-        if (!fm_mode(s) && id == CP_WTFM_DEPTH)
-            short_label = "FM";
-        text(d->label[i], 8,
-             !fm_mode(s) && id == CP_WT_RATE && !s->value[CP_WT_CLOCK] ? "HZ" : short_label);
+        const char *short_label = d->family == CP_FAMILY_SYNC ? sync_label(id, 1) : 0;
+        if (!short_label)
+            short_label = fm_mode(s) && id == CP_COLOR        ? "DEP"
+                          : fm_mode(s) && id >= 16 && id < 28 ? fm_short[id - 16]
+                                                              : short_labels[id];
+        if (d->family == CP_FAMILY_WT) {
+            if (id == CP_WT_ENV)
+                short_label = "PENV";
+            if (id == CP_WTFM_ENV)
+                short_label = "FENV";
+            if (id == CP_WTFM_DEPTH)
+                short_label = "FM";
+            if (id == CP_WT_RATE && !s->value[CP_WT_CLOCK])
+                short_label = "HZ";
+        }
+        text(d->label[i], 8, short_label);
         value(d->value[i], s, id, tune, level);
         if ((id < CS_TUNE || id >= CS_WAVE) &&
             (!fresh || !is_detail_confirmed(status, now) || pending(s, id)))
             d->pending |= (uint8_t)(1u << i);
         if (id == CP_COLOR || id == CP_DRIFT || id == CP_ARP_MIX ||
-            (cs_family(s) == 2 &&
+            (d->family == CP_FAMILY_SYNC &&
+             (id == CP_SYNC_WINDOW || (id >= CP_SYNC_ATTACK && id <= CP_SYNC_ENV))) ||
+            (d->family == CP_FAMILY_WT &&
              (id == CP_WT_POS || id == CP_WT_DEPTH || id == CP_WT_ATTACK || id == CP_WT_RELEASE ||
               id == CP_WT_ENV || id == CP_WT_VELOCITY || id == CP_WTFM_DEPTH || id == CP_WTFM_ENV ||
               id == CP_WTFM_WHEEL)) ||

@@ -188,16 +188,7 @@ _fm_transition_pending:
     F1 = 0.007874015748;
     F0 = F0 * F1;
     DM(_fm_depth) = F0;
-    MODIFY(I1,16) (NW);
-    I2 = _fm_controls;
-    R2 = 12;
-_fm_unpack:
-    R0 = DM(I1,M6);
-    R0 = LSHIFT R0 BY -16;
-    DM(I2,M6) = R0;
-    R2 = R2 - 1;
-    IF NE JUMP _fm_unpack;
-    I1 = _fm_controls;
+    CALL _fm_unpack_bank;
     R0 = DM(0,I1);
     R0 = LSHIFT R0 BY 2;
     R1 = PASS R0;
@@ -230,18 +221,6 @@ _fm_unpack:
     F1 = 0.0025;
     F0 = F0 * F1;
     DM(_fm_feedback) = F0;
-    R0 = DM(7,I1);
-    F0 = FLOAT R0;
-    F1 = 0.01;
-    F0 = F0 * F1;
-    DM(_fm_sustain) = F0;
-    R0 = DM(9,I1);
-    R1 = 100;
-    R0 = R0 - R1;
-    F0 = FLOAT R0;
-    F1 = 0.01;
-    F0 = F0 * F1;
-    DM(_fm_env_amount) = F0;
     R0 = DM(10,I1);
     R1 = 100;
     R0 = R0 - R1;
@@ -256,6 +235,46 @@ _fm_unpack:
     F1 = 0.01;
     F0 = F0 * F1;
     DM(_fm_wheel_amount) = F0;
+    CALL _fm_env_parameters;
+    // The pad walk precedes the arp walk. Clear identities here; each sounding
+    // foreground pad snapshots its full history immediately before rendering.
+    // Never carry callback-local snapshots across instances or quiet blocks.
+    I2 = _fm_snapshots_data;
+    R0 = 0;
+    R2 = 8;
+_fm_snapshots:
+    DM(0,I2) = R0;
+    MODIFY(I2,48) (NW);
+    R2 = R2 - 1;
+    IF NE JUMP _fm_snapshots;
+    RTS;
+
+// The FM and extended SYNC engines share their timbre-envelope control format.
+_fm_unpack_bank:
+    MODIFY(I1,16) (NW);
+    I2 = _fm_controls;
+    R2 = 12;
+_fm_unpack:
+    R0 = DM(I1,M6);
+    R0 = LSHIFT R0 BY -16;
+    DM(I2,M6) = R0;
+    R2 = R2 - 1;
+    IF NE JUMP _fm_unpack;
+    I1 = _fm_controls;
+    RTS;
+_fm_env_parameters:
+    R0 = DM(7,I1);
+    F0 = FLOAT R0;
+    F1 = 0.01;
+    F0 = F0 * F1;
+    DM(_fm_sustain) = F0;
+    R0 = DM(9,I1);
+    R1 = 100;
+    R0 = R0 - R1;
+    F0 = FLOAT R0;
+    F1 = 0.01;
+    F0 = F0 * F1;
+    DM(_fm_env_amount) = F0;
     R0 = DM(5,I1);
     R0 = LSHIFT R0 BY 3;
     R1 = _cp_envelopes;
@@ -278,17 +297,6 @@ _fm_unpack:
     I2 = R0;
     F0 = DM(1,I2);
     DM(_fm_release) = F0;
-    // The pad walk precedes the arp walk. Clear identities here; each sounding
-    // foreground pad snapshots its full history immediately before rendering.
-    // Never carry callback-local snapshots across instances or quiet blocks.
-    I2 = _fm_snapshots_data;
-    R0 = 0;
-    R2 = 8;
-_fm_snapshots:
-    DM(0,I2) = R0;
-    MODIFY(I2,48) (NW);
-    R2 = R2 - 1;
-    IF NE JUMP _fm_snapshots;
     RTS;
 
 // R3 active flag is preserved. REPLACE keeps timbre through its tails, then
@@ -391,88 +399,9 @@ _fm_render:
     DM(_fm_m4) = R0;
     R0 = 0;
     L4 = R0;
-    R0 = DM(0,I0);
-    DM(_fm_token) = R0;
-    R0 = DM(1,I0);
-    DM(_fm_gate) = R0;
-    R1 = 4;
-    R0 = R0 AND R1;
-    R0 = LSHIFT R0 BY 6;
-    R1 = DM(_fm_state);
-    R2 = 544;
-    R1 = R1 + R2;
-    R2 = I0;
-    COMP(R1,R2);
-    R1 = 256;
-    IF EQ R0 = R1;
-    DM(_fm_lane) = R0;
-    R0 = DM(_fm_state);
-    I1 = R0;
-    MODIFY(I1,296) (NW);
-    R2 = 8;
-    R3 = 0;
-    R8 = DM(_fm_token);
-_fm_find:
-    R0 = DM(0,I1);
-    COMP(R0,R8);
-    IF NE JUMP _fm_find_empty;
-    R0 = DM(1,I1);
-    R1 = 256;
-    R0 = R0 AND R1;
-    R1 = DM(_fm_lane);
-    COMP(R0,R1);
-    IF EQ JUMP _fm_found;
-    R0 = DM(0,I1);
-_fm_find_empty:
+    CALL _fm_owner;
     R0 = PASS R0;
-    IF EQ R3 = I1;
-    MODIFY(I1,48) (NW);
-    R2 = R2 - 1;
-    IF NE JUMP _fm_find;
-    R3 = PASS R3;
-    IF NE JUMP _fm_new;
-    R0 = DM(_fm_state);
-    I1 = R0;
-    MODIFY(I1,296) (NW);
-    R2 = 8;
-_fm_stale:
-    R9 = DM(0,I1);
-    R7 = DM(1,I1);
-    R0 = 256;
-    R7 = R7 AND R0;
-    R0 = DM(_fm_state);
-    I2 = R0;
-    R10 = 6;
-_fm_live:
-    R0 = DM(0,I2);
-    COMP(R0,R9);
-    IF NE JUMP _fm_live_next;
-    R0 = DM(1,I2);
-    R1 = 4;
-    R0 = R0 AND R1;
-    R0 = LSHIFT R0 BY 6;
-    COMP(R0,R7);
-    IF EQ JUMP _fm_record_next;
-_fm_live_next:
-    MODIFY(I2,8) (NW);
-    R10 = R10 - 1;
-    IF NE JUMP _fm_live;
-    R0 = DM(_fm_state);
-    I2 = R0;
-    R0 = DM(136,I2);
-    COMP(R0,R9);
-    IF NE JUMP _fm_reclaim;
-    R0 = 256;
-    COMP(R7,R0);
-    IF NE JUMP _fm_reclaim;
-_fm_record_next:
-    MODIFY(I1,48) (NW);
-    R2 = R2 - 1;
-    IF NE JUMP _fm_stale;
-_fm_reclaim:
-    R3 = I1;
-_fm_new:
-    I1 = R3;
+    IF EQ JUMP _fm_found;
     I2 = I1;
     R0 = 0;
     R2 = 12;
@@ -900,87 +829,7 @@ _fm_wheel:
     M4 = 12;
     // Pass E: timbre envelope. The stage changes at most twice in a block, so
     // release and sustain blocks run without per-sample branches.
-    I1 = _fm_ctl;
-    MODIFY(I1,2) (NW); // envelope word at offset 0
-    F8 = DM(5,I0);
-    R0 = DM(_fm_held);
-    R0 = PASS R0;
-    IF EQ JUMP _fm_env_release;
-    R0 = DM(6,I0);
-    R0 = PASS R0;
-    IF EQ JUMP _fm_env_attack;
-    R1 = 1;
-    COMP(R0,R1);
-    IF EQ JUMP _fm_env_decay;
-    F8 = DM(_fm_sustain);
-    LCNTR = 8, DO _fm_env_sustain_last UNTIL LCE;
-    DM(I1,M4) = F8;
-    DM(I1,M4) = F8;
-    DM(I1,M4) = F8;
-_fm_env_sustain_last:
-    DM(I1,M4) = F8;
-    JUMP _fm_env_done;
-_fm_env_release:
-    F9 = DM(_fm_release);
-    F11 = 0.0;
-    LCNTR = 16, DO _fm_env_release_last UNTIL LCE;
-    F8 = F8 + F9;
-    F8 = MAX(F8,F11);
-    DM(I1,M4) = F8;
-    F8 = F8 + F9;
-    F8 = MAX(F8,F11);
-_fm_env_release_last:
-    DM(I1,M4) = F8;
-    R0 = 3;
-    DM(6,I0) = R0;
-    JUMP _fm_env_done;
-_fm_env_attack:
-    R13 = 32;
-    F9 = DM(_fm_attack);
-    F11 = 1.0;
-_fm_env_attack_sample:
-    F8 = F8 + F9;
-    COMP(F8,F11);
-    IF LT JUMP _fm_env_attack_keep;
-    F8 = PASS F11;
-    R0 = 1;
-    DM(6,I0) = R0;
-    DM(I1,M4) = F8;
-    R13 = R13 - 1;
-    IF EQ JUMP _fm_env_done;
-    JUMP _fm_env_decay_from;
-_fm_env_attack_keep:
-    DM(I1,M4) = F8;
-    R13 = R13 - 1;
-    IF NE JUMP _fm_env_attack_sample;
-    JUMP _fm_env_done;
-_fm_env_decay:
-    R13 = 32;
-_fm_env_decay_from:
-    F9 = DM(_fm_decay);
-    F11 = DM(_fm_sustain);
-_fm_env_decay_sample:
-    F8 = F8 + F9;
-    COMP(F8,F11);
-    IF GT JUMP _fm_env_decay_keep;
-    F8 = PASS F11;
-    R0 = 2;
-    DM(6,I0) = R0;
-    DM(I1,M4) = F8;
-    R13 = R13 - 1;
-    IF EQ JUMP _fm_env_done;
-_fm_env_hold_rest:
-    // Sustain reached inside the block: the remaining samples hold it.
-    DM(I1,M4) = F8;
-    R13 = R13 - 1;
-    IF NE JUMP _fm_env_hold_rest;
-    JUMP _fm_env_done;
-_fm_env_decay_keep:
-    DM(I1,M4) = F8;
-    R13 = R13 - 1;
-    IF NE JUMP _fm_env_decay_sample;
-_fm_env_done:
-    DM(5,I0) = F8;
+    CALL _fm_timbre;
     // Pass C: amplitude, key-tracking scale and smoothed depth per sample.
     F5 = DM(_fm_key_step);
     F8 = DM(8,I0);
@@ -1427,6 +1276,256 @@ _fm_wrap_phases:
     R14 = DM(_fm_r14);
     R15 = DM(_fm_r15);
     RTS;
+// Produce one block and commit the timbre envelope's endpoint and stage.
+_fm_timbre:
+    I1 = _fm_ctl;
+    MODIFY(I1,2) (NW); // envelope word at offset 0
+    F8 = DM(5,I0);
+    R0 = DM(_fm_held);
+    R0 = PASS R0;
+    IF EQ JUMP _fm_env_release;
+    R0 = DM(6,I0);
+    R0 = PASS R0;
+    IF EQ JUMP _fm_env_attack;
+    R1 = 1;
+    COMP(R0,R1);
+    IF EQ JUMP _fm_env_decay;
+    F8 = DM(_fm_sustain);
+    LCNTR = 8, DO _fm_env_sustain_last UNTIL LCE;
+    DM(I1,M4) = F8;
+    DM(I1,M4) = F8;
+    DM(I1,M4) = F8;
+_fm_env_sustain_last:
+    DM(I1,M4) = F8;
+    JUMP _fm_env_done;
+_fm_env_release:
+    F9 = DM(_fm_release);
+    F11 = 0.0;
+    LCNTR = 16, DO _fm_env_release_last UNTIL LCE;
+    F8 = F8 + F9;
+    F8 = MAX(F8,F11);
+    DM(I1,M4) = F8;
+    F8 = F8 + F9;
+    F8 = MAX(F8,F11);
+_fm_env_release_last:
+    DM(I1,M4) = F8;
+    R0 = 3;
+    DM(6,I0) = R0;
+    JUMP _fm_env_done;
+_fm_env_attack:
+    R13 = 32;
+    F9 = DM(_fm_attack);
+    F11 = 1.0;
+_fm_env_attack_sample:
+    F8 = F8 + F9;
+    COMP(F8,F11);
+    IF LT JUMP _fm_env_attack_keep;
+    F8 = PASS F11;
+    R0 = 1;
+    DM(6,I0) = R0;
+    DM(I1,M4) = F8;
+    R13 = R13 - 1;
+    IF EQ JUMP _fm_env_done;
+    JUMP _fm_env_decay_from;
+_fm_env_attack_keep:
+    DM(I1,M4) = F8;
+    R13 = R13 - 1;
+    IF NE JUMP _fm_env_attack_sample;
+    JUMP _fm_env_done;
+_fm_env_decay:
+    R13 = 32;
+_fm_env_decay_from:
+    F9 = DM(_fm_decay);
+    F11 = DM(_fm_sustain);
+_fm_env_decay_sample:
+    F8 = F8 + F9;
+    COMP(F8,F11);
+    IF GT JUMP _fm_env_decay_keep;
+    F8 = PASS F11;
+    R0 = 2;
+    DM(6,I0) = R0;
+    DM(I1,M4) = F8;
+    R13 = R13 - 1;
+    IF EQ JUMP _fm_env_done;
+_fm_env_hold_rest:
+    // Sustain reached inside the block: the remaining samples hold it.
+    DM(I1,M4) = F8;
+    R13 = R13 - 1;
+    IF NE JUMP _fm_env_hold_rest;
+    JUMP _fm_env_done;
+_fm_env_decay_keep:
+    DM(I1,M4) = F8;
+    R13 = R13 - 1;
+    IF NE JUMP _fm_env_decay_sample;
+_fm_env_done:
+    DM(5,I0) = F8;
+    RTS;
+
+// I2 is the active extended SYNC bank. Decode the envelope once per block.
+.GLOBAL _sync_bank;
+_sync_bank:
+    I1 = I2;
+    CALL _fm_unpack_bank;
+    R0 = DM(0,I1);
+    R0 = FEXT R0 BY 0:1;
+    F0 = FLOAT R0;
+    DM(_sync_shape_target) = F0;
+    R0 = DM(1,I1);
+    F0 = FLOAT R0;
+    F1 = 0.007874015748;
+    F0 = F0 * F1;
+    DM(_sync_window_target) = F0;
+    JUMP _fm_env_parameters;
+
+// FM and SYNC are mutually exclusive. The same record keeps each note's
+// timbre through steals, release tails and independent arp retriggers.
+.GLOBAL _sync_note;
+_sync_note:
+    CALL _fm_owner;
+    R0 = PASS R0;
+    IF EQ JUMP _sync_note_ready;
+    DM(0,I1) = R8;
+    R0 = DM(_fm_lane);
+    DM(1,I1) = R0;
+    R0 = 0;
+    DM(5,I1) = R0;
+    DM(6,I1) = R0;
+    DM(9,I1) = R0; // previous signed envelope contribution
+    R0 = DM(_sync_window_target);
+    DM(8,I1) = R0;
+    R0 = DM(_sync_shape_target);
+    DM(10,I1) = R0;
+_sync_note_ready:
+    I0 = I1;
+    F0 = DM(8,I0);
+    DM(_sync_window_start) = F0;
+    F1 = DM(_sync_window_target);
+    DM(8,I0) = F1;
+    F0 = DM(10,I0);
+    F1 = DM(_sync_shape_target);
+    F1 = F1 - F0;
+    F2 = 0.0327838995;
+    F1 = F1 * F2;
+    F0 = F0 + F1;
+    DM(10,I0) = F0;
+    DM(_sync_shape) = F0;
+    R0 = DM(_fm_gate);
+    R0 = FEXT R0 BY 0:2;
+    R1 = 1;
+    COMP(R0,R1);
+    R0 = 0;
+    IF EQ R0 = R1;
+    DM(_fm_held) = R0;
+    // In SYNC M4=8, which also fits the shared _fm_ctl scratch. The ratio
+    // ramp needs only the start and end of this note's timbre envelope.
+    // The previous modulated endpoint also interpolates a live amount lock.
+    F7 = DM(9,I0);
+    CALL _fm_timbre;
+    F9 = DM(_fm_env_amount);
+    F8 = F8 * F9;
+    DM(9,I0) = F8;
+    F11 = DM(_sync_amount_start);
+    F12 = DM(_sync_amount_end);
+    F11 = F11 + F7;
+    F12 = F12 + F8;
+    F0 = 0.0;
+    F11 = MAX(F11,F0);
+    F12 = MAX(F12,F0);
+    F0 = 1.0;
+    F11 = MIN(F11,F0);
+    F12 = MIN(F12,F0);
+    RTS;
+
+// I0 points at a sounding slot. Return its lane/token record in I1,
+// with nonzero R0 for a new owner. Shared releases retain their history.
+_fm_owner:
+    R0 = DM(0,I0);
+    DM(_fm_token) = R0;
+    R0 = DM(1,I0);
+    DM(_fm_gate) = R0;
+    R1 = 4;
+    R0 = R0 AND R1;
+    R0 = LSHIFT R0 BY 6;
+    R1 = DM(_fm_state);
+    R2 = 544;
+    R1 = R1 + R2;
+    R2 = I0;
+    COMP(R1,R2);
+    R1 = 256;
+    IF EQ R0 = R1;
+    DM(_fm_lane) = R0;
+    R0 = DM(_fm_state);
+    I1 = R0;
+    MODIFY(I1,296) (NW);
+    R2 = 8;
+    R3 = 0;
+    R8 = DM(_fm_token);
+_fm_find:
+    R0 = DM(0,I1);
+    COMP(R0,R8);
+    IF NE JUMP _fm_find_empty;
+    R0 = DM(1,I1);
+    R1 = 256;
+    R0 = R0 AND R1;
+    R1 = DM(_fm_lane);
+    COMP(R0,R1);
+    IF EQ JUMP _fm_owned;
+    R0 = DM(0,I1);
+_fm_find_empty:
+    R0 = PASS R0;
+    IF EQ R3 = I1;
+    MODIFY(I1,48) (NW);
+    R2 = R2 - 1;
+    IF NE JUMP _fm_find;
+    R3 = PASS R3;
+    IF NE JUMP _fm_unowned;
+    R0 = DM(_fm_state);
+    I1 = R0;
+    MODIFY(I1,296) (NW);
+    R2 = 8;
+_fm_stale:
+    R9 = DM(0,I1);
+    R7 = DM(1,I1);
+    R0 = 256;
+    R7 = R7 AND R0;
+    R0 = DM(_fm_state);
+    I2 = R0;
+    R10 = 6;
+_fm_live:
+    R0 = DM(0,I2);
+    COMP(R0,R9);
+    IF NE JUMP _fm_live_next;
+    R0 = DM(1,I2);
+    R1 = 4;
+    R0 = R0 AND R1;
+    R0 = LSHIFT R0 BY 6;
+    COMP(R0,R7);
+    IF EQ JUMP _fm_record_next;
+_fm_live_next:
+    MODIFY(I2,8) (NW);
+    R10 = R10 - 1;
+    IF NE JUMP _fm_live;
+    R0 = DM(_fm_state);
+    I2 = R0;
+    R0 = DM(136,I2);
+    COMP(R0,R9);
+    IF NE JUMP _fm_reclaim;
+    R0 = 256;
+    COMP(R7,R0);
+    IF NE JUMP _fm_reclaim;
+_fm_record_next:
+    MODIFY(I1,48) (NW);
+    R2 = R2 - 1;
+    IF NE JUMP _fm_stale;
+_fm_reclaim:
+    R3 = I1;
+_fm_unowned:
+    I1 = R3;
+    R0 = 1;
+    RTS;
+_fm_owned:
+    R0 = 0;
+    RTS;
 // F0 cycles -> fractional cycles. ScratchR0,F1; bounded for all legal ratios.
 _fm_wrap:
     R2 = TRUNC F0;
@@ -1463,6 +1562,8 @@ _fm_sine_wrapped:
     F0 = F0 * F2;
     F0 = F0 + F1;
     RTS;
+.EXTERN _sync_amount_start;
+.EXTERN _sync_amount_end;
 .SECTION/DM seg_dmda;
 .GLOBAL _fm_enabled;
 .GLOBAL _fm_bank;
@@ -1602,390 +1703,7 @@ _fm_sine_wrapped:
 .VAR _fm_graphs_19 = 0x3f333333;
 
 // Callback-local, non-reentrant scratch; persistent state remains2976 bytes.
-.VAR _fm_snapshots_data = 0;
-.VAR _fm_snapshots_data_1 = 0;
-.VAR _fm_snapshots_data_2 = 0;
-.VAR _fm_snapshots_data_3 = 0;
-.VAR _fm_snapshots_data_4 = 0;
-.VAR _fm_snapshots_data_5 = 0;
-.VAR _fm_snapshots_data_6 = 0;
-.VAR _fm_snapshots_data_7 = 0;
-.VAR _fm_snapshots_data_8 = 0;
-.VAR _fm_snapshots_data_9 = 0;
-.VAR _fm_snapshots_data_10 = 0;
-.VAR _fm_snapshots_data_11 = 0;
-.VAR _fm_snapshots_data_12 = 0;
-.VAR _fm_snapshots_data_13 = 0;
-.VAR _fm_snapshots_data_14 = 0;
-.VAR _fm_snapshots_data_15 = 0;
-.VAR _fm_snapshots_data_16 = 0;
-.VAR _fm_snapshots_data_17 = 0;
-.VAR _fm_snapshots_data_18 = 0;
-.VAR _fm_snapshots_data_19 = 0;
-.VAR _fm_snapshots_data_20 = 0;
-.VAR _fm_snapshots_data_21 = 0;
-.VAR _fm_snapshots_data_22 = 0;
-.VAR _fm_snapshots_data_23 = 0;
-.VAR _fm_snapshots_data_24 = 0;
-.VAR _fm_snapshots_data_25 = 0;
-.VAR _fm_snapshots_data_26 = 0;
-.VAR _fm_snapshots_data_27 = 0;
-.VAR _fm_snapshots_data_28 = 0;
-.VAR _fm_snapshots_data_29 = 0;
-.VAR _fm_snapshots_data_30 = 0;
-.VAR _fm_snapshots_data_31 = 0;
-.VAR _fm_snapshots_data_32 = 0;
-.VAR _fm_snapshots_data_33 = 0;
-.VAR _fm_snapshots_data_34 = 0;
-.VAR _fm_snapshots_data_35 = 0;
-.VAR _fm_snapshots_data_36 = 0;
-.VAR _fm_snapshots_data_37 = 0;
-.VAR _fm_snapshots_data_38 = 0;
-.VAR _fm_snapshots_data_39 = 0;
-.VAR _fm_snapshots_data_40 = 0;
-.VAR _fm_snapshots_data_41 = 0;
-.VAR _fm_snapshots_data_42 = 0;
-.VAR _fm_snapshots_data_43 = 0;
-.VAR _fm_snapshots_data_44 = 0;
-.VAR _fm_snapshots_data_45 = 0;
-.VAR _fm_snapshots_data_46 = 0;
-.VAR _fm_snapshots_data_47 = 0;
-.VAR _fm_snapshots_data_48 = 0;
-.VAR _fm_snapshots_data_49 = 0;
-.VAR _fm_snapshots_data_50 = 0;
-.VAR _fm_snapshots_data_51 = 0;
-.VAR _fm_snapshots_data_52 = 0;
-.VAR _fm_snapshots_data_53 = 0;
-.VAR _fm_snapshots_data_54 = 0;
-.VAR _fm_snapshots_data_55 = 0;
-.VAR _fm_snapshots_data_56 = 0;
-.VAR _fm_snapshots_data_57 = 0;
-.VAR _fm_snapshots_data_58 = 0;
-.VAR _fm_snapshots_data_59 = 0;
-.VAR _fm_snapshots_data_60 = 0;
-.VAR _fm_snapshots_data_61 = 0;
-.VAR _fm_snapshots_data_62 = 0;
-.VAR _fm_snapshots_data_63 = 0;
-.VAR _fm_snapshots_data_64 = 0;
-.VAR _fm_snapshots_data_65 = 0;
-.VAR _fm_snapshots_data_66 = 0;
-.VAR _fm_snapshots_data_67 = 0;
-.VAR _fm_snapshots_data_68 = 0;
-.VAR _fm_snapshots_data_69 = 0;
-.VAR _fm_snapshots_data_70 = 0;
-.VAR _fm_snapshots_data_71 = 0;
-.VAR _fm_snapshots_data_72 = 0;
-.VAR _fm_snapshots_data_73 = 0;
-.VAR _fm_snapshots_data_74 = 0;
-.VAR _fm_snapshots_data_75 = 0;
-.VAR _fm_snapshots_data_76 = 0;
-.VAR _fm_snapshots_data_77 = 0;
-.VAR _fm_snapshots_data_78 = 0;
-.VAR _fm_snapshots_data_79 = 0;
-.VAR _fm_snapshots_data_80 = 0;
-.VAR _fm_snapshots_data_81 = 0;
-.VAR _fm_snapshots_data_82 = 0;
-.VAR _fm_snapshots_data_83 = 0;
-.VAR _fm_snapshots_data_84 = 0;
-.VAR _fm_snapshots_data_85 = 0;
-.VAR _fm_snapshots_data_86 = 0;
-.VAR _fm_snapshots_data_87 = 0;
-.VAR _fm_snapshots_data_88 = 0;
-.VAR _fm_snapshots_data_89 = 0;
-.VAR _fm_snapshots_data_90 = 0;
-.VAR _fm_snapshots_data_91 = 0;
-.VAR _fm_snapshots_data_92 = 0;
-.VAR _fm_snapshots_data_93 = 0;
-.VAR _fm_snapshots_data_94 = 0;
-.VAR _fm_snapshots_data_95 = 0;
-.VAR _fm_snapshots_data_96 = 0;
-.VAR _fm_snapshots_data_97 = 0;
-.VAR _fm_snapshots_data_98 = 0;
-.VAR _fm_snapshots_data_99 = 0;
-.VAR _fm_snapshots_data_100 = 0;
-.VAR _fm_snapshots_data_101 = 0;
-.VAR _fm_snapshots_data_102 = 0;
-.VAR _fm_snapshots_data_103 = 0;
-.VAR _fm_snapshots_data_104 = 0;
-.VAR _fm_snapshots_data_105 = 0;
-.VAR _fm_snapshots_data_106 = 0;
-.VAR _fm_snapshots_data_107 = 0;
-.VAR _fm_snapshots_data_108 = 0;
-.VAR _fm_snapshots_data_109 = 0;
-.VAR _fm_snapshots_data_110 = 0;
-.VAR _fm_snapshots_data_111 = 0;
-.VAR _fm_snapshots_data_112 = 0;
-.VAR _fm_snapshots_data_113 = 0;
-.VAR _fm_snapshots_data_114 = 0;
-.VAR _fm_snapshots_data_115 = 0;
-.VAR _fm_snapshots_data_116 = 0;
-.VAR _fm_snapshots_data_117 = 0;
-.VAR _fm_snapshots_data_118 = 0;
-.VAR _fm_snapshots_data_119 = 0;
-.VAR _fm_snapshots_data_120 = 0;
-.VAR _fm_snapshots_data_121 = 0;
-.VAR _fm_snapshots_data_122 = 0;
-.VAR _fm_snapshots_data_123 = 0;
-.VAR _fm_snapshots_data_124 = 0;
-.VAR _fm_snapshots_data_125 = 0;
-.VAR _fm_snapshots_data_126 = 0;
-.VAR _fm_snapshots_data_127 = 0;
-.VAR _fm_snapshots_data_128 = 0;
-.VAR _fm_snapshots_data_129 = 0;
-.VAR _fm_snapshots_data_130 = 0;
-.VAR _fm_snapshots_data_131 = 0;
-.VAR _fm_snapshots_data_132 = 0;
-.VAR _fm_snapshots_data_133 = 0;
-.VAR _fm_snapshots_data_134 = 0;
-.VAR _fm_snapshots_data_135 = 0;
-.VAR _fm_snapshots_data_136 = 0;
-.VAR _fm_snapshots_data_137 = 0;
-.VAR _fm_snapshots_data_138 = 0;
-.VAR _fm_snapshots_data_139 = 0;
-.VAR _fm_snapshots_data_140 = 0;
-.VAR _fm_snapshots_data_141 = 0;
-.VAR _fm_snapshots_data_142 = 0;
-.VAR _fm_snapshots_data_143 = 0;
-.VAR _fm_snapshots_data_144 = 0;
-.VAR _fm_snapshots_data_145 = 0;
-.VAR _fm_snapshots_data_146 = 0;
-.VAR _fm_snapshots_data_147 = 0;
-.VAR _fm_snapshots_data_148 = 0;
-.VAR _fm_snapshots_data_149 = 0;
-.VAR _fm_snapshots_data_150 = 0;
-.VAR _fm_snapshots_data_151 = 0;
-.VAR _fm_snapshots_data_152 = 0;
-.VAR _fm_snapshots_data_153 = 0;
-.VAR _fm_snapshots_data_154 = 0;
-.VAR _fm_snapshots_data_155 = 0;
-.VAR _fm_snapshots_data_156 = 0;
-.VAR _fm_snapshots_data_157 = 0;
-.VAR _fm_snapshots_data_158 = 0;
-.VAR _fm_snapshots_data_159 = 0;
-.VAR _fm_snapshots_data_160 = 0;
-.VAR _fm_snapshots_data_161 = 0;
-.VAR _fm_snapshots_data_162 = 0;
-.VAR _fm_snapshots_data_163 = 0;
-.VAR _fm_snapshots_data_164 = 0;
-.VAR _fm_snapshots_data_165 = 0;
-.VAR _fm_snapshots_data_166 = 0;
-.VAR _fm_snapshots_data_167 = 0;
-.VAR _fm_snapshots_data_168 = 0;
-.VAR _fm_snapshots_data_169 = 0;
-.VAR _fm_snapshots_data_170 = 0;
-.VAR _fm_snapshots_data_171 = 0;
-.VAR _fm_snapshots_data_172 = 0;
-.VAR _fm_snapshots_data_173 = 0;
-.VAR _fm_snapshots_data_174 = 0;
-.VAR _fm_snapshots_data_175 = 0;
-.VAR _fm_snapshots_data_176 = 0;
-.VAR _fm_snapshots_data_177 = 0;
-.VAR _fm_snapshots_data_178 = 0;
-.VAR _fm_snapshots_data_179 = 0;
-.VAR _fm_snapshots_data_180 = 0;
-.VAR _fm_snapshots_data_181 = 0;
-.VAR _fm_snapshots_data_182 = 0;
-.VAR _fm_snapshots_data_183 = 0;
-.VAR _fm_snapshots_data_184 = 0;
-.VAR _fm_snapshots_data_185 = 0;
-.VAR _fm_snapshots_data_186 = 0;
-.VAR _fm_snapshots_data_187 = 0;
-.VAR _fm_snapshots_data_188 = 0;
-.VAR _fm_snapshots_data_189 = 0;
-.VAR _fm_snapshots_data_190 = 0;
-.VAR _fm_snapshots_data_191 = 0;
-.VAR _fm_snapshots_data_192 = 0;
-.VAR _fm_snapshots_data_193 = 0;
-.VAR _fm_snapshots_data_194 = 0;
-.VAR _fm_snapshots_data_195 = 0;
-.VAR _fm_snapshots_data_196 = 0;
-.VAR _fm_snapshots_data_197 = 0;
-.VAR _fm_snapshots_data_198 = 0;
-.VAR _fm_snapshots_data_199 = 0;
-.VAR _fm_snapshots_data_200 = 0;
-.VAR _fm_snapshots_data_201 = 0;
-.VAR _fm_snapshots_data_202 = 0;
-.VAR _fm_snapshots_data_203 = 0;
-.VAR _fm_snapshots_data_204 = 0;
-.VAR _fm_snapshots_data_205 = 0;
-.VAR _fm_snapshots_data_206 = 0;
-.VAR _fm_snapshots_data_207 = 0;
-.VAR _fm_snapshots_data_208 = 0;
-.VAR _fm_snapshots_data_209 = 0;
-.VAR _fm_snapshots_data_210 = 0;
-.VAR _fm_snapshots_data_211 = 0;
-.VAR _fm_snapshots_data_212 = 0;
-.VAR _fm_snapshots_data_213 = 0;
-.VAR _fm_snapshots_data_214 = 0;
-.VAR _fm_snapshots_data_215 = 0;
-.VAR _fm_snapshots_data_216 = 0;
-.VAR _fm_snapshots_data_217 = 0;
-.VAR _fm_snapshots_data_218 = 0;
-.VAR _fm_snapshots_data_219 = 0;
-.VAR _fm_snapshots_data_220 = 0;
-.VAR _fm_snapshots_data_221 = 0;
-.VAR _fm_snapshots_data_222 = 0;
-.VAR _fm_snapshots_data_223 = 0;
-.VAR _fm_snapshots_data_224 = 0;
-.VAR _fm_snapshots_data_225 = 0;
-.VAR _fm_snapshots_data_226 = 0;
-.VAR _fm_snapshots_data_227 = 0;
-.VAR _fm_snapshots_data_228 = 0;
-.VAR _fm_snapshots_data_229 = 0;
-.VAR _fm_snapshots_data_230 = 0;
-.VAR _fm_snapshots_data_231 = 0;
-.VAR _fm_snapshots_data_232 = 0;
-.VAR _fm_snapshots_data_233 = 0;
-.VAR _fm_snapshots_data_234 = 0;
-.VAR _fm_snapshots_data_235 = 0;
-.VAR _fm_snapshots_data_236 = 0;
-.VAR _fm_snapshots_data_237 = 0;
-.VAR _fm_snapshots_data_238 = 0;
-.VAR _fm_snapshots_data_239 = 0;
-.VAR _fm_snapshots_data_240 = 0;
-.VAR _fm_snapshots_data_241 = 0;
-.VAR _fm_snapshots_data_242 = 0;
-.VAR _fm_snapshots_data_243 = 0;
-.VAR _fm_snapshots_data_244 = 0;
-.VAR _fm_snapshots_data_245 = 0;
-.VAR _fm_snapshots_data_246 = 0;
-.VAR _fm_snapshots_data_247 = 0;
-.VAR _fm_snapshots_data_248 = 0;
-.VAR _fm_snapshots_data_249 = 0;
-.VAR _fm_snapshots_data_250 = 0;
-.VAR _fm_snapshots_data_251 = 0;
-.VAR _fm_snapshots_data_252 = 0;
-.VAR _fm_snapshots_data_253 = 0;
-.VAR _fm_snapshots_data_254 = 0;
-.VAR _fm_snapshots_data_255 = 0;
-.VAR _fm_snapshots_data_256 = 0;
-.VAR _fm_snapshots_data_257 = 0;
-.VAR _fm_snapshots_data_258 = 0;
-.VAR _fm_snapshots_data_259 = 0;
-.VAR _fm_snapshots_data_260 = 0;
-.VAR _fm_snapshots_data_261 = 0;
-.VAR _fm_snapshots_data_262 = 0;
-.VAR _fm_snapshots_data_263 = 0;
-.VAR _fm_snapshots_data_264 = 0;
-.VAR _fm_snapshots_data_265 = 0;
-.VAR _fm_snapshots_data_266 = 0;
-.VAR _fm_snapshots_data_267 = 0;
-.VAR _fm_snapshots_data_268 = 0;
-.VAR _fm_snapshots_data_269 = 0;
-.VAR _fm_snapshots_data_270 = 0;
-.VAR _fm_snapshots_data_271 = 0;
-.VAR _fm_snapshots_data_272 = 0;
-.VAR _fm_snapshots_data_273 = 0;
-.VAR _fm_snapshots_data_274 = 0;
-.VAR _fm_snapshots_data_275 = 0;
-.VAR _fm_snapshots_data_276 = 0;
-.VAR _fm_snapshots_data_277 = 0;
-.VAR _fm_snapshots_data_278 = 0;
-.VAR _fm_snapshots_data_279 = 0;
-.VAR _fm_snapshots_data_280 = 0;
-.VAR _fm_snapshots_data_281 = 0;
-.VAR _fm_snapshots_data_282 = 0;
-.VAR _fm_snapshots_data_283 = 0;
-.VAR _fm_snapshots_data_284 = 0;
-.VAR _fm_snapshots_data_285 = 0;
-.VAR _fm_snapshots_data_286 = 0;
-.VAR _fm_snapshots_data_287 = 0;
-.VAR _fm_snapshots_data_288 = 0;
-.VAR _fm_snapshots_data_289 = 0;
-.VAR _fm_snapshots_data_290 = 0;
-.VAR _fm_snapshots_data_291 = 0;
-.VAR _fm_snapshots_data_292 = 0;
-.VAR _fm_snapshots_data_293 = 0;
-.VAR _fm_snapshots_data_294 = 0;
-.VAR _fm_snapshots_data_295 = 0;
-.VAR _fm_snapshots_data_296 = 0;
-.VAR _fm_snapshots_data_297 = 0;
-.VAR _fm_snapshots_data_298 = 0;
-.VAR _fm_snapshots_data_299 = 0;
-.VAR _fm_snapshots_data_300 = 0;
-.VAR _fm_snapshots_data_301 = 0;
-.VAR _fm_snapshots_data_302 = 0;
-.VAR _fm_snapshots_data_303 = 0;
-.VAR _fm_snapshots_data_304 = 0;
-.VAR _fm_snapshots_data_305 = 0;
-.VAR _fm_snapshots_data_306 = 0;
-.VAR _fm_snapshots_data_307 = 0;
-.VAR _fm_snapshots_data_308 = 0;
-.VAR _fm_snapshots_data_309 = 0;
-.VAR _fm_snapshots_data_310 = 0;
-.VAR _fm_snapshots_data_311 = 0;
-.VAR _fm_snapshots_data_312 = 0;
-.VAR _fm_snapshots_data_313 = 0;
-.VAR _fm_snapshots_data_314 = 0;
-.VAR _fm_snapshots_data_315 = 0;
-.VAR _fm_snapshots_data_316 = 0;
-.VAR _fm_snapshots_data_317 = 0;
-.VAR _fm_snapshots_data_318 = 0;
-.VAR _fm_snapshots_data_319 = 0;
-.VAR _fm_snapshots_data_320 = 0;
-.VAR _fm_snapshots_data_321 = 0;
-.VAR _fm_snapshots_data_322 = 0;
-.VAR _fm_snapshots_data_323 = 0;
-.VAR _fm_snapshots_data_324 = 0;
-.VAR _fm_snapshots_data_325 = 0;
-.VAR _fm_snapshots_data_326 = 0;
-.VAR _fm_snapshots_data_327 = 0;
-.VAR _fm_snapshots_data_328 = 0;
-.VAR _fm_snapshots_data_329 = 0;
-.VAR _fm_snapshots_data_330 = 0;
-.VAR _fm_snapshots_data_331 = 0;
-.VAR _fm_snapshots_data_332 = 0;
-.VAR _fm_snapshots_data_333 = 0;
-.VAR _fm_snapshots_data_334 = 0;
-.VAR _fm_snapshots_data_335 = 0;
-.VAR _fm_snapshots_data_336 = 0;
-.VAR _fm_snapshots_data_337 = 0;
-.VAR _fm_snapshots_data_338 = 0;
-.VAR _fm_snapshots_data_339 = 0;
-.VAR _fm_snapshots_data_340 = 0;
-.VAR _fm_snapshots_data_341 = 0;
-.VAR _fm_snapshots_data_342 = 0;
-.VAR _fm_snapshots_data_343 = 0;
-.VAR _fm_snapshots_data_344 = 0;
-.VAR _fm_snapshots_data_345 = 0;
-.VAR _fm_snapshots_data_346 = 0;
-.VAR _fm_snapshots_data_347 = 0;
-.VAR _fm_snapshots_data_348 = 0;
-.VAR _fm_snapshots_data_349 = 0;
-.VAR _fm_snapshots_data_350 = 0;
-.VAR _fm_snapshots_data_351 = 0;
-.VAR _fm_snapshots_data_352 = 0;
-.VAR _fm_snapshots_data_353 = 0;
-.VAR _fm_snapshots_data_354 = 0;
-.VAR _fm_snapshots_data_355 = 0;
-.VAR _fm_snapshots_data_356 = 0;
-.VAR _fm_snapshots_data_357 = 0;
-.VAR _fm_snapshots_data_358 = 0;
-.VAR _fm_snapshots_data_359 = 0;
-.VAR _fm_snapshots_data_360 = 0;
-.VAR _fm_snapshots_data_361 = 0;
-.VAR _fm_snapshots_data_362 = 0;
-.VAR _fm_snapshots_data_363 = 0;
-.VAR _fm_snapshots_data_364 = 0;
-.VAR _fm_snapshots_data_365 = 0;
-.VAR _fm_snapshots_data_366 = 0;
-.VAR _fm_snapshots_data_367 = 0;
-.VAR _fm_snapshots_data_368 = 0;
-.VAR _fm_snapshots_data_369 = 0;
-.VAR _fm_snapshots_data_370 = 0;
-.VAR _fm_snapshots_data_371 = 0;
-.VAR _fm_snapshots_data_372 = 0;
-.VAR _fm_snapshots_data_373 = 0;
-.VAR _fm_snapshots_data_374 = 0;
-.VAR _fm_snapshots_data_375 = 0;
-.VAR _fm_snapshots_data_376 = 0;
-.VAR _fm_snapshots_data_377 = 0;
-.VAR _fm_snapshots_data_378 = 0;
-.VAR _fm_snapshots_data_379 = 0;
-.VAR _fm_snapshots_data_380 = 0;
-.VAR _fm_snapshots_data_381 = 0;
-.VAR _fm_snapshots_data_382 = 0;
-.VAR _fm_snapshots_data_383 = 0;
+.PKBSS _fm_snapshots_data, 1536; // eight 48-word pre-render snapshots
 .VAR _fm_step32 = 0;
 .VAR _fm_step33 = 0;
 .VAR _fm_step34 = 0;
@@ -2007,3 +1725,8 @@ _fm_sine_wrapped:
 .VAR _fm_key_step = 0;
 .PKBSS _fm_hist, 376; // 47 (odd, even) pairs: 15 history + 32 samples
 .PKBSS _fm_ctl, 1536; // 32 control records of 12 words
+
+.PKBSS _sync_window_target, 4;
+.PKBSS _sync_window_start, 4;
+.PKBSS _sync_shape_target, 4;
+.PKBSS _sync_shape, 4;

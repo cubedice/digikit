@@ -405,7 +405,26 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
       (value) => value !== undefined && value !== beforeSync && value <= 127,
       { emulatedMs: 5000, message: 'VOICE B sends the edited SYNC amount to the renderer' },
     );
+    const syncControls = async () => {
+      const packed = await dsp('_iv_shared_controls', 16 * 4, 10 * 4);
+      return {
+        shape: (packed?.readUInt32LE(0) ?? 0) >>> 16,
+        window: (packed?.readUInt32LE(4) ?? 0) >>> 16,
+        envelope: (packed?.readUInt32LE(36) ?? 0) >>> 16,
+      };
+    };
+    await turn(3, 16);
+    await turn(4, 26);
     await captureSrc('hard-sync-voice');
+    await nextSrcPage(1);
+    await turn(5, 27);
+    const poolSyncControls = await pollEmulated(
+      session,
+      syncControls,
+      (values) => values.shape === 0x201 && values.window > 0 && values.envelope > 100,
+      { emulatedMs: 5000, message: 'Sync sends shape, window and the signed ratio envelope' },
+    );
+    await captureSrc('hard-sync-envelope');
     const activeSound = await cf('ip_admission', 1);
     await panel.poolSave(1);
     const poolSound = 0x4291377a;
@@ -427,15 +446,18 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
       async () => ({
         family: await family(),
         sync: await syncAmount(),
+        ...await syncControls(),
         tune: await tune(),
         cutoff: await cutoff(),
         hits: await cf('tk_sequence_audio_hits'),
       }),
-      (state) => state.family === 4 && state.sync === poolSync && state.tune === poolTune && state.cutoff === lockedCutoff,
+      (state) => state.family === 4 && state.sync === poolSync && state.tune === poolTune &&
+        state.cutoff === lockedCutoff && state.shape === poolSyncControls.shape &&
+        state.window === poolSyncControls.window && state.envelope === poolSyncControls.envelope,
       {
         emulatedMs: 8000,
         intervalMs: 10,
-        message: 'the generated phrase recalls hard sync and its amount from the Sound lock with the stock cutoff lock',
+        message: 'the phrase recalls the Sync shape, window, envelope and amount with the stock cutoff lock',
       },
     );
     expect(await byte('track_keyboard_lanes')).not.toBe(0);

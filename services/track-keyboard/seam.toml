@@ -7,7 +7,8 @@
 # `zero` (d0 = 0), `minus1` (d0 = -1) or `jmp:SYMBOL` (the stock handler, with the caller's arguments). Without the service the
 # firmware runs stock: no ARP or KEYS page, no track keyboard, the stock step edits, MIDI routes and sequencer records.
 # Changing the order or the count changes the layout: bump `version`.
-version = 6
+# Match the shared CpPreset Sound and track-keyboard layout.
+version = 7
 
 [output]
 service_file = "services/track-keyboard.dks"

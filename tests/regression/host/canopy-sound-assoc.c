@@ -32,6 +32,18 @@ static void same_preset(const CpPreset *a, const CpPreset *b)
     assert(!memcmp(x, y, sizeof(x)));
 }
 
+static void update_record_crc(uint8_t record[SR_BYTES])
+{
+    uint16_t crc = 0xffff;
+    for (unsigned i = 0; i < SR_BYTES - 2; ++i) {
+        crc ^= (uint16_t)record[i] << 8;
+        for (unsigned bit = 0; bit < 8; ++bit)
+            crc = (uint16_t)((crc << 1) ^ (crc & 0x8000 ? 0x1021 : 0));
+    }
+    record[SR_BYTES - 2] = (uint8_t)(crc >> 8);
+    record[SR_BYTES - 1] = (uint8_t)crc;
+}
+
 static void test_record(void)
 {
     static const uint16_t high[32] = {11, 3,   127, 127, 500, 127, 8,   4,   6,    100, 75,
@@ -51,7 +63,7 @@ static void test_record(void)
             assert(sr_offset(j) != sr_offset(i));
     }
     assert(!sr_encode(&p, b) && b[0] == SR_FORMAT && sr_present(b) && !sr_decode(&got, b));
-    assert(!got.sync_amount);
+    assert(!got.sync_amount && !cp_has_sync_controls(&got));
     same_preset(&p, &got);
     for (uint32_t bit = 0; bit < SR_BYTES * 8; ++bit) {
         b[bit / 8] ^= (uint8_t)(1u << (bit % 8));
@@ -75,6 +87,40 @@ static void test_record(void)
         assert(!sr_encode(&q, b) && !sr_decode(&got, b));
         same_preset(&q, &got);
     }
+    CpPreset limit = p;
+    memcpy(limit.control, high, sizeof(high));
+    memcpy(limit.fm, fm_high, sizeof(fm_high));
+    limit.family = CP_FAMILY_SYNC;
+    limit.mode = KB_ROOT;
+    limit.sync_amount = 127;
+    limit.sync_shape = 1;
+    limit.sync_window = 127;
+    limit.sync_env = 100;
+    limit.shape = (KbShape){4, {0, 125, 126, 127}};
+    limit.control[CP_WT_CLOCK] = 0;
+    assert(!sr_encode(&limit, b) && b[0] == SR_SYNC_CONTROLS_FORMAT && !sr_decode(&got, b));
+    same_preset(&limit, &got);
+    /* A valid CRC cannot make the one reserved padding bit canonical. */
+    b[SR_BYTES - 3] |= 1;
+    update_record_crc(b);
+    assert(sr_decode(&got, b) < 0);
+    same_preset(&limit, &got);
+    limit.control[CP_WT_CLOCK] = 1;
+    limit.control[CP_WT_RATE] = 7;
+    limit.sync_env = -100;
+    limit.shape = (KbShape){4, {0, 1, 2, 3}};
+    assert(!sr_encode(&limit, b) && !sr_decode(&got, b));
+    same_preset(&limit, &got);
+    limit.sync_env = -101;
+    assert(!cp_valid(&limit) && sr_encode(&limit, b) < 0);
+    limit.sync_env = 101;
+    assert(!cp_valid(&limit) && sr_encode(&limit, b) < 0);
+    limit.sync_env = 0;
+    limit.sync_window = 128;
+    assert(!cp_valid(&limit) && sr_encode(&limit, b) < 0);
+    limit.sync_window = 0;
+    limit.sync_shape = 2;
+    assert(!cp_valid(&limit) && sr_encode(&limit, b) < 0);
     for (uint32_t n = 0; n < 400; ++n) {
         CpPreset q = p;
         for (uint32_t i = 0; i < 32; ++i)
@@ -92,6 +138,11 @@ static void test_record(void)
             q.control[CP_WT_RATE] = 7;
         q.family = (uint8_t)(n % (CP_FAMILY_SYNC + 1));
         q.sync_amount = (uint8_t)(n % 128);
+        if (n & 1) {
+            q.sync_shape = (uint8_t)((n >> 1) % 2);
+            q.sync_window = (uint8_t)(n % 128);
+            q.sync_env = (int8_t)((int32_t)(n % 201) - 100);
+        }
         q.mode = (uint8_t)(next() % 2);
         q.shape.count = (uint8_t)(next() % 5);
         uint8_t at = 0;
@@ -102,12 +153,18 @@ static void test_record(void)
         assert(cp_valid(&q));
         uint8_t record[CP_RECORD_BYTES];
         int sync = q.family == CP_FAMILY_SYNC || q.sync_amount;
-        assert(!cp_encode(&q, record) && record[4] == (sync ? 6 : 5));
+        int extended = cp_has_sync_controls(&q);
+        assert(!cp_encode(&q, record) && record[4] == (extended ? 7 : sync ? 6 : 5));
         assert(!cp_decode(&got, record, sizeof(record)));
         same_preset(&q, &got);
-        assert(!sr_encode(&q, b) && b[0] == (sync ? SR_SYNC_FORMAT : SR_FORMAT) &&
+        assert(!sr_encode(&q, b) &&
+               b[0] == (extended ? SR_SYNC_CONTROLS_FORMAT
+                        : sync   ? SR_SYNC_FORMAT
+                                 : SR_FORMAT) &&
                !sr_decode(&got, b));
         assert(got.shape.intervals[0] == 0 && got.sync_amount == q.sync_amount);
+        assert(got.sync_shape == q.sync_shape && got.sync_window == q.sync_window &&
+               got.sync_env == q.sync_env);
         same_preset(&q, &got);
     }
     /* Stock records carry zeros: no extension. Other formats are carried
@@ -116,7 +173,7 @@ static void test_record(void)
     assert(!sr_present(b) && sr_decode(&got, b) < 0);
     b[0] = 0xc0;
     assert(!sr_present(b));
-    b[0] = 0xc3;
+    b[0] = 0xc4;
     assert(sr_present(b) && sr_decode(&got, b) < 0);
     /* Scatter writes only the twenty halfwords, gather inverts it. */
     uint8_t record[0x455], before[0x455], back[SR_BYTES];

@@ -92,10 +92,16 @@ presets and lock IDs. These three pages are the only SRC layout.
 
 On the VOICE page, turn **A / WAVE** past FM to **SYNC**. Turn **B / SYNC** to
 increase the slave oscillator's ratio from 1× to 8×. The played note resets the
-slave every cycle, so fractional ratios add harmonics locked to the note. At 0
-the sound is a sine. High notes cap the effective ratio to reduce aliasing.
-**H / DRFT** adds movement, and the stock AMP page shapes the level. The SYNC
-amount can be parameter-locked or assigned to a MOD destination.
+slave every cycle, so fractional ratios add harmonics locked to the note. High notes cap the effective ratio to reduce aliasing.
+
+**C / SHAP** selects sine or a rounded triangle. **D / WIND** tapers the
+waveform around each cycle's reset for a softer tone. **H / DRFT** adds
+movement. On **FM ENV**, **A–D** set the timbre ADSR and **E / ENV** sets
+how far it sweeps the ratio above or below B's setting. The timing knobs
+are shared with the FM source in the same Sound. The stock AMP page shapes
+level independently. The Sync controls can be parameter-locked, and SYNC
+amount is available as a MOD destination. Older Sounds recall sine with
+WIND and ENV at zero.
 
 The track keyboard is CANOPY's only note engine: it plays CANOPY's tracks from
 the panel keys, the sequencer and MIDI on each track's channel in the DTII's

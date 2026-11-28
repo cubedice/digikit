@@ -66,7 +66,7 @@ int main(int argc, char **argv)
     ui.pending = 0;
     ui.native_tune_pending = 0; /* Fixture starts after an applied initial bank. */
     if (!strcmp(scenario, "shared-keyboard-layout")) {
-        static const uint8_t maps[3][3][8] = {
+        static const uint8_t maps[4][3][8] = {
             {{CS_WAVE, CP_COLOR, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CP_DRIFT},
              {CS_NONE, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CS_NONE},
              {CS_TUNE, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CP_ARP_MIX, CS_LEVEL}},
@@ -78,11 +78,16 @@ int main(int argc, char **argv)
             {{CS_WAVE, CP_FM_ALG, CP_FM_BAL, CP_FM_RTA, CP_FM_RTB, CP_FM_FB, CS_NONE, CP_DRIFT},
              {CP_FM_ATTACK, CP_FM_DECAY, CP_FM_SUSTAIN, CP_FM_RELEASE, CP_COLOR, CP_FM_ENV,
               CP_FM_VELOCITY, CS_NONE},
+             {CS_TUNE, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CP_ARP_MIX, CS_LEVEL}},
+            {{CS_WAVE, CP_SYNC_AMOUNT, CP_SYNC_SHAPE, CP_SYNC_WINDOW, CS_NONE, CS_NONE, CS_NONE,
+              CP_DRIFT},
+             {CP_SYNC_ATTACK, CP_SYNC_DECAY, CP_SYNC_SUSTAIN, CP_SYNC_RELEASE, CP_SYNC_ENV, CS_NONE,
+              CS_NONE, CS_NONE},
              {CS_TUNE, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CP_ARP_MIX, CS_LEVEL}}};
         /* the track keyboard's layout is the only one */
         assert(cs_shared_keyboard(&ui) && cs_pages(&ui) == 3 && ui.value[CP_CHORD] == 0);
         for (unsigned family = 0; family <= CP_FAMILY_SYNC; ++family) {
-            unsigned map = family == CP_FAMILY_WT ? 1 : family == CP_FAMILY_FM ? 2 : 0;
+            unsigned map = family < CP_FAMILY_WT ? 0 : family - 1;
             cs_metadata(&ui, family << 4);
             assert(cs_pages(&ui) == 3);
             for (unsigned page = 0; page < 3; ++page) {
@@ -320,6 +325,33 @@ int main(int argc, char **argv)
         assert(cv_lock_mask(&ui, &locks) == 2);
         assert(cs_edit(&ui, ui.token, 0, -32, 0, &id) == CS_EDIT && ui.value[CP_COLOR] == 64);
         assert(cs_edit(&ui, ui.token, 0, 32, 0, &id) == CS_EDIT && ui.value[CP_SYNC_AMOUNT] == 83);
+        assert(ui.value[CP_SYNC_WINDOW] == 0 && ui.value[CP_SYNC_ENV] == CP_SYNC_ENV_NEUTRAL);
+        assert(cs_edit(&ui, ui.token, 3, 127, 0, &id) == CS_EDIT && id == CP_SYNC_WINDOW);
+        if (CP_SYNC_SHAPE_MAX) {
+            for (uint32_t i = 1; i < CS_LIST_TICKS; ++i)
+                assert(cs_edit(&ui, ui.token, 2, 1, 0, &id) == CS_READONLY && id == CP_SYNC_SHAPE);
+            assert(cs_edit(&ui, ui.token, 2, 1, 0, &id) == CS_EDIT);
+        }
+        token = cs_context(&ui, 0, 12, 1, CS_FM_ENV, KB_PLAY, 0, 0, 0);
+        assert(cs_edit(&ui, token, 4, -73, 0, &id) == CS_EDIT && id == CP_SYNC_ENV);
+        assert(ui.sync_env == -73 && ui.value[CP_SYNC_ENV] == 27);
+        assert(cs_edit(&ui, token, 1, 60, 0, &id) == CS_EDIT && id == CP_SYNC_DECAY);
+        cv_build(&sync, &ui, &status, 0, "", "", 0);
+        assert(!strcmp(sync.label[4], "ENV") && !strcmp(sync.value[4], "-73%") &&
+               !strcmp(sync.value[1], "100"));
+        token = cs_context(&ui, 0, 12, 1, CS_VOICE, KB_PLAY, 0, 0, 0);
+        assert(cs_edit(&ui, token, 0, -4, 0, &id) == CS_EDIT && cs_family(&ui) == CP_FAMILY_FM &&
+               ui.value[CP_FM_DECAY] == 100);
+        assert(cs_edit(&ui, ui.token, 0, 4, 0, &id) == CS_EDIT && ui.value[CP_SYNC_WINDOW] == 127 &&
+               ui.value[CP_SYNC_ENV] == 27 && ui.value[CP_SYNC_SHAPE] == CP_SYNC_SHAPE_MAX &&
+               ui.value[CP_SYNC_DECAY] == 100);
+        assert(ui.wavetable[CP_WT_POS - 16] == 0 && ui.wavetable[CP_WT_TABLE - 16] == 4);
+        uint32_t detail[CP_CONTROLS];
+        for (uint32_t i = 0; i < CP_CONTROLS; ++i)
+            detail[i] = ui.value[i];
+        detail[CP_SYNC_SHAPE] |= CP_SYNC_WIRE;
+        cs_applied(&ui, 12, ui.revision, detail, ui.native_tune);
+        assert(!ui.pending && detail[CP_SYNC_SHAPE] == (CP_SYNC_WIRE | CP_SYNC_SHAPE_MAX));
     } else if (!strcmp(scenario, "wavetable-fm")) {
         CvDisplay d;
         char feedback[32];

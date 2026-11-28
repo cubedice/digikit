@@ -60,9 +60,20 @@ static const IlpRange ranges[] = {{0, 12, 0},
                                   {6321, 96, 53},
                                   {6418, 96, 54},
                                   {6515, 96, 55},
-                                  {6612, 127, ILP_SYNC_AMOUNT}};
+                                  {6612, 127, ILP_SYNC_AMOUNT},
+                                  /* 6740 is SYNC's WAVE choice. */
+                                  {6741, CP_SYNC_SHAPE_MAX, ILP_SYNC_SHAPE},
+                                  {6743, 127, ILP_SYNC_WINDOW},
+                                  {6871, 127, ILP_SYNC_ATTACK},
+                                  {6999, 127, ILP_SYNC_DECAY},
+                                  {7127, 100, ILP_SYNC_SUSTAIN},
+                                  {7228, 127, ILP_SYNC_RELEASE},
+                                  {7356, 200, ILP_SYNC_ENV}};
 /* A later WAVE choice cannot grow its original range into the next ID. */
 enum { SYNC_WAVE_ORDINAL = 6740 };
+static const uint8_t sync_controls[] = {CP_SYNC_SHAPE,   CP_SYNC_WINDOW,  CP_SYNC_ATTACK,
+                                        CP_SYNC_DECAY,   CP_SYNC_SUSTAIN, CP_SYNC_RELEASE,
+                                        CP_SYNC_ENV};
 #define RANGE_COUNT (sizeof(ranges) / sizeof(ranges[0]))
 uint32_t ilp_id_for(uint32_t family, uint32_t control)
 {
@@ -80,6 +91,10 @@ uint32_t ilp_id_for(uint32_t family, uint32_t control)
         return control;
     if (family == 3 && control >= 16 && control < 28)
         return ILP_FM_FIRST + control - 16;
+    if (family == CP_FAMILY_SYNC)
+        for (uint32_t i = 0; i < sizeof(sync_controls); ++i)
+            if (control == sync_controls[i])
+                return ILP_SYNC_SHAPE + i;
     return UINT32_MAX;
 }
 
@@ -91,8 +106,12 @@ uint32_t ilp_control_for(uint32_t family, uint32_t id)
         return id;
     if (id < 16)
         return family >= CP_FAMILY_FM && id == CP_COLOR ? UINT32_MAX : id;
-    if (family == CP_FAMILY_SYNC && id == ILP_SYNC_AMOUNT)
-        return CP_SYNC_AMOUNT;
+    if (family == CP_FAMILY_SYNC) {
+        if (id == ILP_SYNC_AMOUNT)
+            return CP_SYNC_AMOUNT;
+        if (id >= ILP_SYNC_SHAPE && id <= ILP_SYNC_ENV)
+            return sync_controls[id - ILP_SYNC_SHAPE];
+    }
     if (family == 2 && id >= 16 && id < 32)
         return id;
     if (family == 3 && id == ILP_FM_DEPTH)

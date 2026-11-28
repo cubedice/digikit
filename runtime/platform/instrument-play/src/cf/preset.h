@@ -58,7 +58,19 @@ enum {
     CP_FM_RELEASE = 24,
     CP_FM_ENV = 25,
     CP_FM_VELOCITY = 26,
-    CP_FM_WHEEL = 27
+    CP_FM_WHEEL = 27,
+    CP_SYNC_SHAPE = 16,
+    CP_SYNC_WINDOW = 17,
+    CP_SYNC_ATTACK = CP_FM_ATTACK,
+    CP_SYNC_DECAY = CP_FM_DECAY,
+    CP_SYNC_SUSTAIN = CP_FM_SUSTAIN,
+    CP_SYNC_RELEASE = CP_FM_RELEASE,
+    CP_SYNC_ENV = CP_FM_ENV,
+    CP_SYNC_SHAPE_MAX = 1,
+    CP_SYNC_ENV_NEUTRAL = 100,
+    /* CPSB family 4 used the WT bank before the Sync controls were added.
+     * Bit 9 is out of range for WT and fits the Sound-lock source packet. */
+    CP_SYNC_WIRE = 0x0200
 };
 /* Preserve CPST/CPS storage positions for older sounds, but never restore the
  * retired local-tempo or grid-clock modes into a live CANOPY instance. */
@@ -73,7 +85,8 @@ typedef struct {
     /* Remembered FM depth followed by the twelve active FM controls. The
      * original control bank always stores legacy COLOR and WT parameters. */
     uint16_t fm[13];
-    uint8_t sync_amount;
+    uint8_t sync_amount, sync_shape, sync_window;
+    int8_t sync_env;
 } CpPreset;
 /* OCTAVES stores signed spread with a +3 bias: 0..6 means -3..+3 additional
  * octaves in one direction. V1 stored total upward octaves (1..3).
@@ -88,6 +101,21 @@ static inline uint32_t cp_wave_family(uint32_t wave)
            : wave == CP_WAVE_SYNC ? CP_FAMILY_SYNC
            : wave == CP_WAVE_FM   ? CP_FAMILY_FM
                                   : CP_FAMILY_WT;
+}
+static inline int cp_has_sync_controls(const CpPreset *p)
+{
+    return p->sync_shape || p->sync_window || p->sync_env;
+}
+/* Source snapshots start with COLOR / FM depth / Sync amount, then the
+ * upper halfwords of CPSB. Sync and FM share the timbre ADSR timings. */
+static inline void cp_sync_source(uint16_t *source, uint32_t shape, uint32_t window, int32_t env,
+                                  const uint8_t timing[4])
+{
+    source[1 + CP_SYNC_SHAPE - 16] = (uint16_t)(CP_SYNC_WIRE | shape);
+    source[1 + CP_SYNC_WINDOW - 16] = (uint16_t)window;
+    for (uint32_t i = 0; i < 4; ++i)
+        source[1 + CP_SYNC_ATTACK - 16 + i] = timing[i];
+    source[1 + CP_SYNC_ENV - 16] = (uint16_t)(CP_SYNC_ENV_NEUTRAL + env);
 }
 /* Initialize the extension without changing any legacy sound parameter. */
 void cp_wavetable_defaults(uint16_t controls[CP_CONTROLS]);

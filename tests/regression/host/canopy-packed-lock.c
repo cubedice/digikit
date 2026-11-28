@@ -5,7 +5,7 @@
 #include "../../../runtime/platform/instrument-play/src/cf/src-lock-apply.h"
 #include "../../../runtime/platform/midi-events/src/cf/transport.h"
 #include "../../../runtime/platform/midi-events/src/cf/lock-wire.h"
-#include "../../../runtime/platform/instrument-play/src/cf/keyboard.h"
+#include "../../../runtime/platform/instrument-play/src/cf/preset.h"
 #include "../../../runtime/platform/instrument-play/src/cf/shared-notes.h"
 #include <stddef.h>
 
@@ -129,7 +129,7 @@ int main(void)
                                    0,   127, 127, 4,   700, 100, 1000, 2,   2,   1,   200, 127, 127,
                                    200, 200, 100, 15,  200, 200, -1,   -1,  8,   2,   300, -1,  -1,
                                    -1,  127, 3,   100, 15,  15,  100,  127, 127, 100, 127, 200, 200,
-                                   200, 96,  96,  96,  127, -1,  -1,   -1,  -1,  -1};
+                                   200, 96,  96,  96,  127, 1,   127,  127, 127, 100, 127, 200};
     /* Every valid control/value pair round-trips, including the long WT
      * ranges and the separate FM bank. Stock UI locks never match the tag. */
     for (uint32_t id = 0; id < ILP_ID_LIMIT; ++id) {
@@ -158,6 +158,10 @@ int main(void)
     assert(ilp_id_for(0, 17) == UINT32_MAX && ilp_id_for(5, 0) == UINT32_MAX);
     assert(ilp_id_for(4, 2) == ILP_SYNC_AMOUNT && ilp_control_for(4, 2) == UINT32_MAX);
     assert(ilp_control_for(3, ILP_SYNC_AMOUNT) == UINT32_MAX);
+    assert(ilp_id_for(CP_FAMILY_SYNC, CP_SYNC_WINDOW) == ILP_SYNC_WINDOW);
+    assert(ilp_control_for(CP_FAMILY_SYNC, ILP_SYNC_ENV) == CP_SYNC_ENV);
+    assert(ilp_control_for(CP_FAMILY_WT, ILP_SYNC_ENV) == UINT32_MAX);
+    assert(ilp_control_for(CP_FAMILY_FM, ILP_SYNC_ATTACK) == UINT32_MAX);
     assert(ilp_pack(ILP_RATE, 1000, &encoded));
     encoded = 0x1234;
     assert(!ilp_pack(ILP_ID_LIMIT, 0, &encoded) && encoded == 0x1234);
@@ -276,6 +280,18 @@ int main(void)
     applied[0] = 0x12345678;
     assert(ilp_apply(base, &snapshot, applied) == ILP_APPLY_UNSUPPORTED &&
            applied[0] == 0x12345678);
+    base[1] = CP_FAMILY_SYNC;
+    base[CP_SYNC_SHAPE] = (uint32_t)CP_SYNC_WIRE << 16;
+    snapshot = (IlpSnapshot){.count = 3,
+                             .pair = {{ILP_SYNC_SHAPE, 1},
+                                      {ILP_SYNC_WINDOW, 99},
+                                      {ILP_SYNC_ENV, 0}}};
+    assert(ilp_apply(base, &snapshot, applied) == 1);
+    assert((applied[CP_SYNC_SHAPE] >> 16) == (CP_SYNC_WIRE | 1));
+    assert((applied[CP_SYNC_WINDOW] >> 16) == 99 && (applied[CP_SYNC_ENV] >> 16) == 0);
+    assert((base[CP_SYNC_SHAPE] >> 16) == CP_SYNC_WIRE);
+    base[CP_SYNC_SHAPE] = 0;
+    assert(ilp_apply(base, &snapshot, applied) == 1 && applied[CP_SYNC_SHAPE] == 0);
     event.count = 1;
     assert(ilp_pack(17, 700, &encoded));
     event.entry[0] = (IlpEventEntry){26, (int16_t)encoded, 0};

@@ -246,11 +246,12 @@ static int32_t finite_env_time(const CvDisplay *d, uint32_t control)
 }
 static void shared_envelope(const uint8_t *view, uint8_t *b, const CvDisplay *d)
 {
-    int fm = d->family == 3;
-    int32_t attack = native_index(d, fm ? CP_FM_ATTACK : CP_WT_ATTACK) << 8;
-    int32_t decay = fm ? finite_env_time(d, CP_FM_DECAY) : 0;
-    int32_t sustain = fm ? (d->raw[CP_FM_SUSTAIN] * 0x7f00 + 50) / 100 : 0x7f00;
-    int32_t release = finite_env_time(d, fm ? CP_FM_RELEASE : CP_WT_RELEASE);
+    /* Sync and four-operator FM share their ADSR timing. The WT envelope is AR. */
+    int adsr = d->family == CP_FAMILY_FM || d->family == CP_FAMILY_SYNC;
+    int32_t attack = native_index(d, adsr ? CP_FM_ATTACK : CP_WT_ATTACK) << 8;
+    int32_t decay = adsr ? finite_env_time(d, CP_FM_DECAY) : 0;
+    int32_t sustain = adsr ? (d->raw[CP_FM_SUSTAIN] * 0x7f00 + 50) / 100 : 0x7f00;
+    int32_t release = finite_env_time(d, adsr ? CP_FM_RELEASE : CP_WT_RELEASE);
     ip_src_amp_adsr(view, b, 0, 0, attack, decay, sustain, release);
 }
 static void compact_wt_envelope(uint8_t *b)
@@ -334,12 +335,20 @@ static void diagram_wavetable(uint8_t *b, const CvDisplay *d)
         }
     }
 }
-static int sync_sample(int x, int last, uint32_t amount)
+static int sync_sample(int x, int last, uint32_t amount, uint32_t shape, uint32_t window)
 {
     static const int8_t sine[] = {0, 2, 5, 6, 7, 6, 5, 2, 0, -2, -5, -6, -7, -6, -5, -2};
-    int ratio = 127 + 7 * (int)amount;
-    int phase = 512 + (2 * x - last) * ratio * 512 / (last * 127);
-    return sine[((uint32_t)phase >> 6) & 15];
+    int centered = 2 * x - last, ratio = 127 + 7 * (int)amount;
+    uint32_t phase = (uint32_t)(512 + centered * ratio * 512 / (last * 127)) & 1023u;
+    int sample = sine[phase >> 6];
+    if (!shape && !window)
+        return sample;
+    /* Settled, low-pitch preview: rounded TRI and the symmetric WIND
+     * window. The audio renderer also applies pitch-dependent filtering. */
+    int wave = shape ? 9 * sample - sine[((3 * phase) & 1023u) >> 6] : 10 * sample;
+    int base = 127 * last * last;
+    int scaled = wave * (base - (int)window * centered * centered);
+    return (scaled + (scaled < 0 ? -5 : 5) * base) / (10 * base);
 }
 static void diagram_legacy(uint8_t *b, const CvDisplay *d, int width)
 {
@@ -349,8 +358,10 @@ static void diagram_legacy(uint8_t *b, const CvDisplay *d, int width)
         int pa = (i - 1) * 28 / (width - 1), pc = i * 28 / (width - 1);
         int a = wave[pa], c = wave[pc];
         if (d->family == CP_FAMILY_SYNC) {
-            a = sync_sample(i - 1, width - 1, d->raw[CP_SYNC_AMOUNT]);
-            c = sync_sample(i, width - 1, d->raw[CP_SYNC_AMOUNT]);
+            a = sync_sample(i - 1, width - 1, d->raw[CP_SYNC_AMOUNT], d->raw[CP_SYNC_SHAPE],
+                            d->raw[CP_SYNC_WINDOW]);
+            c = sync_sample(i, width - 1, d->raw[CP_SYNC_AMOUNT], d->raw[CP_SYNC_SHAPE],
+                            d->raw[CP_SYNC_WINDOW]);
         } else if (d->family) {
             a = pa < 14 ? 7 - pa : pa - 21;
             c = pc < 14 ? 7 - pc : pc - 21;
@@ -410,7 +421,9 @@ static uint32_t diagram_mask(uint32_t page, const CvDisplay *d)
     if (page == CS_VOICE)
         return family == CP_FAMILY_WT ? 0x1e : family == CP_FAMILY_FM ? 0x40 : 0x70;
     if (page == CS_FM_ENV)
-        return family == CP_FAMILY_WT ? 0x07 : family == CP_FAMILY_FM ? 0x0f : 0;
+        return family == CP_FAMILY_WT                               ? 0x07
+               : family == CP_FAMILY_FM || family == CP_FAMILY_SYNC ? 0x0f
+                                                                    : 0;
     return 0x40;
 }
 static void shared_diagram(const uint8_t *view, uint8_t *b, const CvDisplay *d)
@@ -424,7 +437,8 @@ static void shared_diagram(const uint8_t *view, uint8_t *b, const CvDisplay *d)
             diagram_legacy(b, d, 72);
     } else if (d->page == CS_DETAIL) {
         compact_mix(b, d);
-    } else if (d->family == CP_FAMILY_WT || d->family == CP_FAMILY_FM) {
+    } else if (d->family == CP_FAMILY_WT || d->family == CP_FAMILY_FM ||
+               d->family == CP_FAMILY_SYNC) {
         shared_envelope(view, b, d);
     }
 }

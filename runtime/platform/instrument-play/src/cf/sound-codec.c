@@ -1,4 +1,5 @@
 #include "sound-codec.h"
+#include "sound-compact.h"
 /* Fixed-width fields preserve both remembered source banks, including legacy
  * values. The record is a feasibility proof, not yet a Sound storage ABI. */
 static const uint8_t control_bits[CP_CONTROLS] = {4, 2,  7, 7,  9, 7, 4, 3, 3, 7, 7, 2, 0, 0, 7, 7,
@@ -15,22 +16,6 @@ static uint16_t crc(const uint8_t *p)
     }
     return c;
 }
-static void write_bits(uint8_t *b, uint32_t *at, uint32_t value, uint32_t width)
-{
-    for (uint32_t i = width; i > 0; --i) {
-        uint32_t bit = (*at)++;
-        b[HEADER + bit / 8] |= (uint8_t)(((value >> (i - 1)) & 1u) << (7 - bit % 8));
-    }
-}
-static uint32_t read_bits(const uint8_t *b, uint32_t *at, uint32_t width)
-{
-    uint32_t value = 0;
-    for (uint32_t i = 0; i < width; ++i) {
-        uint32_t bit = (*at)++;
-        value = (value << 1) | ((b[HEADER + bit / 8] >> (7 - bit % 8)) & 1u);
-    }
-    return value;
-}
 int sc_encode(const CpPreset *p, uint8_t out[SC_BYTES])
 {
     if (!p || !out || !cp_valid(p) || p->clock != CP_ARP_CLOCK || p->bpm != CP_ARP_BPM_RESERVED)
@@ -40,22 +25,26 @@ int sc_encode(const CpPreset *p, uint8_t out[SC_BYTES])
         b[i] = 0;
     b[0] = 'C';
     b[1] = 'S';
-    int sync = p->family == CP_FAMILY_SYNC || p->sync_amount;
-    b[2] = sync ? 2 : 1;
     uint32_t at = 0;
-    for (uint32_t i = 0; i < CP_CONTROLS; ++i)
-        write_bits(b, &at, p->control[i], control_bits[i]);
-    for (uint32_t i = 0; i < 13; ++i)
-        write_bits(b, &at, p->fm[i], fm_bits[i]);
-    write_bits(b, &at, p->family, sync ? 3 : 2);
-    write_bits(b, &at, p->mode, 1);
-    write_bits(b, &at, p->shape.count, 3);
-    /* The root interval is always zero. The second layout stores that
-     * zero implicitly, freeing space for the remembered hard-sync amount. */
-    for (uint32_t i = sync ? 1 : 0; i < 4; ++i)
-        write_bits(b, &at, p->shape.intervals[i], 7);
-    if (sync)
-        write_bits(b, &at, p->sync_amount, 7);
+    if (cp_has_sync_controls(p)) {
+        b[2] = 3;
+        canopy_write_compact(b + HEADER, &at, p);
+    } else {
+        int sync = p->family == CP_FAMILY_SYNC || p->sync_amount;
+        b[2] = sync ? 2 : 1;
+        for (uint32_t i = 0; i < CP_CONTROLS; ++i)
+            canopy_put_bits(b + HEADER, &at, p->control[i], control_bits[i]);
+        for (uint32_t i = 0; i < 13; ++i)
+            canopy_put_bits(b + HEADER, &at, p->fm[i], fm_bits[i]);
+        canopy_put_bits(b + HEADER, &at, p->family, sync ? 3 : 2);
+        canopy_put_bits(b + HEADER, &at, p->mode, 1);
+        canopy_put_bits(b + HEADER, &at, p->shape.count, 3);
+        /* The root interval is always zero. Layout 2 saves that space for sync amount. */
+        for (uint32_t i = sync ? 1 : 0; i < 4; ++i)
+            canopy_put_bits(b + HEADER, &at, p->shape.intervals[i], 7);
+        if (sync)
+            canopy_put_bits(b + HEADER, &at, p->sync_amount, 7);
+    }
     if (at > PAYLOAD_BITS)
         return -1;
     uint16_t sum = crc(b);
@@ -67,7 +56,7 @@ int sc_encode(const CpPreset *p, uint8_t out[SC_BYTES])
 }
 int sc_decode(CpPreset *out, const uint8_t in[SC_BYTES])
 {
-    if (!out || !in || in[0] != 'C' || in[1] != 'S' || (in[2] != 1 && in[2] != 2))
+    if (!out || !in || in[0] != 'C' || in[1] != 'S' || in[2] < 1 || in[2] > 3)
         return -1;
     uint16_t sum = crc(in);
     if (in[CRC_AT] != (uint8_t)(sum >> 8) || in[CRC_AT + 1] != (uint8_t)sum)
@@ -76,20 +65,25 @@ int sc_decode(CpPreset *out, const uint8_t in[SC_BYTES])
     for (uint32_t i = 0; i < sizeof(p); ++i)
         ((volatile uint8_t *)&p)[i] = 0;
     uint32_t at = 0;
-    for (uint32_t i = 0; i < CP_CONTROLS; ++i)
-        p.control[i] = (uint16_t)read_bits(in, &at, control_bits[i]);
-    for (uint32_t i = 0; i < 13; ++i)
-        p.fm[i] = (uint16_t)read_bits(in, &at, fm_bits[i]);
-    int sync = in[2] == 2;
-    p.family = (uint8_t)read_bits(in, &at, sync ? 3 : 2);
-    p.mode = (uint8_t)read_bits(in, &at, 1);
-    p.shape.count = (uint8_t)read_bits(in, &at, 3);
-    for (uint32_t i = sync ? 1 : 0; i < 4; ++i)
-        p.shape.intervals[i] = (uint8_t)read_bits(in, &at, 7);
-    if (sync)
-        p.sync_amount = (uint8_t)read_bits(in, &at, 7);
+    if (in[2] == 3) {
+        if (!canopy_read_compact(&p, in + HEADER, &at))
+            return -1;
+    } else {
+        for (uint32_t i = 0; i < CP_CONTROLS; ++i)
+            p.control[i] = (uint16_t)canopy_get_bits(in + HEADER, &at, control_bits[i]);
+        for (uint32_t i = 0; i < 13; ++i)
+            p.fm[i] = (uint16_t)canopy_get_bits(in + HEADER, &at, fm_bits[i]);
+        int sync = in[2] == 2;
+        p.family = (uint8_t)canopy_get_bits(in + HEADER, &at, sync ? 3 : 2);
+        p.mode = (uint8_t)canopy_get_bits(in + HEADER, &at, 1);
+        p.shape.count = (uint8_t)canopy_get_bits(in + HEADER, &at, 3);
+        for (uint32_t i = sync ? 1 : 0; i < 4; ++i)
+            p.shape.intervals[i] = (uint8_t)canopy_get_bits(in + HEADER, &at, 7);
+        if (sync)
+            p.sync_amount = (uint8_t)canopy_get_bits(in + HEADER, &at, 7);
+    }
     while (at < PAYLOAD_BITS)
-        if (read_bits(in, &at, 1))
+        if (canopy_get_bits(in + HEADER, &at, 1))
             return -1;
     p.clock = CP_ARP_CLOCK;
     p.bpm = CP_ARP_BPM_RESERVED;

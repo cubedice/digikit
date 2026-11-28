@@ -216,7 +216,7 @@ test.each([
 test('valid checksum cannot hide bad versions, padding, shape or parameter ranges', () => {
   // Every field class, including each stable control ID and unavailable SOURCE.
   const edits = [
-    [4, 7],
+    [4, 8],
     [5, 15],
     [6, 1],
     [7, 1],
@@ -242,6 +242,24 @@ test('valid checksum cannot hide bad versions, padding, shape or parameter range
   const [s] = run(codec, 'byte 42 1\nresign\ndecode 144\nsnapshot');
   expect(s!.result).toBe(-1); // MASTER GRID cannot silently accept swing.
 });
+test('preset v7 preserves the extended sync controls and rejects invalid encodings atomically', () => {
+  const preset = 'byte 4 7\nbyte 129 65\nbyte 130 1\nbyte 131 127\nbyte 132 156\nresign\ndecode 144\nsync';
+  const [decoded, encoded] = run(codec, preset + '\nencode\nrecord');
+  expect(decoded).toEqual({ result: 0, amount: 65, shape: 1, window: 127, env: -100 });
+  expect(encoded!.version).toBe(7);
+  for (const [offset, value] of [
+    [130, 2],
+    [131, 128],
+    [132, 101],
+    [132, 155],
+    [133, 1],
+  ]) {
+    const [before, after] = run(codec, preset + '\nbyte ' + offset + ' ' + value + '\nresign\ndecode 144\nsync');
+    expect(after, 'byte ' + offset).toEqual({ ...before, result: -1 });
+  }
+  expect(run(codec, 'decode 144\nsync')[0]).toEqual({ result: 0, amount: 0, shape: 0, window: 0, env: 0 });
+});
+
 test('all four slots save only on the UI tick, load independently, and track edits', () => {
   const commands = Array.from(
     { length: 4 },

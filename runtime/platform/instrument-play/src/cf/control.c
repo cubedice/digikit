@@ -65,7 +65,9 @@ typedef struct {
     uint32_t phase, prepared;
     /* Stage 3 setup. Updates use the existing atomic configuration channel,
      * retain note ownership, and coalesce knob motion while an ACK is pending. */
-    int pad_family, pad_color, pad_drift, pad_attack, pad_release, sync_amount;
+    int pad_family, pad_color, pad_drift, pad_attack, pad_release;
+    uint8_t sync_amount, sync_shape, sync_window;
+    int8_t sync_env;
     int arp_mix, arp_bpm, arp_rate, arp_gate;
     int arp_order, arp_octaves, arp_swing, arp_clock, arp_restart, pad_strum;
     int wt[12], fm[13], wtfm[4];
@@ -112,6 +114,9 @@ static void instance_defaults(IpInst *in)
     static const int wtfm0[4] = {0, 3, 100, 100};
     in->pad_family = 0;
     in->sync_amount = 0;
+    in->sync_shape = 0;
+    in->sync_window = 0;
+    in->sync_env = 0;
     in->pad_color = 64;
     in->pad_drift = 0;
     in->pad_attack = 5;
@@ -400,7 +405,9 @@ int instrument_lock_source(uint32_t track, uint32_t wave, uint16_t *out)
         out[1 + i] = fm ? s->fm[1 + i] : s->wavetable[i];
     for (uint32_t i = 0; i < 4; ++i)
         out[13 + i] = s->value[28 + i];
-    if (cp_wave_family(wave) == CP_FAMILY_WT)
+    if (wave == CP_WAVE_SYNC)
+        cp_sync_source(out, s->sync_shape, s->sync_window, s->sync_env, s->fm + CP_SYNC_ATTACK - 15);
+    else if (cp_wave_family(wave) == CP_FAMILY_WT)
         out[1] = (uint16_t)(wave - 2);
     return 1;
 }
@@ -526,7 +533,10 @@ static void preset_snapshot(const IpInst *in, CpPreset *p)
         p->control[28 + i] = (uint16_t)in->wtfm[i];
     p->bpm = CP_ARP_BPM_RESERVED;
     p->family = (uint8_t)in->pad_family;
-    p->sync_amount = (uint8_t)in->sync_amount;
+    p->sync_amount = in->sync_amount;
+    p->sync_shape = in->sync_shape;
+    p->sync_window = in->sync_window;
+    p->sync_env = in->sync_env;
     p->mode = (uint8_t)in->mode;
     p->clock = CP_ARP_CLOCK;
     p->shape.count = in->shape.count;
@@ -602,13 +612,6 @@ static int src_encoder_raw(uint32_t token, uint32_t encoder, int32_t detents, ui
     case CP_ARP_MIX:
         cur->arp_mix = v;
         break;
-    case CP_WT_CLOCK:
-        if (cur->pad_family == 2) {
-            cur->wt[CP_WT_CLOCK - 16] = v;
-            cur->wt[CP_WT_RATE - 16] = s->value[CP_WT_RATE];
-        } else
-            cur->fm[CP_FM_DECAY - 15] = v;
-        break;
     case CS_WAVE:
         cur->pad_family = (int)cs_family(s);
         cur->pad_color = s->legacy_color;
@@ -621,10 +624,19 @@ static int src_encoder_raw(uint32_t token, uint32_t encoder, int32_t detents, ui
         if (id >= 28 && id < CP_CONTROLS)
             cur->wtfm[id - 28] = v;
         else if (id >= 16 && id < 28) {
-            if (cur->pad_family == 3)
+            if (cur->pad_family == CP_FAMILY_SYNC) {
+                cur->sync_shape = s->sync_shape;
+                cur->sync_window = s->sync_window;
+                cur->sync_env = s->sync_env;
+                for (uint32_t i = CP_SYNC_ATTACK; i <= CP_SYNC_RELEASE; ++i)
+                    cur->fm[i - 15] = s->fm[i - 15];
+            } else if (cur->pad_family == CP_FAMILY_FM) {
                 cur->fm[id - 15] = v;
-            else
+            } else {
                 cur->wt[id - 16] = v;
+                if (id == CP_WT_CLOCK)
+                    cur->wt[CP_WT_RATE - 16] = s->value[CP_WT_RATE];
+            }
         }
         break;
     }
@@ -915,6 +927,9 @@ static void preset_apply_locked(IpInst *in, const CpPreset *p)
         in->wtfm[i] = p->control[28 + i];
     in->pad_family = p->family;
     in->sync_amount = p->sync_amount;
+    in->sync_shape = p->sync_shape;
+    in->sync_window = p->sync_window;
+    in->sync_env = p->sync_env;
     in->arp_clock = CP_ARP_CLOCK;
     in->arp_bpm = CP_ARP_BPM_RESERVED;
     in->pad_dirty = 1;
@@ -955,7 +970,8 @@ static int same_state(const CpPreset *a, const CpPreset *b)
         if (a->fm[n] != b->fm[n])
             return 0;
     if (a->family != b->family || a->mode != b->mode || a->shape.count != b->shape.count ||
-        a->sync_amount != b->sync_amount)
+        a->sync_amount != b->sync_amount || a->sync_shape != b->sync_shape ||
+        a->sync_window != b->sync_window || a->sync_env != b->sync_env)
         return 0;
     for (uint32_t n = 0; n < 4; ++n)
         if (a->shape.intervals[n] != b->shape.intervals[n])
@@ -1249,6 +1265,9 @@ int instrument_sound_proof_edit(uint32_t i, uint32_t sound, uint32_t generation,
     current.mode = preview.mode;
     current.family = (uint8_t)cs_family(&preview);
     current.sync_amount = preview.sync_amount;
+    current.sync_shape = preview.sync_shape;
+    current.sync_window = preview.sync_window;
+    current.sync_env = preview.sync_env;
     if (!cp_valid(&current) || prepare(context, &current)) {
         dkrt_irq_restore(sr);
         return -1;
@@ -1697,6 +1716,8 @@ static void tick_instance(uint32_t i, const IpInst *ui)
                            v[15]};
     for (uint32_t k = 0; k < 16; ++k)
         values[16 + k] |= (uint32_t)v[16 + k] << 16;
+    if (current.family == CP_FAMILY_SYNC)
+        values[CP_SYNC_SHAPE] |= (uint32_t)CP_SYNC_WIRE << 16;
     /* Adapter-owned flag: this instance's status reaches the link. */
     if (i == focus)
         values[0] |= 0x8000u;

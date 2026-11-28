@@ -13,6 +13,11 @@
 .EXTERN _wt_factory_half;
 .EXTERN _cp_envelopes;
 .EXTERN _fm_bank;
+.EXTERN _sync_bank;
+.EXTERN _sync_note;
+.EXTERN _sync_window_target;
+.EXTERN _sync_window_start;
+.EXTERN _sync_shape;
 .EXTERN _fm_ratios;
 .EXTERN _fm_sines;
 .GLOBAL _wt_atan;
@@ -31,7 +36,26 @@ _wt_copy_header:
     I2 = R4;
     R5 = DM(0,I2);
     R5 = FEXT R5 BY 0:8;
+    // Only extended CPSB SYNC uses bit 9. Unmarked SYNC may contain any
+    // valid remembered WT bank and must retain its original sound.
+    R7 = 0;
+    R3 = DM(16,I2);
+    R3 = FEXT R3 BY 25:1;
+    R3 = PASS R3;
+    IF EQ JUMP _wt_legacy_limits;
+    R3 = DM(1,I2);
+    R6 = 4;
+    COMP(R3,R6);
+    IF NE JUMP _wt_invalid;
+    R6 = 11;
+    COMP(R5,R6);
+    IF NE JUMP _wt_invalid;
+    R7 = 1;
+    I2 = _sync_limits;
+    JUMP _wt_limits_ready;
+_wt_legacy_limits:
     I2 = _wt_limits;
+_wt_limits_ready:
     R2 = 16;
 _wt_validate_control:
     R0 = DM(I0, M6);
@@ -51,6 +75,8 @@ _wt_validate_limit:
     DM(I1, M6) = R0;
     R2 = R2 - 1;
     IF NE JUMP _wt_validate_control;
+    R7 = PASS R7;
+    IF NE JUMP _wt_valid;
     I0 = R4;
     R0 = DM(19, I0);
     R0 = LSHIFT R0 BY -16;
@@ -544,6 +570,14 @@ _sync_prepare:
     DM(_wt_pure) = R0;
     R0 = 0;
     DM(_wt_pm_active) = R0;
+    R0 = DM(16,I2);
+    R0 = FEXT R0 BY 25:1;
+    DM(_sync_extended) = R0;
+    R0 = PASS R0;
+    IF NE JUMP _sync_bank;
+    DM(_sync_shape) = R0;
+    DM(_sync_window_target) = R0;
+    DM(_sync_window_start) = R0;
     RTS;
 
 // atan2(F0,F1)/(2pi), normalized to [0,1). Range reduction confines the
@@ -996,11 +1030,21 @@ _wt_env_step_ready:
     CALL _wt_choose_mip;
     RTS;
 
-// Sine slave driven by the master cycle. Centering its phase gives an odd
-// waveform about the middle of the period, hence zero DC even at fractional
-// ratios. The jump at phase zero is 2*sin(pi*ratio); correct it with a
-// two-sample polynomial BLEP. An integer ratio has no reset discontinuity.
+// A centered odd slave has zero DC at fractional ratios. At phase zero its
+// jump is twice the shaped sine at half the ratio. A two-sample polynomial
+// BLEP corrects it. An integer ratio has no reset discontinuity.
 _sync_render:
+    R0 = DM(_sync_extended);
+    R0 = PASS R0;
+    IF EQ JUMP _sync_plain_amount;
+    R0 = DM(_wt_slot_address);
+    I0 = R0;
+    CALL _sync_note;
+    JUMP _sync_master;
+_sync_plain_amount:
+    F11 = DM(_sync_amount_start);
+    F12 = DM(_sync_amount_end);
+_sync_master:
     F8 = DM(_wt_phase);
     F9 = DM(_wt_increment);
     F4 = 0.5;
@@ -1018,8 +1062,6 @@ _sync_render:
     F0 = 0.4;
     F1 = F0 * F10;
     F1 = MAX(F1,F15); // slave below 0.4 cycles/sample unless master exceeds it
-    F11 = DM(_sync_amount_start);
-    F12 = DM(_sync_amount_end);
     F0 = 7.0;
     F11 = F11 * F0;
     F12 = F12 * F0;
@@ -1027,11 +1069,34 @@ _sync_render:
     F12 = F12 + F15;
     F11 = MIN(F11,F1);
     F12 = MIN(F12,F1);
+    // Round triangle: 0.9*sin(x) - 0.1*sin(3x), normalized to unit peak.
+    // Fade its third partial out from .40 to .45 cycles/sample, using the
+    // higher slave endpoint so even a quickly sweeping block stays bounded.
+    R0 = DM(_sync_shape);
+    R0 = PASS R0;
+    IF EQ JUMP _sync_shape_ready;
+    F0 = MAX(F11,F12);
+    F0 = F0 * F9;
+    F1 = 3.0;
+    F0 = F0 * F1;
+    F1 = 0.45;
+    F0 = F1 - F0;
+    F1 = 20.0;
+    F0 = F0 * F1;
+    F1 = 0.0;
+    F0 = MAX(F0,F1);
+    F0 = MIN(F0,F15);
+    F1 = DM(_sync_shape);
+    F0 = F0 * F1;
+    F1 = 0.4;
+    F0 = F0 * F1;
+_sync_shape_ready:
+    DM(_sync_third) = F0;
     F0 = F4 * F11;
-    CALL _fm_sine;
+    CALL _sync_slave;
     F13 = PASS F0;
     F0 = F4 * F12;
-    CALL _fm_sine;
+    CALL _sync_slave;
     F14 = F0 - F13;
     F12 = F12 - F11;
     F0 = 0.03125;
@@ -1050,7 +1115,7 @@ _sync_render:
     F0 = F8 - F4;
     F0 = F0 * F11;
     F0 = F0 + F4;
-    CALL _fm_sine;
+    CALL _sync_slave;
     F6 = PASS F0;
     F0 = F8 * F10;
     F0 = F15 - F0;
@@ -1065,6 +1130,46 @@ _sync_render:
     F0 = F6 + F1;
 _sync_last:
     DM(I0,M4) = F0;
+    // Multiply the corrected master cycle by 1 - w*(2p-1)^2. The window
+    // is symmetric, preserving zero DC. Slew edits across the full block.
+    F11 = DM(_sync_window_start);
+    F12 = DM(_sync_window_target);
+    R0 = R11 OR R12;
+    IF EQ RTS;
+    F12 = F12 - F11;
+    F0 = 0.03125;
+    F12 = F12 * F0;
+    F8 = DM(_wt_phase);
+    I0 = _wt_blk;
+    MODIFY(I0,4) (NW);
+    LCNTR = 32, DO _sync_window_last UNTIL LCE;
+    F8 = F8 + F9;
+    COMP(F8,F15);
+    IF GE F8 = F8 - F15;
+    F11 = F11 + F12;
+    F1 = F8 + F8;
+    F1 = F1 - F15;
+    F1 = F1 * F1;
+    F1 = F1 * F11, F0 = DM(I0,M5);
+    F1 = F15 - F1;
+    F0 = F0 * F1;
+_sync_window_last:
+    DM(I0,M4) = F0;
+    RTS;
+
+// Use the same curve for the sample and its reset jump. TRI's fundamental
+// and third harmonic share one sine lookup via sin(3x) = 3s - 4s^3.
+_sync_slave:
+    R1 = DM(_sync_third);
+    R1 = PASS R1;
+    IF EQ JUMP _fm_sine;
+    CALL _fm_sine;
+    F1 = DM(_sync_third);
+    F2 = F0 * F0;
+    F2 = F2 - F15;
+    F2 = F2 * F1;
+    F2 = F2 * F0;
+    F0 = F0 + F2;
     RTS;
 
 // Wavetable rendering of one voice block (replaces the per-sample tick).
@@ -2098,6 +2203,24 @@ _wt_expand_odd:
 .VAR _wt_input = 0;
 .PKBSS _wt_low_controls, 128;
 .PKBSS _wt_controls, 64;
+.PKBSS _sync_extended, 4;
+.PKBSS _sync_third, 4;
+.VAR _sync_limits = 513;
+.VAR _sync_limit1 = 127;
+.VAR _sync_limit2 = 100;
+.VAR _sync_limit3 = 1000;
+.VAR _sync_limit4 = 2;
+.VAR _sync_limit5 = 127;
+.VAR _sync_limit6 = 127;
+.VAR _sync_limit7 = 100;
+.VAR _sync_limit8 = 127;
+.VAR _sync_limit9 = 200;
+.VAR _sync_limit10 = 200;
+.VAR _sync_limit11 = 200;
+.VAR _sync_limit12 = 100;
+.VAR _sync_limit13 = 15;
+.VAR _sync_limit14 = 200;
+.VAR _sync_limit15 = 200;
 .VAR _wt_limits = 4;
 .VAR _wt_limit1 = 700;
 .VAR _wt_limit2 = 100;

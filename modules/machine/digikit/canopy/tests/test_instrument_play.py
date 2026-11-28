@@ -458,6 +458,23 @@ def test_sound_lock_overlay_uses_pool_bank_before_step_locks_and_retires_it(play
     assert [overridden[i] & 65535 for i in (18, 19)] == [98, 12]
     assert get("_test_values", 32) == base
 
+    sync = sync_envelope_bank()
+    source = [sync[2]] + [word >> 16 for word in sync[16:32]]
+    locks = [(34 << 10) | 8, (57 << 10), (58 << 10) | 127, (63 << 10) | 0]
+    assert stage(source, 0, 0x400, locks, reserved=1 << 31) == 1
+    call(10)
+    call(12, R4=symbols["_test_values"])
+    locked_sync = get("_iv_lock_controls", 32)
+    assert locked_sync[1] == 4
+    expected = source[1:]
+    expected[0], expected[1], expected[9] = 0x200, 127, 0
+    assert [word >> 16 for word in locked_sync[16:32]] == expected
+    source[7] = 128  # DEC is allowed to be up to 127 in marked banks.
+    assert stage(source, 0, 0x400, locks, reserved=1 << 31) == 0
+    call(10)
+    call(12, R4=symbols["_test_values"])
+    assert get("_iv_lock_controls", 32) == locked_sync
+
     call(11)
     assert call(12, R4=symbols["_test_values"]) == symbols["_test_values"]
 
@@ -1233,6 +1250,46 @@ def wavetable_fm_bank(family=2):
     for index, value in enumerate([60, 8, 150, 175], 28):
         values[index] = (values[index] & 65535) | (value << 16)
     return values
+
+
+def sync_envelope_bank():
+    values = wavetable_fm_bank(4)
+    for index, value in {
+        16: 0x201,
+        17: 81,
+        21: 45,
+        22: 32,
+        23: 70,
+        24: 8,
+        25: 170,
+    }.items():
+        values[index] = (values[index] & 65535) | (value << 16)
+    return values
+
+
+def test_cpsb_sync_envelope_validation_is_atomic(playback):
+    call, _, get, reset, configure, _, _ = playback
+    assert reset() == 1
+    call(0)
+    legacy = wavetable_fm_bank(4)
+    assert configure(values=legacy, revision=20) == 1
+    values = sync_envelope_bank()
+    assert configure(values=values, revision=21) == 1
+    for index, value in (
+        (1, 2),
+        (16, 0x202),
+        (17, 128),
+        (21, 128),
+        (22, 128),
+        (23, 101),
+        (24, 128),
+        (25, 201),
+    ):
+        bad = values.copy()
+        bad[index] = value if index == 1 else (bad[index] & 65535) | (value << 16)
+        assert configure(values=bad, revision=22) == 0
+        assert get("_iv_controls", 32) == values
+        assert get("_iv_revision") == [21]
 
 
 @pytest.mark.parametrize("family", [0, 1, 2, 3])

@@ -6,7 +6,7 @@
     .globl tk_image
 tk_image:
     .long 0x544b5331
-    .long 6
+    .long 7
     .long 67
     .long tk_defaults
     .long tk_track_defaults
