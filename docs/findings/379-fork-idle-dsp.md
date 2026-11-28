@@ -109,3 +109,10 @@ calls matched PCM, instrument state, status, AMP output and return registers exa
 rendered in alternating calls also matched their solo runs. The single-block rig checks the ceiling
 in the assembled descriptor. These are instruction counts from the rig. Hardware cycle timing and
 four simultaneously busy tracks remain open.
+
+The coupled DTII 1.17 replay compared both packages with the same firmware and a four-note FM
+performance. The 8.9-second takes matched bit for bit and had zero missing blocks and zero pressure
+overs. Whole-device DSP instructions executed (excluding skipped idle entries) fell from
+3,133,070,130 to 3,127,931,106, a saving of 0.164% including sound setup and stock processing.
+One exclusive timing pair gave 4.669 and 4.706 host DSP CPU seconds per second of audio, which is
+inconclusive for emulator speed.
