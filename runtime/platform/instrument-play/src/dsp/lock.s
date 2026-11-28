@@ -64,9 +64,6 @@ _iv_lock_stage:
     R0 = DM(7, I1);
     R0 = LSHIFT R0 BY -16;
     R3 = DM(16, I1);
-    R1 = FEXT R3 BY 31:1;
-    R1 = PASS R1;
-    IF NE JUMP _iv_lock_bad;
     R3 = LSHIFT R3 BY -16;
     R3 = LSHIFT R3 BY 16;
     R3 = R3 OR R0;
@@ -78,7 +75,13 @@ _iv_lock_stage:
     IF NE JUMP _iv_lock_bad;
     JUMP _iv_lock_checksum;
 _iv_lock_sound_stage:
-    R0 = FEXT R3 BY 0:3;
+    R0 = FEXT R3 BY 31:1;
+    R0 = LSHIFT R0 BY 3;
+    R1 = FEXT R3 BY 0:3;
+    R0 = R0 OR R1;
+    R1 = 8;
+    COMP(R0, R1);
+    IF GT JUMP _iv_lock_bad;
     DM(_iv_lock_wave_value) = R0;
     R0 = DM(8, I1);
     R0 = FEXT R0 BY 7:15;
@@ -132,7 +135,11 @@ _iv_lock_pair_active:
     R1 = LSHIFT R0 BY -10;
     R2 = 52;
     COMP(R1, R2);
-    IF GT JUMP _iv_lock_bad;
+    IF LE JUMP _iv_lock_pair_id;
+    R2 = 56;
+    COMP(R1, R2);
+    IF NE JUMP _iv_lock_bad;
+_iv_lock_pair_id:
     R2 = 34;
     COMP(R1, R2);
     IF NE JUMP _iv_lock_pair_value;
@@ -142,7 +149,7 @@ _iv_lock_pair_active:
     R1 = 1;
     DM(_iv_lock_wave_seen) = R1;
     R1 = FEXT R0 BY 0:10;
-    R2 = 7;
+    R2 = 8;
     COMP(R1, R2);
     IF GT JUMP _iv_lock_bad;
     R2 = DM(_iv_lock_sound_flag);
@@ -403,13 +410,16 @@ _iv_lock_overlay_sound:
     R0 = LSHIFT R0 BY 16;
     R0 = R0 OR R2;
     DM(21, I0) = R0;
-    R8 = FEXT R9 BY 0:3;
+    R8 = FEXT R9 BY 31:1;
+    R8 = LSHIFT R8 BY 3;
+    R0 = FEXT R9 BY 0:3;
+    R8 = R8 OR R0;
 _iv_lock_wave_bank:
     R0 = DM(_iv_lock_work_pairs);
     R1 = 24;
     R0 = R0 + R1;
     I2 = R0;
-    R0 = DM(I2, M6); // remembered COLOR / FM depth
+    R0 = DM(I2, M6); // remembered COLOR, FM depth or sync amount
     I0 = _iv_lock_controls;
     DM(2, I0) = R0;
     R1 = DM(18, I0);
@@ -423,10 +433,16 @@ _iv_lock_wave_bank:
     R0 = 7;
     COMP(R8, R0);
     IF EQ JUMP _iv_lock_wave_fm;
+    R0 = 8;
+    COMP(R8, R0);
+    IF EQ JUMP _iv_lock_wave_sync;
     R0 = 2;
     JUMP _iv_lock_wave_family;
 _iv_lock_wave_fm:
     R0 = 3;
+    JUMP _iv_lock_wave_family;
+_iv_lock_wave_sync:
+    R0 = 4;
     JUMP _iv_lock_wave_family;
 _iv_lock_wave_legacy:
     R0 = PASS R8;
@@ -461,11 +477,14 @@ _iv_lock_overlay_next:
     R8 = DM(0, I0);
     R9 = LSHIFT R8 BY -10;
     R8 = FEXT R8 BY 0:10;
+    I0 = _iv_lock_controls;
+    R12 = DM(1, I0); // active source family
+    R0 = 56;
+    COMP(R9, R0);
+    IF EQ JUMP _iv_lock_overlay_sync;
     R0 = 52;
     COMP(R9, R0);
     IF GT JUMP _iv_lock_overlay_advance;
-    I0 = _iv_lock_controls;
-    R12 = DM(1, I0); // active source family
     R0 = 40;
     COMP(R9, R0);
     IF GE JUMP _iv_lock_overlay_fm;
@@ -483,6 +502,12 @@ _iv_lock_overlay_global:
     // Retired CLOCK/BPM IDs remain decodable for old projects, but cannot
     // override the pattern clock. WAVE is handled before this value pass.
     JUMP _iv_lock_overlay_advance;
+_iv_lock_overlay_sync:
+    R0 = 4;
+    COMP(R12, R0);
+    IF NE JUMP _iv_lock_overlay_advance;
+    R9 = 2; // same word, range and scalar duplicate as COLOR
+    JUMP _iv_lock_overlay_table;
 _iv_lock_overlay_fm:
     R0 = 3;
     COMP(R12, R0);
@@ -496,7 +521,7 @@ _iv_lock_overlay_legacy:
     IF NE JUMP _iv_lock_overlay_table;
     R0 = 3;
     COMP(R12, R0);
-    IF EQ JUMP _iv_lock_overlay_advance; // FM depth has its own ID 40
+    IF GE JUMP _iv_lock_overlay_advance; // FM depth and sync amount have distinct IDs
     JUMP _iv_lock_overlay_table;
 _iv_lock_overlay_chord:
     R0 = 12;

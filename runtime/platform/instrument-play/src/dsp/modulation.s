@@ -142,9 +142,13 @@ _iv_mod_lane:
     IF NE R7 = R1;
     JUMP _iv_mod_apply;
 _iv_mod_pad_constraint:
+    R1 = 4;
+    COMP(R0, R1);
+    IF EQ JUMP _iv_mod_pad_clock;
     R1 = 2;
     COMP(R0, R1);
     IF GE JUMP _iv_mod_apply;
+_iv_mod_pad_clock:
     R1 = 5;
     COMP(R10, R1);
     IF NE JUMP _iv_mod_apply;

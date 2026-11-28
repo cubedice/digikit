@@ -556,7 +556,7 @@ _cv_four_body:
     R1 = FEXT R1 BY 0:8;
     R2 = 11;
     COMP(R1,R2);
-    IF EQ JUMP _cv_fm_family;
+    IF EQ JUMP _cv_sync_family;
     R2 = 10;
     COMP(R1,R2);
     IF EQ JUMP _cv_fm_family;
@@ -567,6 +567,9 @@ _cv_four_body:
     R0 = PASS R0;
     IF NE JUMP _cv_bad;
     JUMP _cv_family_ok;
+_cv_sync_family:
+    R1 = 4;
+    JUMP _cv_family_max;
 _cv_fm_family:
     R1 = 3;
     JUMP _cv_family_max;
@@ -1026,6 +1029,7 @@ _cv_sound:
     R0 = R0 + R1;
     I0 = R0;
     F2 = DM(0, I0);
+    DM(_sync_amount_start) = F2;
     F3 = DM(3, I0);
     F0 = 0.35;
     F0 = F0 * F3;
@@ -1047,6 +1051,7 @@ _cv_sound:
     F0 = F0 * F1;
     F2 = F2 + F0;
     DM(0, I0) = F2;
+    DM(_sync_amount_end) = F2;
     R0 = DM(1, I1);
     R1 = 1;
     R0 = MIN(R0, R1);
@@ -1141,7 +1146,6 @@ _cv_bad:
 .PKBSS _cv_shared_arp_events, 64;
 .SECTION/DM seg_dmda;
 .GLOBAL _canopy_descriptor;
-// Conservative provisional limits; instruction tests must measure before packing.
 .VAR _canopy_descriptor = 0x444b4954;
 .VAR _canopy_descriptor_1 = 2;
 .VAR _canopy_descriptor_2 = 48;
@@ -1150,7 +1154,7 @@ _cv_bad:
 .VAR _canopy_descriptor_5 = 2976;
 .VAR _canopy_descriptor_6 = 8;
 .VAR _canopy_descriptor_7 = 32;
-.VAR _canopy_descriptor_8 = 100000;
+.VAR _canopy_descriptor_8 = 90000; // process instructions per 32-frame block, per instance
 .VAR _canopy_descriptor_9 = 1600;
 .VAR _canopy_descriptor_10 = 8;
 .VAR _canopy_descriptor_11 = 128;
@@ -1162,3 +1166,6 @@ _cv_bad:
 .EXTERN _cs_prepare;
 .EXTERN _cs_restore;
 .EXTERN _cu_publish;
+
+.EXTERN _sync_amount_start;
+.EXTERN _sync_amount_end;

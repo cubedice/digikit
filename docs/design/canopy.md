@@ -2434,7 +2434,7 @@ existing 64-word telemetry record. CPST v3 is 96 bytes and includes factory-tabl
 version 1; v1/v2 records receive neutral wavetable defaults. Presets remain
 explicit DigiKit sound slots, separate from native Sound/project data.
 
-User-table import, hard sync and PWM are later extensions. Wavetable
+User-table import and PWM are later extensions. Wavetable
 implementation requires fresh sound-quality, instruction-bound, native-page and
 CANOPY/Overloop coexistence checks; earlier additive-engine acceptance does not
 qualify the new renderer. Physical release qualification remains a separate gate.
@@ -2591,7 +2591,7 @@ selected, morphing table is the carrier: FM changes its read phase before both
 frame and mip interpolation. POS, scanning, table changes, note tuning, drift
 and the arpeggiator keep their existing roles. This is a separate, bounded
 two-operator path; the four-operator TWIN/STACK/SUM/CHAIN source remains available
-as the final WAVE choice.
+before the hard-sync choice.
 
 Selecting ANLG, GLASS, VOCAL, ORGAN or METAL exposes a fourth native SRC page,
 WT FM. Its layout is:
@@ -2657,6 +2657,31 @@ edits, route ownership, arp inheritance, source reentry, preset migration and
 maximum event/voice/table-transition load. Compiled native-page tests exercise
 the real controls and held-SRC display. Hardware sound and timing qualification
 remain separate from emulator results.
+
+## Hard sync (CPSB)
+
+SYNC is family 4, appended after FM in WAVE. VOICE B sets a continuous 0–127
+amount. VOICE H retains DRFT. Native TUNE, AMP and level apply as on the other
+sources. The FM ENV page points to the AMP page for this source, and DETAIL
+retains the pad/arp mix. SYNC has its own remembered control, independent of
+Velvet/Reed COLOR and FM depth.
+
+The played pitch drives a master phase. The slave sine evaluates a fractional
+multiple of that phase and is reset whenever the master wraps. A centered
+slave phase avoids continuous-time DC. The ratio is 1 + 7 × amount / 127,
+capped at high notes to keep the slave below 19.2 kHz where the master permits
+it. A short polynomial correction smooths the reset edge. The existing sound
+handoff, voice ownership, per-note amplitude envelopes and DSP pressure control
+apply. Each process callback has the same 90,000-instruction ceiling.
+
+CPSB carries the active amount in word 2 and word 18's low half for family 4.
+The remembered wavetable fields keep their previous representation. WAVE and
+the amount follow native Sound and trig-lock handling. The first custom MOD
+destination is Sync amount when SYNC is selected. Native Sounds and DigiKit
+presets that store hard sync use Sound record v2 and CPST v6, respectively.
+Earlier records retain their sound, control numbers and packed lock ordinals.
+Install the matching firmware, CANOPY module, instrument service and track
+keyboard service together when deploying this source.
 
 ## Tests and code owners
 

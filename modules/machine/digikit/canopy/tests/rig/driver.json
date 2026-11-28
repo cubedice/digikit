@@ -1,0 +1,9 @@
+{
+  "tap": "instrument-post-amp",
+  "toolchain": "python-sharc",
+  "inputs": [
+    "runtime/platform/instrument-registry/src/dsp/**/*",
+    "runtime/platform/midi-events/src/dsp/packet.s",
+    "tests/support/**/*.py"
+  ]
+}

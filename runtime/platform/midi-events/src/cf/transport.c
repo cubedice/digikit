@@ -204,9 +204,11 @@ assemble:
             return 0;
         }
         /* Recorded chord offsets are consumed by the CF scheduler. */
-        for (i = 0; i < snapshot->lock_count; ++i)
-            if ((snapshot->locks[i] >> 10) < MI_LOCK_MAPPER_FIRST)
+        for (i = 0; i < snapshot->lock_count; ++i) {
+            uint32_t id = snapshot->locks[i] >> 10;
+            if (id < MI_LOCK_MAPPER_FIRST || id > MI_LOCK_MAPPER_LAST)
                 t->locks[t->lock_count++] = snapshot->locks[i];
+        }
         t->shared_lanes = snapshot->shared_lanes;
         t->source_valid = snapshot->source_valid;
         t->sound_tune = snapshot->sound_tune;

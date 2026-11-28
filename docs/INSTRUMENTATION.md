@@ -898,6 +898,11 @@ and hashes of the case files, linked builds and build tools. The raw effect test
 `fx` rig lane with a scratch or master tap. Machine cases identify their device and voice tap.
 Stereo machine cases report the primary voice's instruction counts.
 
+A checkout-owned case can use a module-specific rig by declaring its signal tap in
+`tests/rig/driver.json` beside `driver.ts`. The driver exports `runQualityCase`.
+For a Python SHARC driver, set `toolchain` to `python-sharc` and list any borrowed
+source files as workspace-relative `inputs` so Nx invalidates the cached result.
+
 The Digitakt II CANOPY cases use the protected instrument callback and measure the
 output after native AMP. They cover pitch, release, and a polyphonic wavetable FM
 workload. The PRISM cases use its phrase-storage fixtures and measure the stereo

@@ -42,17 +42,21 @@ int sr_encode(const CpPreset *p, uint8_t out[SR_BYTES])
     uint8_t b[SR_BYTES];
     for (uint32_t i = 0; i < SR_BYTES; ++i)
         b[i] = 0;
-    b[0] = SR_FORMAT;
+    int sync = p->family == CP_FAMILY_SYNC || p->sync_amount;
+    b[0] = sync ? SR_SYNC_FORMAT : SR_FORMAT;
     uint32_t at = 0;
     for (uint32_t i = 0; i < CP_CONTROLS; ++i)
         put(b, &at, p->control[i], control_bits[i]);
     for (uint32_t i = 0; i < 13; ++i)
         put(b, &at, p->fm[i], fm_bits[i]);
-    put(b, &at, p->family, 2);
+    put(b, &at, p->family, sync ? 3 : 2);
     put(b, &at, p->mode, 1);
     put(b, &at, p->shape.count, 3);
-    for (uint32_t i = 0; i < 4; ++i)
+    /* Root is always zero. Format 2 uses that space for hard sync. */
+    for (uint32_t i = sync ? 1 : 0; i < 4; ++i)
         put(b, &at, p->shape.intervals[i], 7);
+    if (sync)
+        put(b, &at, p->sync_amount, 7);
     if (at > DATA_BITS)
         return -1;
     uint16_t sum = crc(b);
@@ -64,7 +68,7 @@ int sr_encode(const CpPreset *p, uint8_t out[SR_BYTES])
 }
 int sr_decode(CpPreset *out, const uint8_t in[SR_BYTES])
 {
-    if (!out || !in || in[0] != SR_FORMAT)
+    if (!out || !in || (in[0] != SR_FORMAT && in[0] != SR_SYNC_FORMAT))
         return -1;
     uint16_t sum = crc(in);
     if (in[CRC_AT] != (uint8_t)(sum >> 8) || in[CRC_AT + 1] != (uint8_t)sum)
@@ -77,11 +81,14 @@ int sr_decode(CpPreset *out, const uint8_t in[SR_BYTES])
         p.control[i] = (uint16_t)get(in, &at, control_bits[i]);
     for (uint32_t i = 0; i < 13; ++i)
         p.fm[i] = (uint16_t)get(in, &at, fm_bits[i]);
-    p.family = (uint8_t)get(in, &at, 2);
+    int sync = in[0] == SR_SYNC_FORMAT;
+    p.family = (uint8_t)get(in, &at, sync ? 3 : 2);
     p.mode = (uint8_t)get(in, &at, 1);
     p.shape.count = (uint8_t)get(in, &at, 3);
-    for (uint32_t i = 0; i < 4; ++i)
+    for (uint32_t i = sync ? 1 : 0; i < 4; ++i)
         p.shape.intervals[i] = (uint8_t)get(in, &at, 7);
+    if (sync)
+        p.sync_amount = (uint8_t)get(in, &at, 7);
     while (at < DATA_BITS)
         if (get(in, &at, 1))
             return -1;

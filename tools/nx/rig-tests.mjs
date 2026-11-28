@@ -7,6 +7,7 @@ import {
   dspSourcePaths,
   negativeVariantsOf,
 } from '../../packages/sharc-rig-kit/src/conformance-manifest.mjs';
+import { readQualityDriver } from '../../packages/sharc-rig-kit/src/quality-driver.mjs';
 import { ALL_MANIFESTS, SHARED_SDK_INPUTS } from './module-build.mjs';
 import { packDevices, read } from './module-manifests.mjs';
 import { sourceIncludeInputs } from './pack-inputs.mjs';
@@ -161,12 +162,7 @@ export const moduleRigConformance = (workspaceRoot, file, manifest) => {
 // shadow replay test.
 const STEREO_PROOF_ROOT = 'tests/fixtures/modules/dsp-stereo-proof';
 
-// CANOPY's sound cases call the protected instrument rig used by the Python suites.
-const CANOPY_ROOT = 'modules/machine/digikit/canopy';
-const canopyInputs = [
-  '{workspaceRoot}/runtime/platform/instrument-registry/src/dsp/**/*',
-  '{workspaceRoot}/runtime/platform/midi-events/src/dsp/packet.s',
-  '{workspaceRoot}/tests/support/**/*.py',
+const pythonSharcInputs = [
   '{workspaceRoot}/tools/**/*.py',
   '{workspaceRoot}/pyproject.toml',
   '{workspaceRoot}/uv.lock',
@@ -190,35 +186,40 @@ const importedModules = (root, base = '.') => {
   return [...out].sort();
 };
 
-export const rigTarget = (root, moduleInputs) => ({
-  executor: 'nx:run-commands',
-  cache: true,
-  dependsOn: ['patchkit:cli', 'sharc-rig:build', ...(root === CANOPY_ROOT ? ['tools:sharc-native-lib'] : [])],
-  inputs: [
-    'jsToolchain',
-    ...(moduleInputs ?? ['{projectRoot}/**/*']),
-    '{projectRoot}/tests/**/*',
-    'dspTestTooling',
-    '{workspaceRoot}/packages/sharc-rig-kit/package.json',
-    '{workspaceRoot}/vitest.host.config.ts',
-    '{workspaceRoot}/vitest.host/module-rig.json',
-    ...machineAdapters,
-    ...fxAdapters,
-    ...(root === STEREO_PROOF_ROOT ? ['{workspaceRoot}/tests/fixtures/dsp/stereo-*shadow-replay.s'] : []),
-    ...(root === CANOPY_ROOT ? canopyInputs : []),
-    '{workspaceRoot}/sdk/dsp/**/*',
-    '{workspaceRoot}/sdk/sdk.toml',
-    '{workspaceRoot}/sdk/include/**/*',
-    '{workspaceRoot}/devices/*.toml',
-    '{workspaceRoot}/tools/patchkit/toolchain/pins.toml',
-    ...importedModules(root),
-    { runtime: 'node tools/nx/stock-section-hash.mjs' },
-    { dependentTasksOutputFiles: '**/*' },
-  ],
-  outputs: [],
-  options: {
-    forwardAllArgs: false,
-    command: `pnpm exec vitest run --config vitest.host.config.ts --project module-rig ${root}/tests/`,
-    cwd: '.',
-  },
-});
+export const rigTarget = (workspaceRoot, root, moduleInputs) => {
+  const driver = readQualityDriver(workspaceRoot, join(workspaceRoot, root));
+  const usesPythonSharc = driver?.toolchain === 'python-sharc';
+  return {
+    executor: 'nx:run-commands',
+    cache: true,
+    dependsOn: ['patchkit:cli', 'sharc-rig:build', ...(usesPythonSharc ? ['tools:sharc-native-lib'] : [])],
+    inputs: [
+      'jsToolchain',
+      ...(moduleInputs ?? ['{projectRoot}/**/*']),
+      '{projectRoot}/tests/**/*',
+      'dspTestTooling',
+      '{workspaceRoot}/packages/sharc-rig-kit/package.json',
+      '{workspaceRoot}/vitest.host.config.ts',
+      '{workspaceRoot}/vitest.host/module-rig.json',
+      ...machineAdapters,
+      ...fxAdapters,
+      ...(root === STEREO_PROOF_ROOT ? ['{workspaceRoot}/tests/fixtures/dsp/stereo-*shadow-replay.s'] : []),
+      ...(usesPythonSharc ? pythonSharcInputs : []),
+      ...(driver?.inputs.map((input) => `{workspaceRoot}/${input}`) ?? []),
+      '{workspaceRoot}/sdk/dsp/**/*',
+      '{workspaceRoot}/sdk/sdk.toml',
+      '{workspaceRoot}/sdk/include/**/*',
+      '{workspaceRoot}/devices/*.toml',
+      '{workspaceRoot}/tools/patchkit/toolchain/pins.toml',
+      ...importedModules(root),
+      { runtime: 'node tools/nx/stock-section-hash.mjs' },
+      { dependentTasksOutputFiles: '**/*' },
+    ],
+    outputs: [],
+    options: {
+      forwardAllArgs: false,
+      command: `pnpm exec vitest run --config vitest.host.config.ts --project module-rig ${root}/tests/`,
+      cwd: '.',
+    },
+  };
+};

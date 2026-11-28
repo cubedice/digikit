@@ -1,4 +1,5 @@
 #include "src-lock-packed.h"
+#include "preset.h"
 
 /* Stable wire IDs and dense ranges. IDs 16..31 are the WT bank, 40..52 the
  * separate FM bank; view choices WAVE/CLOCK/BPM are 34..36. Do not reorder or
@@ -58,16 +59,23 @@ static const IlpRange ranges[] = {{0, 12, 0},
                                   /* Recorded chord notes 2..4 (appended; ordinals 6321..6611). */
                                   {6321, 96, 53},
                                   {6418, 96, 54},
-                                  {6515, 96, 55}};
+                                  {6515, 96, 55},
+                                  {6612, 127, ILP_SYNC_AMOUNT}};
+/* A later WAVE choice cannot grow its original range into the next ID. */
+enum { SYNC_WAVE_ORDINAL = 6740 };
 #define RANGE_COUNT (sizeof(ranges) / sizeof(ranges[0]))
 uint32_t ilp_id_for(uint32_t family, uint32_t control)
 {
-    if (family > 3)
+    if (family > CP_FAMILY_SYNC)
         return UINT32_MAX;
     if (control == 34 || control == 35 || control == 36)
         return control;
+    if (control == CP_COLOR)
+        return family == CP_FAMILY_SYNC ? ILP_SYNC_AMOUNT
+               : family == CP_FAMILY_FM ? ILP_FM_DEPTH
+                                        : control;
     if (control < 16)
-        return family == 3 && control == 2 ? ILP_FM_DEPTH : control;
+        return control;
     if (family == 2 && control < 32)
         return control;
     if (family == 3 && control >= 16 && control < 28)
@@ -77,12 +85,14 @@ uint32_t ilp_id_for(uint32_t family, uint32_t control)
 
 uint32_t ilp_control_for(uint32_t family, uint32_t id)
 {
-    if (family > 3)
+    if (family > CP_FAMILY_SYNC)
         return UINT32_MAX;
     if (id == 34 || id == 35 || id == 36)
         return id;
     if (id < 16)
-        return family == 3 && id == 2 ? UINT32_MAX : id;
+        return family >= CP_FAMILY_FM && id == CP_COLOR ? UINT32_MAX : id;
+    if (family == CP_FAMILY_SYNC && id == ILP_SYNC_AMOUNT)
+        return CP_SYNC_AMOUNT;
     if (family == 2 && id >= 16 && id < 32)
         return id;
     if (family == 3 && id == ILP_FM_DEPTH)
@@ -96,6 +106,10 @@ int ilp_pack(uint32_t id, uint32_t value, uint16_t *packed)
 {
     if (!packed)
         return 0;
+    if (id == 34 && value == CP_WAVE_SYNC) {
+        *packed = (SYNC_WAVE_ORDINAL << 2) | 1u;
+        return 1;
+    }
     for (uint32_t i = 0; i < RANGE_COUNT; ++i)
         if (ranges[i].id == id) {
             if (value > ranges[i].max)
@@ -111,6 +125,11 @@ int ilp_unpack(int32_t packed, uint32_t *id, uint32_t *value)
     if (!id || !value || packed < 0 || packed > 0x7fff || ((uint32_t)packed & 3u) != 1u)
         return 0;
     uint32_t ordinal = (uint32_t)packed >> 2;
+    if (ordinal == SYNC_WAVE_ORDINAL) {
+        *id = 34;
+        *value = CP_WAVE_SYNC;
+        return 1;
+    }
     for (uint32_t i = 0; i < RANGE_COUNT; ++i) {
         if (ordinal >= ranges[i].first && ordinal - ranges[i].first <= ranges[i].max) {
             *id = ranges[i].id;

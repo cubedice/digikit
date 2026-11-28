@@ -93,19 +93,20 @@ to return the group to AUTO.
 
 ## CANOPY SRC after moving keyboard controls
 
-With the Track Keyboard adapter, **SRC** cycles **VOICE → FM ENV → DETAIL** for every CANOPY sound. Turn VOICE A to select Velvet, Reed, a wavetable or FM. VOICE includes the oscillator controls and DRFT. LEVEL/DATA controls track level and stock AMP controls amplitude. A held WAVE lock supplies the step’s effective sound family for drawing and editing.
+With the Track Keyboard adapter, **SRC** cycles **VOICE → FM ENV → DETAIL** for every CANOPY sound. Turn VOICE A to select Velvet, Reed, a wavetable, FM or SYNC. VOICE includes the oscillator controls and DRFT. LEVEL/DATA controls track level and stock AMP controls amplitude. A held WAVE lock supplies the step’s effective sound family for drawing and editing.
 
 | SRC page and family | A | B | C | D | E | F | G | H |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | VOICE · Velvet / Reed | WAVE | COLR | — | — | waveform | waveform | waveform | DRFT |
 | VOICE · wavetable | WAVE | POS | DEP | RATE / HZ | SHAP | CLK | RST | DRFT |
 | VOICE · FM | WAVE | ALG | BAL | RTA | RTB | FDBK | operator chart | DRFT |
-| FM ENV · Velvet / Reed | — | — | — | — | — | — | — | — |
+| VOICE · hard sync | WAVE | SYNC | — | — | waveform | waveform | waveform | DRFT |
+| FM ENV · Velvet / Reed / hard sync | — | — | — | — | — | — | — | — |
 | FM ENV · wavetable | ATK | REL | PENV | FENV | FM depth | RAT | VEL | envelope guide |
 | FM ENV · FM | ATK | DEC | SUS | REL | FM depth | ENV | VEL | envelope guide |
 | DETAIL · all families | TUNE | — | — | — | — | — | MIX | LEV |
 
-For Velvet and Reed, FM ENV points to AMP. The wavetable attack and release shape both position and FM depth, with PENV and FENV setting their signed amounts. VEL uses strike velocity to offset wavetable position or FM depth, depending on the engine. The FM envelope uses ADSR for modulation depth. Both curves use the stock AMP graph renderer and update as you turn the timing knobs. DETAIL keeps native TUNE and source LEV around the pad/arp blend. ARP rate and reset live on TRIG 3. Show-values, focus and held-step lock inversion use the native interaction. Stored presets, step-lock IDs, wheel setup and the six modulation destinations per sound family retain their existing meanings. [CANOPY parameter definitions](canopy-ui-review.md)
+For Velvet, Reed and hard sync, FM ENV points to AMP. The wavetable attack and release shape both position and FM depth, with PENV and FENV setting their signed amounts. VEL uses strike velocity to offset wavetable position or FM depth, depending on the engine. The FM envelope uses ADSR for modulation depth. Both curves use the stock AMP graph renderer and update as you turn the timing knobs. DETAIL keeps native TUNE and source LEV around the pad/arp blend. ARP rate and reset live on TRIG 3. Show-values, focus and held-step lock inversion use the native interaction. Stored presets, step-lock IDs, wheel setup and the six modulation destinations per sound family retain their existing meanings. [CANOPY parameter definitions](canopy-ui-review.md)
 
 **Keyboard and blend.** TRIG 4 holds CHRD, VOIC, STRM and the keyboard display. TRIG 3 holds the arp controls. NOTES is the front-panel home for learn and selector keys. **MIX** on DETAIL G always shows the editable blend. On trigs with both POLY and ARP enabled, it blends the pad and arp, including when a trig lock enables ARP. An active path plays at its normal level when enabled alone. Hold a trig and turn G to lock its own blend. The shared scheduler delivers separate direct and timed notes to CANOPY’s existing voice renderer. Without the Track Keyboard adapter CANOPY plays nothing: the track keyboard is its only note engine, and VOICE, FM ENV and DETAIL are its only SRC pages.
 

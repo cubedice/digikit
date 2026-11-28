@@ -1230,6 +1230,7 @@ _iv_effective_controls:
 // the original control in low16 and a source-specific control in high16.
 // CPSA adds family 3 (FM); CPS9 retains its original family 0..2 contract.
 // CPSB uses the last four high halves for remembered wavetable FM controls.
+// Family 4 (hard sync) reuses the COLOR scalar and its duplicate exclusively in CPSB.
 // Validate every field and duplicate before publishing any part of a revision.
 _iv_wavetable_controls:
     R0 = DM(0, I1);
@@ -1242,6 +1243,16 @@ _iv_wavetable_controls:
     COMP(R0, R1);
     IF GT JUMP _iv_no;
 _iv_extended_controls:
+    R0 = DM(1, I1);
+    R1 = 4;
+    COMP(R0, R1);
+    IF NE JUMP _iv_extension_family_ready;
+    R0 = DM(0, I1);
+    R0 = FEXT R0 BY 0:8;
+    R1 = 11;
+    COMP(R0, R1);
+    IF NE JUMP _iv_no;
+_iv_extension_family_ready:
     // MIDI callbacks may clobber I0..I2 only. Keep the consumer's I3+ context.
     // The outer frame pins M6=1 and L0..L2=0, but leaves the other DAGs in
     // stock firmware context. The four advancing DAGs I3..I6 need linear
@@ -1796,7 +1807,7 @@ _iv_voice_zero:
 .VAR _iv_wt_scalar_min_12 = 0;
 .VAR _iv_wt_scalar_min_13 = 0;
 .VAR _iv_wt_scalar_min_14 = 0;
-.VAR _iv_wt_scalar_max = 3;
+.VAR _iv_wt_scalar_max = 4;
 .VAR _iv_wt_scalar_max_1 = 127;
 .VAR _iv_wt_scalar_max_2 = 127;
 .VAR _iv_wt_scalar_max_3 = 127;

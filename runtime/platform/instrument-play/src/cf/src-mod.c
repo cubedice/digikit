@@ -3,6 +3,7 @@ extern uint32_t dkrt_instrument_type(void);
 extern uint32_t dkrt_instrument_generation(void);
 #include "instances.h"
 #include "seam.h"
+#include "preset.h"
 /* The verified LEA operand holds the SRAM row address of track 0. Extern
  * mappings name anchors; load the operand before reading the current
  * track-type byte. DT2 1.17 outgoing machine rows are 0x9a bytes per track
@@ -27,6 +28,7 @@ ROW(feedback);
 ROW(fm_env);
 ROW(fm_attack);
 ROW(fm_release);
+ROW(sync_amount);
 #undef ROW
 #ifdef DK_SERVICE
 /* The service build: the registry codes are words of the image table (seam.h); ip_seam_rows fills the rows once the
@@ -64,7 +66,7 @@ extern int rtm_mod_carrier(uint32_t type) __attribute__((weak));
 
 void instrument_mod_publish(uint32_t family)
 {
-    if (family < 4)
+    if (family <= CP_FAMILY_SYNC)
         published_family = family;
 }
 
@@ -75,9 +77,18 @@ uint32_t instrument_mod_param(uint32_t type, uint32_t mirror)
     /* Native sampler bank/slot aliases have no meaning for this instrument. */
     if (mirror == 29 || mirror == 30)
         return 0;
+    uint32_t family = published_family;
+    if (family == CP_FAMILY_SYNC && mirror == mirrors[0]) {
+#ifdef DK_SERVICE
+        return IP_VALUE(ip_mod_sync_amount);
+#else
+        return (uint32_t)(uintptr_t)&ip_mod_sync_amount;
+#endif
+    }
+    uint32_t bank = family == CP_FAMILY_WT ? 1 : family == CP_FAMILY_FM ? 2 : 0;
     for (uint32_t i = 0; i < 6; ++i)
         if (mirror == mirrors[i])
-            return rows[published_family < 2 ? 0 : published_family - 1][i];
+            return rows[bank][i];
     return UINT32_MAX;
 }
 

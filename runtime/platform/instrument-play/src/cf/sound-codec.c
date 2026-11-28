@@ -40,17 +40,22 @@ int sc_encode(const CpPreset *p, uint8_t out[SC_BYTES])
         b[i] = 0;
     b[0] = 'C';
     b[1] = 'S';
-    b[2] = 1;
+    int sync = p->family == CP_FAMILY_SYNC || p->sync_amount;
+    b[2] = sync ? 2 : 1;
     uint32_t at = 0;
     for (uint32_t i = 0; i < CP_CONTROLS; ++i)
         write_bits(b, &at, p->control[i], control_bits[i]);
     for (uint32_t i = 0; i < 13; ++i)
         write_bits(b, &at, p->fm[i], fm_bits[i]);
-    write_bits(b, &at, p->family, 2);
+    write_bits(b, &at, p->family, sync ? 3 : 2);
     write_bits(b, &at, p->mode, 1);
     write_bits(b, &at, p->shape.count, 3);
-    for (uint32_t i = 0; i < 4; ++i)
+    /* The root interval is always zero. The second layout stores that
+     * zero implicitly, freeing space for the remembered hard-sync amount. */
+    for (uint32_t i = sync ? 1 : 0; i < 4; ++i)
         write_bits(b, &at, p->shape.intervals[i], 7);
+    if (sync)
+        write_bits(b, &at, p->sync_amount, 7);
     if (at > PAYLOAD_BITS)
         return -1;
     uint16_t sum = crc(b);
@@ -62,7 +67,7 @@ int sc_encode(const CpPreset *p, uint8_t out[SC_BYTES])
 }
 int sc_decode(CpPreset *out, const uint8_t in[SC_BYTES])
 {
-    if (!out || !in || in[0] != 'C' || in[1] != 'S' || in[2] != 1)
+    if (!out || !in || in[0] != 'C' || in[1] != 'S' || (in[2] != 1 && in[2] != 2))
         return -1;
     uint16_t sum = crc(in);
     if (in[CRC_AT] != (uint8_t)(sum >> 8) || in[CRC_AT + 1] != (uint8_t)sum)
@@ -75,11 +80,14 @@ int sc_decode(CpPreset *out, const uint8_t in[SC_BYTES])
         p.control[i] = (uint16_t)read_bits(in, &at, control_bits[i]);
     for (uint32_t i = 0; i < 13; ++i)
         p.fm[i] = (uint16_t)read_bits(in, &at, fm_bits[i]);
-    p.family = (uint8_t)read_bits(in, &at, 2);
+    int sync = in[2] == 2;
+    p.family = (uint8_t)read_bits(in, &at, sync ? 3 : 2);
     p.mode = (uint8_t)read_bits(in, &at, 1);
     p.shape.count = (uint8_t)read_bits(in, &at, 3);
-    for (uint32_t i = 0; i < 4; ++i)
+    for (uint32_t i = sync ? 1 : 0; i < 4; ++i)
         p.shape.intervals[i] = (uint8_t)read_bits(in, &at, 7);
+    if (sync)
+        p.sync_amount = (uint8_t)read_bits(in, &at, 7);
     while (at < PAYLOAD_BITS)
         if (read_bits(in, &at, 1))
             return -1;

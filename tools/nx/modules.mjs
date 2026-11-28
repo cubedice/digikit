@@ -233,7 +233,7 @@ export const createNodesV2 = [
       if (rustTests) targets['rust-tests'] = rustTests;
       // sound checks on the SHARC-only rig (packages/sharc-rig-kit, docs/TESTING.md "Sound checks"): tests/rig/*.toml run by tests/*.rig.test.ts
       const rig = moduleRigConformance(ctx.workspaceRoot, f, doc);
-      if (rigTests.length) targets['test-dsp'] = rigTarget(root, rig?.soundInputs);
+      if (rigTests.length) targets['test-dsp'] = rigTarget(ctx.workspaceRoot, root, rig?.soundInputs);
       if (rig) targets[DSP_CONFORMANCE] = rig.target;
       if (uploadable) {
         targets['test-conformance-all'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, true);

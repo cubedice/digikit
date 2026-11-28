@@ -389,6 +389,23 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
       throw error;
     });
     const poolTune = tuneEdit.raw;
+    await nextSrcPage(0);
+    await turn(1, 4); // FM to hard sync, one WAVE increment.
+    await pollEmulated(session, family, (value) => value === 4, {
+      emulatedMs: 5000,
+      message: 'VOICE WAVE selects hard sync after FM',
+    });
+    const syncAmount = async () => (await dsp('_iv_shared_controls', 8, 4))?.readUInt32LE(0);
+    const beforeSync = await syncAmount();
+    expect(beforeSync).toBeTypeOf('number');
+    await turn(2, 24);
+    const poolSync = await pollEmulated(
+      session,
+      syncAmount,
+      (value) => value !== undefined && value !== beforeSync && value <= 127,
+      { emulatedMs: 5000, message: 'VOICE B sends the edited SYNC amount to the renderer' },
+    );
+    await captureSrc('hard-sync-voice');
     const activeSound = await cf('ip_admission', 1);
     await panel.poolSave(1);
     const poolSound = 0x4291377a;
@@ -409,15 +426,16 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
       session,
       async () => ({
         family: await family(),
+        sync: await syncAmount(),
         tune: await tune(),
         cutoff: await cutoff(),
         hits: await cf('tk_sequence_audio_hits'),
       }),
-      (state) => state.family === 3 && state.tune === poolTune && state.cutoff === lockedCutoff,
+      (state) => state.family === 4 && state.sync === poolSync && state.tune === poolTune && state.cutoff === lockedCutoff,
       {
         emulatedMs: 8000,
         intervalMs: 10,
-        message: 'the generated CANOPY phrase uses the native Sound lock and stock cutoff lock',
+        message: 'the generated phrase recalls hard sync and its amount from the Sound lock with the stock cutoff lock',
       },
     );
     expect(await byte('track_keyboard_lanes')).not.toBe(0);

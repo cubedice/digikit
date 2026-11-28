@@ -81,6 +81,7 @@ _test_render_context:
     R1 = I3;
     R2 = L3;
     R4 = M0;
+    R5 = M3;
     RTS;
 """
     if protected:
@@ -206,6 +207,8 @@ def make_canopy(canopy_object):
     from a new core's registers, as a run of its own would. The calls run on the
     native SHARC core when its library is built (pk_sharc.session_backend)."""
     linked, sections, initial, obj, symbols, protected = canopy_object
+    # Descriptor word 8 is max_cycles_process (sdk/include/dk/gen/instrument.h).
+    process_budget = initial[symbols["_canopy_descriptor"] // 4 + 8]
     session = _template(canopy_object).fork(pk_sharc.session_backend())
 
     def poke(base, values):
@@ -373,6 +376,11 @@ def make_canopy(canopy_object):
         for name, (base, count) in reads.items():
             result[name] = [session.peek(base + i) for i in range(count)]
         assert result["halt"]["reason"] == "breakpoint", result
+        # A single process call, including protected dispatch on that fixture,
+        # must meet the allowance that the packed instrument declares.
+        if blocks == 1 and reset is None and packet is None:
+            instructions = result["instructions"]
+            assert instructions <= process_budget, (instructions, process_budget)
         assert result["guard_before"] == result["guard_after"] == [0xDEADBEEF]
         assert result["status_before"] == result["status_after"] == [0xDEADBEEF]
         if post_amp:
@@ -520,12 +528,12 @@ def test_native_fm_preserves_nonzero_circular_address_context(canopy, canopy_obj
         assert result["native"] == [1]
         return result
 
-    reference = render({"B3": 0, "I3": 0, "L3": 0, "M0": 0})
-    context = {"B3": 0x20071000, "I3": 0x2007101C, "L3": 16, "M0": 31}
+    reference = render({"B3": 0, "I3": 0, "L3": 0, "M0": 0, "M3": 0})
+    context = {"B3": 0x20071000, "I3": 0x2007101C, "L3": 16, "M0": 31, "M3": 7}
     hostile = render(context)
     assert hostile["out"] == reference["out"] and any(hostile["out"])
     assert hostile["state"] == reference["state"]
-    assert [hostile["regs"][name] for name in ("R0", "R1", "R2", "R4")] == list(
+    assert [hostile["regs"][name] for name in ("R0", "R1", "R2", "R4", "R5")] == list(
         context.values()
     )
 

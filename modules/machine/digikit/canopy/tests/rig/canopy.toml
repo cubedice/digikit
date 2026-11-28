@@ -58,11 +58,11 @@ workload = "wavetable-fm-voice-stealing"
 [[case.check]]
 kind = "instructions"
 of = "first"
-max = 100000
+max = 90000
 
 [[case.check]]
 kind = "instructions"
-max = 100000
+max = 90000
 
 [[case.check]]
 kind = "rms"

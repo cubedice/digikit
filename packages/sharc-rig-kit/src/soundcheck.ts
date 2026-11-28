@@ -7,9 +7,9 @@
  * wrote only its own memory, the output is finite); the `[[case.check]]` tables add the sound: level, pitch, decay, tones, the comparison
  * with a reference table. A check names its `kind` and may limit itself to `blocks = [first, end)` of the case.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'smol-toml';
 import {
   FS,
@@ -47,7 +47,7 @@ import { MachineRig } from './machine.ts';
 import type { RigOpener } from './ops.ts';
 import { linkedSha256 } from './place.ts';
 import { PyRandom } from './prng.ts';
-import { ROOT } from './rig.ts';
+import { readQualityDriver } from './quality-driver.mjs';
 import { DEVICES, fxSpec, machineSpec, moduleDir, moduleRigDevices, type Device } from './spec.ts';
 import { patchkitBinary } from './toolchain.ts';
 
@@ -828,29 +828,25 @@ function counts(t: Trace, tap: RigCaseEvidence['tap']) {
   };
 }
 
-// These repository-owned rigs need a protected instrument callback or the phrase
-// storage mailbox. Only the known checkout paths may provide executable drivers.
-const builtInRigs = {
-  'digikit/canopy': { root: 'modules/machine/digikit/canopy', tap: 'instrument-post-amp' },
-  'digikit/prism': { root: 'modules/fx/digikit/prism', tap: 'fx-wet-return' },
-} as const;
+const checkoutRoot = fileURLToPath(new URL('../../../', import.meta.url));
 
-async function caseRunner(module: string, dir: string, options: RunOptions) {
-  const builtIn = Object.hasOwn(builtInRigs, module) ? builtInRigs[module as keyof typeof builtInRigs] : undefined;
+async function caseRunner(module: string, file: string, options: RunOptions) {
+  const dir = path.dirname(file);
+  const moddir = moduleDir(module);
+  const declaration =
+    path.resolve(dir) === path.resolve(moddir, 'tests', 'rig') ? readQualityDriver(checkoutRoot, moddir) : undefined;
   let driver:
     | { tap: RigCaseEvidence['tap']; runQualityCase(device: Device, c: RigCase, assembler: string): Promise<Trace> }
     | undefined;
-  if (builtIn) {
-    const moduleRoot = path.join(ROOT, builtIn.root);
-    const rigDir = path.join(moduleRoot, 'tests', 'rig');
-    if (path.resolve(dir) === rigDir && path.resolve(moduleDir(module)) === moduleRoot) {
-      const url = pathToFileURL(path.join(rigDir, 'driver.ts'));
-      const { runQualityCase } = await import(/* @vite-ignore */ url.href);
-      driver = { tap: builtIn.tap, runQualityCase };
-    }
+  // Only a real case file beside the checkout-owned entry may select the module's executable driver.
+  if (declaration && realpathSync(file) === path.join(declaration.rigDir, path.basename(file))) {
+    const url = pathToFileURL(declaration.entry);
+    const { runQualityCase } = await import(/* @vite-ignore */ url.href);
+    if (typeof runQualityCase !== 'function') throw new Error(`${declaration.entry}: missing runQualityCase`);
+    driver = { tap: declaration.tap, runQualityCase };
   }
   const genericFx = !driver && fxSpec(module) !== null && !DEVICES.some((d) => machineSpec(module, d));
-  const supported: readonly string[] = driver ? moduleRigDevices(moduleDir(module)) : genericFx ? ['fx'] : DEVICES;
+  const supported: readonly string[] = driver ? moduleRigDevices(moddir) : genericFx ? ['fx'] : DEVICES;
   return {
     genericFx,
     seededFill: !driver && !genericFx,
@@ -875,7 +871,7 @@ async function caseRunner(module: string, dir: string, options: RunOptions) {
 export async function runRigFile(module: string, file: string, o: RunOptions = {}): Promise<CheckResult[]> {
   const dir = path.dirname(file);
   const results: CheckResult[] = [];
-  const runner = await caseRunner(module, dir, o);
+  const runner = await caseRunner(module, file, o);
   for (const c of loadRigFile(file).case) {
     const { name, check: checks, ...declared } = c;
     const tap = runner.tap(c);
@@ -964,7 +960,7 @@ export async function pinRigFile(module: string, file: string, o: RunOptions = {
   const hashes: (string | null)[] = [];
   const lines: string[] = [];
   const errors: string[] = [];
-  const runner = await caseRunner(module, dir, o);
+  const runner = await caseRunner(module, file, o);
   for (const c of loadRigFile(file).case) {
     const pins = (c.check ?? []).filter((k) => k.kind === 'same-as');
     if (pins.length === 0) continue;
@@ -1013,7 +1009,7 @@ export async function pinRigFile(module: string, file: string, o: RunOptions = {
 export async function reportRigFile(module: string, file: string, o: RunOptions = {}): Promise<string[]> {
   const dir = path.dirname(file);
   const lines: string[] = [];
-  const runner = await caseRunner(module, dir, o);
+  const runner = await caseRunner(module, file, o);
   for (const c of loadRigFile(file).case) {
     const pins = (c.check ?? []).filter((k) => k.kind === 'same-as');
     if (pins.length === 0) continue;

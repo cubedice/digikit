@@ -127,9 +127,9 @@ int main(void)
     uint32_t control, value;
     const int max[ILP_ID_LIMIT] = {12,  3,   127, 127, 500, 127, 8,    4,   6,   100, 75,  2,   0,
                                    0,   127, 127, 4,   700, 100, 1000, 2,   2,   1,   200, 127, 127,
-                                   200, 200, 100, 15,  200, 200, -1,   -1,  7,   2,   300, -1,  -1,
+                                   200, 200, 100, 15,  200, 200, -1,   -1,  8,   2,   300, -1,  -1,
                                    -1,  127, 3,   100, 15,  15,  100,  127, 127, 100, 127, 200, 200,
-                                   200, 96,  96,  96,  -1,  -1,  -1,   -1,  -1,  -1};
+                                   200, 96,  96,  96,  127, -1,  -1,   -1,  -1,  -1};
     /* Every valid control/value pair round-trips, including the long WT
      * ranges and the separate FM bank. Stock UI locks never match the tag. */
     for (uint32_t id = 0; id < ILP_ID_LIMIT; ++id) {
@@ -146,7 +146,7 @@ int main(void)
     }
     for (unsigned i = 0; i < 128; ++i)
         assert(!ilp_unpack((int32_t)(i << 8), &control, &value));
-    for (uint32_t family = 0; family < 4; ++family)
+    for (uint32_t family = 0; family < 5; ++family)
         for (uint32_t c = 0; c < 37; ++c) {
             uint32_t id = ilp_id_for(family, c);
             if (id != UINT32_MAX)
@@ -155,7 +155,9 @@ int main(void)
     assert(ilp_id_for(2, 17) == 17 && ilp_id_for(3, 17) == 42);
     assert(ilp_id_for(0, 2) == 2 && ilp_id_for(3, 2) == ILP_FM_DEPTH);
     assert(ilp_control_for(3, 17) == UINT32_MAX && ilp_control_for(2, 42) == UINT32_MAX);
-    assert(ilp_id_for(0, 17) == UINT32_MAX && ilp_id_for(4, 0) == UINT32_MAX);
+    assert(ilp_id_for(0, 17) == UINT32_MAX && ilp_id_for(5, 0) == UINT32_MAX);
+    assert(ilp_id_for(4, 2) == ILP_SYNC_AMOUNT && ilp_control_for(4, 2) == UINT32_MAX);
+    assert(ilp_control_for(3, ILP_SYNC_AMOUNT) == UINT32_MAX);
     assert(ilp_pack(ILP_RATE, 1000, &encoded));
     encoded = 0x1234;
     assert(!ilp_pack(ILP_ID_LIMIT, 0, &encoded) && encoded == 0x1234);
@@ -444,5 +446,31 @@ int main(void)
     assert(ml_decode(side, packet, decoded, &n, source_out, &source_valid, &sound_controls,
                      &sound_tune) &&
            sound_tune == next.sound_tune);
+
+    /* A source-only SYNC lock carries choice 8 in the existing pair value.
+     * Sound locks use the reserved wire bit and preserve the 15-bit tune. */
+    mt_init(&transport);
+    mi_init(&ledger);
+    assert(mi_route(&ledger, MI_PANEL, 0, 1, 1, 0) == 0 && mi_seq_trig(&ledger, 1, 72, 100));
+    uint16_t sync_locks[] = {(34u << 10) | 8u, (ILP_SYNC_AMOUNT << 10) | 127u};
+    assert(mi_seq_attach_locks(&ledger, 1, sync_locks, 2));
+    assert(mi_seq_attach_source(&ledger, 1, source));
+    packet = mt_prepare(&transport, &ledger, revisions, 0);
+    assert(packet && ml_encode(&transport, packet, side) && !(side[16] >> 31));
+    assert(ml_decode(side, packet, decoded, &n, source_out, &source_valid, &sound_controls,
+                     &sound_tune) &&
+           source_valid && n == 2 && decoded[0] == sync_locks[0] && decoded[1] == sync_locks[1] &&
+           !sound_controls && !sound_tune);
+    transport.sound_controls = MI_SOUND_VALID | (26u << 3);
+    transport.sound_tune = MI_SOUND_SYNC_TUNE | 0x6740;
+    assert(ml_encode(&transport, packet, side) && (side[16] >> 31));
+    assert(ml_decode(side, packet, decoded, &n, source_out, &source_valid, &sound_controls,
+                     &sound_tune) &&
+           mi_sound_wave(sound_controls, sound_tune) == 8 && sound_tune == transport.sound_tune &&
+           sound_controls == transport.sound_controls);
+    side[7] |= 1u << 16;
+    check_sideband(side);
+    assert(!ml_decode(side, packet, decoded, &n, source_out, &source_valid, &sound_controls,
+                      &sound_tune));
     return 0;
 }
