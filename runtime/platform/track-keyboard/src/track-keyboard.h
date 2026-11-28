@@ -75,6 +75,7 @@ typedef struct {
     /* A chord the backend plays from this one note: the other notes, in semitones from it. */
     uint8_t copies;
     int8_t intervals[TK_COPIES];
+    bool manual_retrig;
 } TkNoteEvent;
 
 /* Return false to decline an onset. Accept every release for any accepted onset.
@@ -141,6 +142,8 @@ void tk_clear_source(TkState *state, uint8_t source, uint8_t channel);
 void tk_panic(TkState *state);
 void tk_mute_output(TkState *state, bool muted);
 void tk_retire_arp(TkState *state);
+/* Manual RETRIGS owns one stock-pitch voice and shares live note identities. */
+void tk_manual_retrig_voice(TkState *state, TkVoice *voice, uint8_t pitch, uint8_t velocity);
 /* One resolved trig. Length/gate zero means unlimited; delay is from its onset. */
 bool tk_seed_valid(const TkSeed *seed);
 bool tk_seed(TkState *state, const TkSeed *seed);

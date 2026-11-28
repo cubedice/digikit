@@ -9,6 +9,7 @@
 #include "../../instrument-play/src/cf/src-control.h"
 
 extern const uint32_t tk_seq_length_table[128];
+extern const uint8_t tk_seq_retrig_state_lit[];
 extern const uint8_t tk_seq_audio_mute_lit[], tk_seq_audio_solo_lit[];
 extern const uint8_t tk_seq_midi_mute_lit[], tk_seq_midi_solo_lit[];
 extern const uint8_t tk_seq_record_ui_lit[];
@@ -34,6 +35,13 @@ enum {
     DEFAULT_PITCH = 0x485,
     SOUND_LOCKS = 0x400,
     STAGED_EVENTS = 257,
+    NATIVE_NOTE = 1,
+    NATIVE_RETRIG = 2,
+    NATIVE_NOTE_ON = 0x80,
+    NATIVE_PANEL = 0x10000,
+    NATIVE_RETRIG_COPY = 0x40000,
+    RETRIG_STATE_BYTES = 0x24,
+    RETRIG_VELOCITY_PHASE = 8,
 };
 
 typedef struct {
@@ -45,6 +53,10 @@ typedef struct {
 extern void *tk_fw_alloc(uint32_t size);
 static Staged *volatile staged;
 static Staged start_cache[TK_TRACKS];
+static struct {
+    uintptr_t pattern;
+    uint8_t step;
+} sequence_retrig[TK_TRACKS];
 static uint16_t midi_tracks, relay_tracks;
 
 volatile uint32_t tk_sequence_audio_hits, tk_sequence_audio_locked_hits, tk_sequence_midi_hits;
@@ -297,25 +309,80 @@ static bool end_stock(uint8_t source, TkSequenceHit *hit)
     return false;
 }
 
+static void canopy_manual_retrig(const uint32_t *event, uint8_t track)
+{
+    uint32_t id = tk_service_manual_retrig_id(track);
+    const uint8_t *note = (const uint8_t *)(event + 9);
+    if (!id || note[2] > 127 || !note[3] || note[3] > 127)
+        return;
+    TkSequenceHit hit = {.track = track,
+                         .count = 1,
+                         .retrig = TK_RETRIG_MANUAL,
+                         .retrig_id = id,
+                         .notes = {{note[2], note[3], 0}}};
+    tk_sequence_offer(TK_SEQUENCE_AUDIO, &hit);
+}
+
+static void canopy_sequence_retrig(const uint32_t *event, uint8_t track)
+{
+    uintptr_t pattern = sequence_retrig[track].pattern;
+    if (!pattern || event[7] != pattern + NOTE_TABLE || event[0xb] != pattern + track * TRACK_BYTES)
+        return;
+    TkSequenceHit hit = {.pattern = pattern,
+                         .track = track,
+                         .step = sequence_retrig[track].step,
+                         .retrig = TK_RETRIG_SEQUENCE};
+    if (!decode(&hit, (const uint8_t *)(uintptr_t)event[7], (const uint8_t *)(uintptr_t)event[0xb],
+                (int32_t)event[8], (const uint8_t *)(event + 9), false) ||
+        !hit.count)
+        return;
+    /* The stock repeat handler applies its signed VFAD times the Q31
+     * retrig phase to the note velocity. Shift the phase first to keep
+     * the product in 32 bits; the result is in whole MIDI velocity units. */
+    int32_t fade = (int32_t)event[0x13];
+    if (fade >= -128 && fade <= 126) {
+        uintptr_t phase_address =
+            literal(tk_seq_retrig_state_lit) + track * RETRIG_STATE_BYTES + RETRIG_VELOCITY_PHASE;
+        uint32_t phase = *(const volatile uint32_t *)phase_address;
+        hit.velocity_delta = (int8_t)((fade * (int32_t)(phase >> 8)) >> 23);
+    }
+    tk_sequence_offer(TK_SEQUENCE_AUDIO, &hit);
+}
+
 int tk_fw_seq_audio_due(const uint32_t *event)
 {
     const uint32_t flags = event[0xe];
     /* The audio builder uses type 0 for heap events and type 1 for a
      * cached record. Only a verified START copy can admit the latter. */
-    if (event[0] > 1 || event[1] != 1 || event[5] != 1 || !(flags & 1u))
+    if (event[0] > 1 || event[1] != 1 || event[4] >= TK_TRACKS || !(flags & NATIVE_NOTE))
         return false;
-    bool reserved = event[4] < TK_TRACKS && tk_pool_fw_reserved((uint8_t)event[4]);
+    uint8_t track_index = (uint8_t)event[4];
+    bool canopy = tk_canopy_routed(track_index);
+    if (event[5] != 1) {
+        if (canopy && event[5] == 2 &&
+            (flags & (NATIVE_NOTE_ON | NATIVE_PANEL)) == (NATIVE_NOTE_ON | NATIVE_PANEL))
+            canopy_manual_retrig(event, track_index);
+        return false;
+    }
+    if (canopy && (flags & NATIVE_RETRIG_COPY)) {
+        if (flags & NATIVE_NOTE_ON)
+            canopy_sequence_retrig(event, track_index);
+        return false;
+    }
+    bool reserved = tk_pool_fw_reserved(track_index);
     if (reserved && !event[0])
         return true;
     TkSequenceHit hit;
-    if (!take(event, event[4], event[7], event[0xb], event[0] == 1, &hit))
+    if (!take(event, track_index, event[7], event[0xb], event[0] == 1, &hit))
         return false;
     if (reserved)
         return true;
     const uint8_t *track = (const uint8_t *)(uintptr_t)event[0xb];
-    hit.parameters_only = !(flags & 0x80u);
-    if (hit.parameters_only && tk_canopy_routed(hit.track))
+    hit.parameters_only = !(flags & NATIVE_NOTE_ON);
+    if (hit.parameters_only && canopy)
         return false;
+    if (canopy)
+        sequence_retrig[track_index].pattern = 0;
     if (!hit.parameters_only && !tk_sequence_wants_seed(hit.pattern, hit.track, hit.step))
         return end_stock(TK_SEQUENCE_AUDIO, &hit);
     hit.audio.sound = event[0x10] ? event[0x10] : event[0xf];
@@ -324,7 +391,8 @@ int tk_fw_seq_audio_due(const uint32_t *event)
     int8_t pool = (int8_t)track[SOUND_LOCKS + hit.step];
     if (pool >= 0)
         hit.audio.pool_sound = (uint8_t)pool + 1u;
-    hit.audio.flags = flags & ~2u; /* The shared scheduler supplies retriggers. */
+    hit.audio.flags =
+        flags & ~NATIVE_RETRIG; /* A generated native note never starts another repeat chain. */
     if (!hit.parameters_only && !hit.audio.sound)
         return end_stock(TK_SEQUENCE_AUDIO, &hit);
     const uint32_t *locks = (const uint32_t *)(uintptr_t)event[0x15];
@@ -349,13 +417,17 @@ int tk_fw_seq_audio_due(const uint32_t *event)
                 (const uint8_t *)(event + 9), false) ||
         !hit.count || !tk_sequence_offer(TK_SEQUENCE_AUDIO, &hit))
         return end_stock(TK_SEQUENCE_AUDIO, &hit);
+    if (canopy && (flags & NATIVE_RETRIG)) {
+        sequence_retrig[track_index].pattern = hit.pattern;
+        sequence_retrig[track_index].step = hit.step;
+    }
     ++tk_sequence_audio_hits;
     if (hit.audio.count)
         ++tk_sequence_audio_locked_hits;
     /* Native CANOPY dispatch still applies the stock AMP/filter/FX locks.
      * Its instrument event adapter discards stock key events while the
      * shared keyboard owns note generation. */
-    return !tk_canopy_routed(hit.track);
+    return !canopy;
 }
 
 int tk_fw_seq_midi_due(const uint32_t *event, int32_t channel)

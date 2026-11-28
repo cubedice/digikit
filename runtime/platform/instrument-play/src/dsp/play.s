@@ -40,10 +40,13 @@
 .EXTERN _iv_mod_status;
 .EXTERN _iv_mod_ready;
 .EXTERN _dv_rec;
+.EXTERN _iv_portamento_frame;
+.EXTERN _iv_portamento;
 
 // This adapter is absent from ordinary images. Linking it is the trusted
 // instrument capability; binding the session must precede lifecycle work.
 _instrument_carrier_prepare:
+    CALL _iv_portamento_frame;
     R0 = 0;
     DM(_instrument_ui_status) = R0;
     I0 = _ir_rows;
@@ -216,6 +219,19 @@ _iv_run_slot:
     DM(32, I0) = R0;
     R0 = 32;
     DM(33, I0) = R0;
+    R0 = DM(_ir_process_flags);
+    R0 = FEXT R0 BY 3:1;
+    R0 = PASS R0;
+    IF EQ JUMP _iv_post_begin;
+    R4 = DM(_iv_track);
+    CALL _iv_portamento_for_slot;
+    I0 = _iv_input;
+    DM(34, I0) = R0;
+    R0 = 8;
+    DM(0, I0) = R0;
+    R0 = 140;
+    DM(1, I0) = R0;
+_iv_post_begin:
     R0 = DM(_iv_post_buf);
     I1 = R0;
     R0 = 0x7fc00000;
@@ -309,6 +325,8 @@ _iv_native_put:
 _iv_quiet:
     R0 = 0;
     DM(_iv_mod_ready) = R0;
+    DM(_iv_glide_target) = R0;
+    DM(_iv_input + 136) = R0;
     CALL _iv_owner_clear;
     R0 = 0;
     DM(_iv_active) = R0;
@@ -352,8 +370,9 @@ _iv_owner_clear:
     JUMP _iv_owner_put;
 
 // ---- slots ----
-// Slot storage: 8 scalars, then input(34) output(32) events(48) controls(32):
-// 154 words in a 160-word (640-byte) stride. The bound track lives outside in
+// Slot storage: 8 scalars, input(35) output(32) events(48) controls(32),
+// then the portamento target(1): 156 words in a 160-word (640-byte) stride.
+// The bound track lives outside in
 // _iv_slot_tracks (0xffffffff: unbound); slot 0 starts bound to track 0.
 // R4=slot. R0=1 when bound and below the admitted count, else 0.
 _iv_slot_bound:
@@ -428,7 +447,7 @@ _iv_slot_load:
     I1 = I0;
     MODIFY(I1, 8) (NW);
     I2 = _iv_input;
-    R2 = 34;
+    R2 = 35;
     CALL _iv_copy;
     I2 = _iv_output;
     R2 = 32;
@@ -448,6 +467,8 @@ _iv_slot_load_controls:
     I2 = _iv_controls;
     R2 = 32;
     CALL _iv_copy;
+    R0 = DM(0, I1);
+    DM(_iv_glide_target) = R0;
     // A never-configured slot starts from the legacy one-word bank (count 1,
     // value 1), exactly as the single-instance adapter's initial data did.
     R0 = DM(_iv_control_count);
@@ -486,7 +507,7 @@ _iv_slot_store:
     I2 = I0;
     MODIFY(I2, 8) (NW);
     I1 = _iv_input;
-    R2 = 34;
+    R2 = 35;
     CALL _iv_copy_out;
     I1 = _iv_output;
     R2 = 32;
@@ -505,7 +526,40 @@ _iv_slot_store_no_events:
 _iv_slot_store_controls:
     I1 = _iv_controls;
     R2 = 32;
-    JUMP _iv_copy_out;
+    CALL _iv_copy_out;
+    R0 = DM(_iv_glide_target);
+    DM(0, I2) = R0;
+    RTS;
+// The native pitch target advances inside the sequencer interrupt before
+// its note reaches the module's ordered event transport. Keep the previous
+// trajectory for the outgoing note until this slot has a new onset to render.
+_iv_portamento_for_slot:
+    CALL _iv_portamento;
+    R1 = PASS R1;
+    IF EQ RTS; // unavailable or invalid frame supplies zero
+    R2 = DM(_iv_glide_target);
+    COMP(R1, R2);
+    IF EQ RTS; // a newer position on the current glide trajectory
+    I0 = _iv_input;
+    R2 = DM(8, I0);
+    R2 = PASS R2;
+    IF EQ JUMP _iv_portamento_previous;
+    I1 = _iv_events;
+    R3 = 1;
+_iv_portamento_onset:
+    R4 = DM(0, I1);
+    COMP(R4, R3);
+    IF EQ JUMP _iv_portamento_admit;
+    MODIFY(I1, 6) (NW);
+    R2 = R2 - 1;
+    IF NE JUMP _iv_portamento_onset;
+_iv_portamento_previous:
+    R0 = DM(34, I0);
+    RTS;
+_iv_portamento_admit:
+    DM(_iv_glide_target) = R1;
+    RTS;
+
 // Copy R2 (at least one) words from I1 to I2; both advance. Clobbers R0.
 _iv_copy:
 _iv_copy_out:
@@ -934,6 +988,8 @@ _iv_reset_owned:
     CALL _iv_lock_clear;
     R0 = 0;
     DM(_iv_mod_ready) = R0;
+    DM(_iv_glide_target) = R0;
+    DM(_iv_input + 136) = R0;
     CALL _iv_owner_clear;
     CALL _iv_admitted;
     R0 = PASS R0;
@@ -1694,6 +1750,8 @@ _iv_reset_row:
     CALL _iv_lock_clear;
     R0 = 0;
     DM(_iv_mod_ready) = R0;
+    DM(_iv_glide_target) = R0;
+    DM(_iv_input + 136) = R0;
     CALL _iv_owner_clear;
     CALL _iv_admitted;
     R0 = PASS R0;
@@ -1745,7 +1803,7 @@ _iv_voice_render:
     R4 = PASS R0;
     CALL _iv_slot_base;
     I1 = I0;
-    MODIFY(I1, 42) (NW); // slot output
+    MODIFY(I1, 43) (NW); // slot output
     R0 = DM(_iv_render_out);
     I2 = R0;
     R1 = 32;
@@ -1773,7 +1831,8 @@ _iv_voice_zero:
 
 .SECTION/DM seg_dmda;
 .PKDATA _instrument_voice_rows, 192;
-.PKDATA _iv_input, 136;
+.PKDATA _iv_input, 140;
+.PKBSS _iv_glide_target, 4;
 .PKDATA _iv_post_requested, 4;
 .PKDATA _iv_native_valid, 4;
 .PKDATA _iv_output, 128;

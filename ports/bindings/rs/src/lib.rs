@@ -130,6 +130,18 @@ pub mod link {
         pub static BLOCK_ISR_COUNTER_LIT: u8;
     }
 
+    unsafe extern "C" {
+        /// LEA of the stock glide output array in the portamento routine.
+        #[link_name = "cf.link.site.portamento_pitch_lit"]
+        pub static PORTAMENTO_PITCH_LIT: u8;
+    }
+
+    unsafe extern "C" {
+        /// LEA of the track's target pitch array in the frame builder.
+        #[link_name = "cf.link.site.portamento_target_lit"]
+        pub static PORTAMENTO_TARGET_LIT: u8;
+    }
+
     /// Entry of the DSP block interrupt handler (vector 191); the hook point for per-block counting and reading the DSP's cycle count.
     pub type BlockIsrHook = unsafe extern "C" fn();
 

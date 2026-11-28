@@ -2788,6 +2788,78 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4013a4d8",
+            "len": 4
+          }
+        ]
+      },
+      "bind": "static",
+      "bindings": {
+        "c": "dk_fw_link_portamento_pitch_lit",
+        "rust": "dkfw::link::PORTAMENTO_PITCH_LIT"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "LEA of the stock glide output array in the portamento routine.",
+      "file": "devices/fw/link.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.link.site.portamento_pitch_lit",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 4,
+          "offset": 12
+        }
+      },
+      "subsystem": "link",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4002e9a2",
+            "len": 4
+          }
+        ]
+      },
+      "bind": "static",
+      "bindings": {
+        "c": "dk_fw_link_portamento_target_lit",
+        "rust": "dkfw::link::PORTAMENTO_TARGET_LIT"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "LEA of the track's target pitch array in the frame builder.",
+      "file": "devices/fw/link.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.link.site.portamento_target_lit",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 4,
+          "offset": 12
+        }
+      },
+      "subsystem": "link",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x400cf7f2",
@@ -24006,6 +24078,37 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x400d9a74",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Operand for the native retrig state rows, including each track's active velocity fade phase.",
+      "file": "devices/fw/track-sequence.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_sequence.site.retrig_state_lit",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 4,
+          "offset": 6
+        }
+      },
+      "subsystem": "track_sequence",
+      "users": [
+        "core/services/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x400d659e",
             "len": 6
           }
@@ -33527,7 +33630,7 @@
       "name": "lfo"
     },
     {
-      "count": 13,
+      "count": 15,
       "cpu": "cf",
       "file": "devices/fw/link.toml",
       "meaning": "the ColdFire side of the DSP link: block interrupt, frame call, records",
@@ -33646,7 +33749,7 @@
       "name": "track_keys"
     },
     {
-      "count": 45,
+      "count": 46,
       "cpu": "cf",
       "file": "devices/fw/track-sequence.toml",
       "meaning": "resolved track sequencer events and timed dispatch",

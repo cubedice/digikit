@@ -72,6 +72,16 @@ VOIC and STRM on **TRIG 4**. CHRD selects PLAY or a generated chord, including
 USER. PLAY sounds the notes you press. A generated chord uses the played note
 as its root. USER plays the learned or preset-embedded shape.
 
+The sequencer's stock PORT and PTIM settings on TRIG 2 apply the Digitakt's
+native glide to each voice of the CANOPY chord. The glide preserves its
+intervals and combines with native TUNE. A released voice keeps its pitch
+when the next note starts to glide. The shared keyboard sends separate
+pitch events for its live notes.
+
+With ARP off, CANOPY follows the native sequencer retrig's RATE, LEN and
+VFAD. Each repeat plays the resolved chord and its current Sound and locks.
+Manual RETRIGS uses the native repeat scheduler, including while stopped.
+
 Sound lists use four raw knob ticks per choice, with no speed-based
 acceleration. Small turns accumulate, reversing clears partial
 movement, and lists stop at their ends. Continuous controls and native tuning,

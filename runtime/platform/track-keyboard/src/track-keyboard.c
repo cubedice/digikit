@@ -45,15 +45,21 @@ static void stop(TkState *s, TkVoice *voice)
     *voice = (TkVoice){0};
 }
 
-static void start(TkState *s, TkVoice *voice, TkPitch pitch, uint8_t lane)
+static void start_event(TkState *s, TkVoice *voice, TkNoteEvent event)
 {
     if (!s->output)
         return;
     s->serial = (s->serial + 1u) & 0x7fffffffu;
     if (!s->serial)
         s->serial = 1;
-    TkNoteEvent event = {.token = s->serial,
-                         .pitch = pitch.pitch,
+    event.token = s->serial;
+    if (s->muted || s->output(s->context, &event))
+        *voice = (TkVoice){.note = event, .order = ++s->voice_order, .sent = !s->muted};
+}
+
+static void start(TkState *s, TkVoice *voice, TkPitch pitch, uint8_t lane)
+{
+    TkNoteEvent event = {.pitch = pitch.pitch,
                          .velocity = pitch.velocity,
                          .lane = lane,
                          .on = 1,
@@ -62,8 +68,17 @@ static void start(TkState *s, TkVoice *voice, TkPitch pitch, uint8_t lane)
         event.copies = s->direct_copies;
         memcpy(event.intervals, s->direct_intervals, sizeof event.intervals);
     }
-    if (s->muted || s->output(s->context, &event))
-        *voice = (TkVoice){.note = event, .order = ++s->voice_order, .sent = !s->muted};
+    start_event(s, voice, event);
+}
+
+void tk_manual_retrig_voice(TkState *s, TkVoice *voice, uint8_t pitch, uint8_t velocity)
+{
+    stop(s, voice);
+    if (velocity) {
+        TkNoteEvent note = {
+            .pitch = pitch, .velocity = velocity, .on = 1, .lanes = 1, .manual_retrig = true};
+        start_event(s, voice, note);
+    }
 }
 
 void tk_mute_output(TkState *s, bool muted)

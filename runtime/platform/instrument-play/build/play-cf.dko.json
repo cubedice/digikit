@@ -1005,6 +1005,20 @@
   },
   {
    "addend": 0,
+   "offset": 18,
+   "section": ".text.ip_write_glide_frame",
+   "symbol": "ip_portamento_target_lit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 30,
+   "section": ".text.ip_write_glide_frame",
+   "symbol": "ip_portamento_pitch_lit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
    "offset": 4,
    "section": ".text.cp_wavetable_defaults",
    "symbol": ".sec..rodata.defaults.2",
@@ -2225,6 +2239,13 @@
   },
   {
    "align": 2,
+   "hex": "4fefffdc206f0028226f002c48d71cfc247900000000428543f09c02283900000000588a243c5d198671428347e90044286afffc2e12b9fc007f7fff620000dc2c0c0686000080004246484652860c87007f7fff620000ca20070680000080004240484052802044221820504a86670000b6928c2841d9fc007f0000b9fc00fe0000620000a24a80670000a291c72e080687007f00000c8700fe00006200008e2e08e089e18f20455488e18873c10287ffff0000808682877fc849f17c002e0142474847b3823881394700040805000167604840424086802003424048403683b78237400004508a588b50847010b08866223342006842424842303c504f3342006c4cd71cfc32bc5238334000044fef00244e752a086000ff1842866000ff3042806000ff4242816000ff5c91c86000ff70260060b0",
+   "kind": "text",
+   "name": ".text.ip_write_glide_frame",
+   "size": 310
+  },
+  {
+   "align": 2,
    "hex": "2f0a203c00000000206f0008220806810000003843e80020244032da200ab28966f6247c006400647003214a003c245f214000384e75",
    "kind": "text",
    "name": ".text.cp_wavetable_defaults",
@@ -2728,7 +2749,7 @@
    "size": 256
   }
  ],
- "source_sha256": "344bc36bde99e518e1066d35147bbff41951000b77eccd1265db5c786fd5206f",
+ "source_sha256": "5c1e2d2f152018983e7a527c39da106c5719f1ff3c982af2633702c3154c7d0d",
  "symbols": [
   {
    "global": false,
@@ -3608,6 +3629,18 @@
   },
   {
    "global": true,
+   "name": "ip_portamento_pitch_lit",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_portamento_target_lit",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "ip_refresh_machine_track",
    "section": ".text",
    "value": 900
@@ -3869,6 +3902,12 @@
    "name": "ip_type_site",
    "section": ".text",
    "value": 134
+  },
+  {
+   "global": true,
+   "name": "ip_write_glide_frame",
+   "section": ".text.ip_write_glide_frame",
+   "value": 0
   },
   {
    "global": false,
@@ -4211,8 +4250,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "3428",
-  "isa_check": "d52d95e7ca850e62f5fb1dc1d88fcc9ab4cdad149c692a512895e4f97d6e47db",
+  "instructions_redecoded": "3530",
+  "isa_check": "2940a7b61d53f97da021ff411fb34946823bb177c022dc0ec12d2c442c67dae6",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

@@ -25,6 +25,7 @@ typedef struct {
 } TkSequenceNativeTarget;
 
 enum { TK_SEQUENCE_AUDIO, TK_SEQUENCE_MIDI, TK_SEQUENCE_SOURCES };
+enum { TK_RETRIG_NONE, TK_RETRIG_SEQUENCE, TK_RETRIG_MANUAL };
 
 typedef struct {
     uint8_t pitch, velocity, length;
@@ -47,6 +48,9 @@ typedef struct {
     uintptr_t pattern;
     uint8_t track, step, count;
     bool parameters_only;
+    uint8_t retrig;
+    int8_t velocity_delta;
+    uint32_t retrig_id;
     TkSequenceNote notes[TK_NOTES];
     TkSequenceAudio audio;
 } TkSequenceHit;

@@ -158,6 +158,7 @@ extern void pp_write_frame(u32 tx_queue, u32 suffix_entry) __attribute__((weak))
 extern void instrument_write_frame(u32 tx_queue, u32 entry, const volatile u16 *rec,
                                    const volatile u16 *frame) __attribute__((weak));
 extern void instrument_write_lock_frame(u32 tx_queue, u32 entry) __attribute__((weak));
+extern void ip_write_glide_frame(u32 tx_queue, u32 entry) __attribute__((weak));
 extern void phrase_write_frame(u32 tx_queue, u32 entry, const volatile u16 *rec)
     __attribute__((weak));
 /* core/loop-control: reads the loop effect's status from the reply copy, every block. It only reads. */
@@ -543,9 +544,13 @@ void dl_tick(int len, const u16 *src, int reclen, const volatile u16 *rec)
             words = 174u - reserved;
             tk_pool_link_write(tx, total - 2u * reserved);
         }
-        /* Position snapshots are sent even while the acknowledged link is idle. */
-        if (st != DL_START && st != DL_BUSY && !l->ending && !l->dirty)
+        /* One idle link header and thirteen words of portamento telemetry.
+         * A pending upload retains the complete original transfer capacity. */
+        if (st != DL_START && st != DL_BUSY && !l->ending && !l->dirty) {
+            if (ip_write_glide_frame && !l->revoked && words >= 14u)
+                ip_write_glide_frame(tx, e0);
             return;
+        }
     }
     if (l->revoked) {
         /* Suppress future chunks and END packets; old ACKs cannot complete the

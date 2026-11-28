@@ -33,7 +33,7 @@ def playback_object():
     )
     for module, names in (
         ("instrument-registry", ("process", "process-protected", "input", "lifecycle")),
-        ("instrument-play", ("play", "modulation", "lock", "reset-protected")),
+        ("instrument-play", ("play", "modulation", "lock", "reset-protected", "glide")),
         ("midi-events", ("packet", "carrier", "carrier-frame", "velocity")),
     ):
         source += "\n" + "\n".join(
@@ -62,6 +62,7 @@ def playback_object():
 .PKDATA _test_metadata, 24;
 .PKDATA _test_values, 128;
 .PKDATA _test_output, 128;
+.PKDATA _test_glide_frame, 2108; // 0x804-byte native frame then the 14-word sideband
 .PKDATA _test_post_gains, 128;
 .PKDATA _test_post_samples, 128;
 .PKDATA _test_post_count, 4;
@@ -220,6 +221,7 @@ def playback(playback_object):
                 "L1": 0,
                 "L2": 0,
                 "MODE1": 0x1011800,
+                **({"I3": symbols["_test_glide_frame"]} if index == 0 else {}),
                 **regs,
             },
             dm_words=memory,
@@ -625,6 +627,45 @@ def _post_amp_fixture(playback):
     put("_test_post_count", [32])
     put("_test_post_result", [0])
     return call, put, get, bits, record
+
+
+def test_v8_adapter_commits_a_changed_target_only_with_an_onset(playback):
+    call, put, get, _, _ = _post_amp_fixture(playback)
+    events = playback[-2]
+
+    def frame(delta, target, corrupt=False):
+        deltas = [delta & 0xFFFF] + [0] * 7
+        targets = [target + 1, 0, 0, 0]
+        checksum = 0x5D198671 ^ int(corrupt)
+        for word in deltas + targets:
+            checksum ^= word
+        put(
+            "_test_glide_frame",
+            [0] * (0x804 // 4) + [0x504F5238, *deltas, *targets, checksum],
+        )
+        call(0)
+        return get("_iv_input", 35)
+
+    first_delta = -0x580  # −5.5 semitones
+    assert frame(first_delta, 60)[:2] == [7, 136]  # no opt-in
+    put("_ir_process_flags", [15])
+    packet = frame(first_delta, 60)
+    assert packet[:2] == [8, 140]
+    assert packet[34] == 0  # the native target cannot start a trajectory itself
+
+    assert events([(1, 1, 60, 100, 0, 0)]) == 1
+    assert frame(first_delta, 60)[34] == first_delta & 0xFFFFFFFF
+    next_delta = 0x02C0  # +2.75 semitones
+    assert frame(next_delta, 60)[34] == next_delta
+
+    old_release_pitch = next_delta
+    assert frame(1024, 72)[34] == old_release_pitch
+    assert events([(1, 2, 60, 0, 0, 0)]) == 1
+    assert frame(960, 72)[34] == old_release_pitch  # note-off is not an onset
+    assert events([(2, 1, 76, 100, 0, 0)]) == 1  # a voiced chord may omit the root
+    assert frame(896, 72)[34] == 896
+    assert frame(832, 72)[34] == 832
+    assert frame(768, 72, corrupt=True)[34] == 0
 
 
 @pytest.mark.parametrize("result", [0, 1])
@@ -1762,8 +1803,8 @@ def test_instance_rebinds_after_its_own_reset_once_silent(playback):
     assert get("_iv_input", 3)[2] == 2
 
 
-SLOT_WORDS = 160  # 8 scalars, input 34, output 32, events 48, controls 32, padding
-SLOT_OUTPUT, SLOT_CONTROLS = 42, 122
+SLOT_WORDS = 160  # 8 scalars, input 35, output 32, events 48, controls 32, padding
+SLOT_OUTPUT, SLOT_CONTROLS = 43, 123
 
 
 def _four_instances(playback):

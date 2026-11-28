@@ -385,6 +385,23 @@ native TRIG 9. It observed the owner release its prior arp note, suppress
 new output for 2.1 seconds, and resume after the original key-up. The
 second audio arp continued during the hold.
 
+## CANOPY and native retriggers [D]
+
+DTII 1.17's repeat handler at `0x400d983a` copies a native audio event and
+tags the copy with flag `0x40000`. The scheduler emits the copies from
+`0x400d998a`. They have no builder-side tag of their own. The due hook at
+`0x4002e28c` sees the repeats after stock relevance and mute checks, along
+with the direct panel events. It forwards the accepted CANOPY repeats to
+the track keyboard while stock continues applying the native automation.
+
+Sequenced repeats are tied to the accepted track and pattern. They keep
+the resolved Sound and parameter locks. The stock VFAD phase lives in the
+row addressed by the operand at `0x400d9a74` and adjusts the repeat's
+velocity. A seed with ARP active keeps control of its onsets. The manual
+RETRIGS mode consumes the same due events even while stopped, and a held
+gesture identity prevents a queued pulse from sounding after key-up or
+during a later gesture.
+
 ## Combined DSP load [D]
 
 A disposable hardware project ran a four-pitch sample group, a MIDI arp,

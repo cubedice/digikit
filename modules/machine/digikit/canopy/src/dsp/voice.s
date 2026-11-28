@@ -695,6 +695,8 @@ _cp_render_next:
     CALL _cp_start;
     R9 = DM(_cp_pending_bend);
     R0 = DM(_cp_native_tune);
+    R1 = DM(_cp_glide);
+    R0 = R0 OR R1;
     R0 = R0 OR R9;
     IF NE CALL _cp_retune;
     R8 = PASS R13;
@@ -714,6 +716,18 @@ _cp_advance_slot:
 .EXTERN _cp_angles;
 _cp_retune:
     R0 = DM(_cp_native_tune);
+    R1 = DM(1, I0);
+    R2 = 1;
+    COMP(R1, R2);
+    IF NE JUMP _cp_retune_released;
+    R1 = DM(_cp_glide);
+    R0 = R0 + R1;
+    JUMP _cp_retune_base;
+_cp_retune_released:
+    R1 = DM(_cp_tune_changed);
+    COMP(R1, R2);
+    IF EQ RTS; // a glide-only change belongs to the held note
+_cp_retune_base:
     R1 = -8;
     R10 = ASHIFT R0 BY R1;
     R10 = R12 + R10;
@@ -806,6 +820,8 @@ _cp_retune_store:
 .PKBSS _cp_keep_y, 4;
 .GLOBAL _cp_native_tune;
 .VAR _cp_native_tune = 0;
+.GLOBAL _cp_glide;
+.VAR _cp_glide = 0;
 .GLOBAL _cp_tune_changed;
 .VAR _cp_tune_changed = 0;
 .GLOBAL _cp_v2_instance;

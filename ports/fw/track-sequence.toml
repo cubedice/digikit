@@ -416,3 +416,12 @@ regs = { in = [], clobbers = [] }
 mark = "D"
 users = ["core/track-keyboard"]
 doc = "Report the resolved placement of a live-recorded input note and replay the original timebase call."
+
+[[site]]
+name = "cf.track_sequence.site.retrig_state_lit"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 28, offset = 6, len = 4, sha256 = "8f4e55aa6b358a770512465ef3c312a73bb59c1bbb3eb32832b8e7a662dfcc89" }
+mark = "D"
+users = ["core/services/track-keyboard"]
+doc = "Operand for the native retrig state rows, including each track's active velocity fade phase."

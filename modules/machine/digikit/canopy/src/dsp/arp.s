@@ -60,18 +60,10 @@ _ca_tempo_cached:
     R0 = 544;
     R0 = R4 + R0;
     DM(_ca_voice) = R0;
-    I0 = R0;
     R0 = DM(_cp_tune_changed);
-    R0 = PASS R0;
-    IF EQ JUMP _ca_native_tuned;
-    R0 = DM(0, I0);
-    R0 = PASS R0;
-    IF EQ JUMP _ca_native_tuned;
-    I1 = R4;
-    R12 = DM(198, I1);
-    R9 = DM(199, I1);
-    CALL _cp_retune;
-_ca_native_tuned:
+    R1 = 2;
+    COMP(R0, R1);
+    IF EQ CALL _ca_retune_current; // base TUNE precedes note scheduling as usual
     I2 = R8;
     R0 = 0;
     DM(_ca_order) = R0;
@@ -348,6 +340,12 @@ _ca_render:
     R0 = DM(_cv_quiet);
     R0 = PASS R0;
     IF NE JUMP _ca_render_quiet;
+    // Schedule note-offs and take the shared-tail snapshot before applying
+    // the new glide, so outgoing arp notes keep their last rotation.
+    R0 = DM(_cp_tune_changed);
+    R1 = 1;
+    COMP(R0, R1);
+    IF EQ CALL _ca_retune_current;
     R0 = 0;
     DM(_ca_rendered) = R0;
     CALL _ca_try_start;
@@ -385,6 +383,17 @@ _ca_blend:
 _ca_fault:
     R0 = -1;
     RTS;
+_ca_retune_current:
+    R0 = DM(_ca_voice);
+    I0 = R0;
+    R0 = DM(0, I0);
+    R0 = PASS R0;
+    IF EQ RTS;
+    R0 = DM(_ca_state);
+    I1 = R0;
+    R12 = DM(198, I1);
+    R9 = DM(199, I1);
+    JUMP _cp_retune;
 _ca_try_start:
     R4 = DM(_ca_voice);
     I2 = R4;
@@ -513,6 +522,15 @@ _ca_member_bend:
     R0 = DM(21, I2);
     R12 = R12 + R0;
     R9 = DM(_ca_bend_value);
+    R0 = DM(_ca_state);
+    I1 = R0;
+    R0 = DM(198, I1);
+    COMP(R12, R0);
+    IF NE JUMP _ca_member_retune;
+    R0 = DM(199, I1);
+    COMP(R9, R0);
+    IF EQ RTS; // unchanged membership must not retune a release on every block
+_ca_member_retune:
     CALL _ca_remember_tuning;
     CALL _cp_retune;
     RTS;

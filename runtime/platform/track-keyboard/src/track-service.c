@@ -8,6 +8,7 @@ typedef struct {
     TkState sequence;
     const TkPattern *sequence_pattern;
     TkTrackBackend backend;
+    TkVoice manual_voice;
     uint16_t sequence_pinned;
     uint8_t number;
     bool live_has_priority, early_seed;
@@ -37,7 +38,9 @@ static TkPattern *editing;
 static const TkPattern *playing;
 static uint32_t edit_generation;
 static uint16_t tempo;
-static uint16_t manual_retrig_tracks;
+static volatile uint16_t manual_retrig_tracks;
+static volatile uint32_t manual_retrig_generation[TK_TRACKS];
+volatile uint32_t tk_canopy_sequence_retrigs;
 static const uint32_t sequence_token_bit = UINT32_C(0x80000000);
 static void live_priority(TkTrack *t, bool muting);
 static TkTrackConfig track_settings(uint8_t track);
@@ -273,6 +276,7 @@ bool tk_service_set_backend(uint8_t track, const TkTrackBackend *backend)
         (backend && (!backend->output || !backend->voices || backend->voices > TK_NOTES)))
         return false;
     TkTrack *t = &tracks[track];
+    tk_service_manual_retrig(track, false);
     tk_panic(&t->live);
     tk_panic(&t->sequence);
     memset(t, 0, sizeof *t);
@@ -334,6 +338,7 @@ void tk_service_cancel_track(uint8_t track)
     if (track >= TK_TRACKS || !tracks[track].backend.output)
         return;
     TkTrack *t = &tracks[track];
+    tk_service_manual_retrig(track, false);
     tk_panic(&t->live);
     tk_stop_transport(&t->sequence);
     t->sequence_pattern = NULL;
@@ -483,7 +488,8 @@ void tk_service_end_seed(uint8_t track)
     }
 }
 
-bool tk_service_seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSeed *seed)
+static bool seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSeed *seed,
+                     int8_t velocity_delta)
 {
     if (!p || track >= TK_TRACKS || step >= TK_STEPS || !available(track))
         return false;
@@ -524,6 +530,13 @@ bool tk_service_seed_for(const TkPattern *p, uint8_t track, uint8_t step, const 
     }
     if (params.chord != TK_CHORD_PLAY)
         effective.count = 1;
+    if (velocity_delta)
+        for (uint8_t i = 0; i < effective.count; ++i) {
+            int velocity = effective.notes[i].velocity + velocity_delta;
+            effective.notes[i].velocity = (uint8_t)(velocity < 1     ? 1
+                                                    : velocity > 127 ? 127
+                                                                     : velocity);
+        }
     if (t->sequence_pattern && t->sequence_pattern != p)
         tk_stop_transport(&t->sequence);
     else
@@ -536,6 +549,26 @@ bool tk_service_seed_for(const TkPattern *p, uint8_t track, uint8_t step, const 
     t->early_seed = playing && p != playing;
     tk_tick(&t->sequence, 0, tempo);
     return true;
+}
+
+bool tk_service_seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSeed *seed)
+{
+    return seed_for(p, track, step, seed, 0);
+}
+
+void tk_service_retrig_seed(const TkPattern *p, uint8_t track, uint8_t step, const TkSeed *seed,
+                            int8_t velocity_delta)
+{
+    if (track >= TK_TRACKS)
+        return;
+    TkTrack *t = &tracks[track];
+    /* The first seed's resolved ARP setting decides who owns repeats. */
+    if (t->sequence_pattern && !t->sequence.params.arp && !(manual_retrig_tracks & (1u << track)) &&
+        seed_for(p         ? p
+                 : playing ? playing
+                           : editing,
+                 track, step, seed, velocity_delta))
+        ++tk_canopy_sequence_retrigs;
 }
 
 bool tk_service_seed(uint8_t track, uint8_t step, const TkSeed *seed)
@@ -566,12 +599,33 @@ void tk_service_manual_retrig(uint8_t track, bool held)
     if (track >= TK_TRACKS)
         return;
     uint16_t mask = (uint16_t)(1u << track);
+    TkTrack *t = &tracks[track];
     if (held) {
-        manual_retrig_tracks |= mask;
-        tk_retire_arp(&tracks[track].live);
-        tk_retire_arp(&tracks[track].sequence);
+        if (!(manual_retrig_tracks & mask)) {
+            if (!++manual_retrig_generation[track])
+                ++manual_retrig_generation[track];
+            manual_retrig_tracks |= mask;
+        }
+        tk_retire_arp(&t->live);
+        tk_retire_arp(&t->sequence);
     } else {
         manual_retrig_tracks &= (uint16_t)~mask;
+        tk_manual_retrig_voice(&t->live, &t->manual_voice, 0, 0);
+    }
+}
+
+uint32_t tk_service_manual_retrig_id(uint8_t track)
+{
+    return track < TK_TRACKS && (manual_retrig_tracks & (1u << track))
+               ? manual_retrig_generation[track]
+               : 0;
+}
+
+void tk_service_manual_retrig_note(uint8_t track, uint32_t id, uint8_t pitch, uint8_t velocity)
+{
+    if (id && id == tk_service_manual_retrig_id(track) && available(track)) {
+        TkTrack *t = &tracks[track];
+        tk_manual_retrig_voice(&t->live, &t->manual_voice, pitch, velocity);
     }
 }
 

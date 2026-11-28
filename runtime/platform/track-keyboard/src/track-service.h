@@ -119,6 +119,10 @@ bool tk_service_seed(uint8_t track, uint8_t step, const TkSeed *seed);
 bool tk_service_seed_for(const TkPattern *pattern, uint8_t track, uint8_t step, const TkSeed *seed);
 void tk_service_tick(uint32_t elapsed_us, uint16_t bpm);
 void tk_service_manual_retrig(uint8_t track, bool held);
+uint32_t tk_service_manual_retrig_id(uint8_t track);
+void tk_service_manual_retrig_note(uint8_t track, uint32_t id, uint8_t pitch, uint8_t velocity);
+void tk_service_retrig_seed(const TkPattern *pattern, uint8_t track, uint8_t step,
+                            const TkSeed *seed, int8_t velocity_delta);
 void tk_service_boundary(void);
 void tk_service_stop(void);
 

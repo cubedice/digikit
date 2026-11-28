@@ -31,7 +31,7 @@ path = "build/gen/dl-limits.h"
 [[object]]
 path = "build/dsp-link-cf.dko.json"
 sources = ["src/cf/dsp-link.c", "src/cf/tramp.s", "src/cf/forward.c"]
-optional = ["pp_write_frame", "instrument_write_frame", "instrument_write_lock_frame", "phrase_write_frame", "loop_reply_frame", "relay_reply_frame", "relay_write_frame", "rtm_gate_frame", "tk_pool_link_project", "tk_pool_link_write", "tk_pool_link_reply"]
+optional = ["pp_write_frame", "instrument_write_frame", "instrument_write_lock_frame", "ip_write_glide_frame", "phrase_write_frame", "loop_reply_frame", "relay_reply_frame", "relay_write_frame", "rtm_gate_frame", "tk_pool_link_project", "tk_pool_link_write", "tk_pool_link_reply"]
 place = "cf.expansion"
 
 [object.externs]

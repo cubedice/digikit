@@ -493,6 +493,26 @@ mark = "D"
 rule = "fw/link:cf_func"
 
 [[anchor]]
+name = "cf.link.site.portamento_pitch_lit"
+cpu = "cf"
+kind = "code"
+addr = 0x4013a4d8
+len = 4
+sha256 = "3778eac6361465760f6d8ea4aa0bf371a6f8936b29af1dc65c4c231ed585a3c0"
+mark = "D"
+rule = "fw/link:cf_window_hash"
+
+[[anchor]]
+name = "cf.link.site.portamento_target_lit"
+cpu = "cf"
+kind = "code"
+addr = 0x4002e9a2
+len = 4
+sha256 = "e42abd20a30d4fac535a4612211a7e003c175d9ab0a68e19098d53a3f0f51a8b"
+mark = "D"
+rule = "fw/link:cf_window_hash"
+
+[[anchor]]
 name = "cf.link.site.reply_copy_lit"
 cpu = "cf"
 kind = "code"
@@ -5254,6 +5274,16 @@ kind = "code"
 addr = 0x401998ca
 len = 4
 sha256 = "c13678c98489815aec04a1e9a36f8ab7bbf4353cd0b20e77c23492ff07c5ab47"
+mark = "D"
+rule = "fw/track-sequence:cf_window_hash"
+
+[[anchor]]
+name = "cf.track_sequence.site.retrig_state_lit"
+cpu = "cf"
+kind = "code"
+addr = 0x400d9a74
+len = 4
+sha256 = "86338f36be92a1da983c5418bedb609e68fe140c91c2e28b95178fe3f55357d6"
 mark = "D"
 rule = "fw/track-sequence:cf_window_hash"
 

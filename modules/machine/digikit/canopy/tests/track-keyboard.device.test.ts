@@ -500,6 +500,54 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
     await tap('STOP');
     expect(strays, 'the track keyboard keeps the track and plays its own Sound on every step').toEqual([]);
     await write(soundLock, [0xff]);
+
+    // Use the real scheduler on the saved-Sound trig with the direct lane.
+    // Native step flags bit 15 overrides track RTRG, bit 1 enables it.
+    // The native retrig length and rate bytes are stored per step.
+    await tap('SRC');
+    for (let page = 0; page < 3; page++) await tap(1);
+    await turn(1, -12);
+    await pollEmulated(session, () => byte('track_keyboard_lanes'), (n) => n === 1, {
+      emulatedMs: 5000,
+      message: 'native retrigs own the direct CANOPY track when ARP is disabled',
+    });
+    const flags = (await trigFlags(lockedStep)) | 0x8002;
+    await write(pattern + 2 * lockedStep, [flags >>> 8, flags & 255]);
+    await write(pattern + 0x100 + lockedStep, [127]);
+    await write(pattern + 0x180 + lockedStep, [12]);
+    await write(soundLock, [0]);
+    const repeats = () => cf('tk_canopy_sequence_retrigs');
+    const beforeRepeats = await repeats();
+    await tap('PLAY');
+    await pollEmulated(
+      session,
+      async () => ({ count: await repeats(), wave: await family(), appliedTune: await tune() }),
+      (state) => state.count > beforeRepeats && state.wave === 4 && state.appliedTune === poolTune,
+      { emulatedMs: 6500, intervalMs: 10, message: 'native RTRG restarts the saved CANOPY Sound' },
+    );
+    await tap('STOP');
+
+    // Set the stock manual pad mode in this disposable emulated project.
+    const project = (await session.client.memPeek(0x44f370a0))!;
+    const settings = (await session.client.memPeek(project + 0x40))!;
+    const mode = settings + 0x118;
+    const priorMode = (await session.client.memPeek(mode))!;
+    const manualRepeats = () => cf('tk_canopy_manual_retrigs');
+    const beforeManual = await manualRepeats();
+    await write(mode, [0, 0, 0, 2]);
+    await edge('TRIG 9', true);
+    try {
+      await pollEmulated(session, manualRepeats, (count) => count >= beforeManual + 2, {
+        emulatedMs: 2500,
+        intervalMs: 10,
+        message: 'CANOPY sounds multiple manual RETRIGS pulses with transport stopped',
+      });
+    } finally {
+      await edge('TRIG 9', false);
+      const previous = Buffer.alloc(4);
+      previous.writeUInt32BE(priorMode);
+      await write(mode, [...previous]);
+    }
     await session.expectNoFault('CANOPY track keyboard handoff');
   });
 });

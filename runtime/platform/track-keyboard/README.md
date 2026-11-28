@@ -17,7 +17,10 @@ note gate, rate, signed octave spread, swing and restart behavior. Changes
 to rate, spread or order apply from the next onset and preserve an open
 gate. A sequenced phrase keeps any of those values locked by its seed.
 Holding a pad in stock RETRIGS mode pauses generated arp notes for the
-selected audio track. Releasing it resumes on the next timed onset.
+selected audio track. CANOPY plays the native repeat pulses, including while
+transport is stopped. Releasing the pad ends the held retrig and allows the
+arp to resume at its next onset. On a sequenced CANOPY trig, stock RTRG repeats
+the direct phrase with its Sound and locks. An enabled arp owns its own repeats.
 H selects the chord. On KEYS, A enables polyphony, B selects the same
 chord, and C and D set voicing and strum. VCES sets the maximum number of
 voices. For ONESHOT, WERP, STRETCH, REPITCH, GRID and SLICE, turn POLY on
