@@ -155,14 +155,16 @@ export const createNodesV2 = [
       // every core module with a built object: the objects tools/nx/device-bytes.mjs hashes (tracked-objects.mjs, category core)
       if (coreBuilds.has(m.id)) project.tags.push('core-objects');
       if (coreBuilds.has(m.id) && imageModules.has(m.id)) project.tags.push('acceptance-image');
-      const tests = globSync('tests/**/*.test.ts', { cwd: join(ctx.workspaceRoot, root) }).filter(
+      const tests = globSync('tests/**/*.test.ts', { cwd: join(ctx.workspaceRoot, root) });
+      // Sound checks use the module's DSP inputs, even when a nested project owns its device tests.
+      const rigTests = tests.filter((t) => t.endsWith('.rig.test.ts'));
+      const owned = tests.filter(
         (t) =>
           !t.endsWith('.manual.device.test.ts') &&
           !testOwners.some(([pf]) => join(root, t).startsWith(dirname(pf) + '/')),
       );
-      const hostTests = tests.filter((t) => !t.endsWith('.device.test.ts') && !t.endsWith('.rig.test.ts'));
-      const rigTests = tests.filter((t) => t.endsWith('.rig.test.ts'));
-      const deviceTests = tests.filter((t) => t.endsWith('.device.test.ts')).sort();
+      const hostTests = owned.filter((t) => !t.endsWith('.device.test.ts') && !t.endsWith('.rig.test.ts'));
+      const deviceTests = owned.filter((t) => t.endsWith('.device.test.ts')).sort();
       const shipped = !isFixture(m);
       const targets = {};
       const uploadable = isUploadable(m);

@@ -898,6 +898,13 @@ and hashes of the case files, linked builds and build tools. The raw effect test
 `fx` rig lane with a scratch or master tap. Machine cases identify their device and voice tap.
 Stereo machine cases report the primary voice's instruction counts.
 
+The Digitakt II CANOPY cases use the protected instrument callback and measure the
+output after native AMP. They cover pitch, release, and a polyphonic wavetable FM
+workload. The PRISM cases use its phrase-storage fixtures and measure the stereo
+wet return. They cover echo timing and HALO decay with feedback repeats off.
+CANOPY uses the repository's Python dev dependencies through `uv`. Prepare its
+firmware-free SHARC library with `pnpm nx:pilot run tools:sharc-native-lib`.
+
 To link a saved audio comparison, add `--comparison PATH/TO/comparison.json`. Repeat the option
 for more comparisons. The report links the comparison, source artifacts, associated WAVs and plots
 for listening review. The reported DSP checks cover only the declarative cases.

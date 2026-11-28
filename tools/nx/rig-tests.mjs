@@ -161,6 +161,20 @@ export const moduleRigConformance = (workspaceRoot, file, manifest) => {
 // shadow replay test.
 const STEREO_PROOF_ROOT = 'tests/fixtures/modules/dsp-stereo-proof';
 
+// CANOPY's sound cases call the protected instrument rig used by the Python suites.
+const CANOPY_ROOT = 'modules/machine/digikit/canopy';
+const canopyInputs = [
+  '{workspaceRoot}/runtime/platform/instrument-registry/src/dsp/**/*',
+  '{workspaceRoot}/runtime/platform/midi-events/src/dsp/packet.s',
+  '{workspaceRoot}/tests/support/**/*.py',
+  '{workspaceRoot}/tools/**/*.py',
+  '{workspaceRoot}/pyproject.toml',
+  '{workspaceRoot}/uv.lock',
+  { runtime: 'uv --version' },
+  { env: 'PK_SHARC_BACKEND' },
+  { env: 'SHARC_NATIVE_LIB' },
+];
+
 // A rig test that imports another module's rig (the two effects of the loop, coupled block by block) keys on that module's files too: the
 // owner of an imported file is the nearest directory above it with a module.toml.
 const importedModules = (root, base = '.') => {
@@ -179,7 +193,7 @@ const importedModules = (root, base = '.') => {
 export const rigTarget = (root, moduleInputs) => ({
   executor: 'nx:run-commands',
   cache: true,
-  dependsOn: ['patchkit:cli', 'sharc-rig:build'],
+  dependsOn: ['patchkit:cli', 'sharc-rig:build', ...(root === CANOPY_ROOT ? ['tools:sharc-native-lib'] : [])],
   inputs: [
     'jsToolchain',
     ...(moduleInputs ?? ['{projectRoot}/**/*']),
@@ -191,6 +205,7 @@ export const rigTarget = (root, moduleInputs) => ({
     ...machineAdapters,
     ...fxAdapters,
     ...(root === STEREO_PROOF_ROOT ? ['{workspaceRoot}/tests/fixtures/dsp/stereo-*shadow-replay.s'] : []),
+    ...(root === CANOPY_ROOT ? canopyInputs : []),
     '{workspaceRoot}/sdk/dsp/**/*',
     '{workspaceRoot}/sdk/sdk.toml',
     '{workspaceRoot}/sdk/include/**/*',

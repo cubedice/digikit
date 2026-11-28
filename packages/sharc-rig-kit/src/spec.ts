@@ -167,6 +167,11 @@ export function moduleDir(id: string): string {
   return dir;
 }
 
+export function moduleRigDevices(moddir: string): readonly Device[] {
+  const ports: string[] = manifest(moddir).module?.ports ?? [];
+  return ports.length ? DEVICES.filter((device) => ports.some((port) => port.split('-')[0] === device)) : DEVICES;
+}
+
 function voices(man: Toml, n = 0): { render: string; noteOn: string; desc: string } | null {
   if (man.module?.type === 'machine' && man.machine?.length) {
     const m = man.machine[n];
@@ -285,8 +290,7 @@ export function machineSpec(mid: string, device: Device): MachineSpec | null {
   const man = manifest(moddir);
   const n = which === undefined ? 0 : ((man.machine ?? []) as Toml[]).findIndex((m) => m.id === which);
   if (n < 0) throw new ConformError(`${mid}: the module declares no machine ${which}`);
-  const ports: string[] = man.module?.ports ?? [];
-  if (ports.length && !ports.some((p) => p.split('-')[0] === device)) return null;
+  if (!moduleRigDevices(moddir).includes(device)) return null;
   // a persistent V2 instrument (`instrument = true`) has no voice: its reset and process entries are checked by its own tests
   if (man.machine?.some((m: Toml) => m.instrument === true) || rigSkipped(man)) return null;
   const row = entryRow(man, n);
