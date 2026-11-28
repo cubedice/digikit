@@ -5,12 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { expect } from 'vitest';
-import { DkSession, EmuUsbTransport } from '@digi/dk-session';
+import { DkSession, EmuUsbTransport, steppedClock } from '@digi/dk-session';
 import {
   PROGRESS_HANG_S,
   repoRoot,
   resolveInputs,
-  steppedClock,
   withinRuntimeDeadline,
   type Device,
   type RuntimeBaseline,
@@ -143,15 +142,15 @@ export async function withPausedFxProtocol<T>(
   };
   const status = await call(() => runtime.session.status());
   if (status.mode !== 'paused') throw new Error('route protocol reads require a paused runtime');
-  const clock = steppedClock(runtime.session);
-  const dk = new DkSession(
-    new EmuUsbTransport(
-      <R>(method: string, params?: Record<string, unknown>) =>
-        call(() => runtime.session.client.call<R>(method, params)),
-      { stepInstructions: 400_000 },
+  const guarded = <R>(method: string, params?: Record<string, unknown>) =>
+    call(() => runtime.session.client.call<R>(method, params));
+  const dk = new DkSession(new EmuUsbTransport(guarded, { stepInstructions: 400_000 }), {
+    clock: steppedClock(
+      () => call(() => runtime.session.status()),
+      (instructions, limit) => guarded('step', { instructions, ...limit }),
+      { hangMs },
     ),
-    { clock: { now: () => call(() => clock.now()), pause: (ms) => call(() => clock.pause(ms)) } },
-  );
+  });
   try {
     return await operation(dk);
   } finally {
