@@ -1,0 +1,73 @@
+# Runs through CANOPY's protected instrument callback with the V7 common AMP output.
+[[case]]
+name = "Pure FM note pitch at MIDI 69"
+workload = "fm-note"
+
+[[case.step]]
+note = 69
+vel = 127
+blocks = 150
+
+[[case.check]]
+kind = "pitch-hz"
+note = 69
+cents = 0.5
+blocks = [20, 150]
+
+[[case.check]]
+kind = "rms"
+min = 0.02
+max = 0.4
+blocks = [20, 150]
+
+[[case]]
+name = "Native AMP release drops 40 dB after note off"
+workload = "fm-note"
+amp_release = 0.999
+
+[[case.step]]
+note = 69
+vel = 127
+blocks = 60
+
+[[case.step]]
+release = true
+blocks = 180
+
+[[case.check]]
+kind = "rms"
+min = 0.02
+blocks = [20, 60]
+
+[[case.check]]
+kind = "decay-time"
+db = -40
+min = 0.089
+max = 0.102
+blocks = [60, 240]
+
+[[case.check]]
+kind = "rms"
+max = 0.001
+blocks = [230, 240]
+
+[[case]]
+name = "Wavetable FM with arp and voice stealing fits the callback budget"
+workload = "wavetable-fm-voice-stealing"
+
+[[case.check]]
+kind = "instructions"
+of = "first"
+max = 100000
+
+[[case.check]]
+kind = "instructions"
+max = 100000
+
+[[case.check]]
+kind = "rms"
+min = 0.01
+
+[[case.check]]
+kind = "no-clip"
+limit = 1

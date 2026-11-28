@@ -15,6 +15,10 @@ from tools.patchkit import pk_sharc
 
 @pytest.fixture(scope="module", params=[False, True], ids=["direct", "protected"])
 def canopy_object(request):
+    return build_canopy_object(protected=request.param)
+
+
+def build_canopy_object(*, protected: bool):
     root = DSP
     source = "\n".join(
         (root / f"{name}.s").read_text()
@@ -34,7 +38,7 @@ def canopy_object(request):
             "v2",
         ]
     )
-    if request.param:
+    if protected:
         registry = REPO_ROOT / "runtime/platform/instrument-registry/src/dsp"
         source += "\n" + "\n".join(
             (registry / name).read_text()
@@ -79,7 +83,7 @@ _test_render_context:
     R4 = M0;
     RTS;
 """
-    if request.param:
+    if protected:
         source = source.replace(
             "    I13 = _test_done;\n    JUMP _canopy_process;",
             """
@@ -169,7 +173,7 @@ _test_clock_done:
         name: sections[sec] + off for name, (sec, off, _) in obj.data_symbols.items()
     }
     linked = pk_sharc.link(obj, 0xB90000, {**symbols, "_mi_epoch": 0x20010000})
-    return linked, sections, initial, obj, symbols, request.param
+    return linked, sections, initial, obj, symbols, protected
 
 
 # The DSP memory every instance starts from, per assembled object: its data, the

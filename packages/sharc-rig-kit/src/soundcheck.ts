@@ -9,6 +9,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parse } from 'smol-toml';
 import {
   FS,
@@ -25,6 +26,7 @@ import {
   rms,
   wordsHash,
 } from './analysis.ts';
+import { summarizeAudio } from './audio-summary.ts';
 import { signalBlock } from './checks.ts';
 import { classify, fingerprintFile, readRef, rigKey, writeRef, cacheDir } from './fingerprint.ts';
 import {
@@ -45,7 +47,9 @@ import { MachineRig } from './machine.ts';
 import type { RigOpener } from './ops.ts';
 import { linkedSha256 } from './place.ts';
 import { PyRandom } from './prng.ts';
-import { DEVICES, fxSpec, machineSpec, type Device } from './spec.ts';
+import { ROOT } from './rig.ts';
+import { DEVICES, fxSpec, machineSpec, moduleDir, moduleRigDevices, type Device } from './spec.ts';
+import { patchkitBinary } from './toolchain.ts';
 
 export type Toml = Record<string, unknown>;
 
@@ -462,6 +466,29 @@ export function evaluate(t: Trace, c: Check, dir: string, key?: string, evidence
       observed({ peak: value });
       return inRange('peak', value, c);
     }
+    case 'peak-frame': {
+      const y = x();
+      const largest = peak(y);
+      if (!(largest > 0)) return 'no nonzero peak to locate';
+      const index = y.findIndex((value) => Math.abs(value) === largest);
+      // A stereo peak names one channel, so the index advances once per frame.
+      if (c.channel === 'both') return 'peak-frame needs a single channel';
+      const frame = (c.blocks?.[0] ?? 0) * 32 + index;
+      observed({ frame, peak: largest });
+      return inRange('peak frame', frame, c);
+    }
+    case 'stereo-correlation': {
+      if (t.kind !== 'fx' && !t.right) return 'stereo-correlation needs stereo output';
+      const left = signal(t, { ...c, channel: 'left' });
+      const right = signal(t, { ...c, channel: 'right' });
+      if (!left.length || left.length !== right.length) return 'stereo-correlation needs complete stereo frames';
+      const samples = left.flatMap((value, i) => [value, right[i]!]);
+      const { stereoCorrelation } = summarizeAudio({ samples, channels: 2, rate: FS });
+      observed({ correlation: stereoCorrelation });
+      return stereoCorrelation === null
+        ? 'stereo-correlation needs a varying signal in each channel'
+        : inRange('stereo correlation', stereoCorrelation, c);
+    }
     case 'dc': {
       const dc = mean(x());
       observed({ dc });
@@ -769,7 +796,7 @@ type DetailedCheck = CheckResult & CheckMeasurements;
 export interface RigCaseEvidence {
   case: string;
   device: string | null;
-  tap: 'voice' | 'voice-stereo' | 'fx-master' | 'fx-scratch';
+  tap: 'voice' | 'voice-stereo' | 'fx-master' | 'fx-scratch' | 'instrument-post-amp' | 'fx-wet-return';
   status: 'pass' | 'fail' | 'skip' | 'error';
   message?: string;
   settings: Omit<RigCase, 'name' | 'check'>;
@@ -779,12 +806,19 @@ export interface RigCaseEvidence {
   checks: DetailedCheck[];
 }
 
-function counts(t: Trace) {
+function counts(t: Trace, tap: RigCaseEvidence['tap']) {
   const { instructions } = t;
   return {
     blocks: t.out.length,
     instructionUnit: 'rig-instruction' as const,
-    instructionScope: t.kind === 'fx' ? 'FX adapter call' : t.right?.length ? 'primary voice only' : 'voice call',
+    instructionScope:
+      tap === 'instrument-post-amp'
+        ? 'instrument callback'
+        : t.kind === 'fx'
+          ? 'FX adapter call'
+          : t.right?.length
+            ? 'primary voice only'
+            : 'voice call',
     totalInstructions: instructions.reduce((total, next) => total + next, 0),
     firstBlockInstructions: instructions[0] ?? null,
     worstBlockInstructions: instructions.reduce<number | null>(
@@ -794,23 +828,66 @@ function counts(t: Trace) {
   };
 }
 
+// These repository-owned rigs need a protected instrument callback or the phrase
+// storage mailbox. Only the known checkout paths may provide executable drivers.
+const builtInRigs = {
+  'digikit/canopy': { root: 'modules/machine/digikit/canopy', tap: 'instrument-post-amp' },
+  'digikit/prism': { root: 'modules/fx/digikit/prism', tap: 'fx-wet-return' },
+} as const;
+
+async function caseRunner(module: string, dir: string, options: RunOptions) {
+  const builtIn = Object.hasOwn(builtInRigs, module) ? builtInRigs[module as keyof typeof builtInRigs] : undefined;
+  let driver:
+    | { tap: RigCaseEvidence['tap']; runQualityCase(device: Device, c: RigCase, assembler: string): Promise<Trace> }
+    | undefined;
+  if (builtIn) {
+    const moduleRoot = path.join(ROOT, builtIn.root);
+    const rigDir = path.join(moduleRoot, 'tests', 'rig');
+    if (path.resolve(dir) === rigDir && path.resolve(moduleDir(module)) === moduleRoot) {
+      const url = pathToFileURL(path.join(rigDir, 'driver.ts'));
+      const { runQualityCase } = await import(/* @vite-ignore */ url.href);
+      driver = { tap: builtIn.tap, runQualityCase };
+    }
+  }
+  const genericFx = !driver && fxSpec(module) !== null && !DEVICES.some((d) => machineSpec(module, d));
+  const supported: readonly string[] = driver ? moduleRigDevices(moduleDir(module)) : genericFx ? ['fx'] : DEVICES;
+  return {
+    genericFx,
+    seededFill: !driver && !genericFx,
+    tap(c: RigCase): RigCaseEvidence['tap'] {
+      if (driver) return driver.tap;
+      if (genericFx) return c.observe === 'master' ? 'fx-master' : 'fx-scratch';
+      return c.right ? 'voice-stereo' : 'voice';
+    },
+    requested(c: RigCase): readonly string[] {
+      return genericFx ? supported : (c.device ?? supported);
+    },
+    supports: (device: string): boolean => supported.includes(device),
+    run(device: string, c: RigCase, fillSeed?: number): Promise<Trace> {
+      if (driver) return driver.runQualityCase(device as Device, c, patchkitBinary());
+      if (genericFx) return runFx(module, c, dir, options);
+      return runMachine(module, device as Device, c, dir, options, fillSeed);
+    },
+  };
+}
+
 /** Run every case of a file for the devices it names (both when it names none) and check it. */
 export async function runRigFile(module: string, file: string, o: RunOptions = {}): Promise<CheckResult[]> {
   const dir = path.dirname(file);
   const results: CheckResult[] = [];
-  const isFx = fxSpec(module) !== null && !DEVICES.some((d) => machineSpec(module, d));
+  const runner = await caseRunner(module, dir, o);
   for (const c of loadRigFile(file).case) {
     const { name, check: checks, ...declared } = c;
-    const tap = isFx ? (c.observe === 'master' ? 'fx-master' : 'fx-scratch') : c.right ? 'voice-stereo' : 'voice';
+    const tap = runner.tap(c);
     const settings = {
       ...declared,
       step: c.step ?? [{}],
-      ...(isFx ? { input: c.input ?? FX_INPUT, seed: Number(c.seed ?? FX_SEED) } : {}),
+      ...(runner.genericFx ? { input: c.input ?? FX_INPUT, seed: Number(c.seed ?? FX_SEED) } : {}),
     };
-    const requested = c.device ?? [...DEVICES];
-    const devices = requested.filter((d): d is Device => (DEVICES as readonly string[]).includes(d));
-    if (o.onCase && !isFx) {
-      for (const device of requested.filter((d) => !(DEVICES as readonly string[]).includes(d)))
+    const requested = runner.requested(c);
+    const devices = requested.filter(runner.supports);
+    if (o.onCase) {
+      for (const device of requested.filter((d) => !runner.supports(d)))
         o.onCase({ case: name, device, tap, settings, status: 'skip', message: 'Unsupported rig device.', checks: [] });
       if (requested.length === 0)
         o.onCase({
@@ -823,7 +900,7 @@ export async function runRigFile(module: string, file: string, o: RunOptions = {
           checks: [],
         });
     }
-    for (const device of isFx ? ['fx' as const] : devices) {
+    for (const device of devices) {
       const at = { case: name, device };
       const detail: RigCaseEvidence = { ...at, tap, settings, status: 'pass', checks: [] };
       const add = (kind: string, failure: string | null, evidence?: CheckMeasurements) => {
@@ -832,19 +909,19 @@ export async function runRigFile(module: string, file: string, o: RunOptions = {
         if (o.onCase && evidence) detail.checks.push({ ...result, ...evidence });
       };
       try {
-        const t = isFx ? await runFx(module, c, dir, o) : await runMachine(module, device as Device, c, dir, o);
+        const t = await runner.run(device, c);
         if (o.onCase) {
-          detail.counts = counts(t);
+          detail.counts = counts(t, tap);
           detail.linkedSha256 = t.linkedSha256;
         }
         add('implicit rules', t.failure, {
           observed: { passed: t.failure === null },
           expected: { passed: true },
         });
-        if (!isFx && c.poison !== false) {
-          const other = await runMachine(module, device as Device, c, dir, o, FILL_SEED);
+        if (runner.seededFill && c.poison !== false) {
+          const other = await runner.run(device, c, FILL_SEED);
           const observed: Toml = {};
-          if (o.onCase) detail.seededFillCounts = counts(other);
+          if (o.onCase) detail.seededFillCounts = counts(other, tap);
           add('initial state', stateDependence(t, other, o.onCase ? observed : undefined), {
             observed,
             expected: { outputEqual: true, seed: FILL_SEED },
@@ -887,20 +964,18 @@ export async function pinRigFile(module: string, file: string, o: RunOptions = {
   const hashes: (string | null)[] = [];
   const lines: string[] = [];
   const errors: string[] = [];
-  const isFx = fxSpec(module) !== null && !DEVICES.some((d) => machineSpec(module, d));
+  const runner = await caseRunner(module, dir, o);
   for (const c of loadRigFile(file).case) {
     const pins = (c.check ?? []).filter((k) => k.kind === 'same-as');
     if (pins.length === 0) continue;
-    const devices: string[] = isFx
-      ? ['fx']
-      : (c.device ?? [...DEVICES]).filter((d): d is Device => (DEVICES as readonly string[]).includes(d));
+    const devices = runner.requested(c).filter(runner.supports);
     if (devices.length !== 1)
       throw new Error(`${c.name}: a machine case with a same-as check names exactly one device`);
     try {
-      const t = isFx ? await runFx(module, c, dir, o) : await runMachine(module, devices[0] as Device, c, dir, o);
+      const t = await runner.run(devices[0]!, c);
       if (t.failure !== null) throw new Error(t.failure);
-      if (!isFx && c.poison !== false) {
-        const why = stateDependence(t, await runMachine(module, devices[0] as Device, c, dir, o, FILL_SEED));
+      if (runner.seededFill && c.poison !== false) {
+        const why = stateDependence(t, await runner.run(devices[0]!, c, FILL_SEED));
         if (why !== null) throw new Error(why);
       }
       for (const k of pins) {
@@ -938,14 +1013,18 @@ export async function pinRigFile(module: string, file: string, o: RunOptions = {
 export async function reportRigFile(module: string, file: string, o: RunOptions = {}): Promise<string[]> {
   const dir = path.dirname(file);
   const lines: string[] = [];
-  const isFx = fxSpec(module) !== null && !DEVICES.some((d) => machineSpec(module, d));
+  const runner = await caseRunner(module, dir, o);
   for (const c of loadRigFile(file).case) {
     const pins = (c.check ?? []).filter((k) => k.kind === 'same-as');
     if (pins.length === 0) continue;
-    const device = isFx ? 'fx' : ((c.device ?? [...DEVICES])[0] as Device);
+    const device = runner.requested(c).find(runner.supports);
+    if (!device) {
+      lines.push(`${c.name}: no supported rig device`);
+      continue;
+    }
     const key = rigKey(module, device, c.name);
     try {
-      const t = isFx ? await runFx(module, c, dir, o) : await runMachine(module, device as Device, c, dir, o);
+      const t = await runner.run(device, c);
       const x = signal(t, pins[0]!);
       const ref = readRef(key);
       const same = wordsHash(x) === String(pins[0]!.sha256);

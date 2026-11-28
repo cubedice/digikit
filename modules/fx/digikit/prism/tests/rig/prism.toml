@@ -1,0 +1,83 @@
+# Send a single impulse through PRISM's real FX adapter and bank fixtures.
+# Frame and block indices include time to settle the read heads before the impulse.
+[[case]]
+name = "Synced 50 ms echo arrives on the same frame in both channels"
+
+[case.input]
+kind = "impulse"
+frame = 5160
+amp = 0.5
+
+[[case.step]]
+blocks = 300
+controls = { sync = true, syncTime = 2400, rpts = 0, halo = 0 }
+
+[[case.check]]
+kind = "peak"
+channel = "both"
+blocks = [0, 236]
+max = 0
+
+[[case.check]]
+kind = "peak-frame"
+min = 7560
+max = 7560
+
+[[case.check]]
+kind = "peak-frame"
+channel = "right"
+min = 7560
+max = 7560
+
+[[case.check]]
+kind = "peak"
+blocks = [236, 237]
+min = 0.499
+max = 0.501
+
+[[case.check]]
+kind = "peak"
+channel = "right"
+blocks = [236, 237]
+min = 0.499
+max = 0.501
+
+[[case]]
+name = "Full HALO spreads and decays with repeats off"
+
+[case.input]
+kind = "impulse"
+frame = 19520
+amp = 0.125
+
+[[case.step]]
+blocks = 2135
+controls = { sync = true, syncTime = 4800, rpts = 0, halo = 1 }
+
+# The echo begins at block 760. Observe the late reverb from 50 to 850 ms
+# after the echo, beyond the early diffusers and with no feedback repeats.
+[[case.check]]
+kind = "stereo-correlation"
+blocks = [835, 2035]
+min = -0.45
+max = 0.45
+
+[[case.check]]
+kind = "rms"
+channel = "both"
+blocks = [835, 985]
+min = 0.0001
+
+[[case.check]]
+kind = "rms"
+channel = "both"
+blocks = [1735, 2035]
+max = 0.00003
+
+[[case.check]]
+kind = "no-clip"
+channel = "both"
+
+[[case.check]]
+kind = "instructions"
+max = 20307
