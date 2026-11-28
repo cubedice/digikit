@@ -1141,7 +1141,6 @@ _cv_bad:
 .PKBSS _cv_shared_arp_events, 64;
 .SECTION/DM seg_dmda;
 .GLOBAL _canopy_descriptor;
-// Conservative provisional limits; instruction tests must measure before packing.
 .VAR _canopy_descriptor = 0x444b4954;
 .VAR _canopy_descriptor_1 = 2;
 .VAR _canopy_descriptor_2 = 48;
@@ -1150,7 +1149,7 @@ _cv_bad:
 .VAR _canopy_descriptor_5 = 2976;
 .VAR _canopy_descriptor_6 = 8;
 .VAR _canopy_descriptor_7 = 32;
-.VAR _canopy_descriptor_8 = 100000;
+.VAR _canopy_descriptor_8 = 90000; // process instructions per 32-frame block, per instance
 .VAR _canopy_descriptor_9 = 1600;
 .VAR _canopy_descriptor_10 = 8;
 .VAR _canopy_descriptor_11 = 128;

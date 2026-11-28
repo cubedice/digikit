@@ -82,3 +82,30 @@ The baseline is fork main at `f6c1e16b3`. Each pair uses the same inputs and the
 - The track keyboard folds each helper into its destination and clears the helper bus in the same loop. All 1,024 bus words matched with zero, one, three and fifteen helpers.
 
 A paired one-second run of the integrated images in the coupled DTII emulator used the same stock-ready snapshot and emulator core. The idle track hooks ran with no notes. Whole-DSP instruction count fell from 332,507,052 to 331,663,764 (0.25%), with identical stereo PCM. The table above measures the active callbacks individually. Physical hardware timing remains open.
+
+## CANOPY FM callback budget [D]
+
+CANOPY declares **90,000 instructions for one 32-frame process callback**. Four admitted tracks declare
+360,000 instructions in total, down from 400,000. The reset allowance stays at 1,600 instructions.
+The whole-device pressure threshold of [finding 377](377-canopy-dsp-load-budget.md) stays at 615,000 cycles.
+
+The FM renderer reads the settled graph and ratio coefficients from the voice once they stop moving.
+It still computes a coefficient row for each sample during a change. It also keeps the unscaled X
+operator result in a register, pairs a native AMP load with a gain update, and advances the halfband
+filter cursor as it reads the centre tap.
+
+Paired SHARC runs against fork main at 560950fd9b, with the same inputs and callback path, measured
+these peak guest instruction counts per block:
+
+| Workload | Before | After |
+| --- | ---: | ---: |
+| FM handoff with eight onsets and seven sounding groups | 74,618 | 71,041 |
+| FM graph change with eight onsets | 67,339 | 65,803 |
+| FM with native AMP, pads, arp, voice stealing and release | 60,307 | 56,730 |
+| Wavetable FM table transition with eight onsets | 73,842 | 73,842 |
+
+The largest measured callback leaves 16,158 instructions under the new ceiling. The 1,278 paired
+calls matched PCM, instrument state, status, AMP output and return registers exactly. Two tracks
+rendered in alternating calls also matched their solo runs. The single-block rig checks the ceiling
+in the assembled descriptor. These are instruction counts from the rig. Hardware cycle timing and
+four simultaneously busy tracks remain open.

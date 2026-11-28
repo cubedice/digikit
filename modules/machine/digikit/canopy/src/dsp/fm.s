@@ -761,70 +761,59 @@ _fm_wheel:
     F1 = DM(_fm_depth);
     F0 = F0 + F1;
     DM(_fm_base_depth) = F0;
-    R0 = DM(_fm_r8);
-    I2 = R0;
+    // Keep the OR of the step bit patterns as the steps are stored. Only an
+    // exact positive zero in every lane selects the stationary coefficient row.
+    I2 = _fm_step32;
+    R3 = 0;
+    F2 = 0.003900835401;
     R0 = DM(_fm_graph);
     I1 = R0;
     F0 = DM(0,I1);
     F1 = DM(32,I0);
     F0 = F0 - F1;
-    F2 = 0.003900835401;
     F0 = F0 * F2;
-    DM(_fm_step32) = F0;
+    R3 = R3 OR R0, DM(I2,M6) = F0;
     F0 = DM(1,I1);
     F1 = DM(33,I0);
     F0 = F0 - F1;
-    F2 = 0.003900835401;
     F0 = F0 * F2;
-    DM(_fm_step33) = F0;
+    R3 = R3 OR R0, DM(I2,M6) = F0;
     F0 = DM(2,I1);
     F1 = DM(34,I0);
     F0 = F0 - F1;
-    F2 = 0.003900835401;
     F0 = F0 * F2;
-    DM(_fm_step34) = F0;
+    R3 = R3 OR R0, DM(I2,M6) = F0;
     F0 = DM(3,I1);
     F1 = DM(35,I0);
     F0 = F0 - F1;
-    F2 = 0.003900835401;
     F0 = F0 * F2;
-    DM(_fm_step35) = F0;
+    R3 = R3 OR R0, DM(I2,M6) = F0;
     F0 = DM(4,I1);
     F1 = DM(36,I0);
     F0 = F0 - F1;
-    F2 = 0.003900835401;
     F0 = F0 * F2;
-    DM(_fm_step36) = F0;
+    R3 = R3 OR R0, DM(I2,M6) = F0;
     F0 = DM(_fm_ratio_a);
     F1 = DM(37,I0);
     F0 = F0 - F1;
-    F2 = 0.003900835401;
     F0 = F0 * F2;
-    DM(_fm_step37) = F0;
+    R3 = R3 OR R0, DM(I2,M6) = F0;
     F0 = DM(_fm_ratio_b);
     F1 = DM(38,I0);
     F0 = F0 - F1;
-    F2 = 0.003900835401;
     F0 = F0 * F2;
-    DM(_fm_step38) = F0;
+    R3 = R3 OR R0, DM(I2,M6) = F0;
     F0 = DM(_fm_balance);
     F1 = DM(39,I0);
     F0 = F0 - F1;
-    F2 = 0.003900835401;
     F0 = F0 * F2;
-    DM(_fm_step39) = F0;
+    R3 = R3 OR R0, DM(I2,M6) = F0;
     F0 = DM(_fm_feedback);
     F1 = DM(40,I0);
     F0 = F0 - F1;
-    F2 = 0.003900835401;
     F0 = F0 * F2;
-    DM(_fm_step40) = F0;
-    // Sine constants survive every sample: helper scratch is onlyF0..3.
-    F5 = 2.0;
-    F6 = 1024.0;
-    R14 = _fm_sines;
-    R15 = 1023;
-    F10 = DM(_fm_increment);
+    R3 = R3 OR R0, DM(I2,M6) = F0;
+    DM(_fm_coeff_motion) = R3;
     // Smooth live pitch/ratio bandwidth changes across this32-sample block.
     // The stored endpoint is owner-local and copied only for aligned arp tones.
     F0 = DM(_fm_key_scale);
@@ -1002,6 +991,13 @@ _fm_env_done:
     F11 = 0.004158;
     F12 = 0.6366197724; // maximum 4 radians expressed as cycles
     I1 = _fm_ctl;
+    // Both the native AMP and the graph reader borrow this DAG.
+    R0 = I3;
+    DM(_fm_amp_i3) = R0;
+    R0 = L3;
+    DM(_fm_amp_l3) = R0;
+    R0 = 0;
+    L3 = R0;
     R0 = DM(_cp_amp_native);
     R0 = PASS R0;
     IF NE JUMP _fm_ctl_native;
@@ -1024,18 +1020,9 @@ _fm_ctl_last:
     DM(I1,M4) = F0;
     JUMP _fm_ctl_done;
 _fm_ctl_native:
-    // Keep the envelope cursor outside the oscillator's active DAGs.
-    // Preserve the caller's complete I3 addressing context, including L3.
-    R0 = I3;
-    DM(_fm_amp_i3) = R0;
-    R0 = L3;
-    DM(_fm_amp_l3) = R0;
-    R0 = 0;
-    L3 = R0;
     I3 = _cp_amp_samples;
     LCNTR = 32, DO _fm_ctl_native_last UNTIL LCE;
-    F3 = F3 + F5;
-    F4 = DM(I3,M6);
+    F3 = F3 + F5, F4 = DM(I3,M6);
     F0 = DM(2,I1);
     F0 = F0 * F9, DM(1,I1) = F4;
     F0 = F0 + F10;
@@ -1048,14 +1035,26 @@ _fm_ctl_native:
     F0 = F0 * F12;
 _fm_ctl_native_last:
     DM(I1,M4) = F0;
-    R0 = DM(_fm_amp_i3);
-    I3 = R0;
-    R0 = DM(_fm_amp_l3);
-    L3 = R0;
     F4 = DM(_cp_amp_end);
 _fm_ctl_done:
     DM(8,I0) = F8;
     DM(_fm_r7) = F4;
+    R0 = M3;
+    DM(_fm_saved_m3) = R0;
+    R0 = DM(_fm_coeff_motion);
+    R0 = PASS R0;
+    IF NE JUMP _fm_ramps_moving;
+    // Point at the balance word in the voice. All nine values stay fixed.
+    R0 = I0;
+    I3 = R0;
+    MODIFY(I3,39) (NW);
+    M3 = 0;
+    JUMP _fm_osc_prepare;
+_fm_ramps_moving:
+    // Each sample has a distinct ramp row. Advance on the last balance read.
+    I3 = _fm_ctl;
+    MODIFY(I3,10) (NW);
+    M3 = 12;
     // Pass R: the nine graph/ratio ramps advance by their per-block steps.
     F0 = DM(32,I0);
     F1 = DM(33,I0);
@@ -1103,6 +1102,7 @@ _fm_ramp_b_last:
     DM(38,I0) = F1;
     DM(39,I0) = F2;
     DM(40,I0) = F3;
+_fm_osc_prepare:
     // Pass O: the operator graph, two internal samples per output sample, into
     // the halfband history pairs (odd at offset 0, even at 1). Phases and the
     // delayed B output stay in registers for the block.
@@ -1127,13 +1127,13 @@ _fm_ramp_b_last:
     I4 = _fm_hist;
     MODIFY(I4,30) (NW);
     LCNTR = 32, DO _fm_osc_last UNTIL LCE;
-    F9 = DM(I2,M4); // modulation scale; I2 -> next record, ramps at -9..-1
-    F1 = DM(-4,I2); // ratio A
-    F13 = F1 * F10, F1 = DM(-3,I2); // ratio A x increment for both samples; ratio B
+    F9 = DM(I2,M4); // per-sample modulation scale
+    F1 = DM(-2,I3); // ratio A
+    F13 = F1 * F10, F1 = DM(-1,I3); // ratio A x increment for both samples; ratio B
     F3 = F3 + F13; // phase A
     F15 = F1 * F10; // ratio B x increment for both samples
     F4 = F4 + F15; // phase B
-    F7 = F7 + F10, F1 = DM(-1,I2); // phase X/Y; feedback
+    F7 = F7 + F10, F1 = DM(1,I3); // phase X/Y; feedback
     // B delayed self feedback; one internal sample delay bounds recursion.
     F0 = F8 * F1;
     F0 = F0 * F12;
@@ -1148,7 +1148,7 @@ _fm_ramp_b_last:
     F2 = DM(M0,I1);
     F2 = F2 - F1;
     F0 = F0 * F2;
-    F0 = F0 + F1, F1 = DM(-9,I2); // B->A;
+    F0 = F0 + F1, F1 = DM(-7,I3); // B->A;
     F0 = F0 * F1, R8 = R0; // F8 = B
     F0 = F0 * F9;
     F0 = F0 + F3;
@@ -1162,8 +1162,8 @@ _fm_ramp_b_last:
     F2 = DM(M0,I1);
     F2 = F2 - F1;
     F0 = F0 * F2;
-    F0 = F0 + F1, F1 = DM(-8,I2); // A->X;
-    F0 = F0 * F1, F1 = DM(-7,I2); // B->X
+    F0 = F0 + F1, F1 = DM(-6,I3); // A->X;
+    F0 = F0 * F1, F1 = DM(-5,I3); // B->X
     F1 = F1 * F8;
     F0 = F0 + F1;
     F0 = F0 * F9;
@@ -1178,9 +1178,8 @@ _fm_ramp_b_last:
     F2 = DM(M0,I1);
     F2 = F2 - F1;
     F0 = F0 * F2;
-    F0 = F0 + F1, F1 = DM(-5,I2); // X->Y;
-    F0 = F0 * F1, F11 = F0; // normalized pre-level X tap: BAL never changes modulation
-    F1 = DM(-6,I2); // B->Y
+    F11 = F0 + F1, F1 = DM(-3,I3); // normalized X and X->Y
+    F0 = F11 * F1, F1 = DM(-4,I3); // B->Y
     F1 = F1 * F8;
     F0 = F0 + F1;
     F0 = F0 * F9;
@@ -1196,13 +1195,13 @@ _fm_ramp_b_last:
     F2 = F2 - F1;
     F0 = F0 * F2;
     F0 = F0 + F1;
-    F0 = F0 - F11, F1 = DM(-2,I2); // balance
+    F0 = F0 - F11, F1 = DM(0,I3); // balance
     F0 = F0 * F1;
     F0 = F0 + F11;
     DM(0,I4) = F0; // odd internal sample
     F3 = F3 + F13; // phase A
     F4 = F4 + F15; // phase B
-    F7 = F7 + F10, F1 = DM(-1,I2); // phase X/Y; feedback
+    F7 = F7 + F10, F1 = DM(1,I3); // phase X/Y; feedback
     // B delayed self feedback; one internal sample delay bounds recursion.
     F0 = F8 * F1;
     F0 = F0 * F12;
@@ -1217,7 +1216,7 @@ _fm_ramp_b_last:
     F2 = DM(M0,I1);
     F2 = F2 - F1;
     F0 = F0 * F2;
-    F0 = F0 + F1, F1 = DM(-9,I2); // B->A;
+    F0 = F0 + F1, F1 = DM(-7,I3); // B->A;
     F0 = F0 * F1, R8 = R0; // F8 = B
     F0 = F0 * F9;
     F0 = F0 + F3;
@@ -1231,8 +1230,8 @@ _fm_ramp_b_last:
     F2 = DM(M0,I1);
     F2 = F2 - F1;
     F0 = F0 * F2;
-    F0 = F0 + F1, F1 = DM(-8,I2); // A->X;
-    F0 = F0 * F1, F1 = DM(-7,I2); // B->X
+    F0 = F0 + F1, F1 = DM(-6,I3); // A->X;
+    F0 = F0 * F1, F1 = DM(-5,I3); // B->X
     F1 = F1 * F8;
     F0 = F0 + F1;
     F0 = F0 * F9;
@@ -1247,9 +1246,8 @@ _fm_ramp_b_last:
     F2 = DM(M0,I1);
     F2 = F2 - F1;
     F0 = F0 * F2;
-    F0 = F0 + F1, F1 = DM(-5,I2); // X->Y;
-    F0 = F0 * F1, F11 = F0; // normalized pre-level X tap: BAL never changes modulation
-    F1 = DM(-6,I2); // B->Y
+    F11 = F0 + F1, F1 = DM(-3,I3); // normalized X and X->Y
+    F0 = F11 * F1, F1 = DM(-4,I3); // B->Y
     F1 = F1 * F8;
     F0 = F0 + F1;
     F0 = F0 * F9;
@@ -1265,13 +1263,17 @@ _fm_ramp_b_last:
     F2 = F2 - F1;
     F0 = F0 * F2;
     F0 = F0 + F1;
-    F0 = F0 - F11, F1 = DM(-2,I2); // balance
+    F0 = F0 - F11, F1 = DM(I3,M3); // balance, then advance if the ramps are moving
     F0 = F0 * F1;
     F0 = F0 + F11;
     DM(1,I4) = F0; // even internal sample
 _fm_osc_last:
     MODIFY(I4,2) (NW);
     M0 = R14;
+    R0 = DM(_fm_amp_i3);
+    I3 = R0;
+    R0 = DM(_fm_amp_l3);
+    L3 = R0;
     R0 = DM(_fm_rec);
     I0 = R0;
     DM(2,I0) = F3;
@@ -1284,41 +1286,42 @@ _fm_osc_last:
     MODIFY(I0,1) (NW); // amplitude word at offset 0
     I1 = _fm_halfband;
     I4 = _fm_hist;
-    MODIFY(I4,30) (NW);
+    // Point at the centre tap (pair -7). Reading it advances to the next pair.
+    MODIFY(I4,16) (NW);
+    M3 = 2;
     R0 = DM(_fm_r8);
     I2 = R0;
     F5 = DM(_fm_gain);
     F6 = 0.5;
     LCNTR = 32, DO _fm_dec_last UNTIL LCE;
-    F0 = DM(1,I4); // even sample
-    F1 = DM(-29,I4);
+    F0 = DM(15,I4); // even sample
+    F1 = DM(-15,I4);
     F0 = F0 + F1, F2 = DM(0,I1);
-    F7 = F0 * F2, F0 = DM(-1,I4);
-    F1 = DM(-27,I4);
+    F7 = F0 * F2, F0 = DM(13,I4);
+    F1 = DM(-13,I4);
     F0 = F0 + F1, F2 = DM(1,I1);
-    F0 = F0 * F2, F1 = DM(-25,I4);
-    F7 = F7 + F0, F0 = DM(-3,I4);
+    F0 = F0 * F2, F1 = DM(-11,I4);
+    F7 = F7 + F0, F0 = DM(11,I4);
     F0 = F0 + F1, F2 = DM(2,I1);
-    F0 = F0 * F2, F1 = DM(-23,I4);
-    F7 = F7 + F0, F0 = DM(-5,I4);
+    F0 = F0 * F2, F1 = DM(-9,I4);
+    F7 = F7 + F0, F0 = DM(9,I4);
     F0 = F0 + F1, F2 = DM(3,I1);
-    F0 = F0 * F2, F1 = DM(-21,I4);
-    F7 = F7 + F0, F0 = DM(-7,I4);
+    F0 = F0 * F2, F1 = DM(-7,I4);
+    F7 = F7 + F0, F0 = DM(7,I4);
     F0 = F0 + F1, F2 = DM(4,I1);
-    F0 = F0 * F2, F1 = DM(-19,I4);
-    F7 = F7 + F0, F0 = DM(-9,I4);
+    F0 = F0 * F2, F1 = DM(-5,I4);
+    F7 = F7 + F0, F0 = DM(5,I4);
     F0 = F0 + F1, F2 = DM(5,I1);
-    F0 = F0 * F2, F1 = DM(-17,I4);
-    F7 = F7 + F0, F0 = DM(-11,I4);
+    F0 = F0 * F2, F1 = DM(-3,I4);
+    F7 = F7 + F0, F0 = DM(3,I4);
     F0 = F0 + F1, F2 = DM(6,I1);
-    F0 = F0 * F2, F1 = DM(-15,I4);
-    F7 = F7 + F0, F0 = DM(-13,I4);
+    F0 = F0 * F2, F1 = DM(-1,I4);
+    F7 = F7 + F0, F0 = DM(1,I4);
     F0 = F0 + F1, F2 = DM(7,I1);
-    F0 = F0 * F2, F1 = DM(-14,I4);
+    F0 = F0 * F2, F1 = DM(I4,M3);
     F7 = F7 + F0;
     F0 = F6 * F1;
     F7 = F7 + F0, F4 = DM(I0,M4); // amplitude
-    MODIFY(I4,2) (NW);
     F7 = F7 * F4;
     F7 = F7 * F5, F0 = DM(I2,M5);
     F7 = F7 + F0;
@@ -1326,6 +1329,9 @@ _fm_dec_last:
     DM(I2,M6) = F7;
     R0 = DM(_fm_rec);
     I0 = R0;
+    MODIFY(I4,14) (NW); // restore the end-of-block history cursor
+    R0 = DM(_fm_saved_m3);
+    M3 = R0;
 _fm_samples_done:
     R0 = DM(-1,I4);
     DM(9,I0) = R0;
@@ -1464,6 +1470,8 @@ _fm_sine_wrapped:
 .VAR _fm_bank = 0;
 .VAR _fm_state = 0;
 .VAR _fm_input = 0;
+.VAR _fm_coeff_motion = 0;
+.VAR _fm_saved_m3 = 0;
 .VAR _fm_amp_i3 = 0;
 .VAR _fm_amp_l3 = 0;
 .VAR _fm_fade_start = 0;
