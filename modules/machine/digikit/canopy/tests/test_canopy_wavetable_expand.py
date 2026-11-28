@@ -59,6 +59,8 @@ def rig():
         name: 0x20010000
         for name in ("_cp_envelopes", "_fm_bank", "_fm_ratios", "_fm_sines")
     }
+    # Link the unused hard-sync renderer without pulling FM into the expansion rig.
+    externs["_fm_sine"] = 0xB98000
     linked = pk_sharc.link(obj, 0xB90000, {**externs, **symbols})
     table = symbols["_wt_factory"] // 4
     template = pk_sharc.CallSession([linked], 0xB9F000, fresh_registers=True)
