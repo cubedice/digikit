@@ -105,9 +105,9 @@ _fm_check_request:
     IF EQ JUMP _fm_copy;
     R2 = 3;
     COMP(R0,R2);
-    IF EQ JUMP _fm_start_fade;
+    IF GE JUMP _fm_start_fade;
     COMP(R1,R2);
-    IF NE JUMP _fm_adopt;
+    IF LT JUMP _fm_adopt;
 _fm_start_fade:
     R0 = 1;
     DM(714,I0) = R0;

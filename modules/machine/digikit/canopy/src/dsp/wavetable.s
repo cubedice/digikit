@@ -108,6 +108,9 @@ _wt_old_version:
     IF NE RTS;
 _wt_version_ready:
     R0 = DM(1,I2);
+    R1 = 4;
+    COMP(R0,R1);
+    IF EQ JUMP _sync_prepare;
     R1 = 3;
     COMP(R0,R1);
     IF EQ RTS;
@@ -533,6 +536,16 @@ _wt_finish_expression:
     IF NE JUMP _wt_finish_expression;
     RTS;
 
+// SYNC shares the wavetable voice buffer, tuned master phase and stock AMP
+// path. It has no table history and no free-running slave state.
+_sync_prepare:
+    DM(_wt_enabled) = R1;
+    R0 = 1;
+    DM(_wt_pure) = R0;
+    R0 = 0;
+    DM(_wt_pm_active) = R0;
+    RTS;
+
 // atan2(F0,F1)/(2pi), normalized to [0,1). Range reduction confines the
 // Taylor series to |z|<=tan(pi/8); 13th order keeps error below float32 noise.
 // Scratch R0..7. Two Newton reciprocal refinements avoid seed precision error.
@@ -650,6 +663,10 @@ _wt_lane_ready:
     R1 = DM(_wt_r5);
     CALL _wt_atan;
     DM(_wt_increment) = F0;
+    R0 = DM(_wt_enabled);
+    R1 = 4;
+    COMP(R0,R1);
+    IF EQ RTS;
     // PM broadens every carrier harmonic; resolve its conservative frequency
     // bound after ownership is known, immediately before the mip selection.
     JUMP _wt_mip_later;
@@ -979,6 +996,77 @@ _wt_env_step_ready:
     CALL _wt_choose_mip;
     RTS;
 
+// Sine slave driven by the master cycle. Centering its phase gives an odd
+// waveform about the middle of the period, hence zero DC even at fractional
+// ratios. The jump at phase zero is 2*sin(pi*ratio); correct it with a
+// two-sample polynomial BLEP. An integer ratio has no reset discontinuity.
+_sync_render:
+    F8 = DM(_wt_phase);
+    F9 = DM(_wt_increment);
+    F4 = 0.5;
+    F15 = 1.0;
+    F0 = 0.0000001;
+    F1 = MAX(F9,F0);
+    F10 = RECIPS F1;
+    F0 = F1 * F10;
+    F2 = 2.0;
+    F0 = F2 - F0;
+    F10 = F10 * F0;
+    F0 = F1 * F10;
+    F0 = F2 - F0;
+    F10 = F10 * F0;
+    F0 = 0.4;
+    F1 = F0 * F10;
+    F1 = MAX(F1,F15); // slave below 0.4 cycles/sample unless master exceeds it
+    F11 = DM(_sync_amount_start);
+    F12 = DM(_sync_amount_end);
+    F0 = 7.0;
+    F11 = F11 * F0;
+    F12 = F12 * F0;
+    F11 = F11 + F15;
+    F12 = F12 + F15;
+    F11 = MIN(F11,F1);
+    F12 = MIN(F12,F1);
+    F0 = F4 * F11;
+    CALL _fm_sine;
+    F13 = PASS F0;
+    F0 = F4 * F12;
+    CALL _fm_sine;
+    F14 = F0 - F13;
+    F12 = F12 - F11;
+    F0 = 0.03125;
+    F12 = F12 * F0;
+    F14 = F14 * F0;
+    F5 = F15 - F9;
+    F7 = 0.0;
+    I0 = _wt_blk;
+    MODIFY(I0,4) (NW);
+    LCNTR = 32, DO _sync_last UNTIL LCE;
+    F8 = F8 + F9;
+    COMP(F8,F15);
+    IF GE F8 = F8 - F15;
+    F11 = F11 + F12;
+    F13 = F13 + F14;
+    F0 = F8 - F4;
+    F0 = F0 * F11;
+    F0 = F0 + F4;
+    CALL _fm_sine;
+    F6 = PASS F0;
+    F0 = F8 * F10;
+    F0 = F15 - F0;
+    F0 = MAX(F0,F7);
+    F1 = F8 - F5;
+    F1 = MAX(F1,F7);
+    F1 = F1 * F10;
+    F0 = F0 * F0;
+    F1 = F1 * F1;
+    F1 = F1 - F0;
+    F1 = F13 * F1;
+    F0 = F6 + F1;
+_sync_last:
+    DM(I0,M4) = F0;
+    RTS;
+
 // Wavetable rendering of one voice block (replaces the per-sample tick).
 // The voice leaves its 32 pad-oscillator samples in word 4 of the 8-word
 // records of _wt_blk; this routine replaces them with the wavetable output.
@@ -990,6 +1078,10 @@ _wt_env_step_ready:
 // Needs M4 = 8 (record stride), M5 = 0, M6 = 1, L0..L2 = 0.
 // Clobbers R0..R15, I0..I2.
 _wt_render_block:
+    R0 = DM(_wt_enabled);
+    R1 = 4;
+    COMP(R0,R1);
+    IF EQ JUMP _sync_render;
     // Pass 1: scan cursor, note position, phase, envelope, frame position.
     F8 = DM(_wt_scan_cursor);
     F12 = DM(_wt_scan_step);
@@ -2166,3 +2258,8 @@ _wt_restore_regs:
 .VAR _wt_pm_frequency = 0;
 .VAR _wt_pm_depth_cursor = 0;
 .PKBSS _wt_blk, 1056; // 33 records of 8 words: 32 samples and one pad
+
+.GLOBAL _sync_amount_start;
+.GLOBAL _sync_amount_end;
+.VAR _sync_amount_start = 0;
+.VAR _sync_amount_end = 0;
