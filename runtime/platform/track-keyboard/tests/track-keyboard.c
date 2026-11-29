@@ -59,6 +59,53 @@ static void direct_notes(void)
     assert(e.count == 6);
 }
 
+static void live_retrigs_keep_owned_pitches(void)
+{
+    Events e = {0};
+    TkState s;
+    tk_init(&s, sink, &e);
+    tk_set_backend(&s, 4, true);
+    TkParams params = tk_defaults();
+    const TkRecipe recipe = {0};
+    params.poly = true;
+    params.voices = 4;
+    params.chord = TK_CHORD_MAJ;
+    assert(tk_configure(&s, &params, &recipe));
+    assert(tk_press(&s, TK_PANEL, 0, 2, 60, 105));
+    assert(!tk_retrig_live(&s, 61));
+    assert(e.count == 3);
+    assert(tk_retrig_live(&s, 60));
+    assert(e.count == 9 && s.key_count == 1);
+    unsigned repeated = 0;
+    for (unsigned i = 0; i < 3; ++i) {
+        const TkNoteEvent *off = &e.events[i + 3], *on = &e.events[i + 6];
+        expect(&e, i + 3, false, on->pitch, TK_DIRECT);
+        expect(&e, i + 6, true, off->pitch, TK_DIRECT);
+        unsigned j = 0;
+        while (j < 3 && e.events[j].token != off->token)
+            ++j;
+        assert(j < 3 && !(repeated & (1u << j)));
+        repeated |= 1u << j;
+        assert(on->velocity == e.events[j].velocity && on->token != off->token);
+    }
+    tk_release(&s, TK_PANEL, 0, 2);
+    assert(!tk_retrig_live(&s, 60));
+
+    e.count = 0;
+    params.chord = TK_CHORD_PLAY;
+    assert(tk_configure(&s, &params, &recipe));
+    assert(tk_press(&s, TK_USB, 0, 60, 60, 97));
+    assert(tk_press(&s, TK_DIN, 0, 67, 67, 91));
+    assert(tk_retrig_live(&s, 67));
+    expect(&e, 2, false, 67, TK_DIRECT);
+    expect(&e, 3, true, 67, TK_DIRECT);
+    assert(e.count == 4 && s.key_count == 2);
+    params.arp = true;
+    assert(tk_configure(&s, &params, &recipe));
+    unsigned before = e.count;
+    assert(!tk_retrig_live(&s, 67) && e.count == before);
+}
+
 static void steal_and_strum(void)
 {
     Events e = {0};
@@ -767,6 +814,7 @@ static void chord_copies(void)
 int main(void)
 {
     direct_notes();
+    live_retrigs_keep_owned_pitches();
     full_pitch_pool_from_two_ports();
     steal_and_strum();
     arp_timing();

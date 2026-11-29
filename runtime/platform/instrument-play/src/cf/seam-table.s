@@ -6,8 +6,8 @@
     .globl instrument_image
 instrument_image:
     .long 0x49505331
-    .long 9
-    .long 73
+    .long 8
+    .long 74
     .long cp_decode
     .long cp_encode
     .long cp_fm_defaults
@@ -22,6 +22,7 @@ instrument_image:
     .long ip_sa_ensure
     .long ip_sa_store
     .long ip_sa_tick
+    .long ip_glide_due_ready
     .long dk_ui_core_handle
     .long dkrt_instrument_generation
     .long dkrt_instrument_type

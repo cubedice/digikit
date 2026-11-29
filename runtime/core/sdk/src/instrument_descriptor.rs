@@ -9,9 +9,11 @@ use dkneeds::instrument as format;
 pub const MAGIC: u32 = format::DESCRIPTOR_MAGIC;
 pub const VERSION: u32 = format::DESCRIPTOR_VERSION;
 pub const DESC_BYTES: usize = format::DESCRIPTOR_BYTES as usize;
-/// Opt in to the V5 borrowed status-output extension, the V6 native AMP snapshot (requires STATUS_OUTPUT) and V7 gains at the stock AMP
-/// position (requires both). Unknown bits fail closed (`valid_flags`).
-pub use format::{valid_flags, NATIVE_AMP, POST_AMP, STATUS_OUTPUT};
+/// The V5 status, V6 native AMP, V7 post-AMP and V8 portamento flags.
+/// Each requires its predecessors. Unknown bits fail closed.
+pub use format::{
+    valid_flags, NATIVE_AMP, PORTAMENTO, PORTAMENTO_GESTURE, POST_AMP, STATUS_OUTPUT,
+};
 
 const RECORD: usize = format::RECORD_BYTES as usize;
 const MAX_RECORDS: usize = format::MAX_INSTRUMENTS as usize;

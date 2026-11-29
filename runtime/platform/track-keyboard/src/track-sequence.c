@@ -113,10 +113,16 @@ bool tk_sequence_wants_seed(uintptr_t pattern, uint8_t track, uint8_t step)
 
 bool tk_sequence_offer(uint8_t source, const TkSequenceHit *hit)
 {
-    if (!state || source >= TK_SEQUENCE_SOURCES || !hit || !hit->pattern ||
-        (active_pattern != hit->pattern && !prepared_pattern(hit->pattern)) ||
-        hit->track >= TK_TRACKS || hit->step >= TK_STEPS || hit->count > TK_NOTES)
+    if (!state || source >= TK_SEQUENCE_SOURCES || !hit || hit->track >= TK_TRACKS ||
+        hit->step >= TK_STEPS || hit->count > TK_NOTES || hit->retrig > TK_RETRIG_LIVE)
         return false;
+    if (hit->retrig == TK_RETRIG_MANUAL || hit->retrig == TK_RETRIG_LIVE) {
+        if (source != TK_SEQUENCE_AUDIO || !hit->retrig_id || hit->count != 1)
+            return false;
+    } else if (!hit->pattern ||
+               (active_pattern != hit->pattern && !prepared_pattern(hit->pattern))) {
+        return false;
+    }
     for (uint8_t i = 0; i < hit->count; ++i)
         if (hit->notes[i].pitch > 127 || !hit->notes[i].velocity || hit->notes[i].velocity > 127 ||
             hit->notes[i].length > 127)
@@ -159,6 +165,8 @@ static void accept(const TkSequenceHit *hit, const TkPattern *prepared, const ui
         }
         return;
     }
+    if (hit->retrig && track_pattern[hit->track] != hit->pattern)
+        return;
     if (!hit->count) {
         end(hit->track);
         return;
@@ -175,6 +183,10 @@ static void accept(const TkSequenceHit *hit, const TkPattern *prepared, const ui
             duration = seed.length_ticks;
         seed.notes[i] =
             (TkSeedNote){.pitch = note.pitch, .velocity = note.velocity, .gate_ticks = duration};
+    }
+    if (hit->retrig) {
+        tk_service_retrig_seed(prepared, hit->track, hit->step, &seed, hit->velocity_delta);
+        return;
     }
     state->audio[hit->track] = hit->audio;
     bool started = prepared ? tk_service_seed_for(prepared, hit->track, hit->step, &seed)
@@ -217,7 +229,12 @@ void tk_sequence_drain_through(uintptr_t pattern, bool running, uint16_t muted,
         while (q->read != end) {
             uint8_t read = q->read;
             const TkSequenceHit *hit = &q->hits[read];
-            if (running && !(muted & (UINT32_C(1) << hit->track))) {
+            if (hit->retrig == TK_RETRIG_MANUAL) {
+                tk_service_manual_retrig_note(hit->track, hit->retrig_id, hit->notes[0].pitch,
+                                              hit->notes[0].velocity);
+            } else if (hit->retrig == TK_RETRIG_LIVE) {
+                tk_service_live_retrig(hit->track, hit->retrig_id, hit->notes[0].pitch);
+            } else if (running && !(muted & (UINT32_C(1) << hit->track))) {
                 if (hit->pattern == pattern) {
                     accept(hit, NULL, lengths);
                 } else {

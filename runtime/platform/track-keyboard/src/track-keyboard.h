@@ -71,10 +71,11 @@ typedef struct {
 
 typedef struct {
     uint32_t token;
-    uint8_t pitch, velocity, lane, on, lanes;
+    uint8_t pitch, velocity, lane, on, lanes, glide_ticket;
     /* A chord the backend plays from this one note: the other notes, in semitones from it. */
     uint8_t copies;
     int8_t intervals[TK_COPIES];
+    bool manual_retrig;
 } TkNoteEvent;
 
 /* Return false to decline an onset. Accept every release for any accepted onset.
@@ -84,12 +85,13 @@ typedef bool (*TkOutput)(void *context, const TkNoteEvent *event);
 
 typedef struct {
     uint32_t id;
-    uint8_t source, channel, pitch, velocity;
+    uint8_t source, channel, pitch, velocity, glide_ticket;
+    int8_t retrig_rate;
     bool down, stolen;
 } TkKey;
 
 typedef struct {
-    uint8_t pitch, velocity;
+    uint8_t pitch, velocity, glide_ticket;
 } TkPitch;
 
 typedef struct {
@@ -135,12 +137,18 @@ bool tk_configure(TkState *state, const TkParams *params, const TkRecipe *user);
 void tk_arp_traversal(TkState *state, const TkParams *params);
 bool tk_press(TkState *state, uint8_t source, uint8_t channel, uint32_t id, int pitch,
               int velocity);
+/* Accepted live keys carry a native articulation ticket through their resolved voices. */
+bool tk_press_gesture(TkState *state, uint8_t source, uint8_t channel, uint32_t id, int pitch,
+                      int velocity, uint8_t ticket, int8_t retrig_rate);
 void tk_release(TkState *state, uint8_t source, uint8_t channel, uint32_t id);
 void tk_pedal(TkState *state, uint8_t source, uint8_t channel, bool down);
 void tk_clear_source(TkState *state, uint8_t source, uint8_t channel);
 void tk_panic(TkState *state);
 void tk_mute_output(TkState *state, bool muted);
 void tk_retire_arp(TkState *state);
+/* Manual RETRIGS owns one stock-pitch voice and shares live note identities. */
+void tk_manual_retrig_voice(TkState *state, TkVoice *voice, uint8_t pitch, uint8_t velocity);
+bool tk_retrig_live(TkState *state, uint8_t root);
 /* One resolved trig. Length/gate zero means unlimited; delay is from its onset. */
 bool tk_seed_valid(const TkSeed *seed);
 bool tk_seed(TkState *state, const TkSeed *seed);

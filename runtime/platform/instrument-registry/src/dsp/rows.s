@@ -357,8 +357,8 @@ _irr_ready:
 // Process metadata is bound only to an already RESERVED reset row. It is not
 // callable until that exact owner/generation reaches READY. Input snapshot:
 // phase,owner,generation,type,entry,code_start,code_end,max_events,max_controls,
-// flags (bit0: V5 status; bit1: V6 native AMP; bit2: V7 post-AMP gains), reserved0.
-// Each extension requires its predecessors: valid flags are 0, 1, 3 and 7.
+// flags (bit0: V5 status; bit1: V6 native AMP; bit2: V7 post-AMP gains;
+// bit3: V8 portamento; bit4: V9 portamento gesture), reserved0. Each extension requires its predecessors.
 // R4 row index;
 // I1 immutable snapshot. Capabilities are bound to this owner/generation.
 .SECTION/PM seg_pmco;
@@ -425,6 +425,12 @@ _ir_process_install:
     COMP(R0, R1);
     IF EQ JUMP _ir_process_flags_ok;
     R1 = 7;
+    COMP(R0, R1);
+    IF EQ JUMP _ir_process_flags_ok;
+    R1 = 15;
+    COMP(R0, R1);
+    IF EQ JUMP _ir_process_flags_ok;
+    R1 = 31;
     COMP(R0, R1);
     IF NE JUMP _irr_invalid;
 _ir_process_flags_ok:

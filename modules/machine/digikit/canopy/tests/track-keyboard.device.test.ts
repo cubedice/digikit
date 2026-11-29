@@ -512,6 +512,131 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
     await tap('STOP');
     expect(strays, 'the track keyboard keeps the track and plays its own Sound on every step').toEqual([]);
     await write(soundLock, [0xff]);
+
+    // Use the real scheduler on the saved-Sound trig with the direct lane.
+    // Native step flags bit 15 overrides track RTRG, bit 1 enables it.
+    // The native retrig length and rate bytes are stored per step.
+    await tap('SRC');
+    for (let page = 0; page < 3; page++) await tap(1);
+    await turn(1, -12);
+    await pollEmulated(session, () => byte('track_keyboard_lanes'), (n) => n === 1, {
+      emulatedMs: 5000,
+      message: 'native retrigs own the direct CANOPY track when ARP is disabled',
+    });
+    const flags = (await trigFlags(lockedStep)) | 0x8002;
+    await write(pattern + 2 * lockedStep, [flags >>> 8, flags & 255]);
+    await write(pattern + 0x100 + lockedStep, [127]);
+    await write(pattern + 0x180 + lockedStep, [12]);
+    await write(soundLock, [0]);
+    const repeats = () => cf('tk_canopy_sequence_retrigs');
+    const beforeRepeats = await repeats();
+    await tap('PLAY');
+    await pollEmulated(
+      session,
+      async () => ({ count: await repeats(), wave: await family(), appliedTune: await tune() }),
+      (state) => state.count > beforeRepeats && state.wave === 4 && state.appliedTune === poolTune,
+      { emulatedMs: 6500, intervalMs: 10, message: 'native RTRG restarts the saved CANOPY Sound' },
+    );
+    await tap('STOP');
+
+    // Set the stock manual pad mode in this disposable emulated project.
+    const project = (await session.client.memPeek(0x44f370a0))!;
+    const settings = (await session.client.memPeek(project + 0x40))!;
+    const mode = settings + 0x118;
+    const priorMode = (await session.client.memPeek(mode))!;
+    const manualRepeats = () => cf('tk_canopy_manual_retrigs');
+    const beforeManual = await manualRepeats();
+    await write(mode, [0, 0, 0, 2]);
+    await edge('TRIG 9', true);
+    try {
+      await pollEmulated(session, manualRepeats, (count) => count >= beforeManual + 2, {
+        emulatedMs: 2500,
+        intervalMs: 10,
+        message: 'CANOPY sounds multiple manual RETRIGS pulses with transport stopped',
+      });
+    } finally {
+      await edge('TRIG 9', false);
+      const previous = Buffer.alloc(4);
+      previous.writeUInt32BE(priorMode);
+      await write(mode, [...previous]);
+    }
+    // In normal track mode, the keyboard and ordinary track audition
+    // inherit the track's enabled RTRG rate while transport is stopped.
+    const trackFlags = pattern + 0x482;
+    const trackRate = pattern + 0x48a;
+    const inherited = await halfAt(trackFlags);
+    const inheritedRate = await byteAt(trackRate);
+    const liveRepeats = () => cf('tk_canopy_live_retrigs');
+    const checkLiveRepeats = async (gesture: (down: boolean) => Promise<unknown>, message: string) => {
+      const before = await liveRepeats();
+      await gesture(true);
+      try {
+        await pollEmulated(session, liveRepeats, (n) => n >= before + 2, {
+          emulatedMs: 2500,
+          intervalMs: 10,
+          message,
+        });
+      } finally {
+        await gesture(false);
+      }
+      const released = await liveRepeats();
+      await session.wait(450);
+      expect(await liveRepeats(), 'released audition leaves no RTRG pulse running').toBe(released);
+    };
+    const originalMode = Buffer.alloc(4);
+    originalMode.writeUInt32BE(priorMode);
+    await write(mode, [0, 0, 0, 0]);
+    await write(trackRate, [12]); // Stock 1/32.
+    try {
+      await tap('SRC');
+      await tap(1);
+      await tap(1); // TRIG 2, RTRG on A.
+      await turn(1, -12);
+      await pollEmulated(session, () => halfAt(trackFlags), (n) => (n & 2) === 0, {
+        emulatedMs: 1000,
+        message: 'TRIG 2 A can turn CANOPY track RTRG off without a held step',
+      });
+      await turn(1, 12);
+      await pollEmulated(session, () => halfAt(trackFlags), (n) => (n & 2) !== 0, {
+        emulatedMs: 1000,
+        message: 'TRIG 2 A can turn CANOPY track RTRG on without a held step',
+      });
+      await checkLiveRepeats(
+        (down) => edge('TRIG 1', down), 'normal track audition follows the track RTRG setting',
+      );
+      await tap('KEYBOARD');
+      try {
+        await checkLiveRepeats(
+          (down) => edge('TRIG 9', down), 'keyboard mode follows the track RTRG setting',
+        );
+      } finally {
+        await tap('KEYBOARD');
+      }
+      // Native USB receive, Auto Channel 1, and Receive Notes.
+      const midiSettings = [[0x429368ca, 3], [0x42936872, 0], [0x429368ee, 1]] as const;
+      const previousMidi = await Promise.all(
+        midiSettings.map(async ([address]) => (await session.client.memPeek(address))!),
+      );
+      const writeWord = (address: number, value: number) => {
+        const bytes = Buffer.alloc(4);
+        bytes.writeUInt32BE(value >>> 0);
+        return write(address, [...bytes]);
+      };
+      try {
+        for (const [address, value] of midiSettings) await writeWord(address, value);
+        await session.wait(120);
+        await checkLiveRepeats(
+          (down) => session.client.call('midi.usb.in', { bytes: [down ? 0x90 : 0x80, 60, down ? 100 : 0] }),
+          'USB MIDI follows the track RTRG setting',
+        );
+      } finally {
+        for (const [i, [address]] of midiSettings.entries()) await writeWord(address, previousMidi[i]!);
+      }
+    } finally {
+      await write(trackFlags, [inherited >>> 8, inherited & 255]);
+      await write(trackRate, [inheritedRate]);
+      await write(mode, [...originalMode]);
+    }
     await session.expectNoFault('CANOPY track keyboard handoff');
   });
 });

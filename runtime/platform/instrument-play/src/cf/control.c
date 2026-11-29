@@ -26,6 +26,10 @@
 #endif
 #include "../../../midi-events/src/cf/bridge.h"
 
+#if defined(__m68k__)
+extern int ip_glide_due_ready(uint32_t track, uint32_t ticket);
+#endif
+
 extern dk_ui *dk_ui_core_handle(void);
 static dk_ui *ui(void)
 {
@@ -388,6 +392,15 @@ int instrument_keyboard_events(uint32_t track, uint32_t epoch, uint32_t generati
             return 0;
         IsnQueue *q = &shared_notes[IDX(in)];
         isn_sync(q, track, epoch, generation);
+#if defined(__m68k__)
+        uint32_t ticket = isn_glide_ticket(q);
+        /* Let the native shadow establish this gesture's pitch before its
+         * first voice. Wait at most twelve milliseconds for a missing event. */
+        if (ticket && q->glide_wait < 18u && !ip_glide_due_ready(track, ticket)) {
+            ++q->glide_wait;
+            return 0;
+        }
+#endif
         return (int)isn_take(q, output);
     }
     /* The track keyboard is CANOPY's only note engine: until it takes the track, nothing plays. */

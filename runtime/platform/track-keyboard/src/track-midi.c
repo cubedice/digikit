@@ -179,10 +179,15 @@ static void dispatch(const MidiEvent *event)
             tk_capture_input_at(track, source, channel, event->note, event->note, event->value,
                                 event->step, event->time);
         switch (event->kind) {
-        case MIDI_PRESS:
-            tk_runtime_learn_note(track, event->note, event->value);
-            tk_service_press(track, source, channel, event->note, event->note, event->value);
+        case MIDI_PRESS: {
+            bool learned = tk_runtime_learn_note(track, event->note, event->value);
+            if (learned || (event->record & track_bit(track)))
+                tk_service_press(track, source, channel, event->note, event->note, event->value);
+            else
+                tk_service_play_press(track, source, channel, event->note, event->note,
+                                      event->value, TK_RETRIG_TRACK_DEFAULT);
             break;
+        }
         case MIDI_RELEASE:
             tk_service_release(track, source, channel, event->note);
             break;

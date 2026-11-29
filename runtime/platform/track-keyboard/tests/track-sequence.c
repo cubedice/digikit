@@ -1,4 +1,5 @@
 #include "../src/track-capture.h"
+#include "../src/track-native.h"
 #include "../src/track-sequence.h"
 
 #include <assert.h>
@@ -7,6 +8,31 @@ static uint32_t blocks;
 static TkPattern bank_a, bank_b;
 static TkNoteEvent events[64];
 static unsigned count;
+
+static uint8_t native_ticket;
+static int8_t native_rate;
+static unsigned native_notes, native_releases;
+
+int8_t tk_native_canopy_retrig_rate(uint8_t track)
+{
+    assert(track == 0);
+    return 12;
+}
+
+bool tk_native_try_canopy_shadow(uint8_t track, uint8_t pitch, uint8_t velocity, int8_t retrig_rate,
+                                 uint8_t ticket)
+{
+    assert(track == 0 && pitch == 60 && ticket);
+    if (velocity) {
+        native_ticket = ticket;
+        native_rate = retrig_rate;
+        ++native_notes;
+    } else {
+        assert(ticket == native_ticket);
+        ++native_releases;
+    }
+    return true;
+}
 
 uint32_t dkrt_blocks(void)
 {
@@ -411,6 +437,108 @@ static void short_native_gate(void)
     pending_helper = false;
 }
 
+static void native_retrigs(void)
+{
+    const uint32_t lengths[128] = {[127] = 10800000};
+    const uintptr_t pattern = 0x41800000;
+    tk_service_stop();
+    tk_sequence_reset();
+    tk_pattern_init(&bank_b);
+    tk_service_edit_pattern(&bank_b);
+    bank_b.tracks[0].params.poly = true;
+    bank_b.tracks[0].params.chord = TK_CHORD_PLAY;
+    const TkTrackBackend backend = {.output = output, .voices = 4};
+    assert(tk_service_set_backend(0, &backend));
+    tk_sequence_drain(pattern, true, 0, lengths);
+    TkSequenceHit hit = {.pattern = pattern,
+                         .step = 1,
+                         .count = 3,
+                         .notes = {{60, 120, 127}, {64, 10, 127}, {67, 80, 127}},
+                         .audio = {.sound = 7, .count = 1, .locks = {{5, 12}}}};
+    TkSequenceHit repeat = hit;
+    repeat.retrig = TK_RETRIG_SEQUENCE;
+    repeat.audio.sound = 0; /* Repeats retain the accepted Sound/lock snapshot. */
+    repeat.velocity_delta = -32;
+    count = 0;
+    assert(tk_sequence_offer(TK_SEQUENCE_AUDIO, &repeat));
+    tk_sequence_drain(pattern, true, 0, lengths);
+    assert(!count); /* No accepted seed. */
+    assert(tk_sequence_offer(TK_SEQUENCE_AUDIO, &hit));
+    assert(tk_sequence_offer(TK_SEQUENCE_AUDIO, &repeat));
+    tk_sequence_drain(pattern, true, 0, lengths);
+    assert(count == 9);
+    for (unsigned i = 0; i < 3; ++i) {
+        assert(events[i].on && !events[i + 3].on && events[i + 6].on);
+        assert(events[i].pitch == events[i + 6].pitch);
+        assert(events[i].token != events[i + 6].token);
+    }
+    assert(events[6].velocity == 88 && events[7].velocity == 1 && events[8].velocity == 48);
+    assert(tk_sequence_audio(0) && tk_sequence_audio(0)->sound == 7 &&
+           tk_sequence_audio(0)->locks[0].value == 12);
+
+    /* Resolved ARP owns the repeats of this seed. */
+    bank_b.tracks[0].params.arp = true;
+    assert(tk_sequence_offer(TK_SEQUENCE_AUDIO, &hit));
+    tk_sequence_drain(pattern, true, 0, lengths);
+    unsigned before = count;
+    assert(tk_sequence_offer(TK_SEQUENCE_AUDIO, &repeat));
+    tk_sequence_drain(pattern, true, 0, lengths);
+    assert(count == before);
+
+    tk_sequence_drain(pattern, false, 0, lengths);
+    count = 0;
+    tk_service_manual_retrig(0, true);
+    TkSequenceHit manual = {.count = 1,
+                            .retrig = TK_RETRIG_MANUAL,
+                            .retrig_id = tk_service_manual_retrig_id(0),
+                            .notes = {{71, 100, 0}}};
+    assert(tk_sequence_offer(TK_SEQUENCE_AUDIO, &manual));
+    tk_sequence_drain(pattern, false, 0, lengths);
+    assert(count == 1 && events[0].on && events[0].manual_retrig && events[0].lanes == 1);
+    assert(tk_sequence_offer(TK_SEQUENCE_AUDIO, &manual));
+    tk_sequence_drain(pattern, false, 0, lengths);
+    assert(count == 3 && !events[1].on && events[2].on && events[2].token != events[0].token);
+    tk_service_manual_retrig(0, false);
+    assert(count == 4 && !events[3].on && events[3].token == events[2].token);
+    tk_service_manual_retrig(0, true);
+    assert(tk_sequence_offer(TK_SEQUENCE_AUDIO, &manual));
+    tk_sequence_drain(pattern, false, 0, lengths);
+    assert(count == 4); /* An earlier gesture's delayed pulse cannot restart this one. */
+    tk_service_manual_retrig(0, false);
+}
+
+static void live_retrig_queue(void)
+{
+    const uintptr_t pattern = 0x41800000;
+    const uint32_t lengths[128] = {0};
+    tk_service_stop();
+    tk_pattern_init(&bank_b);
+    bank_b.tracks[0].params.poly = true;
+    tk_service_edit_pattern(&bank_b);
+    const TkTrackBackend backend = {.output = output, .voices = 4, .live_native = true};
+    assert(tk_service_set_backend(0, &backend));
+    count = native_notes = native_releases = 0;
+    assert(tk_service_play_press(0, TK_PANEL, 0, 1, 60, 100, TK_RETRIG_TRACK_DEFAULT));
+    assert(native_notes == 1 && native_rate == 12 && count == 1);
+    TkSequenceHit repeat = {
+        .count = 1, .retrig = TK_RETRIG_LIVE, .retrig_id = native_ticket, .notes = {{60, 100, 0}}};
+    assert(!tk_sequence_offer(TK_SEQUENCE_MIDI, &repeat));
+    assert(tk_sequence_offer(TK_SEQUENCE_AUDIO, &repeat));
+    tk_sequence_drain(pattern, false, 0, lengths);
+    assert(count == 3 && !events[1].on && events[2].on && events[2].pitch == 60);
+    assert(events[2].glide_ticket == events[0].glide_ticket);
+    /* Queued pulses cannot restart a released key, or a newer same-pitch press. */
+    assert(tk_sequence_offer(TK_SEQUENCE_AUDIO, &repeat));
+    tk_service_release(0, TK_PANEL, 0, 1);
+    assert(native_releases == 1 && count == 4);
+    assert(tk_service_play_press(0, TK_USB, 0, 60, 60, 110, 0));
+    assert(native_notes == 2 && native_rate == 0 && native_ticket != repeat.retrig_id);
+    tk_sequence_drain(pattern, false, 0, lengths);
+    assert(count == 5);
+    tk_service_release(0, TK_USB, 0, 60);
+    assert(native_releases == 2 && count == 6);
+}
+
 int main(void)
 {
     assert(tk_service_init());
@@ -427,5 +555,7 @@ int main(void)
     recorded_held_chord();
     full_recording_pool();
     short_native_gate();
+    native_retrigs();
+    live_retrig_queue();
     return 0;
 }

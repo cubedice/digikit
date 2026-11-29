@@ -57,7 +57,7 @@ _test_output:
     R0 = DM(0, I1);
     R1 = 7;
     COMP(R0, R1);
-    IF NE JUMP _test_result;
+    IF LT JUMP _test_result;
     R0 = DM(32, I1);
     I1 = R0;
     R0 = 0x3f000000;
@@ -226,8 +226,10 @@ def test_native_amp_input_extent_stays_below_boot_workspace(process, base, accep
     assert result["regs"]["R0"] == (0 if accepted else 0xFFFFFFFF)
 
 
-@pytest.mark.parametrize("capabilities", [0, 1, 2, 3, 4, 5, 6, 8, 15, 0xFFFFFFFF])
-def test_post_amp_input_requires_all_three_known_capabilities(process, capabilities):
+@pytest.mark.parametrize(
+    "capabilities", [0, 1, 2, 3, 4, 5, 6, 8, 16, 23, 63, 0xFFFFFFFF]
+)
+def test_post_amp_input_rejects_missing_or_unknown_capabilities(process, capabilities):
     result = process(
         fields={0: 7, 1: 136, 22: 0x20054000, 23: 13}, capabilities=capabilities
     )
@@ -237,15 +239,20 @@ def test_post_amp_input_requires_all_three_known_capabilities(process, capabilit
     assert result["post_amp"] == [0x7FC00000] * 33
 
 
+@pytest.mark.parametrize(
+    "version,size,capabilities",
+    [(7, 136, 7), (7, 136, 15), (7, 136, 31), (8, 140, 15), (8, 140, 31), (9, 144, 31)],
+)
 @pytest.mark.parametrize("result_code", [0, 1])
 def test_post_amp_borrow_reaches_callback_for_audio_and_quiet_results(
-    process, result_code
+    process, version, size, capabilities, result_code
 ):
-    result = process(
-        fields={0: 7, 1: 136, 22: 0x20054000, 23: 13},
-        capabilities=7,
-        result=result_code,
-    )
+    fields = {0: version, 1: size, 22: 0x20054000, 23: 13}
+    if version >= 8:
+        fields[34] = 0xFFFFFD00  # Signed Q8 portamento delta of minus three semitones.
+    if version >= 9:
+        fields[35] = 42  # A live gesture ticket fits in one byte.
+    result = process(fields=fields, capabilities=capabilities, result=result_code)
     assert result["regs"]["R0"] == result_code
     assert result["state"][0] == 1
     assert result["post_amp"] == [0x3F000000] * 32 + [0x7FC00000]

@@ -314,3 +314,13 @@ tk_picker_led:
 1:
     moveq #-1,%d0
     rts
+    .globl tk_panel_play_on
+tk_panel_play_on:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 132(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts

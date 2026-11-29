@@ -6,8 +6,8 @@
 #define DK_TRACK_KEYBOARD_SEAM_H
 #include <stdint.h>
 #define TK_SEAM_MAGIC 0x544b5331u
-#define TK_SEAM_VERSION 10u
-#define TK_SEAM_WORDS 67u
+#define TK_SEAM_VERSION 9u
+#define TK_SEAM_WORDS 68u
 #define TKX_tk_defaults 3u
 #define TKX_tk_track_defaults 4u
 #define TKX_tk_rate_division 5u
@@ -70,8 +70,9 @@
 #define TKX_instrument_track_keyboard_controller 62u
 #define TKX_instrument_track_owned 63u
 #define TKX_rtm_is_type 64u
-#define TKX_pp_position 65u
-#define TKX_tk_trig_draw 66u
+#define TKX_ip_glide_live_event 65u
+#define TKX_pp_position 66u
+#define TKX_tk_trig_draw 67u
 #ifdef DK_SERVICE
 extern volatile uint32_t tk_img[TK_SEAM_WORDS];
 #define TK_HAVE(f) (tk_img[TKX_##f] != 0)

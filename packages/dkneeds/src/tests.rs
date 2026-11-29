@@ -654,7 +654,7 @@ fn dsp_section_v7() -> Vec<u8> {
 
 #[test]
 fn v2_descriptor_flags_are_the_loaders_cumulative_levels() {
-    // word 3 of the descriptor (little endian, at 112 + 12 of the fixture): 0, 1, 3 and 7 are the levels the loader's decoder takes
+    // Descriptor word 3 contains the cumulative process-input capabilities.
     for (flags, ok) in [
         (0u32, true),
         (1, true),
@@ -665,7 +665,10 @@ fn v2_descriptor_flags_are_the_loaders_cumulative_levels() {
         (5, false),
         (6, false),
         (8, false),
-        (15, false),
+        (15, true),
+        (16, false),
+        (23, false),
+        (31, true),
     ] {
         let mut s = dsp_section_v7();
         s[124..128].copy_from_slice(&flags.to_le_bytes());

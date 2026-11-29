@@ -229,6 +229,9 @@ def make_canopy(canopy_object):
         capture=False,
         native=None,
         post_amp=False,
+        portamento=None,
+        gesture=None,
+        descriptor_flags=None,
         input_base=0x20011000,
         advance_clock=False,
         data_sections=False,
@@ -273,6 +276,16 @@ def make_canopy(canopy_object):
             poke(0x20016000 // 4, [0x7FC00000] * 32)
             session.poke(0x20016000 // 4 - 1, 0xDEADBEEF)
             session.poke(0x20016000 // 4 + 32, 0xDEADBEEF)
+        words += [0]  # V8 signed Q8 portamento delta.
+        if portamento is not None:
+            assert post_amp
+            words[0:2] = [8, 140]
+            words[34] = portamento & 0xFFFFFFFF
+        words += [0]  # V9 live ownership gesture.
+        if gesture is not None:
+            assert portamento is not None
+            words[:2] = [9, 144]
+            words[35] = gesture
         for index, value in (edits or {}).items():
             words[index] = value
         poke(input_base // 4, words)
@@ -318,9 +331,9 @@ def make_canopy(canopy_object):
         if protected and reset is None:
             session.poke(
                 symbols["_ir_process_flags"] // 4,
-                7
-                if words[0] == 7
-                else (3 if words[0] == 6 else (1 if words[0] == 5 else 0)),
+                {5: 1, 6: 3, 7: 7, 8: 15, 9: 31}.get(words[0], 0)
+                if descriptor_flags is None
+                else descriptor_flags,
             )
             row = [3, 2, 9, 1, state, 744, state, state + 2976, 0, 0, 0, 0, 0, 0, 0, 0]
             meta = [
@@ -725,15 +738,203 @@ def test_post_amp_rejects_invalid_borrow_before_admitting_notes(canopy, index, v
 
 
 @pytest.mark.parametrize("canopy_object", [True], indirect=True)
-def test_post_amp_v7_packet_normalization_reaches_kernel(canopy):
+@pytest.mark.parametrize("portamento", [None, -12 * 256], ids=["v7", "v8"])
+def test_post_amp_packet_normalization_reaches_kernel(canopy, portamento):
     result = canopy(
         packet=wire_packet([(1, 1, 60, 100, 0, 0)]),
         native=native_amp(attack=1 / 256),
         post_amp=True,
+        portamento=portamento,
     )
     assert result["regs"]["R0"] == 0
     assert set(voices(result)) == {1}
     assert [wt_float(v) for v in result["common_amp"]] == [i / 256 for i in range(32)]
+
+
+@pytest.mark.parametrize("canopy_object", [False, True], indirect=True)
+def test_v8_portamento_applies_in_addition_to_tune_and_keeps_voice_ownership(canopy):
+    controls = native_controls(0x4200)
+    kwargs = dict(controls=controls, native=native_amp(), post_amp=True)
+    first = canopy([note(1, 60), note(2, 67)], **kwargs)
+    shifted = canopy(portamento=-12 * 256, **kwargs)
+    for token in (1, 2):
+        assert voices(shifted)[token][:2] == voices(first)[token][:2]
+    reference = canopy([note(1, 48), note(2, 55)], state=0x20054000, **kwargs)
+    for token in (1, 2):
+        assert voices(shifted)[token][4:6] == voices(reference)[token][4:6]
+    fallback = canopy(descriptor_flags=15, **kwargs)
+    for token in (1, 2):
+        assert voices(fallback)[token][4:6] == voices(first)[token][4:6]
+
+
+def scoped_note(token, pitch, ticket):
+    event = note(token, pitch)
+    event[5] = ticket
+    return event
+
+
+@pytest.mark.parametrize("canopy_object", [False, True], indirect=True)
+def test_scoped_portamento_preserves_held_pad_and_moves_the_new_chord(canopy):
+    controls = native_controls()
+    controls[0] |= 1 << 13  # shared keyboard owns these normalized note-ons
+    kwargs = dict(controls=controls, native=native_amp(), post_amp=True)
+    first = canopy([scoped_note(1, 60, 11)], gesture=11, portamento=3 * 256, **kwargs)
+    first_rot = voices(first)[1][4:6]
+    changed = canopy(
+        [scoped_note(2, 67, 22), scoped_note(3, 71, 22)],
+        gesture=22,
+        portamento=-6 * 256,
+        **kwargs,
+    )
+    assert voices(changed)[1][1] == 1
+    assert voices(changed)[1][4:6] == first_rot
+    moved = canopy(gesture=22, portamento=-3 * 256, **kwargs)
+    reference = canopy([note(4, 64), note(5, 68)], state=0x20054000, **kwargs)
+    assert voices(moved)[1][4:6] == first_rot
+    assert voices(moved)[2][4:6] == voices(reference)[4][4:6]
+    assert voices(moved)[3][4:6] == voices(reference)[5][4:6]
+
+    # A plain tune edit must preserve the previous gesture's frozen offset.
+    tune = native_controls(0x4100)
+    tune[0] |= 1 << 13
+    tuned = canopy(gesture=22, portamento=-3 * 256, **{**kwargs, "controls": tune})
+    assert voices(tuned)[1][4:6] == voices(reference)[4][4:6]
+
+
+def test_scoped_portamento_keeps_a_held_shared_arp_on_its_own_gesture(canopy):
+    controls = spread_controls()
+    controls[0] |= 1 << 13
+    kwargs = dict(controls=controls, native=native_amp(), post_amp=True)
+    arp = 0x40000010
+    first = canopy([scoped_note(arp, 60, 11)], gesture=11, portamento=3 * 256, **kwargs)
+    first_rot = first["state"][140:142]
+    assert first["state"][136:138] == [arp, 1]
+    changed = canopy(
+        [scoped_note(1, 67, 22)], gesture=22, portamento=-6 * 256, **kwargs
+    )
+    assert changed["state"][136:138] == [arp, 1]
+    assert changed["state"][140:142] == first_rot
+    moved = canopy(
+        [scoped_note(arp + 1, 67, 22)], gesture=22, portamento=-2 * 256, **kwargs
+    )
+    assert moved["state"][136:138] == [arp + 1, 1]
+    assert moved["state"][140:142] == voices(moved)[1][4:6]
+
+
+def test_scoped_portamento_reaches_a_queued_pad_owner(canopy):
+    controls = native_controls()
+    controls[0] |= 1 << 13
+    kwargs = dict(
+        controls=controls,
+        native=native_amp(attack=1, sustain=1, release=1),
+        post_amp=True,
+    )
+    before = canopy(
+        [scoped_note(i, 59 + i, 11) for i in range(1, 5)],
+        gesture=11,
+        portamento=0,
+        blocks=8,
+        **kwargs,
+    )
+    replaced = canopy(
+        [scoped_note(i, 64 + i, 22) for i in range(5, 9)],
+        gesture=22,
+        portamento=-3 * 256,
+        **kwargs,
+    )
+    queued = [
+        replaced["state"][word] for word in (48, 52, 56, 60) if replaced["state"][word]
+    ]
+    assert len(queued) == 2, [
+        [result["state"][word : word + 2] for word in range(0, 48, 8)]
+        + [result["state"][48:64:4]]
+        for result in (before, replaced)
+    ]
+    rendered = canopy(gesture=22, portamento=-2 * 256, blocks=2, **kwargs)
+    reference = canopy([note(i, 62 + i) for i in queued], state=0x20054000, **kwargs)
+    for token in queued:
+        assert voices(rendered)[token][4:6] == voices(reference)[token][4:6]
+
+
+@pytest.mark.parametrize("gesture", [-1, 256])
+def test_invalid_portamento_gesture_does_not_mutate_the_instance(canopy, gesture):
+    result = canopy(native=native_amp(), post_amp=True, portamento=0, gesture=gesture)
+    assert result["regs"]["R0"] == 0xFFFFFFFF
+    assert result["state"] == [0] * 744
+
+
+def test_v8_portamento_leaves_the_outgoing_pad_at_its_last_pitch(canopy):
+    kwargs = dict(
+        controls=native_controls(),
+        native=native_amp(attack=1, sustain=1, release=0.999),
+        post_amp=True,
+    )
+    before = canopy([note(1, 60)], portamento=3 * 256, **kwargs)
+    outgoing = voices(before)[1][4:6]
+    switched = canopy(
+        [note(1, 60, velocity=0, off=True), note(2, 72)],
+        portamento=-12 * 256,
+        **kwargs,
+    )
+    assert voices(switched)[1][1] == 0
+    assert voices(switched)[1][4:6] == outgoing
+    gliding = canopy(portamento=-6 * 256, **kwargs)
+    assert voices(gliding)[1][4:6] == outgoing
+    assert voices(gliding)[2][4:6] != voices(switched)[2][4:6]
+
+
+def test_v8_portamento_leaves_the_outgoing_arp_at_its_last_pitch(canopy):
+    kwargs = dict(
+        controls=spread_controls(),
+        native=native_amp(attack=1, sustain=1, release=0.999),
+        post_amp=True,
+    )
+    before = canopy([note(1, 60)], portamento=3 * 256, blocks=9, **kwargs)
+    assert before["state"][136] == 1
+    outgoing = before["state"][140:142]
+    switched = canopy(portamento=-12 * 256, state_edits={146: 89999}, **kwargs)
+    assert switched["state"][136] == 2
+    tail = next(slot for slot in (32, 40) if switched["state"][slot + 1] & 4)
+    assert switched["state"][tail + 4 : tail + 6] == outgoing
+    assert switched["state"][140:142] == voices(switched)[1][4:6]
+    gliding = canopy(portamento=-6 * 256, **kwargs)
+    assert gliding["state"][tail + 4 : tail + 6] == outgoing
+    assert gliding["state"][140:142] != switched["state"][140:142]
+
+
+def test_native_tune_updates_arp_before_scheduling_its_tail(canopy):
+    amp = native_amp(attack=1, sustain=1, release=0.999)
+    first = canopy([note(1, 60)], controls=spread_controls(), native=amp, blocks=9)
+    switched = canopy(
+        controls=spread_controls(raw=0x4C00), native=amp, state_edits={146: 89999}
+    )
+    assert switched["state"][136] == 2
+    tail = next(slot for slot in (32, 40) if switched["state"][slot + 1] & 4)
+    assert switched["state"][tail + 4 : tail + 6] == switched["state"][140:142]
+    assert switched["state"][tail + 4 : tail + 6] != first["state"][140:142]
+
+
+@pytest.mark.parametrize("canopy_object", [False, True], indirect=True)
+@pytest.mark.parametrize("portamento", [-32769, 32768])
+def test_v8_invalid_portamento_is_rejected_before_admitting_notes(canopy, portamento):
+    result = canopy(
+        [note(1, 60)], native=native_amp(), post_amp=True, portamento=portamento
+    )
+    assert result["regs"]["R0"] == 0xFFFFFFFF
+    assert result["state"] == [0] * 744
+
+
+@pytest.mark.parametrize("canopy_object", [True], indirect=True)
+def test_v8_cannot_be_sent_to_a_v7_descriptor(canopy):
+    result = canopy(
+        [note(1, 60)],
+        native=native_amp(),
+        post_amp=True,
+        portamento=256,
+        descriptor_flags=7,
+    )
+    assert result["regs"]["R0"] == 0xFFFFFFFF
+    assert result["state"] == [0] * 744
 
 
 def test_post_amp_lane_buffers_resolve_to_distinct_data_storage(canopy, canopy_object):
@@ -2789,7 +2990,7 @@ def test_native_tune_transposes_held_notes_without_retrigger(canopy, raw, pitch)
     tuned = canopy(controls=native_controls(raw), edits={11: 2})
     assert tuned["regs"]["R0"] == 0
     assert voices(tuned)[1][0:2] == voices(first)[1][0:2]
-    assert tuned["state"][197] == (raw - 0x4000) & 0xFFFFFFFF
+    assert tuned["state"][197] == ((raw - 0x4000) & 0xFFFF) << 16
     if pitch is not None:
         reference = canopy(
             [note(1, pitch)], state=0x20054000, controls=native_controls()

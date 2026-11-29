@@ -70,6 +70,10 @@ pub const STATUS_OUTPUT: u32 = 1;
 pub const NATIVE_AMP: u32 = 2;
 /// Descriptor flag: gains at the stock AMP position. Requires `STATUS_OUTPUT | NATIVE_AMP`.
 pub const POST_AMP: u32 = 4;
+/// Descriptor flag: native portamento. Requires the V7 extensions.
+pub const PORTAMENTO: u32 = 8;
+/// Descriptor flag: per-gesture live portamento ownership. Requires V8.
+pub const PORTAMENTO_GESTURE: u32 = 16;
 
 /// The descriptor's flag word: each level on top of the one before; any other value is refused.
 pub const fn valid_flags(flags: u32) -> bool {
@@ -77,6 +81,8 @@ pub const fn valid_flags(flags: u32) -> bool {
         || flags == STATUS_OUTPUT
         || flags == (STATUS_OUTPUT | NATIVE_AMP)
         || flags == (STATUS_OUTPUT | NATIVE_AMP | POST_AMP)
+        || flags == (STATUS_OUTPUT | NATIVE_AMP | POST_AMP | PORTAMENTO)
+        || flags == (STATUS_OUTPUT | NATIVE_AMP | POST_AMP | PORTAMENTO | PORTAMENTO_GESTURE)
 }
 
 /// Why [`descriptor`] refuses twelve words.

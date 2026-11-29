@@ -412,7 +412,7 @@ void tk_runtime_touch(uint8_t track)
 /* A panel key of a track the track keyboard plays. `keyboard`: a key of KEYBOARD mode, which a NOTES learn takes and the chord
  * selector's octave turns into a chord choice; otherwise a TRIG press that plays the track. */
 static int panel_press(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity,
-                       bool keyboard)
+                       bool keyboard, bool performance, int rate)
 {
     if (key >= TK_NOTES || track >= TK_TRACKS || pitch > 127 || !velocity || velocity > 127)
         return 0;
@@ -432,10 +432,14 @@ static int panel_press(uint32_t key, uint32_t track, uint32_t pitch, uint32_t ve
     if (selector) {
         tk_service_select_chord((uint8_t)track, (enum TkChord)(TK_CHORD_MAJ + pitch % 12u));
         tk_capture_shape_changed((uint8_t)track);
-    } else if (!tk_service_press((uint8_t)track, TK_PANEL, 0, key, (uint8_t)pitch,
-                                 (uint8_t)velocity) &&
-               !learned) {
-        return 0;
+    } else {
+        bool claimed = performance && !learned
+                           ? tk_service_play_press((uint8_t)track, TK_PANEL, 0, key, (uint8_t)pitch,
+                                                   (uint8_t)velocity, rate)
+                           : tk_service_press((uint8_t)track, TK_PANEL, 0, key, (uint8_t)pitch,
+                                              (uint8_t)velocity);
+        if (!claimed && !learned)
+            return 0;
     }
     panel_track[key] = (uint8_t)track;
     panel_claims |= mask;
@@ -453,7 +457,7 @@ static int panel_press(uint32_t key, uint32_t track, uint32_t pitch, uint32_t ve
 
 int tk_panel_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity)
 {
-    return panel_press(key, track, pitch, velocity, true);
+    return panel_press(key, track, pitch, velocity, true, false, -1);
 }
 
 /* A TRIG press outside keyboard mode (core/keyboard-panel): the stock path auditions the key's track with one note of its own
@@ -462,7 +466,13 @@ int tk_panel_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity)
  * (0) and the stock audition plays. */
 int tk_panel_trig_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity)
 {
-    return track < TK_TRACKS && panel_press(key, track, pitch, velocity, false);
+    return panel_press(key, track, pitch, velocity, false, false, -1);
+}
+
+int tk_panel_play_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity, int32_t rate,
+                     uint32_t keyboard)
+{
+    return panel_press(key, track, pitch, velocity, keyboard != 0, true, rate);
 }
 
 /* Live recording on an audio or CANOPY track: the stock note action records the note and the track keyboard sounds it. */

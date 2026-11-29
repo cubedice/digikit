@@ -11,6 +11,7 @@
 .EXTERN _cp_start_one;
 .EXTERN _cp_pressure;
 .EXTERN _cp_retune;
+.EXTERN _cp_retune_tagged;
 .EXTERN _cp_blend;
 .EXTERN _cv_pad_active;
 .EXTERN _cv_quiet;
@@ -60,18 +61,10 @@ _ca_tempo_cached:
     R0 = 544;
     R0 = R4 + R0;
     DM(_ca_voice) = R0;
-    I0 = R0;
     R0 = DM(_cp_tune_changed);
-    R0 = PASS R0;
-    IF EQ JUMP _ca_native_tuned;
-    R0 = DM(0, I0);
-    R0 = PASS R0;
-    IF EQ JUMP _ca_native_tuned;
-    I1 = R4;
-    R12 = DM(198, I1);
-    R9 = DM(199, I1);
-    CALL _cp_retune;
-_ca_native_tuned:
+    R1 = 2;
+    COMP(R0, R1);
+    IF EQ CALL _ca_retune_current; // base TUNE precedes note scheduling as usual
     I2 = R8;
     R0 = 0;
     DM(_ca_order) = R0;
@@ -258,6 +251,8 @@ _ca_schedule:
     DM(17, I2) = R0;
     R0 = DM(2, I1);
     DM(18, I2) = R0;
+    R0 = 0;
+    DM(35, I2) = R0;
     CALL _ca_save_tail;
     R0 = 2;
     DM(1, I2) = R0;
@@ -292,6 +287,8 @@ _ca_external_off:
     JUMP _ca_external_next;
 _ca_external_on:
     DM(14, I2) = R8;
+    R0 = FEXT R9 BY 4:8;
+    DM(35, I2) = R0; // word 171: pending shared gesture
     R0 = FEXT R9 BY 14:7;
     DM(15, I2) = R0;
     R0 = FEXT R9 BY 21:7;
@@ -348,6 +345,12 @@ _ca_render:
     R0 = DM(_cv_quiet);
     R0 = PASS R0;
     IF NE JUMP _ca_render_quiet;
+    // Schedule note-offs and take the shared-tail snapshot before applying
+    // the new glide, so outgoing arp notes keep their last rotation.
+    R0 = DM(_cp_tune_changed);
+    R1 = 1;
+    COMP(R0, R1);
+    IF EQ CALL _ca_retune_current;
     R0 = 0;
     DM(_ca_rendered) = R0;
     CALL _ca_try_start;
@@ -385,6 +388,23 @@ _ca_blend:
 _ca_fault:
     R0 = -1;
     RTS;
+_ca_retune_current:
+    R0 = DM(_ca_voice);
+    I0 = R0;
+    R0 = DM(0, I0);
+    R0 = PASS R0;
+    IF EQ RTS;
+    R0 = DM(_ca_state);
+    I1 = R0;
+    R12 = DM(198, I1);
+    R9 = DM(199, I1);
+_ca_retune_owned:
+    I2 = I0;
+    MODIFY(I2, 36) (NW); // word 172: active gesture and its frozen Q8 delta
+    R0 = DM(0, I2);
+    R0 = PASS R0;
+    IF EQ JUMP _cp_retune;
+    JUMP _cp_retune_tagged;
 _ca_try_start:
     R4 = DM(_ca_voice);
     I2 = R4;
@@ -404,8 +424,10 @@ _ca_try_start:
     I0 = R0;
     R12 = DM(15, I2);
     R9 = DM(17, I2);
+    R0 = DM(35, I2);
+    DM(36, I2) = R0;
     CALL _ca_remember_tuning;
-    CALL _cp_retune;
+    CALL _ca_retune_owned;
     R0 = DM(_ca_voice);
     I2 = R0;
     R0 = 0;
@@ -513,6 +535,15 @@ _ca_member_bend:
     R0 = DM(21, I2);
     R12 = R12 + R0;
     R9 = DM(_ca_bend_value);
+    R0 = DM(_ca_state);
+    I1 = R0;
+    R0 = DM(198, I1);
+    COMP(R12, R0);
+    IF NE JUMP _ca_member_retune;
+    R0 = DM(199, I1);
+    COMP(R9, R0);
+    IF EQ RTS; // unchanged membership must not retune a release on every block
+_ca_member_retune:
     CALL _ca_remember_tuning;
     CALL _cp_retune;
     RTS;

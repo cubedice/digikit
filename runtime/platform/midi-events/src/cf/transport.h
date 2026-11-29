@@ -41,6 +41,7 @@ typedef struct {
     uint16_t source[MI_SOURCE_VALUES];
     uint16_t sound_tune;
     uint32_t sound_controls;
+    uint8_t glide_ticket;
 } MiTransport;
 void mt_init(MiTransport *t);
 /* Returns a retained immutable packet, or null when idle/faulted. Revision zero

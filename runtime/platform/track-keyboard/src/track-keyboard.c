@@ -20,12 +20,13 @@ static uint8_t find_pitch(const TkPitch *notes, uint8_t count, uint8_t pitch)
     return count;
 }
 
-static void append(TkPitch *notes, uint8_t *count, uint8_t limit, int pitch, uint8_t velocity)
+static void append(TkPitch *notes, uint8_t *count, uint8_t limit, int pitch, uint8_t velocity,
+                   uint8_t ticket)
 {
     if (pitch < 0 || pitch > 127 || *count == limit ||
         find_pitch(notes, *count, (uint8_t)pitch) != *count)
         return;
-    notes[(*count)++] = (TkPitch){(uint8_t)pitch, velocity};
+    notes[(*count)++] = (TkPitch){(uint8_t)pitch, velocity, ticket};
 }
 
 static void unsend(TkState *s, TkVoice *voice)
@@ -45,16 +46,23 @@ static void stop(TkState *s, TkVoice *voice)
     *voice = (TkVoice){0};
 }
 
-static void start(TkState *s, TkVoice *voice, TkPitch pitch, uint8_t lane)
+static void start_event(TkState *s, TkVoice *voice, TkNoteEvent event)
 {
     if (!s->output)
         return;
     s->serial = (s->serial + 1u) & 0x7fffffffu;
     if (!s->serial)
         s->serial = 1;
-    TkNoteEvent event = {.token = s->serial,
-                         .pitch = pitch.pitch,
+    event.token = s->serial;
+    if (s->muted || s->output(s->context, &event))
+        *voice = (TkVoice){.note = event, .order = ++s->voice_order, .sent = !s->muted};
+}
+
+static void start(TkState *s, TkVoice *voice, TkPitch pitch, uint8_t lane)
+{
+    TkNoteEvent event = {.pitch = pitch.pitch,
                          .velocity = pitch.velocity,
+                         .glide_ticket = pitch.glide_ticket,
                          .lane = lane,
                          .on = 1,
                          .lanes = s->params.poly | s->params.arp << 1};
@@ -62,8 +70,17 @@ static void start(TkState *s, TkVoice *voice, TkPitch pitch, uint8_t lane)
         event.copies = s->direct_copies;
         memcpy(event.intervals, s->direct_intervals, sizeof event.intervals);
     }
-    if (s->muted || s->output(s->context, &event))
-        *voice = (TkVoice){.note = event, .order = ++s->voice_order, .sent = !s->muted};
+    start_event(s, voice, event);
+}
+
+void tk_manual_retrig_voice(TkState *s, TkVoice *voice, uint8_t pitch, uint8_t velocity)
+{
+    stop(s, voice);
+    if (velocity) {
+        TkNoteEvent note = {
+            .pitch = pitch, .velocity = velocity, .on = 1, .lanes = 1, .manual_retrig = true};
+        start_event(s, voice, note);
+    }
 }
 
 void tk_mute_output(TkState *s, bool muted)
@@ -116,7 +133,7 @@ static uint8_t chord(const TkState *s, TkKey root, TkPitch *notes)
         for (uint8_t i = 0; i < s->user.count; ++i) {
             TkRecipeNote note = s->user.notes[i];
             append(notes, &n, TK_NOTES, root.pitch + note.interval,
-                   note.velocity ? note.velocity : root.velocity);
+                   note.velocity ? note.velocity : root.velocity, root.glide_ticket);
         }
         return n;
     }
@@ -130,7 +147,7 @@ static uint8_t chord(const TkState *s, TkKey root, TkPitch *notes)
                         : (uint8_t)((i + inv) % size);
         int offset =
             intervals[j] + (j < inv || (s->params.voicing == TK_VOICE_OPEN && j == 1) ? 12 : 0);
-        append(notes, &n, TK_NOTES, root.pitch + offset, root.velocity);
+        append(notes, &n, TK_NOTES, root.pitch + offset, root.velocity, root.glide_ticket);
     }
     return n;
 }
@@ -147,7 +164,7 @@ static uint8_t input(TkState *s, bool live, bool direct, TkPitch *notes)
     for (uint8_t i = 0; i < s->key_count; ++i) {
         TkKey key = s->keys[i];
         if (selected(key, live) && (!direct || !key.stolen))
-            append(notes, &n, TK_NOTES, key.pitch, key.velocity);
+            append(notes, &n, TK_NOTES, key.pitch, key.velocity, key.glide_ticket);
     }
     return n;
 }
@@ -168,7 +185,8 @@ static void rebuild_arp(TkState *s, const TkPitch *input_notes, uint8_t n, bool 
     for (unsigned layer = 0; layer <= layers; ++layer)
         for (uint8_t i = 0; i < n; ++i)
             append(s->candidates, &s->candidate_count, TK_CANDIDATES,
-                   input_notes[i].pitch + sign * 12 * (int)layer, input_notes[i].velocity);
+                   input_notes[i].pitch + sign * 12 * (int)layer, input_notes[i].velocity,
+                   input_notes[i].glide_ticket);
     if (s->params.order == TK_ORDER_UP || s->params.order == TK_ORDER_DOWN ||
         s->params.order == TK_ORDER_UPDN) {
         for (uint8_t i = 1; i < s->candidate_count; ++i) {
@@ -286,9 +304,15 @@ static void rebuild(TkState *s, bool restart)
     } else if (n > limit) {
         n = limit;
     }
-    for (uint8_t i = 0; i < TK_NOTES; ++i)
-        if (s->voices[i].note.token && find_pitch(notes, n, s->voices[i].note.pitch) == n)
+    for (uint8_t i = 0; i < TK_NOTES; ++i) {
+        const TkNoteEvent *voice = &s->voices[i].note;
+        if (!voice->token)
+            continue;
+        uint8_t next = find_pitch(notes, n, voice->pitch);
+        if (next == n || (s->params.chord != TK_CHORD_PLAY && notes[next].glide_ticket &&
+                          voice->glide_ticket != notes[next].glide_ticket))
             stop(s, &s->voices[i]);
+    }
     if (copies != s->direct_copies ||
         !tk_bytes_equal(intervals, s->direct_intervals, sizeof intervals)) {
         /* Another shape for the same first note: its voice starts again with the new copies. */
@@ -306,6 +330,34 @@ static void rebuild(TkState *s, bool restart)
         s->strum_start = s->time_us;
     }
     strum(s);
+}
+
+bool tk_retrig_live(TkState *s, uint8_t root)
+{
+    if (!s->params.poly || s->params.arp || !s->direct_count)
+        return false;
+    bool play = s->params.chord == TK_CHORD_PLAY;
+    if (!play) {
+        uint8_t key = s->key_count;
+        while (key && !selected(s->keys[key - 1], true))
+            --key;
+        if (!key || s->keys[key - 1].pitch != root)
+            return false;
+    }
+    TkNoteEvent notes[TK_NOTES];
+    uint8_t count = 0;
+    for (uint8_t i = 0; i < TK_NOTES; ++i) {
+        TkVoice *voice = &s->voices[i];
+        if (voice->note.token && (!play || voice->note.pitch == root)) {
+            notes[count++] = voice->note;
+            stop(s, voice);
+        }
+    }
+    uint8_t n = 0;
+    for (uint8_t i = 0; i < TK_NOTES && n < count; ++i)
+        if (!s->voices[i].note.token)
+            start_event(s, &s->voices[i], notes[n++]);
+    return count != 0;
 }
 
 void tk_set_backend(TkState *s, uint8_t max_voices, bool blend)
@@ -457,6 +509,12 @@ void tk_stop_transport(TkState *s)
 }
 bool tk_press(TkState *s, uint8_t source, uint8_t channel, uint32_t id, int pitch, int velocity)
 {
+    return tk_press_gesture(s, source, channel, id, pitch, velocity, 0, -1);
+}
+
+bool tk_press_gesture(TkState *s, uint8_t source, uint8_t channel, uint32_t id, int pitch,
+                      int velocity, uint8_t ticket, int8_t retrig_rate)
+{
     if (source >= TK_SEQUENCER || channel > 15 || pitch < 0 || pitch > 127 || velocity < 1 ||
         velocity > 127)
         return false;
@@ -486,6 +544,8 @@ bool tk_press(TkState *s, uint8_t source, uint8_t channel, uint32_t id, int pitc
         .id = id,
         .pitch = (uint8_t)pitch,
         .velocity = (uint8_t)velocity,
+        .glide_ticket = ticket,
+        .retrig_rate = retrig_rate,
         .down = true,
     };
     rebuild(s, !live && source != TK_SEQUENCER);

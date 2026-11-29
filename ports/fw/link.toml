@@ -146,3 +146,25 @@ sig = "u8 *(u8 *destination, const u8 *source, u32 length)"
 mark = "D"
 users = ["core/sample-pool"]
 doc = "Original DN2 reply memcpy, returning destination in D0; retained by the private extension wrapper."
+
+# Native portamento pitch in Q16 semitones, before pitch modulation.
+
+[[site]]
+name = "cf.link.site.portamento_target_lit"
+cpu = "cf"
+bind = "static"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 32, offset = 12, len = 4, sha256 = "e5d936ecbd5aa07d96b7e046c22991eccee120808a5890e7e4ab3c784e953c4d" }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "LEA of the track's target pitch array in the frame builder."
+
+[[site]]
+name = "cf.link.site.portamento_pitch_lit"
+cpu = "cf"
+bind = "static"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 32, offset = 12, len = 4, sha256 = "b7851d9b304910af423fb2ff9705891a6d76af0bc14b3574d8c0a0139365af5d" }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "LEA of the stock glide output array in the portamento routine."

@@ -46,294 +46,308 @@
   },
   {
    "addend": 0,
-   "offset": 48,
+   "offset": 50,
    "section": ".text.ip_panel_on",
    "symbol": "ip_panel_active",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 72,
+   "offset": 74,
    "section": ".text.ip_panel_on",
    "symbol": "ip_panel_live_record",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 82,
+   "offset": 84,
    "section": ".text.ip_panel_on",
    "symbol": "ip_panel_trig_held",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 92,
+   "offset": 94,
    "section": ".text.ip_panel_on",
    "symbol": "ip_panel_step_record",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 150,
+   "offset": 148,
    "section": ".text.ip_panel_on",
    "symbol": ".sec..text.canopy_track",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 190,
+   "offset": 184,
    "section": ".text.ip_panel_on",
    "symbol": "tk_panel_on",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 242,
+   "offset": 236,
    "section": ".text.ip_panel_on",
    "symbol": "ip_panel_key_down",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 264,
+   "offset": 260,
    "section": ".text.ip_panel_on",
    "symbol": ".sec..bss.shared_live_record",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 278,
+   "offset": 274,
    "section": ".text.ip_panel_on",
    "symbol": "tk_capture_panel_press",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 318,
+   "offset": 316,
    "section": ".text.ip_panel_on",
    "symbol": "tk_panel_record_audition",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 330,
+   "offset": 328,
    "section": ".text.ip_panel_on",
    "symbol": "tk_panel_native_record_on",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 368,
+   "offset": 366,
    "section": ".text.ip_panel_on",
    "symbol": ".sec..bss.shared_live_record",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 374,
+   "offset": 372,
    "section": ".text.ip_panel_on",
    "symbol": ".sec..bss.ip_panel_recorded",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 412,
+   "offset": 410,
    "section": ".text.ip_panel_on",
    "symbol": "ip_panel_original_on",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 438,
+   "offset": 436,
    "section": ".text.ip_panel_on",
    "symbol": "tk_panel_record_audition",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 530,
+   "offset": 534,
    "section": ".text.ip_panel_on",
    "symbol": "tk_panel_cancel",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 592,
+   "offset": 598,
    "section": ".text.ip_panel_on",
    "symbol": "ip_panel_original_on",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 598,
+   "offset": 604,
    "section": ".text.ip_panel_on",
-   "symbol": "tk_panel_on",
+   "symbol": "tk_panel_play_on",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 626,
+   "offset": 640,
    "section": ".text.ip_panel_on",
    "symbol": ".sec..bss.ip_panel_press",
    "type": "cf.32"
   },
   {
    "addend": 4,
-   "offset": 632,
+   "offset": 646,
    "section": ".text.ip_panel_on",
    "symbol": ".sec..bss.ip_panel_press",
    "type": "cf.32"
   },
   {
    "addend": 8,
-   "offset": 638,
+   "offset": 652,
    "section": ".text.ip_panel_on",
    "symbol": ".sec..bss.ip_panel_press",
    "type": "cf.32"
   },
   {
    "addend": 12,
-   "offset": 644,
-   "section": ".text.ip_panel_on",
-   "symbol": ".sec..bss.ip_panel_press",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
    "offset": 658,
    "section": ".text.ip_panel_on",
-   "symbol": "tk_panel_trig_on",
+   "symbol": ".sec..bss.ip_panel_press",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 714,
-   "section": ".text.ip_panel_on",
-   "symbol": ".sec..bss.ip_panel_recorded",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 720,
-   "section": ".text.ip_panel_on",
-   "symbol": "ip_panel_original_on",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 730,
-   "section": ".text.ip_panel_on",
-   "symbol": ".sec..bss.ip_panel_debug",
-   "type": "cf.32"
-  },
-  {
-   "addend": 8,
-   "offset": 738,
-   "section": ".text.ip_panel_on",
-   "symbol": ".sec..bss.ip_panel_debug",
-   "type": "cf.32"
-  },
-  {
-   "addend": 12,
-   "offset": 746,
-   "section": ".text.ip_panel_on",
-   "symbol": ".sec..bss.ip_panel_debug",
-   "type": "cf.32"
-  },
-  {
-   "addend": 16,
-   "offset": 754,
-   "section": ".text.ip_panel_on",
-   "symbol": ".sec..bss.ip_panel_debug",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 762,
-   "section": ".text.ip_panel_on",
-   "symbol": ".sec..bss.panel_view",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 768,
-   "section": ".text.ip_panel_on",
-   "symbol": ".sec..data.panel_track",
-   "type": "cf.32"
-  },
-  {
-   "addend": 20,
-   "offset": 774,
-   "section": ".text.ip_panel_on",
-   "symbol": ".sec..bss.ip_panel_debug",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 780,
+   "offset": 668,
    "section": ".text.ip_panel_on",
    "symbol": "tk_panel_on",
    "type": "cf.32"
   },
   {
    "addend": 0,
+   "offset": 702,
+   "section": ".text.ip_panel_on",
+   "symbol": "tk_panel_play_on",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 738,
+   "section": ".text.ip_panel_on",
+   "symbol": "tk_panel_trig_on",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 792,
+   "section": ".text.ip_panel_on",
+   "symbol": ".sec..bss.ip_panel_recorded",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
    "offset": 798,
+   "section": ".text.ip_panel_on",
+   "symbol": "ip_panel_original_on",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 808,
+   "section": ".text.ip_panel_on",
+   "symbol": ".sec..bss.ip_panel_debug",
+   "type": "cf.32"
+  },
+  {
+   "addend": 8,
+   "offset": 816,
+   "section": ".text.ip_panel_on",
+   "symbol": ".sec..bss.ip_panel_debug",
+   "type": "cf.32"
+  },
+  {
+   "addend": 12,
+   "offset": 824,
+   "section": ".text.ip_panel_on",
+   "symbol": ".sec..bss.ip_panel_debug",
+   "type": "cf.32"
+  },
+  {
+   "addend": 16,
+   "offset": 832,
+   "section": ".text.ip_panel_on",
+   "symbol": ".sec..bss.ip_panel_debug",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 840,
+   "section": ".text.ip_panel_on",
+   "symbol": ".sec..bss.panel_view",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 846,
+   "section": ".text.ip_panel_on",
+   "symbol": ".sec..data.panel_track",
+   "type": "cf.32"
+  },
+  {
+   "addend": 20,
+   "offset": 852,
+   "section": ".text.ip_panel_on",
+   "symbol": ".sec..bss.ip_panel_debug",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 858,
+   "section": ".text.ip_panel_on",
+   "symbol": "tk_panel_on",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 876,
    "section": ".text.ip_panel_on",
    "symbol": ".sec..bss.shared_step_keys",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 818,
+   "offset": 900,
+   "section": ".text.ip_panel_on",
+   "symbol": "tk_capture_panel_press",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 916,
    "section": ".text.ip_panel_on",
    "symbol": "tk_panel_retrig",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 848,
+   "offset": 946,
    "section": ".text.ip_panel_on",
    "symbol": "ip_panel_trig_return",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 874,
+   "offset": 972,
    "section": ".text.ip_panel_on",
    "symbol": "ip_panel_project_settings",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 890,
+   "offset": 988,
    "section": ".text.ip_panel_on",
    "symbol": "ip_panel_trig_mode",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 918,
+   "offset": 1016,
    "section": ".text.ip_panel_on",
    "symbol": "tk_capture_panel_press",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 936,
+   "offset": 1056,
    "section": ".text.ip_panel_on",
    "symbol": "tk_capture_panel_press",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 952,
-   "section": ".text.ip_panel_on",
-   "symbol": "tk_capture_panel_press",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 998,
+   "offset": 1074,
    "section": ".text.ip_panel_on",
    "symbol": "tk_capture_panel_press",
    "type": "cf.32"
@@ -727,10 +741,10 @@
   },
   {
    "align": 2,
-   "hex": "4fefffc848d77cfc246f003c2c6f0058242f0040262f0044282f00482c2f004c2a6f00542f6f005000342f2a00a04eb900000000266a009871802f400034588f4a8b67302f0b4eb9000000002f0b1e004eb9000000002f0b1a004eb9000000004fef000c4a0766644a056600014e4a00660001504285428797cb4aaf0030670001664281700fb0826500031c2f032f0a2f4100344eb900000000508f2840222f002c4a8067602007808128404a80670001464a856600013a307c0001203c000000004a80660291c82848603a4a0556c57f057a0144874a00670000f04aaf0030660000f0700fb082650002aa487800124eb900000000588f4a80660000e0367c000199cc720141f9000000004a702a0066000210203c000000004a80660002a84aaf0030670002064a85670000e08287660000da700fb082650000d22a3c000000004a85670000c643f9000000004a89670000ba2f062f042f032f024e914fef00104a80670000a620035280e18841f90000000052b900000000808431802a0020452f042f034e902f0e2f0d2f2f00442f062f042f032f022f0a4eb90000000042af00684cef7cfc002870102f4000644fef00604ef90000000042857e016000ff16428542876000ff14367c00016000feaa367c000172016000feaa367c000172016000fea8720fb282650001ca428199cc6000ff12428742816000ff0a99cc7201600001c84280600001cc4a8b674443f9000000004a89670000964a8c660000964e912f4e00582f4d00542f46004c2f4400482f4300442f4200402f4a003c4cd77cfc2f6f003400504fef00384ef90000000043f9000000004a8967522f062f042f032f024e914fef00104a80674023c20000000023c30000000023c40000000023c600000000600000984a8b669441f9000000004a88678a2f062f042f032f024e904fef00104a806700ff7860c04a8c6700ff702f0e2f0d2f2f003c2f062f042f032f022f0a52b9000000004eb9000000004fef001c52b9000000002e8623c2000000002f0423c3000000002f0323c4000000002f0223ca0000000023c30000000023c6000000004eb9000000004fef00104a80670a7001e5a881b9000000004cd77cfc4fef00384e754a8c668649f9000000004a8c6700feea20028083e8886600fee0707fb0846500fed8223c00000000b2af00386600feca202a00944a806700ff282f004eb900000000588f4a806700ff182f004eb900000000588f55804a806600ff062f032f024e94508f6000fe92203c000000004a806600fe60367c0001608a203c0000000099cc4a8066146000fd74203c000000004a806700ff7099cc42814a8b6700fd564a856600fe36200780812f002f062f042f032f022f4100404eb9000000004fef0014367c0001222f002c6000fd28",
+   "hex": "4fefffc848d77cfc246f003c2c6f0050242f0040262f0044282f00482c2f004c2f6f005400302f6f005800342f2a00a04eb900000000286a009871802f400030588f4a8c67302f0c4eb9000000002f0c1e004eb9000000002f0c1a004eb9000000004fef000c4a07665c4a056600014a4a006600014c4285428799cc4aaf002c6700016697cb720fb282650003a42f032f0a4eb900000000508f2a404a806762200b80872a404a806700014e4a8566000142307c0001203c000000004a80660291c82a48603c4a0556c57f057a0144874a00670000f44aaf002c660000f4700fb0826500029e487800124eb900000000588f4a80660000e6367c0001387c00019bcd41f9000000004a702a0066000262203c000000004a80660002ea4aaf002c670001da4a85670000e8200b8e80660000e0720fb282650000d847f9000000004a8b670000cc43f9000000004a89670000c02f062f042f032f024e914fef00104a80670000ac20035280e18841f90000000052b900000000808431802a002f042f034e932f2f003c2f2f003c2f0e2f062f042f032f022f0a4eb90000000042af00684cef7cfc002870102f4000644fef00604ef90000000042857e016000ff12428542876000ff10387c00016000feae367c0001387c00016000feac367c0001387c00016000fea8720fb2826500020897cb9bcd6000ff0c428797cb6000ff04367c00019bcd600002024280600002064a8c674643f9000000004a896700015c4a8d660000de4e912f4e00502f46004c2f4400482f4300442f4200402f4a003c4cd77cfc2f6f003400582f6f003000544fef00384ef90000000043f9000000004a896736487800012f0e2f062f042f032f024e914fef00184a80670000fe23c20000000023c30000000023c40000000023c600000000600000d843f9000000004a89670000d62f062f042f032f024e914fef001060c24a8c6600ff6e41f9000000004a88671a42a72f0e2f062f042f032f024e904fef00184a806700ff4c609e41f9000000004a886700ff3e2f062f042f032f024e904fef001060dc4a8d670000922f2f00342f2f00342f0e2f062f042f032f022f0a52b9000000004eb9000000004fef001c52b9000000002e8623c2000000002f0423c3000000002f0323c4000000002f0223ca0000000023c30000000023c6000000004eb9000000004fef00104a80670a7001e5a881b9000000004cd77cfc4fef00384e754a8d66846000fea8203c000000004a806600fe74387c000147f9000000004a8b6700fe8c20028083e8886600fe82707fb0846500fe7a223c00000000b2af00386600fe6c202a00944a806700fef02f004eb900000000588f4a806700fee02f004eb900000000588f55804a806600fece2f032f024e93508f6000fe34203c000000004a8067929bcd97cb4a8c6700fd144a856600fdfc200b80872f002f062f042f032f024eb900000000387c00014fef00146000fcee203c000000009bcd4a8066c86000fce6",
    "kind": "text",
    "name": ".text.ip_panel_on",
-   "size": 1018
+   "size": 1088
   },
   {
    "align": 2,
@@ -838,7 +852,7 @@
    "size": 82
   }
  ],
- "source_sha256": "708a2aa299e8d5bd9ac7e032e67f36add1d1d4e92d8cce4e72b99f6ced069f3e",
+ "source_sha256": "1228afb0171e8aae761e5ad8b16ef4b05fe11ee15d9bc8c9a560fa20c6cf545b",
  "symbols": [
   {
    "global": false,
@@ -1196,6 +1210,12 @@
   },
   {
    "global": true,
+   "name": "tk_panel_play_on",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "tk_panel_record_audition",
    "section": null,
    "value": 0
@@ -1217,8 +1237,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "788",
-  "isa_check": "6c7f9534e0bfa05578ef374a543e5e5c6437c288a1881cf3714392db81499ca9",
+  "instructions_redecoded": "808",
+  "isa_check": "85b066068ad6a0ada321ea853a5c28a24ab0344182485139a93669fe484990f6",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

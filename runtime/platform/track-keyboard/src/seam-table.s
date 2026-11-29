@@ -6,8 +6,8 @@
     .globl tk_image
 tk_image:
     .long 0x544b5331
-    .long 10
-    .long 67
+    .long 9
+    .long 68
     .long tk_defaults
     .long tk_track_defaults
     .long tk_rate_division
@@ -70,5 +70,6 @@ tk_image:
     .long instrument_track_keyboard_controller
     .long instrument_track_owned
     .long rtm_is_type
+    .long ip_glide_live_event
     .long pp_position
     .long tk_trig_draw

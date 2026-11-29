@@ -103,7 +103,7 @@ typedef struct dk_instrument_in_v6 {
     uint32_t reserved;
 } dk_instrument_in_v6;
 
-/* V7 is sent only to descriptors with STATUS_OUTPUT | NATIVE_AMP | POST_AMP.
+/* V7 requires STATUS_OUTPUT | NATIVE_AMP | POST_AMP.
  * V2..V6 remain valid fallback inputs. post_amp is an adapter-owned, aligned
  * L2 output buffer of exactly 32 per-sample common gains in [0,1]. The ordinary
  * mono output retains its per-note envelopes; these gains are not audio. The
@@ -119,7 +119,7 @@ typedef struct dk_instrument_in_v6 {
  * adapter retains the shared AMP path without normalization or post-AMP gain.
  * The pointer is borrowed for this call only.
  * POST_AMP requires both STATUS_OUTPUT and NATIVE_AMP; supported descriptor
- * flags are exactly 0, 1, 3 and 7. */
+ * flags are exactly 0, 1, 3, 7, 15 and 31. */
 #define DK_INSTRUMENT_POST_AMP 4u
 #define DK_INSTRUMENT_INPUT_V7 7u
 #define DK_INSTRUMENT_INPUT_V7_BYTES 136u
@@ -130,6 +130,32 @@ typedef struct dk_instrument_in_v7 {
     float *post_amp;
     uint32_t post_amp_samples;
 } dk_instrument_in_v7;
+
+/* V8 adds the current native portamento delta in signed Q8 semitones, in
+ * [-32768, 32767]. Add it to the played pitch independently of tune and bend.
+ * Zero is neutral, including when the adapter has no native glide snapshot.
+ * Requires all three V7 flags; V2..V7 remain valid fallback inputs. */
+#define DK_INSTRUMENT_PORTAMENTO 8u
+#define DK_INSTRUMENT_INPUT_V8 8u
+#define DK_INSTRUMENT_INPUT_V8_BYTES 140u
+
+typedef struct dk_instrument_in_v8 {
+    dk_instrument_in_v7 base;
+    int32_t portamento_delta;
+} dk_instrument_in_v8;
+
+/* V9 adds an exact live portamento gesture (1..255). Zero identifies the
+ * ordinary sequencer lane. Event word5 carries the matching gesture for live
+ * note-on events and is zero for legacy notes, note-offs and controllers.
+ * Apply the V8 delta only to held notes that belong to the current gesture.
+ * V2..V8 remain valid fallback inputs. */
+#define DK_INSTRUMENT_PORTAMENTO_GESTURE 16u
+#define DK_INSTRUMENT_INPUT_V9 9u
+#define DK_INSTRUMENT_INPUT_V9_BYTES 144u
+typedef struct dk_instrument_in_v9 {
+    dk_instrument_in_v8 base;
+    uint32_t portamento_gesture;
+} dk_instrument_in_v9;
 
 /* ID is a C identifier, unique among all instruments, machines and effects.
  * Required initializers: .name, .short_name, .reset, .process and .desc.

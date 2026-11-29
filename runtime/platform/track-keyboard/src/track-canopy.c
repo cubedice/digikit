@@ -97,6 +97,7 @@ static bool legacy(uint8_t track, TkTrackConfig *out)
 
 static volatile uint16_t routed;
 static IsnSnapshot sequence_snapshot[TK_TRACKS];
+volatile uint32_t tk_canopy_manual_retrigs;
 
 bool tk_canopy_routed(uint8_t track)
 {
@@ -108,13 +109,19 @@ static bool send(void *unused, uint8_t track, const TkNoteEvent *event)
     (void)unused;
     if (!canopy_linked())
         return false;
-    IsnSnapshot snapshot = {.valid = 1};
+    IsnSnapshot snapshot = {.valid = 1,
+                            .lanes = event->manual_retrig ? event->lanes : 0,
+                            .glide_ticket = event->glide_ticket ? event->glide_ticket : UINT8_MAX};
     if (event->on && (event->token & UINT32_C(0x80000000))) {
         snapshot = sequence_snapshot[track];
         snapshot.lanes = event->lanes;
     }
-    return instrument_track_keyboard_locked_note(track, event->token, event->pitch, event->velocity,
-                                                 event->on, event->lane, &snapshot) != 0;
+    bool sent =
+        instrument_track_keyboard_locked_note(track, event->token, event->pitch, event->velocity,
+                                              event->on, event->lane, &snapshot) != 0;
+    if (sent && event->manual_retrig && event->on)
+        ++tk_canopy_manual_retrigs;
+    return sent;
 }
 
 uint16_t tk_canopy_controller(uint16_t tracks, uint8_t type, uint8_t data1, uint8_t data2)
@@ -292,6 +299,7 @@ void tk_canopy_backend(TkTrackBackend *out)
     *out = (TkTrackBackend){.output = send,
                             .voices = 4,
                             .blend = true,
+                            .live_native = true,
                             .inherit = legacy,
                             .available = tk_canopy_routed,
                             .prepare_seed = prepare_seed};

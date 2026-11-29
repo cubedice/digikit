@@ -33,9 +33,9 @@ fn a_missing_function_of_the_adapter_is_refused_and_a_missing_optional_one_is_no
         t[i] = 0;
         assert!(!unsafe { usable(t.as_ptr()) }, "required word {i}");
     }
-    // CANOPY's host and RELAY's type check may be missing from the image
+    // CANOPY's host (including live portamento) and RELAY's type check may be missing from the image.
     let optional: Vec<usize> = (3..WORDS).filter(|i| !REQUIRED.contains(i)).collect();
-    assert_eq!(optional.len(), 11);
+    assert_eq!(optional.len(), 12);
     let mut t = table();
     for &i in &optional {
         t[i] = 0;

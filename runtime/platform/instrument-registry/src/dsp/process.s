@@ -71,8 +71,65 @@ _ir_process_row:
     IF EQ JUMP _ip_v6;
     R1 = 7;
     COMP(R0, R1);
+    IF EQ JUMP _ip_v7;
+    R1 = 8;
+    COMP(R0, R1);
+    IF EQ JUMP _ip_v8;
+    R1 = 9;
+    COMP(R0, R1);
     IF NE JUMP _ip_invalid;
-    // V7 requires all three capabilities on this exact owner/generation.
+    R0 = LSHIFT R4 BY 2;
+    R1 = _ir_process_flags;
+    R0 = R0 + R1;
+    I3 = R0;
+    R0 = DM(0, I3);
+    R1 = 31;
+    COMP(R0, R1);
+    IF NE JUMP _ip_invalid;
+    R0 = I2;
+    R1 = 0x200fdf70;
+    COMP(R0, R1);
+    IF GT JUMP _ip_invalid;
+    R0 = DM(1, I2);
+    R1 = 144;
+    COMP(R0, R1);
+    IF NE JUMP _ip_invalid;
+    R0 = DM(35, I2);
+    R0 = LSHIFT R0 BY -8;
+    R0 = PASS R0;
+    IF NE JUMP _ip_invalid;
+    JUMP _ip_glide_delta;
+_ip_v8:
+    R0 = LSHIFT R4 BY 2;
+    R1 = _ir_process_flags;
+    R0 = R0 + R1;
+    I3 = R0;
+    R0 = DM(0, I3);
+    R1 = 15;
+    COMP(R0, R1);
+    IF EQ JUMP _ip_v8_bound;
+    R1 = 31;
+    COMP(R0, R1);
+    IF NE JUMP _ip_invalid;
+_ip_v8_bound:
+    R0 = I2;
+    R1 = 0x200fdf74;
+    COMP(R0, R1);
+    IF GT JUMP _ip_invalid;
+    R0 = DM(1, I2);
+    R1 = 140;
+    COMP(R0, R1);
+    IF NE JUMP _ip_invalid;
+_ip_glide_delta:
+    R0 = DM(34, I2);
+    R1 = 0x8000;
+    R0 = R0 + R1;
+    R0 = LSHIFT R0 BY -16;
+    R0 = PASS R0;
+    IF NE JUMP _ip_invalid;
+    JUMP _ip_post_amp_check;
+_ip_v7:
+    // V7+ capabilities belong to this exact owner/generation.
     R0 = LSHIFT R4 BY 2;
     R1 = _ir_process_flags;
     R0 = R0 + R1;
@@ -80,7 +137,14 @@ _ir_process_row:
     R0 = DM(0, I3);
     R1 = 7;
     COMP(R0, R1);
+    IF EQ JUMP _ip_v7_bound;
+    R1 = 15;
+    COMP(R0, R1);
+    IF EQ JUMP _ip_v7_bound;
+    R1 = 31;
+    COMP(R0, R1);
     IF NE JUMP _ip_invalid;
+_ip_v7_bound:
     R0 = I2;
     R1 = 0x200fdf78;
     COMP(R0, R1);
@@ -89,6 +153,7 @@ _ir_process_row:
     R1 = 136;
     COMP(R0, R1);
     IF NE JUMP _ip_invalid;
+_ip_post_amp_check:
     R0 = DM(33, I2);
     R1 = 32;
     COMP(R0, R1);
@@ -105,7 +170,7 @@ _ir_process_row:
     IF GT JUMP _ip_invalid;
     JUMP _ip_status_check;
 _ip_v6:
-    // V6 remains a valid fallback for a V7-capable callback.
+    // V6 remains a valid fallback for V7/V8-capable callbacks.
     R0 = LSHIFT R4 BY 2;
     R1 = _ir_process_flags;
     R0 = R0 + R1;
@@ -115,6 +180,12 @@ _ip_v6:
     COMP(R0, R1);
     IF EQ JUMP _ip_v6_bound;
     R1 = 7;
+    COMP(R0, R1);
+    IF EQ JUMP _ip_v6_bound;
+    R1 = 15;
+    COMP(R0, R1);
+    IF EQ JUMP _ip_v6_bound;
+    R1 = 31;
     COMP(R0, R1);
     IF NE JUMP _ip_invalid;
 _ip_v6_bound:
@@ -128,7 +199,7 @@ _ip_v6_bound:
     IF NE JUMP _ip_invalid;
     JUMP _ip_status_check;
 _ip_v5:
-    // V5 remains a valid fallback for V6/V7-capable callbacks.
+    // V5 remains a valid fallback for V6+ callbacks.
     R0 = LSHIFT R4 BY 2;
     R1 = _ir_process_flags;
     R0 = R0 + R1;
@@ -141,6 +212,12 @@ _ip_v5:
     COMP(R0, R1);
     IF EQ JUMP _ip_v5_bound;
     R1 = 7;
+    COMP(R0, R1);
+    IF EQ JUMP _ip_v5_bound;
+    R1 = 15;
+    COMP(R0, R1);
+    IF EQ JUMP _ip_v5_bound;
+    R1 = 31;
     COMP(R0, R1);
     IF NE JUMP _ip_invalid;
 _ip_v5_bound:

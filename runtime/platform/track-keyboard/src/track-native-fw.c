@@ -124,13 +124,27 @@ bool tk_native_try_seed_send(uint8_t track, uint8_t pitch, uint8_t velocity,
     return true;
 }
 
-static uint32_t note_flags(uint8_t track)
+enum { NATIVE_RETRIG_RATE_MAX = 16 };
+
+static const uint8_t *note_defaults(uint8_t track)
 {
     uint32_t pattern = pp_current_pattern();
-    if (!pattern)
-        return 0x10081;
-    const uint8_t *trig = (const uint8_t *)(uintptr_t)(pattern + track * 0x6a5u + 0x482u);
-    return ((uint32_t)(int16_t)((uint16_t)trig[0] << 8 | trig[1]) | 0x10001u) & ~2u;
+    return pattern && track < TK_TRACKS
+               ? (const uint8_t *)(uintptr_t)(pattern + track * 0x6a5u + 0x482u)
+               : NULL;
+}
+
+static uint32_t note_flags(uint8_t track)
+{
+    const uint8_t *trig = note_defaults(track);
+    return trig ? ((uint32_t)(int16_t)((uint16_t)trig[0] << 8 | trig[1]) | 0x10001u) & ~2u
+                : 0x10081u;
+}
+
+int8_t tk_native_canopy_retrig_rate(uint8_t track)
+{
+    const uint8_t *trig = note_defaults(track);
+    return trig && (trig[1] & 2u) && trig[8] <= NATIVE_RETRIG_RATE_MAX ? (int8_t)trig[8] : -1;
 }
 
 bool tk_native_try_helper_send(uint8_t owner, uint8_t track, uint8_t pitch, uint8_t velocity,
@@ -214,9 +228,10 @@ bool tk_native_try_midi_send(uint8_t track, uint8_t pitch, uint8_t velocity, uin
     return true;
 }
 
-bool tk_native_try_send(uint8_t track, bool midi, uint8_t pitch, uint8_t velocity)
+static bool try_audio_send(uint8_t track, uint8_t pitch, uint8_t velocity, int8_t retrig_rate,
+                           uint8_t ticket)
 {
-    if (midi || (velocity && tk_fw_midi_mode(track)))
+    if (track >= TK_TRACKS || pitch > 127 || velocity > 127 || (velocity && tk_fw_midi_mode(track)))
         return false;
     const uint32_t source = 0x40;
     uintptr_t free = read_pointer(literal(tk_seq_audio_free_lit));
@@ -226,19 +241,40 @@ bool tk_native_try_send(uint8_t track, bool midi, uint8_t pitch, uint8_t velocit
         return false;
     /* Dispatch past the note wrapper so generated notes never enter the
      * recorder's channel-input inbox. Keep the audio path for old releases. */
+    uint32_t flags = velocity ? note_flags(track) : 0;
+    if (velocity && ticket) {
+        flags = (flags & 0x1ffffu) | 0x80u;
+        if (retrig_rate >= 0)
+            flags |= 2u;
+    }
     const int32_t event[16] = {
         [0] = track,
         [1] = pitch,
         [2] = velocity,
         [3] = velocity ? 1 : 2,
-        [4] = velocity ? (int32_t)note_flags(track) : 0,
+        [4] = (int32_t)flags,
         [5] = -1,
         [8] = (int32_t)source,
-        [9] = -1,
-        [10] = -1,
+        [9] = velocity ? retrig_rate : -1,
+        [10] = ticket ? 127 : -1,
         [14] = -1,
-        [15] = -1,
+        [15] = ticket ? (int32_t)(TK_CANOPY_SHADOW_TAG | ticket) : -1,
     };
     tk_fw_audio_dispatch(event);
     return true;
+}
+
+bool tk_native_try_send(uint8_t track, bool midi, uint8_t pitch, uint8_t velocity)
+{
+    return !midi && try_audio_send(track, pitch, velocity, -1, 0);
+}
+
+bool tk_native_try_canopy_shadow(uint8_t track, uint8_t pitch, uint8_t velocity, int8_t retrig_rate,
+                                 uint8_t ticket)
+{
+    if (!ticket)
+        return false;
+    if (retrig_rate > NATIVE_RETRIG_RATE_MAX)
+        retrig_rate = -1;
+    return try_audio_send(track, pitch, velocity, retrig_rate, ticket);
 }

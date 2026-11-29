@@ -76,7 +76,7 @@ mod tests {
     }
     #[test]
     fn descriptor_extensions_require_their_predecessors_when_packed() {
-        for flags in [0, 1, 3, 7] {
+        for flags in [0, 1, 3, 7, 15, 31] {
             let mut w = words();
             w[3] = flags;
             assert_eq!(
@@ -84,7 +84,7 @@ mod tests {
                 flags
             );
         }
-        for flags in [2, 4, 5, 6, 8, 15, u32::MAX] {
+        for flags in [2, 4, 5, 6, 8, 9, 11, 14, 16, u32::MAX] {
             let mut w = words();
             w[3] = flags;
             assert!(Descriptor::parse(&bytes(&w), limits()).is_err());
