@@ -53,6 +53,8 @@ static volatile u32 latest_read_offset;
 static unsigned play_click_track = 16;
 static u32 play_click_at;
 extern u32 instrument_src_now(void);
+extern int rtm_sa_get_legacy(SaStore *, uintptr_t, u8 out[SR_LEGACY_BYTES], u32 *);
+extern u32 rtm_sa_put_legacy(SaStore *, uintptr_t, const u8 in[SR_LEGACY_BYTES]);
 static unsigned scan_slot = 48, scan_revision;
 static void num(char *s, unsigned n);
 static void refresh_waveform(void);

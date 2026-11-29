@@ -103,18 +103,27 @@ presets and lock IDs. These three pages are the only SRC layout.
 
 ### Hard sync
 
-On the VOICE page, turn **A / WAVE** past FM to **SYNC**. Turn **B / SYNC** to
-increase the slave oscillator's ratio from 1× to 8×. The played note resets the
-slave every cycle, so fractional ratios add harmonics locked to the note. High notes cap the effective ratio to reduce aliasing.
+On VOICE, select **SYNC** with A. **B / SYNC** sweeps the carrier's ratio
+from 1× to 8×. **C / CARR** selects sine, rounded triangle, saw or square.
+**D / SRC** selects the oscillator that resets the carrier. Saw resets once
+per played-note cycle. Square resets on both edges. **E / CPW** sets the
+carrier square's pulse width. **F / SPW** sets the square source's pulse
+width and the spacing between its reset edges. Both widths range from 5%
+to 95%.
 
-**C / SHAP** selects sine or a rounded triangle. **D / WIND** tapers the
-waveform around each cycle's reset for a softer tone. **H / DRFT** adds
-movement. On **FM ENV**, **A–D** set the timbre ADSR and **E / ENV** sets
-how far it sweeps the ratio above or below B's setting. The timing knobs
-are shared with the FM source in the same Sound. The stock AMP page shapes
-level independently. The Sync controls can be parameter-locked, and SYNC
-amount is available as a MOD destination. Older Sounds recall sine with
-WIND and ENV at zero.
+**G / CTUN** shifts the carrier by up to an octave either way. Native
+TUNE still transposes the complete sound. **H / DRFT** adds movement.
+High notes cap the effective ratio to reduce aliasing.
+
+On **FM ENV**, **A–D** shape the timbre ADSR. **E / ENV** sets how far it
+sweeps the ratio above or below B's setting. **F / WIND** tapers the waveform
+around reset, and the graph at the right previews the oscillator shape.
+The timing knobs are shared with the FM source in the same Sound. The
+stock AMP page shapes level independently.
+
+Existing Sync Amount, sine/triangle shape, Window and envelope trig locks
+keep their values. Older Sounds retain their carrier with a saw reset source,
+50% widths and zero carrier detune.
 
 The track keyboard is CANOPY's only note engine: it plays CANOPY's tracks from
 the panel keys, the sequencer and MIDI on each track's channel in the DTII's
@@ -140,6 +149,7 @@ WAVE sound type; no extra assignment menu is needed.
 | Velvet / Reed | COLOR, DRIFT, ARP MIX, STRUM, GATE, SWING |
 | Wavetable | POSITION, SCAN DEPTH, SCAN RATE, TIMBRE ENV, WT FM DEPTH, WT FM ENVELOPE |
 | FM | FM DEPTH, FM BALANCE, FM FEEDBACK, FM ENVELOPE, FM ATTACK, FM RELEASE |
+| Sync | SYNC, DRFT, MIX, SPW, CPW, CTUN |
 
 Choose a target with MOD's DEST control, then set its LFO depth and timing as
 usual. Modulation is added to the knob value within that parameter's range;
@@ -147,8 +157,9 @@ turning it off restores the unchanged base value. It does not write movement
 into a preset. Scan rate follows the selected free/synced range. Native TUNE and
 LEVEL remain native destinations.
 Changing WAVE also changes the meaning of any of these six active SRC routes.
-Native Sound/project persistence of CANOPY's custom base controls remains
-separate from the custom presets.
+On Sync Sounds, existing assignments to STRUM, GATE and SWING address SPW,
+CPW and CTUN in the same three slots. Native Sound/project persistence of
+CANOPY's custom base controls remains separate from the custom presets.
 
 ## CANOPY trig locks
 
@@ -219,12 +230,13 @@ Native TUNE, source LEV, track LEVEL and routing are outside these presets.
 
 The factory waves are original, reproducibly generated data, compiled into the
 module. No sample-bank upload is needed. User-table import is a later extension.
-Presets use CPST v5 (144 bytes), including independent wavetable, wavetable-FM and FM settings.
+CPST presets use 144 bytes and include independent wavetable, wavetable-FM and
+FM settings. New Sync oscillator settings use CPST version 8.
 Existing 64-byte v1/v2, 96-byte v3 and 128-byte v4 presets remain readable and receive neutral
 defaults for their missing source settings. Loading an older preset does not
-rewrite it, but SAVE SOUND then writes v5; older firmware cannot read
-that updated record. Native Sound/project persistence and parameter locks remain
-outside this custom preset format.
+rewrite it. SAVE SOUND writes the format needed for the current settings.
+Native Sound/project persistence and parameter locks remain outside this custom
+preset format.
 
 ## Playing FM
 

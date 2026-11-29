@@ -4,7 +4,7 @@
 #endif
 #include "sound-assoc.h"
 
-static void copy40(uint8_t *d, const uint8_t *s)
+static void copy_payload(uint8_t *d, const uint8_t *s)
 {
     for (uint32_t i = 0; i < SR_BYTES; ++i)
         d[i] = s[i];
@@ -128,7 +128,7 @@ static void compact(SaStore *s)
                 d->addr = t->addr;
                 d->seal = t->seal;
                 d->stamp = t->stamp;
-                copy40(d->payload, t->payload);
+                copy_payload(d->payload, t->payload);
             }
             ++n;
         }
@@ -207,11 +207,11 @@ static void temp_set(SaStore *s, uintptr_t addr, const uint8_t *payload, uint32_
         mark(s, addr);
     }
     uint8_t copy[SR_BYTES];
-    copy40(copy, payload);
+    copy_payload(copy, payload);
     t->addr = addr;
     t->seal = seal;
     t->stamp = stamp;
-    copy40(t->payload, copy);
+    copy_payload(t->payload, copy);
 }
 
 /* A Sound's current extension. Temporary entries count only while sealed. */
@@ -221,7 +221,7 @@ static int lookup(SaStore *s, uintptr_t sound, uint8_t out[SR_BYTES])
     if (index >= 0) {
         if (!s->slot[index].present)
             return 0;
-        copy40(out, s->slot[index].payload);
+        copy_payload(out, s->slot[index].payload);
         return 1;
     }
     SaTemp *t = temp_at(s, sound);
@@ -232,7 +232,7 @@ static int lookup(SaStore *s, uintptr_t sound, uint8_t out[SR_BYTES])
         ++s->stats[SA_STAT_TEMP_STALE];
         return 0;
     }
-    copy40(out, t->payload);
+    copy_payload(out, t->payload);
     ++s->stats[SA_STAT_TEMP_HITS];
     return 1;
 }
@@ -249,7 +249,7 @@ static void copy_into_slot(SaStore *s, uint32_t index, uintptr_t start, void *co
     SaSlot *d = &s->slot[index];
     d->present = (uint8_t)present;
     if (present)
-        copy40(d->payload, payload);
+        copy_payload(d->payload, payload);
     d->seq = tick(s);
 }
 static void copy_from_slot(SaStore *s, uint32_t index, uintptr_t start, void *context)
@@ -289,7 +289,7 @@ void sa_copied(SaStore *s, uintptr_t dst, uintptr_t src, uint32_t len)
         if (t->seal == sa_seal(t->addr)) {
             ++s->stats[SA_STAT_TEMP_HITS];
             uint8_t payload[SR_BYTES];
-            copy40(payload, t->payload);
+            copy_payload(payload, t->payload);
             temp_set(s, to, payload, t->seal, c.stamp, src, src_end);
         } else {
             ++s->stats[SA_STAT_TEMP_STALE];
@@ -342,7 +342,7 @@ void sa_replaced(SaStore *s, uintptr_t sound, const uint8_t *payload)
         SaSlot *d = &s->slot[index];
         d->present = (uint8_t)present;
         if (present)
-            copy40(d->payload, payload);
+            copy_payload(d->payload, payload);
         d->seq = tick(s);
         return;
     }
@@ -371,7 +371,7 @@ uint32_t sa_put(SaStore *s, uintptr_t sound, const uint8_t payload[SR_BYTES])
         return 0;
     SaSlot *d = &s->slot[index];
     d->present = 1;
-    copy40(d->payload, payload);
+    copy_payload(d->payload, payload);
     ++s->stats[SA_STAT_PUTS];
     return d->seq = tick(s);
 }

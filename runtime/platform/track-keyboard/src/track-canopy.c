@@ -207,6 +207,7 @@ static void load_preset_source(IsnSnapshot *snapshot, const CpPreset *saved, uin
             timing[i] = (uint8_t)saved->fm[CP_SYNC_ATTACK - 15 + i];
         cp_sync_source(snapshot->source, saved->sync_shape, saved->sync_window, saved->sync_env,
                        timing);
+        cp_sync_waveform(snapshot->source, &saved->sync_waveform);
     } else if (cp_wave_family(wave) == CP_FAMILY_WT) {
         snapshot->source[1] = (uint16_t)(wave - 2);
     }

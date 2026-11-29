@@ -6,8 +6,8 @@
     .globl instrument_image
 instrument_image:
     .long 0x49505331
-    .long 7
-    .long 71
+    .long 8
+    .long 74
     .long cp_decode
     .long cp_encode
     .long cp_fm_defaults
@@ -76,3 +76,6 @@ instrument_image:
     .long ip_mod_fm_attack
     .long ip_mod_fm_release
     .long ip_mod_sync_amount
+    .long ip_mod_sync_source_pw
+    .long ip_mod_sync_carrier_pw
+    .long ip_mod_sync_carrier_tune

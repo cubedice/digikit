@@ -126,6 +126,31 @@ static int pending(const CsState *s, uint32_t id)
            : id == CS_TUNE ? !!s->native_tune_pending
                            : id < CP_CONTROLS && !!(s->pending & (1u << id));
 }
+static const char *sync_shape_name(uint32_t id, uint32_t shape, int compact)
+{
+    static const char *const carrier[] = {"Sine", "Triangle", "Saw", "Square"};
+    static const char *const carrier_short[] = {"SINE", "TRI", "SAW", "SQR"};
+    static const char *const source[] = {"Saw", "Square"};
+    static const char *const source_short[] = {"SAW", "SQR"};
+    if (id == CP_SYNC_SHAPE && shape <= CP_SYNC_SHAPE_MAX)
+        return (compact ? carrier_short : carrier)[shape];
+    if (id == CP_SYNC_SOURCE_SHAPE && shape <= CP_SYNC_SOURCE_MAX)
+        return (compact ? source_short : source)[shape];
+    return compact ? "--" : 0;
+}
+static void sync_tune(char out[8], uint32_t raw)
+{
+    int32_t tune = (int32_t)raw - CP_SYNC_TUNE_BIAS;
+    uint32_t absolute = (uint32_t)(tune < 0 ? -tune : tune);
+    uint32_t hundredths = (absolute * 100 + 32) / 64;
+    out[0] = tune < 0 ? '-' : '+';
+    number(out + 1, hundredths / 100);
+    uint32_t at = length(out, 4);
+    out[at++] = '.';
+    out[at++] = (char)('0' + hundredths / 10 % 10);
+    out[at++] = (char)('0' + hundredths % 10);
+    out[at] = 0;
+}
 static const char *sync_label(uint32_t id, int compact)
 {
     static const char *const labels[] = {"SYNC ATTACK", "SYNC DECAY", "SYNC SUSTAIN",
@@ -134,7 +159,15 @@ static const char *sync_label(uint32_t id, int compact)
     if (id >= CP_SYNC_ATTACK && id <= CP_SYNC_ENV)
         return (compact ? short_labels : labels)[id - CP_SYNC_ATTACK];
     if (id == CP_SYNC_SHAPE)
-        return compact ? "SHAP" : "SLAVE SHAPE";
+        return compact ? "CARR" : "CARRIER WAVE";
+    if (id == CP_SYNC_SOURCE_SHAPE)
+        return compact ? "SRC" : "SYNC SOURCE";
+    if (id == CP_SYNC_CARRIER_PW)
+        return compact ? "CPW" : "CARRIER PULSE WIDTH";
+    if (id == CP_SYNC_SOURCE_PW)
+        return compact ? "SPW" : "SOURCE PULSE WIDTH";
+    if (id == CP_SYNC_CARRIER_TUNE)
+        return compact ? "CTUN" : "CARRIER TUNE (ST)";
     if (id == CP_SYNC_WINDOW)
         return compact ? "WIND" : "SYNC WINDOW";
     if (id == CP_SYNC_AMOUNT)
@@ -170,8 +203,12 @@ static void value(char out[8], const CsState *s, uint32_t id, const char *tune, 
     uint32_t n = s->value[id];
     const char *v = 0;
     if (cs_family(s) == CP_FAMILY_SYNC && id >= 16 && id < 28) {
-        if (id == CP_SYNC_SHAPE)
-            text(out, 8, n ? "TRI" : "SINE");
+        if (id == CP_SYNC_SHAPE || id == CP_SYNC_SOURCE_SHAPE)
+            text(out, 8, sync_shape_name(id, n, 1));
+        else if (id == CP_SYNC_CARRIER_TUNE)
+            sync_tune(out, n);
+        else if (id == CP_SYNC_SOURCE_PW || id == CP_SYNC_CARRIER_PW)
+            unit(out, n, "%");
         else if (id == CP_SYNC_ENV) {
             int bias = CP_SYNC_ENV_NEUTRAL, amount = (int)n - bias;
             if (amount) {
@@ -305,8 +342,8 @@ void cv_feedback(char out[32], const CsState *s, uint32_t encoder)
                                             "Organ",  "Metal", "FM",     "Hard sync"};
         uint32_t wave = cs_choice_value(s, id);
         say = wave <= CP_WAVE_SYNC ? waves[wave] : 0;
-    } else if (cs_family(s) == CP_FAMILY_SYNC && id == CP_SYNC_SHAPE) {
-        say = n ? "Triangle" : "Sine";
+    } else if (cs_family(s) == CP_FAMILY_SYNC) {
+        say = sync_shape_name(id, n, 0);
     } else if (fm_mode(s)) {
         static const char *const algorithms[] = {"Twin", "Stack", "Sum", "Chain"};
         if (id == CP_FM_ALG && n < 4)
@@ -406,7 +443,8 @@ void cv_build_owner(CvDisplay *d, const CsState *s, const IsStatus *status, uint
             d->pending |= (uint8_t)(1u << i);
         if (id == CP_COLOR || id == CP_DRIFT || id == CP_ARP_MIX ||
             (d->family == CP_FAMILY_SYNC &&
-             (id == CP_SYNC_WINDOW || (id >= CP_SYNC_ATTACK && id <= CP_SYNC_ENV))) ||
+             (id == CP_SYNC_WINDOW || id == CP_SYNC_CARRIER_TUNE || id == CP_SYNC_SOURCE_PW ||
+              id == CP_SYNC_CARRIER_PW || (id >= CP_SYNC_ATTACK && id <= CP_SYNC_ENV))) ||
             (d->family == CP_FAMILY_WT &&
              (id == CP_WT_POS || id == CP_WT_DEPTH || id == CP_WT_ATTACK || id == CP_WT_RELEASE ||
               id == CP_WT_ENV || id == CP_WT_VELOCITY || id == CP_WTFM_DEPTH || id == CP_WTFM_ENV ||
@@ -414,8 +452,12 @@ void cv_build_owner(CvDisplay *d, const CsState *s, const IsStatus *status, uint
             (fm_mode(s) && id >= 16 && id < 28 && id != CP_FM_ALG && id != CP_FM_RTA &&
              id != CP_FM_RTB)) {
             uint32_t max = id >= CP_WT_TABLE ? cs_choice_max(s, id) : 127;
+            uint32_t min = d->family == CP_FAMILY_SYNC &&
+                                   (id == CP_SYNC_SOURCE_PW || id == CP_SYNC_CARRIER_PW)
+                               ? CP_SYNC_PW_MIN
+                               : 0;
             d->rotary |= (uint8_t)(1u << i);
-            d->knob[i] = (uint8_t)(d->raw[id] * 127 / max);
+            d->knob[i] = (uint8_t)((d->raw[id] - min) * 127 / (max - min));
         }
     }
     text(d->mode, 6, s->mode == KB_ROOT ? "K:RT" : "K:PLY");

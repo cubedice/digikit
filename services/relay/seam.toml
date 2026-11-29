@@ -56,13 +56,14 @@ symbol = "relay_image"
 magic = 0x524c5331 # "RLS1"
 # the runtime's file, I/O and interrupt calls, the UI and TRIG-page drawing of core/ui and core/fxview, the Sound association and
 # SRC page of core/instrument-play (its image part and its forwarders into services/instrument.dks), the SRC clock of
-# core/keyboard-panel, the machine page registration of core/machines and the recording clock of core/pattern-position
+# core/keyboard-panel, the machine page registration of core/machines and the recording clock of core/pattern-position.
+# The legacy-width Sound wrappers retain the original sa_get/sa_put slots and 40-byte calling contract.
 functions = [
     "dkrt_image_file_abort", "dkrt_image_file_close", "dkrt_image_file_create", "dkrt_image_file_write", "dkrt_io_post_image",
     "dkrt_io_wake", "dkrt_irq_mask", "dkrt_irq_restore",
     "dk_ui_core_handle", "dk_ui_toast", "fxv_box", "fxv_key_flags", "fxv_text",
     "instrument_src_now", "ip_current_machine_sound", "ip_refresh_machine_track", "ip_sa_store", "ip_src_draw_rotary",
-    "sa_get", "sa_put", "sa_seq", "sa_slot",
+    "rtm_sa_get_legacy", "rtm_sa_put_legacy", "sa_seq", "sa_slot",
     "mf_src_register", "pp_record_frames", "pp_record_steps", "pp_record_timing",
 ]
 optional = []

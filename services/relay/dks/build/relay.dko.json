@@ -419,7 +419,7 @@
    "addend": 0,
    "offset": 308,
    "section": ".text.publish_sound",
-   "symbol": "sa_put",
+   "symbol": "rtm_sa_put_legacy",
    "type": "cf.32"
   },
   {
@@ -1840,7 +1840,7 @@
    "addend": 0,
    "offset": 1572,
    "section": ".text.relay_ui_pass",
-   "symbol": "sa_get",
+   "symbol": "rtm_sa_get_legacy",
    "type": "cf.32"
   },
   {
@@ -9490,7 +9490,7 @@
    "size": 48
   }
  ],
- "source_sha256": "557eff771c086b6336823e3242c592fdb136ced1304a9fe29492fab0d6214e9f",
+ "source_sha256": "abf09d4eaff4f2e4031072975d7fa8a917fb09c6224080f3897a42f28f462ba6",
  "symbols": [
   {
    "global": false,
@@ -11570,6 +11570,18 @@
   },
   {
    "global": true,
+   "name": "rtm_sa_get_legacy",
+   "section": ".text",
+   "value": 144
+  },
+  {
+   "global": true,
+   "name": "rtm_sa_put_legacy",
+   "section": ".text",
+   "value": 152
+  },
+  {
+   "global": true,
    "name": "rtm_src",
    "section": ".text.rtm_src",
    "value": 0
@@ -11609,18 +11621,6 @@
    "name": "rtm_write_command",
    "section": ".text.rtm_write_command",
    "value": 0
-  },
-  {
-   "global": true,
-   "name": "sa_get",
-   "section": ".text",
-   "value": 144
-  },
-  {
-   "global": true,
-   "name": "sa_put",
-   "section": ".text",
-   "value": 152
   },
   {
    "global": true,
@@ -11845,7 +11845,7 @@
   "exports": "DK_SVC_OWNER dk_module dk_svc_abi",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
   "instructions_redecoded": "5893",
-  "isa_check": "2d42cf3eb7e2bb91a231627167b95df86d721912ca19c849981f5033e0b21c33",
+  "isa_check": "4792af0b3111177f0fa4a8731844f0dafa3f28ff37d0ddc07f7659dfd19af983",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",

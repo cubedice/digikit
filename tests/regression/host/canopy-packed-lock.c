@@ -290,6 +290,13 @@ int main(void)
     assert((applied[CP_SYNC_SHAPE] >> 16) == (CP_SYNC_WIRE | 1));
     assert((applied[CP_SYNC_WINDOW] >> 16) == 99 && (applied[CP_SYNC_ENV] >> 16) == 0);
     assert((base[CP_SYNC_SHAPE] >> 16) == CP_SYNC_WIRE);
+    assert(!ilp_pack(ILP_SYNC_SHAPE, 2, &encoded));
+    assert(!ilp_pack(ILP_SYNC_SHAPE, 3, &encoded));
+    base[CP_SYNC_SHAPE] = (uint32_t)(CP_SYNC_WIRE | CP_SYNC_WAVEFORM_WIRE | 3) << 16;
+    base[CP_SYNC_CARRIER_TUNE] = 800u << 16;
+    assert(ilp_apply(base, &snapshot, applied) == 1);
+    assert((applied[CP_SYNC_SHAPE] >> 16) == (CP_SYNC_WIRE | CP_SYNC_WAVEFORM_WIRE | 1));
+    assert((applied[CP_SYNC_CARRIER_TUNE] >> 16) == 800);
     base[CP_SYNC_SHAPE] = 0;
     assert(ilp_apply(base, &snapshot, applied) == 1 && applied[CP_SYNC_SHAPE] == 0);
     event.count = 1;

@@ -100,8 +100,8 @@ doc = "The system package block is a static array in the runtime BSS, outside th
 [[const]]
 name = "STAGE_BYTES"
 type = "usize"
-value = 107520
-doc = "The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml). 105 KiB on the fork: enough to stage the CANOPY instrument while keeping room for RELAY, Overloop, PRISM and the track keyboard."
+value = 109568
+doc = "The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml). 107 KiB on the fork: enough to stage the CANOPY instrument while keeping room for RELAY, Overloop, PRISM and the track keyboard."
 
 [[const]]
 name = "MACHINE_ROWS"

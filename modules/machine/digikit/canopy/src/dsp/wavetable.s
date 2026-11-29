@@ -12,6 +12,7 @@
 .GLOBAL _wt_validate;
 .EXTERN _wt_factory_half;
 .EXTERN _cp_envelopes;
+.EXTERN _cp_angles;
 .EXTERN _fm_bank;
 .EXTERN _sync_bank;
 .EXTERN _sync_note;
@@ -51,7 +52,22 @@ _wt_copy_header:
     COMP(R5,R6);
     IF NE JUMP _wt_invalid;
     R7 = 1;
+    R3 = DM(16,I2);
+    R6 = FEXT R3 BY 24:1;
+    R6 = PASS R6;
+    IF NE JUMP _sync_waveform_limits;
     I2 = _sync_limits;
+    JUMP _wt_limits_ready;
+_sync_waveform_limits:
+    R3 = LSHIFT R3 BY -16;
+    R6 = 0x303;
+    R3 = R3 AND R6;
+    R6 = DM(16,I2);
+    R6 = LSHIFT R6 BY -16;
+    COMP(R3,R6);
+    IF NE JUMP _wt_invalid;
+    R7 = 2;
+    I2 = _sync_new_limits;
     JUMP _wt_limits_ready;
 _wt_legacy_limits:
     I2 = _wt_limits;
@@ -76,7 +92,20 @@ _wt_validate_limit:
     R2 = R2 - 1;
     IF NE JUMP _wt_validate_control;
     R7 = PASS R7;
-    IF NE JUMP _wt_valid;
+    IF EQ JUMP _wt_validate_clock;
+    R7 = R7 - 1;
+    IF EQ JUMP _wt_valid;
+    I0 = R4;
+    R0 = DM(19,I0);
+    R1 = DM(20,I0);
+    R0 = LSHIFT R0 BY -16;
+    R1 = LSHIFT R1 BY -16;
+    R0 = MIN(R0,R1);
+    R1 = 5;
+    COMP(R0,R1);
+    IF LT JUMP _wt_invalid;
+    JUMP _wt_valid;
+_wt_validate_clock:
     I0 = R4;
     R0 = DM(19, I0);
     R0 = LSHIFT R0 BY -16;
@@ -570,14 +599,97 @@ _sync_prepare:
     DM(_wt_pure) = R0;
     R0 = 0;
     DM(_wt_pm_active) = R0;
+    DM(_sync_advanced) = R0;
     R0 = DM(16,I2);
     R0 = FEXT R0 BY 25:1;
     DM(_sync_extended) = R0;
     R0 = PASS R0;
-    IF NE JUMP _sync_bank;
+    IF EQ JUMP _sync_old_bank;
+    R0 = DM(16,I2);
+    R0 = FEXT R0 BY 24:1;
+    R0 = PASS R0;
+    IF NE CALL _sync_waveforms;
+    JUMP _sync_bank;
+_sync_old_bank:
     DM(_sync_shape) = R0;
     DM(_sync_window_target) = R0;
     DM(_sync_window_start) = R0;
+    RTS;
+
+// Direct CPSB high-word fields. Pulse widths outside pulse modes are parked.
+// A neutral saw reset with sine/triangle retains the original render path.
+_sync_waveforms:
+    R0 = DM(16,I2);
+    R0 = FEXT R0 BY 16:2;
+    DM(_sync_carrier) = R0;
+    R1 = DM(18,I2);
+    R1 = LSHIFT R1 BY -16;
+    R6 = DM(26,I2);
+    R6 = LSHIFT R6 BY -16;
+    R3 = 768;
+    R6 = R6 - R3;
+    R3 = LSHIFT R0 BY -1;
+    R3 = R3 OR R1;
+    R3 = R3 OR R6;
+    IF EQ RTS;
+    DM(_sync_advanced) = R3;
+    F0 = 1.0;
+    R1 = PASS R1;
+    IF EQ JUMP _sync_source_width;
+    R0 = DM(19,I2);
+    R0 = LSHIFT R0 BY -16;
+    F0 = FLOAT R0;
+    F1 = 0.01;
+    F0 = F0 * F1;
+_sync_source_width:
+    DM(_sync_source_pw) = F0;
+    R0 = DM(20,I2);
+    R0 = LSHIFT R0 BY -16;
+    F0 = FLOAT R0;
+    F1 = 0.01;
+    F0 = F0 * F1;
+    DM(_sync_carrier_pw) = F0;
+    // Center the pulse on its falling edge so a low carrier ratio cannot
+    // trap every reset interval on a constant part of the pulse.
+    F1 = 0.5;
+    R2 = DM(_sync_carrier);
+    R3 = 3;
+    COMP(R2,R3);
+    IF EQ F1 = PASS F0;
+    DM(_sync_phase_center) = F1;
+    F1 = 1.0;
+    F1 = F1 - F0;
+    F1 = MAX(F0,F1);
+    F2 = RECIPS F1;
+    F0 = F1 * F2;
+    F1 = 2.0;
+    F0 = F1 - F0;
+    F2 = F2 * F0;
+    DM(_sync_pulse_gain) = F2;
+    // Interpolate the existing pitch-angle table once for the entire block.
+    // Whole semitones use the exact rotation frequency of that MIDI note.
+    R0 = ASHIFT R6 BY -6;
+    R1 = 60;
+    R0 = R0 + R1;
+    R0 = LSHIFT R0 BY 2;
+    R1 = _cp_angles;
+    R0 = R0 + R1;
+    I1 = R0;
+    F0 = DM(0,I1);
+    F1 = DM(1,I1);
+    F1 = F1 - F0;
+    R2 = FEXT R6 BY 0:6;
+    F2 = FLOAT R2;
+    F3 = 0.015625;
+    F2 = F2 * F3;
+    F1 = F1 * F2;
+    F0 = F0 + F1;
+    F1 = 29.199889;
+    F0 = F0 * F1;
+    R6 = PASS R6;
+    F1 = 1.0;
+    IF EQ F0 = PASS F1;
+    DM(_sync_detune) = F0;
     RTS;
 
 // atan2(F0,F1)/(2pi), normalized to [0,1). Range reduction confines the
@@ -1067,6 +1179,13 @@ _sync_master:
     F12 = F12 * F0;
     F11 = F11 + F15;
     F12 = F12 + F15;
+    R0 = DM(_sync_advanced);
+    R0 = PASS R0;
+    IF EQ JUMP _sync_ratio_limit;
+    F0 = DM(_sync_detune);
+    F11 = F11 * F0;
+    F12 = F12 * F0;
+_sync_ratio_limit:
     F11 = MIN(F11,F1);
     F12 = MIN(F12,F1);
     // Round triangle: 0.9*sin(x) - 0.1*sin(3x), normalized to unit peak.
@@ -1092,6 +1211,9 @@ _sync_master:
     F0 = F0 * F1;
 _sync_shape_ready:
     DM(_sync_third) = F0;
+    R0 = DM(_sync_advanced);
+    R0 = PASS R0;
+    IF NE JUMP _sync_advanced_block;
     F0 = F4 * F11;
     CALL _sync_slave;
     F13 = PASS F0;
@@ -1130,6 +1252,7 @@ _sync_shape_ready:
     F0 = F6 + F1;
 _sync_last:
     DM(I0,M4) = F0;
+_sync_window:
     // Multiply the corrected master cycle by 1 - w*(2p-1)^2. The window
     // is symmetric, preserving zero DC. Slew edits across the full block.
     F11 = DM(_sync_window_start);
@@ -1170,6 +1293,253 @@ _sync_slave:
     F2 = F2 * F1;
     F2 = F2 * F0;
     F0 = F0 + F2;
+    RTS;
+
+// New waveforms still reconstruct phase from the stock master's rotation.
+// A saw resets once; a square adds a second reset at its pulse width.
+// Center the carrier in each reset interval, including unequal intervals.
+_sync_advanced_block:
+    F12 = F12 - F11;
+    F0 = 0.03125;
+    F12 = F12 * F0;
+    F13 = DM(_sync_source_pw);
+    F14 = F15 - F13;
+    F14 = PASS F14;
+    IF EQ F14 = PASS F15;
+    R0 = 0;
+    DM(_sync_dc) = R0;
+    R2 = DM(_sync_carrier);
+    R3 = 3;
+    COMP(R2,R3);
+    IF EQ CALL _sync_pulse_mean;
+    I0 = _wt_blk;
+    MODIFY(I0,4) (NW);
+    LCNTR = 32, DO _sync_advanced_last UNTIL LCE;
+    F8 = F8 + F9;
+    COMP(F8,F15);
+    IF GE F8 = F8 - F15;
+    F11 = F11 + F12;
+    CALL _sync_advanced_sample;
+_sync_advanced_last:
+    DM(I0,M4) = F0;
+    JUMP _sync_window;
+
+_sync_advanced_sample:
+    F6 = PASS F13;
+    F7 = 0.0;
+    COMP(F8,F13);
+    IF GE F6 = PASS F15;
+    IF GE F7 = PASS F13;
+    F0 = F6 + F7;
+    F0 = F0 * F4;
+    F0 = F8 - F0;
+    F0 = F0 * F11;
+    F1 = DM(_sync_phase_center);
+    F0 = F0 + F1;
+    R2 = DM(_sync_carrier);
+    R3 = 2;
+    COMP(R2,R3);
+    IF GE JUMP _sync_advanced_edges;
+    CALL _sync_slave;
+    F6 = PASS F0;
+    JUMP _sync_reset_edges;
+
+_sync_advanced_edges:
+    // Bounds in carrier cycles suppress natural edges beyond a reset.
+    F1 = F8 - F7;
+    F2 = F6 - F8;
+    F1 = F1 * F11;
+    F2 = F2 * F11;
+    DM(_sync_before) = F1;
+    DM(_sync_after) = F2;
+    F1 = RECIPS F11;
+    F2 = F11 * F1;
+    F3 = 2.0;
+    F2 = F3 - F2;
+    F1 = F1 * F2;
+    F1 = F1 * F10;
+    DM(_sync_inverse_carrier) = F1;
+    CALL _sync_phase_wrap;
+    F5 = PASS F0;
+    CALL _sync_discontinuous;
+    F6 = PASS F0;
+    R0 = DM(_sync_carrier);
+    R1 = 2;
+    COMP(R0,R1);
+    IF EQ JUMP _sync_saw_edge;
+    F0 = 0.0;
+    F1 = DM(_sync_pulse_gain);
+    F1 = F1 * F4;
+    CALL _sync_natural_blep;
+    F6 = F6 + F0;
+    F0 = DM(_sync_carrier_pw);
+    F1 = DM(_sync_pulse_gain);
+    F1 = F1 * F4;
+    F1 = -F1;
+    JUMP _sync_correct_edge;
+_sync_saw_edge:
+    F0 = 0.0;
+    F1 = -1.0;
+_sync_correct_edge:
+    CALL _sync_natural_blep;
+    F6 = F6 + F0;
+
+_sync_reset_edges:
+    F0 = 0.0;
+    F3 = PASS F14;
+    F5 = PASS F13;
+    CALL _sync_reset_blep;
+    F6 = F6 + F0;
+    COMP(F13,F15);
+    IF EQ JUMP _sync_sample_ready;
+    F0 = PASS F13;
+    F3 = PASS F13;
+    F5 = PASS F14;
+    CALL _sync_reset_blep;
+    F6 = F6 + F0;
+_sync_sample_ready:
+    F0 = DM(_sync_dc);
+    F0 = F6 - F0;
+    RTS;
+
+// A carrier edge is present only if it lands strictly inside the current
+// reset segment. The reset kernel accounts for coincident edges.
+_sync_natural_blep:
+    F0 = F5 - F0;
+    F2 = -F4;
+    COMP(F0,F4);
+    IF GT F0 = F0 - F15;
+    COMP(F0,F2);
+    IF LT F0 = F0 + F15;
+    F2 = DM(_sync_before);
+    COMP(F0,F2);
+    IF GE JUMP _sync_blep_zero;
+    F2 = DM(_sync_after);
+    F2 = -F2;
+    COMP(F0,F2);
+    IF LE JUMP _sync_blep_zero;
+    F2 = DM(_sync_inverse_carrier);
+    F0 = F0 * F2;
+    JUMP _sync_blep;
+
+// F0 reset position, F3 preceding interval length, F5 next interval length.
+// Read the two one-sided carrier values only within one sample of the edge.
+_sync_reset_blep:
+    F1 = F8 - F0;
+    F2 = -F4;
+    COMP(F1,F4);
+    IF GT F1 = F1 - F15;
+    COMP(F1,F2);
+    IF LT F1 = F1 + F15;
+    F7 = F1 * F10;
+    F2 = ABS F7;
+    COMP(F2,F15);
+    IF GE JUMP _sync_blep_zero;
+    F0 = F3 * F11;
+    F0 = F0 * F4;
+    F1 = DM(_sync_phase_center);
+    F0 = F0 + F1;
+    F1 = 0.000001;
+    F0 = F0 - F1;
+    CALL _sync_wave_raw;
+    F1 = F5 * F11;
+    F1 = F1 * F4;
+    F2 = DM(_sync_phase_center);
+    F1 = F2 - F1;
+    F5 = PASS F0;
+    F2 = 0.000001;
+    F0 = F1 + F2;
+    CALL _sync_wave_raw;
+    F1 = F0 - F5;
+    F1 = F1 * F4;
+    F0 = PASS F7;
+_sync_blep:
+    // F0 signed sample distance and F1 half the signed step.
+    F2 = ABS F0;
+    F2 = F15 - F2;
+    F3 = 0.0;
+    COMP(F2,F3);
+    IF LE JUMP _sync_blep_zero;
+    F2 = F2 * F2;
+    F1 = F1 * F2;
+    COMP(F0,F3);
+    IF GE F1 = -F1;
+    F0 = PASS F1;
+    RTS;
+_sync_blep_zero:
+    F0 = 0.0;
+    RTS;
+
+// A pulse's ordinary zero-mean waveform can gain an offset when a reset
+// truncates its cycle. Integrate the actual segments at the block ratio and
+// subtract their held mean. The periodic integral is min(p,d)-p*d.
+_sync_pulse_mean:
+    F6 = 0.0;
+    F7 = DM(_sync_carrier_pw);
+    F0 = PASS F13;
+    CALL _sync_pulse_interval;
+    COMP(F13,F15);
+    IF EQ JUMP _sync_pulse_mean_ready;
+    F0 = PASS F14;
+    CALL _sync_pulse_interval;
+_sync_pulse_mean_ready:
+    F0 = RECIPS F11;
+    F1 = F11 * F0;
+    F2 = 2.0;
+    F1 = F2 - F1;
+    F0 = F0 * F1;
+    F1 = DM(_sync_pulse_gain);
+    F0 = F0 * F1;
+    F0 = F0 * F6;
+    DM(_sync_dc) = F0;
+    RTS;
+_sync_pulse_interval:
+    F3 = F0 * F11;
+    F3 = F3 * F4;
+    F0 = F7 + F3;
+    CALL _sync_pulse_integral;
+    F6 = F6 + F0;
+    F0 = F7 - F3;
+    CALL _sync_pulse_integral;
+    F6 = F6 - F0;
+    RTS;
+_sync_pulse_integral:
+    CALL _sync_phase_wrap;
+    F1 = MIN(F0,F7);
+    F2 = F0 * F7;
+    F0 = F1 - F2;
+    RTS;
+
+// Carrier phase with no edge correction. Only F0..3 and I1 are scratch.
+_sync_wave_raw:
+    R2 = DM(_sync_carrier);
+    R3 = 2;
+    COMP(R2,R3);
+    IF LT JUMP _sync_slave;
+    CALL _sync_phase_wrap;
+_sync_discontinuous:
+    R2 = DM(_sync_carrier);
+    R3 = 2;
+    COMP(R2,R3);
+    IF EQ JUMP _sync_saw_raw;
+    F1 = DM(_sync_carrier_pw);
+    F2 = -F1;
+    COMP(F0,F1);
+    IF LT F2 = F2 + F15;
+    F1 = DM(_sync_pulse_gain);
+    F0 = F2 * F1;
+    RTS;
+_sync_saw_raw:
+    F0 = F0 + F0;
+    F0 = F0 - F15;
+    RTS;
+_sync_phase_wrap:
+    R2 = TRUNC F0;
+    F1 = FLOAT R2;
+    F0 = F0 - F1;
+    F1 = 0.0;
+    COMP(F0,F1);
+    IF LT F0 = F0 + F15;
     RTS;
 
 // Wavetable rendering of one voice block (replaces the per-sample tick).
@@ -2204,6 +2574,17 @@ _wt_expand_odd:
 .PKBSS _wt_low_controls, 128;
 .PKBSS _wt_controls, 64;
 .PKBSS _sync_extended, 4;
+.PKBSS _sync_advanced, 4;
+.PKBSS _sync_carrier, 4;
+.PKBSS _sync_source_pw, 4;
+.PKBSS _sync_carrier_pw, 4;
+.PKBSS _sync_phase_center, 4;
+.PKBSS _sync_dc, 4;
+.PKBSS _sync_pulse_gain, 4;
+.PKBSS _sync_detune, 4;
+.PKBSS _sync_before, 4;
+.PKBSS _sync_after, 4;
+.PKBSS _sync_inverse_carrier, 4;
 .PKBSS _sync_third, 4;
 .VAR _sync_limits = 513;
 .VAR _sync_limit1 = 127;
@@ -2221,6 +2602,22 @@ _wt_expand_odd:
 .VAR _sync_limit13 = 15;
 .VAR _sync_limit14 = 200;
 .VAR _sync_limit15 = 200;
+.VAR _sync_new_limits = 771;
+.VAR _sync_new_limit1 = 127;
+.VAR _sync_new_limit2 = 1;
+.VAR _sync_new_limit3 = 95;
+.VAR _sync_new_limit4 = 95;
+.VAR _sync_new_limit5 = 127;
+.VAR _sync_new_limit6 = 127;
+.VAR _sync_new_limit7 = 100;
+.VAR _sync_new_limit8 = 127;
+.VAR _sync_new_limit9 = 200;
+.VAR _sync_new_limit10 = 1536;
+.VAR _sync_new_limit11 = 200;
+.VAR _sync_new_limit12 = 100;
+.VAR _sync_new_limit13 = 15;
+.VAR _sync_new_limit14 = 200;
+.VAR _sync_new_limit15 = 200;
 .VAR _wt_limits = 4;
 .VAR _wt_limit1 = 700;
 .VAR _wt_limit2 = 100;

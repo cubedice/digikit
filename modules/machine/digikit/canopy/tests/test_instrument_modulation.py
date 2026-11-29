@@ -1,6 +1,7 @@
 """Native SRC MOD mirrors through the production per-block CANOPY adapter."""
 
 import pytest
+from test_canopy_sync import extended_sync
 from test_canopy_v2 import fm_controls, wavetable_fm_controls
 from test_instrument_play import playback as playback
 from test_instrument_play import playback_object as playback_object
@@ -60,6 +61,30 @@ def effective(playback, controls):
         "native modulation must never edit base/preset controls"
     )
     return pointer, values
+
+
+@pytest.mark.parametrize(
+    "lane,word,shift,low,high",
+    [
+        (0, 18, 0, 0, 127),
+        (3, 19, 16, 5, 95),
+        (4, 20, 16, 5, 95),
+        (5, 26, 16, 0, 1536),
+    ],
+)
+def test_extended_sync_mirrors_modulate_only_their_lane(
+    playback, lane, word, shift, low, high
+):
+    controls = extended_sync(60)
+    for index, value in {16: 0x0303, 18: 1, 19: 50, 20: 50, 26: 768}.items():
+        controls[index] = (controls[index] & 65535) | (value << 16)
+    frame(playback, lane, 0x6000)
+    _, values = effective(playback, controls)
+    base = (controls[word] >> shift) & 65535
+    assert (values[word] >> shift) & 65535 == min(high, base + (high - low) // 2)
+    changed_words = {index for index, (before, after) in enumerate(zip(controls, values))
+                     if before != after}
+    assert changed_words == ({2, word} if lane == 0 else {word})
 
 
 def test_native_modulation_is_applied_on_top_of_the_step_lock(playback):
