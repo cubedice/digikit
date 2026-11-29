@@ -8,6 +8,8 @@ import pytest
 from canopy_paths import DSP
 from support.midi_frame import MODES, composed_frame
 
+pytestmark = pytest.mark.integration
+
 CONSUMER = tuple(
     DSP / f"{name}.s"
     for name in (

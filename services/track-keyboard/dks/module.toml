@@ -21,7 +21,7 @@ conflicts = []
 [[fill]]
 slot = "tk_vec"
 entry = "tk_vec_table"
-devices = ["dt2"]
+when = { sample_pool = "stock" }
 
 # Rust glue (src/lib.rs, src/seam.rs) with the C of the adapter that left the image, and the generated seam (src/seam.s: the vector
 # table, the thunks into the image, the copy of the image table). The C stays where it was, so its host tests do not move; it is

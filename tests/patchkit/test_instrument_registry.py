@@ -12,6 +12,8 @@ from support.paths import REPO_ROOT
 
 from tools.patchkit import patchkit, pk_sharc, pk_toolchains
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture(scope="module")
 def registry_object():

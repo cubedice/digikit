@@ -297,6 +297,10 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
         "E_RELOAD_RETAINED",
         "reload refused: the DSP loader holds a module it could not release; restart the device",
     ),
+    -92: (
+        "E_MEMORY_DAMAGED",
+        "the runtime's own memory is damaged (a guard of its arena or package block broke): no module is loaded, reloaded or unloaded until the device restarts",
+    ),
 }
 
 CAP: dict[str, int] = {
@@ -361,6 +365,7 @@ CAPACITY_KINDS: dict[str, int] = {
     "PACKAGE": 17,
     "INSTRUMENT_ROWS": 18,
     "INSTRUMENT_TRACKS": 19,
+    "HEAP": 20,
 }
 
 SETTINGS_SECTORS = 16  # one copy of the settings record

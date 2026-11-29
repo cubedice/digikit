@@ -9,6 +9,7 @@ import {
 } from '../../packages/sharc-rig-kit/src/conformance-manifest.mjs';
 import { readQualityDriver } from '../../packages/sharc-rig-kit/src/quality-driver.mjs';
 import { ALL_MANIFESTS, SHARED_SDK_INPUTS } from './module-build.mjs';
+import { NOT_DOCS_OR_CONFIG, NOT_PROJECT_DOCS_OR_CONFIG } from './not-build-inputs.mjs';
 import { packDevices, read } from './module-manifests.mjs';
 import { sourceIncludeInputs } from './pack-inputs.mjs';
 
@@ -26,12 +27,26 @@ const machineAdapters = [
 
 const fxAdapters = ['{workspaceRoot}/runtime/platform/fx/**/*', '{workspaceRoot}/services/fx/dks/{dsp,build/gen}/**/*'];
 
-const conformance = ({ root = '', file, inputs, reports, fixed = false, suiteAdapters = [] }) => {
+// The DSP fingerprint (packages/sharc-rig-kit/src/dsp-fingerprint.ts): what patchkit's assemble and link make of the module DSP
+// sources, one file per module. A rig target that builds only through the kit's `buildMachine` and `buildFx` takes its module's file
+// (and `_shared`, the budgets) in place of the patchkit binary: a patchkit change that leaves the output alone changes no key. The
+// target still depends on `patchkit:cli`, which it executes. A target that places code at bases of its own keeps the binary.
+export const DSP_FINGERPRINT = 'dsp-fingerprint';
+const fingerprintTask = '@digi/sharc-rig-kit:dsp-fingerprint';
+const fingerprintFile = (name) => `dist/dsp-fingerprint/${encodeURIComponent(name)}.json`;
+// The builds that the rig tests run on: the rig binary and its hash file, the fingerprint files of the named modules.
+const throughFingerprint = (names) => [
+  { dependentTasksOutputFiles: 'dist/bin/sharc-rig' },
+  { dependentTasksOutputFiles: 'dist/bytes/sharc-rig.sha256' },
+  ...['_shared', ...names].map((name) => ({ dependentTasksOutputFiles: fingerprintFile(name) })),
+];
+
+const conformance = ({ root = '', file, inputs, reports, fixed = false, suiteAdapters = [], fingerprint }) => {
   const command = `pnpm exec vitest run --config vitest.host.config.ts --project sharc-rig-conformance${file ? ` conformance/${file}` : ''}`;
   return {
     executor: 'nx:run-commands',
     cache: fixed,
-    dependsOn: ['patchkit:cli', 'sharc-rig:build'],
+    dependsOn: ['patchkit:cli', 'sharc-rig:build', ...(fingerprint ? [fingerprintTask] : [])],
     inputs: [
       'jsToolchain',
       '{workspaceRoot}/vitest.host.config.ts',
@@ -46,7 +61,7 @@ const conformance = ({ root = '', file, inputs, reports, fixed = false, suiteAda
       '{workspaceRoot}/devices/cycle-factors.json',
       `{workspaceRoot}/${PINS}`,
       { externalDependencies: ['vitest'] },
-      { dependentTasksOutputFiles: '**/*' },
+      ...(fingerprint ? throughFingerprint(fingerprint) : [{ dependentTasksOutputFiles: '**/*' }]),
       // Report provenance is embedded in the JSON and must match this worktree.
       ...(reports ? [{ runtime: `node -p "require('node:fs').realpathSync('.')"` }] : []),
       ...inputs,
@@ -85,19 +100,49 @@ const conformance = ({ root = '', file, inputs, reports, fixed = false, suiteAda
 
 const fxWriteInput = '{workspaceRoot}/tests/support/fx_effects.s';
 
+const allSources = () => [
+  ...ALL_MANIFESTS,
+  ...CONFORMANCE_ROOTS.flatMap((root) => [
+    `{workspaceRoot}/${root}/**/src/**/*.{s,inc}`,
+    `{workspaceRoot}/${root}/**/build/gen/**/*`,
+  ]),
+  fxWriteInput,
+];
+
 // The explicit target accepts user selectors and arbitrary report, workspace and binary overrides.
 export const allRigConformance = () =>
-  conformance({
-    suiteAdapters: [...machineAdapters, ...fxAdapters],
-    inputs: [
-      ...ALL_MANIFESTS,
-      ...CONFORMANCE_ROOTS.flatMap((root) => [
-        `{workspaceRoot}/${root}/**/src/**/*.{s,inc}`,
-        `{workspaceRoot}/${root}/**/build/gen/**/*`,
-      ]),
-      fxWriteInput,
-    ],
-  });
+  conformance({ suiteAdapters: [...machineAdapters, ...fxAdapters], inputs: allSources() });
+
+// Writes dist/dsp-fingerprint: the sha256 of the linked output of every module's DSP sources, built the way the rig tests build them.
+// It keys on what it reads (the patchkit binary, the sources, includes, adapters, pins, the kit code) and writes the files that the
+// rig targets take as inputs; the files change only when the assembled or linked output does.
+export const dspFingerprint = () => ({
+  executor: 'nx:run-commands',
+  cache: true,
+  dependsOn: ['patchkit:cli'],
+  description:
+    'Writes dist/dsp-fingerprint/<module>.json: the hash of patchkit assemble and link output per module and device.',
+  inputs: [
+    'jsToolchain',
+    'dspTestTooling',
+    '{workspaceRoot}/tsconfig*.json',
+    `{workspaceRoot}/${RIG_KIT_ROOT}/package.json`,
+    ...machineAdapters,
+    ...fxAdapters,
+    ...SHARED_SDK_INPUTS,
+    '{workspaceRoot}/devices/*.toml',
+    '{workspaceRoot}/devices/cycle-factors.json',
+    `{workspaceRoot}/${PINS}`,
+    ...allSources(),
+    { dependentTasksOutputFiles: 'dist/patchkit/patchkit' },
+  ],
+  outputs: ['{workspaceRoot}/dist/dsp-fingerprint'],
+  options: {
+    command: 'node packages/sharc-rig-kit/src/dsp-fingerprint.ts dist/dsp-fingerprint',
+    cwd: '.',
+    env: { DIGI_CONFORM_ROOT: '', DIGI_RIG_ROOT: '', PATCHKIT_MODULES: '', DIGI_PATCHKIT: '' },
+  },
+});
 
 export const fxWriteConformance = () =>
   conformance({
@@ -105,6 +150,7 @@ export const fxWriteConformance = () =>
     suiteAdapters: fxAdapters,
     inputs: [fxWriteInput],
     fixed: true,
+    fingerprint: ['_fx-effects'],
   });
 
 // FX assembles a borrowed DSP source with the include directories of its owner.
@@ -151,6 +197,7 @@ export const moduleRigConformance = (workspaceRoot, file, manifest) => {
       inputs: variants.length ? moduleInputs(workspaceRoot, file, root, kind, [...sources, ...variants]) : soundInputs,
       reports: `dist/conformance-rig/merge/${encodeURIComponent(manifest.module.id)}`,
       fixed: true,
+      fingerprint: [manifest.module.id],
     }),
   };
 };
@@ -186,16 +233,30 @@ const importedModules = (root, base = '.') => {
   return [...out].sort();
 };
 
-export const rigTarget = (workspaceRoot, root, moduleInputs) => {
+// Projects whose tests place code at bases of their own, or assemble sources that are no module's (the adapters, the stereo hooks, the
+// sample pool, the dsp-link stats), keep the patchkit binary as an input: the fingerprint does not cover what they link.
+const rawRigProject = (root) => ['runtime/', 'services/', STEREO_PROOF_ROOT].some((p) => root.startsWith(p));
+
+export const rigTarget = (workspaceRoot, root, moduleInputs, moduleId) => {
   const driver = readQualityDriver(workspaceRoot, join(workspaceRoot, root));
   const usesPythonSharc = driver?.toolchain === 'python-sharc';
+  const importedInputs = importedModules(root, workspaceRoot);
+  // A custom driver or cross-module proof may link code outside the standard rig placement.
+  const fingerprint =
+    moduleInputs && moduleId && !rawRigProject(root) && !driver && !importedInputs.length ? [moduleId] : null;
   return {
     executor: 'nx:run-commands',
     cache: true,
-    dependsOn: ['patchkit:cli', 'sharc-rig:build', ...(usesPythonSharc ? ['tools:sharc-native-lib'] : [])],
+    dependsOn: [
+      'patchkit:cli',
+      'sharc-rig:build',
+      ...(fingerprint ? [fingerprintTask] : []),
+      ...(usesPythonSharc ? ['tools:sharc-native-lib'] : []),
+    ],
     inputs: [
       'jsToolchain',
       ...(moduleInputs ?? ['{projectRoot}/**/*']),
+      ...NOT_PROJECT_DOCS_OR_CONFIG,
       '{projectRoot}/tests/**/*',
       'dspTestTooling',
       '{workspaceRoot}/packages/sharc-rig-kit/package.json',
@@ -204,16 +265,17 @@ export const rigTarget = (workspaceRoot, root, moduleInputs) => {
       ...machineAdapters,
       ...fxAdapters,
       ...(root === STEREO_PROOF_ROOT ? ['{workspaceRoot}/tests/fixtures/dsp/stereo-*shadow-replay.s'] : []),
+      ...importedInputs,
       ...(usesPythonSharc ? pythonSharcInputs : []),
       ...(driver?.inputs.map((input) => `{workspaceRoot}/${input}`) ?? []),
       '{workspaceRoot}/sdk/dsp/**/*',
+      ...NOT_DOCS_OR_CONFIG,
       '{workspaceRoot}/sdk/sdk.toml',
       '{workspaceRoot}/sdk/include/**/*',
       '{workspaceRoot}/devices/*.toml',
       '{workspaceRoot}/tools/patchkit/toolchain/pins.toml',
-      ...importedModules(root),
       { runtime: 'node tools/nx/stock-section-hash.mjs' },
-      { dependentTasksOutputFiles: '**/*' },
+      ...(fingerprint ? throughFingerprint(fingerprint) : [{ dependentTasksOutputFiles: '**/*' }]),
     ],
     outputs: [],
     options: {

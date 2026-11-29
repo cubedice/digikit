@@ -11,6 +11,8 @@ from support.paths import REPO_ROOT
 
 from tools.patchkit import patchkit, port_resolve
 
+pytestmark = pytest.mark.integration
+
 
 def test_reset_window_matches_pinned_firmware():
     firmware = REPO_ROOT / "firmware/Digitakt_II_OS1.17.syx"

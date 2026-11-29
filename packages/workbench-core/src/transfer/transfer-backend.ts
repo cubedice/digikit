@@ -36,13 +36,16 @@ import {
   type LiveOp,
   type TransferEvent,
   type TransferView,
+  uncompiledModule,
 } from '../modules/dktransfer';
 import { RPC_SOFTWARE_VERSION, parseSoftwareVersion } from './connection-core';
 import type { createModuleInventory } from './module-inventory';
 import type { ConnectionApp } from './connection-state';
 import type { ServiceRefusal } from '../modules/services';
 import type { WasmSource } from '../wasm-source';
+import { compileTicked } from './compile-ticked.ts';
 import type { LibraryFile, TransferEnv } from './env';
+import { addToBootSelection, type BootSelectionResult } from './boot-selection';
 import { targetLabel, type TargetApp } from './target';
 
 /** What an install did: the modules whose bytes were sent, the modules verified already on the card (same hash), and the modules refused by the service check. */
@@ -50,6 +53,8 @@ export interface InstallResult {
   uploaded: string[];
   onCard: string[];
   refused: ServiceRefusal[];
+  /** The ticked modules that did not compile for the device (their log is in a `compile-failed` event); they were not installed. */
+  failed: string[];
 }
 
 export interface BackendDeps {
@@ -104,10 +109,37 @@ export function createTransferBackend({
     files ??= await library.scan(device);
     for (const f of files) {
       if (f.path.endsWith(SERVICE_EXT) || f.path.endsWith(PORT_EXT)) continue;
+      if (f.uncompiled) {
+        out.push({ ...uncompiledModule({ ...f.uncompiled, size: f.size }), entry: f.path }); // read only when installed: `read` compiles it
+        continue;
+      }
       const m = await libraryModule(await library.read(device, f.path), (b) => reader.of(b));
-      if (m) out.push(m);
+      if (m) out.push({ ...m, entry: f.path });
     }
     return out;
+  }
+
+  /**
+   * The library with the ticked source modules compiled for the device (the cached build or a compile; a module that does not build is told in the Log and
+   * listed in `failed`, the others go on). The one path of every install: Transfer's and the default modules'.
+   */
+  async function loadCompiled(
+    device: string,
+    ids: string[],
+    onEvent: (e: TransferEvent) => void,
+  ): Promise<{ library: LibraryModule[]; failed: string[]; files: LibraryFile[] }> {
+    const files = await env.library.scan(device);
+    const listed = await loadLibrary(device, files);
+    const reader = await needs();
+    const { library, failed } = await compileTicked(
+      listed,
+      files,
+      ids,
+      (path) => env.library.read(device, path),
+      (b) => reader.of(b),
+      onEvent,
+    );
+    return { library, failed, files };
   }
 
   /** The `.dks` and `.dkport` files of the library for the device, from one scan (a file that is no service or port file is left out). */
@@ -262,11 +294,12 @@ export function createTransferBackend({
     /** Upload and VERIFY the modules (the same file hash is not sent again), with the services they need when the library has them. The device's selection is not touched. */
     async install(modules: string[], onEvent: (e: TransferEvent) => void): Promise<InstallResult> {
       const { s, info } = await opened();
-      const files = await env.library.scan(info.port);
-      const library = await loadLibrary(info.port, files);
+      const { library, failed, files } = await loadCompiled(info.port, modules, onEvent);
+      const ids = modules.filter((id) => !failed.includes(id));
+      if (ids.length === 0) return { uploaded: [], onCard: [], refused: [], failed };
       const deps = await installDeps(info.port, files);
-      const out = await asked(() => install(s, modules, library, onEvent, deps));
-      return { uploaded: out.uploaded, onCard: out.onCard, refused: out.refused ?? [] };
+      const out = await asked(() => install(s, ids, library, onEvent, deps));
+      return { uploaded: out.uploaded, onCard: out.onCard, refused: out.refused ?? [], failed };
     },
     /**
      * The Flash job's share, once the flashed runtime answers (it may still be booting: asked again for about a minute): the services the modules on
@@ -336,6 +369,11 @@ export function createTransferBackend({
       const s = await asked(running);
       await asked(() => restartDevice(s, onEvent));
     },
+    /** Add the card paths to the device's boot selection (the old entries stay), restart, wait for the boot and report what loaded (`addToBootSelection`). */
+    async addToBootSelection(paths: string[], onEvent: (e: TransferEvent) => void): Promise<BootSelectionResult> {
+      const s = await asked(running);
+      return asked(() => addToBootSelection(s, paths, { emit: onEvent }));
+    },
     /** Put .dkm files from outside the library on the card (the same file hash is not sent again); returns what was done, one line each. */
     async add(files: { name: string; data: Uint8Array }[]): Promise<string[]> {
       const s = await asked(running);
@@ -356,6 +394,6 @@ export function createTransferBackend({
     },
   };
 
-  return { transferBackend, loadLibrary, installDeps };
+  return { transferBackend, loadLibrary, loadCompiled, installDeps };
 }
 export type TransferBackendApp = ReturnType<typeof createTransferBackend>;

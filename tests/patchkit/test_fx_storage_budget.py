@@ -5,9 +5,12 @@ The temporary effect only copies audio. Its descriptor reserves the storage of
 of initialization, not a functioning longer loop or a hardware timing limit.
 """
 
+import pytest
 from support.fx_rig import DATA_END, NFAULT, POISON, FxRig, Row, nw
 
 from tools.patchkit import pk_conform
+
+pytestmark = pytest.mark.integration
 
 PASSTHROUGH = """
 #include "dk_fx.inc"

@@ -882,56 +882,55 @@ The plots and fingerprints summarize evidence. They do not establish that one ve
 
 ### Report a module's declarative DSP checks
 
-Follow the repository setup in [README](../README.md#setup), including the toolchains and generated core.
-Run the following commands from the checkout root.
+In Workbench, choose a module under **DSP** and click **Run rig report**. The report
+streams baseline and module-specific checks as they finish, then includes a repeatable WAV
+comparison. The offline rig uses the SHARC core libraries and source module. The target selector
+controls the separate emulator or USB audition.
+
+From the checkout root, prepare the same native runner for the CLI:
 
 ```sh
-pnpm nx:pilot run patchkit:cli
-pnpm nx:pilot run sharc-rig:build
-mise run wb:cli -- module quality digikit/freqshift --out out/runs/shift-quality
+mise run dsp-quality:build
+uv run python -m tools.devtools.verify_build cores --env-out out/dsp-quality-cores.json
+export DIGI_SHARC_CORE_LIB_DT2="$(jq -r .DIGI_SHARC_CORE_LIB_DT2 out/dsp-quality-cores.json)"
+export DIGI_SHARC_CORE_LIB_DN2="$(jq -r .DIGI_SHARC_CORE_LIB_DN2 out/dsp-quality-cores.json)"
+mise run wb:cli -- module quality digikit/freqshift --out out/runs/shift-quality \
+  --emit json,markdown,html --progress
 ```
 
-The report runs the module's `tests/rig/*.toml` files through the same runner used by `rigSuite`.
-It writes `quality.json` (`dk.module-quality/1`) and `quality.md` with the inputs and steps,
-observed values and declared tolerances, case and check results, block and rig instruction counts,
-and hashes of the case files, linked builds and build tools. The raw effect tests run on the shared
-`fx` rig lane with a scratch or master tap. Machine cases identify their device and voice tap.
-Stereo machine cases report the primary voice's instruction counts.
+The shared workloads are declared in
+`packages/sharc-rig-kit/src/fx-baseline.toml` and `packages/sharc-rig-kit/src/machine-baseline.toml`.
+Each module adds its authored cases under `tests/rig/*.toml`. Case reports identify the input,
+steps, output tap, measurements, expected values, instruction counts and linked DSP hash. The
+machine baseline covers every device profile the module supports. Machine runs need the core
+for each profile. FX covers its master and send hooks on the selected rig profile.
 
 A checkout-owned case can use a module-specific rig by declaring its signal tap in
 `tests/rig/driver.json` beside `driver.ts`. The driver exports `runQualityCase`.
-For a Python SHARC driver, set `toolchain` to `python-sharc` and list any borrowed
+For a Python SHARC driver, set `toolchain` to `python-sharc` and list borrowed
 source files as workspace-relative `inputs` so Nx invalidates the cached result.
 
-The Digitakt II CANOPY cases use the protected instrument callback and measure the
-output after native AMP. They cover pitch, release, and a polyphonic wavetable FM
-workload. The PRISM cases use its phrase-storage fixtures and measure the stereo
-wet return. They cover echo timing and HALO decay with feedback repeats off.
-CANOPY uses the repository's Python dev dependencies through `uv`. Prepare its
-firmware-free SHARC library with `pnpm nx:pilot run tools:sharc-native-lib`.
+The CANOPY cases use the protected instrument callback and measure output after
+native AMP, covering pitch, release and polyphonic wavetable FM. The PRISM cases
+use the phrase-storage fixtures and measure the stereo wet return, covering echo
+timing and HALO decay. CANOPY uses the repository's Python dev dependencies through
+`uv`. Prepare its firmware-free SHARC library with `pnpm nx:pilot run tools:sharc-native-lib`.
 
-To link a saved audio comparison, add `--comparison PATH/TO/comparison.json`. Repeat the option
-for more comparisons. The report links the comparison, source artifacts, associated WAVs and plots
-for listening review. The reported DSP checks cover only the declarative cases.
-Standalone TypeScript tests, firmware validation and listening review have their own evidence.
+The default comparison uses the deterministic 132 BPM percussion scene. FX compares dry and
+processed audio. Machines play a fixed note sequence against the same backing loop, with the
+voice muted in A and audible in B. Add `tests/listening.toml` to override the preview device,
+scene or repeat count. FX can also set `rig_device`, `params_f32`, `send_amount`, and choose
+`route = "master"` for an insert comparison. ASCEND uses two repeats and a configured wet send.
+Preview failures appear under media diagnostics. The verdict describes the checks.
 
-Use `--emit json,markdown,html` to also write `quality.html`. The default is `--emit json,markdown`.
-Pass any subset of the three formats to write just those files. For example:
+The default formats are `json,markdown`. Include `html` to view checks, plots and synchronized
+A/B playback in a browser. Keep `quality-media/` beside the report when moving it. Add
+`--comparison PATH/TO/comparison.json` to include an existing comparison. Repeat it to add
+more. The report copies available validated media alongside the automatic comparison.
 
-```sh
-mise run wb:cli -- module quality digikit/freqshift --out out/runs/shift-quality \
-  --comparison out/runs/shift-compare/comparison.json --emit json,html --format json
-```
-
-Open `quality.html` locally to inspect the rig checks, view the saved plots and switch between the
-original WAVs at the same playback time. Keep `quality-media/` beside the report when moving it.
-When HTML is requested, all emitted formats link to content-addressed copies of the comparison
-JSON, available WAVs and PNGs in that folder. The comparison JSON retains its original contents.
-Source artifact and case references retain their original paths. Missing or invalid media is
-reported separately from the DSP verdict.
-
-Failed checks, skipped cases, execution errors and absent cases produce a nonzero exit status
-and preserve the requested report files. `--format json` prints the outcome and output paths to the terminal.
+`--progress` prints stages and case verdicts to stderr. A terminal also shows block progress
+for long cases. With `--format json`, stdout contains the final outcome and output paths.
+A failed report exits nonzero and preserves the requested report files.
 
 ### Listen to a send return
 

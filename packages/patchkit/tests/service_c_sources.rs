@@ -8,6 +8,7 @@ use patchkit::build::toolchain::{Env, TempDir};
 use patchkit::build::{self, BuildOptions, rust};
 use patchkit::dkm::Dkm;
 use patchkit::dko::Dko;
+use patchkit::svccheck::check_with_root;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -144,16 +145,11 @@ fn a_service_object_with_c_and_assembler_sources_builds_packs_and_checks_against
     assert_eq!(hooks[0].a, name_hash("cf.menu.hook.settings_list.test"));
     assert!((hooks[0].b as usize) < dkm.image.len());
 
-    // service-check: the layout of a service folder, the hook a routine of a listed assembler source
-    let sdk = root().join("sdk/sdk.toml");
-    let check = patchkit(&[
-        "service-check",
-        fixture().to_str().unwrap(),
-        "--sdk",
-        sdk.to_str().unwrap(),
-    ]);
-    ok("service-check", &check);
-    assert!(String::from_utf8_lossy(&check.stdout).contains(": ok"));
+    // This fixture lives outside the repository's services/ tree. Give the checker the
+    // same root as pack so it can validate the listed assembler hook against the committed ports.
+    let root = root();
+    let problems = check_with_root(&fixture(), &root.join("sdk/sdk.toml"), &root).unwrap();
+    assert!(problems.is_empty(), "service-check failed: {problems:#?}");
 
     assert!(map.is_file(), "pack writes the address map");
 

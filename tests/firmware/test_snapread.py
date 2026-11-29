@@ -1,12 +1,13 @@
 """Tests for tools/emulator/snapread.py: reading an emu snapshot without restoring a
 Unicorn machine.
 
-Skips (not fails) when no .snap file is present under out/snapshots/ -- those
-are firmware-derived and this repo never commits them (CLAUDE.md's Rules).
+Tests that use firmware-derived snapshots skip when out/snapshots/ contains
+none. The format tests build their own fixtures.
 """
 
 import glob
 import os
+import pickle
 import struct
 
 import pytest
@@ -39,36 +40,35 @@ def snap_path():
     return path
 
 
-def test_regs_are_ints_and_readable(snap_path):
-    s = Snapshot(snap_path)
+def test_legacy_regs_are_ints_and_readable(tmp_path):
+    # The native snapshot reader exposes memory only. Registers are
+    # available in the legacy Unicorn snapshot format.
+    expected = {f"{reg}{i}": i for reg in ("d", "a") for i in range(8)}
+    expected.update(pc=0x80000000, sr=0x2700)
+    path = tmp_path / "legacy.snap"
+    path.write_bytes(
+        pickle.dumps(
+            {
+                "regs": expected,
+                "pages": {},
+                "all_mapped": [],
+                "mmio": {},
+                "ctlregs": {},
+                "extra": {},
+            }
+        )
+    )
+
+    s = Snapshot(str(path))
     regs = s.regs
-    assert set(regs) == {
-        "d0",
-        "d1",
-        "d2",
-        "d3",
-        "d4",
-        "d5",
-        "d6",
-        "d7",
-        "a0",
-        "a1",
-        "a2",
-        "a3",
-        "a4",
-        "a5",
-        "a6",
-        "a7",
-        "pc",
-        "sr",
-    }
+    assert regs == expected
     assert all(isinstance(v, int) for v in regs.values())
-    # regs is a fresh copy each time, not a live view into the blob
     assert s.regs is not regs
     regs["pc"] = 0
-    assert s.regs["pc"] == s._blob["regs"]["pc"]
+    assert s.regs["pc"] == expected["pc"]
 
 
+@pytest.mark.integration
 def test_read_matches_u32_u16_u8(snap_path):
     s = Snapshot(snap_path)
     base = s.mapped_bases[0]
@@ -79,6 +79,7 @@ def test_read_matches_u32_u16_u8(snap_path):
     assert s.u8(base) == data[0]
 
 
+@pytest.mark.integration
 def test_read_across_page_boundary(snap_path):
     """A read spanning two mapped pages must not silently truncate (the
     scratch Mem.rd this promotes did: `pg[a-base:a-base+n]` past one page's
@@ -95,6 +96,7 @@ def test_read_across_page_boundary(snap_path):
     assert len(data) == 8
 
 
+@pytest.mark.integration
 def test_unmapped_read_returns_none(snap_path):
     s = Snapshot(snap_path)
     mapped = s._mapped
@@ -105,6 +107,7 @@ def test_unmapped_read_returns_none(snap_path):
     assert s.u32(addr) is None
 
 
+@pytest.mark.integration
 def test_tasks_returns_list_of_dicts_or_empty(snap_path):
     s = Snapshot(snap_path)
     tasks = s.tasks()

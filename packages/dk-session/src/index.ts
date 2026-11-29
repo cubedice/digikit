@@ -1,4 +1,5 @@
 export * from './dkupload-core.ts';
+export type { DkBootReport } from './boot-report.ts';
 export {
   H_ROLE,
   MAX_SELECTION,
@@ -35,6 +36,13 @@ export {
   type FirmwareView,
   type ViewObserverState,
 } from './view-observer.ts';
+export {
+  heapSample,
+  HeapMonitorUnsupported,
+  parseHeapMonitorState,
+  withHeapMonitor,
+  type HeapSample,
+} from './heap-monitor.ts';
 export * from './setup.ts';
 export * from './waits.ts';
 export * from './emu-clock.ts';

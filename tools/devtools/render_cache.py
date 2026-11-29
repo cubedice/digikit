@@ -70,6 +70,7 @@ DENYLIST: frozenset[str] = frozenset(
         "SHARC_GEN_DIR",
         "DIGI_ALLOW_STALE_GEN",
         "DIGI_COUPLED_FEATURES",
+        "DIGIKIT_CODEGEN_DIR",  # Patchkit selects a module compiler here. Coupled-run uses the resulting firmware and objects.
         "PATH",  # patchkit toolchain lookup; built artifacts are covered by the binary/input digests
     }
 )

@@ -7,7 +7,11 @@ into the machine row. This is not a complete inventory of their consumers.
 import hashlib
 from pathlib import Path
 
+import pytest
+
 from tools.patchkit import port_resolve
+
+pytestmark = pytest.mark.integration
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = 0x40000400

@@ -39,8 +39,14 @@ export function createPreviewLibrary() {
   const bytes = new Map<string, Promise<ArrayBuffer>>();
 
   const library = {
-    async build(device) {
-      return { packed: packs(device).length, changed: [], removed: [], failed: [], ms: 0 };
+    async manifests() {
+      return [];
+    },
+    async package(id) {
+      throw new Error(`The preview has no module folder for ${id}`);
+    },
+    async services() {
+      return [];
     },
     async scan(device) {
       return packs(device).map((p) => ({ path: p.file, size: p.size }));
@@ -66,6 +72,7 @@ export function createPreviewLibrary() {
     async readMaps() {
       return { ships: [], modules: [] };
     },
+    async storeMap() {},
   } satisfies LibraryHost;
 
   return {

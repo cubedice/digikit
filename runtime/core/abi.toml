@@ -83,19 +83,19 @@ doc = "dkrt_live op: replace the loaded content module that came from a store pa
 name = "CAP_MAX"
 type = "usize"
 value = 20
-doc = "Room for the entries a caller of dkrt_capacity gives (the runtime has 16 kinds; new kinds are appended)."
+doc = "Room for the entries a caller of dkrt_capacity gives (the runtime has 20 kinds; new kinds are appended)."
 
 [[const]]
 name = "ARENA_BYTES"
 type = "usize"
 value = 450560
-doc = "The module arena: a static array of the runtime's bss. Every device has the same one (the device files' [limits] arena_bytes must equal it). The fork: 440 KiB (upstream 512 KiB): a V2 file keeps its DSP section on the card and its image is streamed from there while it is sent (no relocated copy), and RELAY runs from the service file relay.dks (37.6 KB of arena while it is loaded), so the hardware set peaks near 383 KB, and the rest is image space (docs/plans/upstream-merge-1124)."
+doc = "The 440 KiB module arena. It comes from the firmware heap or the static reserve according to the device profile. The device files' [limits] arena_bytes equal this size."
 
 [[const]]
 name = "PACKAGE_BYTES"
 type = "usize"
 value = 401408
-doc = "The system package block is a static array in the runtime BSS, outside the module arena. The fork reserves 392 KiB for the combined upstream runtime and the instrument host. Stage 1 and PatchKit reject packages whose placed size exceeds this block."
+doc = "The 392 KiB system package block on devices using the static reserve. On heap devices, stage 1 allocates the block from the package's placed size. The block is outside the module arena."
 
 [[const]]
 name = "STAGE_BYTES"
@@ -204,6 +204,12 @@ name = "HEALTH_NO_DSP"
 type = "u32"
 value = 128
 doc = "DkrtHealth.flags: the device has no DSP (DEV_HAS_DSP clear): the DSP figures and the DSP area are 0 and dsp_period is 0."
+
+[[const]]
+name = "HEALTH_MEMORY_DAMAGED"
+type = "u32"
+value = 256
+doc = "DkrtHealth.flags: the runtime's own memory is damaged (a guard of its arena or package block broke); live module jobs are refused until a restart."
 
 [[const]]
 name = "SEL_PATH"
@@ -635,6 +641,12 @@ fields = [
     "u32 detail[SEL_MAX][2] // per selected module with state STATE_REFUSED: what the plan refused on (E_PLAN_KIND the kind; E_MISSING the name hash of the service whose provider is missing or did not load; E_PLAN_OWNER the kind, slot or hook site; E_PLAN_KEY the kind and the key; E_PLAN_FIT the CAPK_* kind); zeros otherwise",
     "u32 unloads // modules taken down since the boot (a failed load, a failed DSP part, a reload); a list of modules that a host read before is out of date when it changes",
     "u32 reloads // reloads that finished since the boot; the machine list is rebuilt after each, so a list that a host or a menu read before is out of date when it changes",
+    "u32 memory_damaged // 1 once the runtime memory guard audit found a broken guard (`MemoryState::Damaged`); only a restart clears it. RuntimeMemory is the only writer; live module jobs are refused with E_MEMORY_DAMAGED",
+    "u32 package_block_bytes // the length of the system package block RuntimeMemory has claimed: PACKAGE_BYTES on a static device from the boot's claim; on a heap device the package's own need (placed bytes rounded up to 16), claimed when stage 1 has read the package header, and 0 until then or when the heap refused. RuntimeMemory is the only writer; the capacity report's PACKAGE limit",
+    "u32 memory_on_heap // 1 when RuntimeMemory's source is the firmware heap (the device file's `[memory] runtime_buffers`), 0 for the static reserve; set at the arena's claim, RuntimeMemory is the only writer; the capacity report shows its HEAP row only when it is 1",
+    "u32 heap_total // the health owner's latest heap sample, not a boot-time fact (the boot walks once, a display refresh and the watch walk again): the firmware heap's bytes in all at the latest walk; 0 until the first walk. The health report's heap sample is the only writer; the capacity report's HEAP row reads it without walking",
+    "u32 heap_free // the firmware heap's free bytes at the latest walk; 0 until the first walk",
+    "u32 heap_largest // the largest free block of the firmware heap at the latest walk; 0 until the first walk",
 ]
 
 [[struct]]
@@ -810,6 +822,12 @@ doc = "CPU load, the DSP's block time, the heap, the arena and the DSP area (fin
 at = "health"
 
 [[fn]]
+name = "dkrt_heap_refresh"
+sig = "void dkrt_heap_refresh()"
+doc = "Walk the firmware heap again for a display (the MEMORY page, the CAPACITY command) so that the HEAP row of dkrt_capacity shows a current sample: at most twice a second (a walk less than half a second old is kept). dkrt_capacity itself never walks. UI or mailbox task."
+at = "health"
+
+[[fn]]
 name = "dkrt_capacity"
 sig = "u32 dkrt_capacity(DkrtCap *out, u32 max)"
 doc = "The CAPACITY command's entries (limit, used, largest per resource); how many were written, at most max."
@@ -866,13 +884,13 @@ at = "api"
 [[fn]]
 name = "dkrt_menu_built"
 sig = "void dkrt_menu_built(usize code, usize data)"
-doc = "A menu object was built for a module (core/ui calls it from dk_ui_menu_new with the descriptor's fill function and the descriptor): the module record whose loaded range holds `code`, else `data`, owns one more menu, and a menu keeps pointers into the module's code and data, so the runtime refuses to unload or reload that module (E_RELOAD_MENUS) until the next boot. Neither address in a module (the firmware image, and the DIGIKIT menu, whose own menus count against no content module): no effect."
+doc = "A module record is held (the DIGIKIT menu calls it with the module's `menu` function while the module's SETTINGS page is open): the module record whose loaded range holds `code`, else `data`, owns one more hold, and the page's rows point into the module's code and data, so the runtime refuses to unload or reload that module (E_RELOAD_MENUS) until the hold is released. core/ui does not call it: a menu that a module built with dk_ui_menu_new is detached when the module unloads. Neither address in a module (the firmware image, and the DIGIKIT menu, whose own menus count against no content module): no effect."
 at = "api"
 
 [[fn]]
 name = "dkrt_menu_release"
 sig = "void dkrt_menu_release(usize code, usize data)"
-doc = "Undo one dkrt_menu_built for the same addresses: the module record whose loaded range holds `code`, else `data`, owns one menu less (it stops at 0; a load into the record starts it at 0). The DIGIKIT menu holds a module while the module's SETTINGS page is open (dkrt_menu_built with the module's `menu` function: the page's rows point into the module's code) and releases it when the page is left, so a module is not unloaded or reloaded while its page is open."
+doc = "Undo one dkrt_menu_built for the same addresses: the module record whose loaded range holds `code`, else `data`, owns one hold less (it stops at 0; a load into the record starts it at 0). The DIGIKIT menu releases the hold when the module's SETTINGS page is left, so a module is not unloaded or reloaded while its page is open."
 at = "api"
 
 [[fn]]

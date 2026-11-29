@@ -11,6 +11,8 @@ from modules.machine.digikit.canopy.tools.wavetables import (
 )
 from tools.patchkit import pk_sharc
 
+pytestmark = pytest.mark.integration
+
 PER_TABLE = TABLE_WORDS // 2  # 32-bit words of one table in _wt_factory
 WORDS = len(TABLE_NAMES) * PER_TABLE
 POISON, GUARD = 0xA5A5A5A5, 0xDEADBEEF

@@ -7,6 +7,8 @@ from support.paths import REPO_ROOT
 
 from tools.patchkit import pk_sharc
 
+pytestmark = pytest.mark.integration
+
 BUS = 0x252DF8
 RING = 0x200A0000
 SUFFIX = 0x854

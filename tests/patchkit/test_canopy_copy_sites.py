@@ -12,6 +12,8 @@ import pytest
 
 from tools.patchkit import port_resolve
 
+pytestmark = pytest.mark.integration
+
 ROOT = Path(__file__).resolve().parents[2]
 FW = ROOT / "firmware/Digitakt_II_OS1.17.syx"
 BASE = 0x40000400

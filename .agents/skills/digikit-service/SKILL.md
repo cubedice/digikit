@@ -64,7 +64,7 @@ Rules from `services/shortcuts/README.md`:
 **The service `module.toml`** (read `services/shortcuts/dks/module.toml` and `services/lfo/dks/module.toml`; checked by `patchkit service-check`):
 
 - `[module]` has `role = "service"`, `service = "NAME"`, `callback_order` and `requires`.
-- `[[hook]] name, entry, devices` names a site of `ports/fw`. Each `[[hook]]` is also an entry of `hooks = [...]` in `service!` with the same device filter. A `[[fill]]` fills a pointer slot of an adapter. `[[patch]]` entries pair with `patches = [...]`.
+- `[[hook]] name, entry, devices` names a site of `ports/fw`. Each `[[hook]]` is also an entry of `hooks = [...]` in `service!` with the same filter: `devices` or `when = { key = "word" }` (a `[capabilities]` key of `devices/*.toml`) is `key = "word"` in the call, `optional = true` (a hook only some firmwares have, installed where the port declares its site) is `optional`; a hook that is not `optional` needs a site on every port of its devices. A `[[fill]]` fills a pointer slot of an adapter. `[[patch]]` entries pair with `patches = [...]`.
 - `[[service.resource]]` (`name`, `limit`, `aggregate`, `scale`, `draws_from`) declares a capacity the service owns. `[[service.record]]` (`name`, `kind`, `len`) declares a record kind local to it. Parsing is in `packages/patchkit/src/service_resource.rs` and `service_record.rs`. **Open:** those sources say the packer does not write them yet (RC3); check the current state before you rely on them. `tests/fixtures/modules/local-ping/src/lib.rs` says the same of its record, resource and settings fields.
 - `[[object]]` names the built `.dko.json`, placed in `cf.expansion`. `[object.externs]` aliases hook exits into imports.
 
@@ -102,7 +102,7 @@ Iteration and generated files:
     pnpm nx:pilot run patchkit:objects-check
     mise run dk:dev -- ID --device <device> --keys 'tap:...,shot:NAME'
     mise run module:check -- AUTHOR/NAME
-    DIGI_GATE_BASE=origin/main mise run test:changed
+    DIGI_GATE_BASE=origin/main mise run test
 
 On a merge conflict in `*.dko.json`, take main's version and regenerate. `dk:dev` is not a proof; finish with the owner's checks.
 
@@ -127,7 +127,7 @@ The contrast is the rule above: lfo's UI sites are hooks; the tick and walker si
 - [ ] Generated objects rebuilt (`build-objects`, `build --tree runtime`, `--tree services`), `patchkit:objects-check` passes. `patchkit gen --check` is clean.
 - [ ] Size before and after: `dist/patchkit/patchkit --root . size --device <devices>` (see `patchkit --help`; `--baseline FILE` compares).
 - [ ] `core/runtime:test-assembly` passes.
-- [ ] Merge gate run once: `DIGI_GATE_BASE=origin/main mise run test`, plus lint, fmt-check, typecheck.
+- [ ] Merge gate run once: `DIGI_GATE_BASE=origin/main mise run test:all`, plus lint, fmt-check, typecheck.
 - [ ] PR text lists tests per layer (unit / assembly / device) and quotes the gate's selected and skipped lines.
 - [ ] No firmware bytes, no `out/` content committed.
 

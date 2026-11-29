@@ -5,6 +5,8 @@ from support.paths import REPO_ROOT
 
 from tools.patchkit import pk_sharc
 
+pytestmark = pytest.mark.integration
+
 MRS = ["MR0F", "MR1F", "MR2F", "MR0B", "MR1B", "MR2B"]
 MR_WORDS = [0x76543210, 0xFEDCBA98, 0xFFFF8001, 0x12345678, 0x98765432, 0x1234]
 PINNED = (

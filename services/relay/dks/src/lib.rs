@@ -19,5 +19,5 @@ dkrt_svc_rt::service!(
     &[],
     parts = [],
     hooks = [],
-    fills = [("relay_vec", seam::relay_vec_table, dt2),]
+    fills = [("relay_vec", seam::relay_vec_table, sample_pool = "stock"),]
 );

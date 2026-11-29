@@ -16,9 +16,10 @@ from modules.machine.digikit.canopy.tools.fm_tables import RATIOS, halfband
 
 # Protected-dispatch and seven-group bounds run in test_canopy_v2. These long
 # waveform captures exercise the same renderer once, without duplicating PCM.
-pytestmark = pytest.mark.parametrize(
-    "canopy_object", [False], indirect=True, ids=["direct"]
-)
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.parametrize("canopy_object", [False], indirect=True, ids=["direct"]),
+]
 
 
 def analytic_fm(count, pitch, algorithm, ratio_a, ratio_b, depth, balance):

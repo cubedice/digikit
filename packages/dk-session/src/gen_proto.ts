@@ -231,6 +231,11 @@ export const LOAD_STATUS: [number, string, string][] = [
   [-85, 'E_RELOAD_ROUTED', "reload refused: a service cannot give back the module's state now"],
   [-86, 'E_RELOAD_KEYS', 'reload refused: the new file lacks a key of the file it replaces'],
   [-87, 'E_RELOAD_RETAINED', 'reload refused: the DSP loader holds a module it could not release; restart the device'],
+  [
+    -92,
+    'E_MEMORY_DAMAGED',
+    "the runtime's own memory is damaged (a guard of its arena or package block broke): no module is loaded, reloaded or unloaded until the device restarts",
+  ],
 ];
 
 /** The state of a module of the boot selection (LOADS v2): [code, name, text] */
@@ -309,6 +314,7 @@ export const CAPACITY_KINDS = {
   PACKAGE: 17,
   INSTRUMENT_ROWS: 18,
   INSTRUMENT_TRACKS: 19,
+  HEAP: 20,
 } as const;
 
 /** What a person calls a capacity kind a fit looks at, by kind number. */
@@ -328,6 +334,7 @@ export const CAPACITY_LABELS: Record<number, string> = {
   17: 'system package',
   18: 'instrument rows',
   19: 'instrument tracks',
+  20: 'firmware heap',
 };
 
 /** The `kind` of a LOG event. */
@@ -397,6 +404,7 @@ export const LOG_KIND = {
   VALUE_CHANGED: 65,
   LIFECYCLE: 66,
   STATE_CARRIED: 67,
+  HEAP_CHANGED: 68,
 } as const;
 
 /** The kind of a LOG event by id: its name and the names of its five arguments ("-": not used). */
@@ -466,6 +474,7 @@ export const LOG_KINDS: Record<number, [string, [string, string, string, string,
   65: ['VALUE_CHANGED', ['scope', 'key', 'old', 'new', 'generation']],
   66: ['LIFECYCLE', ['op', 'name_hash', 'info', 'status', 'detail']],
   67: ['STATE_CARRIED', ['op', 'name_hash', 'outcome', 'version', 'len']],
+  68: ['HEAP_CHANGED', ['flags', 'free', 'largest', '-', '-']],
 };
 
 /** `MACHINE_FAULT` argument 1, low byte: what the DSP guard found. */

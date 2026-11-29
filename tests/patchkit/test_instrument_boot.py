@@ -9,6 +9,8 @@ from support.paths import REPO_ROOT
 from tools import python_env
 from tools.patchkit import dsp_patch, patchkit, port_resolve
 
+pytestmark = pytest.mark.integration
+
 
 def test_registry_boot_stream_explicitly_clears_boot_owned_state(tmp_path):
     firmware = REPO_ROOT / "firmware/Digitakt_II_OS1.17.syx"

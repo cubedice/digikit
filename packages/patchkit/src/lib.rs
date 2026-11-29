@@ -35,6 +35,7 @@ pub mod coverage_cli;
 pub mod dkm;
 pub mod dkm_identity;
 pub mod dkmdsp;
+pub mod dkmod;
 pub mod dkmsynth;
 pub mod dko;
 pub mod dsp;
@@ -42,12 +43,15 @@ pub mod dspscan;
 pub mod explain;
 pub mod expr;
 pub mod fit;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod fixture_card;
 pub mod fwnames;
 pub mod link;
 pub mod live;
 pub mod major3;
 pub mod modgen;
 pub mod module;
+pub mod module_summary;
 pub mod objdiff;
 pub mod owners;
 pub mod pack;
@@ -71,6 +75,7 @@ pub mod service_resource;
 pub mod services;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod size_cli;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod svccheck;
 pub mod syspkg;
 pub mod typed;

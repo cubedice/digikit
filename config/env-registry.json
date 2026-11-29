@@ -137,6 +137,10 @@
    "owner": "rust:packages/emulator",
    "purpose": "Output file path: the DSP peer logs every DSPI2 frame the ColdFire sends (DSPILOG1 binary)"
   },
+  "DIGI_DSP_FIXTURE_BIN": {
+   "owner": "tools/devtools",
+   "purpose": "Path to a prebuilt dsp-fixture binary for `wb module fixture-test`; without it the CLI builds the release binary on demand"
+  },
   "DIGI_DSP_MODEL_LOG": {
    "owner": "rust:packages/emulator",
    "purpose": "Output file path: per-frame DSP tier counters as CSV"
@@ -484,6 +488,10 @@
   "DIGI_SHARC_RIG": {
    "owner": "ts:packages/sharc-rig-kit",
    "purpose": "Path to the sharc-rig binary (default dist/bin/sharc-rig)"
+  },
+  "DIGI_SNAPSHOT_MAX_GB": {
+   "owner": "rust:packages/emulator",
+   "purpose": "Size cap in GB of the daemon's snapshot store (least recently used entries are deleted after a new one is published; default 5, 0 for no cap)."
   },
   "DIGI_SNAPSHOT_DIR": {
    "owner": "rust:packages/emulator",

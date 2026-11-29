@@ -19,5 +19,5 @@ dkrt_svc_rt::service!(
     &[],
     parts = [],
     hooks = [],
-    fills = [("tk_vec", seam::tk_vec_table, dt2),]
+    fills = [("tk_vec", seam::tk_vec_table, sample_pool = "stock"),]
 );

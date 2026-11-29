@@ -4,9 +4,12 @@ other (`served_by = "track-keyboard"`), so the packer gives the package a hard n
 
 import json
 
+import pytest
 from canopy_paths import MODULE
 
 from tools.patchkit import patchkit
+
+pytestmark = pytest.mark.integration
 
 
 def test_the_canopy_package_needs_the_instrument_and_track_keyboard_services(tmp_path):

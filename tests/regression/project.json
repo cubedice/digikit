@@ -111,6 +111,24 @@
         "command": "pnpm exec vitest run --config vitest.host.config.ts --project regression-host",
         "cwd": "."
       }
+    },
+    "test-host-integration": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "Level integration: build cards with PlusDrive and the system package, or compile and exercise the linked CANOPY Sound transaction.",
+      "dependsOn": ["plusdrive-format:cli", "core/runtime:package"],
+      "inputs": [
+        "hostTests",
+        "^hostTests",
+        "{workspaceRoot}/vitest.host/regression-host-integration.json",
+        "{workspaceRoot}/runtime/platform/instrument-play/src/cf/**/*",
+        "{workspaceRoot}/sdk/include/**/*"
+      ],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project regression-host-integration",
+        "cwd": "."
+      }
     }
   },
   "metadata": {

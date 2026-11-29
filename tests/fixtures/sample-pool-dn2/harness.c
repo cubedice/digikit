@@ -794,7 +794,12 @@ int main(int argc, char **argv)
         printf("a %d sends %d free %u\n", done_res[0], sends, dkpool_free_frames());
     } else if (!strcmp(s, "badfile")) {
         make_file("bad", 20, 3000, 2, 1);
-        printf("missing %d bad %d\n", load(1, "nope", &H[0]), load(2, "bad", &H[0]));
+        {
+            int missing_rc =
+                load(1, "nope", &H[0]); /* in order: argument evaluation order is unspecified */
+            int bad_rc = load(2, "bad", &H[0]);
+            printf("missing %d bad %d\n", missing_rc, bad_rc);
+        }
         printf("free %u\n", dkpool_free_frames());
     } else if (!strcmp(s, "tokens")) {
         make_file("a", 21, 3000, 2, 0);

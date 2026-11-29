@@ -42,6 +42,7 @@ use crate::{
     load,
     proto::{Params, RpcError, RpcResult, base64, code},
     runtime_patch,
+    snapshot_store::SnapshotStore,
 };
 
 pub const MAX_SYX: usize = 32 * 1024 * 1024;
@@ -394,9 +395,12 @@ pub struct Config {
     pub audio_alt: Vec<AudioOptions>,
     pub scenario: Option<ScenarioSetup>,
     pub mode: Mode,
-    /// The run directory. Patched-firmware snapshots are cached in `<run_dir>/patched`, or in `DIGI_SNAPSHOT_DIR` when it is set
+    /// The run directory. Patched-firmware snapshots are cached in `Config::snapshot_dir`, else `<run_dir>/patched`, or in `DIGI_SNAPSHOT_DIR` when it is set
     /// (a store that many run dirs share: its entries are named by their content key).
     pub run_dir: PathBuf,
+    /// An explicit snapshot store; it takes precedence over `DIGI_SNAPSHOT_DIR` and `<run_dir>/patched`. A host that gives
+    /// identical cards a shared boot cache sets it, instead of the process environment.
+    pub snapshot_dir: Option<PathBuf>,
     pub events: Events,
     /// Called on the controller thread when `quit` arrives, after the reply.
     pub on_quit: Option<Box<dyn Fn() + Send>>,
@@ -446,6 +450,7 @@ impl Config {
             scenario: None,
             mode: Mode::Ui,
             run_dir: PathBuf::from("out/native/run"),
+            snapshot_dir: None,
             events: Events::default(),
             on_quit: None,
             remember_card: false,
@@ -741,6 +746,7 @@ struct Actor {
     /// The ready inputs of other devices (`Config::audio_alt`): a firmware of one of them boots coupled on its own DSP.
     audio_alt: Vec<AudioOptions>,
     run_dir: PathBuf,
+    snapshot_dir: Option<PathBuf>,
     events: Events,
     on_quit: Option<Box<dyn Fn() + Send>>,
     runtime: Option<Runtime>,
@@ -890,6 +896,7 @@ impl Actor {
             audio_alt: config.audio_alt,
             audio: config.audio.filter(|_| config.dsp != Some(false)),
             run_dir: config.run_dir,
+            snapshot_dir: config.snapshot_dir,
             events: config.events,
             on_quit: config.on_quit,
             runtime: None,
@@ -1623,8 +1630,10 @@ impl Actor {
     /// adopt, or a device folder card (`adopt_card_folder`).
     /// The directory of the booted-state snapshots (see `Config::run_dir`).
     fn snapshot_root(&self) -> PathBuf {
-        std::env::var_os("DIGI_SNAPSHOT_DIR")
-            .map_or_else(|| self.run_dir.join("patched"), PathBuf::from)
+        self.snapshot_dir.clone().unwrap_or_else(|| {
+            std::env::var_os("DIGI_SNAPSHOT_DIR")
+                .map_or_else(|| self.run_dir.join("patched"), PathBuf::from)
+        })
     }
 
     fn card_synced(&self, image: Option<&Path>) -> bool {
@@ -3609,10 +3618,10 @@ impl Actor {
                             .map(|()| json!({"capturing": path}))
                             .map_err(RpcError::io)
                     }
-                    "capture_stop" => {
-                        r.stop_pcm_capture();
-                        Ok(json!({"capturing": null}))
-                    }
+                    "capture_stop" => r
+                        .stop_pcm_capture()
+                        .map(|()| json!({"capturing": null}))
+                        .map_err(RpcError::io),
                     _ => Err(RpcError::bad_params(
                         "action is start, report, capture or capture_stop",
                     )),
@@ -4469,6 +4478,9 @@ impl Actor {
             runtime.poke_ram(base, ram).map_err(&rejected)?;
         }
         let cache_hit = start != "cold" && cache.as_ref().is_some_and(|p| p.is_file());
+        if cache_hit && let Some(path) = &cache {
+            SnapshotStore::used(path);
+        }
         if let Some(path) = &cache {
             report["cache_dir"] = path.display().to_string().into();
         }
@@ -4904,6 +4916,7 @@ impl Actor {
         };
         let cache_hit = start != "cold" && snapshot.is_file();
         if cache_hit {
+            SnapshotStore::used(&pair);
             install.report["start_used"] = "snapshot-cache".into();
             install.report["cache_hit"] = true.into();
             install.report["snapshot_ok"] = true.into();
@@ -5018,7 +5031,12 @@ impl Actor {
                     match booted {
                         // The boot's own result is reported even when another boot published the same pair first.
                         Ok(report) => publish_pair(&worker_tmp, &worker_pair)
-                            .map(|_| report)
+                            .map(|_| {
+                                if let Some(root) = worker_pair.parent() {
+                                    SnapshotStore::from_env(root).evict_except(&worker_pair);
+                                }
+                                report
+                            })
                             .map_err(|e| format!("publish {}: {e}", worker_pair.display())),
                         Err(e) => {
                             let _ = std::fs::remove_dir_all(&worker_tmp);

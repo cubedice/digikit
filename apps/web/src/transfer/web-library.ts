@@ -2,6 +2,12 @@
 // site ships (public/modules/index.json, made by scripts/gen-modules.mjs) with their prebuilt .dkm files per device, plus the .dkm files the user adds.
 import { hexOf } from '@digi/dk-session';
 import { headerInfo } from '@digi/workbench-core/modules/dktransfer.ts';
+import { memoryBlobStore, type BlobStore } from '@digi/workbench-core/blob-store.ts';
+import type { DkmodReader } from '@digi/workbench-core/library/dkmod-reader.ts';
+import { sha256Hex } from '@digi/workbench-core/runtime/local-inputs.ts';
+import { createLibrary, type Library } from '@digi/workbench-core/library/library.ts';
+import type { LibrarySource } from '@digi/workbench-core/library/library-source.ts';
+import type { ModuleCompiler } from '@digi/workbench-core/library/module-compiler.ts';
 import type { LibraryFile, TransferLibrary, TransferSource } from '@digi/workbench-core/transfer/env.ts';
 
 export interface ShippedFile {
@@ -51,7 +57,22 @@ export interface Fetchers {
 
 const USER = 'added/';
 
-export function createWebLibrary(fetchers: Fetchers): { library: TransferLibrary; source: TransferSource } {
+/** What the model of the library (workbench-core/src/library) needs besides the files; without a reader a `.dkmod` cannot be imported here. */
+export interface WebLibraryOptions {
+  blobs?: BlobStore;
+  dkmod?: DkmodReader;
+  compiler?: ModuleCompiler;
+  /**
+   * The reader and the compiler, when they have to be loaded first (patchkit.wasm and the toolchain download on first use). Asked at the first
+   * `.dkmod` the user adds or the first list; resolves to undefined where the toolchain is not available: the site then refuses a `.dkmod` with a message.
+   */
+  load?: () => Promise<{ dkmod: DkmodReader; compiler: ModuleCompiler } | undefined>;
+}
+
+export function createWebLibrary(
+  fetchers: Fetchers,
+  options: WebLibraryOptions = {},
+): { library: TransferLibrary; source: TransferSource; modules: Library } {
   let index:
     | Promise<{
         modules: ShippedModule[];
@@ -75,30 +96,24 @@ export function createWebLibrary(fetchers: Fetchers): { library: TransferLibrary
   let knownPorts: ShippedFile[] = [];
   const added = new Map<string, { data: Uint8Array; id: string }>();
 
-  const library: TransferLibrary = {
-    async scan(device): Promise<LibraryFile[]> {
+  /** The files the site ships. */
+  const shippedSource: LibrarySource = {
+    id: 'shipped',
+    async scan(device) {
       const shippedIndex = await shipped();
       known = shippedIndex.modules;
       knownServices = shippedIndex.services[device] ?? [];
       knownPorts = shippedIndex.ports[device] ?? [];
-      const mine = new Set([...added.values()].map((a) => a.id));
       const out: LibraryFile[] = [];
       for (const m of known) {
         const f = m.devices[device];
-        // a file the user added with the same module id replaces the shipped one
-        if (f && !mine.has(m.id)) out.push({ path: f.file, size: f.size });
+        if (f) out.push({ path: f.file, size: f.size });
       }
       // the .dks services the modules need, as built, and the port files of the firmware versions the site knows: the backend uploads them with the modules
       for (const f of [...knownServices, ...knownPorts]) out.push({ path: f.file, size: f.size });
-      for (const [name, a] of added) out.push({ path: USER + name, size: a.data.length });
       return out;
     },
     async read(_device, path) {
-      if (path.startsWith(USER)) {
-        const a = added.get(path.slice(USER.length));
-        if (!a) throw new Error(`${path} is not in the list any more`);
-        return a.data;
-      }
       const f = [...known.flatMap((m) => Object.values(m.devices)), ...knownServices, ...knownPorts].find(
         (x) => x.file === path,
       );
@@ -107,13 +122,86 @@ export function createWebLibrary(fetchers: Fetchers): { library: TransferLibrary
         throw new Error(`${path} does not match modules/index.json: reload the page to get the current files`);
       return data;
     },
+  };
+
+  /** The files the user added (kept until the page is reloaded). */
+  const addedSource: LibrarySource = {
+    id: 'added',
+    scan: async () => [...added].map(([name, a]) => ({ path: USER + name, size: a.data.length })),
+    async read(_device, path) {
+      const a = added.get(path.slice(USER.length));
+      if (!a) throw new Error(`${path} is not in the list any more`);
+      return a.data;
+    },
+    async keep(name, data) {
+      added.set(name, { data, id: headerInfo(data)?.name ?? '' });
+      return USER + name;
+    },
+    async remove(path) {
+      added.delete(path.slice(USER.length));
+    },
+  };
+
+  const deps = { sources: [shippedSource, addedSource], blobs: options.blobs ?? memoryBlobStore() };
+  const plain = createLibrary({
+    ...deps,
+    ...(options.compiler ? { compiler: options.compiler } : {}),
+    ...(options.dkmod ? { dkmod: options.dkmod } : {}),
+  });
+  // with `load`: the library that can read and compile packages, once it is there (undefined: the plain one stays)
+  let loaded: Promise<Library | undefined> | undefined;
+  const full = (): Promise<Library | undefined> => {
+    if (!options.load) return Promise.resolve(undefined);
+    loaded ??= options.load().then((l) => (l ? createLibrary({ ...deps, ...l }) : undefined));
+    return loaded;
+  };
+  const modules: Library = {
+    list: async (target) => ((await full()) ?? plain).list(target),
+    compile: async (entry, target) => ((await full()) ?? plain).compile(entry, target),
+    importFile: async (bytes, name) => ((await full()) ?? plain).importFile(bytes, name),
+    remove: async (entry) => ((await full()) ?? plain).remove(entry),
+    compiledGroup: async (device, id) => ((await full()) ?? plain).compiledGroup(device, id),
+    compiledSize: async (device, id) => ((await full()) ?? plain).compiledSize(device, id),
+  };
+
+  const library: TransferLibrary = {
+    async scan(device): Promise<LibraryFile[]> {
+      const mine = new Set([...added.values()].map((a) => a.id));
+      const out = await shippedSource.scan(device);
+      // a file the user added with the same module id replaces the shipped one
+      const replaced = new Set(known.filter((m) => mine.has(m.id)).map((m) => m.devices[device]?.file));
+      const kept = out.filter((f) => !replaced.has(f.path));
+      // the transfer list holds built files: a package is not one
+      return [...kept, ...(await addedSource.scan(device)).filter((f) => !f.path.endsWith('.dkmod'))];
+    },
+    read: (device, path) => (path.startsWith(USER) ? addedSource.read(device, path) : shippedSource.read(device, path)),
+    removable: (path) => path.startsWith(USER) && added.has(path.slice(USER.length)),
+    async removeFiles(paths) {
+      const lines: string[] = [];
+      for (const path of paths) {
+        const name = path.slice(USER.length);
+        const a = path.startsWith(USER) ? added.get(name) : undefined;
+        if (!a) continue;
+        const isPackage = name.endsWith('.dkmod');
+        await modules.remove({
+          source: addedSource.id,
+          path,
+          kind: isPackage ? 'dkmod' : 'built',
+          ...(isPackage ? { hash: await sha256Hex(a.data) } : {}),
+        });
+        lines.push(`Removed ${name}`);
+      }
+      return lines;
+    },
     async addFiles(files) {
       const lines: string[] = [];
       for (const f of files) {
-        const h = headerInfo(f.data);
-        if (!h) throw new Error(`${f.name} is not a .dkm module file.`);
-        added.set(f.name, { data: f.data, id: h.name });
-        lines.push(`Added ${f.name} (${h.name} ${h.version}) to the list`);
+        if (f.name.endsWith('.dkmod') && !options.dkmod && !(await full())) {
+          lines.push(`${f.name} was not added: Importing .dkmod files on the site is not supported yet`);
+          continue;
+        }
+        const r = await modules.importFile(f.data, f.name);
+        lines.push(`Added ${f.name} (${r.id} ${r.version}) to the list`);
       }
       return lines;
     },
@@ -131,5 +219,5 @@ export function createWebLibrary(fetchers: Fetchers): { library: TransferLibrary
       return size ? { url: fetchers.url(`src/${id}/${path}`), size } : undefined;
     },
   };
-  return { library, source };
+  return { library, source, modules };
 }
