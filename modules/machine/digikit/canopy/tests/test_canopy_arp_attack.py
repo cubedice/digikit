@@ -152,14 +152,15 @@ def test_arp_retains_slower_selected_attack_and_pad_minimum(canopy, attack, opti
 
 def test_arp_onset_guard_does_not_change_adsr_release(canopy):
     controls = source_controls("additive", 127)
-    amp = native_amp(attack=1, sustain=1, release=0.99)
+    release = 0.997
+    amp = native_amp(attack=1, sustain=1, release=release)
     canopy([note(1, 60)], controls=controls, native=amp, blocks=8)
     r = canopy(controls=controls, native=amp, state_edits={146: 45000})
     assert r["state"][137] == 0
     assert [wt_float(word) for word in r["amp_curve"]] == pytest.approx(
-        [0.99**i for i in range(32)], rel=1e-6
+        [release**i for i in range(32)], rel=1e-6
     )
-    assert wt_float(r["state"][143]) == pytest.approx(0.99**32, rel=1e-6)
+    assert wt_float(r["state"][143]) == pytest.approx(release**32, rel=1e-6)
 
 
 def test_arp_ahd_tail_keeps_partial_onset_when_replaced(canopy):
@@ -175,3 +176,49 @@ def test_arp_ahd_tail_keeps_partial_onset_when_replaced(canopy):
         [(32 + i) / 256 for i in range(32)], abs=1e-7
     )
     assert wt_float(second["state"][143]) == 0.125
+
+
+@pytest.mark.parametrize("canopy_object", [False], indirect=True, ids=["direct"])
+@pytest.mark.parametrize(
+    "family", ["additive", "wavetable", "fm", "wavetable-fm", "sync"]
+)
+@pytest.mark.parametrize("transition", ["keyup", "decay", "ahd"])
+def test_fast_native_amp_falls_smoothly_at_note_edges(canopy, family, transition):
+    # Stock DTII 1.17's shortest DEC/REL coefficient drops 62.7% in one sample.
+    shortest = wt_float(0x3EBEDA51)
+    amp = native_amp(
+        mode=1 if transition == "ahd" else 2,
+        attack=1,
+        hold=11 if transition == "ahd" else 0xFFFFFFFF,
+        decay=shortest if transition == "decay" else 1,
+        sustain=0.25 if transition == "decay" else 1,
+        release=shortest,
+    )
+    if family == "sync":
+        from test_canopy_sync import sync_controls
+
+        controls = sync_controls(70)
+    else:
+        controls = source_controls(family, 0)
+
+    keyup = {"keyup": 10, "ahd": 2}.get(transition)
+    gains, pcm = [], []
+    for block in range(40):
+        events = []
+        if block == 0:
+            events = [note(1, 48, velocity=127)]
+        elif block == keyup:
+            events = [note(1, 48, off=True)]
+        result = canopy(events, controls=controls, native=amp, post_amp=True)
+        gains.extend(wt_float(word) for word in result["common_amp"])
+        pcm.extend(wt_float(word) for word in result["out"])
+
+    assert gains[0] == 0
+    assert max(gains) == 1
+    assert max(abs(sample) for sample in pcm) > 0.005
+    drops = [a - b for a, b in zip(gains, gains[1:], strict=False)]
+    first_drop = next(i for i, drop in enumerate(drops) if drop > 0)
+    assert drops[first_drop] < 0.0003
+    assert max(drops) < 0.0051
+    target = 0.25 if transition == "decay" else 0.0
+    assert gains[-1] == pytest.approx(target, abs=0.015)

@@ -6315,6 +6315,72 @@ mark = "D"
 rule = "fw/dsp/voice:sharc_func"
 
 [[anchor]]
+name = "dsp.voice.site.native_amp_fade"
+cpu = "sharc"
+kind = "code"
+addr = 0x2838df86
+pm = 0x1c6fc3
+len = 6
+sha256 = "26e903513a2d258b1e6ee072b29382c714a93673aa93378d418ebd6a07c60873"
+mark = "D"
+rule = "fw/dsp/voice:sharc_func"
+
+[[anchor]]
+name = "dsp.voice.site.native_amp_fade.next"
+cpu = "sharc"
+kind = "code"
+addr = 0x2838df8c
+pm = 0x1c6fc6
+len = 6
+sha256 = "f4dbb920b8294524b1ace698e942ab2d054bb87120de1fd4c31a18446a8d0357"
+mark = "D"
+rule = "fw/dsp/voice:sharc_func"
+
+[[anchor]]
+name = "dsp.voice.site.native_amp_fade.skip"
+cpu = "sharc"
+kind = "code"
+addr = 0x2838e00c
+pm = 0x1c7006
+len = 6
+sha256 = "ba256102118ab8cbd1a38fd16c8807b8e69ee467101f1c6d59237300d45f9a7a"
+mark = "D"
+rule = "fw/dsp/voice:sharc_func"
+
+[[anchor]]
+name = "dsp.voice.site.native_amp_reset"
+cpu = "sharc"
+kind = "code"
+addr = 0x2838d4e8
+pm = 0x1c6a74
+len = 6
+sha256 = "c9f59cf600c9a32571c0aa9a31747b8de5c080b36a4335f2f522602c775ff892"
+mark = "D"
+rule = "fw/dsp/voice:sharc_func"
+
+[[anchor]]
+name = "dsp.voice.site.native_amp_reset.skip"
+cpu = "sharc"
+kind = "code"
+addr = 0x2838d4ee
+pm = 0x1c6a77
+len = 6
+sha256 = "f899af56f4aa793ba1a16999d5a7d820316b17cd58b9556b28e13485b73ae230"
+mark = "D"
+rule = "fw/dsp/voice:sharc_func"
+
+[[anchor]]
+name = "dsp.voice.site.native_amp_reset.take"
+cpu = "sharc"
+kind = "code"
+addr = 0x2838d8ce
+pm = 0x1c6c67
+len = 4
+sha256 = "0f0db6349921a312678b9b8e34594c82b838d2965c371bdf3be61f29648bf9ad"
+mark = "D"
+rule = "fw/dsp/voice:sharc_func"
+
+[[anchor]]
 name = "dsp.voice.site.render_entry.next"
 cpu = "sharc"
 kind = "code"
@@ -7189,6 +7255,16 @@ name = "dsp.voice.hook.envelope_workspace"
 site = "dsp.voice.site.envelope_workspace"
 mode = "replace"
 clobbers = ["i1"]
+
+[[hook]]
+name = "dsp.voice.hook.native_amp_fade"
+site = "dsp.voice.site.native_amp_fade"
+mode = "replace"
+
+[[hook]]
+name = "dsp.voice.hook.native_amp_reset"
+site = "dsp.voice.site.native_amp_reset"
+mode = "replace"
 
 [[hook]]
 name = "dsp.voice.hook.render_entry"

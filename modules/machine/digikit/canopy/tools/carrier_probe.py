@@ -35,14 +35,18 @@ STACK, RECORD, BUFFER, SAMPLE_RECORD = (
     0x20093000,
 )
 END = 0xB9F100
+FADE_GATE, FADE_SKIP = 0x1C6FC3, 0x1C7006
+RESET_GATE, RESET_TAKE, RESET_SKIP = 0x1C6A74, 0x1C6C67, 0x1C6A77
+TYPE_CACHE = 0x255970
 
 
-def carrier_policy(blob, *, velocity_hook=False):
+def carrier_policy(blob, *, velocity_hook=False, native_amp_edges=False):
     """Execute the adapter policy, keeping its per-track state between calls."""
     path = (
         Path(__file__).resolve().parents[5]
         / "runtime/platform/midi-events/src/dsp/carrier.s"
     )
+    fade = path.parents[3] / "instrument-play/src/dsp/native-fade.s"
     obj = pk_sharc.assemble(
         "\n".join(
             path.with_name(name).read_text()
@@ -74,6 +78,8 @@ def carrier_policy(blob, *, velocity_hook=False):
         + "\n.PKDATA _mi_epoch, 4;\n"
         # Stands in for the instrument adapter's per-slot V7 gains (_mi_post_ptr).
         + ".PKDATA _probe_post_gains, 128;\n"
+        + ".PKDATA _probe_process_rows, 32;\n"
+        + (fade.read_text() if native_amp_edges else "")
     )
     address = 0x20094000
     sections, initial = {}, {}
@@ -95,6 +101,12 @@ def carrier_policy(blob, *, velocity_hook=False):
             "_mi_envelope_next": ENVELOPE + 3,
             "_mi_workspace_next": WORKSPACE + 3,
             "_mi_velocity_next": 0x1C6A31,
+            "_iv_native_fade_next": FADE_GATE + 3,
+            "_iv_native_fade_skip": FADE_SKIP,
+            "_iv_native_reset_take": RESET_TAKE,
+            "_iv_native_reset_skip": RESET_SKIP,
+            "_iv_native_type_cache": TYPE_CACHE,
+            "_ir_process_rows": symbols["_probe_process_rows"],
         },
     )
     jump = pk_sharc.link(
@@ -122,6 +134,20 @@ def carrier_policy(blob, *, velocity_hook=False):
                 linked.symbols,
             )
         )
+    if native_amp_edges:
+        for site, handler in (
+            (FADE_GATE, "_iv_native_fade"),
+            (RESET_GATE, "_iv_native_reset"),
+        ):
+            codes.append(
+                pk_sharc.link(
+                    pk_sharc.assemble(
+                        f".SECTION/PM seg_pmco;\n.EXTERN {handler};\nJUMP {handler};\n"
+                    ),
+                    site,
+                    linked.symbols,
+                )
+            )
     blocks = list(parse_blocks(blob))
     image = blob
     for code in codes:
