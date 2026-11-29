@@ -1,4 +1,4 @@
-// The DT2 dispatcher's stock end-of-block fade handles a single voice restart.
+// The stock dispatcher's end-of-block fade handles a single voice restart.
 // CANOPY's per-note AMP already shapes both sides of a retrigger, so that
 // extra fade would drive sample 31 to zero and jump up again on the next block.
 .SECTION/PM seg_pmco;
