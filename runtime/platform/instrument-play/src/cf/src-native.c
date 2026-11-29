@@ -437,13 +437,13 @@ static uint32_t diagram_mask(uint32_t page, const CvDisplay *d)
 {
     uint32_t family = d->family;
     if (page == CS_VOICE)
-        return family == CP_FAMILY_WT   ? 0x1e
-               : family == CP_FAMILY_FM ? 0x40
+        return family == CP_FAMILY_WT     ? 0x1e
+               : family == CP_FAMILY_FM   ? 0x40
                : family == CP_FAMILY_SYNC ? 0
                                           : 0x70;
     if (page == CS_FM_ENV)
-        return family == CP_FAMILY_WT   ? 0x07
-               : family == CP_FAMILY_FM ? 0x0f
+        return family == CP_FAMILY_WT     ? 0x07
+               : family == CP_FAMILY_FM   ? 0x0f
                : family == CP_FAMILY_SYNC ? 0xcf
                                           : 0;
     return 0x40;

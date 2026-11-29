@@ -82,8 +82,11 @@ def test_extended_sync_mirrors_modulate_only_their_lane(
     _, values = effective(playback, controls)
     base = (controls[word] >> shift) & 65535
     assert (values[word] >> shift) & 65535 == min(high, base + (high - low) // 2)
-    changed_words = {index for index, (before, after) in enumerate(zip(controls, values))
-                     if before != after}
+    changed_words = {
+        index
+        for index, (before, after) in enumerate(zip(controls, values, strict=True))
+        if before != after
+    }
     assert changed_words == ({2, word} if lane == 0 else {word})
 
 

@@ -39,9 +39,8 @@ int cp_valid(const CpPreset *p)
     const CpSyncWaveform *wave = &p->sync_waveform;
     int source_pw = CP_SYNC_PW_NEUTRAL + wave->source_pw;
     int carrier_pw = CP_SYNC_PW_NEUTRAL + wave->carrier_pw;
-    if (wave->source_shape > CP_SYNC_SOURCE_MAX ||
-        source_pw < CP_SYNC_PW_MIN || source_pw > CP_SYNC_PW_MAX ||
-        carrier_pw < CP_SYNC_PW_MIN || carrier_pw > CP_SYNC_PW_MAX ||
+    if (wave->source_shape > CP_SYNC_SOURCE_MAX || source_pw < CP_SYNC_PW_MIN ||
+        source_pw > CP_SYNC_PW_MAX || carrier_pw < CP_SYNC_PW_MIN || carrier_pw > CP_SYNC_PW_MAX ||
         wave->carrier_tune < -CP_SYNC_TUNE_BIAS || wave->carrier_tune > CP_SYNC_TUNE_BIAS)
         return 0;
     if (p->control[CP_WT_CLOCK] && p->control[CP_WT_RATE] > 7)
@@ -208,8 +207,8 @@ int cp_decode(CpPreset *out, const uint8_t *b, uint32_t length)
         p.sync_env = (int8_t)(b[132] < 128 ? b[132] : (int)b[132] - 256);
         if (waveform) {
             uint16_t tune = (uint16_t)((uint16_t)b[136] << 8 | b[137]);
-            if (b[134] < CP_SYNC_PW_MIN || b[134] > CP_SYNC_PW_MAX ||
-                b[135] < CP_SYNC_PW_MIN || b[135] > CP_SYNC_PW_MAX || tune > CP_SYNC_TUNE_MAX)
+            if (b[134] < CP_SYNC_PW_MIN || b[134] > CP_SYNC_PW_MAX || b[135] < CP_SYNC_PW_MIN ||
+                b[135] > CP_SYNC_PW_MAX || tune > CP_SYNC_TUNE_MAX)
                 return -1;
             p.sync_waveform.source_shape = b[133];
             p.sync_waveform.source_pw = (int8_t)(b[134] - CP_SYNC_PW_NEUTRAL);

@@ -124,8 +124,7 @@ static inline uint32_t cp_wave_family(uint32_t wave)
 static inline int cp_has_sync_waveforms(const CpPreset *p)
 {
     const CpSyncWaveform *w = &p->sync_waveform;
-    return p->sync_shape > 1 || w->source_shape || w->source_pw || w->carrier_pw ||
-           w->carrier_tune;
+    return p->sync_shape > 1 || w->source_shape || w->source_pw || w->carrier_pw || w->carrier_tune;
 }
 static inline int cp_has_sync_controls(const CpPreset *p)
 {
@@ -149,8 +148,7 @@ static inline void cp_sync_waveform(uint16_t *source, const CpSyncWaveform *wave
     source[1 + CP_SYNC_SOURCE_SHAPE - 16] = waveform->source_shape;
     source[1 + CP_SYNC_SOURCE_PW - 16] = (uint16_t)(CP_SYNC_PW_NEUTRAL + waveform->source_pw);
     source[1 + CP_SYNC_CARRIER_PW - 16] = (uint16_t)(CP_SYNC_PW_NEUTRAL + waveform->carrier_pw);
-    source[1 + CP_SYNC_CARRIER_TUNE - 16] =
-        (uint16_t)(CP_SYNC_TUNE_BIAS + waveform->carrier_tune);
+    source[1 + CP_SYNC_CARRIER_TUNE - 16] = (uint16_t)(CP_SYNC_TUNE_BIAS + waveform->carrier_tune);
 }
 /* Initialize the extension without changing any legacy sound parameter. */
 void cp_wavetable_defaults(uint16_t controls[CP_CONTROLS]);

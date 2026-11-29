@@ -71,8 +71,8 @@ static const IlpRange ranges[] = {{0, 12, 0},
                                   {7356, 200, ILP_SYNC_ENV}};
 /* A later WAVE choice cannot grow its original range into the next ID. */
 enum { SYNC_WAVE_ORDINAL = 6740 };
-static const uint8_t sync_controls[] = {CP_SYNC_SHAPE,   CP_SYNC_WINDOW,  CP_SYNC_ATTACK,
-                                        CP_SYNC_DECAY,   CP_SYNC_SUSTAIN, CP_SYNC_RELEASE,
+static const uint8_t sync_controls[] = {CP_SYNC_SHAPE, CP_SYNC_WINDOW,  CP_SYNC_ATTACK,
+                                        CP_SYNC_DECAY, CP_SYNC_SUSTAIN, CP_SYNC_RELEASE,
                                         CP_SYNC_ENV};
 #define RANGE_COUNT (sizeof(ranges) / sizeof(ranges[0]))
 uint32_t ilp_id_for(uint32_t family, uint32_t control)

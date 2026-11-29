@@ -336,8 +336,8 @@ int main(int argc, char **argv)
                ui.value[id] == 1);
         assert(cs_edit(&ui, ui.token, 4, INT32_MIN, 0, &id) == CS_EDIT &&
                id == CP_SYNC_CARRIER_PW && ui.value[id] == 5);
-        assert(cs_edit(&ui, ui.token, 5, INT32_MAX, 0, &id) == CS_EDIT &&
-               id == CP_SYNC_SOURCE_PW && ui.value[id] == 95);
+        assert(cs_edit(&ui, ui.token, 5, INT32_MAX, 0, &id) == CS_EDIT && id == CP_SYNC_SOURCE_PW &&
+               ui.value[id] == 95);
         assert(cs_edit(&ui, ui.token, 6, INT32_MIN, 0, &id) == CS_EDIT &&
                id == CP_SYNC_CARRIER_TUNE && ui.value[id] == 0);
         assert(cs_edit(&ui, ui.token, 6, 56, 0, &id) == CS_EDIT && ui.value[id] == 896);

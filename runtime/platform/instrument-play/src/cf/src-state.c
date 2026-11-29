@@ -44,8 +44,7 @@ static void activate_sync(const CsState *s, uint16_t values[CP_CONTROLS])
     values[CP_SYNC_SOURCE_SHAPE] = s->sync_waveform.source_shape;
     values[CP_SYNC_SOURCE_PW] = (uint16_t)(s->sync_waveform.source_pw + CP_SYNC_PW_NEUTRAL);
     values[CP_SYNC_CARRIER_PW] = (uint16_t)(s->sync_waveform.carrier_pw + CP_SYNC_PW_NEUTRAL);
-    values[CP_SYNC_CARRIER_TUNE] =
-        (uint16_t)(s->sync_waveform.carrier_tune + CP_SYNC_TUNE_BIAS);
+    values[CP_SYNC_CARRIER_TUNE] = (uint16_t)(s->sync_waveform.carrier_tune + CP_SYNC_TUNE_BIAS);
     values[CP_SYNC_ENV] = (uint16_t)(s->sync_env + CP_SYNC_ENV_NEUTRAL);
     for (uint32_t id = CP_SYNC_ATTACK; id <= CP_SYNC_RELEASE; ++id)
         values[id] = s->fm[id - 15];
@@ -77,9 +76,17 @@ static uint32_t range_max(const CsState *s, uint32_t id)
 {
     uint32_t source = cs_family(s);
     /* Use a data lookup so the ColdFire compiler has no inline jump table. */
-    static const uint16_t sync_high[] = {
-        CP_SYNC_SHAPE_MAX, 127, CP_SYNC_SOURCE_MAX, CP_SYNC_PW_MAX, CP_SYNC_PW_MAX,
-        127, 127, 100, 127, 200, CP_SYNC_TUNE_MAX};
+    static const uint16_t sync_high[] = {CP_SYNC_SHAPE_MAX,
+                                         127,
+                                         CP_SYNC_SOURCE_MAX,
+                                         CP_SYNC_PW_MAX,
+                                         CP_SYNC_PW_MAX,
+                                         127,
+                                         127,
+                                         100,
+                                         127,
+                                         200,
+                                         CP_SYNC_TUNE_MAX};
     if (source == CP_FAMILY_SYNC && id >= CP_SYNC_SHAPE && id <= CP_SYNC_CARRIER_TUNE)
         return sync_high[id - CP_SYNC_SHAPE];
     if (source == CP_FAMILY_FM && id >= 16 && id < 28)
@@ -389,9 +396,8 @@ int cs_lock_step(CsState *s, uint32_t token, uint32_t encoder, int32_t detents, 
     if (result != CS_EDIT)
         return result;
     *next = (uint32_t)((int32_t)current + detents);
-    uint32_t maximum = cs_family(s) == CP_FAMILY_SYNC && control == CP_SYNC_SHAPE
-                           ? 1
-                           : cs_choice_max(s, control);
+    uint32_t maximum =
+        cs_family(s) == CP_FAMILY_SYNC && control == CP_SYNC_SHAPE ? 1 : cs_choice_max(s, control);
     if (is_list(s, control) && (*next == maximum || *next == minimum(s, control)))
         s->list_delta[encoder] = 0;
     return CS_EDIT;
