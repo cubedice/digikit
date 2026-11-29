@@ -248,6 +248,28 @@ _rv_head_validate:
     R2 = DM(T_ACTIVE,I2);
     R2 = PASS R2;
     IF EQ JUMP _rv_head_scalars;
+    // The committed bank keeps its full length. Use the motor's Q16
+    // prefix for this independent head, including changes while held.
+    R0 = DM(T_LOOP_Q16,I2);
+    R0 = PASS R0;
+    IF EQ JUMP _rv_head_config;
+    R1 = DM(4,I1);
+    R2 = FEXT R1 BY 0:16;
+    R2 = R2 * R0 (SSI);
+    R2 = LSHIFT R2 BY -16;
+    R1 = LSHIFT R1 BY -16;
+    R1 = R1 * R0 (SSI);
+    R1 = R1 + R2;
+    R2 = 4;
+    R1 = MAX(R1,R2);
+    DM(4,I1) = R1;
+    R2 = DM(1,I1);
+    COMP(R2,R1);
+    IF LT JUMP _rv_head_config;
+    R2 = 0;
+    DM(1,I1) = R2;
+    DM(RV_FRACTION,I1) = R2;
+_rv_head_config:
     R0 = DM(T_EFF_RATE,I2);
     R1 = DM(T_EFF_MIX,I2);
 _rv_head_scalars:

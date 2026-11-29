@@ -414,6 +414,48 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     b = await block(11, main | (100 << 19), 65536, 65536, 16);
     expect((await block()).status[6]).not.toBe(b.status[6]);
     expect(await sample(64)).toBe(0x1000e000);
+
+    // A shorter LEN during the first pass only takes effect once the full take is printed.
+    await block(14);
+    await block(9);
+    const captureFrames = 256,
+      shortFrames = 32,
+      slowQ16 = 24248;
+    const plain = (100 << 5) | (100 << 19); // 100% gain, no feedback, 100% wet.
+    rig.poke(timing / 4 + 1, captureFrames);
+    await block(11, plain, slowQ16, 65536);
+    input();
+    for (let i = 0; i < 32; ++i) rig.poke(ext / 4 + i, f2w(0.25));
+    b = await block(1, 0, 0, captureFrames, 8);
+    expect(b.status[2]! & 15).toBe(1);
+    b = await block(16, 0, 0, -16, captureFrames);
+    expect(slip(b.status)).toBe(240);
+    const partialFrame = b.status[6]!;
+    const [arrivals] = await rig.peek(tape + 26, 1); // T_WRITE_COUNT
+    expect(arrivals).toBe(1);
+
+    for (let i = 0; i < 32; ++i) rig.poke(ext / 4 + i, f2w(0.5));
+    const shortFraction = (shortFrames * 65536) / captureFrames;
+    b = await block(11, plain, slowQ16, 65536, shortFraction << 16);
+    expect(b.status[2]! & 15).toBe(1);
+    expect(b.status[5]).toBe(captureFrames);
+    expect(slip(b.status), 'pending LEN leaves the recording heads in place').toBe(240);
+    b = await block(16, 0, 0, 8, captureFrames);
+    expect(slip(b.status), 'PLAY still seeks within the full recording').toBe(248);
+    for (let i = 4; i < captureFrames / 32; ++i) b = await block();
+    expect(b.status[2]! & 15).toBe(0);
+    expect(b.status[5]).toBe(captureFrames);
+    expect(await rig.peek(tape + 16, 1), 'full-length PLAY seek is retired at close').toEqual([0]);
+    // The first old sample and final new sample of this cell contribute equally.
+    expect(await sample(partialFrame), 'LEN preserves the partial write').toBe(0x30000000);
+    expect(await sample(50), 'frames beyond the playback prefix are recorded').toBe(0x40000000);
+
+    for (let i = 0; i < 5; ++i) {
+      b = await block();
+      expect(b.status[6]).toBeLessThan(shortFrames);
+      expect(slip(b.status), 'earlier seek cannot read outside the shortened tape').toBe(0);
+      expect(b.audio.every(Number.isFinite)).toBe(true);
+    }
   } finally {
     await rig.close();
   }

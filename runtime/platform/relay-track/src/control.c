@@ -499,7 +499,9 @@ static unsigned clamp(int x, unsigned hi)
 static int route_ok(unsigned input);
 static unsigned grid(void)
 {
-    unsigned n = status[5] ? status[11] >> 8 : pp_record_steps();
+    unsigned n = status[5] ? status[11] >> 8 : 0;
+    if (!n)
+        n = pp_record_steps();
     return n ? n : 1;
 }
 static void turn(unsigned enc, int delta)
@@ -548,12 +550,16 @@ static void turn(unsigned enc, int delta)
                 send(enc == 5 ? RT_SEEK_WRITE : RT_SEEK_READ, ticks < 0 ? -frames : frames, length);
         }
         return;
-    } else if (enc == 7 && status[4] == track && status[5] && !first_pass()) {
+    } else if (enc == 7 && status[4] == track && (status[5] || first_pass())) {
         unsigned steps = grid();
         unsigned step = clamp((int)loop_steps(steps, s->loop_q16) + delta, steps);
         if (!step)
             step = 1;
-        s->loop_q16 = step == steps ? 0 : (step * 65536 + steps / 2) / steps;
+        unsigned length = step == steps ? 0 : (step * 65536 + steps / 2) / steps;
+        if (s->loop_q16 == length)
+            return;
+        s->loop_q16 = length;
+        redraw = 1;
     } else if (enc == 8)
         s->mix = clamp((int)s->mix + delta, 100);
     else
@@ -753,10 +759,10 @@ static void draw(u8 *view, u8 *b, unsigned values)
     static const char *const labels[8] = {"INPT",  "RATE", "",    "FDBK",
                                           "WRITE", "PLAY", "LEN", "MIX"};
     unsigned writing = (status[2] & 15) && (status[2] >> 8) == track;
-    unsigned fraction = current_loop_q16();
-    unsigned total = status[5], span = loop_frames(total, fraction);
+    unsigned total = status[5], loop_end = loop_frames(total, s->loop_q16);
+    unsigned span = first_pass() ? total : loop_end;
     unsigned write = span ? status[6] % span : 0, read = span ? (write + read_offset) % span : 0;
-    unsigned steps = grid(), length = loop_steps(steps, fraction);
+    unsigned steps = grid(), length = loop_steps(steps, s->loop_q16);
     char rate[6], feedback[4], mix[4], gain[4], len[8], write_at[8], read_at[8];
     unsigned speed = s->rate < 0 ? -s->rate : s->rate;
     rate[0] = s->rate < 0 ? '-' : '+';
@@ -827,7 +833,7 @@ static void draw(u8 *view, u8 *b, unsigned values)
         o = rtm_wave(track, live_revision, live_frames, 0, 1);
     if (!o && !live)
         o = rtm_wave_pending(track, status[9], total);
-    draw_waveform(b, o, live, writing, span, write, read);
+    draw_waveform(b, o, live, writing, loop_end, write, read);
 
     if (confirm >= 3) {
         static const char *const choices[] = {"CANCEL? YES", "SAVE? YES", "DISCARD? YES"};

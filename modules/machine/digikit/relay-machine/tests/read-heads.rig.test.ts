@@ -250,12 +250,12 @@ ${ampDone}`,
     const pack = (l: number, r: number) => ((l << 16) | (r & 0xffff)) >>> 0;
     const leftPcm = (i: number) => 13 * i - 1200;
     const rightPcm = (i: number) => 1700 - 7 * i;
-    const wave = (from: number, stride: number, sample: (i: number) => number) =>
+    const wave = (from: number, stride: number, sample: (i: number) => number, span = frames) =>
       Array.from({ length: 32 }, (_, i) => {
-        const phase = (from + stride * i + frames) % frames;
+        const phase = (from + stride * i + span) % span;
         const lo = Math.floor(phase);
         const frac = phase - lo;
-        return sample(lo) + frac * (sample((lo + 1) % frames) - sample(lo));
+        return sample(lo) + frac * (sample((lo + 1) % span) - sample(lo));
       });
     await pool(2, frames);
     for (let i = 0; i < frames; ++i) {
@@ -280,9 +280,39 @@ ${ampDone}`,
     rig.poke(tape, 1);
     rig.poke(tape + 19, (-32768) >>> 0); // T_EFF_RATE, −½.
     rig.poke(tape + 22, f2w(1)); // T_EFF_MIX.
+    rig.poke(tape + 31, 0); // T_LOOP_Q16, initially the full take.
     await note(lead, owner, 60);
     rig.poke(lead / 4 + 1, 4);
     expect(await render(lead)).toEqual([wave(4, -0.5, leftPcm), wave(4, -0.5, rightPcm)]);
+
+    await note(second, supportingTrack, 72);
+    expect(await render(second)).toEqual([wave(0, -1, leftPcm), wave(0, -1, rightPcm)]);
+
+    // Encoder G changes the owner's Q16 prefix while both read heads are held.
+    // The lead has passed frame 65 and must return to zero before its next fetch.
+    const shortened = Math.floor(frames / 4);
+    const headPosition = lead / 4 + 1;
+    rig.poke(tape + 31, 16384); // T_LOOP_Q16, one quarter of the take.
+    expect((await rig.peek(headPosition, 1))[0]).toBeGreaterThanOrEqual(shortened);
+    expect(await render(lead)).toEqual([wave(0, -0.5, leftPcm, shortened), wave(0, -0.5, rightPcm, shortened)]);
+    expect(await render(second)).toEqual([wave(0, -1, leftPcm, shortened), wave(0, -1, rightPcm, shortened)]);
+
+    // Interpolation crosses the shortened seam on both sides of the wrap.
+    rig.poke(tape + 19, 32768);
+    rig.poke(headPosition, shortened - 2);
+    expect(await render(lead)).toEqual([
+      wave(shortened - 2, 0.5, leftPcm, shortened),
+      wave(shortened - 2, 0.5, rightPcm, shortened),
+    ]);
+
+    // Restore while held and read past the previous trim point. The source
+    // data and the owner's shared motor position remain unchanged by the heads.
+    const phase = shortened - 4;
+    rig.poke(headPosition, phase);
+    rig.poke(tape + 31, 0);
+    expect(await render(lead)).toEqual([wave(phase, 0.5, leftPcm), wave(phase, 0.5, rightPcm)]);
+    expect(await rig.peek(row, 2)).toEqual([frames, 21]);
+    expect(await pool(22, ownerSlot, 250)).toBe(address);
     rig.poke(tape, 0);
 
     await pool(2, frames);

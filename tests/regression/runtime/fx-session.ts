@@ -31,7 +31,7 @@ import { expectRuntimeUi } from './ready.ts';
 import { moduleResultsNote } from './runtime-menu.ts';
 import { pollEmulated } from './waits.ts';
 import { bounded, word } from './guest-access.ts';
-import { evidence, evidenceCollector, type RequireAudible } from './fx-evidence.ts';
+import { evidenceCollector, type RequireAudible } from './fx-evidence.ts';
 import { options } from './devices.ts';
 import { expectLifetimeSafety } from './lifetime-safety.ts';
 import { pickSine, type Rt } from './panel-waits.ts';
@@ -249,7 +249,13 @@ export function withPreparedFxSession(device: Device, scope: string, config: Pre
     if (typeof epoch !== 'number') throw new Error('route status lacks epoch');
     epochs.add(epoch);
   };
-  const collectEvidence = evidenceCollector(config, () => artifacts, overlays, rememberEpoch, evidence);
+  const { collectEvidence, claimedCode } = evidenceCollector(
+    config,
+    () => artifacts,
+    overlays,
+    rememberEpoch,
+    () => prepared.plan,
+  );
   const fixture = withReusablePatchedSession(
     {
       ...options(device),
@@ -364,7 +370,16 @@ export function withPreparedFxSession(device: Device, scope: string, config: Pre
       afterClose: async () => {
         const results = await Promise.allSettled([
           (async () => {
-            expectLifetimeSafety({ device, watchOutput, overlays, epochs, artifacts, policy, cardServices });
+            expectLifetimeSafety({
+              device,
+              watchOutput,
+              overlays,
+              epochs,
+              artifacts,
+              policy,
+              cardServices,
+              runtimeCode: [...claimedCode.values()],
+            });
           })(),
           (async () => record(artifacts, 'rendered-shots', renderShots(artifacts)))(),
         ]);

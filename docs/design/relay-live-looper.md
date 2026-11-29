@@ -35,7 +35,7 @@ WRITE opens the record head. As each piece of tape passes, the head **replaces**
 | D · FDBK | Fraction of wet playback returned to the writer, 0–100%. Default 100% for layering. | — |
 | E · WRITE | Move the record head one recorded step per detent, wrapping at the tape ends. The playback head stays in place. | On blank tape, arm the first pass. Press again while armed to cancel. On existing tape, punch in or out immediately. |
 | F · PLAY | Move the playback head one recorded step per detent. The record head stays in place. | Start or pause a completed take. Double-click within 240 ms to move the playback head to the beginning. |
-| G · LEN | Set a completed take's loop length from one step to its full recorded step count. The loop starts at the beginning of the take. | Undo or redo the last completed punch. |
+| G · LEN | Set the playback loop length from one step to the full take. You can make the selection during the first pass. The loop starts at the beginning of the take. | Undo or redo the last completed punch. |
 | H · MIX | Crossfade between source and tape for EXT and track inputs. With MAIN selected, MIX sets the tape level. Default 100%. | — |
 | LEVEL/DATA | Stock track level for the mixed output. | Stock behavior. |
 
@@ -62,7 +62,7 @@ On the stock MOD page, turn DEST and choose a RELAY target in the SRC group. DEP
 
 **One pattern of tape.** The first WRITE allocates a blank stereo loop from the shared pool. When the sequencer is running, begin on the next master step 1 and use the pattern that actually starts there. When stopped, begin immediately using the selected pattern. Latch the finite master step count, scale and tempo at that boundary. A 32-step pattern at 120 BPM and 1× scale makes four seconds of tape, even if this track cycles every eight steps. Infinite or unavailable master length displays SET PAT LEN. Insufficient room displays RAM FULL and the available seconds. Either refusal leaves existing audio intact. [Playing-pattern timing](../findings/365-loop-transport-and-playing-pattern.md)
 
-WRITE starts the motor if it is stopped, using the selected RATE. The first WRITE opens for one pattern's latched duration. At the default +1× it records exactly one lap. Rate changes or reset trigs can revisit a section during that window. Untouched frames stay silent. Press WRITE during first capture to cancel. Once recorded, LEN changes the number of steps the heads loop over. Restoring LEN brings the rest of the take back into playback. At half speed one lap takes twice as long and sounds an octave lower.
+WRITE starts the motor if it is stopped, using the selected RATE. The first WRITE opens for one pattern's latched duration. At the default +1× it records exactly one lap. Rate changes or reset trigs can revisit a section during that window. Untouched frames stay silent. Press WRITE during first capture to cancel. LEN changes the number of steps the heads loop over after capture. A LEN edit during the first pass sets the playback region while recording continues through the full pattern. Restoring LEN brings the rest of the take back into playback. At half speed one lap takes twice as long and sounds an octave lower.
 
 **Two heads, one motor.** WRITE and PLAY move their own heads, wrapping at the current loop length in either direction. RATE 0 parks both heads, fades wet output and suspends writes. The dry monitor remains active for EXT and track sources. Leaving zero resumes the prior write gate. Press WRITE or the transport STOP button to close the writer.
 

@@ -12,9 +12,10 @@ export function expectLifetimeSafety(run: {
   artifacts: string;
   policy: SafetyPolicy;
   cardServices: Iterable<string>;
+  runtimeCode: readonly (readonly [number, number])[];
 }) {
-  const { device, watchOutput, overlays, epochs, artifacts, policy, cardServices } = run;
-  const report = runtimeSafety(device, watchOutput, overlays, epochs.size, policy, [], [...cardServices]);
-  record(artifacts, 'lifetime-safety', report);
+  const { device, watchOutput, overlays, epochs, artifacts, policy, cardServices, runtimeCode } = run;
+  const report = runtimeSafety(device, watchOutput, overlays, epochs.size, policy, [], [...cardServices], runtimeCode);
+  record(artifacts, 'lifetime-safety', { ...report, runtime_code: runtimeCode });
   expect(report.pass, 'every emulator and exported overlay meets the write-safety policy').toBe(true);
 }
