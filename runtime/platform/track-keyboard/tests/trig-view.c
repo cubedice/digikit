@@ -1,3 +1,4 @@
+#include "../src/track-native.h"
 #include "../src/track-service.h"
 #include "dk_fw_draw.h"
 #include "dk_fw_mem.h"
@@ -21,7 +22,7 @@ void tk_trig_notes_title(char *, uint8_t, int, int);
 _Alignas(4) static uint8_t view[0x194], editor[0x270], bitmap[1];
 _Alignas(4) static uint8_t manager[0x20], node[12];
 static uint32_t stock_pages[] = {1, 2}, midi_pages[] = {23, 24}, other_pages[] = {7, 8};
-static uint32_t pages[4], event[6], view_vtable[0xc8 / 4], widget_vtable[0x64 / 4], widget;
+static uint32_t pages[4], event[6], view_vtable[0xc8 / 4], widget_vtable[0x80 / 4], widget;
 static struct {
     unsigned code;
     int32_t raw;
@@ -118,6 +119,31 @@ uint8_t tk_trig_focus_active(uint8_t *tracker, uint32_t encoder)
 {
     assert(tracker == view + 0x94 && encoder < 8);
     return (focus & (1u << encoder)) != 0;
+}
+
+static bool canopy;
+static int32_t track_retrig;
+static unsigned retrig_writes;
+
+int tk_native_kind(uint8_t track)
+{
+    assert(track == selected_track);
+    return canopy ? TK_NATIVE_CANOPY : TK_NATIVE_AUDIO;
+}
+
+static int32_t widget_read(uint8_t *parameter, uint32_t code)
+{
+    assert(parameter == (uint8_t *)&widget && code == 0x104);
+    return track_retrig;
+}
+
+static void widget_write(uint8_t *parameter, uint32_t code, int32_t raw, uint32_t track,
+                         uint32_t record_step)
+{
+    assert(parameter == (uint8_t *)&widget && code == 0x104 && track == selected_track);
+    assert(!record_step && (raw == 0 || raw == 0x100));
+    track_retrig = raw;
+    ++retrig_writes;
 }
 
 static uint8_t *widget_access(uint8_t *p, uint32_t code, int32_t track)
@@ -350,6 +376,8 @@ int main(void)
     write(view, 0, (uint32_t)(uintptr_t)view_vtable);
     view_vtable[0xc4 / 4] = (uint32_t)(uintptr_t)widget_access;
     widget = (uint32_t)(uintptr_t)widget_vtable;
+    widget_vtable[0x28 / 4] = (uint32_t)(uintptr_t)widget_read;
+    widget_vtable[0x7c / 4] = (uint32_t)(uintptr_t)widget_write;
     widget_vtable[0x60 / 4] = (uint32_t)(uintptr_t)widget_paint;
     write(view, 0x6c, (uint32_t)(uintptr_t)editor);
     write(view, 0x74, 1);
@@ -441,6 +469,17 @@ int main(void)
     audio_retrig = true;
     assert(!turn(1, 4));
     assert(stock_turns == 2 && !strcmp(last_toast, "ARP overrides RTRG"));
+    canopy = true;
+    assert(turn(1, 4) && track_retrig == 0x100 && retrig_writes == 1 && stock_turns == 2);
+    assert(turn(1, 4) && retrig_writes == 1 && stock_turns == 2);
+    held = true;
+    assert(!turn(1, -4) && track_retrig == 0x100 && stock_turns == 3);
+    held = false;
+    record = true;
+    assert(!turn(1, -4) && track_retrig == 0x100 && stock_turns == 4);
+    record = false;
+    assert(turn(1, -4) && track_retrig == 0 && retrig_writes == 2 && stock_turns == 4);
+    canopy = false;
     audio_retrig = false;
 
     init_vector(other_pages);

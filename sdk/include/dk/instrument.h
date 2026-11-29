@@ -119,7 +119,7 @@ typedef struct dk_instrument_in_v6 {
  * adapter retains the shared AMP path without normalization or post-AMP gain.
  * The pointer is borrowed for this call only.
  * POST_AMP requires both STATUS_OUTPUT and NATIVE_AMP; supported descriptor
- * flags are exactly 0, 1, 3, 7 and 15. */
+ * flags are exactly 0, 1, 3, 7, 15 and 31. */
 #define DK_INSTRUMENT_POST_AMP 4u
 #define DK_INSTRUMENT_INPUT_V7 7u
 #define DK_INSTRUMENT_INPUT_V7_BYTES 136u
@@ -143,6 +143,19 @@ typedef struct dk_instrument_in_v8 {
     dk_instrument_in_v7 base;
     int32_t portamento_delta;
 } dk_instrument_in_v8;
+
+/* V9 adds an exact live portamento gesture (1..255). Zero identifies the
+ * ordinary sequencer lane. Event word5 carries the matching gesture for live
+ * note-on events and is zero for legacy notes, note-offs and controllers.
+ * Apply the V8 delta only to held notes that belong to the current gesture.
+ * V2..V8 remain valid fallback inputs. */
+#define DK_INSTRUMENT_PORTAMENTO_GESTURE 16u
+#define DK_INSTRUMENT_INPUT_V9 9u
+#define DK_INSTRUMENT_INPUT_V9_BYTES 144u
+typedef struct dk_instrument_in_v9 {
+    dk_instrument_in_v8 base;
+    uint32_t portamento_gesture;
+} dk_instrument_in_v9;
 
 /* ID is a C identifier, unique among all instruments, machines and effects.
  * Required initializers: .name, .short_name, .reset, .process and .desc.

@@ -698,7 +698,7 @@ _cp_render_next:
     R1 = DM(_cp_glide);
     R0 = R0 OR R1;
     R0 = R0 OR R9;
-    IF NE CALL _cp_retune;
+    IF NE CALL _cp_retune_pending;
     R8 = PASS R13;
     R15 = 1;
 _cp_advance_slot:
@@ -707,6 +707,31 @@ _cp_advance_slot:
     IF NE JUMP _cp_render_slot;
     R0 = PASS R15;
     RTS;
+
+// An audible queued pad has the same owner record as a direct onset.
+_cp_retune_pending:
+    R0 = DM(_cp_v2_instance);
+    R0 = PASS R0;
+    IF EQ JUMP _cp_retune;
+    R0 = 292; // instance controller owner table
+    R0 = R11 + R0;
+    I2 = R0;
+    R1 = 10;
+_cp_retune_pending_owner:
+    R0 = DM(0, I2);
+    COMP(R0, R8);
+    IF EQ JUMP _cp_retune_pending_found;
+    MODIFY(I2, 2) (NW);
+    R1 = R1 - 1;
+    IF NE JUMP _cp_retune_pending_owner;
+    JUMP _cp_retune;
+_cp_retune_pending_found:
+    R0 = DM(1, I2);
+    R0 = FEXT R0 BY 15:1;
+    R0 = PASS R0;
+    IF EQ JUMP _cp_retune;
+    MODIFY(I2, 1) (NW);
+    JUMP _cp_retune_tagged;
 
 // I0=voice slot, R12=base MIDI note, R9=signed bend [-8192,8191].
 // +/-2 semitones. Preserve phase/envelope/gain and R8,R11..15,I0.
@@ -720,6 +745,9 @@ _cp_retune:
     R2 = 1;
     COMP(R1, R2);
     IF NE JUMP _cp_retune_released;
+    R1 = DM(_cp_glide_ticket);
+    R1 = PASS R1;
+    IF NE JUMP _cp_retune_released; // untagged sequencer owner during live glide
     R1 = DM(_cp_glide);
     R0 = R0 + R1;
     JUMP _cp_retune_base;
@@ -727,6 +755,32 @@ _cp_retune_released:
     R1 = DM(_cp_tune_changed);
     COMP(R1, R2);
     IF EQ RTS; // a glide-only change belongs to the held note
+    JUMP _cp_retune_base;
+
+// Same note/bend registers. I2 points to {signed Q8, marker, pitch, ticket}.
+// Keep an inactive gesture's frozen offset during ordinary TUNE and bend.
+.GLOBAL _cp_retune_tagged;
+_cp_retune_tagged:
+    R0 = DM(0, I2);
+    R1 = FEXT R0 BY 0:8;
+    R2 = DM(_cp_glide_ticket);
+    COMP(R1, R2);
+    IF NE JUMP _cp_retune_frozen;
+    R1 = DM(1, I0);
+    R2 = 1;
+    COMP(R1, R2);
+    IF NE JUMP _cp_retune_frozen;
+    R1 = DM(_cp_glide);
+    R2 = LSHIFT R1 BY 16;
+    R0 = FEXT R0 BY 0:16;
+    R0 = R0 OR R2;
+    DM(0, I2) = R0;
+    JUMP _cp_retune_scoped;
+_cp_retune_frozen:
+    R1 = ASHIFT R0 BY -16;
+_cp_retune_scoped:
+    R0 = DM(_cp_native_tune);
+    R0 = R0 + R1;
 _cp_retune_base:
     R1 = -8;
     R10 = ASHIFT R0 BY R1;
@@ -822,6 +876,10 @@ _cp_retune_store:
 .VAR _cp_native_tune = 0;
 .GLOBAL _cp_glide;
 .VAR _cp_glide = 0;
+.GLOBAL _cp_glide_ticket;
+.VAR _cp_glide_ticket = 0;
+.GLOBAL _cp_glide_v9;
+.VAR _cp_glide_v9 = 0;
 .GLOBAL _cp_tune_changed;
 .VAR _cp_tune_changed = 0;
 .GLOBAL _cp_v2_instance;

@@ -62,7 +62,7 @@ def playback_object():
 .PKDATA _test_metadata, 24;
 .PKDATA _test_values, 128;
 .PKDATA _test_output, 128;
-.PKDATA _test_glide_frame, 2108; // 0x804-byte native frame then the 14-word sideband
+.PKDATA _test_glide_frame, 2124; // 0x804-byte native frame then the 18-word sideband
 .PKDATA _test_post_gains, 128;
 .PKDATA _test_post_samples, 128;
 .PKDATA _test_post_count, 4;
@@ -629,20 +629,22 @@ def _post_amp_fixture(playback):
     return call, put, get, bits, record
 
 
+def portamento_frame(delta, target, gesture=0, corrupt=False):
+    deltas = [delta & 0xFFFF] + [0] * 7
+    targets = [target + 1, 0, 0, 0]
+    gestures = [gesture, 0, 0, 0]
+    checksum = 0x5D198671 ^ int(corrupt)
+    for word in deltas + targets + gestures:
+        checksum ^= word
+    return [0] * (0x804 // 4) + [0x504F5239, *deltas, *targets, *gestures, checksum]
+
+
 def test_v8_adapter_commits_a_changed_target_only_with_an_onset(playback):
     call, put, get, _, _ = _post_amp_fixture(playback)
     events = playback[-2]
 
     def frame(delta, target, corrupt=False):
-        deltas = [delta & 0xFFFF] + [0] * 7
-        targets = [target + 1, 0, 0, 0]
-        checksum = 0x5D198671 ^ int(corrupt)
-        for word in deltas + targets:
-            checksum ^= word
-        put(
-            "_test_glide_frame",
-            [0] * (0x804 // 4) + [0x504F5238, *deltas, *targets, checksum],
-        )
+        put("_test_glide_frame", portamento_frame(delta, target, corrupt=corrupt))
         call(0)
         return get("_iv_input", 35)
 
@@ -666,6 +668,37 @@ def test_v8_adapter_commits_a_changed_target_only_with_an_onset(playback):
     assert frame(896, 72)[34] == 896
     assert frame(832, 72)[34] == 832
     assert frame(768, 72, corrupt=True)[34] == 0
+
+
+def test_v9_adapter_borrows_only_authenticated_live_gesture(playback):
+    call, put, get, _, _ = _post_amp_fixture(playback)
+    symbols = playback[-1]
+    ticket = 49
+    signed_glide = -0x700 & 0xFFFFFFFF
+    put("_test_glide_frame", portamento_frame(signed_glide, 61, ticket))
+    put("_ir_process_flags", [15])
+    call(0)
+    assert get("_iv_input", 35)[34] == 0  # V8 has no gesture scope
+    put("_ir_process_flags", [31])
+    call(0)
+    data = get("_iv_input", 36)
+    assert data[:2] == [9, 144]
+    assert data[34:] == [signed_glide, ticket]
+
+    packet = wire_packet([(1, 1, 65, 100, 0, 0)], locked=True)
+    side = [0x434C4B31, packet[2], packet[3], packet[9], ticket << 24] + [0] * 12
+    a, b = 0x6C6F636B, 0x74726967
+    for word in side:
+        a = (a + word) & 0xFFFFFFFF
+        b = (b + a) & 0xFFFFFFFF
+    side.append(a ^ b)
+    put("_test_packet_block", side + packet)
+    assert call(3, R4=symbols["_test_packet"]) == 1
+    assert get("_iv_events", 6) == [1, 0, 1, 65 << 8, 100 << 8, ticket]
+    call(0)
+    side[4] ^= 1 << 24
+    put("_test_packet_block", side + packet)
+    assert call(3, R4=symbols["_test_packet"]) == 0  # gesture covered by checksum
 
 
 @pytest.mark.parametrize("result", [0, 1])
@@ -1804,7 +1837,7 @@ def test_instance_rebinds_after_its_own_reset_once_silent(playback):
 
 
 SLOT_WORDS = 160  # 8 scalars, input 35, output 32, events 48, controls 32, padding
-SLOT_OUTPUT, SLOT_CONTROLS = 43, 123
+SLOT_OUTPUT, SLOT_CONTROLS = 44, 124
 
 
 def _four_instances(playback):

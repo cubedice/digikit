@@ -57,6 +57,9 @@ fn instrument_descriptor_capabilities_require_predecessors_and_reject_unknown_bi
     let v8 = STATUS_OUTPUT | NATIVE_AMP | POST_AMP | PORTAMENTO;
     image[28..32].copy_from_slice(&v8.to_le_bytes());
     assert_eq!(flags(&image), v8);
+    let v9 = v8 | PORTAMENTO_GESTURE;
+    image[28..32].copy_from_slice(&v9.to_le_bytes());
+    assert_eq!(flags(&image), v9);
     for flags in [2u32, 4, 5, 6, 8, 9, 11, 14, 16, u32::MAX] {
         image[28..32].copy_from_slice(&flags.to_le_bytes());
         assert_eq!(records(&table, &image, &[], limits()), Err(Error::Flags));

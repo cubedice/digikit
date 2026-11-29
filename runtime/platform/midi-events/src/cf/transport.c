@@ -195,7 +195,7 @@ const uint32_t *mt_prepare_mapped(MiTransport *t, MiLedger *m, const uint32_t re
     }
 assemble:
     t->lock_valid = snapshot && snapshot->lock_valid;
-    t->lock_count = t->shared_lanes = t->source_valid = 0;
+    t->lock_count = t->shared_lanes = t->source_valid = t->glide_ticket = 0;
     t->sound_tune = 0;
     t->sound_controls = 0;
     if (t->lock_valid) {
@@ -210,6 +210,7 @@ assemble:
                 t->locks[t->lock_count++] = snapshot->locks[i];
         }
         t->shared_lanes = snapshot->shared_lanes;
+        t->glide_ticket = snapshot->glide_ticket;
         t->source_valid = snapshot->source_valid;
         t->sound_tune = snapshot->sound_tune;
         t->sound_controls = snapshot->sound_controls;

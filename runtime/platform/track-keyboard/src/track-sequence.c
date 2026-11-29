@@ -114,9 +114,9 @@ bool tk_sequence_wants_seed(uintptr_t pattern, uint8_t track, uint8_t step)
 bool tk_sequence_offer(uint8_t source, const TkSequenceHit *hit)
 {
     if (!state || source >= TK_SEQUENCE_SOURCES || !hit || hit->track >= TK_TRACKS ||
-        hit->step >= TK_STEPS || hit->count > TK_NOTES || hit->retrig > TK_RETRIG_MANUAL)
+        hit->step >= TK_STEPS || hit->count > TK_NOTES || hit->retrig > TK_RETRIG_LIVE)
         return false;
-    if (hit->retrig == TK_RETRIG_MANUAL) {
+    if (hit->retrig == TK_RETRIG_MANUAL || hit->retrig == TK_RETRIG_LIVE) {
         if (source != TK_SEQUENCE_AUDIO || !hit->retrig_id || hit->count != 1)
             return false;
     } else if (!hit->pattern ||
@@ -232,6 +232,8 @@ void tk_sequence_drain_through(uintptr_t pattern, bool running, uint16_t muted,
             if (hit->retrig == TK_RETRIG_MANUAL) {
                 tk_service_manual_retrig_note(hit->track, hit->retrig_id, hit->notes[0].pitch,
                                               hit->notes[0].velocity);
+            } else if (hit->retrig == TK_RETRIG_LIVE) {
+                tk_service_live_retrig(hit->track, hit->retrig_id, hit->notes[0].pitch);
             } else if (running && !(muted & (UINT32_C(1) << hit->track))) {
                 if (hit->pattern == pattern) {
                     accept(hit, NULL, lengths);

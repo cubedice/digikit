@@ -1,5 +1,6 @@
 #include "track-service.h"
 #include "track-memory.h"
+#include "track-native.h"
 #include "tk-seam.h"
 
 #ifdef __m68k__
@@ -120,6 +121,8 @@ enum {
     CONTROL_STATE = 0xb4,
     CONTROL_STATE_SIZE = 20,
     VIEW_PARAMETER_ACCESSOR = 0xc4,
+    PARAMETER_READ = 0x28,
+    PARAMETER_WRITE = 0x7c,
     PARAMETER_DRAW_CONTROL = 0x60,
     PARAMETER_CFADE = 0xcc,
     PARAMETER_RTRG = 0x104,
@@ -376,6 +379,33 @@ static const char *focus_description(enum TkControl control, int value)
     }
 }
 
+static uint8_t *parameter_set(uint8_t *view, uint32_t parameter)
+{
+    const uint8_t *vt = (const uint8_t *)(uintptr_t)word(view, 0);
+    uint8_t *(*access)(uint8_t *, uint32_t, int32_t) =
+        (void *)(uintptr_t)word(vt, VIEW_PARAMETER_ACCESSOR);
+    return access(view, parameter, -1);
+}
+
+static bool write_track_retrig(uint8_t *view, uint8_t track, bool enabled)
+{
+    uint8_t *set = parameter_set(view, PARAMETER_RTRG);
+    if (!set)
+        return false;
+    const uint8_t *vt = (const uint8_t *)(uintptr_t)word(set, 0);
+    int32_t (*read)(uint8_t *, uint32_t) = (void *)(uintptr_t)word(vt, PARAMETER_READ);
+    void (*write)(uint8_t *, uint32_t, int32_t, uint32_t, uint32_t) =
+        (void *)(uintptr_t)word(vt, PARAMETER_WRITE);
+    int32_t value = enabled ? 0x100 : 0;
+    /* Use the native track setter and its change notification. Its last
+     * argument enables additional live writes to a step, not the default. */
+    if (read(set, PARAMETER_RTRG) != value)
+        write(set, PARAMETER_RTRG, value, track, 0);
+    tk_trig_focus_touch(view + FOCUS_TRACKER, 0);
+    dk_fw_view_invalidate(view);
+    return true;
+}
+
 static bool draw_widget(uint8_t *view, uint8_t *bitmap, unsigned encoder, int x, int y,
                         const TrigCell *cell, int value)
 {
@@ -405,10 +435,7 @@ static bool draw_widget(uint8_t *view, uint8_t *bitmap, unsigned encoder, int x,
     /* Generic native parameter drawing on TRIG and SRC both use this view
      * accessor and an animation slot for the encoder. Pass our value directly
      * to the paint virtual so the firmware never edits its template parameter. */
-    const uint8_t *vt = (const uint8_t *)(uintptr_t)word(view, 0);
-    uint8_t *(*access)(uint8_t *, uint32_t, int32_t) =
-        (void *)(uintptr_t)word(vt, VIEW_PARAMETER_ACCESSOR);
-    uint8_t *a = access(view, parameter, -1);
+    uint8_t *a = parameter_set(view, parameter);
     if (!a)
         return false;
     const uint8_t *av = (const uint8_t *)(uintptr_t)word(a, 0);
@@ -617,12 +644,17 @@ uint8_t tk_trig_turn(uint8_t *view, uint8_t *event)
     bool active = update_pages(view, track);
     uint32_t page = word(view, PAGE_INDEX), knob = word(event, EVENT_NUMBER);
     if (knob == 0 || knob > 8 || !active || (page != ARP_PAGE && page != KEYS_PAGE)) {
-        uint8_t handled = tk_trig_stock_turn(view, event);
-        if (active && page == 1 && knob == 1 &&
-            tk_trig_stock_parameter(view, 0) == PARAMETER_RTRG) {
+        bool retrig = active && page == 1 && knob == 1 &&
+                      tk_trig_stock_parameter(view, 0) == PARAMETER_RTRG;
+        int step = retrig ? step_context(view) : TK_STEPS;
+        int32_t delta = (int32_t)word(event, EVENT_VALUE);
+        bool changed = retrig && step == -1 && delta && tk_native_kind(track) == TK_NATIVE_CANOPY &&
+                       write_track_retrig(view, track, delta > 0);
+        uint8_t handled = changed ? 1 : tk_trig_stock_turn(view, event);
+        if (retrig) {
             TkParams params;
             uint16_t locks;
-            if (read_controls(track, step_context(view), &params, &locks) && params.arp)
+            if (read_controls(track, step, &params, &locks) && params.arp)
                 dk_fw_window_toast(dk_fw_window_ui_states(), "%s", "ARP overrides RTRG");
         }
         return handled;

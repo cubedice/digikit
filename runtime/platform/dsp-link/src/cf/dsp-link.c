@@ -544,10 +544,10 @@ void dl_tick(int len, const u16 *src, int reclen, const volatile u16 *rec)
             words = 174u - reserved;
             tk_pool_link_write(tx, total - 2u * reserved);
         }
-        /* One idle link header and thirteen words of portamento telemetry.
+        /* One idle link header and seventeen words of portamento telemetry.
          * A pending upload retains the complete original transfer capacity. */
         if (st != DL_START && st != DL_BUSY && !l->ending && !l->dirty) {
-            if (ip_write_glide_frame && !l->revoked && words >= 14u)
+            if (ip_write_glide_frame && !l->revoked && words >= 18u)
                 ip_write_glide_frame(tx, e0);
             return;
         }

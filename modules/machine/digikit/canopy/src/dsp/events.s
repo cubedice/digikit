@@ -3,6 +3,9 @@
 .EXTERN _cp_note_on;
 .EXTERN _cp_note_off;
 .EXTERN _cp_retune;
+.EXTERN _cp_retune_tagged;
+.EXTERN _cp_glide_v9;
+.EXTERN _cp_glide_ticket;
 .EXTERN _wt_state;
 .EXTERN _cp_amp_mode;
 .EXTERN _cp_amp_staging;
@@ -11,6 +14,7 @@
 .GLOBAL _cp_retune_all;
 _cp_retune_all:
     DM(_ci_bank) = R4;
+    DM(_ci_pedal_bank) = R8;
     I1 = R8;
     I2 = _ci_pedal_staging;
     R2 = 64;
@@ -49,6 +53,17 @@ _ci_tune_commit:
     DM(I1, M6) = R0;
     R2 = R2 - 1;
     IF NE JUMP _ci_tune_commit;
+    R0 = DM(_cp_glide_ticket);
+    R0 = PASS R0;
+    IF EQ RTS; // sequencer tuning did not change any live owner's stored glide
+    I1 = DM(_ci_pedal_bank);
+    MODIFY(I1, 9) (NW);
+    I2 = _ci_pedal_staging;
+    MODIFY(I2, 9) (NW);
+    LCNTR = 20, DO _ci_tune_owners UNTIL LCE;
+    R0 = DM(I2, M6);
+_ci_tune_owners:
+    DM(I1, M6) = R0;
     RTS;
 // Internal shared atomic event engine. Explicit instance storage, independent
 // of the legacy track-bank lookup: R4 bank, R8 pedal state, R12 triples, R9 count.
@@ -358,6 +373,17 @@ _ci_insert_here:
     R0 = LSHIFT R0 BY 8;
     R1 = DM(_ci_route_index);
     R0 = R0 OR R1;
+    R1 = DM(_cp_glide_v9);
+    R1 = PASS R1;
+    IF EQ JUMP _ci_save_owner;
+    R1 = DM(1, I0);
+    R1 = PASS R1;
+    IF EQ JUMP _ci_save_owner;
+    // A tagged owner uses shared route zero. Its low byte carries the
+    // gesture, the upper half carries its exact frozen Q8 offset.
+    R0 = BSET R0 BY 15;
+    R0 = R0 OR R1;
+_ci_save_owner:
     DM(1, I2) = R0;
     CALL _ci_retune_owner;
     R0 = 1;
@@ -398,8 +424,7 @@ _ci_route_release_next:
     R8 = DM(0, I2);
     R8 = PASS R8;
     IF EQ JUMP _ci_route_advance;
-    R0 = DM(1, I2);
-    R0 = FEXT R0 BY 0:6;
+    CALL _ci_owner_route;
     R1 = DM(_ci_route_index);
     COMP(R0, R1);
     IF NE JUMP _ci_route_advance;
@@ -489,8 +514,7 @@ _ci_bend_next_owner:
     R0 = DM(0, I2);
     R0 = PASS R0;
     IF EQ JUMP _ci_bend_advance;
-    R0 = DM(1, I2);
-    R0 = FEXT R0 BY 0:6;
+    CALL _ci_owner_route;
     R1 = DM(_ci_route_index);
     COMP(R0, R1);
     IF NE JUMP _ci_bend_advance;
@@ -503,13 +527,20 @@ _ci_bend_advance:
     COMP(R0, R1);
     IF LT JUMP _ci_bend_next_owner;
     RTS;
+_ci_owner_route:
+    R0 = DM(1, I2);
+    R1 = FEXT R0 BY 15:1;
+    R0 = FEXT R0 BY 0:6;
+    R1 = PASS R1;
+    IF NE R0 = R0 - R0; // shared live wire route
+    RTS;
 _ci_retune_owner:
     R0 = DM(0, I2);
     DM(_ci_bend_token) = R0;
     R0 = DM(1, I2);
     R1 = FEXT R0 BY 8:7;
     DM(_ci_bend_note) = R1;
-    R0 = FEXT R0 BY 0:6;
+    CALL _ci_owner_route;
     R0 = LSHIFT R0 BY 2;
     R1 = _ci_pedal_staging;
     R0 = R0 + R1;
@@ -534,6 +565,15 @@ _ci_bend_voice:
     IF NE JUMP _ci_bend_voice_next;
     R12 = DM(_ci_bend_note);
     R9 = DM(_ci_bend_value);
+    R0 = DM(1, I2);
+    R0 = FEXT R0 BY 15:1;
+    R0 = PASS R0;
+    IF EQ JUMP _ci_bend_plain;
+    MODIFY(I2, 1) (NW);
+    CALL _cp_retune_tagged;
+    MODIFY(I2, -1) (NW);
+    JUMP _ci_bend_voice_next;
+_ci_bend_plain:
     CALL _cp_retune;
 _ci_bend_voice_next:
     R0 = DM(_ci_bend_slot);

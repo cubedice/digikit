@@ -11,7 +11,7 @@ pub const VERSION: u32 = format::DESCRIPTOR_VERSION;
 pub const DESC_BYTES: usize = format::DESCRIPTOR_BYTES as usize;
 /// The V5 status, V6 native AMP, V7 post-AMP and V8 portamento flags.
 /// Each requires its predecessors. Unknown bits fail closed.
-pub use format::{valid_flags, NATIVE_AMP, PORTAMENTO, POST_AMP, STATUS_OUTPUT};
+pub use format::{valid_flags, NATIVE_AMP, PORTAMENTO, PORTAMENTO_GESTURE, POST_AMP, STATUS_OUTPUT};
 
 const RECORD: usize = format::RECORD_BYTES as usize;
 const MAX_RECORDS: usize = format::MAX_INSTRUMENTS as usize;

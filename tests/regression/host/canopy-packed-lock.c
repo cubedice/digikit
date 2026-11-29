@@ -463,6 +463,33 @@ int main(void)
                      &sound_tune) &&
            sound_tune == next.sound_tune);
 
+    /* Equal Sound banks do not merge different native live gestures.
+     * The ticket is authenticated and retained on retransmission. */
+    mt_init(&transport);
+    mi_init(&ledger);
+    shared = (IsnQueue){0};
+    isn_sync(&shared, 1, ledger.epoch, ledger.generations[1]);
+    IsnSnapshot chord = {.valid = 1, .lanes = 1, .glide_ticket = 42};
+    assert(isn_submit_locked(&shared, 1, 60, 100, 1, 0, &chord));
+    assert(isn_submit_locked(&shared, 2, 64, 100, 1, 0, &chord));
+    chord.glide_ticket = 44;
+    assert(isn_submit_locked(&shared, 3, 67, 100, 1, 0, &chord));
+    assert(isn_glide_ticket(&shared) == 42);
+    packet = mt_prepare_mapped(&transport, &ledger, revisions, 0, shared_snapshot);
+    assert(packet && ((packet[1] >> 8) & 15u) == 2 && ml_encode(&transport, packet, side));
+    assert(side[4] >> 24 == 42 && isn_glide_ticket(&shared) == 44);
+    side[4] ^= 1u << 24;
+    assert(!ml_decode(side, packet, decoded, &n, source_out, &source_valid, &sound_controls,
+                      &sound_tune));
+    assert(mt_prepare_mapped(&transport, &ledger, revisions, 1, shared_snapshot) == packet &&
+           ml_encode(&transport, packet, side) && (side[4] >> 24) == 42);
+    assert(mt_ack(&transport, &ledger, ledger.epoch, packet[3]));
+    packet = mt_prepare_mapped(&transport, &ledger, revisions, 2, shared_snapshot);
+    assert(packet && ((packet[1] >> 8) & 15u) == 1 && ml_encode(&transport, packet, side));
+    assert(side[4] >> 24 == 44);
+    assert(ml_decode(side, packet, decoded, &n, source_out, &source_valid, &sound_controls,
+                     &sound_tune));
+
     /* A source-only SYNC lock carries choice 8 in the existing pair value.
      * Sound locks use the reserved wire bit and preserve the 15-bit tune. */
     mt_init(&transport);

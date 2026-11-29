@@ -9,6 +9,8 @@
 .EXTERN _cp_retune_all;
 .EXTERN _cp_native_tune;
 .EXTERN _cp_glide;
+.EXTERN _cp_glide_ticket;
+.EXTERN _cp_glide_v9;
 .EXTERN _cp_v2_instance;
 .EXTERN _cp_tune_changed;
 .EXTERN _wt_validate;
@@ -119,6 +121,8 @@ _canopy_process:
     DM(_cp_shed_mask) = R0;
     DM(_cp_native_tune) = R0;
     DM(_cp_glide) = R0;
+    DM(_cp_glide_ticket) = R0;
+    DM(_cp_glide_v9) = R0;
     DM(_cp_tune_changed) = R0;
     I2 = R8;
     R0 = DM(0, I2);
@@ -134,6 +138,9 @@ _canopy_process:
     R1 = 8;
     COMP(R0, R1);
     IF EQ JUMP _cv_v8;
+    R1 = 9;
+    COMP(R0, R1);
+    IF EQ JUMP _cv_v9;
     R1 = 5;
     COMP(R0, R1);
     IF EQ JUMP _cv_v5;
@@ -152,6 +159,23 @@ _canopy_process:
     COMP(R0, R1);
     IF NE JUMP _cv_bad;
     JUMP _cv_amp_fields;
+_cv_v9:
+    R0 = I2;
+    R1 = 0x200fdf70;
+    COMP(R0, R1);
+    IF GT JUMP _cv_bad;
+    R0 = DM(1, I2);
+    R1 = 144;
+    COMP(R0, R1);
+    IF NE JUMP _cv_bad;
+    R0 = DM(35, I2);
+    R1 = LSHIFT R0 BY -8;
+    R1 = PASS R1;
+    IF NE JUMP _cv_bad;
+    DM(_cp_glide_ticket) = R0;
+    R0 = 1;
+    DM(_cp_glide_v9) = R0;
+    JUMP _cv_glide_delta;
 _cv_v8:
     R0 = I2;
     R1 = 0x200fdf74;
@@ -161,6 +185,7 @@ _cv_v8:
     R1 = 140;
     COMP(R0,R1);
     IF NE JUMP _cv_bad;
+_cv_glide_delta:
     R0 = DM(34,I2);
     R1 = 0x8000;
     R1 = R0 + R1;
@@ -698,9 +723,22 @@ _cv_event:
     R6 = DM(2, I0);
     R7 = DM(3, I0);
     R9 = DM(4, I0);
-    R0 = DM(5, I0);
-    R0 = PASS R0;
+    R8 = DM(5, I0);
+    R8 = PASS R8;
+    IF EQ JUMP _cv_no_event_ticket;
+    R0 = LSHIFT R8 BY -8;
+    R0 = R0 OR R5;
     IF NE JUMP _cv_bad;
+    R0 = 1;
+    COMP(R3, R0);
+    IF NE JUMP _cv_bad;
+    R0 = DM(_cp_glide_v9);
+    R0 = PASS R0;
+    IF EQ JUMP _cv_bad;
+    R0 = DM(_cv_shared);
+    R0 = PASS R0;
+    IF EQ JUMP _cv_bad;
+_cv_no_event_ticket:
     // PANEL owns route 32 (port 2, channel 0). It has notes and scoped
     // all-sound-off only; it must never alias an external pedal/bend bank.
     R0 = 0x200;
@@ -784,13 +822,14 @@ _cv_pack:
     IF NE JUMP _cv_pack_shared_arp;
 _cv_pack_pad:
     DM(I1, M6) = R6;
-    R1 = 0;
-    DM(I1, M6) = R1;
+    DM(I1, M6) = R8;
     DM(I1, M6) = R0;
     R4 = R4 + 1;
     JUMP _cv_pack_next;
 _cv_pack_shared_arp:
     DM(I3, M6) = R6;
+    R1 = LSHIFT R8 BY 4; // shared arp events do not carry an independent MIDI route
+    R0 = R0 OR R1;
     DM(I3, M6) = R0;
     R11 = R11 + 1;
 _cv_pack_next:
@@ -856,8 +895,14 @@ _cv_amp_ready:
     R2 = FEXT R2 BY 0:16;
     R3 = LSHIFT R0 BY 16;
     R2 = R2 OR R3;
+    R3 = DM(_cp_glide_ticket);
+    R5 = DM(126, I0); // reserved controller word62: last live gesture
+    COMP(R3, R5);
+    IF NE JUMP _cv_retune_gesture;
     COMP(R2, R1);
     IF EQ JUMP _cv_retuned;
+_cv_retune_gesture:
+    DM(126, I0) = R3;
     DM(197, I0) = R2;
     R1 = ASHIFT R1 BY -16;
     R2 = 1; // glide changed, keep the outgoing note's rotation
@@ -1179,7 +1224,7 @@ _cv_bad:
 .VAR _canopy_descriptor = 0x444b4954;
 .VAR _canopy_descriptor_1 = 2;
 .VAR _canopy_descriptor_2 = 48;
-.VAR _canopy_descriptor_3 = 15; // V8 native portamento, AMP, status and common-envelope output.
+.VAR _canopy_descriptor_3 = 31; // V9 gesture-scoped portamento and the V8 extensions.
 .VAR _canopy_descriptor_4 = 4; // instances (tracks); state and process are per instance
 .VAR _canopy_descriptor_5 = 2976;
 .VAR _canopy_descriptor_6 = 8;

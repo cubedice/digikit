@@ -74,7 +74,32 @@ _ir_process_row:
     IF EQ JUMP _ip_v7;
     R1 = 8;
     COMP(R0, R1);
+    IF EQ JUMP _ip_v8;
+    R1 = 9;
+    COMP(R0, R1);
     IF NE JUMP _ip_invalid;
+    R0 = LSHIFT R4 BY 2;
+    R1 = _ir_process_flags;
+    R0 = R0 + R1;
+    I3 = R0;
+    R0 = DM(0, I3);
+    R1 = 31;
+    COMP(R0, R1);
+    IF NE JUMP _ip_invalid;
+    R0 = I2;
+    R1 = 0x200fdf70;
+    COMP(R0, R1);
+    IF GT JUMP _ip_invalid;
+    R0 = DM(1, I2);
+    R1 = 144;
+    COMP(R0, R1);
+    IF NE JUMP _ip_invalid;
+    R0 = DM(35, I2);
+    R0 = LSHIFT R0 BY -8;
+    R0 = PASS R0;
+    IF NE JUMP _ip_invalid;
+    JUMP _ip_glide_delta;
+_ip_v8:
     R0 = LSHIFT R4 BY 2;
     R1 = _ir_process_flags;
     R0 = R0 + R1;
@@ -82,7 +107,11 @@ _ir_process_row:
     R0 = DM(0, I3);
     R1 = 15;
     COMP(R0, R1);
+    IF EQ JUMP _ip_v8_bound;
+    R1 = 31;
+    COMP(R0, R1);
     IF NE JUMP _ip_invalid;
+_ip_v8_bound:
     R0 = I2;
     R1 = 0x200fdf74;
     COMP(R0, R1);
@@ -91,6 +120,7 @@ _ir_process_row:
     R1 = 140;
     COMP(R0, R1);
     IF NE JUMP _ip_invalid;
+_ip_glide_delta:
     R0 = DM(34, I2);
     R1 = 0x8000;
     R0 = R0 + R1;
@@ -109,6 +139,9 @@ _ip_v7:
     COMP(R0, R1);
     IF EQ JUMP _ip_v7_bound;
     R1 = 15;
+    COMP(R0, R1);
+    IF EQ JUMP _ip_v7_bound;
+    R1 = 31;
     COMP(R0, R1);
     IF NE JUMP _ip_invalid;
 _ip_v7_bound:
@@ -151,6 +184,9 @@ _ip_v6:
     IF EQ JUMP _ip_v6_bound;
     R1 = 15;
     COMP(R0, R1);
+    IF EQ JUMP _ip_v6_bound;
+    R1 = 31;
+    COMP(R0, R1);
     IF NE JUMP _ip_invalid;
 _ip_v6_bound:
     R0 = I2;
@@ -179,6 +215,9 @@ _ip_v5:
     COMP(R0, R1);
     IF EQ JUMP _ip_v5_bound;
     R1 = 15;
+    COMP(R0, R1);
+    IF EQ JUMP _ip_v5_bound;
+    R1 = 31;
     COMP(R0, R1);
     IF NE JUMP _ip_invalid;
 _ip_v5_bound:

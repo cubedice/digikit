@@ -42,6 +42,7 @@
 .EXTERN _dv_rec;
 .EXTERN _iv_portamento_frame;
 .EXTERN _iv_portamento;
+.EXTERN _iv_lock_glide_ticket;
 
 // This adapter is absent from ordinary images. Linking it is the trusted
 // instrument capability; binding the session must precede lifecycle work.
@@ -231,6 +232,15 @@ _iv_run_slot:
     DM(0, I0) = R0;
     R0 = 140;
     DM(1, I0) = R0;
+    R0 = DM(_ir_process_flags);
+    R0 = FEXT R0 BY 4:1;
+    R0 = PASS R0;
+    IF EQ JUMP _iv_post_begin;
+    DM(35, I0) = R2;
+    R0 = 9;
+    DM(0, I0) = R0;
+    R0 = 144;
+    DM(1, I0) = R0;
 _iv_post_begin:
     R0 = DM(_iv_post_buf);
     I1 = R0;
@@ -327,6 +337,7 @@ _iv_quiet:
     DM(_iv_mod_ready) = R0;
     DM(_iv_glide_target) = R0;
     DM(_iv_input + 136) = R0;
+    DM(_iv_input + 140) = R0;
     CALL _iv_owner_clear;
     R0 = 0;
     DM(_iv_active) = R0;
@@ -370,8 +381,8 @@ _iv_owner_clear:
     JUMP _iv_owner_put;
 
 // ---- slots ----
-// Slot storage: 8 scalars, input(35) output(32) events(48) controls(32),
-// then the portamento target(1): 156 words in a 160-word (640-byte) stride.
+// Slot storage: 8 scalars, input(36) output(32) events(48) controls(32),
+// then the portamento target(1): 157 words in a 160-word (640-byte) stride.
 // The bound track lives outside in
 // _iv_slot_tracks (0xffffffff: unbound); slot 0 starts bound to track 0.
 // R4=slot. R0=1 when bound and below the admitted count, else 0.
@@ -447,7 +458,7 @@ _iv_slot_load:
     I1 = I0;
     MODIFY(I1, 8) (NW);
     I2 = _iv_input;
-    R2 = 35;
+    R2 = 36;
     CALL _iv_copy;
     I2 = _iv_output;
     R2 = 32;
@@ -507,7 +518,7 @@ _iv_slot_store:
     I2 = I0;
     MODIFY(I2, 8) (NW);
     I1 = _iv_input;
-    R2 = 35;
+    R2 = 36;
     CALL _iv_copy_out;
     I1 = _iv_output;
     R2 = 32;
@@ -535,11 +546,13 @@ _iv_slot_store_controls:
 // trajectory for the outgoing note until this slot has a new onset to render.
 _iv_portamento_for_slot:
     CALL _iv_portamento;
+    R2 = PASS R2;
+    IF NE JUMP _iv_portamento_live;
     R1 = PASS R1;
     IF EQ RTS; // unavailable or invalid frame supplies zero
     R2 = DM(_iv_glide_target);
     COMP(R1, R2);
-    IF EQ RTS; // a newer position on the current glide trajectory
+    IF EQ JUMP _iv_portamento_sequence; // a newer position on the current trajectory
     I0 = _iv_input;
     R2 = DM(8, I0);
     R2 = PASS R2;
@@ -549,15 +562,55 @@ _iv_portamento_for_slot:
 _iv_portamento_onset:
     R4 = DM(0, I1);
     COMP(R4, R3);
-    IF EQ JUMP _iv_portamento_admit;
+    IF NE JUMP _iv_portamento_next;
+    R4 = DM(5, I1);
+    R4 = PASS R4;
+    IF EQ JUMP _iv_portamento_admit; // only an unscoped sequencer onset
+_iv_portamento_next:
     MODIFY(I1, 6) (NW);
     R2 = R2 - 1;
     IF NE JUMP _iv_portamento_onset;
 _iv_portamento_previous:
+    R1 = DM(35, I0);
     R0 = DM(34, I0);
-    RTS;
+    R1 = PASS R1;
+    IF NE R0 = R0 - R0;
+    JUMP _iv_portamento_sequence;
 _iv_portamento_admit:
     DM(_iv_glide_target) = R1;
+_iv_portamento_sequence:
+    R2 = 0;
+    RTS;
+_iv_portamento_live:
+    // Scoped telemetry is inert for callbacks that request only V8.
+    R3 = DM(_ir_process_flags);
+    R3 = FEXT R3 BY 4:1;
+    R3 = PASS R3;
+    IF EQ R0 = R0 - R0;
+    RTS;
+
+_iv_portamento_events:
+    R0 = DM(_ir_process_flags);
+    R0 = FEXT R0 BY 4:1;
+    R0 = PASS R0;
+    IF EQ RTS;
+    R0 = DM(_iv_lock_glide_ticket);
+    R0 = PASS R0;
+    IF EQ RTS;
+    R1 = DM(_iv_input + 32);
+    R1 = PASS R1;
+    IF EQ RTS;
+    I1 = _iv_events;
+    R2 = 1;
+_iv_portamento_mark:
+    R3 = DM(0, I1);
+    COMP(R3, R2);
+    IF NE JUMP _iv_portamento_mark_next;
+    DM(5, I1) = R0;
+_iv_portamento_mark_next:
+    MODIFY(I1, 6) (NW);
+    R1 = R1 - 1;
+    IF NE JUMP _iv_portamento_mark;
     RTS;
 
 // Copy R2 (at least one) words from I1 to I2; both advance. Clobbers R0.
@@ -990,6 +1043,7 @@ _iv_reset_owned:
     DM(_iv_mod_ready) = R0;
     DM(_iv_glide_target) = R0;
     DM(_iv_input + 136) = R0;
+    DM(_iv_input + 140) = R0;
     CALL _iv_owner_clear;
     CALL _iv_admitted;
     R0 = PASS R0;
@@ -1703,6 +1757,7 @@ _iv_events_slot:
     R0 = PASS R0;
     IF LE JUMP _iv_no;
     CALL _iv_lock_commit;
+    CALL _iv_portamento_events;
     R0 = 1;
     RTS;
 _iv_no:
@@ -1752,6 +1807,7 @@ _iv_reset_row:
     DM(_iv_mod_ready) = R0;
     DM(_iv_glide_target) = R0;
     DM(_iv_input + 136) = R0;
+    DM(_iv_input + 140) = R0;
     CALL _iv_owner_clear;
     CALL _iv_admitted;
     R0 = PASS R0;
@@ -1803,7 +1859,7 @@ _iv_voice_render:
     R4 = PASS R0;
     CALL _iv_slot_base;
     I1 = I0;
-    MODIFY(I1, 43) (NW); // slot output
+    MODIFY(I1, 44) (NW); // slot output
     R0 = DM(_iv_render_out);
     I2 = R0;
     R1 = 32;
@@ -1831,7 +1887,7 @@ _iv_voice_zero:
 
 .SECTION/DM seg_dmda;
 .PKDATA _instrument_voice_rows, 192;
-.PKDATA _iv_input, 140;
+.PKDATA _iv_input, 144;
 .PKBSS _iv_glide_target, 4;
 .PKDATA _iv_post_requested, 4;
 .PKDATA _iv_native_valid, 4;

@@ -17,10 +17,21 @@ static int note_packet(const uint32_t *p)
     return (kind == MT_EVENTS || kind == MT_MAPPED) && count >= 1 && count <= 8 &&
            p[1] == (kind | (count << 8) | MT_LOCKED);
 }
+static int gesture_packet(const uint32_t *packet, uint8_t ticket)
+{
+    if (!ticket)
+        return 1;
+    uint32_t count = (packet[1] >> 8) & 15u;
+    for (uint32_t i = 0; i < count; ++i)
+        if ((packet[10 + 3 * i] & 15u) != MI_NOTE_ON)
+            return 0;
+    return 1;
+}
 int ml_encode(const MiTransport *t, const uint32_t *packet, uint32_t out[ML_WORDS])
 {
     if (!t || !out || packet != t->words || !t->pending || !t->lock_valid ||
-        t->lock_count > MI_LOCKS || t->shared_lanes > 3 || !note_packet(packet))
+        t->lock_count > MI_LOCKS || t->shared_lanes > 3 || !note_packet(packet) ||
+        !gesture_packet(packet, t->glide_ticket))
         return 0;
     uint32_t wave = 0, wave_value = 0;
     for (uint32_t i = 0; i < t->lock_count; ++i)
@@ -45,7 +56,7 @@ int ml_encode(const MiTransport *t, const uint32_t *packet, uint32_t out[ML_WORD
     w[2] = packet[3];
     w[3] = packet[9];
     w[4] = ((packet[10] >> 10) & 15u) | (t->shared_lanes << 4) | (t->lock_count << 8) |
-           (has_source << 16) | (sound << 17);
+           (has_source << 16) | (sound << 17) | ((uint32_t)t->glide_ticket << 24);
     for (uint32_t i = 0; i < 3; ++i) {
         uint32_t a = 2 * i < t->lock_count ? t->locks[2 * i] : 0;
         uint32_t b = 2 * i + 1 < t->lock_count ? t->locks[2 * i + 1] : 0;
@@ -73,7 +84,8 @@ int ml_decode(const uint32_t side[ML_WORDS], const uint32_t *packet, uint16_t lo
 {
     if (!side || !locks || !count || !source || !source_valid || !sound_controls || !sound_tune ||
         !note_packet(packet) || side[0] != ML_MAGIC || side[1] != packet[2] ||
-        side[2] != packet[3] || side[3] != packet[9] || (side[4] & ~0x3073fu) ||
+        side[2] != packet[3] || side[3] != packet[9] || (side[4] & ~0xff03073fu) ||
+        !gesture_packet(packet, (uint8_t)(side[4] >> 24)) ||
         (side[4] & 15u) != ((packet[10] >> 10) & 15u) || side[17] != check(side))
         return 0;
     uint32_t n = (side[4] >> 8) & 7u;

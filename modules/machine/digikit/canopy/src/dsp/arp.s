@@ -11,6 +11,7 @@
 .EXTERN _cp_start_one;
 .EXTERN _cp_pressure;
 .EXTERN _cp_retune;
+.EXTERN _cp_retune_tagged;
 .EXTERN _cp_blend;
 .EXTERN _cv_pad_active;
 .EXTERN _cv_quiet;
@@ -250,6 +251,8 @@ _ca_schedule:
     DM(17, I2) = R0;
     R0 = DM(2, I1);
     DM(18, I2) = R0;
+    R0 = 0;
+    DM(35, I2) = R0;
     CALL _ca_save_tail;
     R0 = 2;
     DM(1, I2) = R0;
@@ -284,6 +287,8 @@ _ca_external_off:
     JUMP _ca_external_next;
 _ca_external_on:
     DM(14, I2) = R8;
+    R0 = FEXT R9 BY 4:8;
+    DM(35, I2) = R0; // word 171: pending shared gesture
     R0 = FEXT R9 BY 14:7;
     DM(15, I2) = R0;
     R0 = FEXT R9 BY 21:7;
@@ -393,7 +398,13 @@ _ca_retune_current:
     I1 = R0;
     R12 = DM(198, I1);
     R9 = DM(199, I1);
-    JUMP _cp_retune;
+_ca_retune_owned:
+    I2 = I0;
+    MODIFY(I2, 36) (NW); // word 172: active gesture and its frozen Q8 delta
+    R0 = DM(0, I2);
+    R0 = PASS R0;
+    IF EQ JUMP _cp_retune;
+    JUMP _cp_retune_tagged;
 _ca_try_start:
     R4 = DM(_ca_voice);
     I2 = R4;
@@ -413,8 +424,10 @@ _ca_try_start:
     I0 = R0;
     R12 = DM(15, I2);
     R9 = DM(17, I2);
+    R0 = DM(35, I2);
+    DM(36, I2) = R0;
     CALL _ca_remember_tuning;
-    CALL _cp_retune;
+    CALL _ca_retune_owned;
     R0 = DM(_ca_voice);
     I2 = R0;
     R0 = 0;

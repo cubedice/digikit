@@ -44,7 +44,18 @@ _ir_normalize_packet:
     IF EQ JUMP _in_v7;
     R1 = 8;
     COMP(R0, R1);
+    IF EQ JUMP _in_v8;
+    R1 = 9;
+    COMP(R0, R1);
     IF NE JUMP _in_bad;
+    R0 = I1;
+    R1 = 0x200fdf70;
+    COMP(R0, R1);
+    IF GT JUMP _in_bad;
+    R0 = DM(1, I1);
+    R1 = 144;
+    JUMP _in_size;
+_in_v8:
     // V8 adds a scalar pitch delta that MIDI normalization leaves untouched.
     R0 = I1;
     R1 = 0x200fdf74;

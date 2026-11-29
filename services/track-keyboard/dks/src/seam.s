@@ -39,6 +39,7 @@ tk_vec_table:
     .long tk_midi_channel_message
     .long tk_picker_key
     .long tk_picker_led
+    .long tk_panel_play_on
     .text
     .even
     .globl tk_defaults
@@ -289,7 +290,11 @@ instrument_track_owned:
 rtm_is_type:
     movea.l tk_img+256,%a1
     jmp (%a1)
+    .globl ip_glide_live_event
+ip_glide_live_event:
+    movea.l tk_img+260,%a1
+    jmp (%a1)
     .bss
     .balign 4
     .globl tk_img
-tk_img: .space 268
+tk_img: .space 272

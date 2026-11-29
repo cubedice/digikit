@@ -349,15 +349,45 @@ static void canopy_sequence_retrig(const uint32_t *event, uint8_t track)
     tk_sequence_offer(TK_SEQUENCE_AUDIO, &hit);
 }
 
+static void canopy_live_shadow(const uint32_t *event, uint8_t track, uint8_t ticket)
+{
+    const uint32_t flags = event[0xe];
+    const uint8_t *note = (const uint8_t *)(event + 9);
+    if (note[2] > 127)
+        return;
+    if (!(flags & NATIVE_RETRIG_COPY)) {
+        if (event[1] == 2 || (event[1] == 1 && (flags & NATIVE_NOTE_ON)))
+            tk_service_live_shadow_due(track, ticket, note[2], event[1] == 1);
+        return;
+    }
+    if (event[1] != 1 || !(flags & NATIVE_NOTE_ON) || !note[3] || note[3] > 127)
+        return;
+    TkSequenceHit hit = {.track = track,
+                         .count = 1,
+                         .retrig = TK_RETRIG_LIVE,
+                         .retrig_id = ticket,
+                         .notes = {{note[2], note[3], 0}}};
+    tk_sequence_offer(TK_SEQUENCE_AUDIO, &hit);
+}
+
 int tk_fw_seq_audio_due(const uint32_t *event)
 {
     const uint32_t flags = event[0xe];
     /* The audio builder uses type 0 for heap events and type 1 for a
      * cached record. Only a verified START copy can admit the latter. */
-    if (event[0] > 1 || event[1] != 1 || event[4] >= TK_TRACKS || !(flags & NATIVE_NOTE))
+    if (event[0] > 1 || event[4] >= TK_TRACKS)
         return false;
     uint8_t track_index = (uint8_t)event[4];
     bool canopy = tk_canopy_routed(track_index);
+    uint32_t tag = event[0x19];
+    if (canopy && event[5] == 2 && (tag & 0xffffff00u) == TK_CANOPY_SHADOW_TAG && (uint8_t)tag) {
+        canopy_live_shadow(event, track_index, (uint8_t)tag);
+        return false;
+    }
+    if (event[1] != 1 || !(flags & NATIVE_NOTE))
+        return false;
+    if (canopy && (event[5] == 1 || event[5] == 2) && (flags & NATIVE_NOTE_ON))
+        tk_service_live_shadow_clear(track_index, event[5] == 1);
     if (event[5] != 1) {
         if (canopy && event[5] == 2 &&
             (flags & (NATIVE_NOTE_ON | NATIVE_PANEL)) == (NATIVE_NOTE_ON | NATIVE_PANEL))

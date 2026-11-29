@@ -76,7 +76,7 @@ mod tests {
     }
     #[test]
     fn descriptor_extensions_require_their_predecessors_when_packed() {
-        for flags in [0, 1, 3, 7, 15] {
+        for flags in [0, 1, 3, 7, 15, 31] {
             let mut w = words();
             w[3] = flags;
             assert_eq!(

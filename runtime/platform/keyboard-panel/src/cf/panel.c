@@ -70,6 +70,8 @@ extern int tk_panel_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t ve
     __attribute__((weak));
 extern int tk_panel_trig_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity)
     __attribute__((weak));
+extern int tk_panel_play_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity,
+                            int32_t rate, uint32_t keyboard) __attribute__((weak));
 extern int tk_panel_off(uint32_t key) __attribute__((weak));
 /* The note action's caller is the stock performance handler: a TRIG press outside keyboard mode auditions the key's track.
  * (The host driver defines it: there the caller is the test.) */
@@ -96,6 +98,16 @@ static int canopy_track(uint8_t *view, uint32_t track)
         track < 16 && type >= 7 && type < 32 ? ip_panel_track_object(word(view, 0xa4), track) : 0;
     return object && ip_panel_track_type(object) == type;
 }
+static int shared_play(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity,
+                       int32_t rate, uint32_t keyboard)
+{
+    if (IP_HAVE(tk_panel_play_on))
+        return tk_panel_play_on(key, track, pitch, velocity, rate, keyboard);
+    if (keyboard)
+        return IP_HAVE(tk_panel_on) && tk_panel_on(key, track, pitch, velocity);
+    return IP_HAVE(tk_panel_trig_on) && tk_panel_trig_on(key, track, pitch, velocity);
+}
+
 void ip_panel_on(uint8_t *view, uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity,
                  uint32_t a, uint32_t b, uint32_t c)
 {
@@ -131,7 +143,7 @@ void ip_panel_on(uint8_t *view, uint32_t key, uint32_t track, uint32_t pitch, ui
         if (recording) {
             if (IP_HAVE(tk_panel_cancel) && !shared_step)
                 tk_panel_cancel();
-        } else if (IP_HAVE(tk_panel_on) && tk_panel_on(key, track, pitch, velocity)) {
+        } else if (shared_play(key, track, pitch, velocity, (int32_t)a, 1)) {
             press_seen(key, track, pitch, velocity);
             return;
         }
@@ -161,8 +173,7 @@ void ip_panel_on(uint8_t *view, uint32_t key, uint32_t track, uint32_t pitch, ui
         /* A TRIG press that neither records nor retriggers auditions the key's track. The stock audition is one note of the
          * track's own voice: it ignores KEYS and ARP, and CANOPY has no stock voice to audition with. The track keyboard plays
          * the press where it plays the track's keys (it declines otherwise), and the release ends it (ip_panel_off). */
-        else if (!recording && IP_HAVE(tk_panel_trig_on) &&
-                 tk_panel_trig_on(key, track, pitch, velocity)) {
+        else if (!recording && shared_play(key, track, pitch, velocity, (int32_t)a, 0)) {
             press_seen(key, track, pitch, velocity);
             return;
         }

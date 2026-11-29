@@ -130,6 +130,13 @@ bool tk_service_press(uint8_t track, uint8_t source, uint8_t channel, uint32_t i
     return true;
 }
 
+bool tk_service_play_press(uint8_t track, uint8_t source, uint8_t channel, uint32_t id,
+                           uint8_t pitch, uint8_t velocity, int rate)
+{
+    assert(rate == TK_RETRIG_TRACK_DEFAULT);
+    return tk_service_press(track, source, channel, id, pitch, velocity);
+}
+
 void tk_service_release(uint8_t track, uint8_t source, uint8_t channel, uint32_t id)
 {
     if (enabled & (1u << track))

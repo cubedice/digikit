@@ -1,5 +1,8 @@
+#include "../../instrument-play/src/cf/glide.h"
 #include "track-service.h"
 #include "track-sequence.h"
+#include "track-native.h"
+#include "tk-seam.h"
 
 #include "track-memory.h"
 
@@ -41,6 +44,113 @@ static uint16_t tempo;
 static volatile uint16_t manual_retrig_tracks;
 static volatile uint32_t manual_retrig_generation[TK_TRACKS];
 volatile uint32_t tk_canopy_sequence_retrigs;
+/* The stock held-note list takes one owner per pitch. Keep its releases
+ * independent of backend rebuilds and retain them across temporary queue pressure. */
+extern void ip_glide_live_event(uint32_t track, uint32_t ticket, uint32_t kind)
+    __attribute__((weak));
+#ifndef __m68k__
+#pragma weak tk_native_try_canopy_shadow
+#pragma weak tk_native_canopy_retrig_rate
+#endif
+typedef struct {
+    uint8_t sent[128];
+    uint8_t serial;
+    bool pending;
+} LiveShadow;
+static LiveShadow live_shadows[TK_TRACKS];
+volatile uint32_t tk_canopy_live_retrigs;
+volatile uint32_t tk_canopy_live_native_onsets;
+
+static void glide_event(uint8_t track, uint8_t ticket, uint32_t kind)
+{
+    if (TK_HAVE(ip_glide_live_event))
+        ip_glide_live_event(track, ticket, kind);
+}
+
+static void sync_live_shadow(TkTrack *t)
+{
+    LiveShadow *shadow = &live_shadows[t->number];
+#ifndef __m68k__
+    if (!tk_native_try_canopy_shadow)
+        return;
+#endif
+    uint8_t desired[128] = {0};
+    for (uint8_t i = 0; i < t->live.key_count; ++i) {
+        const TkKey *key = &t->live.keys[i];
+        if (key->glide_ticket && !key->stolen)
+            desired[key->pitch] = i + 1u;
+    }
+    shadow->pending = false;
+    for (uint8_t pitch = 0; pitch < 128u; ++pitch) {
+        uint8_t ticket = shadow->sent[pitch];
+        if (ticket && !desired[pitch]) {
+            if (tk_native_try_canopy_shadow(t->number, pitch, 0, -1, ticket))
+                shadow->sent[pitch] = 0;
+            else
+                shadow->pending = true;
+        }
+    }
+    /* Stock glide and repeats take the most recent note, so emit in press
+     * order, even when a tick is retrying multiple deferred roots. */
+    for (uint8_t i = 0; i < t->live.key_count; ++i) {
+        const TkKey *key = &t->live.keys[i];
+        if (desired[key->pitch] != i + 1u)
+            continue;
+        if (shadow->sent[key->pitch]) {
+            if (shadow->sent[key->pitch] != key->glide_ticket)
+                glide_event(t->number, key->glide_ticket, LIVE_GLIDE_SKIP);
+            continue;
+        }
+        if (!tk_native_try_canopy_shadow(t->number, key->pitch, key->velocity, key->retrig_rate,
+                                         key->glide_ticket)) {
+            shadow->pending = true;
+            break;
+        }
+        shadow->sent[key->pitch] = key->glide_ticket;
+    }
+}
+
+static uint8_t next_glide_ticket(TkTrack *t)
+{
+    LiveShadow *shadow = &live_shadows[t->number];
+    /* 255 identifies an unscoped live note on the instrument side. */
+    for (;;) {
+        if (++shadow->serial == LIVE_GLIDE_UNSCOPED)
+            shadow->serial = 1;
+        uint8_t ticket = shadow->serial;
+        bool used = false;
+        for (uint8_t i = 0; i < t->live.key_count && !used; ++i)
+            used = t->live.keys[i].glide_ticket == ticket;
+        for (uint8_t pitch = 0; pitch < 128u && !used; ++pitch)
+            used = shadow->sent[pitch] == ticket;
+        if (!used)
+            return ticket;
+    }
+}
+
+void tk_service_live_shadow_due(uint8_t track, uint8_t ticket, uint8_t pitch, bool on)
+{
+    (void)pitch;
+    if (on)
+        ++tk_canopy_live_native_onsets;
+    glide_event(track, ticket, on ? LIVE_GLIDE_ON : LIVE_GLIDE_OFF);
+}
+
+void tk_service_live_shadow_clear(uint8_t track, bool sequenced)
+{
+    glide_event(track, 0, sequenced ? LIVE_GLIDE_SEQ : LIVE_GLIDE_NEUTRAL);
+}
+
+void tk_service_live_retrig(uint8_t track, uint32_t ticket, uint8_t pitch)
+{
+    if (track >= TK_TRACKS || pitch > 127u || !ticket ||
+        live_shadows[track].sent[pitch] != ticket || (manual_retrig_tracks & (1u << track)))
+        return;
+    TkTrack *t = &tracks[track];
+    if (t->backend.live_native && tk_retrig_live(&t->live, pitch))
+        ++tk_canopy_live_retrigs;
+}
+
 static const uint32_t sequence_token_bit = UINT32_C(0x80000000);
 static void live_priority(TkTrack *t, bool muting);
 static TkTrackConfig track_settings(uint8_t track);
@@ -278,6 +388,8 @@ bool tk_service_set_backend(uint8_t track, const TkTrackBackend *backend)
     TkTrack *t = &tracks[track];
     tk_service_manual_retrig(track, false);
     tk_panic(&t->live);
+    if (t->backend.live_native)
+        sync_live_shadow(t);
     tk_panic(&t->sequence);
     memset(t, 0, sizeof *t);
     t->number = track;
@@ -340,6 +452,8 @@ void tk_service_cancel_track(uint8_t track)
     TkTrack *t = &tracks[track];
     tk_service_manual_retrig(track, false);
     tk_panic(&t->live);
+    if (t->backend.live_native)
+        sync_live_shadow(t);
     tk_stop_transport(&t->sequence);
     t->sequence_pattern = NULL;
     live_priority(t, false);
@@ -375,12 +489,41 @@ bool tk_service_press(uint8_t track, uint8_t source, uint8_t channel, uint32_t i
     return true;
 }
 
+bool tk_service_play_press(uint8_t track, uint8_t source, uint8_t channel, uint32_t id,
+                           uint8_t pitch, uint8_t velocity, int rate)
+{
+    if (!tk_service_enabled(track))
+        return false;
+    TkTrack *t = &tracks[track];
+    if (!t->backend.live_native)
+        return tk_service_press(track, source, channel, id, pitch, velocity);
+#ifndef __m68k__
+    if (!tk_native_canopy_retrig_rate || !tk_native_try_canopy_shadow)
+        return tk_service_press(track, source, channel, id, pitch, velocity);
+#endif
+    if (rate == TK_RETRIG_TRACK_DEFAULT)
+        rate = tk_native_canopy_retrig_rate(track);
+    if (rate < -1 || rate > INT8_MAX || t->live.params.arp)
+        rate = -1;
+    uint8_t ticket = next_glide_ticket(t);
+    live_priority(t, true);
+    glide_event(track, ticket, LIVE_GLIDE_EXPECT);
+    if (tk_press_gesture(&t->live, source, channel, id, pitch, velocity, ticket, (int8_t)rate))
+        sync_live_shadow(t);
+    else
+        glide_event(track, ticket, LIVE_GLIDE_SKIP);
+    live_priority(t, t->live.key_count != 0);
+    return true;
+}
+
 void tk_service_release(uint8_t track, uint8_t source, uint8_t channel, uint32_t id)
 {
     if (track >= TK_TRACKS || !tracks[track].backend.output)
         return;
     TkTrack *t = &tracks[track];
     tk_release(&t->live, source, channel, id);
+    if (t->backend.live_native)
+        sync_live_shadow(t);
     live_priority(t, t->live.key_count != 0);
 }
 
@@ -390,6 +533,8 @@ void tk_service_pedal(uint8_t track, uint8_t source, uint8_t channel, bool down)
         return;
     TkTrack *t = &tracks[track];
     tk_pedal(&t->live, source, channel, down);
+    if (t->backend.live_native)
+        sync_live_shadow(t);
     live_priority(t, t->live.key_count != 0);
 }
 
@@ -399,6 +544,8 @@ void tk_service_clear_source(uint8_t track, uint8_t source, uint8_t channel)
         return;
     TkTrack *t = &tracks[track];
     tk_clear_source(&t->live, source, channel);
+    if (t->backend.live_native)
+        sync_live_shadow(t);
     live_priority(t, t->live.key_count != 0);
 }
 
@@ -582,6 +729,8 @@ void tk_service_tick(uint32_t elapsed_us, uint16_t bpm)
         tempo = bpm;
     for (unsigned i = 0; i < TK_TRACKS; ++i) {
         TkTrack *t = &tracks[i];
+        if (live_shadows[i].pending)
+            sync_live_shadow(t);
         if (!t->backend.output)
             continue;
         tk_tick(&t->live, elapsed_us, tempo);

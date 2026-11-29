@@ -10,6 +10,7 @@
 _iv_lock_stage:
     R0 = 0;
     DM(_iv_lock_staged) = R0;
+    DM(_iv_lock_glide_ticket) = R0;
     I0 = R4;
     R0 = DM(1, I0);
     R0 = FEXT R0 BY 12:1;
@@ -35,7 +36,7 @@ _iv_lock_stage:
     COMP(R0, R1);
     IF NE JUMP _iv_lock_bad;
     R0 = DM(4, I1);
-    R1 = 0xfffcf8c0;
+    R1 = 0x00fcf8c0;
     R1 = R0 AND R1;
     R1 = PASS R1;
     IF NE JUMP _iv_lock_bad;
@@ -44,6 +45,8 @@ _iv_lock_stage:
     R2 = FEXT R2 BY 10:4;
     COMP(R1, R2);
     IF NE JUMP _iv_lock_bad;
+    R1 = FEXT R0 BY 24:8;
+    DM(_iv_lock_glide_ticket) = R1;
     R6 = FEXT R0 BY 8:3;
     R2 = FEXT R0 BY 4:2;
     R1 = FEXT R0 BY 16:1;
@@ -668,6 +671,7 @@ _iv_lock_overlay_none:
     RTS;
 .SECTION/DM seg_dmda;
 .PKBSS _iv_lock_staged, 4;
+.PKBSS _iv_lock_glide_ticket, 4;
 .PKBSS _iv_lock_staging, 100;
 .PKBSS _iv_lock_slots, 400;
 .PKBSS _iv_lock_shared_lanes, 4;

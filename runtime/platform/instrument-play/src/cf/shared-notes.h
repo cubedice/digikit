@@ -12,7 +12,7 @@ typedef struct {
     uint8_t pitch, velocity;
 } IsnNote;
 typedef struct IsnSnapshot {
-    uint8_t valid, count, source_valid, lanes;
+    uint8_t valid, count, source_valid, lanes, glide_ticket;
     uint16_t locks[MI_LOCKS], source[MI_SOURCE_VALUES];
     uint16_t sound_tune;
     uint32_t sound_controls;
@@ -23,7 +23,7 @@ typedef struct {
 } IsnPending;
 typedef struct {
     uint32_t epoch, generation, track, last_token;
-    uint8_t head, count, active_count;
+    uint8_t head, count, active_count, glide_wait;
     IsnNote active[ISN_SHARED_VOICES];
     IsnPending pending[ISN_QUEUE];
 } IsnQueue;
@@ -35,7 +35,7 @@ static inline void isn_sync(IsnQueue *q, uint32_t track, uint32_t epoch, uint32_
         q->epoch = epoch;
         q->generation = generation;
         q->last_token = 0;
-        q->head = q->count = q->active_count = 0;
+        q->head = q->count = q->active_count = q->glide_wait = 0;
     }
 }
 
@@ -99,7 +99,8 @@ static inline int isn_same_snapshot(const IsnSnapshot *a, const IsnSnapshot *b)
     if (!a->valid)
         return 1;
     if (a->count != b->count || a->source_valid != b->source_valid || a->lanes != b->lanes ||
-        a->sound_controls != b->sound_controls || a->sound_tune != b->sound_tune)
+        a->sound_controls != b->sound_controls || a->sound_tune != b->sound_tune ||
+        a->glide_ticket != b->glide_ticket)
         return 0;
     for (uint32_t i = 0; i < a->count; ++i)
         if (a->locks[i] != b->locks[i])
@@ -110,9 +111,16 @@ static inline int isn_same_snapshot(const IsnSnapshot *a, const IsnSnapshot *b)
     return 1;
 }
 
+static inline uint32_t isn_glide_ticket(const IsnQueue *q)
+{
+    const IsnSnapshot *first = &q->pending[q->head].snapshot;
+    return q->count && first->valid ? first->glide_ticket : 0;
+}
+
 static inline uint32_t isn_take(IsnQueue *q, MiEvent output[8])
 {
     uint32_t n = 0;
+    q->glide_wait = 0;
     const IsnSnapshot *first = &q->pending[q->head].snapshot;
     for (; n < 8 && q->count; ++n) {
         const IsnPending *pending = &q->pending[q->head];
@@ -138,12 +146,14 @@ static inline uint32_t isn_take(IsnQueue *q, MiEvent output[8])
         event->value = note->velocity;
         event->lock_valid = event->lock_count = event->source_valid = 0;
         event->sound_tune = 0;
+        event->glide_ticket = 0;
         event->sound_controls = 0;
         if (n == 0 && snapshot->valid) {
             event->lock_valid = 1;
             event->lock_count = snapshot->count;
             event->source_valid = snapshot->source_valid;
             event->shared_lanes = snapshot->lanes;
+            event->glide_ticket = snapshot->glide_ticket;
             event->sound_tune = snapshot->sound_tune;
             event->sound_controls = snapshot->sound_controls;
             for (uint32_t i = 0; i < snapshot->count; ++i)

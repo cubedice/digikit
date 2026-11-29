@@ -8,7 +8,7 @@
 # firmware runs stock: no ARP or KEYS page, no track keyboard, the stock step edits, MIDI routes and sequencer records.
 # Changing the order or the count changes the layout: bump `version`.
 # Match the shared CpPreset Sound and track-keyboard layout.
-version = 7
+version = 8
 
 [output]
 service_file = "services/track-keyboard.dks"
@@ -66,6 +66,7 @@ entries = [
     ["tk_midi_channel_message", "zero"],
     ["tk_picker_key", "zero"],
     ["tk_picker_led", "minus1"],
+    ["tk_panel_play_on", "zero"],
 ]
 
 # The image table `tk_image` of core/track-keyboard (its [[info]]): what the service takes from the image. The service copies it at
@@ -95,7 +96,7 @@ functions = [
 optional = [
     "cp_valid", "ilp_event_pair", "instrument_lock_source", "instrument_locked_sound", "instrument_src_track_keyboard",
     "instrument_track_keyboard_lanes", "instrument_track_keyboard_legacy", "instrument_track_keyboard_locked_note",
-    "instrument_track_keyboard_controller", "instrument_track_owned", "rtm_is_type",
+    "instrument_track_keyboard_controller", "instrument_track_owned", "rtm_is_type", "ip_glide_live_event",
 ]
 # addresses the moved code reads or compares with: image data, and a forwarder that a firmware table holds (the KEYS refresh
 # finds the TRIG view by its vtable draw entry, which is the image forwarder tk_trig_draw)

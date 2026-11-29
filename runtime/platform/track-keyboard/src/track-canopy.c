@@ -109,7 +109,9 @@ static bool send(void *unused, uint8_t track, const TkNoteEvent *event)
     (void)unused;
     if (!canopy_linked())
         return false;
-    IsnSnapshot snapshot = {.valid = 1, .lanes = event->manual_retrig ? event->lanes : 0};
+    IsnSnapshot snapshot = {.valid = 1,
+                            .lanes = event->manual_retrig ? event->lanes : 0,
+                            .glide_ticket = event->glide_ticket ? event->glide_ticket : UINT8_MAX};
     if (event->on && (event->token & UINT32_C(0x80000000))) {
         snapshot = sequence_snapshot[track];
         snapshot.lanes = event->lanes;
@@ -296,6 +298,7 @@ void tk_canopy_backend(TkTrackBackend *out)
     *out = (TkTrackBackend){.output = send,
                             .voices = 4,
                             .blend = true,
+                            .live_native = true,
                             .inherit = legacy,
                             .available = tk_canopy_routed,
                             .prepare_seed = prepare_seed};

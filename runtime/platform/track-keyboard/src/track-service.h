@@ -17,7 +17,7 @@ typedef struct {
     TkTrackOutput output;
     void *context;
     uint8_t voices;
-    bool blend;
+    bool blend, live_native;
     TkTrackInherit inherit;
     TkTrackAvailable available;
     TkTrackPrepare prepare_seed;
@@ -108,6 +108,12 @@ bool tk_service_active_settings(uint8_t track, TkTrackConfig *out);
 bool tk_service_enabled(uint8_t track);
 bool tk_service_press(uint8_t track, uint8_t source, uint8_t channel, uint32_t id, uint8_t pitch,
                       uint8_t velocity);
+enum { TK_RETRIG_TRACK_DEFAULT = -2 };
+bool tk_service_play_press(uint8_t track, uint8_t source, uint8_t channel, uint32_t id,
+                           uint8_t pitch, uint8_t velocity, int rate);
+void tk_service_live_retrig(uint8_t track, uint32_t ticket, uint8_t pitch);
+void tk_service_live_shadow_due(uint8_t track, uint8_t ticket, uint8_t pitch, bool on);
+void tk_service_live_shadow_clear(uint8_t track, bool sequenced);
 void tk_service_release(uint8_t track, uint8_t source, uint8_t channel, uint32_t id);
 void tk_service_pedal(uint8_t track, uint8_t source, uint8_t channel, bool down);
 void tk_service_cancel_track(uint8_t track);

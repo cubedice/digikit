@@ -47,6 +47,12 @@ int tk_native_channel(uint8_t track);
 uint8_t tk_native_midi_ports(void);
 bool tk_native_try_midi_send(uint8_t track, uint8_t pitch, uint8_t velocity, uint8_t ports);
 bool tk_native_try_send(uint8_t track, bool midi, uint8_t pitch, uint8_t velocity);
+/* The native audio event preserves its negative sample-start word through
+ * audition and retrig cloning. The low byte identifies the CANOPY gesture. */
+#define TK_CANOPY_SHADOW_TAG UINT32_C(0xa0000000)
+int8_t tk_native_canopy_retrig_rate(uint8_t track);
+bool tk_native_try_canopy_shadow(uint8_t track, uint8_t pitch, uint8_t velocity,
+                                 int8_t retrig_rate, uint8_t ticket);
 bool tk_native_try_seed_send(uint8_t track, uint8_t pitch, uint8_t velocity,
                              const TkSequenceAudio *audio);
 bool tk_native_try_helper_send(uint8_t owner, uint8_t track, uint8_t pitch, uint8_t velocity,
