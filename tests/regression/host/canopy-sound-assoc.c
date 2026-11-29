@@ -35,13 +35,13 @@ static void same_preset(const CpPreset *a, const CpPreset *b)
 static void update_record_crc(uint8_t record[SR_BYTES])
 {
     uint16_t crc = 0xffff;
-    for (unsigned i = 0; i < SR_BYTES - 2; ++i) {
+    for (unsigned i = 0; i < SR_LEGACY_BYTES - 2; ++i) {
         crc ^= (uint16_t)record[i] << 8;
         for (unsigned bit = 0; bit < 8; ++bit)
             crc = (uint16_t)((crc << 1) ^ (crc & 0x8000 ? 0x1021 : 0));
     }
-    record[SR_BYTES - 2] = (uint8_t)(crc >> 8);
-    record[SR_BYTES - 1] = (uint8_t)crc;
+    record[SR_LEGACY_BYTES - 2] = (uint8_t)(crc >> 8);
+    record[SR_LEGACY_BYTES - 1] = (uint8_t)crc;
 }
 
 static void test_record(void)
@@ -53,19 +53,22 @@ static void test_record(void)
                                          127, 100, 127, 200, 200, 200};
     CpPreset p = base_preset(), got;
     uint8_t b[SR_BYTES];
-    /* Positions: never 0 (a saved parameter) or 32 (the last load into
-     * parameter 0), only zero-filled padding. */
+    /* Format 4 adds the two verified unused stock slots. Position 32
+     * still zeroes the dummy parameter after earlier padding is read. */
     for (uint32_t i = 0; i < SR_SLOTS; ++i) {
         uint32_t position = (sr_offset(i) - 0x1c) / 2;
-        assert(position != 0 && position != 32);
-        assert((position <= 28 && position % 4 == 0) || (position >= 77 && position <= 89));
+        if (i < SR_LEGACY_SLOTS)
+            assert((position && position <= 28 && position % 4 == 0) ||
+                   (position >= 77 && position <= 89));
+        else
+            assert(position == 0 || position == 90);
         for (uint32_t j = 0; j < i; ++j)
             assert(sr_offset(j) != sr_offset(i));
     }
     assert(!sr_encode(&p, b) && b[0] == SR_FORMAT && sr_present(b) && !sr_decode(&got, b));
     assert(!got.sync_amount && !cp_has_sync_controls(&got));
     same_preset(&p, &got);
-    for (uint32_t bit = 0; bit < SR_BYTES * 8; ++bit) {
+    for (uint32_t bit = 0; bit < SR_LEGACY_BYTES * 8; ++bit) {
         b[bit / 8] ^= (uint8_t)(1u << (bit % 8));
         CpPreset before;
         memset(&before, 0x5a, sizeof(before));
@@ -101,7 +104,7 @@ static void test_record(void)
     assert(!sr_encode(&limit, b) && b[0] == SR_SYNC_CONTROLS_FORMAT && !sr_decode(&got, b));
     same_preset(&limit, &got);
     /* A valid CRC cannot make the one reserved padding bit canonical. */
-    b[SR_BYTES - 3] |= 1;
+    b[SR_LEGACY_BYTES - 3] |= 1;
     update_record_crc(b);
     assert(sr_decode(&got, b) < 0);
     same_preset(&limit, &got);
@@ -119,7 +122,7 @@ static void test_record(void)
     limit.sync_window = 128;
     assert(!cp_valid(&limit) && sr_encode(&limit, b) < 0);
     limit.sync_window = 0;
-    limit.sync_shape = 2;
+    limit.sync_shape = CP_SYNC_SHAPE_MAX + 1;
     assert(!cp_valid(&limit) && sr_encode(&limit, b) < 0);
     for (uint32_t n = 0; n < 400; ++n) {
         CpPreset q = p;
@@ -173,14 +176,37 @@ static void test_record(void)
     assert(!sr_present(b) && sr_decode(&got, b) < 0);
     b[0] = 0xc0;
     assert(!sr_present(b));
-    b[0] = 0xc4;
+    b[0] = 0xc5;
     assert(sr_present(b) && sr_decode(&got, b) < 0);
-    /* Scatter writes only the twenty halfwords, gather inverts it. */
+    /* An old header ignores the stock contents of the two new positions. */
     uint8_t record[0x455], before[0x455], back[SR_BYTES];
     for (uint32_t i = 0; i < sizeof(record); ++i)
         record[i] = (uint8_t)next();
     memcpy(before, record, sizeof(record));
     assert(!sr_encode(&p, b));
+    sr_scatter(record, b);
+    for (uint32_t i = 0; i < sizeof(record); ++i) {
+        int slot = 0;
+        for (uint32_t n = 0; n < SR_LEGACY_SLOTS; ++n)
+            if (i == sr_offset(n) || i == sr_offset(n) + 1)
+                slot = 1;
+        if (!slot)
+            assert(record[i] == before[i]);
+    }
+    sr_gather(record, back);
+    assert(!memcmp(back, b, sizeof(b)));
+
+    CpPreset waveforms = p;
+    waveforms.family = CP_FAMILY_SYNC;
+    waveforms.sync_shape = 3;
+    waveforms.sync_amount = 73;
+    waveforms.sync_waveform = (CpSyncWaveform){1, -45, 45, -767};
+    uint8_t preset[CP_RECORD_BYTES];
+    assert(!cp_encode(&waveforms, preset) && preset[4] == 8);
+    assert(!cp_decode(&got, preset, sizeof(preset)));
+    same_preset(&waveforms, &got);
+    assert(!sr_encode(&waveforms, b) && b[0] == SR_SYNC_WAVEFORMS_FORMAT);
+    memcpy(before, record, sizeof(record));
     sr_scatter(record, b);
     for (uint32_t i = 0; i < sizeof(record); ++i) {
         int slot = 0;
@@ -192,6 +218,17 @@ static void test_record(void)
     }
     sr_gather(record, back);
     assert(!memcmp(back, b, sizeof(b)));
+    assert(!sr_decode(&got, back));
+    same_preset(&waveforms, &got);
+    for (uint32_t bit = 0; bit < SR_BYTES * 8; ++bit) {
+        b[bit / 8] ^= (uint8_t)(1u << (bit % 8));
+        assert(sr_decode(&got, b) < 0);
+        b[bit / 8] ^= (uint8_t)(1u << (bit % 8));
+    }
+    same_preset(&waveforms, &got);
+    waveforms.sync_waveform.source_pw = -46;
+    assert(!cp_valid(&waveforms));
+
 }
 
 /* A fake address space: kit table, gap, pool, then scratch memory standing in

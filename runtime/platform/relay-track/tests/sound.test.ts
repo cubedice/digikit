@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'vitest';
 
-test('stock Sound saves publish completed sample references and recall controls after loading', () => {
+test('Relay preserves legacy Sound payloads and saves and recalls completed sample references', () => {
   const temp = mkdtempSync(join(tmpdir(), 'relay-sound-'));
   try {
     const exe = join(temp, 'sound');
@@ -18,6 +18,7 @@ test('stock Sound saves publish completed sample references and recall controls 
       '-Isdk/include',
       '-Iports/bindings/include',
       'runtime/platform/relay-track/tests/sound_harness.c',
+      'runtime/platform/relay-track/src/image.c',
       '-o',
       exe,
     ]);

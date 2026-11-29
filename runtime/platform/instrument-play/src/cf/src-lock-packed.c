@@ -62,7 +62,7 @@ static const IlpRange ranges[] = {{0, 12, 0},
                                   {6515, 96, 55},
                                   {6612, 127, ILP_SYNC_AMOUNT},
                                   /* 6740 is SYNC's WAVE choice. */
-                                  {6741, CP_SYNC_SHAPE_MAX, ILP_SYNC_SHAPE},
+                                  {6741, 1, ILP_SYNC_SHAPE}, /* Original sine and triangle. */
                                   {6743, 127, ILP_SYNC_WINDOW},
                                   {6871, 127, ILP_SYNC_ATTACK},
                                   {6999, 127, ILP_SYNC_DECAY},

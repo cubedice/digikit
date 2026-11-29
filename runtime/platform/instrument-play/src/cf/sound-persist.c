@@ -22,7 +22,8 @@ extern void fw_free(uint8_t *);
 /* Literals of stock code: the live kit table and the Sound pool. */
 extern volatile uint32_t ip_kit_table_lit, ip_sound_pool_lit;
 
-enum { SA_MEMORY = 0x20000 };
+/* Keep space for the original temporary pool after the native payload grows. */
+enum { SA_MEMORY = 0x23000 };
 static SaStore store;
 /* Nonzero once the store exists; the assembly hooks test it first. */
 volatile uint32_t ip_sa_ready;
@@ -128,6 +129,9 @@ void ip_sa_tick(void)
         ip_sa_stats[i] = store.stats[i];
     dkrt_irq_restore(sr);
 }
+
+/* sound-load.s reserves 48 bytes at sp+16 for this payload. */
+_Static_assert(SR_BYTES <= 48, "Sound payload must fit the assembly loader frame");
 
 /* Sound loader: before the stock body, keep the record's extension. */
 void ip_sa_load_begin(uint32_t destination, uint32_t record, uint8_t *keep)

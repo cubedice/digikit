@@ -1309,6 +1309,12 @@ _iv_wt_scalar:
     R1 = PASS R1;
     IF EQ JUMP _iv_extension_ranges;
     I5 = _iv_sync_high_max;
+    R1 = DM(16, I0);
+    R1 = FEXT R1 BY 24:1;
+    R1 = PASS R1;
+    IF EQ JUMP _iv_extension_ranges;
+    I4 = _iv_sync_wave_high_min;
+    I5 = _iv_sync_wave_high_max;
     JUMP _iv_extension_ranges;
 _iv_try_fm_ranges:
     R1 = 3;
@@ -1950,6 +1956,35 @@ _iv_voice_zero:
 .VAR _iv_sync_high_max_9 = 200;
 .VAR _iv_sync_high_max_10 = 200;
 .VAR _iv_sync_high_max_11 = 200;
+// Shared with the exact native Sound lock validator.
+.VAR _iv_sync_wave_high_min = 768;
+.VAR _iv_sync_wave_high_min_1 = 0;
+.VAR _iv_sync_wave_high_min_2 = 0;
+.VAR _iv_sync_wave_high_min_3 = 5;
+.VAR _iv_sync_wave_high_min_4 = 5;
+.VAR _iv_sync_wave_high_min_5 = 0;
+.VAR _iv_sync_wave_high_min_6 = 0;
+.VAR _iv_sync_wave_high_min_7 = 0;
+.VAR _iv_sync_wave_high_min_8 = 0;
+.VAR _iv_sync_wave_high_min_9 = 0;
+.VAR _iv_sync_wave_high_min_10 = 0;
+.VAR _iv_sync_wave_high_min_11 = 0;
+.VAR _iv_sync_wave_high_min_12 = 0;
+.VAR _iv_sync_wave_high_min_13 = 0;
+.VAR _iv_sync_wave_high_min_14 = 0;
+.VAR _iv_sync_wave_high_min_15 = 0;
+.VAR _iv_sync_wave_high_max = 771;
+.VAR _iv_sync_wave_high_max_1 = 127;
+.VAR _iv_sync_wave_high_max_2 = 1;
+.VAR _iv_sync_wave_high_max_3 = 95;
+.VAR _iv_sync_wave_high_max_4 = 95;
+.VAR _iv_sync_wave_high_max_5 = 127;
+.VAR _iv_sync_wave_high_max_6 = 127;
+.VAR _iv_sync_wave_high_max_7 = 100;
+.VAR _iv_sync_wave_high_max_8 = 127;
+.VAR _iv_sync_wave_high_max_9 = 200;
+.VAR _iv_sync_wave_high_max_10 = 1536;
+.VAR _iv_sync_wave_high_max_11 = 200;
 .VAR _iv_wtfm_high_max = 100;
 .VAR _iv_wtfm_high_max_1 = 15;
 .VAR _iv_wtfm_high_max_2 = 200;

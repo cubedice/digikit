@@ -406,23 +406,33 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
       { emulatedMs: 5000, message: 'VOICE B sends the edited SYNC amount to the renderer' },
     );
     const syncControls = async () => {
-      const packed = await dsp('_iv_shared_controls', 16 * 4, 10 * 4);
+      const packed = await dsp('_iv_shared_controls', 16 * 4, 11 * 4);
+      const word = (index: number) => (packed?.readUInt32LE((index - 16) * 4) ?? 0) >>> 16;
       return {
-        shape: (packed?.readUInt32LE(0) ?? 0) >>> 16,
-        window: (packed?.readUInt32LE(4) ?? 0) >>> 16,
-        envelope: (packed?.readUInt32LE(36) ?? 0) >>> 16,
+        shape: word(16),
+        window: word(17),
+        source: word(18),
+        sourceWidth: word(19),
+        carrierWidth: word(20),
+        envelope: word(25),
+        carrierTune: word(26),
       };
     };
-    await turn(3, 16);
-    await turn(4, 26);
+    await turn(3, 24); // CARR to square.
+    await turn(4, 12); // SRC to square.
+    await turn(5, 20);
+    await turn(6, -20);
+    await turn(7, 8);
     await captureSrc('hard-sync-voice');
     await nextSrcPage(1);
     await turn(5, 27);
+    await turn(6, 26); // WIND in its ENV cell.
     const poolSyncControls = await pollEmulated(
       session,
       syncControls,
-      (values) => values.shape === 0x201 && values.window > 0 && values.envelope > 100,
-      { emulatedMs: 5000, message: 'Sync sends shape, window and the signed ratio envelope' },
+      (values) => values.shape === 0x303 && values.source === 1 && values.carrierWidth > 50 &&
+        values.sourceWidth < 50 && values.carrierTune > 768 && values.window > 0 && values.envelope > 100,
+      { emulatedMs: 5000, message: 'Sync sends waveform choices, duty cycles, detune and envelope controls' },
     );
     await captureSrc('hard-sync-envelope');
     const activeSound = await cf('ip_admission', 1);
@@ -453,11 +463,13 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
       }),
       (state) => state.family === 4 && state.sync === poolSync && state.tune === poolTune &&
         state.cutoff === lockedCutoff && state.shape === poolSyncControls.shape &&
+        state.source === poolSyncControls.source && state.sourceWidth === poolSyncControls.sourceWidth &&
+        state.carrierWidth === poolSyncControls.carrierWidth && state.carrierTune === poolSyncControls.carrierTune &&
         state.window === poolSyncControls.window && state.envelope === poolSyncControls.envelope,
       {
         emulatedMs: 8000,
         intervalMs: 10,
-        message: 'the phrase recalls the Sync shape, window, envelope and amount with the stock cutoff lock',
+        message: 'the phrase recalls the entire Sync waveform bank with the stock cutoff lock',
       },
     );
     expect(await byte('track_keyboard_lanes')).not.toBe(0);

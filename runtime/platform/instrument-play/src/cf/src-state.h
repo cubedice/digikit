@@ -35,7 +35,8 @@ typedef struct {
      * Sync bank while keeping the exported 192-byte instance stride. */
     uint8_t fm[13], sync_shape, sync_window;
     int8_t sync_env;
-    uint8_t reserved[10];
+    CpSyncWaveform sync_waveform;
+    uint8_t reserved[4];
 } CsState;
 _Static_assert(sizeof(CsState) == 192, "stable SRC state stride");
 static inline uint32_t cs_family(const CsState *s)

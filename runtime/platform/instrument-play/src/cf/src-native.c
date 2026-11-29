@@ -335,20 +335,43 @@ static void diagram_wavetable(uint8_t *b, const CvDisplay *d)
         }
     }
 }
-static int sync_sample(int x, int last, uint32_t amount, uint32_t shape, uint32_t window)
+/* A qualitative cycle preview. SQR adds a reset at its falling edge,
+ * while CPW locates the carrier's falling edge inside its own cycle. */
+static int sync_sample(const CvDisplay *d, int x, int last)
 {
     static const int8_t sine[] = {0, 2, 5, 6, 7, 6, 5, 2, 0, -2, -5, -6, -7, -6, -5, -2};
-    int centered = 2 * x - last, ratio = 127 + 7 * (int)amount;
-    uint32_t phase = (uint32_t)(512 + centered * ratio * 512 / (last * 127)) & 1023u;
+    int master = x * 100;
+    int edge = last * d->raw[CP_SYNC_SOURCE_PW];
+    if (d->raw[CP_SYNC_SOURCE_SHAPE] && master >= edge)
+        master -= edge;
+    int ratio = 127 + 7 * d->raw[CP_SYNC_AMOUNT];
+    unsigned phase = (unsigned)(master * ratio * 1024 / (last * 12700)) & 1023u;
     int sample = sine[phase >> 6];
-    if (!shape && !window)
-        return sample;
-    /* Settled, low-pitch preview: rounded TRI and the symmetric WIND
-     * window. The audio renderer also applies pitch-dependent filtering. */
-    int wave = shape ? 9 * sample - sine[((3 * phase) & 1023u) >> 6] : 10 * sample;
-    int base = 127 * last * last;
-    int scaled = wave * (base - (int)window * centered * centered);
-    return (scaled + (scaled < 0 ? -5 : 5) * base) / (10 * base);
+    switch (d->raw[CP_SYNC_SHAPE]) {
+    case 1: {
+        int triangle = 9 * sample - sine[((3 * phase) & 1023u) >> 6];
+        sample = (triangle + (triangle < 0 ? -5 : 5)) / 10;
+        break;
+    }
+    case 2:
+        sample = (int)((phase * 14 + 512) >> 10) - 7;
+        break;
+    case 3:
+        sample = phase * 100 < (unsigned)d->raw[CP_SYNC_CARRIER_PW] * 1024 ? 7 : -7;
+        break;
+    }
+    int centered = 2 * x - last, scale = 127 * last * last;
+    return sample * (scale - d->raw[CP_SYNC_WINDOW] * centered * centered) / scale;
+}
+static void diagram_sync(uint8_t *b, const CvDisplay *d)
+{
+    enum { LEFT = 76, LAST = 45, CENTER = 46 };
+    int previous = CENTER - sync_sample(d, 0, LAST);
+    for (int x = 1; x <= LAST; ++x) {
+        int y = CENTER - sync_sample(d, x, LAST);
+        diagram_line(b, LEFT + x - 1, previous, LEFT + x, y);
+        previous = y;
+    }
 }
 static void diagram_legacy(uint8_t *b, const CvDisplay *d, int width)
 {
@@ -357,12 +380,7 @@ static void diagram_legacy(uint8_t *b, const CvDisplay *d, int width)
     for (int i = 1; i < width; ++i) {
         int pa = (i - 1) * 28 / (width - 1), pc = i * 28 / (width - 1);
         int a = wave[pa], c = wave[pc];
-        if (d->family == CP_FAMILY_SYNC) {
-            a = sync_sample(i - 1, width - 1, d->raw[CP_SYNC_AMOUNT], d->raw[CP_SYNC_SHAPE],
-                            d->raw[CP_SYNC_WINDOW]);
-            c = sync_sample(i, width - 1, d->raw[CP_SYNC_AMOUNT], d->raw[CP_SYNC_SHAPE],
-                            d->raw[CP_SYNC_WINDOW]);
-        } else if (d->family) {
+        if (d->family) {
             a = pa < 14 ? 7 - pa : pa - 21;
             c = pc < 14 ? 7 - pc : pc - 21;
         }
@@ -419,11 +437,15 @@ static uint32_t diagram_mask(uint32_t page, const CvDisplay *d)
 {
     uint32_t family = d->family;
     if (page == CS_VOICE)
-        return family == CP_FAMILY_WT ? 0x1e : family == CP_FAMILY_FM ? 0x40 : 0x70;
+        return family == CP_FAMILY_WT   ? 0x1e
+               : family == CP_FAMILY_FM ? 0x40
+               : family == CP_FAMILY_SYNC ? 0
+                                          : 0x70;
     if (page == CS_FM_ENV)
-        return family == CP_FAMILY_WT                               ? 0x07
-               : family == CP_FAMILY_FM || family == CP_FAMILY_SYNC ? 0x0f
-                                                                    : 0;
+        return family == CP_FAMILY_WT   ? 0x07
+               : family == CP_FAMILY_FM ? 0x0f
+               : family == CP_FAMILY_SYNC ? 0xcf
+                                          : 0;
     return 0x40;
 }
 static void shared_diagram(const uint8_t *view, uint8_t *b, const CvDisplay *d)
@@ -433,13 +455,15 @@ static void shared_diagram(const uint8_t *view, uint8_t *b, const CvDisplay *d)
             compact_fm(b, d);
         else if (d->family == 2)
             diagram_wavetable(b, d);
-        else
+        else if (d->family != CP_FAMILY_SYNC)
             diagram_legacy(b, d, 72);
     } else if (d->page == CS_DETAIL) {
         compact_mix(b, d);
     } else if (d->family == CP_FAMILY_WT || d->family == CP_FAMILY_FM ||
                d->family == CP_FAMILY_SYNC) {
         shared_envelope(view, b, d);
+        if (d->family == CP_FAMILY_SYNC)
+            diagram_sync(b, d);
     }
 }
 /* SRC held: the stock help bubble names the machine in the header, by its short name, and then the sample ("ONE: 1-sine220").

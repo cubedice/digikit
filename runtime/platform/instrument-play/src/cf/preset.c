@@ -32,8 +32,17 @@ int cp_valid(const CpPreset *p)
         if (p->fm[i] > fm_max[i])
             return 0;
     if (p->bpm < 30 || p->bpm > 300 || p->family > CP_FAMILY_SYNC || p->sync_amount > 127 ||
-        p->sync_shape > 1 || p->sync_window > 127 || p->sync_env < -100 || p->sync_env > 100 ||
-        p->mode > KB_ROOT || p->clock > 2 || (p->clock == 1 && p->control[CP_SWING]))
+        p->sync_shape > CP_SYNC_SHAPE_MAX || p->sync_window > 127 || p->sync_env < -100 ||
+        p->sync_env > 100 || p->mode > KB_ROOT || p->clock > 2 ||
+        (p->clock == 1 && p->control[CP_SWING]))
+        return 0;
+    const CpSyncWaveform *wave = &p->sync_waveform;
+    int source_pw = CP_SYNC_PW_NEUTRAL + wave->source_pw;
+    int carrier_pw = CP_SYNC_PW_NEUTRAL + wave->carrier_pw;
+    if (wave->source_shape > CP_SYNC_SOURCE_MAX ||
+        source_pw < CP_SYNC_PW_MIN || source_pw > CP_SYNC_PW_MAX ||
+        carrier_pw < CP_SYNC_PW_MIN || carrier_pw > CP_SYNC_PW_MAX ||
+        wave->carrier_tune < -CP_SYNC_TUNE_BIAS || wave->carrier_tune > CP_SYNC_TUNE_BIAS)
         return 0;
     if (p->control[CP_WT_CLOCK] && p->control[CP_WT_RATE] > 7)
         return 0;
@@ -63,7 +72,10 @@ int cp_encode(const CpPreset *p, uint8_t b[CP_RECORD_BYTES])
     b[2] = 'S';
     b[3] = 'T';
     int sync = p->family == CP_FAMILY_SYNC || p->sync_amount;
-    b[4] = cp_has_sync_controls(p) ? 7 : sync ? 6 : 5;
+    if (cp_has_sync_waveforms(p))
+        b[4] = 8;
+    else
+        b[4] = cp_has_sync_controls(p) ? 7 : sync ? 6 : 5;
     b[5] = CP_CONTROLS;
     for (uint32_t i = 0; i < 16; ++i) {
         b[8 + 2 * i] = (uint8_t)(p->control[i] >> 8);
@@ -96,6 +108,15 @@ int cp_encode(const CpPreset *p, uint8_t b[CP_RECORD_BYTES])
     b[130] = p->sync_shape;
     b[131] = p->sync_window;
     b[132] = (uint8_t)p->sync_env;
+    if (b[4] == 8) {
+        const CpSyncWaveform *wave = &p->sync_waveform;
+        b[133] = wave->source_shape;
+        b[134] = (uint8_t)(CP_SYNC_PW_NEUTRAL + wave->source_pw);
+        b[135] = (uint8_t)(CP_SYNC_PW_NEUTRAL + wave->carrier_pw);
+        uint16_t tune = (uint16_t)(CP_SYNC_TUNE_BIAS + wave->carrier_tune);
+        b[136] = (uint8_t)(tune >> 8);
+        b[137] = (uint8_t)tune;
+    }
     uint32_t h = checksum(b, 140);
     for (uint32_t i = 0; i < 4; ++i)
         b[140 + i] = (uint8_t)(h >> (24 - 8 * i));
@@ -109,11 +130,12 @@ int cp_decode(CpPreset *out, const uint8_t *b, uint32_t length)
         return -1;
     int legacy = length == CP_LEGACY_BYTES;
     int wtfm = length == CP_RECORD_BYTES, fm = length >= CP_FM_BYTES;
-    int extended = wtfm && b[4] == 7;
+    int waveform = wtfm && b[4] == 8;
+    int extended = waveform || (wtfm && b[4] == 7);
     int sync = extended || (wtfm && b[4] == 6);
     uint8_t version = b[4], controls = b[5];
     int recognized = legacy ? (version == 1 || version == 2) && controls == 16
-                     : wtfm ? version >= 5 && version <= 7 && controls == 32
+                     : wtfm ? version >= 5 && version <= 8 && controls == 32
                             : version == (fm ? 4 : 3) && controls == 28;
     if (!recognized || b[6] || b[7] || b[43])
         return -1;
@@ -134,7 +156,8 @@ int cp_decode(CpPreset *out, const uint8_t *b, uint32_t length)
     if (wtfm) {
         if (b[128] != CP_WTFM_VERSION)
             return -1;
-        for (uint32_t i = extended ? 133 : sync ? 130 : 129; i < 140; ++i)
+        uint32_t first_reserved = waveform ? 138 : extended ? 133 : sync ? 130 : 129;
+        for (uint32_t i = first_reserved; i < 140; ++i)
             if (b[i])
                 return -1;
     }
@@ -183,6 +206,18 @@ int cp_decode(CpPreset *out, const uint8_t *b, uint32_t length)
         p.sync_shape = b[130];
         p.sync_window = b[131];
         p.sync_env = (int8_t)(b[132] < 128 ? b[132] : (int)b[132] - 256);
+        if (waveform) {
+            uint16_t tune = (uint16_t)((uint16_t)b[136] << 8 | b[137]);
+            if (b[134] < CP_SYNC_PW_MIN || b[134] > CP_SYNC_PW_MAX ||
+                b[135] < CP_SYNC_PW_MIN || b[135] > CP_SYNC_PW_MAX || tune > CP_SYNC_TUNE_MAX)
+                return -1;
+            p.sync_waveform.source_shape = b[133];
+            p.sync_waveform.source_pw = (int8_t)(b[134] - CP_SYNC_PW_NEUTRAL);
+            p.sync_waveform.carrier_pw = (int8_t)(b[135] - CP_SYNC_PW_NEUTRAL);
+            p.sync_waveform.carrier_tune = (int16_t)(tune - CP_SYNC_TUNE_BIAS);
+        } else if (p.sync_shape > 1) {
+            return -1;
+        }
     }
     p.mode = b[41];
     p.clock = b[42];

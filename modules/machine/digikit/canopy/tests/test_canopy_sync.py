@@ -53,6 +53,151 @@ def extended_sync(
     return controls
 
 
+def waveform_sync(
+    amount,
+    *,
+    carrier=0,
+    source=0,
+    source_pw=50,
+    carrier_pw=50,
+    carrier_tune=0,
+    **kwargs,
+):
+    controls = extended_sync(amount, shape=carrier, **kwargs)
+    controls[16] |= 0x0100 << 16
+    for index, value in (
+        (18, source),
+        (19, source_pw),
+        (20, carrier_pw),
+        (26, carrier_tune + 768),
+    ):
+        controls[index] = (controls[index] & 65535) | (value << 16)
+    return controls
+
+
+def waveform_capture(canopy, controls, *, pitch=69, token=1, state=0x20050000):
+    result = canopy(
+        [note(token, pitch, 127)],
+        controls=controls,
+        native=native_amp(attack=1, decay=1, sustain=1),
+        post_amp=True,
+        blocks=512,
+        capture=True,
+        state=state,
+    )
+    assert result["regs"]["R0"] < 0x80000000
+    audio = np.array([wt_float(sample) for sample in result["audio"]])[-12000:]
+    assert np.isfinite(audio).all()
+    return audio
+
+
+def partials(audio):
+    power = np.abs(np.fft.rfft(audio * np.hanning(audio.size))) ** 2
+    nominal = 110 * np.arange(1, 10)
+    return np.array([power[i - 2 : i + 3].sum() for i in nominal])
+
+
+@pytest.mark.parametrize("carrier", [0, 1])
+def test_waveform_extension_retains_old_audio_for_neutral_waveforms(canopy, carrier):
+    old = extended_sync(62, shape=carrier, window=62, mix=64)
+    new = waveform_sync(
+        62, carrier=carrier, source_pw=19, carrier_pw=81, window=62, mix=64
+    )
+    a = waveform_capture(canopy, old)
+    b = waveform_capture(canopy, new, state=0x20054000)
+    assert np.array_equal(a, b)
+
+
+def test_sync_selects_two_source_edges_and_changes_duty(canopy):
+    equal = waveform_capture(canopy, waveform_sync(0, source=1, source_pw=50))
+    uneven = waveform_capture(
+        canopy, waveform_sync(0, source=1, source_pw=31), state=0x20054000
+    )
+    p_equal, p_uneven = partials(equal), partials(uneven)
+    assert p_equal[0] < p_equal[1] * 0.001
+    assert p_uneven[0] > p_uneven[1] * 0.02
+
+
+def test_sync_carrier_width_changes_harmonics_independently(canopy):
+    equal = waveform_capture(canopy, waveform_sync(0, carrier=3, carrier_pw=50))
+    uneven = waveform_capture(
+        canopy, waveform_sync(0, carrier=3, carrier_pw=30), state=0x20054000
+    )
+    p_equal, p_uneven = partials(equal), partials(uneven)
+    assert p_equal[1] < p_equal[0] * 0.001
+    assert p_uneven[1] > p_uneven[0] * 0.10
+
+
+def test_sync_saw_uses_distinct_carrier_and_octave_pitch(canopy):
+    lower = waveform_capture(canopy, waveform_sync(0, carrier=2))
+    upper = waveform_capture(
+        canopy, waveform_sync(0, carrier=2, carrier_tune=768), state=0x20054000
+    )
+    p_lower, p_upper = partials(lower), partials(upper)
+    assert p_lower[1] > p_lower[0] * 0.1  # saw's second partial
+    assert p_upper[1] > p_upper[0] * 100
+    assert p_upper[3] > p_upper[1] * 0.1
+
+
+@pytest.mark.parametrize(
+    "source_pw,carrier_pw,carrier_tune", [(5, 95, -768), (95, 5, 768)]
+)
+def test_sync_pwm_extremes_have_a_centered_audible_signal(
+    canopy, source_pw, carrier_pw, carrier_tune
+):
+    controls = waveform_sync(
+        29,
+        source=1,
+        carrier=3,
+        source_pw=source_pw,
+        carrier_pw=carrier_pw,
+        carrier_tune=carrier_tune,
+    )
+    audio = waveform_capture(canopy, controls)
+    assert 0.005 < np.std(audio) < 0.30
+    assert abs(np.mean(audio)) < 0.015
+
+
+@pytest.mark.parametrize("carrier", [2, 3])
+def test_sync_edges_keep_aliases_below_coupled_audio_limit(canopy, carrier):
+    audio = waveform_capture(
+        canopy,
+        waveform_sync(
+            78, source=1, carrier=carrier, source_pw=23, carrier_pw=69, carrier_tune=360
+        ),
+    )
+    power = np.abs(np.fft.rfft(audio * np.hanning(audio.size))) ** 2
+    bins = np.arange(power.size)
+    nonharmonic = np.abs(bins - (bins / 110).round() * 110) > 2
+    assert np.std(audio) > 0.01
+    assert power[nonharmonic].sum() / power.sum() < 10 ** (-24 / 10)
+
+
+def test_sync_high_note_with_overlapping_correction_edges_stays_bounded(canopy):
+    audio = waveform_capture(
+        canopy,
+        waveform_sync(
+            127, source=1, carrier=3, source_pw=5, carrier_pw=95, carrier_tune=768
+        ),
+        pitch=127,
+    )
+    assert 0.005 < np.std(audio) < 0.30
+
+
+@pytest.mark.parametrize(
+    "index,value",
+    [(16, 0x304), (18, 2), (19, 4), (19, 96), (20, 4), (20, 96), (26, 1537)],
+)
+def test_sync_waveform_bank_bounds_are_atomic(canopy, index, value):
+    controls = waveform_sync(21, source=1, carrier=3)
+    before = canopy([note(1, 69)], controls=controls)
+    assert before["regs"]["R0"] == 0
+    controls[index] = (controls[index] & 65535) | value << 16
+    bad = canopy([note(2, 72)], controls=controls)
+    assert bad["regs"]["R0"] == 0xFFFFFFFF
+    assert bad["state"] == before["state"]
+
+
 def capture(canopy, amount, *, pitch=69, tune=0x4000):
     result = canopy(
         [note(1, pitch, 127)],
@@ -117,20 +262,33 @@ def test_sync_rejects_invalid_banks_before_applying_an_event(canopy, edit):
     assert result["state"] == previous["state"]
 
 
-@pytest.mark.parametrize("extended", [False, True], ids=["legacy", "extended"])
-def test_sync_keeps_arp_and_tails_under_the_callback_budget(canopy, extended):
-    controls = (
-        extended_sync(103, mix=64, shape=1, window=127, env=25)
-        if extended
-        else sync_controls(103, mix=64)
-    )
+@pytest.mark.parametrize(
+    "family,pitch",
+    [("legacy", 48), ("extended", 48), ("dual-pulse", 48), ("dual-pulse", 98)],
+)
+def test_sync_keeps_arp_and_tails_under_the_callback_budget(canopy, family, pitch):
+    controls = {
+        "legacy": sync_controls(103, mix=64),
+        "extended": extended_sync(103, mix=64, shape=1, window=127, env=25),
+        "dual-pulse": waveform_sync(
+            103,
+            mix=64,
+            carrier=3,
+            source=1,
+            source_pw=17,
+            carrier_pw=81,
+            carrier_tune=648,
+            window=127,
+            env=25,
+        ),
+    }[family]
     amp = native_amp(attack=1 / 31, sustain=1, release=0.9991)
-    initial = [note(i + 1, 48 + 3 * i, 127) for i in range(4)]
+    initial = [note(i + 1, pitch + 3 * i, 127) for i in range(4)]
     canopy(initial, controls=controls, native=amp, post_amp=True, blocks=12)
     controls[2] = 65
     controls[18] = (controls[18] & 0xFFFF0000) | 65
     busy = canopy(
-        [note(i + 5, 50 + 3 * i, 127) for i in range(8)],
+        [note(i + 5, pitch + 2 + 3 * i, 127) for i in range(8)],
         controls=controls,
         native=amp,
         post_amp=True,

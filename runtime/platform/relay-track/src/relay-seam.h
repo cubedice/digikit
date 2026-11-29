@@ -26,8 +26,8 @@
 #define RTX_ip_refresh_machine_track 18u
 #define RTX_ip_sa_store 19u
 #define RTX_ip_src_draw_rotary 20u
-#define RTX_sa_get 21u
-#define RTX_sa_put 22u
+#define RTX_rtm_sa_get_legacy 21u
+#define RTX_rtm_sa_put_legacy 22u
 #define RTX_sa_seq 23u
 #define RTX_sa_slot 24u
 #define RTX_mf_src_register 25u

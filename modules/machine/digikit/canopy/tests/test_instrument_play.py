@@ -475,6 +475,23 @@ def test_sound_lock_overlay_uses_pool_bank_before_step_locks_and_retires_it(play
     call(12, R4=symbols["_test_values"])
     assert get("_iv_lock_controls", 32) == locked_sync
 
+    waveform = sync_waveform_bank()
+    source = [waveform[2]] + [word >> 16 for word in waveform[16:]]
+    assert stage(source, 0, 0x400, locks, reserved=1 << 31) == 1
+    call(10)
+    call(12, R4=symbols["_test_values"])
+    locked_waveform = get("_iv_lock_controls", 32)
+    expected = source[1:]
+    expected[0], expected[1], expected[9] = 0x300, 127, 0
+    assert [word >> 16 for word in locked_waveform[16:32]] == expected
+    for index, value in ((1, 0x304), (3, 2), (4, 4), (5, 96), (11, 1537)):
+        invalid = source.copy()
+        invalid[index] = value
+        assert stage(invalid, 0, 0x400, locks, reserved=1 << 31) == 0
+        call(10)
+        call(12, R4=symbols["_test_values"])
+        assert get("_iv_lock_controls", 32) == locked_waveform
+
     call(11)
     assert call(12, R4=symbols["_test_values"]) == symbols["_test_values"]
 
@@ -1265,6 +1282,36 @@ def sync_envelope_bank():
     }.items():
         values[index] = (values[index] & 65535) | (value << 16)
     return values
+
+
+def sync_waveform_bank():
+    values = sync_envelope_bank()
+    for index, value in {16: 0x303, 18: 1, 19: 5, 20: 95, 26: 1536}.items():
+        values[index] = (values[index] & 65535) | (value << 16)
+    return values
+
+
+def test_cpsb_sync_waveform_validation_is_atomic(playback):
+    call, _, get, reset, configure, _, _ = playback
+    assert reset() == 1
+    call(0)
+    values = sync_waveform_bank()
+    assert configure(values=values, revision=21) == 1
+    for index, value in (
+        (16, 0x304),
+        (18, 2),
+        (19, 4),
+        (19, 96),
+        (20, 4),
+        (20, 96),
+        (26, 1537),
+        (28, 101),
+    ):
+        bad = values.copy()
+        bad[index] = (bad[index] & 65535) | (value << 16)
+        assert configure(values=bad, revision=22) == 0
+        assert get("_iv_controls", 32) == values
+        assert get("_iv_revision") == [21]
 
 
 def test_cpsb_sync_envelope_validation_is_atomic(playback):

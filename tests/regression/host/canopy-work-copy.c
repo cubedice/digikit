@@ -29,7 +29,7 @@ int main(void)
 
     /* The record round-trips; after a decode the stored tracks, and only they, have a boot copy. */
     cw_encode(&w, record);
-    assert(record[0] == 'C' && record[1] == 'W' && record[2] == 1 && record[3] == CW_TRACKS);
+    assert(record[0] == 'C' && record[1] == 'W' && record[2] == 2 && record[3] == CW_TRACKS);
     CwStore r;
     assert(!cw_decode(&r, record, sizeof(record)) && !r.dirty);
     cw_encode(&r, again);
@@ -47,6 +47,17 @@ int main(void)
     /* Taking or expiring changes nothing that is stored. */
     cw_encode(&r, again);
     assert(!memcmp(record, again, sizeof(record)) && !r.dirty);
+
+    /* A v1 working copy still restores old sounds. The new width/tune
+     * storage has the same zero defaults as a saved legacy Sound. */
+    uint8_t legacy[CW_LEGACY_BYTES] = {'C', 'W', 1, CW_TRACKS};
+    uint8_t *entry = legacy + CW_HEADER + 10 * (1 + SR_LEGACY_BYTES);
+    entry[0] = 1;
+    memcpy(entry + 1, b, SR_LEGACY_BYTES);
+    assert(!cw_decode(&r, legacy, sizeof(legacy)) && cw_boot(&r, 10, out));
+    assert(!memcmp(out, b, SR_LEGACY_BYTES));
+    for (uint32_t i = SR_LEGACY_BYTES; i < SR_BYTES; ++i)
+        assert(out[i] == 0);
 
     /* A truncated record is refused. */
     assert(cw_decode(&r, record, sizeof(record) - 1) < 0 && !r.present[3]);

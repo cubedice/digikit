@@ -61,22 +61,40 @@ enum {
     CP_FM_WHEEL = 27,
     CP_SYNC_SHAPE = 16,
     CP_SYNC_WINDOW = 17,
+    CP_SYNC_SOURCE_SHAPE = 18,
+    CP_SYNC_SOURCE_PW = 19,
+    CP_SYNC_CARRIER_PW = 20,
+    CP_SYNC_CARRIER_TUNE = 26,
     CP_SYNC_ATTACK = CP_FM_ATTACK,
     CP_SYNC_DECAY = CP_FM_DECAY,
     CP_SYNC_SUSTAIN = CP_FM_SUSTAIN,
     CP_SYNC_RELEASE = CP_FM_RELEASE,
     CP_SYNC_ENV = CP_FM_ENV,
-    CP_SYNC_SHAPE_MAX = 1,
+    CP_SYNC_SHAPE_MAX = 3,
+    CP_SYNC_SOURCE_MAX = 1,
+    CP_SYNC_PW_MIN = 5,
+    CP_SYNC_PW_MAX = 95,
+    CP_SYNC_PW_NEUTRAL = 50,
+    CP_SYNC_TUNE_BIAS = 768,
+    CP_SYNC_TUNE_MAX = 2 * CP_SYNC_TUNE_BIAS,
     CP_SYNC_ENV_NEUTRAL = 100,
     /* CPSB family 4 used the WT bank before the Sync controls were added.
      * Bit 9 is out of range for WT and fits the Sound-lock source packet. */
-    CP_SYNC_WIRE = 0x0200
+    CP_SYNC_WIRE = 0x0200,
+    CP_SYNC_WAVEFORM_WIRE = 0x0100
 };
 /* Preserve CPST/CPS storage positions for older sounds, but never restore the
  * retired local-tempo or grid-clock modes into a live CANOPY instance. */
 enum { CP_FAMILY_WT = 2, CP_FAMILY_FM = 3, CP_FAMILY_SYNC = 4 };
 enum { CP_WAVE_FM = 7, CP_WAVE_SYNC = 8 };
 enum { CP_ARP_CLOCK = 2, CP_ARP_BPM_RESERVED = 120 };
+/* Neutral values are zero for legacy Sounds. Pulse widths are offsets from
+ * 50 percent, and carrier tune is in 1/64 semitone steps. */
+typedef struct {
+    uint8_t source_shape;
+    int8_t source_pw, carrier_pw;
+    int16_t carrier_tune;
+} CpSyncWaveform;
 typedef struct {
     uint16_t control[CP_CONTROLS];
     uint16_t bpm;
@@ -87,6 +105,7 @@ typedef struct {
     uint16_t fm[13];
     uint8_t sync_amount, sync_shape, sync_window;
     int8_t sync_env;
+    CpSyncWaveform sync_waveform;
 } CpPreset;
 /* OCTAVES stores signed spread with a +3 bias: 0..6 means -3..+3 additional
  * octaves in one direction. V1 stored total upward octaves (1..3).
@@ -102,9 +121,15 @@ static inline uint32_t cp_wave_family(uint32_t wave)
            : wave == CP_WAVE_FM   ? CP_FAMILY_FM
                                   : CP_FAMILY_WT;
 }
+static inline int cp_has_sync_waveforms(const CpPreset *p)
+{
+    const CpSyncWaveform *w = &p->sync_waveform;
+    return p->sync_shape > 1 || w->source_shape || w->source_pw || w->carrier_pw ||
+           w->carrier_tune;
+}
 static inline int cp_has_sync_controls(const CpPreset *p)
 {
-    return p->sync_shape || p->sync_window || p->sync_env;
+    return p->sync_shape || p->sync_window || p->sync_env || cp_has_sync_waveforms(p);
 }
 /* Source snapshots start with COLOR / FM depth / Sync amount, then the
  * upper halfwords of CPSB. Sync and FM share the timbre ADSR timings. */
@@ -116,6 +141,16 @@ static inline void cp_sync_source(uint16_t *source, uint32_t shape, uint32_t win
     for (uint32_t i = 0; i < 4; ++i)
         source[1 + CP_SYNC_ATTACK - 16 + i] = timing[i];
     source[1 + CP_SYNC_ENV - 16] = (uint16_t)(CP_SYNC_ENV_NEUTRAL + env);
+}
+/* Extend the Sync bank without changing its ADSR or earlier wire fields. */
+static inline void cp_sync_waveform(uint16_t *source, const CpSyncWaveform *waveform)
+{
+    source[1 + CP_SYNC_SHAPE - 16] |= CP_SYNC_WAVEFORM_WIRE;
+    source[1 + CP_SYNC_SOURCE_SHAPE - 16] = waveform->source_shape;
+    source[1 + CP_SYNC_SOURCE_PW - 16] = (uint16_t)(CP_SYNC_PW_NEUTRAL + waveform->source_pw);
+    source[1 + CP_SYNC_CARRIER_PW - 16] = (uint16_t)(CP_SYNC_PW_NEUTRAL + waveform->carrier_pw);
+    source[1 + CP_SYNC_CARRIER_TUNE - 16] =
+        (uint16_t)(CP_SYNC_TUNE_BIAS + waveform->carrier_tune);
 }
 /* Initialize the extension without changing any legacy sound parameter. */
 void cp_wavetable_defaults(uint16_t controls[CP_CONTROLS]);

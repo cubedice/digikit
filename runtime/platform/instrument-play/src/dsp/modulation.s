@@ -105,10 +105,20 @@ _iv_mod_copy:
     R11 = _iv_mod_pad;
     COMP(R0, R1);
     IF EQ JUMP _iv_mod_wt;
+    R1 = 4;
+    COMP(R0, R1);
+    IF EQ JUMP _iv_mod_sync_bank;
     R1 = 3;
     COMP(R0, R1);
     IF NE JUMP _iv_mod_begin;
     R11 = _iv_mod_fm;
+    JUMP _iv_mod_begin;
+_iv_mod_sync_bank:
+    R0 = DM(16, I0);
+    R0 = FEXT R0 BY 24:1; // waveform extension marker in the packed CARR word
+    R0 = PASS R0;
+    IF EQ JUMP _iv_mod_begin;
+    R11 = _iv_mod_sync;
     JUMP _iv_mod_begin;
 _iv_mod_wt:
     R11 = _iv_mod_wavetable;
@@ -144,7 +154,13 @@ _iv_mod_lane:
 _iv_mod_pad_constraint:
     R1 = 4;
     COMP(R0, R1);
-    IF EQ JUMP _iv_mod_pad_clock;
+    IF NE JUMP _iv_mod_other_family;
+    R0 = DM(16, I0);
+    R0 = FEXT R0 BY 24:1;
+    R0 = PASS R0;
+    IF NE JUMP _iv_mod_apply; // Sync waveform lanes never carry swing.
+    JUMP _iv_mod_pad_clock;
+_iv_mod_other_family:
     R1 = 2;
     COMP(R0, R1);
     IF GE JUMP _iv_mod_apply;
@@ -442,3 +458,34 @@ _iv_mod_status_store:
 .VAR _iv_mod_fm_27 = 0;
 .VAR _iv_mod_fm_28 = 127;
 .VAR _iv_mod_fm_29 = 0xffffffff;
+// Sync keeps its first three mirrors and substitutes the two widths and tune.
+.VAR _iv_mod_sync = 18;
+.VAR _iv_mod_sync_1 = 0;
+.VAR _iv_mod_sync_2 = 0;
+.VAR _iv_mod_sync_3 = 127;
+.VAR _iv_mod_sync_4 = 2;
+.VAR _iv_mod_sync_5 = 19;
+.VAR _iv_mod_sync_6 = 0;
+.VAR _iv_mod_sync_7 = 0;
+.VAR _iv_mod_sync_8 = 127;
+.VAR _iv_mod_sync_9 = 3;
+.VAR _iv_mod_sync_10 = 21;
+.VAR _iv_mod_sync_11 = 0;
+.VAR _iv_mod_sync_12 = 0;
+.VAR _iv_mod_sync_13 = 127;
+.VAR _iv_mod_sync_14 = 6;
+.VAR _iv_mod_sync_15 = 19;
+.VAR _iv_mod_sync_16 = 16;
+.VAR _iv_mod_sync_17 = 5;
+.VAR _iv_mod_sync_18 = 95;
+.VAR _iv_mod_sync_19 = 0xffffffff;
+.VAR _iv_mod_sync_20 = 20;
+.VAR _iv_mod_sync_21 = 16;
+.VAR _iv_mod_sync_22 = 5;
+.VAR _iv_mod_sync_23 = 95;
+.VAR _iv_mod_sync_24 = 0xffffffff;
+.VAR _iv_mod_sync_25 = 26;
+.VAR _iv_mod_sync_26 = 16;
+.VAR _iv_mod_sync_27 = 0;
+.VAR _iv_mod_sync_28 = 1536;
+.VAR _iv_mod_sync_29 = 0xffffffff;

@@ -99,6 +99,13 @@ int32_t dk_ui_toast(dk_ui *ui, const char *message)
 static SaStore store;
 static u8 sound[0x450], record[SR_BYTES];
 static u32 serial;
+/* A legacy D1 RELAY Sound payload with its original 38-byte CRC. */
+static const u8 legacy_sound[SR_LEGACY_BYTES] = {
+    0xd1, 0x52, 0x4c, 0x59, 0x02, 0x00, 0x25, 0x00, 0x20, 0x13,
+    0x58, 0x21, 0x1d, 0x00, 0x7f, 0x00, 0x30, 0x00, 0x01, 0x06,
+    0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x41, 0x9f,
+};
 int ip_refresh_machine_track(u32 t, u32 type)
 {
     return ip_current_machine_sound(t, type) != 0;
@@ -172,6 +179,30 @@ int main(void)
     track = 0;
     tick();
     assert(binding[0].sound == (uintptr_t)sound);
+
+    /* Model the original v2 service's 40-byte buffer surrounded by nonzero
+     * stack data. Let the 44-byte shared store write/read across the seam. */
+    struct {
+        u8 payload[SR_LEGACY_BYTES];
+        u8 canary[SR_BYTES - SR_LEGACY_BYTES];
+    } old_caller;
+    memset(&old_caller, 0xa5, sizeof(old_caller));
+    memcpy(old_caller.payload, legacy_sound, sizeof(legacy_sound));
+    assert(rtm_sa_put_legacy(&store, (uintptr_t)sound, old_caller.payload));
+    assert(memcmp(record, legacy_sound, sizeof(legacy_sound)) == 0);
+    for (unsigned i = SR_LEGACY_BYTES; i < SR_BYTES; ++i)
+        assert(record[i] == 0);
+    memset(old_caller.payload, 0, sizeof(old_caller.payload));
+    memset(record + SR_LEGACY_BYTES, 0x5a, SR_BYTES - SR_LEGACY_BYTES);
+    u32 read_serial = 0;
+    assert(rtm_sa_get_legacy(&store, (uintptr_t)sound, old_caller.payload, &read_serial));
+    assert(read_serial == serial && memcmp(old_caller.payload, legacy_sound, sizeof(legacy_sound)) == 0);
+    for (unsigned i = 0; i < sizeof(old_caller.canary); ++i)
+        assert(old_caller.canary[i] == 0xa5);
+    struct TapeRecord legacy;
+    assert(decode_tape(old_caller.payload, &legacy) && legacy.source == 2 && legacy.take == 37 &&
+           legacy.grid == 32 && legacy.rate == -73 && legacy.loop_q16 == 32768);
+    binding[0].sequence = serial;
     settings[0].rate = -73;
     settings[0].spacing = 12288;
     settings[0].mix = 29;
@@ -181,6 +212,8 @@ int main(void)
     struct TapeRecord value;
     assert(decode_tape(record, &value) && value.rate == -73 && value.take == 0 &&
            value.input == RT_INPUT_MAIN && value.loop_q16 == 32768);
+    for (unsigned i = SR_LEGACY_BYTES; i < SR_BYTES; ++i)
+        assert(record[i] == 0);
     latest[8] = latest[10] = 1u << 16;
     assert(!rtm_can_save(binding[0].sound));
     tick();
