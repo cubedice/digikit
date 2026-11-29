@@ -112,7 +112,13 @@ export function withGainFxSession(device: Device, scope: string, config: GainFxS
     epochs.add(epoch);
   };
   const slots = slotsFor(device);
-  const collectEvidence = evidenceCollector(config, () => artifacts, overlays, rememberEpoch);
+  const { collectEvidence, claimedCode } = evidenceCollector(
+    config,
+    () => artifacts,
+    overlays,
+    rememberEpoch,
+    () => plan,
+  );
   const fixture = withReusablePatchedSession(
     {
       ...options(device),
@@ -145,7 +151,16 @@ export function withGainFxSession(device: Device, scope: string, config: GainFxS
       finishCase: (runtime) => collectEvidence(runtime, `case-${++closed}`),
       tempDirs: () => [artifacts],
       afterClose: async () => {
-        expectLifetimeSafety({ device, watchOutput, overlays, epochs, artifacts, policy: 'default', cardServices });
+        expectLifetimeSafety({
+          device,
+          watchOutput,
+          overlays,
+          epochs,
+          artifacts,
+          policy: 'default',
+          cardServices,
+          runtimeCode: [...claimedCode.values()],
+        });
       },
     },
     scope,
