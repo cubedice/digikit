@@ -19,8 +19,8 @@ int8_t tk_native_canopy_retrig_rate(uint8_t track)
     return 12;
 }
 
-bool tk_native_try_canopy_shadow(uint8_t track, uint8_t pitch, uint8_t velocity,
-                                 int8_t retrig_rate, uint8_t ticket)
+bool tk_native_try_canopy_shadow(uint8_t track, uint8_t pitch, uint8_t velocity, int8_t retrig_rate,
+                                 uint8_t ticket)
 {
     assert(track == 0 && pitch == 60 && ticket);
     if (velocity) {
@@ -520,10 +520,8 @@ static void live_retrig_queue(void)
     count = native_notes = native_releases = 0;
     assert(tk_service_play_press(0, TK_PANEL, 0, 1, 60, 100, TK_RETRIG_TRACK_DEFAULT));
     assert(native_notes == 1 && native_rate == 12 && count == 1);
-    TkSequenceHit repeat = {.count = 1,
-                            .retrig = TK_RETRIG_LIVE,
-                            .retrig_id = native_ticket,
-                            .notes = {{60, 100, 0}}};
+    TkSequenceHit repeat = {
+        .count = 1, .retrig = TK_RETRIG_LIVE, .retrig_id = native_ticket, .notes = {{60, 100, 0}}};
     assert(!tk_sequence_offer(TK_SEQUENCE_MIDI, &repeat));
     assert(tk_sequence_offer(TK_SEQUENCE_AUDIO, &repeat));
     tk_sequence_drain(pattern, false, 0, lengths);

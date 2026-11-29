@@ -282,10 +282,8 @@ int main(void)
            applied[0] == 0x12345678);
     base[1] = CP_FAMILY_SYNC;
     base[CP_SYNC_SHAPE] = (uint32_t)CP_SYNC_WIRE << 16;
-    snapshot = (IlpSnapshot){.count = 3,
-                             .pair = {{ILP_SYNC_SHAPE, 1},
-                                      {ILP_SYNC_WINDOW, 99},
-                                      {ILP_SYNC_ENV, 0}}};
+    snapshot = (IlpSnapshot){
+        .count = 3, .pair = {{ILP_SYNC_SHAPE, 1}, {ILP_SYNC_WINDOW, 99}, {ILP_SYNC_ENV, 0}}};
     assert(ilp_apply(base, &snapshot, applied) == 1);
     assert((applied[CP_SYNC_SHAPE] >> 16) == (CP_SYNC_WIRE | 1));
     assert((applied[CP_SYNC_WINDOW] >> 16) == 99 && (applied[CP_SYNC_ENV] >> 16) == 0);

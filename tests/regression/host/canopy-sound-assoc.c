@@ -228,7 +228,6 @@ static void test_record(void)
     same_preset(&waveforms, &got);
     waveforms.sync_waveform.source_pw = -46;
     assert(!cp_valid(&waveforms));
-
 }
 
 /* A fake address space: kit table, gap, pool, then scratch memory standing in

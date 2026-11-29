@@ -185,7 +185,8 @@ static void rebuild_arp(TkState *s, const TkPitch *input_notes, uint8_t n, bool 
     for (unsigned layer = 0; layer <= layers; ++layer)
         for (uint8_t i = 0; i < n; ++i)
             append(s->candidates, &s->candidate_count, TK_CANDIDATES,
-                   input_notes[i].pitch + sign * 12 * (int)layer, input_notes[i].velocity, input_notes[i].glide_ticket);
+                   input_notes[i].pitch + sign * 12 * (int)layer, input_notes[i].velocity,
+                   input_notes[i].glide_ticket);
     if (s->params.order == TK_ORDER_UP || s->params.order == TK_ORDER_DOWN ||
         s->params.order == TK_ORDER_UPDN) {
         for (uint8_t i = 1; i < s->candidate_count; ++i) {
@@ -511,8 +512,8 @@ bool tk_press(TkState *s, uint8_t source, uint8_t channel, uint32_t id, int pitc
     return tk_press_gesture(s, source, channel, id, pitch, velocity, 0, -1);
 }
 
-bool tk_press_gesture(TkState *s, uint8_t source, uint8_t channel, uint32_t id, int pitch, int velocity,
-                      uint8_t ticket, int8_t retrig_rate)
+bool tk_press_gesture(TkState *s, uint8_t source, uint8_t channel, uint32_t id, int pitch,
+                      int velocity, uint8_t ticket, int8_t retrig_rate)
 {
     if (source >= TK_SEQUENCER || channel > 15 || pitch < 0 || pitch > 127 || velocity < 1 ||
         velocity > 127)

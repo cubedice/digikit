@@ -231,8 +231,7 @@ bool tk_native_try_midi_send(uint8_t track, uint8_t pitch, uint8_t velocity, uin
 static bool try_audio_send(uint8_t track, uint8_t pitch, uint8_t velocity, int8_t retrig_rate,
                            uint8_t ticket)
 {
-    if (track >= TK_TRACKS || pitch > 127 || velocity > 127 ||
-        (velocity && tk_fw_midi_mode(track)))
+    if (track >= TK_TRACKS || pitch > 127 || velocity > 127 || (velocity && tk_fw_midi_mode(track)))
         return false;
     const uint32_t source = 0x40;
     uintptr_t free = read_pointer(literal(tk_seq_audio_free_lit));
@@ -270,8 +269,8 @@ bool tk_native_try_send(uint8_t track, bool midi, uint8_t pitch, uint8_t velocit
     return !midi && try_audio_send(track, pitch, velocity, -1, 0);
 }
 
-bool tk_native_try_canopy_shadow(uint8_t track, uint8_t pitch, uint8_t velocity,
-                                 int8_t retrig_rate, uint8_t ticket)
+bool tk_native_try_canopy_shadow(uint8_t track, uint8_t pitch, uint8_t velocity, int8_t retrig_rate,
+                                 uint8_t ticket)
 {
     if (!ticket)
         return false;

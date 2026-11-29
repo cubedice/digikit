@@ -644,8 +644,8 @@ uint8_t tk_trig_turn(uint8_t *view, uint8_t *event)
     bool active = update_pages(view, track);
     uint32_t page = word(view, PAGE_INDEX), knob = word(event, EVENT_NUMBER);
     if (knob == 0 || knob > 8 || !active || (page != ARP_PAGE && page != KEYS_PAGE)) {
-        bool retrig = active && page == 1 && knob == 1 &&
-                      tk_trig_stock_parameter(view, 0) == PARAMETER_RTRG;
+        bool retrig =
+            active && page == 1 && knob == 1 && tk_trig_stock_parameter(view, 0) == PARAMETER_RTRG;
         int step = retrig ? step_context(view) : TK_STEPS;
         int32_t delta = (int32_t)word(event, EVENT_VALUE);
         bool changed = retrig && step == -1 && delta && tk_native_kind(track) == TK_NATIVE_CANOPY &&

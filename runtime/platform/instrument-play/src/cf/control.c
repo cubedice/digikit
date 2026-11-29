@@ -421,7 +421,8 @@ int instrument_lock_source(uint32_t track, uint32_t wave, uint16_t *out)
     for (uint32_t i = 0; i < 4; ++i)
         out[13 + i] = s->value[28 + i];
     if (wave == CP_WAVE_SYNC) {
-        cp_sync_source(out, s->sync_shape, s->sync_window, s->sync_env, s->fm + CP_SYNC_ATTACK - 15);
+        cp_sync_source(out, s->sync_shape, s->sync_window, s->sync_env,
+                       s->fm + CP_SYNC_ATTACK - 15);
         cp_sync_waveform(out, &s->sync_waveform);
     } else if (cp_wave_family(wave) == CP_FAMILY_WT)
         out[1] = (uint16_t)(wave - 2);

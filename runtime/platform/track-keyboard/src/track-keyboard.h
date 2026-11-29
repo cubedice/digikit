@@ -138,8 +138,8 @@ void tk_arp_traversal(TkState *state, const TkParams *params);
 bool tk_press(TkState *state, uint8_t source, uint8_t channel, uint32_t id, int pitch,
               int velocity);
 /* Accepted live keys carry a native articulation ticket through their resolved voices. */
-bool tk_press_gesture(TkState *state, uint8_t source, uint8_t channel, uint32_t id,
-                      int pitch, int velocity, uint8_t ticket, int8_t retrig_rate);
+bool tk_press_gesture(TkState *state, uint8_t source, uint8_t channel, uint32_t id, int pitch,
+                      int velocity, uint8_t ticket, int8_t retrig_rate);
 void tk_release(TkState *state, uint8_t source, uint8_t channel, uint32_t id);
 void tk_pedal(TkState *state, uint8_t source, uint8_t channel, bool down);
 void tk_clear_source(TkState *state, uint8_t source, uint8_t channel);

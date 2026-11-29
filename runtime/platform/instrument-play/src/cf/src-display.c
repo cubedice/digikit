@@ -452,10 +452,10 @@ void cv_build_owner(CvDisplay *d, const CsState *s, const IsStatus *status, uint
             (fm_mode(s) && id >= 16 && id < 28 && id != CP_FM_ALG && id != CP_FM_RTA &&
              id != CP_FM_RTB)) {
             uint32_t max = id >= CP_WT_TABLE ? cs_choice_max(s, id) : 127;
-            uint32_t min = d->family == CP_FAMILY_SYNC &&
-                                   (id == CP_SYNC_SOURCE_PW || id == CP_SYNC_CARRIER_PW)
-                               ? CP_SYNC_PW_MIN
-                               : 0;
+            uint32_t min =
+                d->family == CP_FAMILY_SYNC && (id == CP_SYNC_SOURCE_PW || id == CP_SYNC_CARRIER_PW)
+                    ? CP_SYNC_PW_MIN
+                    : 0;
             d->rotary |= (uint8_t)(1u << i);
             d->knob[i] = (uint8_t)((d->raw[id] - min) * 127 / (max - min));
         }
