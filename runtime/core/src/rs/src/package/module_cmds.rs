@@ -338,7 +338,7 @@ mod tests {
     /// consumer 3 and none for the others).
     mod sections {
         use super::*;
-        use crate::package::handlers::tests::two;
+        use crate::package::handlers::tests::{set_describe, two, LOCK};
         use dkrt_abi::provider::name_hash;
 
         fn put(owner: u8, room: usize) -> Option<std::vec::Vec<u8>> {
@@ -358,6 +358,7 @@ mod tests {
 
         #[test]
         fn a_service_with_words_for_the_record_gives_a_section_and_a_silent_one_gives_none() {
+            let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
             // consumer 1: only service 1 has words
             let mut want = std::vec![1u8];
             want.extend(section("fake1", &[0x1101, 2]));
@@ -371,7 +372,6 @@ mod tests {
 
         #[test]
         fn a_service_that_wants_more_words_than_the_limit_gives_no_section_and_is_counted() {
-            use crate::package::handlers::tests::{set_describe, LOCK};
             let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
             let limit = dkrt_abi::DESCRIBE_WORDS;
             let at_limit = std::vec![7u32; limit];
@@ -400,6 +400,7 @@ mod tests {
 
         #[test]
         fn sections_that_do_not_fit_are_refused_whole() {
+            let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
             // consumer 3 needs 1 + (4 + 1 + 8) + (4 + 1 + 4) = 23 bytes
             assert_eq!(put(3, 23).map(|v| v.len()), Some(23));
             assert_eq!(put(3, 22), None, "the second section is cut: none of the record is written");
