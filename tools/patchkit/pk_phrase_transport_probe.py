@@ -1,6 +1,6 @@
 """Bounded JSON driver for the phrase control transport on the concrete SHARC rig.
 
-The colocated Vitest test (runtime/platform/phrase-control/tests/transport.test.ts)
+The colocated Vitest test (runtime/platform/phrase-control/tests/transport.rig.test.ts)
 supplies states, operations and expectations. This tool only assembles the
 production receiver and reply code, executes it and returns observations.
 """

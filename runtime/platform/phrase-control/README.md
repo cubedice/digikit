@@ -71,11 +71,12 @@ interrupts masked briefly (`dkrt_phrase_snapshot`). No allocation, drawing or se
   the checksum, persistence (HOLD not kept, another format ignored, values clamped),
   the status assembly, and copies that mix two replies (the times from Overloop's carrier or from the snapshot's own
   second packet, the error word from the carrier, a wrong check): the last whole snapshot stays.
-- `tests/transport.test.ts` runs the assembled receiver and reply on the concrete SHARC rig
+- `tests/transport.rig.test.ts` runs the assembled receiver and reply on the concrete SHARC rig
   (`tools/patchkit/pk_phrase_transport_probe.py`): a valid frame is copied, each kind of invalid frame is refused and the
   next valid one accepted, the reply pages are coherent and the third carries the snapshot's check, and the register
   context is preserved.
 
 ```bash
 pnpm nx:pilot run core/phrase-control:test-host
+pnpm nx:pilot run core/phrase-control:test-dsp
 ```

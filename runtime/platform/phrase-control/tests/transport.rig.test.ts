@@ -150,6 +150,9 @@ requests.disabled = {
 };
 
 beforeAll(() => {
+  if (!process.env.PATCHKIT_BIN) {
+    throw new Error('Run core/phrase-control:test-dsp to provide the prebuilt Patchkit CLI');
+  }
   results = JSON.parse(
     execFileSync('uv', ['run', 'python', '-m', 'tools.patchkit.pk_phrase_transport_probe'], {
       input: JSON.stringify(requests),
