@@ -54,13 +54,22 @@ def rig():
     symbols = {
         name: sections[sec] + off for name, (sec, off, _) in obj.data_symbols.items()
     }
-    # wavetable.s also names the FM tables and the envelopes; the expansion reads neither.
-    externs = {
-        name: 0x20010000
-        for name in ("_cp_envelopes", "_fm_bank", "_fm_ratios", "_fm_sines")
-    }
-    # Link the unused hard-sync renderer without pulling FM into the expansion rig.
-    externs["_fm_sine"] = 0xB98000
+    # Table expansion never enters the wavetable or Sync renderers. Resolve
+    # their off-path data and call targets without linking the voice engine.
+    externs = dict.fromkeys(
+        (
+            "_cp_envelopes",
+            "_cp_angles",
+            "_fm_bank",
+            "_fm_ratios",
+            "_fm_sines",
+            "_sync_window_target",
+            "_sync_window_start",
+            "_sync_shape",
+        ),
+        0x20010000,
+    )
+    externs.update(dict.fromkeys(("_fm_sine", "_sync_bank", "_sync_note"), 0xB98000))
     linked = pk_sharc.link(obj, 0xB90000, {**externs, **symbols})
     table = symbols["_wt_factory"] // 4
     template = pk_sharc.CallSession([linked], 0xB9F000, fresh_registers=True)
