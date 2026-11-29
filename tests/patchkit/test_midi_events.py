@@ -16,6 +16,8 @@ from support.paths import REPO_ROOT
 
 from tools.patchkit import patchkit, pk_sharc, pk_toolchains, port_resolve
 
+pytestmark = pytest.mark.integration
+
 ROOT = REPO_ROOT
 MOD = ROOT / "runtime/platform/midi-events"
 FIRMWARE = ROOT / "firmware/Digitakt_II_OS1.17.syx"

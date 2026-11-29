@@ -14,6 +14,8 @@ from test_canopy_v2 import FINE, make_canopy, note, presentation_controls, wt_fl
 from test_canopy_v2 import canopy as canopy
 from test_canopy_v2 import canopy_object as canopy_object
 
+pytestmark = pytest.mark.integration
+
 # 120 BPM in 1/120 BPM; the record of a running transport with every capability (valid, running, grid, phase, tempo)
 TEMPO = 14400
 PLAYING = 0xB03 | (TEMPO << 16)

@@ -74,6 +74,7 @@ def main_os(image: str) -> bytes:
     return port_resolve.sections_of(config.stock(IMAGES[image]))[3]
 
 
+@pytest.mark.integration
 def test_objects_are_current():
     front_end.build_module(MOD, check=True)
 
@@ -123,6 +124,7 @@ def test_anchors_are_in_the_port(image):
     }
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("image", sorted(IMAGES))
 def test_call_site_geometry_matches_the_dsp_constants(image):
     if not config.stock(IMAGES[image]).exists():
@@ -164,6 +166,7 @@ def test_call_site_geometry_matches_the_dsp_constants(image):
     assert 0x80000000 <= struct.unpack(">I", main[lit : lit + 4])[0] < 0x80010000
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("image", sorted(IMAGES))
 def test_dsp_site_is_the_ring_toggle_store(image):
     from tools.patchkit import port_resolve
@@ -370,6 +373,7 @@ def check_word(words: list[int]) -> int:
     return s1 ^ s2
 
 
+@pytest.mark.integration
 def test_stock_driver_passes_the_full_reply_length_to_memcpy():
     """Pin the copy arguments; hardware DMA and live ingress remain unproved."""
     image = "dt2-1.17"
@@ -388,6 +392,7 @@ def test_stock_driver_passes_the_full_reply_length_to_memcpy():
     )
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_position_writer_runs_while_link_idle_and_stays_in_its_suffix(
     machine, built_position
@@ -402,6 +407,7 @@ def test_position_writer_runs_while_link_idle_and_stays_in_its_suffix(
     assert result == expected
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_instrument_writer_preserves_position_and_every_other_idle_byte(
     machine, built_instrument
@@ -422,6 +428,7 @@ def test_instrument_writer_preserves_position_and_every_other_idle_byte(
     assert result == expected
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_instrument_allocation_reduces_loader_chunks_or_rejects_missing_position(
     machine, built_instrument
@@ -460,6 +467,7 @@ def test_instrument_allocation_reduces_loader_chunks_or_rejects_missing_position
         assert result.reads[1][entry * 4 : entry * 4 + 2] == b"\xcc\xcc"
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_position_suffix_is_excluded_from_maximum_link_chunk(machine, built_position):
     built = built_position
@@ -480,6 +488,7 @@ def test_position_suffix_is_excluded_from_maximum_link_chunk(machine, built_posi
     assert words[158:] == [0xA55AA55A] * 16
 
 
+@pytest.mark.integration
 @needs_gcc
 @pytest.mark.parametrize("geometry", [(0xA80, 0xABC), (0x802, 0xAB8), (0, 0xABC)])
 def test_position_provider_refuses_non_dt2_geometry_before_any_write(
@@ -505,6 +514,7 @@ def test_position_provider_refuses_non_dt2_geometry_before_any_write(
     assert result.reads[1] == original
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_dl_send_checks_its_arguments(machine, built):
     ln = built.symbols["dl_link"]
@@ -559,6 +569,7 @@ def test_dl_send_checks_its_arguments(machine, built):
     assert last[0].d0 == 0
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_first_tick_writes_a_chunk_the_dsp_can_check(machine, built):
     ln = built.symbols["dl_link"]
@@ -614,6 +625,7 @@ def test_first_tick_writes_a_chunk_the_dsp_can_check(machine, built):
     assert blob[: 0x402 * 4] == bytes(0x402 * 4)
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_acknowledgements_drive_the_state(machine, built):
     ln = built.symbols["dl_link"]
@@ -671,6 +683,7 @@ def test_acknowledgements_drive_the_state(machine, built):
     assert struct.unpack(">7I", p[1].reads[0])[0] == 1
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_dsp_error_status_and_timeout_stop_the_transfer(machine, built):
     ln = built.symbols["dl_link"]
@@ -712,6 +725,7 @@ def test_dsp_error_status_and_timeout_stop_the_transfer(machine, built):
     assert link_of(built, r[1])["err"] == 101 and r[1].reads[1] == bytes(64)
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_window_transfers_carry_the_window_and_refuse_bad_arguments(machine, built):
     ln = built.symbols["dl_link"]
@@ -769,6 +783,7 @@ def test_both_sides_agree_on_the_idx_and_window_bits():
     assert re.search(r"R0 = FEXT R10 BY 30:2;[^\n]*\n\s*R3 = FEXT R10 BY 29:1;", s)
 
 
+@pytest.mark.integration
 @needs_gcc
 @pytest.mark.parametrize(
     "window,bits",
@@ -797,6 +812,7 @@ def test_stats_and_v2_windows_have_headers_of_their_own(
     assert w[4] == check_word(w[:4])
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_no_entry_takes_a_window_past_the_v2_window(machine, built):
     src, lease, ticket = DATA + 0x4000, DATA + 0x5000, DATA + 0x5100
@@ -822,6 +838,7 @@ def test_no_entry_takes_a_window_past_the_v2_window(machine, built):
     assert r[-1].d0 == 0 and r[-1].reads[0] == struct.pack(">I", 1)
 
 
+@pytest.mark.integration
 @needs_gcc
 @pytest.mark.parametrize("window", [0, 3, 4])
 def test_the_last_chunk_number_leaves_bit_29_to_the_window(machine, built, window):
@@ -850,6 +867,7 @@ def test_the_last_chunk_number_leaves_bit_29_to_the_window(machine, built, windo
     assert w[2 + n] == check_word(w[: 2 + n])
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_a_transfer_the_idx_bits_cannot_number_is_refused_before_a_chunk(
     machine, built
@@ -919,6 +937,7 @@ def test_diagnostic_words_have_the_same_slots_on_both_sides():
     assert define(inc, "DL_ACK_OFF") not in {diag_off(j) for j in range(DG_WORDS)}
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_dl_diag_reads_the_words_from_the_record_copy(machine, built):
     out = DATA + 0x6000
@@ -979,6 +998,7 @@ def test_dl_diag_reads_the_words_from_the_record_copy(machine, built):
     assert r[0].d0 & 0xFFFFFFFF == 0xFFFFFFFE
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_tick_callback_gets_the_reply_record_and_can_be_cleared(machine, built):
     stub, seen = DATA + 0x7000, DATA + 0x7100
@@ -1023,6 +1043,7 @@ def test_tick_callback_gets_the_reply_record_and_can_be_cleared(machine, built):
     assert r[2].reads[0] == bytes(4)
 
 
+@pytest.mark.integration
 @needs_gcc
 @pytest.mark.parametrize("status,terminal", [(1, 2), (3, 3)])
 def test_tagged_completion_waits_for_end_frames_and_rejects_legacy_replacement(
@@ -1067,6 +1088,7 @@ def test_tagged_completion_waits_for_end_frames_and_rejects_legacy_replacement(
     assert results[17].d0 == 0 and struct.unpack(">7I", results[17].reads[0])[0] == 1
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_tagged_rejections_preserve_identity_and_caller_output(machine, built):
     src, ticket, output = DATA + 0x4000, DATA + 0x5000, DATA + 0x5100
@@ -1094,6 +1116,7 @@ def test_tagged_rejections_preserve_identity_and_caller_output(machine, built):
     assert results[3].reads[0] == results[4].reads[0] == struct.pack(">I", 1)
 
 
+@pytest.mark.integration
 @needs_gcc
 @pytest.mark.parametrize("serial,expected", [(0xFFFFFFFE, 0), (0xFFFFFFFF, 0xFFFFFFFE)])
 def test_transfer_identity_never_wraps(machine, built, serial, expected):
@@ -1114,6 +1137,7 @@ def test_transfer_identity_never_wraps(machine, built, serial, expected):
     )
 
 
+@pytest.mark.integration
 @needs_gcc
 @pytest.mark.parametrize("status", [1, 3])
 def test_lease_survives_terminal_drain_and_registry_reply_gap(machine, built, status):
@@ -1151,6 +1175,7 @@ def test_lease_survives_terminal_drain_and_registry_reply_gap(machine, built, st
     assert [r.d0 for r in results[17:]] == [0xFFFFFFFE, 0, 0]
 
 
+@pytest.mark.integration
 @needs_gcc
 @pytest.mark.parametrize("window", [0, 1, 2, 3, 4])
 def test_owned_send_requires_current_lease_and_preserves_wire_window(
@@ -1199,6 +1224,7 @@ def test_owned_send_requires_current_lease_and_preserves_wire_window(
     assert words[3] == check_word(words[:3])
 
 
+@pytest.mark.integration
 @needs_gcc
 @pytest.mark.parametrize("serial,expected", [(0xFFFFFFFE, 0), (0xFFFFFFFF, 0xFFFFFFFE)])
 def test_lease_identity_never_wraps_or_changes_output_on_failure(
@@ -1224,6 +1250,7 @@ def test_lease_identity_never_wraps_or_changes_output_on_failure(
     )
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_lease_claim_cannot_take_over_legacy_start_or_end_drain(machine, built):
     src, lease = DATA + 0x4000, DATA + 0x5000
@@ -1253,6 +1280,7 @@ def test_lease_claim_cannot_take_over_legacy_start_or_end_drain(machine, built):
     assert results[-1].reads[0] == struct.pack(">I", 1)
 
 
+@pytest.mark.integration
 @needs_gcc
 @pytest.mark.parametrize("phase", ["start", "busy", "ending", "drained"])
 def test_reset_retains_owned_transfer_and_rejects_stale_ack(machine, built, phase):
@@ -1312,6 +1340,7 @@ def test_reset_retains_owned_transfer_and_rejects_stale_ack(machine, built, phas
     )
 
 
+@pytest.mark.integration
 @needs_gcc
 @pytest.mark.parametrize(
     "status,csr,minor,expected",
@@ -1383,6 +1412,7 @@ def test_reset_hardware_requires_stopped_spi_and_dma(
     )
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_stats_pages_in_the_acknowledgement_slot_go_to_the_runtime_feed(machine, built):
     stub, seen, rec = DATA + 0x7000, DATA + 0x7100, DATA + 0x8000
@@ -1511,6 +1541,7 @@ def area_words(dsp_tail) -> int:
     return define(gen_inc(dsp_tail[0]), "DL_AREA_WORDS")
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "rows,count,off,n,accepted",
     [
@@ -1543,6 +1574,7 @@ def test_v2_window_writes_only_inside_its_provider(
     assert r["stctl"] == [0, 0, 0] and r["stptr"] == [0]
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "off,payload,accepted",
     [
@@ -1568,6 +1600,7 @@ def test_stats_window_keeps_its_three_control_words_beside_a_v2_provider(
     assert r["stptr"] == [syms["_dk_stats"] if expected[0] & 1 else 0]
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("win", [5, 6, 7])
 def test_windows_past_the_v2_window_refuse_every_write(dsp_tail, win):
     """Window 7 has bits 30-31 of window 3: it is neither the stats control nor the V2 rows."""

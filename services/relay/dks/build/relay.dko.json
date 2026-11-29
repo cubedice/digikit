@@ -7753,21 +7753,21 @@
   },
   {
    "addend": 0,
-   "offset": 84,
+   "offset": 74,
    "section": ".text._RNvCs64d4gxbGW1S_18dkrt_svc_relay_dks14dk_svc_declare",
    "symbol": ".sec..text._RNvCs64d4gxbGW1S_18dkrt_svc_relay_dks11dk_svc_init",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 94,
+   "offset": 84,
    "section": ".text._RNvCs64d4gxbGW1S_18dkrt_svc_relay_dks14dk_svc_declare",
    "symbol": ".sec..rodata._RNvCs64d4gxbGW1S_18dkrt_svc_relay_dks10DK_SVC_ROW",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 110,
+   "offset": 100,
    "section": ".text._RNvCs64d4gxbGW1S_18dkrt_svc_relay_dks14dk_svc_declare",
    "symbol": "_RNvNtCs3qJODegQhLd_11dkrt_svc_rt7declare16declare_provider",
    "type": "cf.32"
@@ -7858,21 +7858,14 @@
   },
   {
    "addend": 0,
-   "offset": 46,
-   "section": ".text._RNvCs64d4gxbGW1S_18dkrt_svc_relay_dks11dk_svc_init",
-   "symbol": "_RNvNtCs3qJODegQhLd_11dkrt_svc_rt7declare14running_device",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 56,
+   "offset": 50,
    "section": ".text._RNvCs64d4gxbGW1S_18dkrt_svc_relay_dks11dk_svc_init",
    "symbol": ".sec..text._RNvCs64d4gxbGW1S_18dkrt_svc_relay_dks14dk_svc_declare",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 70,
+   "offset": 64,
    "section": ".text._RNvCs64d4gxbGW1S_18dkrt_svc_relay_dks11dk_svc_init",
    "symbol": ".sec..text._RNvCs64d4gxbGW1S_18dkrt_svc_relay_dks11dk_svc_stop",
    "type": "cf.32"
@@ -7991,13 +7984,6 @@
   },
   {
    "addend": 0,
-   "offset": 2,
-   "section": ".text._RNvNtCs3qJODegQhLd_11dkrt_svc_rt7declare14running_device",
-   "symbol": "dkc_device_id",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
    "offset": 32,
    "section": ".text._RNvNtCs3qJODegQhLd_11dkrt_svc_rt7declare16declare_provider",
    "symbol": "dk_service_declare_kind",
@@ -8012,21 +7998,21 @@
   },
   {
    "addend": 0,
-   "offset": 140,
+   "offset": 120,
    "section": ".text._RNvNtCs3qJODegQhLd_11dkrt_svc_rt7declare16declare_provider",
    "symbol": "dk_service_declare_hook",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 184,
+   "offset": 172,
    "section": ".text._RNvNtCs3qJODegQhLd_11dkrt_svc_rt7declare16declare_provider",
    "symbol": "dk_service_declare_slot",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 208,
+   "offset": 226,
    "section": ".text._RNvNtCs3qJODegQhLd_11dkrt_svc_rt7declare16declare_provider",
    "symbol": "dk_service_declare_export",
    "type": "cf.32"
@@ -9316,10 +9302,10 @@
   },
   {
    "align": 2,
-   "hex": "4e56fff04879000000004eb9000000002d40fff02ebc000000094879000000004eb9000000002d40fff4203c000000002d40fff870012d40fffc42a74878000248780001486efff442a7487800022f2e000c4879000000002f2efff048790000000042a7487800022f2e00084eb9000000004fef003c4e5e4e75",
+   "hex": "4e56fff44879000000004eb9000000002d40fff42ebc000000094879000000004eb9000000002d40fff8203c000000002d40fffc42a74878000248780001486efff842a7487800024879000000002f2efff448790000000042a7487800022f2e00084eb9000000004fef00384e5e4e75",
    "kind": "text",
    "name": ".text._RNvCs64d4gxbGW1S_18dkrt_svc_relay_dks14dk_svc_declare",
-   "size": 122
+   "size": 112
   },
   {
    "align": 2,
@@ -9344,10 +9330,10 @@
   },
   {
    "align": 2,
-   "hex": "518f2f0e2f2f00104eb90000000041ef000a4eb900000000588f4a6f0006670c2c6f0008200e2c5f508f4e754879000000002f2f00144eb9000000002c40508f4a8067e04eb90000000060d8",
+   "hex": "518f2f0e2f2f00104eb90000000041ef000a4eb900000000588f4a6f0006670c2c6f0008200e2c5f508f4e752f2f00104eb9000000002c40588f4a8067e64eb90000000060de",
    "kind": "text",
    "name": ".text._RNvCs64d4gxbGW1S_18dkrt_svc_relay_dks11dk_svc_init",
-   "size": 76
+   "size": 70
   },
   {
    "align": 1,
@@ -9372,7 +9358,7 @@
   },
   {
    "align": 2,
-   "hex": "27b457cc",
+   "hex": "66ee495c",
    "kind": "data",
    "name": ".rodata.dk_svc_abi",
    "size": 4
@@ -9442,17 +9428,10 @@
   },
   {
    "align": 2,
-   "hex": "4eb9000000004e75",
-   "kind": "text",
-   "name": ".text._RNvNtCs3qJODegQhLd_11dkrt_svc_rt7declare14running_device",
-   "size": 8
-  },
-  {
-   "align": 2,
-   "hex": "4fefffe848d7047c282f001c242f00202c2f0030202f0024e7882a02da8045f900000000602020424a82671e2f062f2800042f102f044e92260050824fef00104a80660000acb48566dc2f2f002c2f2f002c2f044eb90000000026004fef000c4a806600008c4aaf003c6728206f00344e902a00246f0038222f003c700c4c001800240ad481b48a67162c3c00000000600000ba4aaf004466d22a2f004460d4246f0040202f0044720c4c010800240ad480b48a67082c3c00000000605c202f004ce788242f0048d480246f00482a3c00000000b5c267182f2a00042f122f0420454e90508a4fef000c4a8067e6260020034cd7047c4fef00184e752f28000442a72f102f0420464e904fef00104a80661845ea000cb48a67a4204a222a00084a8167d8ba8166ea60d2260060c22f2800042f102f0420464e904fef000c4a80661a45ea000cb48a6700ff56204a222a00084a8167d8ba8166e860d226006090",
+   "hex": "4fefffe848d7047c282f001c242f00202c2f0030202f0024e7882a02da8045f900000000602020424a82671e2f062f2800042f102f044e92260050824fef00104a80660000beb48566dc2f2f002c2f2f002c2f044eb90000000026004fef000c4a806600009e202f0038e788242f0034d480246f00342a3c00000000b5c2671a2f2a00042f122f0420454e90508a4fef000c4a8067e626006068202f0040e788242f003cd480246f003c2a3c00000000b5c2671c2f2a000442a72f122f0420454e90508a4fef00104a8067e426006032202f0048e788242f0044d480246f00442a3c00000000b5c267182f2a00042f122f0420454e90508a4fef000c4a8067e6260020034cd7047c4fef00184e75",
    "kind": "text",
    "name": ".text._RNvNtCs3qJODegQhLd_11dkrt_svc_rt7declare16declare_provider",
-   "size": 352
+   "size": 270
   },
   {
    "align": 2,
@@ -9490,7 +9469,7 @@
    "size": 48
   }
  ],
- "source_sha256": "bc12b196b89ff4824b55bddb20d5e776ab184b3ca60f3dfdb10846d537f0680d",
+ "source_sha256": "1047c73b8bb30848e6022a80ef4bb79df38dfda43c668e5b682cf24babe84d92",
  "symbols": [
   {
    "global": false,
@@ -10556,12 +10535,6 @@
   },
   {
    "global": false,
-   "name": "_RNvNtCs3qJODegQhLd_11dkrt_svc_rt7declare14running_device",
-   "section": ".text._RNvNtCs3qJODegQhLd_11dkrt_svc_rt7declare14running_device",
-   "value": 0
-  },
-  {
-   "global": false,
    "name": "_RNvNtCs3qJODegQhLd_11dkrt_svc_rt7declare16declare_provider",
    "section": ".text._RNvNtCs3qJODegQhLd_11dkrt_svc_rt7declare16declare_provider",
    "value": 0
@@ -10817,12 +10790,6 @@
    "name": "dk_ui_toast",
    "section": ".text",
    "value": 72
-  },
-  {
-   "global": true,
-   "name": "dkc_device_id",
-   "section": null,
-   "value": 0
   },
   {
    "global": true,
@@ -11844,8 +11811,8 @@
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror -DDK_SERVICE=1",
   "exports": "DK_SVC_OWNER dk_module dk_svc_abi",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "5893",
-  "isa_check": "4792af0b3111177f0fa4a8731844f0dafa3f28ff37d0ddc07f7659dfd19af983",
+  "instructions_redecoded": "5856",
+  "isa_check": "c355b65d2bab51bce90bc97f737dbdba63a378d72b926aa5070ad7e0ecc50f22",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",

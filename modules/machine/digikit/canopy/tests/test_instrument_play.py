@@ -9,6 +9,8 @@ from test_canopy_v2 import fm_controls, wavetable_fm_controls, wire_packet
 
 from tools.patchkit import pk_sharc
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture(scope="module")
 def playback_object():

@@ -26,6 +26,8 @@ export interface TransferApp {
   /** The Transfer logic over the selected target (`transferBackend`) and the built modules (`loadLibrary`). */
   backend: TransferBackendApp['transferBackend'];
   loadLibrary: TransferBackendApp['loadLibrary'];
+  /** The library with the given modules compiled for the device (`transferBackend.install`'s own step). */
+  loadCompiled: TransferBackendApp['loadCompiled'];
   /** The service-aware install inputs for a device, or none when the library has no service (`transferBackend.installDeps`). */
   installDeps: TransferBackendApp['installDeps'];
 }
@@ -42,7 +44,7 @@ export function createTransferApp(
 ): TransferApp {
   const { storage, sessions } = deps;
   const inventory = createModuleInventory();
-  const jobs = createJobs();
+  const jobs = createJobs((line) => env.logJob(line));
   const state = createTransferState({ env, storage, jobs });
   let rereading = false;
   const connection = createConnection(
@@ -71,7 +73,7 @@ export function createTransferApp(
     },
   );
   const target = createTarget({ env, storage, sessions, connection });
-  const { transferBackend, loadLibrary, installDeps } = createTransferBackend({
+  const { transferBackend, loadLibrary, loadCompiled, installDeps } = createTransferBackend({
     env,
     target,
     inventory,
@@ -90,6 +92,7 @@ export function createTransferApp(
     state,
     backend: transferBackend,
     loadLibrary,
+    loadCompiled,
     installDeps,
   };
 }

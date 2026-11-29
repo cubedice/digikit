@@ -14,6 +14,8 @@ from test_canopy_v2 import (
     wt_float,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def sync_controls(amount, *, mix=0, tune=0x4000):
     controls = wavetable_fm_controls(mix=mix)

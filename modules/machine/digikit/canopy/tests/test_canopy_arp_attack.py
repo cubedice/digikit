@@ -18,6 +18,8 @@ from test_canopy_v2 import (
     wt_float,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def source_controls(family, mix):
     controls = {

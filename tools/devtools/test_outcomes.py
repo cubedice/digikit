@@ -267,6 +267,15 @@ def unit_label(rel: str, shard: tuple[int, int] | None) -> str:
     return rel if shard is None else f"{rel}[shard {shard[0] + 1}/{shard[1]}]"
 
 
+def unit_slug(label: str) -> str:
+    """The log and XML basename of a file or shard's reported label."""
+    shard = re.fullmatch(r"(.+)\[shard (\d+)/(\d+)\]", label)
+    if shard:
+        path, index, count = shard.groups()
+        return f"{slug_of(path)}__shard{index}of{count}"
+    return slug_of(label)
+
+
 def run_one(
     root: Path,
     out: Path,
@@ -278,9 +287,8 @@ def run_one(
 ) -> dict[str, object]:
     """Run pytest on one file, or on shard (I, N) of it, in its own process group (ENV: its
     environment, default ours); return its record."""
-    slug = slug_of(rel) + (
-        "" if shard is None else f"__shard{shard[0] + 1}of{shard[1]}"
-    )
+    label = unit_label(rel, shard)
+    slug = unit_slug(label)
     (out / "logs").mkdir(parents=True, exist_ok=True)
     (out / "xml").mkdir(parents=True, exist_ok=True)
     xml = out / "xml" / f"{slug}.xml"
@@ -293,7 +301,7 @@ def run_one(
             p for p in (str(REPO), env.get("PYTHONPATH", "")) if p
         )
     cmd = [
-        sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+        sys.executable, "-m", "pytest", "-q", "--color=no", "-p", "no:cacheprovider",
         f"--rootdir={root}", f"--junitxml={xml}", *extra, *pytest_args, rel,
     ]  # fmt: skip
     start = time.monotonic()
@@ -331,7 +339,7 @@ def run_one(
         # Usable XML is not a successful process exit; write_reports checks both.
         status = "OK"
     return {
-        "file": unit_label(rel, shard),
+        "file": label,
         "path": rel,
         "status": status,
         "rc": rc,
@@ -490,9 +498,27 @@ def run_main(argv: list[str]) -> int:
     if bad:
         shown = ", ".join(bad[:10]) + (", ..." if len(bad) > 10 else "")
         print(f"test_outcomes: {len(bad)} files failed: {shown}")
+        print_failures(args.out.resolve(), bad)
         return 1
     print(f"test_outcomes: all {len(files)} files passed")
     return 0
+
+
+def print_failures(out: Path, bad: list[str], files: int = 5, lines: int = 25) -> None:
+    """The tail of the log of each failed file (the first FILES of them, LINES lines each): what a reader
+    needs to see why, without the full logs (they stay in OUT/logs)."""
+    for rel in bad[:files]:
+        log = out / "logs" / f"{unit_slug(rel)}.log"
+        tail = (
+            log.read_text(errors="replace").splitlines()[-lines:]
+            if log.exists()
+            else []
+        )
+        print(f"--- {rel} (last {len(tail)} lines of {log})")
+        for line in tail:
+            print(f"  {line}")
+    if len(bad) > files:
+        print(f"--- {len(bad) - files} more failed files: logs in {out / 'logs'}")
 
 
 def main(argv: list[str] | None = None) -> int:

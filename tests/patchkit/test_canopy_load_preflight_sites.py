@@ -8,7 +8,11 @@ import hashlib
 import tomllib
 from pathlib import Path
 
+import pytest
+
 from tools.patchkit import port_resolve
+
+pytestmark = pytest.mark.integration
 
 
 def test_project_load_callers_handle_results_differently():

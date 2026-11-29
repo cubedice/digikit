@@ -15,6 +15,8 @@ import pytest
 
 from tools.patchkit import patchkit, port_resolve
 
+pytestmark = pytest.mark.integration
+
 ROOT = Path(__file__).resolve().parents[2]
 MOD = ROOT / "runtime/platform/pattern-position"
 FW = ROOT / "firmware/Digitakt_II_OS1.17.syx"

@@ -12,6 +12,8 @@ from support.paths import REPO_ROOT
 
 from tools.patchkit import patchkit
 
+pytestmark = pytest.mark.integration
+
 FIRMWARE = REPO_ROOT / "firmware/Digitakt_II_OS1.17.syx"
 TICK_KIND = 3
 SEAM = REPO_ROOT / "services/track-keyboard/seam.toml"

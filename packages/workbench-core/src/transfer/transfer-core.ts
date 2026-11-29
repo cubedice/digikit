@@ -38,7 +38,7 @@ export function freeLine(free: number | undefined): string {
 /** The storage line of Modules mode, under the device line: the module files on the card and the free space of the store. Storage only: no memory. */
 export function storageLine(view: TransferView): string {
   const rows = onDevice(view);
-  const bytes = rows.reduce((n, r) => n + r.file_size, 0);
+  const bytes = rows.reduce((n, r) => n + (r.card_size ?? r.file_size), 0);
   const files = `Modules: ${rows.length} file${rows.length === 1 ? '' : 's'}, ${formatBytes(bytes)}`;
   // the storage bar shows the free space when the view has the usage
   return view.usage ? files : `${files} · ${freeText(view.free_bytes)} free`;
@@ -174,7 +174,9 @@ export function eventText(e: TransferEvent): string {
     case 'start':
       return `Installing ${s(e.modules)} on ${e.device}`;
     case 'build':
-      return `Building ${e.id}`;
+      return `Compiling ${e.id}`;
+    case 'compile-failed':
+      return `${e.id} did not compile and was not installed:\n${String(e.log)}`;
     case 'upload':
       return `Uploading ${e.path} (${e.bytes} bytes)`;
     case 'skip':
@@ -252,11 +254,11 @@ export function eventText(e: TransferEvent): string {
  * naming the modules; the `refuse` events carry each refusal line); some refused adds the names to the done text; otherwise `done`.
  */
 export function installOutcome(
-  r: { uploaded: string[]; onCard: string[]; refused: ServiceRefusal[] },
+  r: { uploaded: string[]; onCard: string[]; refused: ServiceRefusal[]; failed?: string[] },
   done: string,
 ): { error: string } | { message: string } {
-  if (r.refused.length === 0) return { message: done };
-  const names = [...new Set(r.refused.map((x) => x.module))].join(', ');
+  const names = [...new Set([...r.refused.map((x) => x.module), ...(r.failed ?? [])])].join(', ');
+  if (!names) return { message: done };
   if (r.uploaded.length === 0 && r.onCard.length === 0) return { error: `nothing installed: ${names}` };
   return { message: `${done} Not installed: ${names}.` };
 }
@@ -461,6 +463,11 @@ export function applyEvent(p: Progress, e: TransferEvent): Progress {
     case 'build': {
       const m = mod(e.id);
       if (m) m.state = 'build';
+      break;
+    }
+    case 'compile-failed': {
+      // the module is not uploaded: it leaves the steps, the others go on
+      next.modules = next.modules.filter((m) => m.kind === 'service' || m.id !== e.id);
       break;
     }
     case 'upload': {

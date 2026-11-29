@@ -4,7 +4,11 @@ import hashlib
 import struct
 from pathlib import Path
 
+import pytest
+
 from tools.patchkit import port_resolve
+
+pytestmark = pytest.mark.integration
 
 
 def test_sound_padding_is_unused_by_the_stock_save_and_load_maps():

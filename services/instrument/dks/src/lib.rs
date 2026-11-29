@@ -20,7 +20,7 @@ dkrt_svc_rt::service!(
     parts = [],
     hooks = [],
     fills = [
-        ("instrument_vec", seam::instrument_vec_table, dt2),
-        ("midi_vec", seam::midi_vec_table, dt2),
+        ("instrument_vec", seam::instrument_vec_table, sample_pool = "stock"),
+        ("midi_vec", seam::midi_vec_table, sample_pool = "stock"),
     ]
 );

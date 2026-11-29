@@ -11,6 +11,8 @@ from support.machine_rig import MachineRig
 
 from tools.patchkit import pk_conform
 
+pytestmark = pytest.mark.integration
+
 ROOT = Path(__file__).resolve().parents[5]
 SOURCE = DSP
 

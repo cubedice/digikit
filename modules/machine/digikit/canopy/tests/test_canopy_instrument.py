@@ -9,6 +9,8 @@ from canopy_paths import DSP
 
 from tools.patchkit import pk_sharc
 
+pytestmark = pytest.mark.integration
+
 ROOT = Path(__file__).resolve().parents[5]
 MIDI = ROOT / "runtime/platform/midi-events/src/dsp"
 CANOPY = DSP

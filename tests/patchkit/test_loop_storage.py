@@ -56,6 +56,7 @@ def test_sample_offset_bias_and_preview_boundary():
         proof.cf_offset_to_dsp(0x3FF)
 
 
+@pytest.mark.integration
 def test_manifest_changes_only_reviewed_six_operands(stock_main):
     manifest = tomllib.loads((MODULE / "module.toml").read_text(encoding="utf-8"))
     assert manifest["module"]["ports"] == ["dt2-1.17"]
@@ -70,6 +71,7 @@ def test_manifest_changes_only_reviewed_six_operands(stock_main):
         assert patched[offset : offset + 4] == stock_main[offset : offset + 4]
 
 
+@pytest.mark.integration
 def test_relay_lease_abuts_existing_phrase_storage(stock_main):
     proof.audit_main(
         stock_main, patched_from_manifest(stock_main, relay=True), relay=True
@@ -86,6 +88,7 @@ def test_relay_lease_abuts_existing_phrase_storage(stock_main):
     assert base + size == proof.PHRASE_BANK0
 
 
+@pytest.mark.integration
 def test_unrelated_matching_capacity_literal_is_rejected(stock_main):
     patched = bytearray(patched_from_manifest(stock_main))
     # A blind literal replacement also changes this unrelated numeric table.
@@ -96,6 +99,7 @@ def test_unrelated_matching_capacity_literal_is_rejected(stock_main):
         proof.audit_main(stock_main, bytes(patched))
 
 
+@pytest.mark.integration
 def test_preview_movement_and_wrong_stock_are_rejected(stock_main):
     patched = bytearray(patched_from_manifest(stock_main))
     struct.pack_into(
@@ -109,6 +113,7 @@ def test_preview_movement_and_wrong_stock_are_rejected(stock_main):
         proof.audit_main(bytes(wrong_stock), bytes(patched))
 
 
+@pytest.mark.integration
 def test_packed_provider_descriptor_matches_reserved_interval():
     path = provider_object()
     if not path.exists():
@@ -147,6 +152,7 @@ def test_optional_storage_export_uses_direct_global_name():
     assert "_dd_loop_buffer_info" not in source
 
 
+@pytest.mark.integration
 def test_built_optional_export_relocates_the_actual_provider_symbol():
     folder = ROOT / "runtime/platform/dyndsp"
     path = folder / "build/dyndsp-dt2.dko.json"

@@ -21,12 +21,12 @@ conflicts = []
 [[fill]]
 slot = "instrument_vec"
 entry = "instrument_vec_table"
-devices = ["dt2"]
+when = { sample_pool = "stock" }
 
 [[fill]]
 slot = "midi_vec"
 entry = "midi_vec_table"
-devices = ["dt2"]
+when = { sample_pool = "stock" }
 
 
 # Rust glue (src/lib.rs, src/seam.rs) with the C of the two adapters that left the image, and the generated seam (src/seam.s: the

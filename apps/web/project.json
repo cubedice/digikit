@@ -23,6 +23,25 @@
       ],
       "inputs": []
     },
+    "gcc-wasm-public": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The WebAssembly module toolchain as site assets: public/gcc-wasm/ (cc1, as, ld, nm, objcopy, toolchain.json, inputs.bin) from patchkit:gcc-wasm and patchkit:gcc-wasm-inputs. The Pages deploy runs it before the site build; the site's compiler loads the files from there.",
+      "dependsOn": [
+        {
+          "projects": ["patchkit"],
+          "target": "gcc-wasm-inputs"
+        }
+      ],
+      "inputs": [
+        "{projectRoot}/scripts/gcc-wasm-public.mjs",
+        { "dependentTasksOutputFiles": "dist/gcc-wasm/**/*" },
+        { "dependentTasksOutputFiles": "dist/gcc-wasm-inputs/**/*" },
+        { "externalDependencies": [] }
+      ],
+      "outputs": ["{projectRoot}/public/gcc-wasm"],
+      "options": { "command": "node apps/web/scripts/gcc-wasm-public.mjs", "cwd": "." }
+    },
     "check": {
       "cache": true,
       "inputs": [
@@ -49,7 +68,9 @@
         "{projectRoot}/tsconfig.json",
         "{projectRoot}/site.config.mjs",
         "jsToolchain",
-        { "externalDependencies": ["astro", "@astrojs/solid-js"] },
+        {
+          "externalDependencies": ["astro", "@astrojs/solid-js"]
+        },
         "{workspaceRoot}/vitest.host.config.ts",
         "{workspaceRoot}/vitest.host/web-transfer.json",
         "{workspaceRoot}/tsconfig*.json",
@@ -81,9 +102,22 @@
       }
     },
     "test-wasm": {
-      "executor": "nx:run-commands",
-      "description": "Tests the real public/*.wasm and the prebuilt patchkit CLI through the Vitest project web-wasm (tests/*.wasm.test.ts).",
-      "dependsOn": ["patchkit-wasm", { "projects": ["patchkit"], "target": "cli" }],
+      "description": "Tests that load the real public/*.wasm or run the patchkit binary (dist/patchkit/patchkit, built by patchkit:cli): the Vitest project web-wasm (tests/*.wasm.test.ts).",
+      "dependsOn": [
+        "patchkit-wasm",
+        {
+          "projects": ["test/settings-a"],
+          "target": "dkmod-export"
+        },
+        {
+          "projects": ["patchkit"],
+          "target": "cli"
+        },
+        {
+          "projects": ["@digi/web"],
+          "target": "modules-bundle"
+        }
+      ],
       "inputs": [
         "{projectRoot}/src/**/*",
         "{projectRoot}/scripts/**/*",
@@ -103,13 +137,142 @@
           "dependentTasksOutputFiles": "dist/patchkit/patchkit"
         },
         "jsToolchain",
-        "{workspaceRoot}/tools/patchkit/{patchkit,modroots}.py",
         "{workspaceRoot}/vitest.host.config.ts",
-        "{workspaceRoot}/vitest.host/web-wasm.json"
+        "{workspaceRoot}/vitest.host/web-wasm.json",
+        {
+          "dependentTasksOutputFiles": "dist/web-test/bundle.json"
+        },
+        {
+          "dependentTasksOutputFiles": "dist/dkmod/test-settings-a-0.1.0.dkmod"
+        },
+        {
+          "dependentTasksOutputFiles": "apps/web/public/modules/**/*"
+        }
+      ]
+    },
+    "test-compile": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The module compiler on the real WebAssembly toolchain: the .dkmod of test/c-demo and of test/settings-a (a Workbench settings header and query codec: the generated headers come from patchkit.wasm; their dkmod-export targets) compiled by WasmModuleCompiler equals the native pack output (:pack) for each device it targets, and a module of another id made from settings-a's files compiles. The Vitest project web-compile (tests/compile/*.test.ts). Keyed on the toolchain, the fixture's .dkmod sources, the native pack outputs, patchkit.wasm and the patchkit binary; nothing is built in the test.",
+      "dependsOn": [
+        "patchkit-wasm",
+        {
+          "projects": ["patchkit"],
+          "target": "cli"
+        },
+        {
+          "projects": ["patchkit"],
+          "target": "gcc-wasm-inputs"
+        },
+        {
+          "projects": ["test/c-demo"],
+          "target": "dkmod-export"
+        },
+        {
+          "projects": ["test/c-demo"],
+          "target": "pack"
+        },
+        {
+          "projects": ["test/settings-a"],
+          "target": "dkmod-export"
+        },
+        {
+          "projects": ["test/settings-a"],
+          "target": "pack"
+        }
       ],
+      "inputs": [
+        "{projectRoot}/tests/compile/**/*",
+        "{projectRoot}/tests/support/**/*",
+        "{projectRoot}/package.json",
+        "{projectRoot}/tsconfig.json",
+        "{workspaceRoot}/tests/fixtures/modules/c-demo/**/*",
+        "{workspaceRoot}/tests/fixtures/modules/settings-a/**/*",
+        "{workspaceRoot}/packages/workbench-core/src/**/*",
+        "{workspaceRoot}/packages/workbench-core/package.json",
+        {
+          "dependentTasksOutputFiles": "dist/gcc-wasm/**/*",
+          "transitive": true
+        },
+        {
+          "dependentTasksOutputFiles": "dist/gcc-wasm-inputs/**/*"
+        },
+        {
+          "dependentTasksOutputFiles": "dist/dkmod/test-c-demo-0.1.0.dkmod"
+        },
+        {
+          "dependentTasksOutputFiles": "dist/dkmod/test-settings-a-0.1.0.dkmod"
+        },
+        {
+          "dependentTasksOutputFiles": "dist/modules/**/c-demo.dkm"
+        },
+        {
+          "dependentTasksOutputFiles": "dist/modules/**/settings-a.dkm"
+        },
+        {
+          "dependentTasksOutputFiles": "apps/web/public/patchkit.wasm",
+          "transitive": true
+        },
+        {
+          "dependentTasksOutputFiles": "dist/patchkit/patchkit"
+        },
+        "jsToolchain",
+        {
+          "externalDependencies": ["vitest", "smol-toml", "@bjorn3/browser_wasi_shim"]
+        },
+        "{workspaceRoot}/vitest.host.config.ts",
+        "{workspaceRoot}/vitest.host/web-compile.json"
+      ],
+      "outputs": [],
       "options": {
-        "command": "PATCHKIT_BIN=\"$PWD/dist/patchkit/patchkit\" pnpm --filter @digi/web exec vitest run --config ../../vitest.host.config.ts --project web-wasm",
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project web-compile",
         "cwd": "."
+      }
+    },
+    "modules-bundle": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The module data of the site, built once: public/modules (bundle.json, index.json, the packed .dkm/.dks/ports and the module sources) and dist/web-test/bundle.json (every device, with the test fixtures) for the wasm tests. patchkit builds the stale content-module objects (m68k toolchain) and packs; the tests only read the outputs.",
+      "dependsOn": [
+        {
+          "projects": ["patchkit"],
+          "target": "cli"
+        }
+      ],
+      "inputs": [
+        "{projectRoot}/scripts/gen-modules.mjs",
+        "{projectRoot}/src/data/*.mjs",
+        "{projectRoot}/site.config.mjs",
+        "{projectRoot}/package.json",
+        "{workspaceRoot}/{modules,runtime,services}/**/*",
+        "!{workspaceRoot}/{modules,runtime,services}/**/tests/**/*",
+        "{workspaceRoot}/tests/fixtures/modules/**/*",
+        "{workspaceRoot}/{devices,ports,sdk}/**/*",
+        "{workspaceRoot}/packages/dkneeds/**/*",
+        "{workspaceRoot}/tools/patchkit/toolchain/**/*",
+        "{workspaceRoot}/tools/patchkit/pk_toolchains.py",
+        "{workspaceRoot}/mise.toml",
+        {
+          "dependentTasksOutputFiles": "dist/patchkit/patchkit"
+        },
+        {
+          "externalDependencies": ["smol-toml"]
+        },
+        {
+          "runtime": "node -p 'JSON.stringify({versions:process.versions,platform:process.platform,arch:process.arch})'"
+        },
+        {
+          "env": "DIGI_SITE_NO_FIXTURES"
+        }
+      ],
+      "outputs": ["{projectRoot}/public/modules", "{workspaceRoot}/dist/web-test"],
+      "options": {
+        "command": "node apps/web/scripts/gen-modules.mjs --test-bundle dist/web-test/bundle.json",
+        "cwd": ".",
+        "env": {
+          "DIGI_PATCHKIT": "dist/patchkit/patchkit"
+        }
       }
     }
   }

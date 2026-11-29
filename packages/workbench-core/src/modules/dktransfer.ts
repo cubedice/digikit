@@ -1,14 +1,13 @@
 // The Transfer logic in TypeScript (the one install engine: the pane, the site and `wb transfer`, tools/devtools/wb_transfer.mjs): the merged list of the built modules in a folder and what the device holds, install (upload, skip the same file hash,
 // VERIFY), delete (DELETE, confirmed by LIST) and restart (RESTART, wait for the boot, report what loaded). The events are printed as JSON by `wb transfer`. Written without TS-only runtime syntax so node can import it for the tests.
 //
-// The app does not build: its modules are built `.dkm` files of a folder (the workbench app builds and packs them into out/modules/<device>/ when it reads the library: `lib_build`, apps/desktop/src-tauri/src/library.rs).
+// The app lists its modules from their manifests and compiles the ticked ones when they are installed (library/library.ts `compile`); a built `.dkm` of the library is installed as it is.
 import {
   DkError,
   DkSession,
   HEADER_BYTES,
   H_ROLE,
   RUNTIME_SERVICE_NAMES,
-  TABLE_MAGIC,
   fileHashHex,
   fmtVersion,
   hasCap,
@@ -18,7 +17,8 @@ import {
   type ModuleStateName,
 } from '@digi/dk-session';
 import { LOAD_STATUS, STATUS } from '@digi/dk-session/gen_proto';
-import { KIND_FOLDER, groupOf, modulePath, tableVersionOk, type Group } from './module-path.ts';
+import type { ManifestNeed } from '../library/manifest.ts';
+import { KIND_FOLDER, groupOf, modulePath, type Group } from './module-path.ts';
 import { systemPackageReads } from '../runtime/system-package.ts';
 import type { StoreUsage } from '../target-ops/store.ts';
 import { usageOf } from '../target-ops/store.ts';
@@ -40,17 +40,32 @@ import {
   type ServiceRefusal,
 } from './services.ts';
 import type { DkEntry, DkInfoFull, DkModule } from '@digi/dk-session';
+import {
+  OLDER_RUNTIME_TEXT,
+  checkCardFile,
+  checkModules,
+  needsOfManifest,
+  hasHeaderTable,
+  serviceRefusalOf,
+  type Compatibility,
+  type CompatibilityTarget,
+} from '../library/compatibility.ts';
 
 /** One row of the list: a built module (`id` set) or a card file that matches none (`id` null). */
 export interface TransferRow {
   id: string | null;
   path: string;
+  /** The library entry the row came from, when its path differs from the card path (an imported file's own path): what Remove acts on. */
+  entry?: string;
   name: string;
   label?: string;
   group: Group;
   test: boolean;
   version: string | null;
+  /** The size of the library file; 0 for a source module with no build yet (shown as a dash). */
   file_size: number;
+  /** The size of the file on the card, when it is there: the On device list shows it, not the library row's. */
+  card_size?: number;
   arena?: number;
   dsp?: number;
   /** What a load of the module takes, inferred from its contents (docs/design/digikit-dkm.md, "Needs are inferred"); `file_size` is its size. */
@@ -144,28 +159,22 @@ export interface LibraryModule extends HeaderInfo {
   test: boolean;
   /** The store path the file is uploaded to: `modules/<kind>/<author>-<name>.dkm` (`modulePath`). */
   path: string;
+  /** The library file this module was read from (its scan path), when that is not `path`. */
+  entry?: string;
   /** Set when `modulePath` refused the id (too long): the module is listed with this text and not installed. */
   path_error?: string;
   /** `fileHashHex` of the file: what the store's LIST and VERIFY say of it. */
   hash: string;
   file_size: number;
   bytes: Uint8Array;
+  /** Whether the target accepts the module (library/compatibility.ts); set when the view is built against a target. */
+  compatibility?: Compatibility;
+  /** A source module (package or repository folder) that is not compiled yet: its header fields come from its manifest, `bytes` are empty, `hash` is '', `file_size` is the cached build's size or 0. The install compiles it (`TransferLibrary.read`). */
+  uncompiled?: { needs: ManifestNeed[] };
 }
 
 const MAGIC = [0x44, 0x4b, 0x4d, 0x46]; // "DKMF"
-/** What to tell a person about a file with no header table or another table version: it was built for an older runtime (the loader's E_CONTRACT). */
-export const OLDER_RUNTIME_TEXT = 'module built for an older runtime: rebuild it';
-
-/** Whether the bytes (the header and the table behind it, as `groupOf` reads them) carry the header table of this runtime; false means `OLDER_RUNTIME_TEXT`. */
-export function hasHeaderTable(f: Uint8Array): boolean {
-  if (f.length < HEADER_BYTES) return false;
-  const v = new DataView(f.buffer, f.byteOffset, f.length);
-  const off = v.getUint32(0x90);
-  const size = v.getUint32(0x94);
-  return (
-    size >= 8 && off + size <= f.length && v.getUint32(off) === TABLE_MAGIC && tableVersionOk(v.getUint16(off + 4))
-  );
-}
+export { OLDER_RUNTIME_TEXT, hasHeaderTable };
 
 /** The header fields of a .dkm (its first 0xa0 bytes, or the whole file for the group); null when the bytes are not one. A port file (role 2) is not a module or a service: null. */
 export function headerInfo(h: Uint8Array): HeaderInfo | null {
@@ -211,6 +220,42 @@ export async function libraryModule(
     hash: fileHashHex(bytes),
     file_size: bytes.length,
     bytes,
+  };
+}
+
+/** The row of a source module that is not compiled yet: the fields its manifest gives, no bytes. The install compiles it for the device. */
+export function uncompiledModule(u: {
+  id: string;
+  version: string;
+  group: Group;
+  needs: ManifestNeed[];
+  /** The size of the cached build, 0 when there is none. */
+  size?: number;
+}): LibraryModule {
+  let path: string;
+  let path_error: string | undefined;
+  try {
+    path = modulePath(u.id, u.group);
+  } catch (e) {
+    if (!(e instanceof DkError)) throw e;
+    path = `modules/${KIND_FOLDER[u.group === 'Services' ? 'Tools' : u.group]}/${u.id.replace(/\//g, '-')}.dkm`;
+    path_error = e.message;
+  }
+  return {
+    name: u.id,
+    version: u.version,
+    group: u.group,
+    size: 0,
+    needs: null,
+    id: u.id,
+    label: u.id.split('/').pop() ?? u.id,
+    test: u.id.startsWith('test/'),
+    path,
+    ...(path_error ? { path_error } : {}),
+    hash: '',
+    file_size: u.size ?? 0,
+    bytes: new Uint8Array(0),
+    uncompiled: { needs: u.needs },
   };
 }
 
@@ -367,20 +412,28 @@ export function mergeView(
     const row: TransferRow = {
       id: m.id,
       path: m.path,
+      ...(m.entry ? { entry: m.entry } : {}),
       name: m.name,
       label: m.label,
       group: m.group,
       test: m.test,
       version: m.version,
       file_size: m.file_size,
+      ...(have ? { card_size: have.size } : {}),
       arena: m.needs?.ARENA,
       dsp: m.needs?.DSP_AREA,
       needs: m.needs ?? undefined,
-      on_card: !have ? 'no' : have.size === m.file_size && have.hash === m.hash ? 'yes' : 'other version',
+      on_card: !have
+        ? 'no'
+        : m.uncompiled || (have.size === m.file_size && have.hash === m.hash)
+          ? 'yes'
+          : 'other version',
       loaded: loaded.includes(m.name),
       ...whyNot(m.path, loaded.includes(m.name)),
       ...cardServices(m.path),
     };
+    const refusal = serviceRefusalOf(m.compatibility);
+    if (refusal) row.service_refusal = refusal;
     row.warnings = [...(m.path_error ? [m.path_error] : []), ...fitWarnings(row, cap)];
     row.fits = cap === null ? null : row.warnings.length === 0;
     if (sv) {
@@ -413,7 +466,7 @@ export function mergeView(
       ...whyNot(c.path, h ? loaded.includes(h.name) : false),
       ...cardServices(c.path),
       // a file without the header table of this runtime was built for an older one
-      ...(h && !hasHeaderTable(headers[c.path]!) ? { warnings: [OLDER_RUNTIME_TEXT] } : {}),
+      ...(h && checkCardFile(headers[c.path]!).kind === 'refused' ? { warnings: [OLDER_RUNTIME_TEXT] } : {}),
       ...(sv && isForOtherFirmware(sv, c.path)
         ? { for_firmware: sv.portFw![c.path]! }
         : sv && isProvider(c.path) && sv.provides[c.path] !== undefined
@@ -800,20 +853,25 @@ export async function buildView(
       runtimeServices: deps?.runtimeServices,
     };
   }
+  // the model decides what each library module may do on this target (library/compatibility.ts)
+  let checked = library;
   if (deps) {
-    refused = resolveServices(
-      library.map((m) => ({ id: m.id, needs: readNeeds(m.bytes) })),
-      deps.services,
-      deps.runtimeIdentity(info),
-      deps.runtimeServices,
-      deps.ports,
-    ).refused;
+    const target: CompatibilityTarget = {
+      identity: deps.runtimeIdentity(info),
+      services: deps.services,
+      ports: deps.ports,
+      runtimeServices: deps.runtimeServices,
+    };
+    const compat = checkModules(
+      library.map((m) =>
+        m.uncompiled ? { id: m.id, needs: needsOfManifest(m.uncompiled.needs) } : { id: m.id, bytes: m.bytes },
+      ),
+      target,
+    );
+    checked = library.map((m) => ({ ...m, compatibility: compat.get(m.id) }));
+    refused = checked.flatMap((m) => serviceRefusalOf(m.compatibility) ?? []);
   }
-  const merged = mergeView(library, card, loaded, cap, headers, states, sv);
-  for (const r of refused) {
-    const row = merged.modules.find((m) => m.id === r.module);
-    if (row) row.service_refusal = r;
-  }
+  const merged = mergeView(checked, card, loaded, cap, headers, states, sv);
   const usage = usageOf(everything, storeFree(info, cap));
   return {
     ...identity,

@@ -4,7 +4,11 @@ import hashlib
 import tomllib
 from pathlib import Path
 
+import pytest
+
 from tools.patchkit import port_resolve
+
+pytestmark = pytest.mark.integration
 
 
 def test_memory_cancel_fixture_pins_loader_and_cleanup_sites():

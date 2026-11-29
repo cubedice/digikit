@@ -1,8 +1,11 @@
 """The adapter's DSP load budget (core/instrument-play `_iv_budget`, finding 377) on the SHARC core: the pressure it
 derives from the cost of the last block, and CANOPY shedding and returning under it through the admitted callback."""
 
+import pytest
 from test_instrument_play import playback as playback
 from test_instrument_play import playback_object as playback_object
+
+pytestmark = pytest.mark.integration
 
 
 def rotated(cost):

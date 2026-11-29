@@ -29,11 +29,11 @@
 #define DKRT_LIVE_UNLOAD 2
 /* dkrt_live op: replace the loaded content module that came from a store path by the file now at that path. */
 #define DKRT_LIVE_RELOAD 3
-/* Room for the entries a caller of dkrt_capacity gives (the runtime has 16 kinds; new kinds are appended). */
+/* Room for the entries a caller of dkrt_capacity gives (the runtime has 20 kinds; new kinds are appended). */
 #define DKRT_CAP_MAX 20
-/* The module arena: a static array of the runtime's bss. Every device has the same one (the device files' [limits] arena_bytes must equal it). The fork: 440 KiB (upstream 512 KiB): a V2 file keeps its DSP section on the card and its image is streamed from there while it is sent (no relocated copy), and RELAY runs from the service file relay.dks (37.6 KB of arena while it is loaded), so the hardware set peaks near 383 KB, and the rest is image space (docs/plans/upstream-merge-1124). */
+/* The 440 KiB module arena. It comes from the firmware heap or the static reserve according to the device profile. The device files' [limits] arena_bytes equal this size. */
 #define DKRT_ARENA_BYTES 450560
-/* The system package block is a static array in the runtime BSS, outside the module arena. The fork reserves 392 KiB for the combined upstream runtime and the instrument host. Stage 1 and PatchKit reject packages whose placed size exceeds this block. */
+/* The 392 KiB system package block on devices using the static reserve. On heap devices, stage 1 allocates the block from the package's placed size. The block is outside the module arena. */
 #define DKRT_PACKAGE_BYTES 401408
 /* The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml). 107 KiB on the fork: enough to stage the CANOPY instrument while keeping room for RELAY, Overloop, PRISM and the track keyboard. */
 #define DKRT_STAGE_BYTES 109568
@@ -71,6 +71,8 @@
 #define DKRT_HEALTH_STORE 64
 /* DkrtHealth.flags: the device has no DSP (DEV_HAS_DSP clear): the DSP figures and the DSP area are 0 and dsp_period is 0. */
 #define DKRT_HEALTH_NO_DSP 128
+/* DkrtHealth.flags: the runtime's own memory is damaged (a guard of its arena or package block broke); live module jobs are refused until a restart. */
+#define DKRT_HEALTH_MEMORY_DAMAGED 256
 /* Bytes of one path of the selection, with the NUL: a store path has at most SEL_PATH - 1 characters. */
 #define DKRT_SEL_PATH 56
 /* Bytes of DkrtBootInfo.needs per selected module: the name of the missing module, 12 characters at most, NUL padded (with 12 there is no NUL). */
@@ -268,6 +270,7 @@
 #define DKRT_E_RELOAD_ROUTED (-85)       /* reload refused: a service cannot give back the module's state now */
 #define DKRT_E_RELOAD_KEYS (-86)         /* reload refused: the new file lacks a key of the file it replaces */
 #define DKRT_E_RELOAD_RETAINED (-87)     /* reload refused: the DSP loader holds a module it could not release; restart the device */
+#define DKRT_E_MEMORY_DAMAGED (-92)      /* the runtime's own memory is damaged (a guard of its arena or package block broke): no module is loaded, reloaded or unloaded until the device restarts */
 
 /* Module states (DkrtBootInfo.states), from [load.state] of sdk/sdk.toml. */
 #define DKRT_STATE_SELECTED 0            /* in the selection, not planned yet */
@@ -300,6 +303,7 @@
 #define DKRT_CAPK_PACKAGE 17
 #define DKRT_CAPK_INSTRUMENT_ROWS 18
 #define DKRT_CAPK_INSTRUMENT_TRACKS 19
+#define DKRT_CAPK_HEAP 20
 
 /* dkrt_status result. The caller owns the memory; the layout only grows at the end. */
 typedef struct DkrtStatus {
@@ -466,6 +470,12 @@ typedef struct DkrtBootInfo {
     uint32_t detail[DKRT_SEL_MAX][2];            /* per selected module with state STATE_REFUSED: what the plan refused on (E_PLAN_KIND the kind; E_MISSING the name hash of the service whose provider is missing or did not load; E_PLAN_OWNER the kind, slot or hook site; E_PLAN_KEY the kind and the key; E_PLAN_FIT the CAPK_* kind); zeros otherwise */
     uint32_t unloads;                            /* modules taken down since the boot (a failed load, a failed DSP part, a reload); a list of modules that a host read before is out of date when it changes */
     uint32_t reloads;                            /* reloads that finished since the boot; the machine list is rebuilt after each, so a list that a host or a menu read before is out of date when it changes */
+    uint32_t memory_damaged;                     /* 1 once the runtime memory guard audit found a broken guard (`MemoryState::Damaged`); only a restart clears it. RuntimeMemory is the only writer; live module jobs are refused with E_MEMORY_DAMAGED */
+    uint32_t package_block_bytes;                /* the length of the system package block RuntimeMemory has claimed: PACKAGE_BYTES on a static device from the boot's claim; on a heap device the package's own need (placed bytes rounded up to 16), claimed when stage 1 has read the package header, and 0 until then or when the heap refused. RuntimeMemory is the only writer; the capacity report's PACKAGE limit */
+    uint32_t memory_on_heap;                     /* 1 when RuntimeMemory's source is the firmware heap (the device file's `[memory] runtime_buffers`), 0 for the static reserve; set at the arena's claim, RuntimeMemory is the only writer; the capacity report shows its HEAP row only when it is 1 */
+    uint32_t heap_total;                         /* the health owner's latest heap sample, not a boot-time fact (the boot walks once, a display refresh and the watch walk again): the firmware heap's bytes in all at the latest walk; 0 until the first walk. The health report's heap sample is the only writer; the capacity report's HEAP row reads it without walking */
+    uint32_t heap_free;                          /* the firmware heap's free bytes at the latest walk; 0 until the first walk */
+    uint32_t heap_largest;                       /* the largest free block of the firmware heap at the latest walk; 0 until the first walk */
 } DkrtBootInfo;
 
 /* dkrt_diag result (finding 46): what the debug log and the card check found. The caller owns the memory; the layout only grows at the end. */
@@ -652,7 +662,7 @@ _Static_assert(sizeof(DkrtSelection) == 456, "DkrtSelection size");
 _Static_assert(offsetof(DkrtSelection, count) == 0, "DkrtSelection.count");
 _Static_assert(offsetof(DkrtSelection, flags) == 4, "DkrtSelection.flags");
 _Static_assert(offsetof(DkrtSelection, paths) == 8, "DkrtSelection.paths");
-_Static_assert(sizeof(DkrtBootInfo) == 256, "DkrtBootInfo size");
+_Static_assert(sizeof(DkrtBootInfo) == 280, "DkrtBootInfo size");
 _Static_assert(offsetof(DkrtBootInfo, magic) == 0, "DkrtBootInfo.magic");
 _Static_assert(offsetof(DkrtBootInfo, version) == 4, "DkrtBootInfo.version");
 _Static_assert(offsetof(DkrtBootInfo, safe) == 8, "DkrtBootInfo.safe");
@@ -671,6 +681,12 @@ _Static_assert(offsetof(DkrtBootInfo, states) == 176, "DkrtBootInfo.states");
 _Static_assert(offsetof(DkrtBootInfo, detail) == 184, "DkrtBootInfo.detail");
 _Static_assert(offsetof(DkrtBootInfo, unloads) == 248, "DkrtBootInfo.unloads");
 _Static_assert(offsetof(DkrtBootInfo, reloads) == 252, "DkrtBootInfo.reloads");
+_Static_assert(offsetof(DkrtBootInfo, memory_damaged) == 256, "DkrtBootInfo.memory_damaged");
+_Static_assert(offsetof(DkrtBootInfo, package_block_bytes) == 260, "DkrtBootInfo.package_block_bytes");
+_Static_assert(offsetof(DkrtBootInfo, memory_on_heap) == 264, "DkrtBootInfo.memory_on_heap");
+_Static_assert(offsetof(DkrtBootInfo, heap_total) == 268, "DkrtBootInfo.heap_total");
+_Static_assert(offsetof(DkrtBootInfo, heap_free) == 272, "DkrtBootInfo.heap_free");
+_Static_assert(offsetof(DkrtBootInfo, heap_largest) == 276, "DkrtBootInfo.heap_largest");
 _Static_assert(sizeof(DkrtDiag) == 172, "DkrtDiag size");
 _Static_assert(offsetof(DkrtDiag, magic) == 0, "DkrtDiag.magic");
 _Static_assert(offsetof(DkrtDiag, version) == 4, "DkrtDiag.version");
@@ -752,6 +768,9 @@ int32_t dkrt_service_query(uint32_t provider, uint32_t minimum, uint32_t op, con
 /* CPU load, the DSP's block time, the heap, the arena and the DSP area (finding 41). The heap walk is bounded: ask twice a second at most. */
 void dkrt_health(DkrtHealth *out);
 
+/* Walk the firmware heap again for a display (the MEMORY page, the CAPACITY command) so that the HEAP row of dkrt_capacity shows a current sample: at most twice a second (a walk less than half a second old is kept). dkrt_capacity itself never walks. UI or mailbox task. */
+void dkrt_heap_refresh(void);
+
 /* The CAPACITY command's entries (limit, used, largest per resource); how many were written, at most max. */
 uint32_t dkrt_capacity(DkrtCap *out, uint32_t max);
 
@@ -779,10 +798,10 @@ uint32_t dkrt_phase(void);
 /* The owner id of a module context (`dk_module_ctx *`): the record index of a content module or of a service file, the same number the unload observers get. A negative code (E_CONTRACT) for a pointer that is not the live context of a loaded module or service file. */
 int32_t dkrt_ctx_owner(uintptr_t ctx);
 
-/* A menu object was built for a module (core/ui calls it from dk_ui_menu_new with the descriptor's fill function and the descriptor): the module record whose loaded range holds `code`, else `data`, owns one more menu, and a menu keeps pointers into the module's code and data, so the runtime refuses to unload or reload that module (E_RELOAD_MENUS) until the next boot. Neither address in a module (the firmware image, and the DIGIKIT menu, whose own menus count against no content module): no effect. */
+/* A module record is held (the DIGIKIT menu calls it with the module's `menu` function while the module's SETTINGS page is open): the module record whose loaded range holds `code`, else `data`, owns one more hold, and the page's rows point into the module's code and data, so the runtime refuses to unload or reload that module (E_RELOAD_MENUS) until the hold is released. core/ui does not call it: a menu that a module built with dk_ui_menu_new is detached when the module unloads. Neither address in a module (the firmware image, and the DIGIKIT menu, whose own menus count against no content module): no effect. */
 void dkrt_menu_built(uintptr_t code, uintptr_t data);
 
-/* Undo one dkrt_menu_built for the same addresses: the module record whose loaded range holds `code`, else `data`, owns one menu less (it stops at 0; a load into the record starts it at 0). The DIGIKIT menu holds a module while the module's SETTINGS page is open (dkrt_menu_built with the module's `menu` function: the page's rows point into the module's code) and releases it when the page is left, so a module is not unloaded or reloaded while its page is open. */
+/* Undo one dkrt_menu_built for the same addresses: the module record whose loaded range holds `code`, else `data`, owns one hold less (it stops at 0; a load into the record starts it at 0). The DIGIKIT menu releases the hold when the module's SETTINGS page is left, so a module is not unloaded or reloaded while its page is open. */
 void dkrt_menu_release(uintptr_t code, uintptr_t data);
 
 /* Look a store file up by path (NUL-terminated) and fill out: OK, E_NOT_FOUND (no store, no such file, a folder), or a card error. It reads the store headers and scans the table through the runtime's staging buffer, so call it only at the start of a load, not while a staged module read is in progress. A file of size 0 is found. */

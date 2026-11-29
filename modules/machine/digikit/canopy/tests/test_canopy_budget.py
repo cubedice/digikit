@@ -28,6 +28,8 @@ from test_canopy_v2 import (
 from test_canopy_v2 import canopy as canopy
 from test_canopy_v2 import canopy_object as canopy_object
 
+pytestmark = pytest.mark.integration
+
 BLOCKS = 420
 # the pressure is on from ON to OFF; the chord changes at STEAL (two more notes) and RELEASE (three notes off)
 ON, OFF = 150, 300

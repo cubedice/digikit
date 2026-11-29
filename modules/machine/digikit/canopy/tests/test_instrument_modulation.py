@@ -6,6 +6,8 @@ from test_canopy_v2 import fm_controls, wavetable_fm_controls
 from test_instrument_play import playback as playback
 from test_instrument_play import playback_object as playback_object
 
+pytestmark = pytest.mark.integration
+
 MIRRORS = (0x6E, 0x6F, 0x70, 0x73, 0x74, 0x75)
 TARGETS = (
     ((18, 0, 127), (19, 0, 127), (21, 0, 127), (20, 0, 500), (25, 0, 100), (26, 0, 75)),

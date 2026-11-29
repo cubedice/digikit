@@ -8,6 +8,8 @@ from support.paths import REPO_ROOT
 
 from tools.patchkit import pk_sharc
 
+pytestmark = pytest.mark.integration
+
 
 def command(sequence, operation, owner=3, generation=9):
     words = [0x49524731, 1, sequence, owner, generation, operation, 7] + [0] * 9

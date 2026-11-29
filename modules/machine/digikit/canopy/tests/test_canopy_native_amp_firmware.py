@@ -13,6 +13,8 @@ from tools.patchkit import pk_sharc
 from tools.sharc_dev.sharc_run import Runner
 from tools.sharc_dev.sharcldr import LoadedMemory
 
+pytestmark = pytest.mark.integration
+
 
 def _float(word):
     return struct.unpack("<f", word.to_bytes(4, "little"))[0]

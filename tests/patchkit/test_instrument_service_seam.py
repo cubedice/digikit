@@ -7,7 +7,10 @@ import subprocess
 import sys
 import tomllib
 
+import pytest
 from support.paths import REPO_ROOT
+
+pytestmark = pytest.mark.integration
 
 SEAM = REPO_ROOT / "services/instrument/seam.toml"
 FIRMWARE = REPO_ROOT / "firmware/Digitakt_II_OS1.17.syx"

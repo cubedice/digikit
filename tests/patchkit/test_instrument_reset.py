@@ -5,6 +5,8 @@ from support.paths import REPO_ROOT
 
 from tools.patchkit import pk_sharc
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture(scope="module")
 def reset_worker():
