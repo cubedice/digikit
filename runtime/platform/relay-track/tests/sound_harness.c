@@ -302,6 +302,34 @@ int main(void)
     turn(6, 2);
     assert(count == 2 && queue[1].operation == RT_SEEK_READ && queue[1].end == 256 &&
            queue[1].arg == 32);
+    // An edit during the first pass selects the eventual playback region.
+    // The recording and its head controls still use the whole take.
+    head = count = redraw = 0;
+    status[2] = 1;
+    settings[0].loop_q16 = 0;
+    turn(7, -16);
+    assert(settings[0].loop_q16 == 32768 && redraw);
+    assert(count == 1 && queue[0].operation == RT_SETTINGS && queue[0].end == (32768u << 16));
+    assert(current_loop_q16() == 0);
+    turn(6, 2);
+    assert(count == 2 && queue[1].operation == RT_SEEK_READ && queue[1].end == 512);
+    status[2] = 0;
+    assert(current_loop_q16() == 32768);
+    // An armed first pass has no published tape yet. Use the selected grid.
+    head = count = 0;
+    status[2] = 17;
+    status[5] = status[11] = 0;
+    settings[0].loop_q16 = 0;
+    turn(7, -16);
+    assert(settings[0].loop_q16 == 32768 && count == 1 && current_loop_q16() == 0);
+    // Older or imported tapes can lack their recorded grid.
+    head = count = 0;
+    status[2] = 0;
+    status[5] = 512;
+    settings[0].loop_q16 = 0;
+    turn(7, -16);
+    assert(grid() == 16 && settings[0].loop_q16 == 32768 && count == 1);
+    status[11] = 16u << 8;
     // Accept an intact wire snapshot, then drop a reused row with its old tag.
     uint16_t packet[0x600] = {0}, native[0x401] = {0};
     u32 words[14] = {0x524c5932, 4, 0, 1000, 1u << 16, 512, 96, 1u << 16};

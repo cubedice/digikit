@@ -31,6 +31,10 @@ _tape_spacing_ready:
     R0 = DM(7,I0); R1 = FEXT R0 BY 0:16; R1 = PASS R1; IF GT DM(T_GRID,I5) = R1;
     R0 = LSHIFT R0 BY -16; R1 = DM(T_LOOP_Q16,I5); COMP(R0,R1); IF EQ JUMP _rt_schedule;
     DM(T_LOOP_Q16,I5) = R0;
+    // First-pass record and monitor still span the full tape.
+    R0 = DM(_rt_mode); R1 = 1; COMP(R0,R1); IF NE JUMP _tape_resize;
+    R0 = DM(_rt_writer); COMP(R0,R8); IF EQ JUMP _rt_schedule;
+_tape_resize:
     CALL _tape_transition;
     R0 = 0; DM(T_SLIP,I5) = R0;
     JUMP _rt_schedule;
@@ -62,6 +66,12 @@ _tape_close:
     // Publish the complete private tape even for a punch lasting one frame.
     R8 = DM(_rt_writer); CALL _rt_row; CALL _tape_row;
     CALL _tape_slow_close;
+    // The first wrap at shortened playback length must not inherit a full-tape seek.
+    R0 = DM(_rt_mode); R1 = 1; COMP(R0,R1); IF NE JUMP _tape_publish;
+    R0 = DM(T_LOOP_Q16,I5); R0 = PASS R0; IF EQ JUMP _tape_publish;
+    CALL _tape_transition;
+    R0 = 0; DM(T_SLIP,I5) = R0;
+_tape_publish:
     R0 = DM(RT_POS,I4); DM(_t_resume_pos) = R0;
     R0 = DM(_rt_goal); DM(_rt_written) = R0; CALL _rt_commit;
     R8 = DM(_rt_writer); CALL _rt_row;

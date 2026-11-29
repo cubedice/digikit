@@ -50,7 +50,12 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     await session.client.call('mem.cf.write',{addr:pattern+0x1db74,hex:'0004'});
     await session.client.call('mem.cf.write',{addr:0x43165130,hex:'0004'});
     await tap('PUSH E',35);
-    expect((await status())[2]! & 15).toBe(1);
+    const capture = await status();
+    expect(capture[2]! & 15).toBe(1);
+    const tape=planSymbol(plan,'_rtm_tapes')+12*512;
+    await rt.ui.turn('ENC G',-4,{until:{ms:35,why:REDRAW}});
+    expect((await status())[2]! & 15,'LEN leaves the first pass open').toBe(1);
+    expect((await dspWords(session,tape+31*4,1))[0], 'LEN sets the playback region during capture').toBe(32768);
     const writer=await dspWords(session,planSymbol(plan,'_rtm_tracks')+12*64,16);
     expect(writer[14],'recorder source is track 1').toBe(3);
     await session.client.call('pcm.tap',{action:'start'});
@@ -64,7 +69,11 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     expect(recorded[2]! & 15,'first pass closes after one pattern: '+JSON.stringify(recorded)).toBe(0);
     expect(recorded[4]! & 255).toBe(12);
     expect(recorded[11]! >>> 8).toBe(4);
+    expect(recorded[5], 'LEN preserves the full recorded length').toBe(capture[5]);
     expect(recorded[5],JSON.stringify(recorded)).toBeGreaterThan(0);
+    expect(recorded[6], 'playback comes up with the selected length').toBeLessThan(Math.floor(recorded[5]!/2));
+    await rt.ui.turn('ENC G',4,{until:{ms:120,why:REDRAW}});
+    expect((await dspWords(session,tape+31*4,1))[0], 'the rest of the recorded take is still available').toBe(0);
     for(let i=0;i<24 && await fileState()!==5;++i) await rt.ui.wait({ms:150,why:REDRAW});
     if (await fileState()!==5) await shot(session,artifacts,'waveform-pending');
     expect(await fileState(),'LIVE waveform finished: '+JSON.stringify(await status())).toBe(5);
@@ -142,7 +151,6 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     expect((await status())[7]! & 1).toBe(0);
     await shot(session,artifacts,'live');
     await tap('SRC');
-    const tape=planSymbol(plan,'_rtm_tapes')+12*512;
     await turn('ENC G',-4);
     expect((await dspWords(session,tape+31*4,1))[0], 'length on page 2 trims a four-step take to two').toBe(32768);
     expect((await status())[5], 'length does not change the original take').toBe(recorded[5]);
