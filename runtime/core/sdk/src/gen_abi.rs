@@ -30,8 +30,8 @@ pub const CAP_MAX: usize = 20;
 pub const ARENA_BYTES: usize = 450560;
 /// The system package block is a static array in the runtime BSS, outside the module arena. The fork reserves 392 KiB for the combined upstream runtime and the instrument host. Stage 1 and PatchKit reject packages whose placed size exceeds this block.
 pub const PACKAGE_BYTES: usize = 401408;
-/// The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml). The fork: 104 KiB (upstream: 128 KiB), so that RELAY fits beside CANOPY, Overloop, PRISM and the track keyboard on the fork's hardware image; the largest staged file is CANOPY (102,344 bytes).
-pub const STAGE_BYTES: usize = 106496;
+/// The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml). 107 KiB on the fork: enough to stage the CANOPY instrument while keeping room for RELAY, Overloop, PRISM and the track keyboard.
+pub const STAGE_BYTES: usize = 109568;
 /// Machine and voice rows the runtime's tables have: the most run-time machine types a device can have (DkrtDevice.dyn_types; the runtime checks it at start).
 pub const MACHINE_ROWS: usize = 8;
 /// The logical keys of a device: DkrtDevice.key_codes has this many entries, indexed by the key's number (dk_key of sdk/include/dk/gen/keys.h; entry 0 is DK_KEY_NONE). `patchkit gen` refuses more key names.

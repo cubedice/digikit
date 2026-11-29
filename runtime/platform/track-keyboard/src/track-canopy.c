@@ -194,8 +194,16 @@ static void load_preset_source(IsnSnapshot *snapshot, const CpPreset *saved, uin
         snapshot->source[1 + i] = wave == CP_WAVE_FM ? saved->fm[1 + i] : p[CP_WT_TABLE + i];
     for (uint32_t i = 0; i < 4; ++i)
         snapshot->source[13 + i] = p[CP_WTFM_DEPTH + i];
-    if (cp_wave_family(wave) == CP_FAMILY_WT)
+    if (wave == CP_WAVE_SYNC) {
+        uint8_t timing[4];
+        for (uint32_t i = 0; i < 4; ++i)
+            timing[i] = (uint8_t)saved->fm[CP_SYNC_ATTACK - 15 + i];
+        cp_sync_source(snapshot->source, saved->sync_shape, saved->sync_window, saved->sync_env,
+                       timing);
+        cp_sync_waveform(snapshot->source, &saved->sync_waveform);
+    } else if (cp_wave_family(wave) == CP_FAMILY_WT) {
         snapshot->source[1] = (uint16_t)(wave - 2);
+    }
 }
 
 static bool prepare_seed(uint8_t track, TkParams *params, TkRecipe *recipe, TkSeed *seed,

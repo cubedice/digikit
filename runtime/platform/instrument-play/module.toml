@@ -70,6 +70,9 @@ ip_mod_fm_env = "params.ip_mod_fm_env.index"
 ip_mod_fm_attack = "params.ip_mod_fm_attack.index"
 ip_mod_fm_release = "params.ip_mod_fm_release.index"
 ip_mod_sync_amount = "params.ip_mod_sync_amount.index"
+ip_mod_sync_source_pw = "params.ip_mod_sync_source_pw.index"
+ip_mod_sync_carrier_pw = "params.ip_mod_sync_carrier_pw.index"
+ip_mod_sync_carrier_tune = "params.ip_mod_sync_carrier_tune.index"
 ip_mod_track_type = "cf.machine.site.instrument_mod_type_row_literal"
 ip_mod_split_next = "hook.cf.machine.site.instrument_mod_split.return"
 ip_mod_split_skip = "cf.machine.site.instrument_mod_split_skip"
@@ -449,6 +452,39 @@ name = "Sync amount"
 short = "SYNC"
 template = 0xd1
 slot = 1
+min = 0
+max = 0x7f00
+default = 0x4000
+
+[[entry]]
+registry = "params"
+id = "ip_mod_sync_source_pw"
+name = "Sync source pulse width"
+short = "SPW"
+template = 0xd1
+slot = 4
+min = 0
+max = 0x7f00
+default = 0x4000
+
+[[entry]]
+registry = "params"
+id = "ip_mod_sync_carrier_pw"
+name = "Sync carrier pulse width"
+short = "CPW"
+template = 0xd1
+slot = 5
+min = 0
+max = 0x7f00
+default = 0x4000
+
+[[entry]]
+registry = "params"
+id = "ip_mod_sync_carrier_tune"
+name = "Sync carrier tune"
+short = "CTUN"
+template = 0xd1
+slot = 6
 min = 0
 max = 0x7f00
 default = 0x4000

@@ -1,5 +1,6 @@
 // Stock Sound records carry the settings and the source +Drive folder/number.
 // The asynchronous file job must finish before a new reference is published.
+enum { RELAY_CRC_AT = SR_LEGACY_BYTES - 2 };
 struct TapeRecord {
     unsigned source, take, grid, input, gain, feedback, mix, spacing, hits, sensitivity, loop_q16;
     int rate;
@@ -7,7 +8,7 @@ struct TapeRecord {
 struct TapeBinding {
     u32 sound, sequence, generation;
     unsigned folder, take, grid, pending, discard, has_record;
-    u8 record[SR_BYTES];
+    u8 record[SR_LEGACY_BYTES];
     struct TapeRecord incoming;
 };
 static struct TapeBinding binding[16];
@@ -16,7 +17,7 @@ static unsigned save_requests, file_track = 16, file_generation, loading_tape;
 static unsigned record_check(const u8 *p)
 {
     unsigned crc = 0xffff;
-    for (unsigned i = 0; i < SR_BYTES - 2; ++i) {
+    for (unsigned i = 0; i < RELAY_CRC_AT; ++i) {
         crc ^= (unsigned)p[i] << 8;
         for (unsigned j = 0; j < 8; ++j)
             crc = ((crc << 1) ^ (crc & 0x8000 ? 0x1021 : 0)) & 65535;
@@ -35,7 +36,7 @@ static unsigned get16(const u8 *p)
 static int decode_tape(const u8 *p, struct TapeRecord *v)
 {
     if (p[0] != 0xd1 || p[1] != 'R' || p[2] != 'L' || p[3] != 'Y' ||
-        get16(p + 38) != record_check(p))
+        get16(p + RELAY_CRC_AT) != record_check(p))
         return 0;
     v->hits = p[18];
     v->sensitivity = p[19];
@@ -60,8 +61,8 @@ static void publish_sound(unsigned t)
     if (!store || !b->sound || b->pending || ip_current_machine_sound(t, relay_type) != b->sound)
         return;
     const struct Settings *s = settings + t;
-    u8 bytes[SR_BYTES];
-    for (unsigned i = 0; i < SR_BYTES; ++i)
+    u8 bytes[SR_LEGACY_BYTES];
+    for (unsigned i = 0; i < SR_LEGACY_BYTES; ++i)
         ((volatile u8 *)bytes)[i] = 0;
     bytes[0] = 0xd1;
     bytes[1] = 'R';
@@ -80,12 +81,12 @@ static void publish_sound(unsigned t)
     bytes[18] = s->hits;
     bytes[19] = s->sensitivity;
     put16(bytes + 20, s->loop_q16);
-    put16(bytes + 38, record_check(bytes));
+    put16(bytes + RELAY_CRC_AT, record_check(bytes));
     u32 sr = dkrt_irq_mask();
     if (sa_seq(store, b->sound) == b->sequence) {
-        b->sequence = sa_put(store, b->sound, bytes);
+        b->sequence = rtm_sa_put_legacy(store, b->sound, bytes);
         b->has_record = 1;
-        for (unsigned i = 0; i < SR_BYTES; ++i)
+        for (unsigned i = 0; i < SR_LEGACY_BYTES; ++i)
             b->record[i] = bytes[i];
     }
     dkrt_irq_restore(sr);
@@ -269,13 +270,13 @@ static void tape_sound_tick(void)
     }
     u32 sr = dkrt_irq_mask(), seq = sa_seq(store, sound);
     if (sound != b->sound || seq != b->sequence) {
-        u8 payload[SR_BYTES];
-        int has = sa_get(store, sound, payload, &seq);
+        u8 payload[SR_LEGACY_BYTES];
+        int has = rtm_sa_get_legacy(store, sound, payload, &seq);
         dkrt_irq_restore(sr);
         // Stock republishes a Sound association during navigation. Only different
         // record bytes represent a recall; an unchanged association owns the live tape.
         unsigned same = b->sound && b->has_record == (unsigned)has && (has || sound == b->sound);
-        for (unsigned i = 0; same && has && i < SR_BYTES; ++i)
+        for (unsigned i = 0; same && has && i < SR_LEGACY_BYTES; ++i)
             same = b->record[i] == payload[i];
         if (same) {
             b->sequence = seq;
@@ -298,7 +299,7 @@ static void tape_sound_tick(void)
                     incoming.grid = 1;
             }
             b->has_record = has;
-            for (unsigned i = 0; has && i < SR_BYTES; ++i)
+            for (unsigned i = 0; has && i < SR_LEGACY_BYTES; ++i)
                 b->record[i] = payload[i];
             unsigned previous = b->sound;
             save_requests &= ~(1u << t);

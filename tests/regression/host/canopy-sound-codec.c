@@ -56,9 +56,13 @@ static void roundtrip(const CpPreset *p)
     assert(!sc_encode(p, packed) && !sc_decode(&got, packed));
     assert(!cp_encode(p, a) && !cp_encode(&got, b));
     assert(!memcmp(a, b, sizeof(a)));
-    static int checked_corruption;
-    if (checked_corruption++)
+    assert(packed[2] == (cp_has_sync_controls(p)                           ? 3
+                         : (p->family == CP_FAMILY_SYNC || p->sync_amount) ? 2
+                                                                           : 1));
+    static uint8_t checked_corruption[4];
+    if (checked_corruption[packed[2]])
         return;
+    checked_corruption[packed[2]] = 1;
     for (uint32_t bit = 0; bit < SC_BYTES * 8; ++bit) {
         packed[bit / 8] ^= (uint8_t)(1u << (bit % 8));
         CpPreset before;
@@ -107,6 +111,15 @@ int main(void)
             p.fm[i] = (uint16_t)(next() % (fm_high[i] + 1u));
         p.family = (uint8_t)(sample % (CP_FAMILY_SYNC + 1));
         p.sync_amount = (uint8_t)(sample % 128);
+        if (sample & 1) {
+            p.sync_shape = (uint8_t)((sample >> 1) % 2);
+            p.sync_window = (uint8_t)(sample % 128);
+            p.sync_env = (int8_t)((int32_t)(sample % 201) - 100);
+        } else {
+            p.sync_shape = 0;
+            p.sync_window = 0;
+            p.sync_env = 0;
+        }
         p.mode = (uint8_t)(sample % 2);
         p.shape.count = 4;
         p.shape.intervals[0] = 0;

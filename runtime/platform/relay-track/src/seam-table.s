@@ -26,8 +26,8 @@ relay_image:
     .long ip_refresh_machine_track
     .long ip_sa_store
     .long ip_src_draw_rotary
-    .long sa_get
-    .long sa_put
+    .long rtm_sa_get_legacy
+    .long rtm_sa_put_legacy
     .long sa_seq
     .long sa_slot
     .long mf_src_register

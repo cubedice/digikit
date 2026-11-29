@@ -506,10 +506,26 @@ int main(int argc, char **argv)
             {{"WAVE", "ALG", "BAL", "RTA", "RTB", "FDBK", "", "DRFT"},
              {"ATK", "DEC", "SUS", "REL", "DEP", "ENV", "VEL", ""},
              {"", "", "", "", "", "", "MIX", ""}},
-            {{"WAVE", "SYNC", "", "", "", "", "", "DRFT"},
-             {"", "", "", "", "", "", "", ""},
+            {{"WAVE", "SYNC", "CARR", "SRC", "CPW", "SPW", "CTUN", "DRFT"},
+             {"ATK", "DEC", "SUS", "REL", "ENV", "WIND", "", ""},
              {"", "", "", "", "", "", "MIX", ""}}};
         compact_envelope_pixels();
+        CvDisplay preview = {.family = CP_FAMILY_SYNC};
+        assert(sync_sample(&preview, 4, 64) == 2);
+        preview.raw[CP_SYNC_SHAPE] = 1;
+        assert(sync_sample(&preview, 4, 64) == 1);
+        preview.raw[CP_SYNC_SHAPE] = 2;
+        assert(sync_sample(&preview, 0, 64) == -7 && sync_sample(&preview, 32, 64) == 0);
+        preview.raw[CP_SYNC_SHAPE] = 3;
+        preview.raw[CP_SYNC_CARRIER_PW] = 12;
+        assert(sync_sample(&preview, 16, 64) == -7);
+        preview.raw[CP_SYNC_SOURCE_SHAPE] = 1;
+        preview.raw[CP_SYNC_SOURCE_PW] = 25;
+        assert(sync_sample(&preview, 16, 64) == 7);
+        preview.raw[CP_SYNC_SOURCE_PW] = 75;
+        assert(sync_sample(&preview, 16, 64) == -7);
+        preview.raw[CP_SYNC_WINDOW] = 127;
+        assert(sync_sample(&preview, 0, 64) == 0 && sync_sample(&preview, 64, 64) == 0);
         real_display = 1;
         /* a page past the three pages is page 0 */
         v[0x90 / 4] = 3;
@@ -536,6 +552,13 @@ int main(int argc, char **argv)
                 state.value[CP_FM_RELEASE] = 127;
                 state.value[CP_FM_BAL] = 100;
                 state.value[CP_COLOR] = 32;
+            } else if (source == CP_FAMILY_SYNC) {
+                state.value[CP_SYNC_ATTACK] = 13;
+                state.value[CP_SYNC_DECAY] = 43;
+                state.value[CP_SYNC_SUSTAIN] = 67;
+                state.value[CP_SYNC_RELEASE] = 101;
+                state.value[CP_SYNC_ENV] = 42;
+                state.value[CP_SYNC_WINDOW] = 117;
             }
             for (uint32_t page = 0; page < 3; ++page) {
                 v[0x90 / 4] = page;
@@ -547,8 +570,11 @@ int main(int argc, char **argv)
                 unsigned map = source < 2 ? 0 : source - 1;
                 for (unsigned i = 0; i < 8; ++i)
                     assert(!strcmp(label_text[i], labels[map][page][i]));
-                if (source == CP_FAMILY_SYNC && page == CS_VOICE)
-                    assert(!strcmp(body_text[0], "SYNC"));
+                if (source == CP_FAMILY_SYNC && page == CS_VOICE) {
+                    assert(!strcmp(body_text[0], "SYNC") && !strcmp(body_text[2], "SINE") &&
+                           !strcmp(body_text[3], "SAW"));
+                    assert(graph_mask == 0xf2 && graph_value[4] == 63 && graph_value[5] == 63);
+                }
                 assert(ip_src_parameter((uint8_t *)v, 0) == (page == CS_DETAIL ? 0xca : 0));
                 assert(ip_src_parameter((uint8_t *)v, 7) == (page == CS_DETAIL ? 0xd1 : 0));
                 assert(ip_src_parameter((uint8_t *)v, 8) == 10);
@@ -566,7 +592,7 @@ int main(int argc, char **argv)
                         assert(canvas[12 * 128 + x] == 0 && canvas[30 * 128 + x] == 0);
                     assert(!(graph_mask & 0x1e));
                 }
-                if ((source < 2 || source == CP_FAMILY_SYNC) && page == CS_FM_ENV) {
+                if (source < 2 && page == CS_FM_ENV) {
                     /* no FM ENV controls: the stock placeholder in all eight cells, no words */
                     for (unsigned i = 0; i < 4; ++i)
                         assert(canvas[13 * 128 + 26 + 26 * i] == 1 &&
@@ -587,7 +613,10 @@ int main(int argc, char **argv)
                     assert(graph_value[3] == 88 && graph_value[7] == 0);
                 } else if (source == 3 && page == CS_FM_ENV)
                     expect_amp(0x7f00, 0x7eff, 21783, 0x7eff, 0x70);
-                else
+                else if (source == CP_FAMILY_SYNC && page == CS_FM_ENV) {
+                    expect_amp(0x0d00, 0x2b00, 21783, 0x6500, 0x30);
+                    assert(graph_value[5] == 117 && canvas[46 * 128 + 76]);
+                } else
                     assert(!amp_draws);
                 assert(!detail_caption);
                 protected_pixels(canvas, page == CS_DETAIL);
@@ -643,6 +672,10 @@ int main(int argc, char **argv)
                     ip_src_draw((uint8_t *)v, canvas);
                     assert(!strcmp(label_text[0], "18"));
                     expect_amp(0x1200, 0x7eff, 21783, 0x7eff, 0x70);
+                }
+                if (source == CP_FAMILY_SYNC && page == CS_FM_ENV) {
+                    assert(!strcmp(label_text[4], "-58%"));
+                    expect_amp(0x0d00, 0x2b00, 21783, 0x6500, 0x30);
                 }
                 assert(!detail_caption);
                 if (source == 3 && page == CS_VOICE)

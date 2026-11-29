@@ -45,6 +45,9 @@ int main(void)
         else if (!strcmp(cmd, "record")) {
             printf("{\"version\":%u,\"reserved\":%u}\n", bytes[4],
                    (uint32_t)bytes[32] * 256 + bytes[33]);
+        } else if (!strcmp(cmd, "sync")) {
+            printf("{\"result\":%d,\"amount\":%u,\"shape\":%u,\"window\":%u,\"env\":%d}\n", result,
+                   decoded.sync_amount, decoded.sync_shape, decoded.sync_window, decoded.sync_env);
         } else if (!strcmp(cmd, "snapshot")) {
             printf("{\"result\":%d,\"controls\":[", result);
             for (unsigned i = 0; i < CP_CONTROLS; ++i)

@@ -1230,7 +1230,8 @@ _iv_effective_controls:
 // the original control in low16 and a source-specific control in high16.
 // CPSA adds family 3 (FM); CPS9 retains its original family 0..2 contract.
 // CPSB uses the last four high halves for remembered wavetable FM controls.
-// Family 4 (hard sync) reuses the COLOR scalar and its duplicate exclusively in CPSB.
+// Family 4 (hard sync) reuses COLOR. Bit 9 of its upper word 16 selects
+// the Sync-specific shape, window and ratio envelope instead of the legacy WT bank.
 // Validate every field and duplicate before publishing any part of a revision.
 _iv_wavetable_controls:
     R0 = DM(0, I1);
@@ -1300,6 +1301,22 @@ _iv_wt_scalar:
     R0 = DM(_iv_values);
     I0 = R0;
     R0 = DM(1, I0);
+    R1 = 4;
+    COMP(R0, R1);
+    IF NE JUMP _iv_try_fm_ranges;
+    R1 = DM(16, I0);
+    R1 = FEXT R1 BY 25:1;
+    R1 = PASS R1;
+    IF EQ JUMP _iv_extension_ranges;
+    I5 = _iv_sync_high_max;
+    R1 = DM(16, I0);
+    R1 = FEXT R1 BY 24:1;
+    R1 = PASS R1;
+    IF EQ JUMP _iv_extension_ranges;
+    I4 = _iv_sync_wave_high_min;
+    I5 = _iv_sync_wave_high_max;
+    JUMP _iv_extension_ranges;
+_iv_try_fm_ranges:
     R1 = 3;
     COMP(R0, R1);
     IF NE JUMP _iv_extension_ranges;
@@ -1373,6 +1390,14 @@ _iv_wt_clock:
     R1 = 3;
     COMP(R0, R1);
     IF EQ JUMP _iv_wt_valid;
+    R1 = 4;
+    COMP(R0, R1);
+    IF NE JUMP _iv_wt_check_clock;
+    R0 = DM(16, I1);
+    R0 = FEXT R0 BY 25:1;
+    R0 = PASS R0;
+    IF NE JUMP _iv_wt_valid;
+_iv_wt_check_clock:
     R0 = DM(22, I1);
     R0 = LSHIFT R0 BY -16;
     R0 = PASS R0;
@@ -1918,6 +1943,48 @@ _iv_voice_zero:
 .VAR _iv_fm_high_max_13 = 0;
 .VAR _iv_fm_high_max_14 = 0;
 .VAR _iv_fm_high_max_15 = 0;
+// CPSB family 4 with the marker in word 16. Other fields retain WT ranges.
+.VAR _iv_sync_high_max = 513;
+.VAR _iv_sync_high_max_1 = 127;
+.VAR _iv_sync_high_max_2 = 100;
+.VAR _iv_sync_high_max_3 = 1000;
+.VAR _iv_sync_high_max_4 = 2;
+.VAR _iv_sync_high_max_5 = 127;
+.VAR _iv_sync_high_max_6 = 127;
+.VAR _iv_sync_high_max_7 = 100;
+.VAR _iv_sync_high_max_8 = 127;
+.VAR _iv_sync_high_max_9 = 200;
+.VAR _iv_sync_high_max_10 = 200;
+.VAR _iv_sync_high_max_11 = 200;
+// Shared with the exact native Sound lock validator.
+.VAR _iv_sync_wave_high_min = 768;
+.VAR _iv_sync_wave_high_min_1 = 0;
+.VAR _iv_sync_wave_high_min_2 = 0;
+.VAR _iv_sync_wave_high_min_3 = 5;
+.VAR _iv_sync_wave_high_min_4 = 5;
+.VAR _iv_sync_wave_high_min_5 = 0;
+.VAR _iv_sync_wave_high_min_6 = 0;
+.VAR _iv_sync_wave_high_min_7 = 0;
+.VAR _iv_sync_wave_high_min_8 = 0;
+.VAR _iv_sync_wave_high_min_9 = 0;
+.VAR _iv_sync_wave_high_min_10 = 0;
+.VAR _iv_sync_wave_high_min_11 = 0;
+.VAR _iv_sync_wave_high_min_12 = 0;
+.VAR _iv_sync_wave_high_min_13 = 0;
+.VAR _iv_sync_wave_high_min_14 = 0;
+.VAR _iv_sync_wave_high_min_15 = 0;
+.VAR _iv_sync_wave_high_max = 771;
+.VAR _iv_sync_wave_high_max_1 = 127;
+.VAR _iv_sync_wave_high_max_2 = 1;
+.VAR _iv_sync_wave_high_max_3 = 95;
+.VAR _iv_sync_wave_high_max_4 = 95;
+.VAR _iv_sync_wave_high_max_5 = 127;
+.VAR _iv_sync_wave_high_max_6 = 127;
+.VAR _iv_sync_wave_high_max_7 = 100;
+.VAR _iv_sync_wave_high_max_8 = 127;
+.VAR _iv_sync_wave_high_max_9 = 200;
+.VAR _iv_sync_wave_high_max_10 = 1536;
+.VAR _iv_sync_wave_high_max_11 = 200;
 .VAR _iv_wtfm_high_max = 100;
 .VAR _iv_wtfm_high_max_1 = 15;
 .VAR _iv_wtfm_high_max_2 = 200;

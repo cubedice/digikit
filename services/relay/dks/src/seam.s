@@ -92,12 +92,12 @@ ip_sa_store:
 ip_src_draw_rotary:
     movea.l rt_img+80,%a1
     jmp (%a1)
-    .globl sa_get
-sa_get:
+    .globl rtm_sa_get_legacy
+rtm_sa_get_legacy:
     movea.l rt_img+84,%a1
     jmp (%a1)
-    .globl sa_put
-sa_put:
+    .globl rtm_sa_put_legacy
+rtm_sa_put_legacy:
     movea.l rt_img+88,%a1
     jmp (%a1)
     .globl sa_seq

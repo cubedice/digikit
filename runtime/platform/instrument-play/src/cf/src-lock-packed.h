@@ -8,7 +8,7 @@
  * This distinguishes stock UI locks, but cannot prove ownership of arbitrary
  * locks written by other software. A negative stock value means no lock. */
 enum {
-    ILP_ID_LIMIT = 62,
+    ILP_ID_LIMIT = 64,
     ILP_POSITION = 17,
     ILP_RATE = 19,
     /* IDs 40..52 distinguish the remembered FM bank from WT/legacy
@@ -24,7 +24,14 @@ enum {
     ILP_NOTE_LAST = 55,
     ILP_NOTE_CENTER = 48,
     ILP_NOTE_MAX = 96,
-    ILP_SYNC_AMOUNT = 56
+    ILP_SYNC_AMOUNT = 56,
+    ILP_SYNC_SHAPE = 57,
+    ILP_SYNC_WINDOW = 58,
+    ILP_SYNC_ATTACK = 59,
+    ILP_SYNC_DECAY = 60,
+    ILP_SYNC_SUSTAIN = 61,
+    ILP_SYNC_RELEASE = 62,
+    ILP_SYNC_ENV = 63
 };
 
 /* Returns 1 on success. On failure output arguments remain untouched. The

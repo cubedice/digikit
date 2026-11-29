@@ -138,7 +138,7 @@ _iv_lock_pair_active:
     IF LE JUMP _iv_lock_pair_id;
     R2 = 56;
     COMP(R1, R2);
-    IF NE JUMP _iv_lock_bad;
+    IF LT JUMP _iv_lock_bad; // recorded chord IDs are consumed on ColdFire
 _iv_lock_pair_id:
     R2 = 34;
     COMP(R1, R2);
@@ -238,6 +238,43 @@ _iv_lock_source_high:
     R3 = 7;
     COMP(R2, R3);
     IF EQ JUMP _iv_lock_source_fm;
+    R3 = 8;
+    COMP(R2, R3);
+    IF NE JUMP _iv_lock_source_wt;
+    R1 = PASS R1;
+    IF NE JUMP _iv_lock_source_sync_prior;
+    R3 = FEXT R0 BY 8:2; // first upper word has not been stored yet
+    JUMP _iv_lock_source_sync_test;
+_iv_lock_source_sync_prior:
+    R3 = DM(_iv_lock_staging + 32);
+    R3 = FEXT R3 BY 8:2;
+_iv_lock_source_sync_test:
+    R2 = 3;
+    COMP(R3, R2);
+    IF EQ JUMP _iv_lock_source_sync_waveform;
+    R2 = 2;
+    COMP(R3, R2);
+    IF NE JUMP _iv_lock_source_wt;
+    R2 = 3;
+    COMP(R1, R2);
+    IF NE JUMP _iv_lock_source_sync_max;
+    R2 = 1;
+    COMP(R0, R2);
+    IF LT JUMP _iv_lock_bad;
+_iv_lock_source_sync_max:
+    R2 = _iv_sync_high_max;
+    JUMP _iv_lock_source_max;
+_iv_lock_source_sync_waveform:
+    R2 = LSHIFT R1 BY 2;
+    R3 = _iv_sync_wave_high_min;
+    R2 = R2 + R3;
+    I2 = R2;
+    R2 = DM(0, I2);
+    COMP(R0, R2);
+    IF LT JUMP _iv_lock_bad;
+    R2 = _iv_sync_wave_high_max;
+    JUMP _iv_lock_source_max;
+_iv_lock_source_wt:
     R2 = 3;
     COMP(R1, R2);
     IF NE JUMP _iv_lock_source_wt_max;
@@ -481,7 +518,7 @@ _iv_lock_overlay_next:
     R12 = DM(1, I0); // active source family
     R0 = 56;
     COMP(R9, R0);
-    IF EQ JUMP _iv_lock_overlay_sync;
+    IF GE JUMP _iv_lock_overlay_sync;
     R0 = 52;
     COMP(R9, R0);
     IF GT JUMP _iv_lock_overlay_advance;
@@ -506,8 +543,33 @@ _iv_lock_overlay_sync:
     R0 = 4;
     COMP(R12, R0);
     IF NE JUMP _iv_lock_overlay_advance;
+    R0 = 56;
+    COMP(R9, R0);
+    IF NE JUMP _iv_lock_overlay_sync_parameter;
     R9 = 2; // same word, range and scalar duplicate as COLOR
     JUMP _iv_lock_overlay_table;
+_iv_lock_overlay_sync_parameter:
+    R0 = DM(16, I0);
+    R0 = FEXT R0 BY 25:1;
+    R0 = PASS R0;
+    IF EQ JUMP _iv_lock_overlay_advance; // old CPSB bank
+    R0 = 57;
+    R9 = R9 - R0;
+    IF EQ JUMP _iv_lock_overlay_sync_shape;
+    R9 = R9 - 1; // remaining rows begin at WIND
+    R1 = _iv_lock_sync_table;
+    JUMP _iv_lock_overlay_row;
+_iv_lock_overlay_sync_shape:
+    // Legacy SHAP locks still select SINE/TRI and preserve both format bits.
+    R0 = DM(16, I0);
+    R0 = BCLR R0 BY 16;
+    R0 = BCLR R0 BY 17;
+    R1 = 1;
+    R8 = MIN(R8,R1);
+    R8 = LSHIFT R8 BY 16;
+    R0 = R0 OR R8;
+    DM(16, I0) = R0;
+    JUMP _iv_lock_overlay_advance;
 _iv_lock_overlay_fm:
     R0 = 3;
     COMP(R12, R0);
@@ -545,10 +607,11 @@ _iv_lock_chord_mode:
     DM(0, I0) = R0;
     JUMP _iv_lock_overlay_advance;
 _iv_lock_overlay_table:
-    R0 = LSHIFT R9 BY 4;
-    R1 = LSHIFT R9 BY 2;
-    R0 = R0 + R1;
     R1 = _iv_lock_table;
+_iv_lock_overlay_row:
+    R0 = LSHIFT R9 BY 4;
+    R2 = LSHIFT R9 BY 2;
+    R0 = R0 + R2;
     R0 = R0 + R1;
     I0 = R0;
     R4 = DM(0, I0);
@@ -908,3 +971,35 @@ _iv_lock_overlay_none:
 .VAR _iv_lock_table_262 = 0;
 .VAR _iv_lock_table_263 = 200;
 .VAR _iv_lock_table_264 = 0xffffffff;
+
+// IDs 57..63 use this table, with a tagged SHAP halfword.
+.VAR _iv_lock_sync_table = 17;
+.VAR _iv_lock_sync_table_1 = 16;
+.VAR _iv_lock_sync_table_2 = 0;
+.VAR _iv_lock_sync_table_3 = 127;
+.VAR _iv_lock_sync_table_4 = 0xffffffff;
+.VAR _iv_lock_sync_table_5 = 21;
+.VAR _iv_lock_sync_table_6 = 16;
+.VAR _iv_lock_sync_table_7 = 0;
+.VAR _iv_lock_sync_table_8 = 127;
+.VAR _iv_lock_sync_table_9 = 0xffffffff;
+.VAR _iv_lock_sync_table_10 = 22;
+.VAR _iv_lock_sync_table_11 = 16;
+.VAR _iv_lock_sync_table_12 = 0;
+.VAR _iv_lock_sync_table_13 = 127;
+.VAR _iv_lock_sync_table_14 = 0xffffffff;
+.VAR _iv_lock_sync_table_15 = 23;
+.VAR _iv_lock_sync_table_16 = 16;
+.VAR _iv_lock_sync_table_17 = 0;
+.VAR _iv_lock_sync_table_18 = 100;
+.VAR _iv_lock_sync_table_19 = 0xffffffff;
+.VAR _iv_lock_sync_table_20 = 24;
+.VAR _iv_lock_sync_table_21 = 16;
+.VAR _iv_lock_sync_table_22 = 0;
+.VAR _iv_lock_sync_table_23 = 127;
+.VAR _iv_lock_sync_table_24 = 0xffffffff;
+.VAR _iv_lock_sync_table_25 = 25;
+.VAR _iv_lock_sync_table_26 = 16;
+.VAR _iv_lock_sync_table_27 = 0;
+.VAR _iv_lock_sync_table_28 = 200;
+.VAR _iv_lock_sync_table_29 = 0xffffffff;

@@ -29,33 +29,55 @@ ROW(fm_env);
 ROW(fm_attack);
 ROW(fm_release);
 ROW(sync_amount);
+ROW(sync_source_pw);
+ROW(sync_carrier_pw);
+ROW(sync_carrier_tune);
 #undef ROW
 #ifdef DK_SERVICE
 /* The service build: the registry codes are words of the image table (seam.h); ip_seam_rows fills the rows once the
  * service's setup has copied it. */
 #define CODE(n) 0
-static uint32_t rows[3][6] = {
+static uint32_t rows[4][6] = {
 #else
 #define CODE(n) ((uint32_t)(uintptr_t)&ip_mod_##n)
-static const uint32_t rows[3][6] = {
+static const uint32_t rows[4][6] = {
 #endif
     {CODE(color), CODE(drift), CODE(mix), CODE(strum), CODE(gate), CODE(swing)},
     {CODE(position), CODE(scan_depth), CODE(scan_rate), CODE(timbre_env), CODE(wtfm_depth),
      CODE(wtfm_env)},
     {CODE(fm_depth), CODE(balance), CODE(feedback), CODE(fm_env), CODE(fm_attack),
-     CODE(fm_release)}};
+     CODE(fm_release)},
+    {CODE(sync_amount), CODE(drift), CODE(mix), CODE(sync_source_pw), CODE(sync_carrier_pw),
+     CODE(sync_carrier_tune)}};
 #undef CODE
 #ifdef DK_SERVICE
 void ip_seam_rows(void)
 {
-    const uint32_t codes[18] = {
-        IP_VALUE(ip_mod_color),      IP_VALUE(ip_mod_drift),      IP_VALUE(ip_mod_mix),
-        IP_VALUE(ip_mod_strum),      IP_VALUE(ip_mod_gate),       IP_VALUE(ip_mod_swing),
-        IP_VALUE(ip_mod_position),   IP_VALUE(ip_mod_scan_depth), IP_VALUE(ip_mod_scan_rate),
-        IP_VALUE(ip_mod_timbre_env), IP_VALUE(ip_mod_wtfm_depth), IP_VALUE(ip_mod_wtfm_env),
-        IP_VALUE(ip_mod_fm_depth),   IP_VALUE(ip_mod_balance),    IP_VALUE(ip_mod_feedback),
-        IP_VALUE(ip_mod_fm_env),     IP_VALUE(ip_mod_fm_attack),  IP_VALUE(ip_mod_fm_release)};
-    for (uint32_t i = 0; i < 18; ++i)
+    const uint32_t codes[24] = {IP_VALUE(ip_mod_color),
+                                IP_VALUE(ip_mod_drift),
+                                IP_VALUE(ip_mod_mix),
+                                IP_VALUE(ip_mod_strum),
+                                IP_VALUE(ip_mod_gate),
+                                IP_VALUE(ip_mod_swing),
+                                IP_VALUE(ip_mod_position),
+                                IP_VALUE(ip_mod_scan_depth),
+                                IP_VALUE(ip_mod_scan_rate),
+                                IP_VALUE(ip_mod_timbre_env),
+                                IP_VALUE(ip_mod_wtfm_depth),
+                                IP_VALUE(ip_mod_wtfm_env),
+                                IP_VALUE(ip_mod_fm_depth),
+                                IP_VALUE(ip_mod_balance),
+                                IP_VALUE(ip_mod_feedback),
+                                IP_VALUE(ip_mod_fm_env),
+                                IP_VALUE(ip_mod_fm_attack),
+                                IP_VALUE(ip_mod_fm_release),
+                                IP_VALUE(ip_mod_sync_amount),
+                                IP_VALUE(ip_mod_drift),
+                                IP_VALUE(ip_mod_mix),
+                                IP_VALUE(ip_mod_sync_source_pw),
+                                IP_VALUE(ip_mod_sync_carrier_pw),
+                                IP_VALUE(ip_mod_sync_carrier_tune)};
+    for (uint32_t i = 0; i < 24; ++i)
         rows[i / 6][i % 6] = codes[i];
 }
 #endif
@@ -78,14 +100,7 @@ uint32_t instrument_mod_param(uint32_t type, uint32_t mirror)
     if (mirror == 29 || mirror == 30)
         return 0;
     uint32_t family = published_family;
-    if (family == CP_FAMILY_SYNC && mirror == mirrors[0]) {
-#ifdef DK_SERVICE
-        return IP_VALUE(ip_mod_sync_amount);
-#else
-        return (uint32_t)(uintptr_t)&ip_mod_sync_amount;
-#endif
-    }
-    uint32_t bank = family == CP_FAMILY_WT ? 1 : family == CP_FAMILY_FM ? 2 : 0;
+    uint32_t bank = family >= CP_FAMILY_WT ? family - 1u : 0;
     for (uint32_t i = 0; i < 6; ++i)
         if (mirror == mirrors[i])
             return rows[bank][i];

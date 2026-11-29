@@ -50,6 +50,12 @@ int ilp_apply(const uint32_t base[32], const IlpSnapshot *snapshot, uint32_t out
             if (target >= 0)
                 bank[target] = control == 4 ? (value * 3u) / 2u : value;
         } else {
+            if (family == CP_FAMILY_SYNC) {
+                if (!(bank[CP_SYNC_SHAPE] & ((uint32_t)CP_SYNC_WIRE << 16)))
+                    continue;
+                if (control == CP_SYNC_SHAPE)
+                    value |= (bank[CP_SYNC_SHAPE] >> 16) & (CP_SYNC_WIRE | CP_SYNC_WAVEFORM_WIRE);
+            }
             bank[control] = (bank[control] & 0xffffu) | (value << 16);
         }
     }
