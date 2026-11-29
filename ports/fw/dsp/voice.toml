@@ -88,6 +88,82 @@ users = ["core/midi-events"]
 doc = "Interpose owned carrier flags in stack arguments +1/+2; preserve live state and execute the displaced stack reservation."
 
 [[site]]
+name = "dsp.voice.site.native_amp_reset"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "47f65f5034040ec69829448cd833243cef4ad84cecabddae61f8849d3f70f7be", offset = 0x64a, len = 6 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "DT2 1.17 PC 0x1c6a74, the dispatcher's AMP RST branch to the stock voice-history reset."
+
+[[site]]
+name = "dsp.voice.site.native_amp_reset.take"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "47f65f5034040ec69829448cd833243cef4ad84cecabddae61f8849d3f70f7be", offset = 0x83d, len = 4 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "The stock filter, SRR and gain history reset at DT2 1.17 PC 0x1c6c67."
+
+[[site]]
+name = "dsp.voice.site.native_amp_reset.skip"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "47f65f5034040ec69829448cd833243cef4ad84cecabddae61f8849d3f70f7be", offset = 0x64d, len = 6 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "DT2 1.17 PC 0x1c6a77 advances to the next voice after the reset branch."
+
+[[hook]]
+name = "dsp.voice.hook.native_amp_reset"
+site = "dsp.voice.site.native_amp_reset"
+cpu = "sharc"
+mode = "replace"
+regs = { in = ["astat", "r13", "r15"], clobbers = [] }
+devices = ["dt2"]
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Keep the stock histories continuous when the same track's admitted instrument already owns AMP this block."
+
+[[site]]
+name = "dsp.voice.site.native_amp_fade"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "47f65f5034040ec69829448cd833243cef4ad84cecabddae61f8849d3f70f7be", offset = 0xb99, len = 6 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "DT2 1.17 PC 0x1c6fc3, the branch on AMP record word 5 immediately before the stock 32-sample fade."
+
+[[site]]
+name = "dsp.voice.site.native_amp_fade.next"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "47f65f5034040ec69829448cd833243cef4ad84cecabddae61f8849d3f70f7be", offset = 0xb9c, len = 6 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "The start of the stock fade at DT2 1.17 PC 0x1c6fc6."
+
+[[site]]
+name = "dsp.voice.site.native_amp_fade.skip"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "47f65f5034040ec69829448cd833243cef4ad84cecabddae61f8849d3f70f7be", offset = 0xbdc, len = 6 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "The stock skip target DT2 1.17 PC 0x1c7006, advancing the voice and envelope pointers."
+
+[[hook]]
+name = "dsp.voice.hook.native_amp_fade"
+site = "dsp.voice.site.native_amp_fade"
+cpu = "sharc"
+mode = "replace"
+regs = { in = ["astat", "i4", "i9", "r15"], clobbers = [] }
+devices = ["dt2"]
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Take the stock fade branch only when the instrument does not own AMP for this voice and block."
+
+[[site]]
 name = "dsp.voice.site.velocity_operand"
 cpu = "sharc"
 devices = ["dt2"]

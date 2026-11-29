@@ -133,9 +133,8 @@ for wheel amounts and scan settings, PRESETS for save/load, PANIC, RECOVER
 KEYBOARD and the status. The arp follows the current pattern tempo, including
 while the sequencer is stopped. Adjust tempo with the DTII's normal TEMPO
 control.
-Arpeggiated notes have a minimum 64-sample onset ramp (about 1.33 ms) to prevent
-clicks when AMP ATT is zero. Slower AMP attacks, release times and the pad's
-own envelope are unchanged.
+Pad and arp notes have a minimum AMP attack of 5.33 ms. The shortest AMP
+decay and release settings ease into their fall to suppress clicks.
 Latch is removed: releasing a key starts its release unless the sustain pedal
 holds it. Older presets load with their former latch setting discarded.
 
@@ -569,12 +568,10 @@ independently. Its gate, envelope and drift remain independent; octave extension
 keep their own pitch and phase. Native filtering, AMP and send effects can still
 change level across notes. Set MIX to PAD when comparing the pad alone.
 
-The arp's native AMP onset has a 64-sample minimum ramp. The rendered regression
-in `test_canopy_arp_attack.py` compares zero-attack PCM with an explicit ramp for
-additive, wavetable, FM and wavetable-FM sources in AHD/ADSR modes. Its 28 checks
-also cover restart initialization, slower attacks, pad envelopes, release and
-an unfinished attack moved into a shared tail. This is DSP-core verification;
-the updated onset has not been measured on physical hardware.
+The native AMP onset takes at least 256 samples at 48 kHz. The shortest
+decay and release settings ease into a limited exponential over the first
+32 samples. The rendered regressions in `test_canopy_arp_attack.py` check
+minimum attack, fast decay and release, and timing for slower AMP settings.
 
 ## FM on wavetable sounds
 

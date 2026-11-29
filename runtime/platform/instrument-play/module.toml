@@ -17,12 +17,17 @@ ports = ["dt2-1.17"]
 "dt2-1.17" = "experimental"
 [[object]]
 path = "build/play-dsp.dko.json"
-sources = ["src/dsp/play.s", "src/dsp/modulation.s", "src/dsp/lock.s", "src/dsp/reset-protected.s", "src/dsp/carrier.s", "src/dsp/glide.s"]
+sources = ["src/dsp/play.s", "src/dsp/modulation.s", "src/dsp/lock.s", "src/dsp/reset-protected.s", "src/dsp/carrier.s", "src/dsp/glide.s", "src/dsp/native-fade.s"]
 place = "dsp.l2"
 devices = ["dt2"]
 [object.externs]
 _mi_workspace_next = "dsp.voice.site.envelope_workspace.next"
 _mi_envelope_next = "dsp.voice.site.envelope_entry.next"
+_iv_native_fade_next = "dsp.voice.site.native_amp_fade.next"
+_iv_native_fade_skip = "dsp.voice.site.native_amp_fade.skip"
+_iv_native_reset_take = "dsp.voice.site.native_amp_reset.take"
+_iv_native_reset_skip = "dsp.voice.site.native_amp_reset.skip"
+_iv_native_type_cache = "dsp.voice.value.type_cache"
 _mi_velocity_next = "dsp.voice.site.velocity_operand.next"
 _iv_amp_attack_table = "dsp.voice.site.amp_attack_table"
 _iv_amp_decay_table = "dsp.voice.site.amp_decay_table"
@@ -36,6 +41,14 @@ to = "_mi_workspace_entry"
 op = "hook"
 hook = "dsp.voice.hook.envelope_entry"
 to = "_mi_envelope_entry"
+[[op]]
+op = "hook"
+hook = "dsp.voice.hook.native_amp_fade"
+to = "_iv_native_fade"
+[[op]]
+op = "hook"
+hook = "dsp.voice.hook.native_amp_reset"
+to = "_iv_native_reset"
 [[op]]
 op = "hook"
 hook = "dsp.voice.hook.velocity_operand"

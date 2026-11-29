@@ -16,7 +16,27 @@ import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { seedModules } from '@digi/regression/runtime/card-seed.ts';
 import { waitEmulated } from '@digi/regression/runtime/port-compat.ts';
 import { canopyPanel } from './canopy-panel.ts';
-import { envelope } from './audio.ts';
+import { envelope, RATE } from './audio.ts';
+
+// Measure the first 8 ms against the curvature of the sustained note. The
+// extra stock restart fade used to zero sample 31 and jump at the next block.
+function onsetCurvature(pcm: Buffer): number {
+  const frames = pcm.length / 8;
+  const sample = (i: number) => (pcm.readFloatLE(8 * i) + pcm.readFloatLE(8 * i + 4)) / 2;
+  let peak = 0;
+  for (let i = 0; i < frames; i++) peak = Math.max(peak, Math.abs(sample(i)));
+  let onset = 0;
+  while (onset < frames && Math.abs(sample(onset)) < peak * 1e-4) onset++;
+  expect(peak).toBeGreaterThan(1e-4);
+  expect(onset + RATE / 5).toBeLessThan(frames);
+  const curvature = (start: number, length: number) => {
+    let max = 0;
+    for (let i = Math.max(start, 1); i < start + length; i++)
+      max = Math.max(max, Math.abs(sample(i - 1) - 2 * sample(i) + sample(i + 1)));
+    return max;
+  };
+  return curvature(onset - 1, (RATE * 8) / 1000) / curvature(onset + RATE / 10, RATE / 10);
+}
 
 describeOn('dt2', 'CANOPY TRIG press outside keyboard mode', () => {
   // Outside keyboard mode a TRIG key auditions its track (the stock performance handler). CANOPY has no stock voice to audition
@@ -66,15 +86,22 @@ describeOn('dt2', 'CANOPY TRIG press outside keyboard mode', () => {
     const { tap, edge } = acknowledgedPanel(session);
 
     // the level of each 10 ms frame of a capture (dB)
-    const capture = async (name: string, play: () => Promise<void>) => {
+    const capture = async (name: string, play: () => Promise<void>, checkOnset = false) => {
       const file = path.join(artifacts, `${name}.f32le`);
       await session.client.call('pcm.tap', { action: 'capture', path: file });
       try {
+        if (checkOnset) await waitEmulated(session, 20);
         await play();
       } finally {
         await session.client.call('pcm.tap', { action: 'capture_stop' });
       }
-      return envelope(fs.readFileSync(file));
+      const pcm = fs.readFileSync(file);
+      if (checkOnset) {
+        const ratio = onsetCurvature(pcm);
+        evidence[name + 'OnsetCurvature'] = ratio;
+        expect(ratio, name + ' has no block-boundary onset click').toBeLessThan(2);
+      }
+      return envelope(pcm);
     };
     const peak = (env: number[]) => Math.max(...env);
     // the last press the panel handed the track keyboard: key, track, pitch, velocity as the stock caller passed them
@@ -86,7 +113,7 @@ describeOn('dt2', 'CANOPY TRIG press outside keyboard mode', () => {
       await edge('TRIG 9', true);
       await waitEmulated(session, 600);
       await edge('TRIG 9', false);
-    });
+    }, true);
     evidence.keyboardPress = await pressed();
     await tap('KEYBOARD');
     await waitEmulated(session, 4500);
@@ -99,7 +126,7 @@ describeOn('dt2', 'CANOPY TRIG press outside keyboard mode', () => {
       held = await capture('held', async () => {
         await edge('TRIG 1', true);
         await waitEmulated(session, 600);
-      });
+      }, true);
       evidence.trigPress = await pressed();
       released = await capture('released', async () => {
         await edge('TRIG 1', false);

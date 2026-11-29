@@ -465,7 +465,8 @@ def native_amp(
 
 
 def test_native_amp_attack_outputs_previous_level_and_releases_independently(canopy):
-    amp = native_amp()
+    release = 0.997
+    amp = native_amp(release=release)
     r = canopy([note(1, 60)], native=amp)
     assert [wt_float(v) for v in r["amp_curve"]] == pytest.approx(
         [i / 256 for i in range(32)], abs=1e-7
@@ -475,26 +476,23 @@ def test_native_amp_attack_outputs_previous_level_and_releases_independently(can
     assert wt_float(voices(r)[1][7]) == pytest.approx(0.25)
     assert wt_float(voices(r)[2][7]) == pytest.approx(0.125)
     r = canopy([note(1, 60, off=True)], native=amp)
-    assert wt_float(voices(r)[1][7]) == pytest.approx(0.25 * 0.8**32, rel=2e-6)
+    assert wt_float(voices(r)[1][7]) == pytest.approx(0.25 * release**32, rel=2e-6)
     assert wt_float(voices(r)[2][7]) == pytest.approx(0.25)
 
 
 def test_native_amp_slow_attack_crosses_at_repeated_float_boundary(canopy):
-    amp = native_amp(attack=1e-7, decay=0.5, sustain=0)
+    decay = 0.997
+    amp = native_amp(attack=1e-7, decay=decay, sustain=0)
     before = canopy([note(1, 60)], native=amp)
     slot = next(slot for slot in range(4) if before["state"][slot * 8] == 1)
     # At this level repeated f32 additions reach unity after 27 samples, while
     # A + 32*a rounds to exactly 1. Decay must begin on sample 27, not block end.
     after = canopy(native=amp, state_edits={slot * 8 + 7: wt_bits(0.9999967813491821)})
-    assert [wt_float(v) for v in after["amp_curve"][27:]] == [
-        1,
-        0.5,
-        0.25,
-        0.125,
-        0.0625,
-    ]
+    assert [wt_float(v) for v in after["amp_curve"][27:]] == pytest.approx(
+        [decay**i for i in range(5)], abs=2e-7
+    )
     assert after["state"][717 + slot * 4] == 1
-    assert wt_float(after["amp_end"][0]) == 0.03125
+    assert wt_float(after["amp_end"][0]) == pytest.approx(decay**5, abs=2e-7)
 
 
 @pytest.mark.parametrize("canopy_object", [False], indirect=True)
@@ -561,7 +559,7 @@ def test_native_amp_shapes_all_sources_and_preserves_zero_sustain_owner(canopy, 
         "fm": fm_controls(),
     }[family]
     amp = native_amp(attack=1, decay=0, sustain=0, release=0.5)
-    r = canopy([note(1, 60)], controls=controls, native=amp, blocks=9)
+    r = canopy([note(1, 60)], controls=controls, native=amp, blocks=112)
     assert 1 in voices(r) and voices(r)[1][1] == 1
     assert voices(r)[1][7] == 0
     assert r["regs"]["R0"] == 0
@@ -573,7 +571,8 @@ def test_native_amp_shapes_all_sources_and_preserves_zero_sustain_owner(canopy, 
 def test_native_amp_finite_ahd_continues_after_keyup_and_retrigger_is_independent(
     canopy, off
 ):
-    amp = native_amp(mode=1, attack=1, hold=40, release=0.5)
+    release = 0.997
+    amp = native_amp(mode=1, attack=1, hold=40, release=release)
     first = canopy([note(1, 60)], native=amp)
     curve = [wt_float(v) for v in first["amp_curve"]]
     assert curve == [i / 256 for i in range(32)]
@@ -590,9 +589,9 @@ def test_native_amp_finite_ahd_continues_after_keyup_and_retrigger_is_independen
     assert [wt_float(v) for v in r["amp_curve"]] == [1.0] * 32
     r = canopy(native=amp)
     assert [wt_float(v) for v in r["amp_curve"]] == pytest.approx(
-        [1.0] * 8 + [0.5**i for i in range(24)], abs=1e-7
+        [1.0] * 8 + [release**i for i in range(24)], abs=1e-6
     )
-    assert wt_float(r["amp_end"][0]) == 0.0  # below the voice retirement threshold
+    assert wt_float(r["amp_end"][0]) == pytest.approx(release**24, abs=1e-6)
     r = canopy([note(2, 67)], native=amp)
     assert 2 in voices(r) and wt_float(voices(r)[2][7]) == 0.125
 
@@ -712,9 +711,9 @@ def test_post_amp_quiet_and_zero_sustain_fill_the_complete_borrow(canopy, mode):
     assert empty["common_amp"] == [wt_bits(1 if mode == 0 else 0)] * 32
     if mode == 0:
         return
-    held = canopy([note(1, 60)], native=amp, post_amp=True, blocks=10)
+    held = canopy([note(1, 60)], native=amp, post_amp=True, blocks=112)
     if mode == 1:
-        # The immediate AHD release has reached silence after its attack.
+        # The shortest AHD release has reached silence after its attack.
         assert held["out"] == [0] * 32
         assert held["common_amp"] == [0] * 32
         assert voices(held)[1][1] == 1
@@ -1073,7 +1072,8 @@ def test_post_amp_polyphony_tracks_the_loudest_independent_envelope(canopy, fami
         "fm": fm_controls(),
         "wavetable_fm": wavetable_fm_controls(fm_depth=75),
     }[family]
-    amp = native_amp(attack=1 / 256, decay=1, sustain=1, release=0.95)
+    release = 0.997
+    amp = native_amp(attack=1 / 256, decay=1, sustain=1, release=release)
     first = canopy(
         [note(i + 1, 48 + 7 * i) for i in range(3)],
         controls=controls,
@@ -1093,7 +1093,7 @@ def test_post_amp_polyphony_tracks_the_loudest_independent_envelope(canopy, fami
         post_amp=True,
         state_edits=seed,
     )
-    level, q, expected = wt_float(wt_bits(0.9)), wt_float(wt_bits(0.95)), []
+    level, q, expected = wt_float(wt_bits(0.9)), wt_float(wt_bits(release)), []
     for sample in range(32):
         expected.append(max(level, sample / 256, wt_float(wt_bits(0.1))))
         level = wt_float(wt_bits(level * q))

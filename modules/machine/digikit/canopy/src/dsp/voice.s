@@ -886,7 +886,7 @@ _cp_retune_store:
 .VAR _cp_v2_instance = 0;
 
 // Native AMP sidecars occupy the previously reserved instance words716..743:
-// seven {token, phase, hold_samples, mode} records for six pad/tail slots and arp.
+// seven {token, phase, phase_samples, mode} records for six pad/tail slots and arp.
 // Amplitude remains in voice word7. No register or history is shared across calls.
 .SECTION/PM seg_pmco;
 .GLOBAL _cp_amp_begin;
@@ -958,6 +958,8 @@ _cp_amp_copy_words:
 // block go to _cp_amp_samples as a native envelope does. While the gate is 2 the voice's sidecar holds the ramp: its
 // token, the samples done, e0 and CP_RESET_MARK. Called from _cp_amp_begin: preserves I0, R8, R11..15.
 #define CP_RESET_MARK 0x52535431
+#define CP_AMP_FAST_Q 0.995
+#define CP_AMP_EASE_SAMPLES 32
 _cp_amp_reset:
     R0 = I0;
     CALL _cp_amp_record_for;
@@ -1124,7 +1126,11 @@ _cp_amp_gate_ready:
     COMP(R0, R1);
     IF NE JUMP _cp_amp_generate; // Finite AHD follows its own hold, even after keyup.
 _cp_amp_note_release:
-    R3 = 4;
+    R0 = 4;
+    R1 = 0;
+    COMP(R3, R0);
+    IF NE R5 = PASS R1;
+    R3 = R0;
 _cp_amp_generate:
     I1 = _cp_amp_samples;
     R2 = 32;
@@ -1138,10 +1144,22 @@ _cp_amp_phase:
     R0 = 1;
     COMP(R3, R0);
     IF EQ JUMP _cp_amp_decay;
+    // Limit the fastest falls, which otherwise lose up to 63% in one sample.
+    F0 = CP_AMP_FAST_Q;
+    COMP(F10, F0);
+    IF GE JUMP _cp_amp_release_exp;
+    F6 = 0.0;
+    CALL _cp_amp_ease_fall;
+    F10 = CP_AMP_FAST_Q;
+    R2 = PASS R2;
+    IF EQ JUMP _cp_amp_release_check;
+_cp_amp_release_exp:
+    R5 = CP_AMP_EASE_SAMPLES;
     // The stock envelope outputs its old amplitude before advancing it.
     LCNTR = R2, DO _cp_amp_release_last UNTIL LCE;
 _cp_amp_release_last:
     F4 = F4 * F10, DM(I1, M6) = F4;
+_cp_amp_release_check:
     // Finite exponential tails retire below -140dB; q=1 remains infinite.
     F0 = 1.0;
     COMP(F10, F0);
@@ -1179,12 +1197,12 @@ _cp_amp_attack_boundary:
     JUMP _cp_amp_done;
 _cp_amp_attack_finished:
     R3 = 1;
+    R5 = 0;
     R0 = DM(_cp_amp_mode);
     R1 = 1;
     COMP(R0, R1);
     IF NE JUMP _cp_amp_phase;
     R3 = 3;
-    R5 = 0;
 _cp_amp_hold_phase:
     F4 = 1.0;
     R0 = DM(_cp_amp_hold);
@@ -1202,6 +1220,7 @@ _cp_amp_hold_last:
     IF EQ JUMP _cp_amp_done;
 _cp_amp_hold_finished:
     R3 = 4;
+    R5 = 0;
     JUMP _cp_amp_phase;
 _cp_amp_hold_infinite:
     LCNTR = R2, DO _cp_amp_infinite_last UNTIL LCE;
@@ -1209,6 +1228,17 @@ _cp_amp_infinite_last:
     DM(I1, M6) = F4;
     JUMP _cp_amp_done;
 _cp_amp_decay:
+    F0 = CP_AMP_FAST_Q;
+    COMP(F7, F0);
+    IF GE JUMP _cp_amp_decay_exp;
+    F7 = PASS F0;
+    F6 = PASS F9;
+    CALL _cp_amp_ease_fall;
+    F9 = PASS F6;
+    R2 = PASS R2;
+    IF EQ JUMP _cp_amp_done;
+_cp_amp_decay_exp:
+    R5 = CP_AMP_EASE_SAMPLES;
     F0 = 1.0;
     F0 = F0 - F7;
     F0 = F0 * F9;
@@ -1216,12 +1246,44 @@ _cp_amp_decay:
         F4 = F4 * F7, DM(I1, M6) = F4;
 _cp_amp_decay_last:
         F4 = F4 + F0;
+    // A zero-sustain voice stays a chord owner without an inaudible tail.
+    F9 = PASS F9;
+    IF NE JUMP _cp_amp_done;
+    F0 = 0.0000001;
+    F1 = 0.0;
+    COMP(F4, F0);
+    IF LT F4 = PASS F1;
 _cp_amp_done:
     DM(1, I2) = R3;
     DM(2, I2) = R5;
     DM(_cp_amp_end) = F4;
     R0 = 1;
     DM(_cp_amp_native) = R0;
+    RTS;
+
+// Fast decay or release: start from the current level with zero slope, then
+// ease to the limited exponential over one block. R5 tracks those samples
+// across a partial block, and is also copied with a voice moved to a tail.
+// R2 is the remaining block, F0 the limited multiplier, and F6 the target.
+_cp_amp_ease_fall:
+    R9 = CP_AMP_EASE_SAMPLES;
+    R9 = R9 - R5;
+    IF LE RTS;
+    R9 = MIN(R9, R2);
+    R2 = R2 - R9;
+    F1 = 1.0;
+    F1 = F0 - F1;
+    F10 = 0.03125;
+    F1 = F1 * F10;
+    F10 = FLOAT R5;
+    F10 = F10 * F1;
+    LCNTR = R9, DO _cp_amp_ease_last UNTIL LCE;
+        F0 = F4 - F6;
+        F0 = F0 * F10;
+        F10 = F10 + F1;
+_cp_amp_ease_last:
+        F4 = F4 + F0, DM(I1, M6) = F4;
+    R5 = R5 + R9;
     RTS;
 
 // Host load pressure: bits 12..14 of the timing flags of a V5+ input (0: none; sdk/include/dk/instrument.h). The adapter
