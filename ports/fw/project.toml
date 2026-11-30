@@ -306,3 +306,14 @@ regs = { in = [], clobbers = ["ccr"] }
 mark = "D"
 users = ["core/track-keyboard"]
 doc = "Clear the attachment for the same native track and let the stock clear continue."
+
+[[site]]
+name = "cf.project.site.recorder_init"
+cpu = "cf"
+bind = "static"
+devices = ["dt2"]
+codegen = false
+rule = { kind = "cf_window_hash", search_len = 24, offset = 2, len = 8, sha256 = "4d531b46b322ea54ce0111aecac7686bfbb9bb58034d349176d3315408b22133" }
+mark = "D"
+users = ["core/platform"]
+doc = "DT2 1.17 ProjectSettings constructor. A2 points to the new settings. Stock clears the two flags at +0xa8/+0xa9 but can leave the transient recorder mode at +0xa4 uninitialized. The recorder draws no page for an out-of-range mode."
