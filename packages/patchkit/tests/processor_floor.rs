@@ -19,6 +19,7 @@ fn opts() -> dkm::Options {
         stereo: false,
         gate: false,
         service: None,
+        served: vec![],
         payloads: vec![],
     }
 }
