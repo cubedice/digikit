@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { button, encoder } from '@digi/test-support';
+import { encoder } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { bounded, word } from '@digi/regression/runtime/guest-access.ts';
 import { dspWords, rows } from '@digi/regression/runtime/dsp-state.ts';
@@ -121,19 +121,19 @@ describeOn('dt2', 'DTII PRISM native page', () => {
     };
     const labels = zoneCaption('default');
     expect(labels.some((column) => column !== 0)).toBe(true);
-    await bounded(() => session.client.inputButton(button('FUNC'), true));
+    await bounded(() => session.client.inputButton(session.key('FUNC'), true));
     try {
       await advance(session, 80);
       await shot(session, artifacts, 'func-only');
       expect(zoneCaption('func-only'), 'FUNC alone keeps the labels').toEqual(labels);
-      await bounded(() => session.client.inputButton(button('FX'), true));
+      await bounded(() => session.client.inputButton(session.key('FX'), true));
       try {
         await advance(session, 700);
         await shot(session, artifacts, 'held-func-fx');
         expect(zoneCaption('held-func-fx'), 'the stock hold gesture reveals the value').not.toEqual(labels);
         expect(await active(), 'holding FUNC + FX stays on PRISM').toBe(1);
       } finally {
-        await bounded(() => session.client.inputButton(button('FX'), false));
+        await bounded(() => session.client.inputButton(session.key('FX'), false));
         await advance(session, 100);
       }
       await shot(session, artifacts, 'released-fx');
@@ -141,7 +141,7 @@ describeOn('dt2', 'DTII PRISM native page', () => {
       expect(await active()).toBe(1);
       expect(await word(session, debug + 28), 'releasing a held chord does not advance').toBe(nativePage);
     } finally {
-      await bounded(() => session.client.inputButton(button('FUNC'), false));
+      await bounded(() => session.client.inputButton(session.key('FUNC'), false));
       await advance(session, 20);
     }
 
@@ -220,13 +220,13 @@ describeOn('dt2', 'DTII PRISM native page', () => {
     await turn('ENC B', 1);
     expect(await value(PH.PH_P_RATE!)).toBe(rate + PH.PH_RATE_COARSE!);
     expect(float((await control())('PH_C_RATE'))).toBeCloseTo((rate + PH.PH_RATE_COARSE!) / PH.PH_RATE_MAX!, 5);
-    await bounded(() => session.client.inputButton(button('FUNC'), true));
+    await bounded(() => session.client.inputButton(session.key('FUNC'), true));
     try {
       await advance(session, 20);
       await turn('ENC B', 1);
       await turn('ENC B', 1);
     } finally {
-      await bounded(() => session.client.inputButton(button('FUNC'), false));
+      await bounded(() => session.client.inputButton(session.key('FUNC'), false));
       await advance(session, 80);
     }
     expect(await value(PH.PH_P_RATE!), 'FUNC + RATE: two fine steps').toBe(rate + PH.PH_RATE_COARSE! + 2);
@@ -427,11 +427,11 @@ describeOn('dt2', 'DTII PRISM native page', () => {
     expect(await active(), 'back in the FX view the page is on top again').not.toBe(0);
     expect(await value(PH.PH_P_MIX!), 'LEVEL in another view does not change MIX').toBe(mix);
     // A press that is down while the view is covered: its release is lost, and the next press still switches.
-    await bounded(() => session.client.inputButton(button('PUSH A'), true));
+    await bounded(() => session.client.inputButton(session.key('PUSH A'), true));
     await advance(session, 80);
     expect(await value(PH.PH_P_FLIP!)).toBe(1);
     await tap(session, 'SETTINGS', 100);
-    await bounded(() => session.client.inputButton(button('PUSH A'), false));
+    await bounded(() => session.client.inputButton(session.key('PUSH A'), false));
     await advance(session, 80);
     await tap(session, 'NO', 100);
     await tap(session, 'PUSH A', 80);

@@ -8,8 +8,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             return;
         }
         self.log_name[k] = name_part(&file[H_NAME..H_NAME + dkneeds::NAME_LEN as usize]);
-        let be = |at: usize| u32::from_be_bytes([file[at], file[at + 1], file[at + 2], file[at + 3]]) as usize;
-        let (off, len) = (be(dkneeds::keys::H_KEYS_OFF as usize), be(dkneeds::keys::H_KEYS_SIZE as usize));
+        let be = |at: usize| {
+            u32::from_be_bytes([file[at], file[at + 1], file[at + 2], file[at + 3]]) as usize
+        };
+        let (off, len) = (
+            be(dkneeds::keys::H_KEYS_OFF as usize),
+            be(dkneeds::keys::H_KEYS_SIZE as usize),
+        );
         if len == 0 || len > TABLE_MAX || off > file.len() || len > file.len() - off {
             return;
         }
@@ -54,17 +59,37 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         // the services the image asks for itself: an adapter whose code a service file serves without a module that needs it
         nw = boot_needs(&self.p, &mut want, nw);
         if nw != 0 {
-            discover::find(&mut self.m, &want[..nw], dkrt_abi::fw_id::image_fw_id(&self.p), &mut self.found);
+            discover::find(
+                &mut self.m,
+                &want[..nw],
+                dkrt_abi::fw_id::image_fw_id(&self.p),
+                &mut self.found,
+            );
             // a limit of the search was passed: a need may be unmet for that reason, not for a missing file; each cause has its own name word (`(tab`, `(fil`, `(nee`) and its `TRUNC_*` bit as the hash word, which `loadFailureText` of runtime-log.ts turns into text
             let t = self.found.truncated;
             if t & discover::TRUNC_TABLE != 0 {
-                crate::package::resident::boot::report_provider(b"(tab", E_PLAN_FIT, discover::TRUNC_TABLE as u32, 0);
+                crate::package::resident::boot::report_provider(
+                    b"(tab",
+                    E_PLAN_FIT,
+                    discover::TRUNC_TABLE as u32,
+                    0,
+                );
             }
             if t & discover::TRUNC_FILES != 0 {
-                crate::package::resident::boot::report_provider(b"(fil", E_PLAN_FIT, discover::TRUNC_FILES as u32, 0);
+                crate::package::resident::boot::report_provider(
+                    b"(fil",
+                    E_PLAN_FIT,
+                    discover::TRUNC_FILES as u32,
+                    0,
+                );
             }
             if t & discover::TRUNC_NEEDS != 0 {
-                crate::package::resident::boot::report_provider(b"(nee", E_PLAN_FIT, discover::TRUNC_NEEDS as u32, 0);
+                crate::package::resident::boot::report_provider(
+                    b"(nee",
+                    E_PLAN_FIT,
+                    discover::TRUNC_NEEDS as u32,
+                    0,
+                );
             }
         }
     }
@@ -83,9 +108,18 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let provs = parse_provs(&self.found, self.found.n);
         let rec = id.0 as usize;
         let v = if rec < MAX_MODULES {
-            adm.judge_module(&services(), &mods, &provs[..self.found.n.min(PROVIDER_MAX)], rec)
+            adm.judge_module(
+                &services(),
+                &mods,
+                &provs[..self.found.n.min(PROVIDER_MAX)],
+                rec,
+            )
         } else {
-            adm.judge_provider(&services(), &provs[..self.found.n.min(PROVIDER_MAX)], rec - MAX_MODULES)
+            adm.judge_provider(
+                &services(),
+                &provs[..self.found.n.min(PROVIDER_MAX)],
+                rec - MAX_MODULES,
+            )
         };
         self.planned_dsp = adm.dsp_load();
         v
@@ -105,7 +139,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let sel = settle_ctx(&self.accepted, &self.tables, &self.table_len, n);
         services().settle(&sel);
     }
-
 }
 
 /// Keep the header table of the `.dkm` `file` (the whole file in the staging buffer) for selection index `k`.
@@ -154,7 +187,6 @@ pub unsafe fn planned_dsp() -> (u32, u32) {
     *addr_of!(LOADER.planned_dsp)
 }
 
-
 /// A host test's boot: the module at selection index `at` has the header table `table` and the plan accepted it.
 #[cfg(test)]
 pub(crate) fn test_accept(at: usize, table: &[u8]) {
@@ -166,7 +198,12 @@ pub(crate) fn test_accept(at: usize, table: &[u8]) {
 
 /// What `number_keys` hands to the services: the keys of the modules in `accepted`. A module that was refused gives none.
 #[inline(never)]
-pub(crate) fn settle_ctx(accepted: &[bool; SEL_MAX], tables: &[[u8; TABLE_MAX]; SEL_MAX], lens: &[usize; SEL_MAX], n: usize) -> dkrt_abi::service::SettleCtx {
+pub(crate) fn settle_ctx(
+    accepted: &[bool; SEL_MAX],
+    tables: &[[u8; TABLE_MAX]; SEL_MAX],
+    lens: &[usize; SEL_MAX],
+    n: usize,
+) -> dkrt_abi::service::SettleCtx {
     let mut sel = dkrt_abi::service::SettleCtx::new();
     sel.count = n;
     let mut i = 0;
@@ -184,8 +221,13 @@ pub(super) fn table_span(file: &[u8]) -> Option<(usize, usize)> {
     if file.len() < dkneeds::HEADER as usize {
         return None;
     }
-    let be = |at: usize| u32::from_be_bytes([file[at], file[at + 1], file[at + 2], file[at + 3]]) as usize;
-    let (off, len) = (be(dkneeds::keys::H_KEYS_OFF as usize), be(dkneeds::keys::H_KEYS_SIZE as usize));
+    let be = |at: usize| {
+        u32::from_be_bytes([file[at], file[at + 1], file[at + 2], file[at + 3]]) as usize
+    };
+    let (off, len) = (
+        be(dkneeds::keys::H_KEYS_OFF as usize),
+        be(dkneeds::keys::H_KEYS_SIZE as usize),
+    );
     if len == 0 || off > file.len() || len > file.len() - off {
         None
     } else {
@@ -205,7 +247,11 @@ pub(super) fn table_of_file(file: &[u8]) -> Option<&[u8]> {
 
 /// What a reload's `settle` hands to the services: the keys of the modules in `live` (selection indices), in selection order. The count reaches the last live one.
 #[inline(never)]
-pub(crate) fn live_settle_ctx(tables: &[[u8; TABLE_MAX]; SEL_MAX], lens: &[usize; SEL_MAX], live: &[bool; SEL_MAX]) -> dkrt_abi::service::SettleCtx {
+pub(crate) fn live_settle_ctx(
+    tables: &[[u8; TABLE_MAX]; SEL_MAX],
+    lens: &[usize; SEL_MAX],
+    live: &[bool; SEL_MAX],
+) -> dkrt_abi::service::SettleCtx {
     let mut sel = dkrt_abi::service::SettleCtx::new();
     let mut i = 0;
     while i < SEL_MAX {
@@ -319,7 +365,11 @@ pub(super) fn boot_need_hash(name: &[u8]) -> Option<u32> {
 /// (docs/plans/fork-image-diet.md section 9: the track keyboard and services/track-keyboard.dks). The boot then finds and loads the file whether or not the
 /// selection names a module, as it does for a module's hard need; a safe boot loads none.
 #[inline(never)]
-pub(crate) unsafe fn boot_needs<P: PackagePlatform>(p: &P, out: &mut [u32; WANT_MAX], mut n: usize) -> usize {
+pub(crate) unsafe fn boot_needs<P: PackagePlatform>(
+    p: &P,
+    out: &mut [u32; WANT_MAX],
+    mut n: usize,
+) -> usize {
     for name in crate::package::gen_services::ORDER.iter() {
         let Some(h) = boot_need_hash(name.as_bytes()) else {
             continue;

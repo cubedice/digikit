@@ -51,6 +51,16 @@ import {
 import { testImportInputs } from './ts-imports.mjs';
 import { pythonImportInputs } from './py-imports.mjs';
 
+// What a module's host C tests (packages/test-support/src/c-harness.ts) compile besides the module: the SDK and runtime headers, the port
+// bindings, the shared harness of the sample pool, and the helper itself.
+const HOST_C_INPUTS = [
+  '{workspaceRoot}/packages/test-support/src/c-harness.ts',
+  '{workspaceRoot}/sdk/include/**/*',
+  '{workspaceRoot}/runtime/core/include/**/*',
+  '{workspaceRoot}/ports/bindings/include/**/*',
+  '{workspaceRoot}/tests/fixtures/sample-pool-dn2/**/*',
+];
+
 export { createDependencies } from './module-dependencies.mjs';
 
 // The manifests whose private inputs select the emulator load of the content module `id` (`test-conformance`): its requires closure without the shared
@@ -174,7 +184,9 @@ export const createNodesV2 = [
           !t.endsWith('.manual.device.test.ts') &&
           !testOwners.some(([pf]) => join(root, t).startsWith(dirname(pf) + '/')),
       );
-      const hostTests = owned.filter((t) => !t.endsWith('.device.test.ts') && !t.endsWith('.rig.test.ts'));
+      const hostTests = owned.filter(
+        (t) => !t.endsWith('.device.test.ts') && !t.endsWith('.rig.test.ts') && !t.endsWith('.pack.test.ts'),
+      );
       const deviceTests = owned.filter((t) => t.endsWith('.device.test.ts')).sort();
       const shipped = !isFixture(m);
       const targets = {};
@@ -230,6 +242,7 @@ export const createNodesV2 = [
             'hostTests',
             '{workspaceRoot}/vitest.host/module-tests.json',
             '{workspaceRoot}/vitest.host/module-pages.json',
+            ...HOST_C_INPUTS,
           ],
           outputs: [],
           options: {
@@ -249,6 +262,8 @@ export const createNodesV2 = [
             services: serviceLeaves(byId),
             serviceIds: serviceIds(byId),
             projectDevices: devices,
+            ownId: m.id,
+            moduleDevices: (id) => (byId.has(id) ? packDevices(byId.get(id).manifest) : undefined),
             mergeTests: mergeTests(join(ctx.workspaceRoot, root)),
             base: ctx.workspaceRoot,
           }),

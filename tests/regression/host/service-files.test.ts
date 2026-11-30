@@ -14,14 +14,14 @@ const dir = vi.hoisted(() => {
 });
 
 // the device table reads repository files when it loads; the test needs only its firmware versions
-vi.mock('../runtime/devices.ts', () => ({ FIRMWARE: { dt2: '1.17', dn2: '1.12' } }));
+vi.mock('../../../packages/test-support/src/emulator/devices.ts', () => ({ FIRMWARE: { dt2: '1.17', dn2: '1.12' } }));
 vi.mock('../runtime/addrmap.ts', () => ({ readLoadTable: vi.fn() }));
 vi.mock('@digi/test-support', async (original) => ({
   ...(await original<object>()),
   repoRoot: () => dir,
 }));
 import { installModules } from '../runtime/module-install.ts';
-import { derivedModule, neededServices, portFile, rawModule } from '../runtime/service-files.ts';
+import { derivedModule, neededServices, cardPortFile, rawModule } from '../runtime/service-files.ts';
 import { bindServiceSymbols, serviceMapEntries } from '../runtime/service-symbols.ts';
 
 // the packed service the harness finds under dist/modules/<device>/<leaf>.dks: a whole header (the DSP size word is read to see whether the card needs a coupled
@@ -52,6 +52,24 @@ test('the needed services are read from the files that the pack target wrote', (
   expect(() => neededServices([path.join(dir, 'unpacked.dkm')])).toThrow(
     /missing .*unpacked\.services\.json: run nx run/,
   );
+});
+
+test('the guard checks the packs read from dist, not a module file the test built itself', () => {
+  const synthetic = path.join(dir, '0.dkm');
+  fs.writeFileSync(synthetic, 'synthetic fill module');
+  fs.writeFileSync(path.join(dir, '0.services.json'), '');
+  // the device directory the setup above made under dist/modules
+  const devDir = path.join(dir, 'dist/modules', fs.readdirSync(path.join(dir, 'dist/modules'))[0]!);
+  const packed = path.join(devDir, 'undeclared.dkm');
+  fs.writeFileSync(packed, 'packed module');
+  fs.writeFileSync(path.join(devDir, 'undeclared.services.json'), '');
+  vi.stubEnv('DIGI_DECLARED_ARTIFACTS', 'pack:fx');
+  try {
+    expect(neededServices([synthetic])).toEqual([]);
+    expect(() => neededServices([packed])).toThrow(/undeclared artifact pack:undeclared/);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 test('a hand-built module file declares that it needs no service', () => {
@@ -89,7 +107,7 @@ test('install puts the port file and the packed service on the card before the s
   ]);
   expect(sent.get('services/fx.dks'), 'the packed file of the Nx pack target goes on the card').toBe(PACKED.toString());
   expect(sent.get('ports/dt2-1.17.dkport'), 'the port file of the Nx ports target goes on the card').toBe('port file');
-  expect(portFile('dt2').name).toBe('ports/dt2-1.17.dkport');
+  expect(cardPortFile('dt2').name).toBe('ports/dt2-1.17.dkport');
   // without a device the module goes alone (a test that installs by hand)
   order.length = 0;
   await installModules(dk, [{ id: 'test/dyn-fx-gain', artifact: effect }]);
@@ -98,7 +116,7 @@ test('install puts the port file and the packed service on the card before the s
 
 test('a missing port file is an error naming the Nx target', () => {
   fs.rmSync(path.join(dir, 'dist/ports/dt2-1.17.dkport'));
-  expect(() => portFile('dt2')).toThrow(/missing .*dt2-1\.17\.dkport: run nx run patchkit:ports/);
+  expect(() => cardPortFile('dt2')).toThrow(/missing .*dt2-1\.17\.dkport: run nx run patchkit:ports/);
   fs.writeFileSync(path.join(dir, 'dist/ports/dt2-1.17.dkport'), 'port file');
 });
 

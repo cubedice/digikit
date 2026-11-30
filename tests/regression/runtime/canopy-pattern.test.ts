@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { button, repoRoot } from '@digi/test-support';
+import { repoRoot } from '@digi/test-support';
 import { expect, onTestFinished, test } from 'vitest';
 import { withSession } from '../session-handle.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
@@ -50,17 +50,17 @@ test('running pattern switch retains held notes across a compatible committed bo
       .sort((a, b) => a.token - b.token);
   };
   const key = async (name: string) => {
-    await session.client.inputButton(button(name), true);
+    await session.client.inputButton(session.key(name), true);
     await delay(300);
-    await session.client.inputButton(button(name), false);
+    await session.client.inputButton(session.key(name), false);
     await delay(1200);
   };
   const modified = async (modifier: string, name: string) => {
-    await session.client.inputButton(button(modifier), true);
+    await session.client.inputButton(session.key(modifier), true);
     try {
       await key(name);
     } finally {
-      await session.client.inputButton(button(modifier), false);
+      await session.client.inputButton(session.key(modifier), false);
     }
   };
   const shot = async (name: string) =>

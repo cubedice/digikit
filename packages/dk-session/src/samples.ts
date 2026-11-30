@@ -1,4 +1,4 @@
-// Samples on a device, one API over two backends (docs/plans/storage.md). The device profile's `[storage] samples` names the backend:
+// Samples on a device, one API over the backends named by the device profile's `[storage] samples` (docs/plans/storage.md).
 //   "stock-rpc"  the device's own MidiRpc file commands, the +Drive its sample browser lists (rpcfiles.ts; the Digitakt II)
 //   "digikit"    the `samples/` folder of the digikit store, the runtime's SysEx commands (`DkSession`; the Digitone II)
 //   "stock-slots"  the firmware's numbered sample slots, written through its MidiRpc Data API (slot-samples.ts)
@@ -6,7 +6,8 @@
 // shape on both: what the device keeps against what the host sent. Written without TS-only runtime syntax so node can import it.
 import type { BulkSession } from './bulk.ts';
 import { BulkDeviceError } from './bulk.ts';
-import { DkError, concat, fileHash, fileHashHex, hasCap, storeSpace } from './dkupload-core.ts';
+import { concat } from './bytes.ts';
+import { DkError, fileHash, fileHashHex, hasCap, storeSpace } from './dkupload-core.ts';
 import type { DkEntry, DkInfoFull, DkSession } from './dkupload-core.ts';
 import type { Prepared, SampleConverter, SlotFormat } from './dksample.ts';
 import { RpcFiles, TRAILER, verifyWritten } from './rpcfiles.ts';
@@ -14,6 +15,7 @@ import type { RpcPort } from './rpcfiles.ts';
 import { SlotSamples } from './slot-samples.ts';
 
 export type SamplesKind = 'stock-rpc' | 'digikit' | 'stock-slots';
+export { sampleLocations, type SampleLocation } from './sample-locations.ts';
 
 /** The converter a backend uses when it was opened without one: `prepare` refuses. */
 const noConverter: SampleConverter = {

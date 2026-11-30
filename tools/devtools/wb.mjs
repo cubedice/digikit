@@ -77,6 +77,7 @@ import { createNodeHost } from '../../packages/workbench-core/src/node/node-host
 import { calibrateRun } from './wb_calibrate.mjs';
 import { profCommand, profSpans } from './wb_prof.mjs';
 import { heavyLoadCommand, heavyOptions } from './wb_heavy.mjs';
+import { speedLine } from './wb_speed.mjs';
 import { transferCommand } from './wb_transfer.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -141,6 +142,7 @@ for (let i = 0; i < args.length; i++) {
       '--dsp-base',
       '--analyse',
       '--cpu',
+      '--peer-frames',
       '--top',
       '--seconds',
       '--run-dir',
@@ -200,10 +202,7 @@ async function setSpeed(session, mask) {
 async function speedReport(session) {
   const r = await session.request(0x37, new Uint8Array());
   const m = await session.request(0x37, Uint8Array.from([0x53]));
-  const b = Buffer.from(r.body);
-  const word = (i) => (b.length >= 4 * i + 4 ? b.readUInt32BE(4 * i) : undefined);
-  const mask = m.status === 0 ? Buffer.from(m.body).readUInt32BE(0) : undefined;
-  return `speed mask ${mask === undefined ? '?' : `0x${mask.toString(16)}`} staging bytes ${word(18) ?? '?'} ring slots ${word(19) ?? '?'}`;
+  return speedLine(r.body, m.status === 0 ? m.body : undefined);
 }
 
 function fail(msg, code = 2) {
@@ -237,8 +236,8 @@ function storageOf(id) {
   return device.storage;
 }
 
-/** The samples backend the device profile names (`[storage] samples`). */
-const kindOf = (id) => storageOf(id).samples;
+/** The samples backend the device profile names first (`[storage] samples` lists the locations; a command takes the first). */
+const kindOf = (id) => storageOf(id).samples[0];
 
 /**
  * The device's INFO and the samples backend its profile names. The device is identified through the stock MidiRpc Ping (dk-session `identifyDevice`),

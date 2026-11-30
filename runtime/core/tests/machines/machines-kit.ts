@@ -1,10 +1,10 @@
-import { button, encoder as encoderCode, pollUntil, type Device, type Session } from '@digi/test-support';
+import { type Device, encoder as encoderCode, pollUntil, type Session, word } from '@digi/test-support';
 import { expect } from 'vitest';
 import { captureRemoteOled } from '@digi/regression/runtime/remote.ts';
 import type { CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { bootInfo, E_LOADING } from '@digi/regression/runtime/guest-mailbox.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
-import { bounded, word } from '@digi/regression/runtime/guest-access.ts';
+import { bounded } from '@digi/regression/runtime/guest-access.ts';
 import { SETTLE, type Rt } from '@digi/regression/runtime/panel-waits.ts';
 import { halfword } from '@digi/regression/runtime/fx-track-ui.ts';
 
@@ -40,7 +40,7 @@ export const voiceWord = (session: Session, voice: number, slot: number) => half
 
 /** Press or release TRIG 1 without a tap (a note sounds while it is down). */
 export async function holdTrig(rt: Rt, down: boolean): Promise<void> {
-  await bounded(() => rt.session.client.inputButton(button('TRIG 1'), down));
+  await bounded(() => rt.session.client.inputButton(rt.session.key('TRIG 1'), down));
   // `Ui` has no button down/up call: the wait lets the key event drain so a key-up does not leak into the next phase
   if (!down) await rt.ui.wait({ drained: true });
 }
@@ -155,5 +155,3 @@ export async function turnPastLimit(rt: Rt, encoder: string, index: number, step
 /** The knobs of a decoded row or page that name a parameter: the knob index and the name. */
 export const namedKnobs = (knobs: (string | number)[]) =>
   knobs.flatMap((k, knob) => (typeof k === 'string' ? [{ knob, name: k }] : []));
-
-export { button };

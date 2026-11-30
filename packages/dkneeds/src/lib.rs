@@ -16,6 +16,7 @@
 
 #[rustfmt::skip]
 mod gen_limits;
+pub mod peer_voice;
 /// The loader's format limits, from `[limits.format]` of sdk/sdk.toml (`HEADER`, `DSP_HEADER`, `MAX_RECORDS`, `MAX_RELOCS`, `MAX_IMPORTS`,
 /// `MAX_CF_IMPORTS`, `MAX_VOICES`, `MAX_FX`, `MAX_STATE_VOICES`, `MAX_STATE_BYTES`, `GRANULE`, `DSP_SLACK`, `ARENA_HDR`).
 pub use gen_limits::*;
@@ -104,6 +105,8 @@ pub enum Error {
     Register,
     /// the DSP section is malformed
     Dsp,
+    /// The optional ColdFire peer voice is malformed.
+    PeerVoice,
 }
 
 impl Error {
@@ -117,6 +120,8 @@ impl Error {
             "the sizes of the image or a table do not fit the file"
         } else if self == Error::Register {
             "the register table is malformed"
+        } else if self == Error::PeerVoice {
+            "the peer voice section is malformed or uses an unsupported ABI"
         } else {
             "the DSP section is malformed"
         }
@@ -271,7 +276,18 @@ fn needs_impl<B: Bytes>(src: &mut B, allow_v2: bool) -> Result<V2Needs, Error> {
         return Err(Error::Sizes);
     }
     let mut instruments = InstrumentNeeds::default();
-    if dsp_size != 0 {
+    if dsp_size >= 4 && word(src, dsp_off)? == peer_voice::MAGIC {
+        // STOPGAP: the packed voice of the peer voice host passes these checks (peer_voice.rs).
+        let mut header = [0; peer_voice::HEADER_BYTES];
+        if dsp_size < header.len() as u32 {
+            return Err(Error::PeerVoice);
+        }
+        if !src.read(dsp_off, &mut header) {
+            return Err(Error::Unreadable);
+        }
+        let voice = peer_voice::Header::parse(&header, dsp_size as usize)?;
+        check_peer_keys(src, voice.machine_key(), reg_off, reg_size)?;
+    } else if dsp_size != 0 {
         dsp(
             src,
             dsp_off,
@@ -288,6 +304,26 @@ fn needs_impl<B: Bytes>(src: &mut B, allow_v2: bool) -> Result<V2Needs, Error> {
         base: n,
         instruments,
     })
+}
+
+/// A peer voice must be content modules, with a boot-sized table that binds
+/// the submitted code to exactly one machine key.
+fn check_peer_keys<B: Bytes>(
+    src: &mut B,
+    machine_key: u32,
+    off: u32,
+    size: u32,
+) -> Result<(), Error> {
+    // DKM role 0 is a content module, rather than a service or firmware port.
+    if word(src, H_ROLE)? != 0 || size as usize > keys::BOOT_TABLE_MAX {
+        return Err(Error::PeerVoice);
+    }
+    let mut table = [0; keys::BOOT_TABLE_MAX];
+    let bytes = &mut table[..size as usize];
+    if !src.read(off, bytes) {
+        return Err(Error::Unreadable);
+    }
+    peer_voice::check_machine_table(machine_key, bytes)
 }
 
 /// The header table of the file (`keys.rs`): the resources the packer wrote in its `USES` entry. The table is read entry by entry (the head, then

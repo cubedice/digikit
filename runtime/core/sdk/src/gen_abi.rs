@@ -28,8 +28,8 @@ pub const LIVE_RELOAD: u32 = 3;
 pub const CAP_MAX: usize = 20;
 /// The 440 KiB module arena. It comes from the firmware heap or the static reserve according to the device profile. The device files' [limits] arena_bytes equal this size.
 pub const ARENA_BYTES: usize = 450560;
-/// The 392 KiB system package block on devices using the static reserve. On heap devices, stage 1 allocates the block from the package's placed size. The block is outside the module arena.
-pub const PACKAGE_BYTES: usize = 401408;
+/// The 400 KiB system package block on devices using the static reserve. On heap devices, stage 1 allocates the block from the package's placed size. The block is outside the module arena.
+pub const PACKAGE_BYTES: usize = 409600;
 /// The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml). 107 KiB on the fork: enough to stage the CANOPY instrument while keeping room for RELAY, Overloop, PRISM and the track keyboard.
 pub const STAGE_BYTES: usize = 109568;
 /// Machine and voice rows the runtime's tables have: the most run-time machine types a device can have (DkrtDevice.dyn_types; the runtime checks it at start).

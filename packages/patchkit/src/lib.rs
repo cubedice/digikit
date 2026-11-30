@@ -55,6 +55,7 @@ pub mod module_summary;
 pub mod objdiff;
 pub mod owners;
 pub mod pack;
+pub mod peer_voice;
 pub mod port;
 pub mod portfile;
 pub mod preflight;

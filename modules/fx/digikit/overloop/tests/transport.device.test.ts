@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { button, type Session } from '@digi/test-support';
+import { type Session } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { bounded, rpc, word } from '@digi/regression/runtime/guest-access.ts';
 import { dspWords, frames } from '@digi/regression/runtime/dsp-state.ts';
@@ -37,7 +37,7 @@ const tap = (session: Session, key: string, settleMs = 300, held?: string) =>
   sessionRt(session).ui.tap(key, { until: { ms: settleMs, why: REDRAW }, ...(held ? { held } : {}) });
 const advance = (session: Session, ms: number) => sessionRt(session).ui.wait({ ms, why: SETTLE });
 /** Track 1's sound played live: TRIG 1 down or up, outside grid recording. */
-const key = (session: Session, down: boolean) => bounded(() => session.client.inputButton(button('TRIG 1'), down));
+const key = (session: Session, down: boolean) => bounded(() => session.client.inputButton(session.key('TRIG 1'), down));
 
 // What the owner heard on the Digitakt II (finding 365): a queued pattern took the loop too soon, and a held loop played on
 // through STOP. The firmware's two pattern words are read while a change is queued, and the output shows where the loop

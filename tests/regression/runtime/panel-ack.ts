@@ -20,7 +20,7 @@ export function acknowledgedPanel(session: PanelSession, { timeoutMs = 30_000, p
   const queueLiteral = portAnchorAddress(device, firmware, 'cf.view.site.ui_loop.queue_lit');
 
   async function edge(name: string | number, down: boolean): Promise<void> {
-    const code = button(name);
+    const code = button(name, device);
     const position =
       code >= 1 && code <= profile.panel.linear_channels * 8
         ? [Math.floor((code - 1) / 8), (code - 1) % 8]
@@ -41,6 +41,7 @@ export function acknowledgedPanel(session: PanelSession, { timeoutMs = 30_000, p
         last = await withinRuntimeDeadline(deadline, read);
         if (done(last as T)) return;
         if (Date.now() >= deadline) throw new Error('Panel acknowledgement deadline expired');
+        // wall-time: Back off host reads within the deadline while waiting for the guest decoder, queue and UI-loop acknowledgements.
         await new Promise<void>((resolve) => setTimeout(resolve, Math.min(pollMs, deadline - Date.now())));
       }
     };
@@ -114,6 +115,7 @@ export function acknowledgedPanel(session: PanelSession, { timeoutMs = 30_000, p
         last = await withinRuntimeDeadline(deadline, read);
         if (done(last as T)) return;
         if (Date.now() >= deadline) throw new Error('Encoder acknowledgement deadline expired');
+        // wall-time: Back off host reads within the deadline while waiting for the guest encoder acknowledgement.
         await new Promise<void>((resolve) => setTimeout(resolve, Math.min(pollMs, deadline - Date.now())));
       }
     };

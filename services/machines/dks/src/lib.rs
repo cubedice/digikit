@@ -13,10 +13,12 @@ pub mod fw;
 #[rustfmt::skip]
 mod gen_exports;
 mod guard;
+#[cfg(not(feature = "peer-audio"))]
 mod hooks;
 pub mod native;
 pub mod rt;
 
+#[cfg(not(feature = "peer-audio"))]
 dkrt_svc_rt::service!(
     Machines,
     "machines",
@@ -58,4 +60,15 @@ dkrt_svc_rt::service!(
     ],
     exports = gen_exports::exports(),
     tick = fw::tick
+);
+
+#[cfg(feature = "peer-audio")]
+dkrt_svc_rt::service!(
+    Machines,
+    "machines",
+    &KINDS_MACHINES,
+    parts = [Records, Processor, Tick, Describe],
+    hooks = [],
+    fills = [],
+    exports = gen_exports::exports()
 );

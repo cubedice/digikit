@@ -7,9 +7,9 @@ import { record } from './artifacts.ts';
 import { dspBytes, FREE_PC, rows } from './dsp-state.ts';
 import type { FxExpectations } from './dkm-parse.ts';
 import { drainInputs } from './fx-session.ts';
-import { bounded, rpc, word } from './guest-access.ts';
+import { bounded, rpc } from './guest-access.ts';
+import { word } from '@digi/test-support';
 import { GAIN, SINE } from './fixtures.ts';
-import { liveMemory, runtimeCode } from './memory-cell.ts';
 import { committedFxExpectations } from './pack-needs.ts';
 import { expectRuntimeUi } from './ready.ts';
 import { moduleResultsNote } from './runtime-menu.ts';
@@ -156,20 +156,12 @@ export function evidenceCollector(
   artifacts: () => string,
   overlays: string[],
   rememberEpoch: (epoch: unknown) => void,
-  plan: () => RuntimePlan,
+  close: typeof evidence = evidence,
 ) {
-  const claimedCode = new Map<string, [number, number]>();
-  const collectEvidence = async (runtime: PatchedSession, tag: string, requireAudible?: boolean): Promise<void> => {
-    const { session } = runtime;
-    rememberEpoch((await bounded(() => session.status())).epoch);
-    const currentPlan = plan();
-    if (Object.keys(currentPlan.symbols).some((key) => key.endsWith(':DKRT_MEM'))) {
-      for (const span of runtimeCode(await bounded(() => liveMemory(session, currentPlan))))
-        claimedCode.set(span.join(), span);
-    }
-    await evidence(runtime, artifacts(), tag, overlays, audibleRequired(config, runtime, requireAudible));
+  return async (runtime: PatchedSession, tag: string, requireAudible?: boolean): Promise<void> => {
+    rememberEpoch((await bounded(() => runtime.session.status())).epoch);
+    await close(runtime, artifacts(), tag, overlays, audibleRequired(config, runtime, requireAudible));
   };
-  return { collectEvidence, claimedCode };
 }
 
 /** Audio is required only when the call (`override`) or the suite sets `requireAudible`. */

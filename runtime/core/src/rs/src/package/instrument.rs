@@ -14,8 +14,8 @@ use dkrt_sdk::{
 };
 
 type Owner = Coordinator<'static, OwnedApi>;
-mod probe;
 pub(crate) mod pending;
+mod probe;
 static mut OWNER: Option<Owner> = None;
 // Bound atomically with the snapshot/transport set. A queued V2 file or the
 // optional emulator probe starts the one-shot bootstrap.
@@ -72,7 +72,11 @@ pub unsafe fn capacity() -> ((u32, u32, u32), (u32, u32)) {
         rows_used = c.rows_used;
         tracks_used = c.tracks_used;
     }
-    let open = if pending::occupied() { 0 } else { rows_limit.saturating_sub(rows_used) };
+    let open = if pending::occupied() {
+        0
+    } else {
+        rows_limit.saturating_sub(rows_used)
+    };
     ((rows_limit, rows_used, open), (policy[2], tracks_used))
 }
 
@@ -130,7 +134,9 @@ pub unsafe fn resolve_types(
         first,
         last: first + count.saturating_sub(1),
     };
-    section.resolve_types(&context, |t| id_taken(t) || !crate::package::dsp::type_is_free(t))
+    section.resolve_types(&context, |t| {
+        id_taken(t) || !crate::package::dsp::type_is_free(t)
+    })
 }
 
 /// UI-task only. Without all providers, legacy scheduling is unchanged.
@@ -155,7 +161,9 @@ pub unsafe fn ui_pass(now: u32) {
 unsafe fn tick(now: u32) {
     if let Some(owner) = (&mut *addr_of_mut!(OWNER)).as_mut() {
         let d = crate::package::dsp::ds();
-        let idle = d.phase == crate::package::dsp::PH_IDLE && d.nwait == 0 && !crate::package::link::lk().in_flight();
+        let idle = d.phase == crate::package::dsp::PH_IDLE
+            && d.nwait == 0
+            && !crate::package::link::lk().in_flight();
         let link = owner.tick_link(now, idle);
         let proof = session();
         if let LinkProgress::Blocked(cause) = link {
@@ -180,7 +188,11 @@ unsafe fn tick(now: u32) {
                 if token != 0 {
                     proof[1] = token;
                     proof[2] = now;
-                    proof[0] = if owner.request_link(now, 2000).is_ok() { 1 } else { 5 };
+                    proof[0] = if owner.request_link(now, 2000).is_ok() {
+                        1
+                    } else {
+                        5
+                    };
                 }
             }
         } else if proof[0] == 1 {
@@ -193,7 +205,11 @@ unsafe fn tick(now: u32) {
         } else if proof[0] == 2 {
             match owner.tick_bootstrap(now) {
                 Progress::Idle if owner.session_bound() => {
-                    proof[0] = if owner.request_link_release(now, 2000).is_ok() { 3 } else { 5 };
+                    proof[0] = if owner.request_link_release(now, 2000).is_ok() {
+                        3
+                    } else {
+                        5
+                    };
                 }
                 Progress::Blocked(_) => proof[0] = 5,
                 _ => {}

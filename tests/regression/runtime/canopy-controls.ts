@@ -28,6 +28,7 @@ export function canopyControls(
       );
       if (phase === 3 && requested === applied && pending === 0 && tunePending === 0) break;
       if (Date.now() >= deadline) throw new Error(`CANOPY control ${control} configuration did not settle`);
+      // wall-time: Back off host reads within the deadline. The guest configuration revisions determine readiness.
       await new Promise<void>((resolve) => setTimeout(resolve, Math.min(pollMs, deadline - Date.now())));
     }
     const [bank, pair] = await withinRuntimeDeadline(deadline, () =>

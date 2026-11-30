@@ -21,7 +21,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     unsafe fn load_inner(&mut self, path: *const u8, slot: Slot) -> i32 {
         dsp::init_once();
         // the boot loads the selection; after it only a live job loads: into the record of the module a reload replaces, or into a free record
-        if !matches!((self.phase, slot), (Phase::Boot, _) | (Phase::Live, Slot::Module(_) | Slot::Free)) {
+        if !matches!(
+            (self.phase, slot),
+            (Phase::Boot, _) | (Phase::Live, Slot::Module(_) | Slot::Free)
+        ) {
             return E_BOOT_ONLY;
         }
         // a V2 instrument transaction drains or owns the DSP link (instrument.rs): no other load starts until it is done
@@ -34,7 +37,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             return r;
         }
         let (f, role) = (c.f, c.role);
-        let image::Head { image_size, bss, .. } = c.head;
+        let image::Head {
+            image_size, bss, ..
+        } = c.head;
         let steps = RoleSteps::<P, M, R>::of(role);
         let name = f.add(H_NAME);
         let total = image_size + bss;
@@ -66,8 +71,16 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 return E_NOMEM;
             }
         };
-        let _base = blk.addr.get();
-        let Placed { place, init: initaddr, tick: tickaddr } = self.place_image(rec, path, &c, blk, image::Pass::Both);
+        let processor = self.stage_processor(rec, &c);
+        if processor != OK {
+            self.m.free(blk.addr);
+            return processor;
+        }
+        let Placed {
+            place,
+            init: initaddr,
+            tick: tickaddr,
+        } = self.place_image(rec, path, &c, blk, image::Pass::Both);
         if c.v2 {
             self.queue_v2(rec, &c, blk, initaddr, tickaddr);
             return LOADING;
@@ -81,9 +94,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             m.used = 1;
             let r = self.complete(rec, keys, initaddr, tickaddr, image_size, steps, place);
             if r != OK {
-                if dsp::retained() { return E_BUSY; }
+                if dsp::retained() {
+                    return E_BUSY;
+                }
                 dsp::cancel(rec);
-                if self.cannot_retire(rec) { return E_BUSY; }
+                if self.cannot_retire(rec) {
+                    return E_BUSY;
+                }
                 self.m.free(blk.addr);
                 m.used = 0;
                 crate::package::entry::unbind(rec);
@@ -104,10 +121,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         let r = self.complete(rec, keys, initaddr, tickaddr, image_size, steps, place);
         if r != OK {
-            if self.cannot_retire(rec) { return E_BUSY; }
+            if self.retire_processor(rec) != OK || self.cannot_retire(rec) {
+                return E_BUSY;
+            }
             self.m.free(blk.addr);
             m.used = 0;
             crate::package::entry::unbind(rec);
+        } else if self.start_processor(rec) {
+            return LOADING;
         }
         r
     }
@@ -124,7 +145,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 if let Slot::Module(_) = slot {
                     let mut k = 0;
                     while k < MAX_MODULES {
-                        if k != rec && s.modules[k].used != 0 && cstr_eq(s.modules[k].name.as_ptr(), name) {
+                        if k != rec
+                            && s.modules[k].used != 0
+                            && cstr_eq(s.modules[k].name.as_ptr(), name)
+                        {
                             return Err(E_LOADED);
                         }
                         k += 1;
@@ -132,16 +156,36 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 }
                 Ok(rec)
             }
-            None => capacity::pick_record(MAX_MODULES, |i| s.modules[i].used != 0, |i| cstr_eq(s.modules[i].name.as_ptr(), name)),
+            None => capacity::pick_record(
+                MAX_MODULES,
+                |i| s.modules[i].used != 0,
+                |i| cstr_eq(s.modules[i].name.as_ptr(), name),
+            ),
         }
     }
 
     /// The image of the checked file `c` into block `blk` (`total` bytes) of record `rec`: copy, zero the bss, the relocations of `pass` (`image::relocate`; the import
     /// addresses of `c` are those of `Both` and `Imports`), the caches, then the record: its name, path, version, base, size, `fini`, entry binding and menu. The record is
     /// in use afterwards.
-    pub(super) unsafe fn place_image(&mut self, rec: usize, path: *const u8, c: &Checked, blk: Block, pass: image::Pass) -> Placed {
+    pub(super) unsafe fn place_image(
+        &mut self,
+        rec: usize,
+        path: *const u8,
+        c: &Checked,
+        blk: Block,
+        pass: image::Pass,
+    ) -> Placed {
         let (f, role) = (c.f, c.role);
-        let image::Head { needs, image_size, bss, init, fini, menu, tick, .. } = c.head;
+        let image::Head {
+            needs,
+            image_size,
+            bss,
+            init,
+            fini,
+            menu,
+            tick,
+            ..
+        } = c.head;
         let name = f.add(H_NAME);
         let total = image_size + bss;
         let (mem, base) = (blk.ptr, blk.addr.get());
@@ -154,7 +198,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         self.roles[rec] = if role == 2 { 2 } else { (role == 1) as u8 };
         if rec < MAX_MODULES {
             let k = boot_idx::get();
-            self.sel_of_rec[rec] = if (k as usize) < SEL_MAX { k as u8 + 1 } else { 0 };
+            self.sel_of_rec[rec] = if (k as usize) < SEL_MAX {
+                k as u8 + 1
+            } else {
+                0
+            };
         }
         let m: &mut Module = records::module(rec);
         m.used = 1;
@@ -177,17 +225,46 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         m.fini = if fini == NONE { 0 } else { base + fini };
         crate::package::entry::bind(rec);
         records::set_menu(rec, if menu == NONE { 0 } else { base + menu });
-        let place = PlaceArgs { file: f, keys_off: c.reg_off, keys_len: c.reg_size, image_size, dsp_image: if c.dsp_size != 0 { c.job.image_size } else { 0 }, mem, base, bss };
-        Placed { place, init: if init == NONE { 0 } else { base + init }, tick: if tick == NONE { 0 } else { base + tick } }
+        let place = PlaceArgs {
+            file: f,
+            keys_off: c.reg_off,
+            keys_len: c.reg_size,
+            image_size,
+            dsp_image: if c.dsp_size != 0 { c.job.image_size } else { 0 },
+            mem,
+            base,
+            bss,
+        };
+        Placed {
+            place,
+            init: if init == NONE { 0 } else { base + init },
+            tick: if tick == NONE { 0 } else { base + tick },
+        }
     }
 
     /// The V2 file `c` placed into block `blk` of record `rec`: its copies (`v2_layout`) into the block, the record occupied but not published (its menu
     /// waits for `publish_v2`), and the load handed to the owner of the instruments.
-    pub(super) unsafe fn queue_v2(&mut self, rec: usize, c: &Checked, blk: Block, init: u32, tick: u32) {
-        let image::Head { image_size, bss, menu, .. } = c.head;
+    pub(super) unsafe fn queue_v2(
+        &mut self,
+        rec: usize,
+        c: &Checked,
+        blk: Block,
+        init: u32,
+        tick: u32,
+    ) {
+        let image::Head {
+            image_size,
+            bss,
+            menu,
+            ..
+        } = c.head;
         let (keys_at, output_at, allocation) = v2_layout(c, image_size + bss);
         let (mem, base) = (blk.ptr, blk.addr.get());
-        core::ptr::copy_nonoverlapping(c.f.add(c.reg_off as usize), mem.add(keys_at as usize), c.reg_size as usize);
+        core::ptr::copy_nonoverlapping(
+            c.f.add(c.reg_off as usize),
+            mem.add(keys_at as usize),
+            c.reg_size as usize,
+        );
         let m: &mut Module = records::module(rec);
         m.size = allocation;
         records::set_menu(rec, 0);
@@ -212,18 +289,41 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// the keys table the load kept, for the selection it was loaded for. Storage belongs to the V2 owner: a failure undoes what `init` did but releases no DSP
     /// or module memory (the owner detaches before it reclaims them).
     #[allow(clippy::too_many_arguments)]
-    pub(super) unsafe fn publish_v2(&mut self, rec: usize, keys: *const u8, keys_size: u32, init: u32, tick: u32, image_size: u32, selection: u32) -> i32 {
-        let keys = match crate::package::collect::KeysCopy::from_bytes(core::slice::from_raw_parts(keys, keys_size as usize)) {
+    pub(super) unsafe fn publish_v2(
+        &mut self,
+        rec: usize,
+        keys: *const u8,
+        keys_size: u32,
+        init: u32,
+        tick: u32,
+        image_size: u32,
+        selection: u32,
+    ) -> i32 {
+        let keys = match crate::package::collect::KeysCopy::from_bytes(core::slice::from_raw_parts(
+            keys,
+            keys_size as usize,
+        )) {
             Ok(k) => k,
             Err(e) => return e,
         };
         let m: &Module = records::module(rec);
         let (base, size) = (m.base, m.size);
         // a module's role has no place step of its own, so the staged file (gone by now) is not read; a V2 instrument's DSP memory is its owner's
-        let place = PlaceArgs { file: core::ptr::null(), keys_off: 0, keys_len: keys_size, image_size, dsp_image: 0, mem: base as usize as *mut u8, base, bss: size.saturating_sub(image_size) };
+        let place = PlaceArgs {
+            file: core::ptr::null(),
+            keys_off: 0,
+            keys_len: keys_size,
+            image_size,
+            dsp_image: 0,
+            mem: base as usize as *mut u8,
+            base,
+            bss: size.saturating_sub(image_size),
+        };
         // deferred publication can follow other selected modules: the machine keys resolve for the selection of this load
         self.keep_dsp = true;
-        let r = boot_idx::with(selection, || self.complete(rec, &keys, init, tick, image_size, RoleSteps::MODULE, place));
+        let r = boot_idx::with(selection, || {
+            self.complete(rec, &keys, init, tick, image_size, RoleSteps::MODULE, place)
+        });
         self.keep_dsp = false;
         r
     }
@@ -231,7 +331,16 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The end of a load, shared by the immediate and the DSP path (both run in the boot hook; docs/plans/sdk.md 6.3): `init` runs first and its builder calls are collected; then the commit checks them, fills the
     /// voice rows' ranges, writes the registry rows and keeps the record block. Anything that fails undoes what `init` did and writes no row.
     #[allow(clippy::too_many_arguments)]
-    unsafe fn complete(&mut self, rec: usize, keys: &crate::package::collect::KeysCopy, init: u32, tick: u32, image_size: u32, steps: RoleSteps<P, M, R>, place: PlaceArgs) -> i32 {
+    unsafe fn complete(
+        &mut self,
+        rec: usize,
+        keys: &crate::package::collect::KeysCopy,
+        init: u32,
+        tick: u32,
+        image_size: u32,
+        steps: RoleSteps<P, M, R>,
+        place: PlaceArgs,
+    ) -> i32 {
         let r = self.init_and_commit(rec, keys, init, image_size, steps, place);
         if r != OK {
             return r;
@@ -247,7 +356,15 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// The first part of `complete`: the role's place step, `init` with the builder calls collected, then the commit. A failure undoes what was done (`fail`) and is the result.
     #[allow(clippy::too_many_arguments)]
-    pub(super) unsafe fn init_and_commit(&mut self, rec: usize, keys: &crate::package::collect::KeysCopy, init: u32, image_size: u32, steps: RoleSteps<P, M, R>, place: PlaceArgs) -> i32 {
+    pub(super) unsafe fn init_and_commit(
+        &mut self,
+        rec: usize,
+        keys: &crate::package::collect::KeysCopy,
+        init: u32,
+        image_size: u32,
+        steps: RoleSteps<P, M, R>,
+        place: PlaceArgs,
+    ) -> i32 {
         // the role's part of the file that `init` could overwrite in the staging buffer
         let r = (steps.place)(self, rec, &place);
         if r != OK {
@@ -255,7 +372,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         // the listing client and the I/O jobs are for every record: a service file uses the SDK file calls in its `init` as a module does
         crate::package::files::init_begin(rec);
-        let blk = match self.m.alloc(core::mem::size_of::<crate::package::collect::Collect>() as u32) {
+        let blk = match self
+            .m
+            .alloc(core::mem::size_of::<crate::package::collect::Collect>() as u32)
+        {
             Some(b) => b,
             None => return self.fail(rec, E_NOMEM),
         };
@@ -274,11 +394,22 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                     self.missing = CALLED_NEED;
                 }
                 let e = self.fail(rec, if missing { E_IMPORT } else { E_INIT });
-                return if e == E_BUSY { e } else if missing { E_IMPORT } else { E_INIT };
+                return if e == E_BUSY {
+                    e
+                } else if missing {
+                    E_IMPORT
+                } else {
+                    E_INIT
+                };
             }
         }
         crate::package::collect::end();
-        let r = self.commit(rec, &*(block as *const crate::package::collect::Collect), keys, image_size);
+        let r = self.commit(
+            rec,
+            &*(block as *const crate::package::collect::Collect),
+            keys,
+            image_size,
+        );
         self.m.free(blk.addr);
         if r != OK {
             return self.fail_started(rec, r);

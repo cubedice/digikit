@@ -13,6 +13,61 @@
       },
       "description": "Device ids and names outside the allowed places may not grow beyond tools/nx/device-literals.baseline.json (reads every tracked file: not cached, and any tracked-file change selects it in the affected gate; `lint` depends on it)."
     },
+    "env-registry": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "inputs": [
+        "{workspaceRoot}/**/*",
+        "{workspaceRoot}/config/env-registry.json",
+        { "runtime": "git ls-files" }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/env-registry.mjs",
+        "cwd": "."
+      },
+      "description": "Every SHARC_* and DIGI_* name the Rust, TypeScript and Python sources mention is in config/env-registry.json (reads every tracked source: not cached; `lint` depends on it)."
+    },
+    "windows-paths": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "inputs": ["{workspaceRoot}/**/*", { "runtime": "git ls-files" }],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/windows-paths.mjs",
+        "cwd": "."
+      },
+      "description": "Every tracked path can be checked out on Windows: no reserved device names, trailing dot or space, or forbidden characters (reads the tracked file list: not cached; `lint` depends on it)."
+    },
+    "layercheck": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "inputs": ["{workspaceRoot}/**/*", { "runtime": "git ls-files" }],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/layercheck.mjs",
+        "cwd": "."
+      },
+      "description": "The layer check (docs/ARCHITECTURE.md): roles, sources, objects, spans, apps, self-contained, arrows, platform, resident boundary, service crates, kind-free, de-naming, imports; reads manifests, sources and built objects, asks `patchkit build --paths` where content-module objects are stored: not cached; `lint` depends on it; `mise run check:layers` runs it."
+    },
+    "fixed-waits": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/tools/nx/fixed-waits.mjs",
+        "{workspaceRoot}/tools/nx/fixed-waits.baseline.json",
+        "{workspaceRoot}/**/*.device.test.ts",
+        "{workspaceRoot}/tests/regression/runtime/*.ts",
+        "{workspaceRoot}/**/tests/**/*.ts",
+        { "externalDependencies": [] }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/fixed-waits.mjs",
+        "cwd": "."
+      },
+      "description": "Device tests wait on events, views or emulated time: wall-time waits fail and fixed settles may not grow beyond tools/nx/fixed-waits.baseline.json (`lint` depends on it)."
+    },
     "key-abi": {
       "executor": "nx:run-commands",
       "cache": true,
@@ -127,7 +182,7 @@
       "description": "Selector rules of the merge gate (platform areas, port-declaration users, device files) over fixture file lists."
     },
     "lint": {
-      "dependsOn": ["device-literals", "key-abi", "test-source", "vitest-host", "device-keys", "runtime-areas"],
+      "dependsOn": ["device-literals", "env-registry", "fixed-waits", "key-abi", "test-source", "vitest-host", "device-keys", "runtime-areas", "windows-paths", "layercheck"],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],
@@ -194,10 +249,10 @@
       "cache": false,
       "inputs": ["{workspaceRoot}/**/*.rs", "{workspaceRoot}/Cargo.toml", "{workspaceRoot}/mise.toml"],
       "options": {
-        "command": "node tools/nx/rust-env.mjs -- cargo fmt --check -p elektron-native-boot -p sharc-peer -p digi-wasm-core -p coldfire -p device-profile -p dt2-firmware-loader -p emmc-card -p periph -p live-audio -p machine -p patchkit -p dkupload -p sharc-rt -p plusdrive-format -p dksample -p sharc-fast-wasm -p sharc-fast-cl -p sharc-native -p sharc-rig -p sharc-gen -p sharc-stats -p bootstrap-emu -p digi-control -p digi-coupled -p dkmidi -p dkbulk -p dkui-host -p digiemu-desktop -p dkneeds -p dkrt-sdk -p dkrt-abi -p dkrt-fit -p dkrt-lifecycle -p dkrt-link -p dkrt-svc-rt -p dkrt-test-support -p dkrt-svc-fx -p dkrt-svc-rows -p dkrt-svc-bitmap -p dkrt-svc-machines -p dkrt-svc-lfo -p dkrt-svc-shortcuts -p dkrt-svc-samples -p dkrt-svc-project",
+        "command": "node tools/nx/rust-env.mjs -- cargo fmt --check -p elektron-native-boot -p sharc-peer -p digi-wasm-core -p coldfire -p device-profile -p dt2-firmware-loader -p emmc-card -p periph -p live-audio -p machine -p patchkit -p dkupload -p sharc-rt -p plusdrive-format -p dksample -p sharc-fast-wasm -p sharc-fast-cl -p sharc-native -p sharc-rig -p sharc-gen -p sharc-stats -p bootstrap-emu -p digi-control -p digi-coupled -p dkmidi -p dkbulk -p dkui-host -p digiemu-desktop -p dkneeds -p dkrt-sdk -p dkrt-abi -p dkrt-fit -p dkrt-lifecycle -p dkrt-link -p dkrt-svc-rt -p dkrt-test-support -p dkrt-svc-fx -p dkrt-svc-rows -p dkrt-svc-bitmap -p dkrt-svc-machines -p dkrt-svc-lfo -p dkrt-svc-shortcuts -p dkrt-svc-samples -p dkrt-svc-project && node tools/nx/rust-env.mjs -- cargo fmt --check --manifest-path runtime/core/src/rs/Cargo.toml",
         "cwd": "."
       },
-      "description": "Workspace crates except dkfw, whose crate root is generated."
+      "description": "Workspace crates except dkfw, whose crate root is generated, plus the runtime crate in runtime/core/src/rs."
     },
     "rust-clippy": {
       "executor": "nx:run-commands",

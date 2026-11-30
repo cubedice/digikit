@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
-import type { Device, Session } from '@digi/test-support';
+import { deviceIds, type Device } from '@digi/test-support';
 import { DkSession } from '@digi/dk-session';
 import { withWaitApi } from '../wait-api.ts';
 import { type PatchedSession } from '../test-runtime.ts';
@@ -24,15 +24,15 @@ const fake = vi.hoisted(() => ({
 vi.mock('node:child_process', () => ({
   execFile: Object.assign(vi.fn(), { [Symbol.for('nodejs.util.promisify.custom')]: fake.exec }),
 }));
-vi.mock('../reusable-session.ts', async (original) => ({
+vi.mock('../../../packages/test-support/src/rig/reusable-lifecycle.ts', async (original) => ({
   ...(await original<object>()),
-  withReusablePatchedSession: fake.fixture,
+  reusableLifecycle: fake.fixture,
 }));
 vi.mock('../free-region-guard.ts', async (original) => ({
   ...(await original<object>()),
   expectNoGuardHits: fake.noGuardHits,
 }));
-vi.mock('../runtime/runtime-plan.ts', async (original) => ({
+vi.mock('../../../packages/test-support/src/rig/runtime-plan.ts', async (original) => ({
   ...(await original<object>()),
   prepareRuntimePlanListedOffline: fake.prepare,
 }));
@@ -41,22 +41,28 @@ vi.mock('../runtime/service-symbols.ts', async (original) => ({
   ...(await original<object>()),
   bindServiceSymbols: vi.fn(async () => {}),
 }));
-vi.mock('../runtime/write-safety.ts', () => ({ runtimeWatchEnv: fake.watchEnv, runtimeSafety: fake.safety }));
-vi.mock('../runtime/devices.ts', async (original) => ({
+vi.mock('../../../packages/test-support/src/safety/write-safety.ts', () => ({
+  runtimeWatchEnv: fake.watchEnv,
+  runtimeSafety: fake.safety,
+}));
+vi.mock('../../../packages/test-support/src/emulator/devices.ts', async (original) => ({
   ...(await original<object>()),
   options: (device: string) => ({ device, firmware: device === 'dt2' ? '1.17' : '1.12' }),
+  // the host has no images made ahead; the rig takes the listed image of the device data
+  hasPrebuiltImages: () => true,
 }));
 vi.mock('../runtime/fx-evidence.ts', async (original) => ({ ...(await original<object>()), evidence: fake.evidence }));
 // the host card builder makes no card file to seed, and no OLED frames exist to render: what these tests observe is what they are given
-vi.mock('../runtime/project-kit.ts', async (original) => ({
+vi.mock('../../../packages/test-support/src/card/settings-record.ts', async (original) => ({
   ...(await original<object>()),
   seedSettingsCard: fake.seed,
 }));
 vi.mock('@digi/test-support', async (original) => ({ ...(await original<object>()), renderShots: fake.render }));
 vi.mock('../runtime/ready.ts', async (original) => ({ ...(await original<object>()), expectRuntimeUi: fake.ready }));
 import { withRouteFxSession } from '../runtime/fx-route-live.ts';
-import { fakeClock } from './fake-status.ts';
 import { withPreparedFxSession, readTextRows, inspectFxBoot, withPausedFxProtocol } from '../runtime/fx-session.ts';
+import { fakeClock } from '@digi/test-support/fakes/fake-clock';
+import { fakeSession } from '@digi/test-support/fakes/fake-session';
 
 const directories: string[] = [];
 afterEach(() => {
@@ -75,7 +81,7 @@ for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) 
     fs.mkdirSync(artifacts);
     const mktemp = fs.mkdtempSync.bind(fs);
     vi.spyOn(fs, 'mkdtempSync').mockImplementation(((prefix: string) =>
-      String(prefix).includes('digi-fx-') ? artifacts : mktemp(prefix)) as typeof fs.mkdtempSync);
+      String(prefix).includes('digi-host-') ? artifacts : mktemp(prefix)) as typeof fs.mkdtempSync);
     const exists = fs.existsSync.bind(fs);
     vi.spyOn(fs, 'existsSync').mockImplementation((file) => String(file).endsWith('/plusdrive') || exists(file));
     const count = image === 'routes' ? 5 : plain ? 1 : 4;
@@ -155,7 +161,7 @@ for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) 
     const [opts, lifecycle] = fake.fixture.mock.calls[0]!;
     try {
       await opts.env();
-      const session = { runDir: directory, status: vi.fn(async () => ({ epoch: 1 })) } as unknown as Session;
+      const session = fakeSession({ runDir: directory, status: vi.fn(async () => ({ epoch: 1 })) });
       await lifecycle.prepareBaseline(session);
       const modules = Array.from({ length: count }, (_, i) => `m${i}.dkm`);
       expect(seeds.map((s) => s.modules)).toEqual([modules, modules]);
@@ -173,11 +179,15 @@ for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) 
       const requestedRoots = fake.prepare.mock.calls[0]![4].modules;
       const commonSymbols = ['DKRT_BOOT', 'fx.rows', '_dl_area'];
       const roots = ['core/runtime', 'core/rows', 'core/dyndsp'];
-      const expectedSymbols = plain
-        ? ['DKRT_BOOT']
-        : image === 'track-base' || image === 'track'
-          ? [...commonSymbols, 'rows_info']
-          : [...commonSymbols, 'DKRT_HOST_DIR'];
+      // every FX session also asks for DKRT_MEM: the runtime's claimed spans for the write-safety check (runtime-claims.ts, #845)
+      const expectedSymbols = [
+        ...(plain
+          ? ['DKRT_BOOT']
+          : image === 'track-base' || image === 'track'
+            ? [...commonSymbols, 'rows_info']
+            : [...commonSymbols, 'DKRT_HOST_DIR']),
+        'DKRT_MEM',
+      ];
       expect(requestedSymbols).toEqual(expectedSymbols);
       expect(requestedRoots).toEqual([
         ...roots,
@@ -224,16 +234,18 @@ for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) 
 }
 
 test('route diagnostic text decodes big endian words and panel chords release on failure', async () => {
-  const { status, step } = fakeClock();
-  const session = {
+  const { status, step, runUntil } = fakeClock();
+  const session = fakeSession({
     status,
+    options: { device: deviceIds()[0]! },
     client: {
       memPeek: vi.fn(async () => 0x41420000),
       inputButton: vi.fn(async () => {}),
       inputTap: vi.fn().mockRejectedValue(new Error('panel failure')),
       step,
+      runUntil,
     },
-  } as unknown as Session;
+  });
   expect(await readTextRows(session, 4096, 2, 4)).toEqual(['AB', 'AB']);
   const rt = withWaitApi({ session, dk: {}, close: async () => {} } as unknown as PatchedSession);
   await expect(rt.ui.tap('YES', { until: { drained: true }, held: 'FUNC' })).rejects.toThrow('panel failure');
@@ -269,7 +281,7 @@ for (const { afterEpoch, loaderResult } of [
       order.push('ready');
       expect(mode).toBe('free');
     });
-    const session = {
+    const session = fakeSession({
       expectNoFault: vi.fn(),
       get pcmTapStarted() {
         return pcmStarted;
@@ -306,7 +318,7 @@ for (const { afterEpoch, loaderResult } of [
         if (pending) expect(mode).toBe('free');
         return { epoch: 3, mode, cf: { input_pending: pending }, scheduled_inputs: pending };
       }),
-    } as unknown as Session;
+    });
     const dk = {
       modules: vi.fn(async () => {
         expect(mode).toBe('free');
@@ -360,7 +372,7 @@ test('paused route protocol owns its stepped transport and cancels requests on f
   const calls: string[] = [];
   let stepped = false;
   let mode = 'paused';
-  const session = {
+  const session = fakeSession({
     status: vi.fn(async () => ({ mode })),
     client: {
       call: vi.fn(async (method: string, params?: Record<string, unknown>) => {
@@ -373,7 +385,7 @@ test('paused route protocol owns its stepped transport and cancels requests on f
         return { hex: '' };
       }),
     },
-  } as unknown as Session;
+  });
   const runtime = { session } as PatchedSession;
   let pending: Promise<unknown> | undefined;
   await expect(

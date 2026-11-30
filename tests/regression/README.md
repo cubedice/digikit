@@ -35,7 +35,7 @@ every shipped module live in `tests/conformance/`; its load cells (`load-dt2.dev
 module and checks persistence, contract, registration and faults. `DIGI_CONFORMANCE_MODULES` (comma-separated
 module ids) limits it; unset runs all.
 
-Shared helpers: `session-handle.ts`, `patched-session.ts`, `reusable-session.ts`, `wait-api.ts`, `test-runtime.ts`, `runtime-boot.ts`, `free-region-guard.ts`, `aggregate-error.ts`, `timing.ts`, `runtime/devices.ts`, `runtime/ready.ts`, `runtime/waits.ts`, `runtime/module-artifact.ts`, `runtime/module-install.ts`, `runtime/debug-install.ts`,
+Shared helpers: `session-handle.ts`, `wait-api.ts`, `test-runtime.ts`, `runtime-boot.ts`, `free-region-guard.ts`, `aggregate-error.ts`, `timing.ts`, `runtime/devices.ts`, `runtime/ready.ts`, `runtime/waits.ts`, `runtime/module-artifact.ts`, `runtime/module-install.ts`, `runtime/debug-install.ts`,
 `runtime/artifacts.ts`, `runtime/protocol.ts`, `runtime/fixtures.ts`, `runtime/remote.ts`, `runtime/runtime-plan.ts`,
 `runtime/runtime-menu.ts`, `runtime/transfer-cli.ts`, `runtime/probe-kit.ts`. Module tests import them as
 `@digi/regression/<path>` (for example `@digi/regression/runtime/ready.ts`).
@@ -99,9 +99,8 @@ Module device tests: `core/runtime` (`service-commands`, `transfer-live`, `sampl
 (`input-adapter`), `modules/tool/digikit/remote` (`remote-input`), `modules/tool/digikit/debug` and `modules/tool/digikit/probe`. Those workflows use a
 fresh runtime daemon for each device case.
 
-FX route acceptance on both devices lives in `services/fx/tests/device/fx-routing.device.test.ts`
-(the SETTINGS row, the stock choice popups, a pick without a restart and the full send bus), `services/fx/tests/device/fx-routes-persist.device.test.ts`
-(a pick, its persistence across a restart and PCM), and `services/fx/tests/device/fx-track-route*.device.test.ts`
+FX route acceptance on both devices lives in `services/fx/tests/device/fx-routes-persist.device.test.ts`
+(the SETTINGS row, the stock choice popups, a pick without a restart, its persistence across a restart and PCM; the full send bus is a host test of `services/fx`), and `services/fx/tests/device/fx-track-route*.device.test.ts`
 (track SEND pages, amounts, kit loads and project-byte controls). These replace the Python `fxroute` and
 `fxroutes` scenarios. Independent cases reload clean card baselines in an owned daemon; apply/restart cases
 preserve the guest's writes. Track SEND's image without the page hook closes before its image with the hook
@@ -114,20 +113,22 @@ prepared artifacts, the plusdrive builder and the native patchkit CLI used by st
 runs the SHARC probe modules and compares RECIPS, RSQRTS and the dsp-facts values with the device measurements
 in `tests/fixtures/sharc/`.
 
-Helpers in `runtime/devices.ts`, `live-options.ts`, `ready.ts`, `waits.ts`, `module-artifact.ts`, `module-install.ts`, `artifacts.ts`, `protocol.ts`:
+The rig, the daemon start, the card builders, the write safety and the guest readers live in `packages/test-support/src/{emulator,rig,card,safety,guest}/` (import `@digi/test-support/<folder>/<file>`); the old paths under `tests/regression` are one-line re-exports of them, and `runtime/rig/runtime-rig.ts` is the wrapper that gives the rig the trace replay (`RigHost`), which stays here. `cards.cardImage` is a fresh rig's own first card.
+
+Helpers in `runtime/devices.ts`, `runtime/rig/`, `ready.ts`, `waits.ts`, `module-artifact.ts`, `module-install.ts`, `artifacts.ts`, `protocol.ts`:
 
 - `runtimeTests(name, body, opts)`: one test per device, after `expectRuntimeBoot`.
-- `liveOptions(device, extra)`: daemon binary, firmware version and the cached card of `live-card.ts` for `withPatchedSession` (`blankCard: true` leaves the card to the daemon).
+- `runtimeRig(device, scope, options)` (`runtime/rig/`): the one rig for every session that runs the runtime on an owned daemon. `lifecycle: 'fresh'` (`rig.fresh()`, `rig.runtime()`) is one runtime per daemon on the cached live card of `live-card.ts` (`cards.initial: 'daemon'` leaves the card to the daemon, `cards.stableBlocks` sets its stable period); `lifecycle: 'reusable'` (`rig.reusable()`) reloads baselines in one daemon with a claimed run dir. `liveSessionFiles` gives the files of a session on the live card (the stock emulator uses it too).
 - `expectRuntimeReady`: wait for the runtime's normal UI hook on a fresh free-running daemon.
 - `rt.ui`, `rt.listen()`, `pollUntil`: panel inputs with their waits, runtime-log waits and polls, all in emulated time; wall time is only a hang guard; `dk.waitForBoot()` of a harness session ends at FW_READY.
 - `installModule`, `moduleArtifact`: install a prepared `.dkm` and locate it.
 - `record`: a log line in the run artifacts.
 - `liveArtifacts`: the run artifact directory.
 
-Helpers in the session files (`session-handle.ts`, `patched-session.ts`, `runtime-boot.ts`, `free-region-guard.ts`):
+Helpers in the session files (`session-handle.ts`, `runtime-boot.ts`, `free-region-guard.ts`):
 
 - `withSession`: one stock daemon per file, restarted before each test.
-- `withPatchedSession`, `startPatchedSession`: coupled daemon with `firmware.load {runtime:true,
+- `runtimeRig(...).fresh()` / `.runtime()` with `image: { kind: 'daemon' }`: coupled daemon with `firmware.load {runtime:true,
   start:"auto"}` and the `emulator` patch set.
 - `expectRuntimeBoot`: checks patch identity, ready/free status and health.
 - `freeRegions`, `armFreeRegionGuard`, `expectNoGuardHits`: the free-region guard.

@@ -471,7 +471,7 @@ Modules never contain addresses. A firmware site is a named **anchor** (`dsp.mas
   not: `hash` and `ordinal` name the caller as `cf_func` does, `call` is the byte offset from the caller's entry to a `jsr (xxx).l` (`4eb9`) or `jsr d16(pc)` (`4eba`), and the
   anchor is a code anchor of `len` bytes at `offset` (default 0) in the function that call reaches; the port anchor's `src` is the call. The rule that finds the project paste
   in `ports/fw/project.toml`: `rule.dt2 = { kind = "cf_call", hash = "74201c46da5dc856daae9e5957420079", call = 0x16, len = 8 }`.
-  `cf_literal` is `cf_ptr` for a RAM variable outside the image: a `value` anchor whose address is the literal and whose `src` is the instruction that reads it.
+  `cf_literal` is `cf_ptr` for a RAM variable outside the image: a `value` anchor whose address is the literal and whose `src` is the instruction that reads it. `cf_sram_literal` is the same for an address in the on-chip SRAM window (0x80000000 to 0x80040000), checked by range: `cf.usb.value.qh_ep1_in`, the EP1 IN queue head the USB connect body stores to first, whose list base differs between firmwares.
 
 The lockfile stores, per anchor, the address, the length and the SHA-256 of the bytes, never the bytes. At patch time
 patchkit checks every anchor a module uses against the user's image; a mismatch refuses the patch. This is why one
@@ -749,8 +749,10 @@ A Syntakt has two hardware sets in `devices/syntakt.toml` (`[patch_sets]`); the 
 
 | Set | Modules | Container (OS 1.42) | Flashed by |
 |---|---|---|---|
-| `device` | the runtime and every core module with a Syntakt port (the same modules as `emulator`), with `core/card-guard` | under `container_max` (16.4 KB free) | the workbench Firmware page, as on the other devices |
+| `device` | the runtime and hardware-proven core adapters, with `core/card-guard` | under `container_max` (16.4 KB free) | the workbench Firmware page, as on the other devices |
 | `device-peer` | `core/peer-image` (and `core/expansion`, which it needs); no runtime, no menu | well under `container_max` | the command line only: an optional first flash |
+
+With Runtime enabled, the Workbench Emulator pane patches a stock Syntakt SYX using `emulator`. This adds the ColdFire peer audio transport and native machine picker rows, but no content machine. Install content packs through Transfer. The Firmware pane still prepares the hardware image, including when flashing it to the emulator to test the updater.
 
 The Syntakt turns the eMMC write guard on (`[card.guard] enabled = true` in `devices/syntakt.toml`, [card-write-guard](plans/card-write-guard.md)): hooks in the firmware's block write and erase refuse a request outside the rows of its writer class, so no stock caller can reach the module store. `core/card-guard` is in both sets that hold the runtime, and patchkit refuses a patch set (`patchkit gen`) or a module selection (`apply`, `--modules`) that holds `core/runtime` and not `core/card-guard` while the switch is on, and the adapter where it is off (`needed_when` of its `module.toml`). A refusal is counted in INFO (`card_guard`) and logged as `CARD_GUARD_REFUSED`; nothing is shown on the device.
 
@@ -1170,7 +1172,7 @@ Each is the rung C flow with the run-time pluck on track 1: 19,574 dispatches an
 
 Runtime 4 adds two commands to the upload protocol (SELECT writes the selection record, RESTART does what APPLY & RESTART does; docs/design/digikit-upload.md),
 so a module goes from source to running with one command and no menu. One flash of the runtime-4 image, then no further flash for a module change.
-Rehearsed in the emulator on 2026-10-19 (scenarios `menu-dkrun-pluck` and `upload-screenshot`); **the device has not run it yet**.
+Rehearsed in the emulator on 2026-10-19 (the former Python scenario `menu-dkrun-pluck`, since ported to TypeScript, and `upload-screenshot`); **the device has not run it yet**.
 
 **1. Build and check the image** (the rung C module list; nothing else changed except the runtime, 3 to 4):
 

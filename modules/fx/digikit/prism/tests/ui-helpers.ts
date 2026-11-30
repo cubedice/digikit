@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { button, encoder, type Session } from '@digi/test-support';
+import { encoder, type Session } from '@digi/test-support';
 import { expect } from 'vitest';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { bounded, word } from '@digi/regression/runtime/guest-access.ts';
@@ -124,23 +124,23 @@ export async function trigLeds(session: Session): Promise<number[]> {
 
 /** Hold G (its encoder press) for `during`, then release it; `settleMs` of emulated time after each edge. */
 export async function holdingG(session: Session, during: () => Promise<void>, settleMs = 150): Promise<void> {
-  await bounded(() => session.client.inputButton(button('PUSH G'), true));
+  await bounded(() => session.client.inputButton(session.key('PUSH G'), true));
   try {
     await advance(session, settleMs);
     await during();
   } finally {
-    await bounded(() => session.client.inputButton(button('PUSH G'), false));
+    await bounded(() => session.client.inputButton(session.key('PUSH G'), false));
     await advance(session, settleMs);
   }
 }
 
 /** Press TRIG `n` for 40 ms, then let `settleMs` of emulated time pass. */
 export async function pressTrig(session: Session, n: number, settleMs = 150): Promise<void> {
-  await bounded(() => session.client.inputButton(button(`TRIG ${n}`), true));
+  await bounded(() => session.client.inputButton(session.key(`TRIG ${n}`), true));
   try {
     await advance(session, 40);
   } finally {
-    await bounded(() => session.client.inputButton(button(`TRIG ${n}`), false));
+    await bounded(() => session.client.inputButton(session.key(`TRIG ${n}`), false));
   }
   await advance(session, settleMs);
 }

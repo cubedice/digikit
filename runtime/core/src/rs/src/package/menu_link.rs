@@ -104,7 +104,9 @@ ui_import! {
 /// without the adapter (the menu's weak reference saw 0 then).
 #[no_mangle]
 pub unsafe extern "C" fn dk_app_instrument_settings_rows(m: *mut u8) {
-    if let Some(a) = crate::package::instrument::present(crate::package::instrument::links().dk_app_instrument_settings_rows) {
+    if let Some(a) = crate::package::instrument::present(
+        crate::package::instrument::links().dk_app_instrument_settings_rows,
+    ) {
         (core::mem::transmute::<usize, unsafe extern "C" fn(*mut u8)>(a))(m)
     }
 }
@@ -113,8 +115,12 @@ pub unsafe extern "C" fn dk_app_instrument_settings_rows(m: *mut u8) {
 /// 0 without the adapter.
 #[no_mangle]
 pub unsafe extern "C" fn dk_app_instrument_module_settings(name: *const u8, m: *mut u8) -> i32 {
-    match crate::package::instrument::present(crate::package::instrument::links().dk_app_instrument_module_settings) {
-        Some(a) => (core::mem::transmute::<usize, unsafe extern "C" fn(*const u8, *mut u8) -> i32>(a))(name, m),
+    match crate::package::instrument::present(
+        crate::package::instrument::links().dk_app_instrument_module_settings,
+    ) {
+        Some(a) => (core::mem::transmute::<usize, unsafe extern "C" fn(*const u8, *mut u8) -> i32>(
+            a,
+        ))(name, m),
         None => 0,
     }
 }

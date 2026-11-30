@@ -13,10 +13,15 @@ import { resolveTiers } from './emulator-config.ts';
 
 export type Device = 'dt2' | 'dn2' | 'st';
 
+/** The ids of the devices in the shared device registry (`devices/*.toml`), for tests that need any device. */
+export function deviceIds(): readonly Device[] {
+  return registry().ids as readonly Device[];
+}
+
 // (device, version) -> base .syx and ready dir. The ready dirs are `[acceptance] ready_dir` of the device files,
 // like FIRMWARE in tools/patchkit/pk_harness.py.
 // Override the ready dir with DIGI_PK_READY_<DEV>_<VER> (version without the dot).
-function firmwareTable(): Record<string, { syx: string; ready: string }> {
+function readyDirs(): Map<string, string> {
   // `[acceptance] ready_dir` of each device file
   const dir = path.join(repoRoot(), 'devices');
   const readyDirs = new Map<string, string>();
@@ -27,7 +32,19 @@ function firmwareTable(): Record<string, { syx: string; ready: string }> {
     };
     if (t.device?.short && t.acceptance?.ready_dir) readyDirs.set(t.device.short, t.acceptance.ready_dir);
   }
-  const ready = (device: Device) => readyDirs.get(device) ?? '';
+  return readyDirs;
+}
+
+/**
+ * Whether the device has prebuilt images: the one rule, an acceptance cell (`[acceptance] firmware`). patchkit:device-images patches the
+ * images of every such device ahead; any other builds its image at test time. A ready snapshot (`ready_dir`) is a separate, optional part
+ * of the cell: a cell without one boots cold.
+ */
+export const hasPrebuiltImages = (device: Device): boolean => registry().get(device).acceptance !== undefined;
+
+function firmwareTable(): Record<string, { syx: string; ready: string }> {
+  const dirs = readyDirs();
+  const ready = (device: Device) => dirs.get(device) ?? '';
   return {
     'dt2 1.17': { syx: stockSyx('dt2'), ready: ready('dt2') },
     'dn2 1.12': { syx: stockSyx('dn2'), ready: ready('dn2') },
@@ -54,9 +71,19 @@ export function repoRoot(): string {
   }
 }
 
-/** Whether the device has a SHARC DSP: `[capabilities] dsp` of its device file is not "none" (the shared device registry). */
+/** Whether a cold session can run the device's audio peer. */
+export function hasPeerAudio(device: Device): boolean {
+  return registry().get(device).capabilities.dsp === 'peer';
+}
+
+/** Whether the device has a SHARC DSP: `[capabilities] dsp` of its device file is "sharc" (the shared device registry). */
 export function hasDsp(device: Device): boolean {
-  return registry().get(device).capabilities.dsp !== 'none';
+  return registry().get(device).capabilities.dsp === 'sharc';
+}
+
+/** Whether the module `id` is in the device's `emulator` patch set (`[patch_sets] emulator` of its device file), the image the emulator patches in itself. */
+export function emulatorSetHas(device: Device, id: string): boolean {
+  return registry().get(device).patchSets.emulator?.includes(id) ?? false;
 }
 
 /**

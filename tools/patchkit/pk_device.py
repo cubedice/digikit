@@ -54,7 +54,7 @@ def store_devices() -> list[str]:
 
 def dsp_devices() -> list[str]:
     """The `store_devices` that have a DSP (`[capabilities] dsp`): the targets of the run-time machine, effect and DSP tools and tests."""
-    return [s for s in store_devices() if load(s)["capabilities"]["dsp"] != "none"]
+    return [s for s in store_devices() if load(s)["capabilities"]["dsp"] == "sharc"]
 
 
 @dataclass(frozen=True)
@@ -210,6 +210,16 @@ def acceptance_firmware() -> dict[str, str]:
         s: d["acceptance"]["firmware"]
         for s, d in load_all().items()
         if "acceptance" in d
+    }
+
+
+def ready_firmware() -> dict[str, str]:
+    """short name -> the acceptance firmware of the devices that also have a ready snapshot (`[acceptance] ready_dir`): the cells the harness and the
+    live emulator tools boot from a snapshot. A device with prebuilt images only (no snapshot) is in `acceptance_firmware`, not here."""
+    return {
+        s: d["acceptance"]["firmware"]
+        for s, d in load_all().items()
+        if "ready_dir" in d.get("acceptance", {})
     }
 
 
