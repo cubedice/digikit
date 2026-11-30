@@ -31,7 +31,11 @@ pub(super) struct Checked {
 pub(super) fn v2_layout(c: &Checked, total: u32) -> (u32, u32, u32) {
     let keys_at = (total + 15) & !15;
     let output_at = keys_at + ((c.reg_size + 15) & !15);
-    (keys_at, output_at, output_at.checked_add(c.v2_output).unwrap_or(u32::MAX))
+    (
+        keys_at,
+        output_at,
+        output_at.checked_add(c.v2_output).unwrap_or(u32::MAX),
+    )
 }
 
 /// What `place_image` leaves for the steps that follow: the arguments of the role's place step and the addresses of `init` and `tick` (0: none).
@@ -343,7 +347,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         c.v2 = dsp_size >= 8
             && in_file(dsp_off, dsp_size, size)
             && rd32(f.add(dsp_off as usize + dkneeds::DSP_H_MAGIC as usize)) == dkneeds::DSP_MAGIC
-            && dkneeds::instrument::is_instrument_version(rd32(f.add(dsp_off as usize + dkneeds::DSP_H_VERSION as usize)));
+            && dkneeds::instrument::is_instrument_version(rd32(
+                f.add(dsp_off as usize + dkneeds::DSP_H_VERSION as usize),
+            ));
         if c.v2 {
             let bytes = core::slice::from_raw_parts(f.add(dsp_off as usize), dsp_size as usize);
             c.v2_output = match self.m.admit_instruments(bytes, boot_idx::get()) {

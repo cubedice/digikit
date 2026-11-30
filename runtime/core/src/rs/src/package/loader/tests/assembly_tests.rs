@@ -2857,13 +2857,20 @@ fn builders_of(service: &str) -> Vec<&'static str> {
 /// `dk_machines_id_taken`, the queries of the V2 instrument loader). They are in the file's export table, where the loader finds them by name
 /// (`package::instrument`), but in no module's import table, so `PROVIDED` leaves them out.
 fn internal_exports_of(service: &str) -> Vec<String> {
-    let text = String::from_utf8(read(&repo().join("sdk/sdk.toml"), "git checkout sdk/sdk.toml")).unwrap();
+    let text = String::from_utf8(read(
+        &repo().join("sdk/sdk.toml"),
+        "git checkout sdk/sdk.toml",
+    ))
+    .unwrap();
     let sdk: toml::Table = text.parse().unwrap();
     sdk["import"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|i| i.get("internal").and_then(|v| v.as_bool()) == Some(true) && i.get("service").and_then(|v| v.as_str()) == Some(service))
+        .filter(|i| {
+            i.get("internal").and_then(|v| v.as_bool()) == Some(true)
+                && i.get("service").and_then(|v| v.as_str()) == Some(service)
+        })
         .map(|i| i["name"].as_str().unwrap().to_string())
         .collect()
 }

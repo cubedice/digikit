@@ -287,7 +287,15 @@ pub fn last_name() -> [u8; LOG_NAME] {
 
 /// Publish the CF side of the V2 instrument in record `rec` (`Loader::publish_v2`).
 #[allow(clippy::too_many_arguments)]
-pub(crate) unsafe fn publish_v2(rec: usize, keys: *const u8, keys_size: u32, init: u32, tick: u32, image_size: u32, selection: u32) -> i32 {
+pub(crate) unsafe fn publish_v2(
+    rec: usize,
+    keys: *const u8,
+    keys_size: u32,
+    init: u32,
+    tick: u32,
+    image_size: u32,
+    selection: u32,
+) -> i32 {
     loader().publish_v2(rec, keys, keys_size, init, tick, image_size, selection)
 }
 

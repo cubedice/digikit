@@ -33,6 +33,7 @@ export async function turnAppliedControl(
         if (value === next) break;
         if (value !== current) throw new Error(`Unexpected applied value ${value}`);
         if (Date.now() >= deadline) throw new Error(`Applied value stalled at ${value}`);
+        // wall-time: Back off host reads within the deadline while waiting for the guest to apply the encoder step.
         await new Promise<void>((resolve) => setTimeout(resolve, Math.min(pollMs, deadline - Date.now())));
       }
     } catch (cause) {

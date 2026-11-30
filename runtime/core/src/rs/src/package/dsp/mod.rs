@@ -215,11 +215,19 @@ pub unsafe fn instrument_ledger() -> Option<instrument_load::Ledger<'static>> {
     }
     let base = iw(I_AREA);
     let bytes = iw(I_AREA_BYTES);
-    if bytes == 0 || base < 0x2000_0000 || base.checked_add(bytes).is_none_or(|end| end > 0x200f_e000) {
+    if bytes == 0
+        || base < 0x2000_0000
+        || base.checked_add(bytes).is_none_or(|end| end > 0x200f_e000)
+    {
         return None;
     }
     let d = ds();
-    Some(instrument_load::Ledger { base, bytes, offsets: &mut d.mod_off, lengths: &mut d.mod_len })
+    Some(instrument_load::Ledger {
+        base,
+        bytes,
+        offsets: &mut d.mod_off,
+        lengths: &mut d.mod_len,
+    })
 }
 
 /// First fit: the lowest offset whose byte address is `align`-aligned and whose `len` bytes touch no other range.
@@ -857,5 +865,6 @@ pub(super) unsafe fn cleanup_test_first_fit(len: u32, align: u32) -> Option<u32>
 /// Is `t` a run-time machine type of the device? The DSP voice rows and the types they hold are the machines service's since upstream moved the voice dispatch
 /// there: whether a row holds `t` is its `dk_machines_id_taken` (`instrument::resolve_types` asks both).
 pub unsafe fn type_is_free(t: u32) -> bool {
-    dkrt_abi::platform::DeviceProfile::by_id(crate::package::resident::platform::device()).is_some_and(|p| p.is_dyn_type(t))
+    dkrt_abi::platform::DeviceProfile::by_id(crate::package::resident::platform::device())
+        .is_some_and(|p| p.is_dyn_type(t))
 }

@@ -43,6 +43,7 @@ export async function waitInstrumentReady(
       marker = next;
       advanced = Date.now();
     }
+    // wall-time: Back off host reads within the progress watchdog. The guest load phase determines readiness.
     await new Promise<void>((resolve) => setTimeout(resolve, Math.min(pollMs, advanced + hangMs - Date.now())));
   }
 }

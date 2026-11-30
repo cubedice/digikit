@@ -244,11 +244,27 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// The V2 file `c` placed into block `blk` of record `rec`: its copies (`v2_layout`) into the block, the record occupied but not published (its menu
     /// waits for `publish_v2`), and the load handed to the owner of the instruments.
-    pub(super) unsafe fn queue_v2(&mut self, rec: usize, c: &Checked, blk: Block, init: u32, tick: u32) {
-        let image::Head { image_size, bss, menu, .. } = c.head;
+    pub(super) unsafe fn queue_v2(
+        &mut self,
+        rec: usize,
+        c: &Checked,
+        blk: Block,
+        init: u32,
+        tick: u32,
+    ) {
+        let image::Head {
+            image_size,
+            bss,
+            menu,
+            ..
+        } = c.head;
         let (keys_at, output_at, allocation) = v2_layout(c, image_size + bss);
         let (mem, base) = (blk.ptr, blk.addr.get());
-        core::ptr::copy_nonoverlapping(c.f.add(c.reg_off as usize), mem.add(keys_at as usize), c.reg_size as usize);
+        core::ptr::copy_nonoverlapping(
+            c.f.add(c.reg_off as usize),
+            mem.add(keys_at as usize),
+            c.reg_size as usize,
+        );
         let m: &mut Module = records::module(rec);
         m.size = allocation;
         records::set_menu(rec, 0);
@@ -273,18 +289,41 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// the keys table the load kept, for the selection it was loaded for. Storage belongs to the V2 owner: a failure undoes what `init` did but releases no DSP
     /// or module memory (the owner detaches before it reclaims them).
     #[allow(clippy::too_many_arguments)]
-    pub(super) unsafe fn publish_v2(&mut self, rec: usize, keys: *const u8, keys_size: u32, init: u32, tick: u32, image_size: u32, selection: u32) -> i32 {
-        let keys = match crate::package::collect::KeysCopy::from_bytes(core::slice::from_raw_parts(keys, keys_size as usize)) {
+    pub(super) unsafe fn publish_v2(
+        &mut self,
+        rec: usize,
+        keys: *const u8,
+        keys_size: u32,
+        init: u32,
+        tick: u32,
+        image_size: u32,
+        selection: u32,
+    ) -> i32 {
+        let keys = match crate::package::collect::KeysCopy::from_bytes(core::slice::from_raw_parts(
+            keys,
+            keys_size as usize,
+        )) {
             Ok(k) => k,
             Err(e) => return e,
         };
         let m: &Module = records::module(rec);
         let (base, size) = (m.base, m.size);
         // a module's role has no place step of its own, so the staged file (gone by now) is not read; a V2 instrument's DSP memory is its owner's
-        let place = PlaceArgs { file: core::ptr::null(), keys_off: 0, keys_len: keys_size, image_size, dsp_image: 0, mem: base as usize as *mut u8, base, bss: size.saturating_sub(image_size) };
+        let place = PlaceArgs {
+            file: core::ptr::null(),
+            keys_off: 0,
+            keys_len: keys_size,
+            image_size,
+            dsp_image: 0,
+            mem: base as usize as *mut u8,
+            base,
+            bss: size.saturating_sub(image_size),
+        };
         // deferred publication can follow other selected modules: the machine keys resolve for the selection of this load
         self.keep_dsp = true;
-        let r = boot_idx::with(selection, || self.complete(rec, &keys, init, tick, image_size, RoleSteps::MODULE, place));
+        let r = boot_idx::with(selection, || {
+            self.complete(rec, &keys, init, tick, image_size, RoleSteps::MODULE, place)
+        });
         self.keep_dsp = false;
         r
     }

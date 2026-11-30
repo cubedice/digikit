@@ -195,7 +195,8 @@ impl Images for RealImages {
         }
     }
     unsafe fn instruments_idle(&mut self) -> bool {
-        crate::package::instrument::legacy_policy() == dkrt_sdk::instrument_coordinator::LegacyPolicy::Run
+        crate::package::instrument::legacy_policy()
+            == dkrt_sdk::instrument_coordinator::LegacyPolicy::Run
     }
     unsafe fn admit_instruments(&mut self, section: &[u8], selection: u32) -> Result<u32, i32> {
         use crate::package::instrument::pending;
@@ -206,7 +207,11 @@ impl Images for RealImages {
         let Some(limits) = pending::descriptor_limits() else {
             return Err(dkrt_sdk::E_CONTRACT);
         };
-        let Ok(section) = dkrt_sdk::instrument_section::Section::parse(section, crate::package::resident::platform::device(), limits) else {
+        let Ok(section) = dkrt_sdk::instrument_section::Section::parse(
+            section,
+            crate::package::resident::platform::device(),
+            limits,
+        ) else {
             return Err(dkrt_sdk::E_FORMAT);
         };
         if crate::package::instrument::resolve_types(&section, selection).is_err() {
