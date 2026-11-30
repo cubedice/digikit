@@ -77,3 +77,14 @@ to = "dkrt_midi_hook"
 
 [[claim]]
 resource = "cf.midi.site.rx"
+
+# Initialize the recorder to idle when ProjectSettings is constructed. Replace the two byte stores at +0xa8/+0xa9 with
+# clr.l 0xa4(a2); clr.w 0xa8(a2). The word clear preserves both flag initializations and never touches the following bytes.
+[[op]]
+op = "write"
+anchor = "cf.project.site.recorder_init"
+hex = "42aa00a4426a00a8"
+devices = ["dt2"]
+
+[[claim]]
+resource = "cf.project.site.recorder_init"

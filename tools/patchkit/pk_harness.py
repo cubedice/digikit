@@ -891,11 +891,11 @@ class Session:
                 pk_device.load(cell.device).get("acceptance", {}).get("sample_card")
             )
             folder = OUT / ("samples" if sample else f"card-package-{cell.device}")
-            if sample:
-                card_check.make_samples(folder)
-            install_system_package(folder)
-            with boot_lock(self.cache_dir, Path(f"card-{self.cell.device}")):
+            # Keep the shared seed stable from the card key calculation through image construction.
+            with boot_lock(SHARED_CACHE, Path(f"card-{cell.device}")):
+                install_system_package(folder)
                 if sample:
+                    card_check.make_samples(folder)
                     self.card = emu.call("card.load", dir=str(folder))["card"]
                 else:
                     self.card = build_package_card(folder, cell.device)

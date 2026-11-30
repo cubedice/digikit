@@ -3673,6 +3673,16 @@ mark = "D"
 rule = "fw/project:cf_func"
 
 [[anchor]]
+name = "cf.project.site.recorder_init"
+cpu = "cf"
+kind = "code"
+addr = 0x4004dc3c
+len = 8
+sha256 = "d27734992e296b6ce2a47749049a00d0e7ffb07ea74c48189bdb5d5e38a009c0"
+mark = "D"
+rule = "fw/project:cf_window_hash"
+
+[[anchor]]
 name = "cf.project.site.save_exit"
 cpu = "cf"
 kind = "code"
