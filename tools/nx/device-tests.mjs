@@ -2,12 +2,13 @@
 // conformance, test-only and regression nodes. The cache keys are in device-test-keys.mjs; build and pack targets are in module-build.mjs.
 import { globSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { noDspShorts } from './device-files.mjs';
+import { deviceShortsWhere, noDspShorts } from './device-files.mjs';
 import { packAliasesTarget } from './module-build.mjs';
-import { isUploadable, mergeTests, manifestClosure, read, records } from './module-manifests.mjs';
+import { isUploadable, mergeTests, manifestClosure, packDevices, read, records } from './module-manifests.mjs';
 import {
   DEVICE_INPUTS,
   VITEST_SETUP,
+  declaredArtifacts,
   serviceIds,
   deviceInputs,
   forDevice,
@@ -30,9 +31,9 @@ export const PACK_VERDICTS = 'patchkit:pack-verdicts';
 export const SYSTEM_PACKAGE = 'core/runtime:package';
 // The host assembly tests of the runtime (runtime/core): the seams between the real packed outputs. No device task starts while they fail.
 export const TEST_ASSEMBLY = 'core/runtime:test-assembly';
-// Tasks every device task depends on: the patchkit binary, the daemons and the runtime assembly tests. Their projects are the
-// shared inputs of every device test (the gate selects no test by a change below them: smoke and the full tier cover it).
-export const SHARED_TASKS = ['patchkit:cli', 'digi-control:daemons', TEST_ASSEMBLY];
+// Shared device dependencies before splitting by device. A no-SHARC half substitutes its own daemon.
+const DAEMONS = 'digi-control:daemons';
+export const SHARED_TASKS = ['patchkit:cli', DAEMONS, TEST_ASSEMBLY];
 // The daemon of the devices without a SHARC DSP (cargo.mjs `daemon-nodsp`, dist/bin/digi-emud-nodsp).
 export const DAEMON_NODSP = 'digi-control:daemon-nodsp';
 const NO_DSP = noDspShorts();
@@ -100,6 +101,9 @@ export const deviceTarget = (
         DIGI_PATCHKIT_LIVE: (!opts.narrow && !opts.merge) || patchkitLive ? '1' : '',
         // the DSP mode of the files (the records' `dsp`): emu-slot.mjs takes the cores of the task from it
         DIGI_EMU_DSP: taskMode(tests, recs),
+        // the packs and port files the key holds (`*`: all of them): the readers of dist/ artifacts throw on any other (declared-artifacts.ts)
+        DIGI_DECLARED_ARTIFACTS: declaredArtifacts(recs, uploadable, opts),
+        DIGI_DECLARED_RECORD: `the runtimeAcceptance record of ${root}/project.json for ${tests.join(', ')}`,
         // the `-all` twins run the full tier: `full: true` tests (tests/regression/runtime/devices.ts FULL_TIER) run too
         ...(opts.fullTier ? { DIGIKIT_TIER: 'full' } : {}),
       },
@@ -109,8 +113,7 @@ export const deviceTarget = (
 
 // One cached target per test file, so an edit or a failure in one file reruns only that file.
 // `name` stays the target everything selects: a no-op parent of the per-file targets.
-// With `opts.twin`, `name` is the merge target (narrow keys for files outside `opts.mergeTests`) and `${name}-all`
-// runs every file with full inputs and DIGIKIT_TIER=full (the gate's full tier).
+// With `opts.twin`, `${name}-all` has the same inputs and runs with DIGIKIT_TIER=full (the gate's full tier; the twins go in 4b).
 // Each run target is split in halves, `<name>--dt2` and `<name>--dn2` (env DIGI_DEVICE), so they run in
 // parallel. A file gets only the halves of the devices it runs on (`fileDevices`): a half of another device would queue for
 // an emulator slot and run nothing. `<name>` stays as a no-op parent with the inputs of the run target.
@@ -131,12 +134,14 @@ export const deviceTargets = (
     const files = [...(targets[key].options.command.match(/\S+\.device\.test\.ts/g) ?? [])].map((f) =>
       f.slice(`../../${root}/`.length),
     );
-    return unionDevices(files.map((file) => fileDevices(file, recs, opts.projectDevices)));
+    return unionDevices(
+      files.map((file) => fileDevices(file, recs, opts.projectDevices, undefined, opts.ownId, opts.moduleDevices)),
+    );
   };
   const split = {};
   for (const [key, target] of Object.entries(targets)) {
     if (!target.options?.command) {
-      split[key] = target;
+      split[key] = target.inputs ? { ...target, inputs: forDevice(target.inputs, null) } : target;
       continue;
     }
     const devices = devicesOf(key);
@@ -148,7 +153,9 @@ export const deviceTargets = (
         // a device outside the acceptance devices has no daemon key, image hashes or patchkit key in dist/bytes, so a cached result could not follow its inputs
         ...(ALL_DEVICES.includes(device) ? {} : { cache: false }),
         // a device without a SHARC DSP has no entry in dist/daemons.json: its daemon is the build without a core
-        ...(NO_DSP.includes(device) ? { dependsOn: [...target.dependsOn, DAEMON_NODSP] } : {}),
+        ...(NO_DSP.includes(device)
+          ? { dependsOn: target.dependsOn.map((task) => (task === DAEMONS ? DAEMON_NODSP : task)) }
+          : {}),
         inputs: [...forDevice(target.inputs, device), { env: 'DIGI_DEVICE' }],
         options: { ...target.options, env: { ...target.options.env, DIGI_DEVICE: device } },
       };
@@ -202,18 +209,57 @@ export const checkSubjectCoverage = (root, recs, subjects, byId, own) => {
 
 const ALL_DEVICES = ['dt2', 'dn2'];
 const KNOWN_DEVICES = ['dt2', 'dn2', 'st'];
+// A record's `devices`: a list of device ids, or a capability selector `{ where: 'memory.runtime_buffers', is: 'heap' }` or `{ where: 'patch_sets.emulator', contains: 'core/health' }` that names
+// the devices whose device data (devices/*.toml) has that value or list element. The one place a selector becomes a list.
+export const recordDevices = (devices, workspaceRoot, owner) =>
+  devices && !Array.isArray(devices) && typeof devices === 'object' && 'where' in devices
+    ? deviceShortsWhere(devices, workspaceRoot, owner)
+    : devices;
+
 const unionDevices = (lists) => KNOWN_DEVICES.filter((d) => lists.some((list) => list.includes(d)));
 
+// What a record without `devices` runs on: the intersection of the pack devices of every module it declares (its `modules`, the
+// sources of its `aliases`, and the project's own module `ownId` with `projectDevices`), so a half exists only where all its
+// packs can exist. Without a project module the base is the ready-snapshot devices. `moduleDevices(id)`: the pack devices of a
+// module, undefined for an id with no manifest. `dropped`: the devices of the base that the intersection loses, with the first
+// module that lacks each.
+export const defaultDevices = (rec, projectDevices, ownId, moduleDevices) => {
+  const base = projectDevices ?? ALL_DEVICES;
+  const sets = [];
+  if (projectDevices) sets.push([ownId, projectDevices]);
+  for (const id of [...(rec.modules ?? []), ...Object.values(rec.aliases ?? {})]) {
+    const list = moduleDevices?.(id);
+    if (list) sets.push([id, list]);
+  }
+  const devices = KNOWN_DEVICES.filter((d) => base.includes(d) && sets.every(([, list]) => list.includes(d)));
+  const dropped = KNOWN_DEVICES.filter((d) => base.includes(d) && !devices.includes(d)).map((device) => ({
+    device,
+    module: sets.find(([, list]) => !list.includes(device))[0],
+  }));
+  return { devices, dropped };
+};
+
 // The devices a device test file runs on (docs/TESTING.md "Nx gate"): the `devices` of the runtimeAcceptance records that
-// list the file, else `projectDevices` (the pack devices of a module project), else both. A file that the records do not list
-// runs on `projectDevices` or both.
-export const fileDevices = (file, recs, projectDevices) => {
+// list the file, else the default of its records (`defaultDevices`), else `projectDevices` (the pack devices of a module
+// project), else both.
+export const fileDevices = (file, recs, projectDevices, workspaceRoot, ownId, moduleDevices) => {
   const own = recs.filter((rec) => rec.files?.includes(file));
-  const declared = own.filter((rec) => rec.devices !== undefined);
+  // `"devices": "all"` is every known device, the cold-booting ones included, without naming them
+  const declared = own
+    .filter((rec) => rec.devices !== undefined)
+    .map((rec) => ({
+      ...rec,
+      devices: rec.devices === 'all' ? KNOWN_DEVICES : recordDevices(rec.devices, workspaceRoot, file),
+    }));
   for (const rec of declared)
     if (!Array.isArray(rec.devices) || !rec.devices.length || rec.devices.some((d) => !KNOWN_DEVICES.includes(d)))
       throw new Error(`metadata.runtimeAcceptance devices of ${file} must be a list of ${KNOWN_DEVICES.join(', ')}`);
-  const list = declared.length ? unionDevices(declared.map((rec) => rec.devices)) : (projectDevices ?? ALL_DEVICES);
+  const defaults = own.filter((rec) => rec.devices === undefined);
+  const list = declared.length
+    ? unionDevices(declared.map((rec) => rec.devices))
+    : defaults.length
+      ? unionDevices(defaults.map((rec) => defaultDevices(rec, projectDevices, ownId, moduleDevices).devices))
+      : (projectDevices ?? ALL_DEVICES);
   if (!list.length) throw new Error(`${file} has no device to run on`);
   return list;
 };
@@ -230,21 +276,19 @@ const fileTargets = (
   opts = {},
 ) => {
   const allName = `${name}-all`;
-  const merge = opts.mergeTests ?? [];
-  const isMerge = (test) => !opts.twin || merge.includes(test);
-  // `merge`: the key of the merge target (the target everything selects); the `-all` twins keep the full key.
-  const build = (list, narrow, recList = recs, merge = false, fullTier = false, siblingTests = []) =>
+  // One key per file: every test file, a `metadata.mergeTests` file included, takes the narrow key. The `-all` twins have the
+  // same inputs and differ only in the run environment (DIGIKIT_TIER=full); they go in 4b.
+  const build = (list, recList = recs, fullTier = false, siblingTests = []) =>
     deviceTarget(root, list, recList, imageInput, importInputs, pythonInputs, uploadable, {
       ...opts,
-      narrow,
-      merge,
+      narrow: true,
+      merge: false,
       fullTier,
       siblingTests,
     });
   if (tests.length === 1) {
-    const [test] = tests;
-    const targets = { [name]: build(tests, !isMerge(test), recs, Boolean(opts.twin)) };
-    if (opts.twin) targets[allName] = build(tests, false, recs, false, true); // the full key for every test, a merge test included
+    const targets = { [name]: build(tests) };
+    if (opts.twin) targets[allName] = build(tests, recs, true);
     return targets;
   }
   const targets = {};
@@ -254,30 +298,25 @@ const fileTargets = (
     const child = `${name}--${suffix}`;
     if (targets[child]) throw new Error(`Two device tests of ${root} map to ${child}`);
     const own = recs.filter((rec) => rec.files?.includes(test));
-    const narrow = !isMerge(test);
     // A sibling test file is not an input. This file's own closure comes from importInputs.
-    const make = (isNarrow, merge = false, fullTier = false) =>
+    const make = (fullTier = false) =>
       build(
         [test],
-        isNarrow,
         own.length ? own : recs,
-        merge,
         fullTier,
         tests.filter((t) => t !== test),
       );
-    targets[child] = make(narrow, Boolean(opts.twin));
-    if (opts.twin) all[`${allName}--${suffix}`] = make(false, false, true);
+    targets[child] = make();
+    if (opts.twin) all[`${allName}--${suffix}`] = make(true);
   }
-  // Nx selects a target by its inputs, so the parents keep the inputs of the whole project: the merge parent the merge key
-  // (without the driver packages), the `-all` parent the full key.
-  const { inputs } = build(tests, false);
-  const mergeInputs = opts.twin ? build(tests, false, recs, true).inputs : inputs;
+  // Nx selects a target by its inputs, so the parents keep the inputs of the whole project (the narrow key).
+  const { inputs } = build(tests);
   const children = Object.keys(targets);
   if (opts.twin) {
     for (const [key, value] of Object.entries(all)) if (typeof value !== 'string') targets[key] = value;
     targets[allName] = { executor: 'nx:noop', inputs, dependsOn: Object.keys(all) };
   }
-  targets[name] = { executor: 'nx:noop', inputs: mergeInputs, dependsOn: children };
+  targets[name] = { executor: 'nx:noop', inputs, dependsOn: children };
   return targets;
 };
 
@@ -386,6 +425,7 @@ export const testOnlyNodes = (
       false,
       {
         twin: targetName === 'test-device',
+        moduleDevices: (id) => (byId.has(id) ? packDevices(byId.get(id).manifest) : undefined),
         subjects: config.implicitDependencies,
         // subjects that are built to objects: their root, to leave the built sources out of the key. Their bytes reach the run
         // through the image hashes (`devices`: the devices whose image holds the subject) or, for a subject that is packed

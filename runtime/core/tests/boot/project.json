@@ -18,16 +18,8 @@
         "dsp": "sharc",
         "modules": [
           "test/c-demo",
-          "test/dyn-dn2",
-          "test/dyn-crash",
-          "test/sine",
-          "core/services/machines"
-        ],
-        "incidental": [
-          {
-            "module": "core/services/machines",
-            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
-          }
+          "test/entry-demo",
+          "test/dyn-crash"
         ],
         "plusdrive": true
       },
@@ -64,8 +56,30 @@
       },
       {
         "files": [
+          "select-usb.device.test.ts"
+        ],
+        "dsp": "zero",
+        "firmwareOnly": "the USB SELECT writes the record the next boot of the real firmware reads, and that boot reports every module of the selection loaded (MOD_LOAD)",
+        "modules": [
+          "digikit/debug",
+          "test/c-demo"
+        ],
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its log: the events say when each module of the selection is in; its own behaviour is not asserted here"
+          }
+        ],
+        "plusdrive": true
+      },
+      {
+        "files": [
           "heap-claim.device.test.ts"
         ],
+        "devices": {
+          "where": "memory.runtime_buffers",
+          "is": "heap"
+        },
         "dsp": "zero",
         "modules": [],
         "plusdrive": true,

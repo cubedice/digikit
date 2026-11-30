@@ -20,7 +20,7 @@ export function acknowledgedPanel(session: PanelSession, { timeoutMs = 30_000, p
   const queueLiteral = portAnchorAddress(device, firmware, 'cf.view.site.ui_loop.queue_lit');
 
   async function edge(name: string | number, down: boolean): Promise<void> {
-    const code = button(name);
+    const code = button(name, device);
     const position =
       code >= 1 && code <= profile.panel.linear_channels * 8
         ? [Math.floor((code - 1) / 8), (code - 1) % 8]

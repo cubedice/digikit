@@ -3,9 +3,26 @@ import { noteActivity } from '@digi/workbench-core/transfer/activity.ts';
 import { sourceKind, type Prepared } from '@digi/dk-session/dksample';
 import type { SampleEntry, SamplesBackend } from '@digi/dk-session/samples';
 import type { SampleConnection, SampleDeviceContext, SampleDeviceSession } from '../src/samples/device-session';
+import { usageOf } from '@digi/workbench-core/target-ops/store.ts';
+import type { DkEntry } from '@digi/dk-session';
 import { control, delay, deviceRead, sampleTree, sim } from './sim';
 
 const NAME = 'Digitakt II';
+const SPACE = { free: 3.1 * 2 ** 30, total: 4 * 2 ** 30 };
+
+/** Every file of the simulated sample tree as a store entry under `samples/`, as the real session lists them. */
+function storeEntries(): DkEntry[] {
+  const out: DkEntry[] = [];
+  const walk = (dir: string) => {
+    for (const e of sampleTree.get(dir) ?? []) {
+      const path = dir === '' ? e.name : `${dir}/${e.name}`;
+      if (e.kind === 'folder') walk(path);
+      else out.push({ path: `samples/${path}`, size: e.size, hash: '1'.padStart(64, '0') });
+    }
+  };
+  walk('');
+  return out;
+}
 
 export function createSampleDeviceSessions({ connection }: { connection: () => SampleConnection }) {
   let puts = 0;
@@ -30,7 +47,7 @@ export function createSampleDeviceSessions({ connection }: { connection: () => S
         return [...(sampleTree.get(clean(folder)) ?? [])];
       },
       async space() {
-        return { free: 3.1 * 2 ** 30, total: 4 * 2 ** 30 };
+        return { ...SPACE };
       },
       async canMkdir() {
         return sim.mkdir;
@@ -88,7 +105,7 @@ export function createSampleDeviceSessions({ connection }: { connection: () => S
       },
       async put(folder, file, onProgress) {
         if (sim.link === 'fallback' && sent++ === 1 && current())
-          setLink({ state: 'fallback', reason: 'the device did not answer within 2 s' });
+          setLink(backend.kind, { state: 'fallback', reason: 'the device did not answer within 2 s' });
         if (sim.putfail && puts++ === 1) throw new Error(`open /tst/${file.name}: the device answered status 0`);
         const total = file.stored.length;
         const step = Math.max(1, Math.round(sim.speed * 1024 * 1024 * 0.1));
@@ -146,13 +163,21 @@ export function createSampleDeviceSessions({ connection }: { connection: () => S
     };
 
     return {
-      async open(purpose) {
+      async identify() {
+        return {
+          name: NAME,
+          runtime: '0.9.4',
+          locations: [{ kind: 'stock-rpc', label: '+Drive Samples', apply: 'live' }],
+        };
+      },
+      async open(kind, purpose) {
         if (purpose === 'read') control.counts.deviceRead++;
         const { asked, noteConnection } = connection();
         await asked(() => deviceRead(binding.session));
         check();
         if (sim.link !== 'none' && !(sim.link === 'fallback' && sent > 1))
           setLink(
+            kind,
             sim.link === 'sysex'
               ? { state: 'sysex' }
               : sim.link === 'wrongmode'
@@ -162,15 +187,12 @@ export function createSampleDeviceSessions({ connection }: { connection: () => S
                   : { state: 'bulk' },
           );
         noteConnection({ type: 'answered', device: { id: 'dt2', name: NAME, runtime: '0.5.2' } });
-        return {
-          name: NAME,
-          runtime: '0.9.4',
-          hasRuntime: true,
-          samples: 'stock-rpc',
-          apply: 'live',
-          backend,
-          link: 'sysex',
-        };
+        return backend;
+      },
+      async usage() {
+        await deviceRead(binding.session);
+        check();
+        return usageOf(storeEntries(), SPACE);
       },
       async release() {},
     };

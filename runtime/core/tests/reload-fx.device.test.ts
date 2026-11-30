@@ -1,12 +1,12 @@
 import path from 'node:path';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
-import { button, pollUntil, waitClock } from '@digi/test-support';
+import { pollUntil, waitClock, word } from '@digi/test-support';
 import { commitNameHash } from '@digi/test-support/commit-records';
 import { expect } from 'vitest';
 import type { TestRuntime } from '@digi/regression/test-runtime.ts';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { REDRAW, SETTLE, pickSine, stableFrameHash } from '@digi/regression/runtime/panel-waits.ts';
-import { bounded, rpc, word } from '@digi/regression/runtime/guest-access.ts';
+import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
 import { captureNote } from '@digi/regression/runtime/note-capture.ts';
 import { frames } from '@digi/regression/runtime/dsp-state.ts';
 import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
@@ -14,7 +14,7 @@ import { createFxKitUi } from '@digi/regression/runtime/fx-kit-ui.ts';
 import { kitMenu, kitSlotOne } from '@digi/regression/runtime/fx-track-ui.ts';
 import { serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
 import { effectPage, mainPage, pageKit } from '@digi/regression/runtime/fx-pages-ui.ts';
-import { wordBase } from '@digi/regression/runtime/memory.ts';
+import { wordBase } from '@digi/test-support';
 import { fxProfile } from '@digi/regression/runtime/device-data.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
@@ -241,11 +241,11 @@ async function loadKitSlot(rt: TestRuntime, n: number): Promise<void> {
   await kitSlotOne(rt);
   for (let i = 1; i < n; i++) await rt.ui.tap('DOWN', { until: { ms: 80, why: REDRAW } });
   try {
-    await bounded(() => rt.session.client.inputButton(button('YES'), true));
+    await bounded(() => rt.session.client.inputButton(rt.session.key('YES'), true));
     await rt.ui.wait({ ms: 60, why: SETTLE });
-    await bounded(() => rt.session.client.inputButton(button('YES'), false));
+    await bounded(() => rt.session.client.inputButton(rt.session.key('YES'), false));
   } finally {
-    await bounded(() => rt.session.client.inputButton(button('YES'), false));
+    await bounded(() => rt.session.client.inputButton(rt.session.key('YES'), false));
   }
   await rt.ui.wait({ ms: 600, why: 'the kit loader runs and the firmware redraws (the load counter is read after)' });
 }

@@ -1,6 +1,8 @@
 export * from './clone.ts';
 export * from './emulator-config.ts';
 export * from './golden.ts';
+export * from './guest-memory.ts';
+export * from './session-memory.ts';
 export * from './firmware-inputs.ts';
 export * from './keys.ts';
 export * from './module-path.ts';
@@ -9,4 +11,8 @@ export * from './emulated-clock.ts';
 export * from './input-path.ts';
 export * from './boot-window.ts';
 export * from './boot-window-emulator.ts';
+export * from './machine-list.ts';
+export * from './sound-menu.ts';
 export * from './oled-png.ts';
+export * from './replay-daemon.ts';
+export * from './replay-guard.ts';

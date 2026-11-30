@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { DkSession } from '@digi/dk-session';
 import type { Device } from '@digi/test-support';
 import { moduleArtifact } from './module-artifact.ts';
-import { neededServices, portFile, servicePath, servicesSidecar, type CardService } from './service-files.ts';
+import { neededServices, cardPortFile, servicePath, servicesSidecar, type CardService } from './service-files.ts';
 
 /**
  * A packed module for a card: the file, and the services it needs when the file is not an Nx pack output (a package a proof was given
@@ -37,7 +37,7 @@ function seedServiceFiles(seed: string, device: Device, services: CardService[])
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.copyFileSync(moduleArtifact(device, service.moduleId), to);
   }
-  const port = portFile(device);
+  const port = cardPortFile(device);
   fs.mkdirSync(path.join(root, path.dirname(port.name)), { recursive: true });
   fs.copyFileSync(port.file, path.join(root, port.name));
 }
@@ -78,7 +78,7 @@ export async function putServices(
   needs: string[],
 ): Promise<void> {
   if (!needs.length) return;
-  const port = portFile(device);
+  const port = cardPortFile(device);
   const portBytes = fs.readFileSync(port.file);
   await dk.put(port.name, portBytes);
   if (!(await dk.verifyFile(port.name, portBytes)))

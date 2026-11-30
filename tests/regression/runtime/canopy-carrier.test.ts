@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { button, repoRoot } from '@digi/test-support';
+import { repoRoot } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { withSession } from '../session-handle.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
@@ -99,17 +99,17 @@ test('live carrier renders held keys and retires each release independently', as
     );
   await shot('before');
   const key = async (name: string) => {
-    await session.client.inputButton(button(name), true);
+    await session.client.inputButton(session.key(name), true);
     await delay(300);
-    await session.client.inputButton(button(name), false);
+    await session.client.inputButton(session.key(name), false);
     await delay(1200);
   };
   const selectMachine = async (direction: 'UP' | 'DOWN') => {
-    await session.client.inputButton(button('FUNC'), true);
+    await session.client.inputButton(session.key('FUNC'), true);
     try {
       await key('SRC');
     } finally {
-      await session.client.inputButton(button('FUNC'), false);
+      await session.client.inputButton(session.key('FUNC'), false);
     }
     await shot('menu');
     await key(direction);
@@ -243,11 +243,11 @@ test('live carrier renders held keys and retires each release independently', as
   ]);
 
   const previousPattern = await session.client.memPeek(admission + 12);
-  await session.client.inputButton(button('PTN'), true);
+  await session.client.inputButton(session.key('PTN'), true);
   try {
     await key('TRIG 2'); // Pattern selection, not a note audition.
   } finally {
-    await session.client.inputButton(button('PTN'), false);
+    await session.client.inputButton(session.key('PTN'), false);
   }
   await expect.poll(() => session.client.memPeek(admission + 12), { timeout: 15_000 }).not.toBe(previousPattern);
   await expect.poll(() => word(10), { timeout: 15_000 }).toBe(4);

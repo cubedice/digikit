@@ -14,7 +14,7 @@ import { instrumentSymbols } from '@digi/regression/runtime/instrument-symbols.t
 import { waitInstrumentReady } from '@digi/regression/runtime/instrument-ready.ts';
 import { acknowledgedPanel } from '@digi/regression/runtime/panel-ack.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
-import { portFile } from '@digi/regression/runtime/service-files.ts';
+import { cardPortFile } from '@digi/regression/runtime/service-files.ts';
 import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
 import { openDigikitMenu } from '@digi/regression/runtime/flows/menu.ts';
 import { seedModules } from '@digi/regression/runtime/card-seed.ts';
@@ -89,7 +89,7 @@ describeOn('dt2', 'CANOPY needs on the DT2', () => {
     // take arena too: each its image block (`patchkit needs` of the packed file the card holds) and the block of its keys table (as
     // `inferred-needs.device.test.ts` of the runtime counts a provider).
     // and the port file the services resolve their firmware names from (upstream since the merge): a provider of the arena as well, counted the same way
-    const services = [...['machines', 'instrument', 'track-keyboard'].map((name) => moduleArtifact('dt2', `core/services/${name}`)), portFile('dt2').file];
+    const services = [...['machines', 'instrument', 'track-keyboard'].map((name) => moduleArtifact('dt2', `core/services/${name}`)), cardPortFile('dt2').file];
     const [needs, ...serviceNeeds] = (await needsOf([moduleFile, ...services])) as [Record<string, number>, ...Record<string, number>[]];
     const provided = services.reduce(
       (sum, file, i) => sum + serviceNeeds[i]!.ARENA! + block(fs.readFileSync(file).readUInt32BE(0x94)),

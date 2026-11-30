@@ -1,5 +1,6 @@
 // Build and pack: the patchkit command, the build input lists and the build-objects, pack and pack-aliases targets.
 // It does not hold device-test cache keys (device-test-keys.mjs) or the shape of test targets (device-tests.mjs).
+import { dirname } from 'node:path';
 import { packOut, packMap, servicesOut, manifestClosure, manifestArgs, packDevices } from './module-manifests.mjs';
 import { BUILD_SOURCES, NOT_DOCS_OR_CONFIG } from './not-build-inputs.mjs';
 import { packSourceInputs } from './pack-inputs.mjs';
@@ -54,12 +55,12 @@ export const scopedManifestInputs = (inputs, manifests) => [
 
 // Core generation reads the allocation providers and declarations of the complete core library.
 // Build inputs follow manifest/source ownership, never the module's acceptance relationships.
-export const packInputs = (workspaceRoot, byId, manifests) => [
+export const packInputs = (workspaceRoot, byId, manifests, own) => [
   ...scopedManifestInputs(
     BUILD_INPUTS.filter((input) => input !== `^${BUILD_SOURCES}` && input !== SDK_INCLUDE_GLOB),
     manifests,
   ),
-  ...packSourceInputs(workspaceRoot, byId, manifests),
+  ...packSourceInputs(workspaceRoot, byId, manifests, { own }),
 ];
 
 // Like pack, build-objects reads the sources of the module's manifest closure (packSourceInputs) and the patchkit binary it
@@ -107,7 +108,7 @@ export const packTarget = (workspaceRoot, byId, m, devices) => {
     executor: 'nx:run-commands',
     cache: false,
     inputs: [
-      ...packInputs(workspaceRoot, byId, manifests),
+      ...packInputs(workspaceRoot, byId, manifests, m.id),
       ...serviceManifests(byId).map((file) => `{workspaceRoot}/${file}`),
     ],
     dependsOn: ['patchkit:cli'],
@@ -118,7 +119,7 @@ export const packTarget = (workspaceRoot, byId, m, devices) => {
     ]),
     options: {
       commands: [
-        'mkdir -p dist/modules/dt2 dist/modules/dn2',
+        `mkdir -p ${devices.map((d) => dirname(packOut(d, m))).join(' ')}`,
         ...devices.map(
           (d) =>
             `${PK} pack ${m.id} ${manifestArgs(manifests)} --device ${d} --addrmap ${packMap(d, m)} -o ${packOut(d, m)} && ${PK} services --device ${d} ${packOut(d, m)} > ${servicesOut(d, m)}`,
@@ -192,6 +193,7 @@ export const dkmodExportTarget = (id, hasPage, version) => ({
 // Returns undefined when no record names an alias with a known source module.
 export const packAliasesTarget = (workspaceRoot, byId, recs) => {
   const aliasCmds = [];
+  const aliasDirs = new Set();
   const aliasOutputs = [];
   const aliasSources = new Set();
   const sourceOfAlias = new Map();
@@ -211,6 +213,7 @@ export const packAliasesTarget = (workspaceRoot, byId, recs) => {
         if (existing && existing !== alias)
           throw new Error(`Pack aliases ${existing} and ${alias} both write ${output}`);
         aliasOfOutput.set(output, alias);
+        aliasDirs.add(dirname(output));
         aliasCmds.push(
           `${PK} pack ${source} ${manifestArgs(manifestClosure(byId, [source]))} --device ${d} --name ${alias} -o ${output} && ${PK} services --device ${d} ${output} > ${servicesOut(d, src.manifest, alias)}`,
         );
@@ -225,7 +228,7 @@ export const packAliasesTarget = (workspaceRoot, byId, recs) => {
     dependsOn: ['patchkit:cli', ...[...aliasSources].map((s) => `${s}:pack`)],
     outputs: aliasOutputs,
     options: {
-      commands: ['mkdir -p dist/modules/dt2 dist/modules/dn2', ...aliasCmds],
+      commands: [`mkdir -p ${[...aliasDirs].join(' ')}`, ...aliasCmds],
       parallel: false,
       cwd: '.',
     },

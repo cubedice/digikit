@@ -9,7 +9,7 @@ cpu = "cf"
 sig = "u8 *()"
 rule.dt2 = { kind = "cf_ptr", hash = "ec84bde0abe50c47c39ea02790968411", offset = 0x46, len = 4 }
 rule.dn2 = { kind = "cf_ptr", hash = "ec84bde0abe50c47c39ea02790968411", offset = 0x46, len = 4 }
-rule.st = { kind = "cf_ptr", hash = "6160202d919e6585ec40c9aed1372118", offset = 0x62, len = 4, mark = "O" }
+rule.st = { kind = "cf_ptr", hash = "6160202d919e6585ec40c9aed1372118", offset = 0x62, len = 4 }
 mark = "D"
 users = ["core/digikit-menu", "core/services/track-keyboard", "core/services/instrument"]
 doc = "The Brain singleton."
@@ -17,8 +17,9 @@ doc = "The Brain singleton."
 [[value]]
 name = "cf.view.value.brain"
 cpu = "cf"
-devices = ["dt2", "dn2"]
-rule = { kind = "cf_literal", hash = "f3db18895f27b74988ae2789f17c1090", offset = 0xa, len = 4 }
+rule.dt2 = { kind = "cf_literal", hash = "f3db18895f27b74988ae2789f17c1090", offset = 0xa, len = 4 }
+rule.dn2 = { kind = "cf_literal", hash = "f3db18895f27b74988ae2789f17c1090", offset = 0xa, len = 4 }
+rule.st = { kind = "cf_literal", hash = "12c9f7a8eae5568606e517d2be8d1b5b", ordinal = 0, offset = 0xa, len = 4 }
 mark = "D"
 users = ["tests/regression", "core/runtime"]
 doc = "The Brain singleton pointer variable (u32 in RAM, 0 until the Brain is made): the operand of the `tst.l` at the start of the Brain getter (cf.view.fn.brain.instance). The address of each firmware is in its port file. The device tests read the view stack through it (the [ui] brain_ptr fact of the device files)."
@@ -182,7 +183,6 @@ name = "cf.view.fn.view_ctor"
 cpu = "cf"
 sig = "void (u8 *this, const char *name)"
 rule = { kind = "cf_func", hash = "25fcb970d10a1353214d124c7922d34c", offset = 0x0, len = 4 }
-devices = ["dt2", "dn2"]
 mark = "V"
 users = ["core/ui"]
 doc = "`View::View(this, name)`: DT2 0x4011b06e, DN2 0x4011c9e2. Builds the handler bases and secondary vptrs, stores `name` (not copied) at +0x28 and the View vptr at +0, zeroes +0x1c..+0x24, +0x2c and +0x34..+0x48. It does not clear +0x14, +0x16, +0x17 or +0x30: allocate zeroed."

@@ -1,14 +1,14 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DkSession, EmuUsbTransport, frame, parseReply, steppedClock } from '@digi/dk-session';
 import { RpcError } from '@digi/control-client';
-import { PROGRESS_HANG_S, resolveInputs, type Device, type RuntimeBaseline, type Session } from '@digi/test-support';
+import { PROGRESS_HANG_S, resolveInputs, type Device, type Session } from '@digi/test-support';
 import { describe, expect } from 'vitest';
 import { expectNoGuardHits } from '../free-region-guard.ts';
-import { withReusablePatchedSession } from '../reusable-session.ts';
+import { runtimeRig } from './rig/runtime-rig.ts';
+import type { SafetyReport } from './rig/rig-options.ts';
 import type { RuntimeCase } from '../test-runtime.ts';
 import { withWaitApi } from '../wait-api.ts';
 import { bootInfo, bootInfoLoaded, pokeKnob } from './guest-mailbox.ts';
@@ -19,24 +19,17 @@ import type { CardSpec } from './card-spec.ts';
 import { cachedCard, cachedCardId, cardSpecKey, fileSha } from './card-cache.ts';
 import { uploadStore } from './device-data.ts';
 import { bounded, rpc } from './guest-access.ts';
-import { liveMemory, runtimeCode } from './memory-cell.ts';
-import { options } from './devices.ts';
 import { SETTLE } from './panel-waits.ts';
-import { drainInputs, withPausedFxProtocol } from './fx-session.ts';
+import { drainInputs } from './input-drain.ts';
+import { withPausedFxProtocol } from './paused-fx-protocol.ts';
 import { refusePausedProtocol, RigMode } from './paused-protocol.ts';
 import { emulatorDk, pollEmulated } from './waits.ts';
-import { record } from './artifacts.ts';
-import { FIRMWARE, FULL_TIER, claimRunDir, selectDevices, skipEmptyHalf } from './devices.ts';
+import { FIRMWARE, FULL_TIER, selectDevices, skipEmptyHalf } from './devices.ts';
 import { moduleArtifact, moduleStorePath } from './module-artifact.ts';
-import { neededServices, portFile, requireCoupledForServices, servicePath } from './service-files.ts';
+import { serviceEntries } from './card-builder.ts';
+import { cardPortFile, requireCoupledForServices } from './service-files.ts';
 import { expectRuntimeUi } from './ready.ts';
-import {
-  planSymbol,
-  prepareRuntimePlanListedOffline,
-  prepareRuntimePlanOffline,
-  validateRuntimePlan,
-  type PreparedRuntimePlan,
-} from './runtime-plan.ts';
+import { validateRuntimePlan, type PreparedRuntimePlan } from './runtime-plan.ts';
 import {
   cardAfter,
   cardOverlay,
@@ -44,8 +37,6 @@ import {
   overlayFile,
   overlayRecords,
   overlayWrites,
-  runtimeSafety,
-  runtimeWatchEnv,
   withoutOwn,
 } from './write-safety.ts';
 import { systemPackageSectors } from './system-package.ts';
@@ -82,45 +73,61 @@ export function cardRigs(label: string, o: CardRigOptions, define: (rig: CardRig
  * and loads its own cards in the same daemon. After the daemon closes, every sequenced watch log and every exported overlay is checked.
  */
 export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): CardRig {
-  let prepared: PreparedRuntimePlan;
-  let artifacts = '';
-  let watchOutput = '';
   let image = '';
   let clone = '';
   let closed = 0;
   let seq = 0;
   let cap: number | undefined;
   let stepping: { dk: DkSession; transport: EmuUsbTransport } | undefined;
-  const overlays: string[] = [];
-  const cardServices = new Set<string>();
-  const epochs = new Set<number>();
   const mode = new RigMode(async () => (await fixture.runtime.session.status()).mode);
-  const extra = new Set(o.storeExtra ?? []);
-  // The runtime's claimed block of each boot seen at a case end (a heap device claims it after the watch is armed, so the watch's own `ALLOW_PC` cannot name it).
-  const claimed = new Map<string, [number, number]>();
-  const symbols = [...(o.plain ? [] : ['DKRT_BOOT', 'DKRT_HOST_DIR']), ...(o.symbols ?? [])];
+  const symbols = [...(o.plain ? [] : ['DKRT_HOST_DIR']), ...(o.symbols ?? [])];
+  // The runtime plan, the artifact directory and the write watch of the current daemon (a heap device claims its block after the watch is armed: the rig's watch notes it at each case end).
+  const parts = () => reusable.parts();
+  const plan = () => parts().prepared!.plan;
 
-  const baseline = (cardImage: string, deliverExceptions = o.deliverExceptions): RuntimeBaseline => {
-    if (o.roots && !prepared.preparedImage)
-      throw new Error('the explicit runtime plan lacks a prepared image identity');
-    const boot = o.plain ? 0 : planSymbol(prepared.plan, 'DKRT_BOOT');
-    return {
-      cardImage,
-      preparedImage: prepared.preparedImage,
-      guard: { protect: o.plain ? [] : [{ lo: boot, hi: boot + 8, label: 'runtime boot identity' }], allow_pc: [] },
-      deliverExceptions,
-      initialButtons: o.initialButtons,
-      relaxedReady: o.relaxFs,
-      paused: o.hold,
-    };
-  };
+  // rigPlan decides: a device with prebuilt images copies the listed roots' image; any other builds the emulator patch set image with `o.patchExec`
+  const rt = runtimeRig(device, scope, {
+    image: o.plain
+      ? { kind: 'plain', symbols, roots: o.roots, exec: o.patchExec }
+      : { kind: 'listed', roots: o.roots, symbols, exec: o.patchExec },
+    dsp: o.dsp,
+    cards: { initial: o.initial },
+    safety: {
+      policy: 'default',
+      storeExtra: o.storeExtra,
+      uploads: o.uploads,
+      faults: o.faults,
+      onClose: (report) => checkSafety(report),
+    },
+    hold: o.hold,
+    relaxFs: o.relaxFs,
+    startEmpty: o.startEmpty,
+    deliverExceptions: o.deliverExceptions,
+    initialButtons: o.initialButtons,
+    stallMs: o.stallMs,
+    env:
+      typeof o.env === 'function'
+        ? (prepared) => (o.env as (p: PreparedRuntimePlan) => Record<string, string>)(prepared!)
+        : o.env,
+    evidence: {
+      caseEnd: async (runtime) => {
+        const { session } = runtime;
+        stepping?.dk.cancelPending();
+        stepping = undefined;
+        rt.overlays.push(await exportOverlay(session, `case-${++closed}`));
+        await bounded(() => expectNoGuardHits(session));
+        if (!o.faults) await bounded(() => session.expectNoFault(`case ${closed}`));
+      },
+    },
+  });
+  const baseline = rt.cardBaseline;
   const freshDir = (session: Session, tag = 'card') => {
     fs.mkdirSync(session.runDir, { recursive: true });
     return fs.mkdtempSync(path.join(session.runDir, `${tag}-`));
   };
   /** The overlay file of the session's card writes: by default only what the guest wrote since the load (`raw`: the daemon's whole overlay). */
   const exportOverlay = async (session: Session, tag: string, raw = false) => {
-    const file = path.join(artifacts, `${tag}.overlay.bin`);
+    const file = path.join(parts().artifacts, `${tag}.overlay.bin`);
     await rpc(session, 'card.overlay', { path: file });
     if (!raw) fs.writeFileSync(file, withoutOwn(fs.readFileSync(file), cardOverlay(image)));
     return file;
@@ -138,18 +145,21 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
     const files = modules.map((m) => (typeof m === 'string' ? mod(m) : m));
     // the services that these modules need go on the card too, as packed, with the port file of the firmware (`service-files.ts`)
     // only the files of `modules/` are modules: samples, other data and the service files of a test have no NEEDS
-    const needed = neededServices(files.filter((m) => m.name.startsWith('modules/')).map((m) => m.file));
+    const needed = serviceEntries(
+      device,
+      files.filter((m) => m.name.startsWith('modules/')).map((m) => m.file),
+    );
     const services: { name: string; file: string }[] = needed
-      .filter((n) => !files.some((m) => m.name === servicePath(n.service)))
-      .map((n) => ({ name: servicePath(n.service), file: moduleArtifact(device, n.moduleId) }));
+      .filter((n) => !files.some((m) => m.name === n.name))
+      .map(({ name, file }) => ({ name, file }));
     // the port file the services resolve their firmware names from (a test that lists its own port file keeps it)
     if (
       (services.length || files.some((m) => m.name.startsWith('services/'))) &&
       !files.some((m) => m.name.startsWith('ports/'))
     )
-      services.push(portFile(device));
+      services.push(cardPortFile(device));
     requireCoupledForServices([...files, ...services], o.dsp);
-    for (const n of needed) cardServices.add(n.service);
+    parts().watch?.addCardServices(needed.map((n) => n.service));
     const options = {
       ...(o.project ? { syx: resolveInputs(device, FIRMWARE[device]).syx } : {}),
       ...rest,
@@ -161,104 +171,42 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
     return cachedCard(key, (work) => buildCard(device, { ...options, dir: work, name: 'card' }));
   };
 
-  const fixture = withReusablePatchedSession(
-    {
-      ...options(device),
-      runDirClaim: () => claimRunDir(device),
-      protocolCall: (call) => refusePausedProtocol(call, mode),
-      ...(o.stallMs !== undefined ? { stallMs: o.stallMs } : {}),
-      dsp: o.initial === 'small' ? 'cold' : o.dsp,
-      startEmpty: o.startEmpty,
-      env: async () => {
-        artifacts = fs.mkdtempSync(
-          path.join(os.tmpdir(), `digi-${scope.split(':')[0]!.replace(/\W+/g, '-')}-${device}-`),
-        );
-        console.info('card scenario artifacts:', artifacts);
-        const target = { device, firmware: FIRMWARE[device] };
-        prepared = o.roots
-          ? await prepareRuntimePlanListedOffline(target, artifacts, artifacts, symbols, { modules: o.roots })
-          : await prepareRuntimePlanOffline(target, artifacts, artifacts, symbols);
-        watchOutput = path.join(artifacts, 'writewatch.jsonl');
-        // a plain image has no runtime areas to watch
-        const env = o.plain ? {} : runtimeWatchEnv(prepared.planFile, watchOutput);
-        record(artifacts, 'watch-environment', env);
-        return {
-          ...env,
-          ...(o.relaxFs ? { DIGI_COLD_RELAX_FS: '1' } : {}),
-          ...(typeof o.env === 'function' ? o.env(prepared) : o.env),
-        };
-      },
+  /** The checks after the daemon has closed: the write watch and the flush check over every boot, the card writes of every case (Python `common_checks`, or `common_checks_upload`). */
+  const checkSafety = (report: SafetyReport) => {
+    expect(report.write_events, 'write-watch on cf.expansion over every boot: no stray write').toBe(0);
+    expect(report.flush_hits, 'flush check over every boot: no hit').toBe(0);
+    // A blank small card is formatted by the stock firmware (writes below the store area): the test's own
+    // "nothing written in the store range" check is the one that counts there, as in Python `run_card_small`.
+    if (o.initial === 'small') {
+      // no card-write policy
+    } else if (o.uploads)
+      for (const card of report.overlays)
+        expect(
+          card.outsideStore,
+          `card writes of ${card.path}: the module store range and the firmware project sectors from 0x50000 only`,
+        ).toEqual([]);
+    else
+      for (const card of report.overlays) {
+        expect(
+          card.invalid_store,
+          'card writes in the store range: only the two selection sectors, the settings copies of a settings-writing service and the sectors the scenario writes on purpose',
+        ).toEqual([]);
+        expect(card.invalid_low, 'card writes elsewhere: only the firmware project sectors from 0x50000').toEqual([]);
+      }
+    o.onClose?.(rig, report);
+  };
+
+  const reusable = rt.reusable({
+    initialCard: async (session) => {
+      if (o.initial === 'small') {
+        image = path.join(freshDir(session), 'small-card.img');
+        fs.writeFileSync(image, Buffer.alloc(1 << 20)); // blank; the identity, not the file, sets the capacity
+      } else image = await build(session, 'initial', o.initial?.({ mod }));
+      return image;
     },
-    {
-      prepareBaseline: async (session) => {
-        if (o.startEmpty) {
-          const startup = await session.status();
-          record(artifacts, 'startup-empty', startup);
-          expect(startup.firmware, 'the first baseline starts without firmware').toBeNull();
-          expect(startup.cf, 'no ColdFire runtime exists before the first baseline').toBeUndefined();
-        }
-        // A cold daemon (no firmware at spawn) has no emulator, so no watch summary, for its first epoch.
-        if (o.initial !== 'small' && o.dsp !== 'cold' && !o.startEmpty)
-          epochs.add((await session.status()).epoch as number);
-        if (o.initial === 'small') {
-          image = path.join(freshDir(session), 'small-card.img');
-          fs.writeFileSync(image, Buffer.alloc(1 << 20)); // blank; the identity, not the file, sets the capacity
-        } else image = await build(session, 'initial', o.initial?.({ mod }));
-        return baseline(image);
-      },
-      finishCase: async (runtime) => {
-        const { session } = runtime;
-        stepping?.dk.cancelPending();
-        stepping = undefined;
-        epochs.add(Number((await bounded(() => session.status())).epoch));
-        if (Object.keys(prepared.plan.symbols).some((k) => k.endsWith(':DKRT_MEM')))
-          for (const span of runtimeCode(await bounded(() => liveMemory(session, prepared.plan))))
-            claimed.set(span.join(), span);
-        overlays.push(await exportOverlay(session, `case-${++closed}`));
-        await bounded(() => expectNoGuardHits(session));
-        if (!o.faults) await bounded(() => session.expectNoFault(`case ${closed}`));
-      },
-      tempDirs: () => [artifacts],
-      afterClose: async (_session) => {
-        if (o.plain) return;
-        const report = runtimeSafety(
-          device,
-          watchOutput,
-          overlays,
-          Math.max(1, epochs.size),
-          'default',
-          [...extra],
-          [...cardServices],
-          [...claimed.values()],
-        );
-        record(artifacts, 'lifetime-safety', report);
-        expect(report.write_events, 'write-watch on cf.expansion over every boot: no stray write').toBe(0);
-        expect(report.flush_hits, 'flush check over every boot: no hit').toBe(0);
-        // A blank small card is formatted by the stock firmware (writes below the store area): the test's own
-        // "nothing written in the store range" check is the one that counts there, as in Python `run_card_small`.
-        if (o.initial === 'small') {
-          // no card-write policy
-        } else if (o.uploads)
-          for (const card of report.overlays)
-            expect(
-              card.outsideStore,
-              `card writes of ${card.path}: the module store range and the firmware project sectors from 0x50000 only`,
-            ).toEqual([]);
-        else
-          for (const card of report.overlays) {
-            expect(
-              card.invalid_store,
-              'card writes in the store range: only the two selection sectors, the settings copies of a settings-writing service and the sectors the scenario writes on purpose',
-            ).toEqual([]);
-            expect(card.invalid_low, 'card writes elsewhere: only the firmware project sectors from 0x50000').toEqual(
-              [],
-            );
-          }
-        o.onClose?.(rig, report);
-      },
-    },
-    scope,
-  );
+    protocolCall: (call) => refusePausedProtocol(call, mode),
+  });
+  const fixture = reusable.fixture;
 
   const settle: CardRig['settle'] = async (
     runtime,
@@ -272,11 +220,13 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       return runtime;
     }
     if (o.hold) {
+      // The 300 ms stay although `bootInfoLoaded` polls the guest's boot info: that poll ends when the boot's words are final, not at a fixed frame, so dropping the wait
+      // would move the frame a held test starts from (the point of `hold`), and nothing in the code shows that no test counts from it.
       // Python `settle_ms` (SETTLE_MS, 300 emulated ms), then `wait_dsp`: up to 5 s until no module is still LOADING (its DSP part follows the ColdFire part)
       await runtime.ui.wait({ ms: 300, why: SETTLE });
-      await bootInfoLoaded(runtime.session, prepared.plan);
+      await bootInfoLoaded(runtime.session, plan());
     }
-    await expectRuntimeUi(runtime.session, prepared.plan, artifacts, {
+    await expectRuntimeUi(runtime.session, plan(), parts().artifacts, {
       afterEpoch,
       paused: o.hold,
       emulatedMs: options.emulatedMs,
@@ -294,10 +244,10 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
   const rig: CardRig = {
     device,
     get plan() {
-      return prepared.plan;
+      return plan();
     },
     get artifacts() {
-      return artifacts;
+      return parts().artifacts;
     },
     get runtime() {
       return fixture.runtime;
@@ -312,7 +262,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       return uploadStore(device);
     },
     get overlays() {
-      return overlays;
+      return rt.overlays;
     },
     get dk() {
       if (!stepping) throw new Error('no protocol session: boot with pausedBoot');
@@ -320,17 +270,17 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
     },
     mod,
     cfg(name, bytes) {
-      const file = path.join(artifacts, `cfg-${name}`);
+      const file = path.join(parts().artifacts, `cfg-${name}`);
       fs.writeFileSync(file, bytes);
       return { name: `cfg/${name}`, file };
     },
     card: (spec = {}) => build(fixture.runtime.session, spec.name ?? 'card', spec),
     async boot(cardImage, extraOptions = {}) {
       mode.forget();
-      const next = await fixture.reload(baseline(cardImage, extraOptions.deliverExceptions));
+      const next = await fixture.reload(baseline(cardImage, extraOptions));
       mode.set(o.hold ? 'paused' : 'free');
-      if (prepared.preparedImage) validateRuntimePlan(prepared.plan, next.session);
-      epochs.add(next.epoch);
+      if (parts().prepared?.preparedImage) validateRuntimePlan(plan(), next.session);
+      rt.rememberEpoch(next.epoch);
       image = cardImage;
       cap = undefined;
       return next;
@@ -347,13 +297,13 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       await pollEmulated(
         session,
         async () => {
-          const b = await bootInfo(session, prepared.plan);
+          const b = await bootInfo(session, plan());
           return b.uiReached === 1 && b.safe === (safe ? 1 : 0);
         },
         Boolean,
         { emulatedMs: 300_000, intervalMs: 1000, message: `the UI loop was reached (safe mode: ${safe})` },
       );
-      return bootInfo(session, prepared.plan);
+      return bootInfo(session, plan());
     },
     async restart(runtime, { coreOnly = false } = {}) {
       const { session } = runtime;
@@ -407,7 +357,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       return new Set(sectorsOf(await exportOverlay(fixture.runtime.session, tag)));
     },
     allowStoreWrites(sectors) {
-      for (const s of sectors) extra.add(s);
+      parts().watch?.allowStoreWrites(sectors);
     },
     async waitReset(maxSteps = WAIT_RESET_STEPS) {
       const { session } = fixture.runtime;
@@ -463,7 +413,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       fs.mkdirSync(path.dirname(next), { recursive: true });
       linkCard(card, path.dirname(next), cardOverlay(card)); // the daemon may save next to the image: boot a card of its own
       const runtime = await rig.boot(next);
-      await expectRuntimeUi(runtime.session, prepared.plan, artifacts, { afterEpoch: runtime.epoch - 1 });
+      await expectRuntimeUi(runtime.session, plan(), parts().artifacts, { afterEpoch: runtime.epoch - 1 });
       await drainInputs(runtime.session);
       await rpc(runtime.session, 'run.mode', { mode: 'paused' });
       mode.set('paused');
@@ -491,7 +441,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
     async applyCap() {
       const { limit } = rig.store;
       if (limit * 512 > 0xffffffff) {
-        await pokeKnob(fixture.runtime.session, prepared.plan, 'DKRT_STORE_CAP', CAP_SECTORS);
+        await pokeKnob(fixture.runtime.session, plan(), 'DKRT_STORE_CAP', CAP_SECTORS);
         cap = CAP_SECTORS;
       }
     },

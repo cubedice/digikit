@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { button, repoRoot } from '@digi/test-support';
+import { repoRoot } from '@digi/test-support';
 import { expect, onTestFinished, test } from 'vitest';
 import { withSession } from '../session-handle.ts';
 import { liveOptions } from './live-options.ts';
@@ -43,9 +43,9 @@ test('committed master grid follows internal and paced external clock', async ()
   await session.client.call('run.mode', { mode: 'free' });
   await waitEmulated(session, 12_000); // the DT2 UI settle the harness helper waited before c223679e
   const key = async (name: string) => {
-    await session.client.inputButton(button(name), true);
+    await session.client.inputButton(session.key(name), true);
     await delay(200);
-    await session.client.inputButton(button(name), false);
+    await session.client.inputButton(session.key(name), false);
     await delay(500);
   };
   const position = async () => {

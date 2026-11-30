@@ -94,8 +94,8 @@ doc = "The 440 KiB module arena. It comes from the firmware heap or the static r
 [[const]]
 name = "PACKAGE_BYTES"
 type = "usize"
-value = 401408
-doc = "The 392 KiB system package block on devices using the static reserve. On heap devices, stage 1 allocates the block from the package's placed size. The block is outside the module arena."
+value = 409600
+doc = "The 400 KiB system package block on devices using the static reserve. On heap devices, stage 1 allocates the block from the package's placed size. The block is outside the module arena."
 
 [[const]]
 name = "STAGE_BYTES"

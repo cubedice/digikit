@@ -1,5 +1,4 @@
 import type { DkSession } from '@digi/dk-session';
-import type { InitialButton } from '@digi/control-client';
 import type { Device, Session } from '@digi/test-support';
 import type { bootInfo } from './guest-mailbox.ts';
 import type { cardView, storeList } from './card-store.ts';
@@ -7,7 +6,8 @@ import type { SelRecord } from './card-record.ts';
 import type { CardSpec } from './card-spec.ts';
 import type { uploadStore } from './device-data.ts';
 import type { PatchedSession, RuntimeCase, TestRuntime } from '../test-runtime.ts';
-import type { PreparedRuntimePlan, RuntimePlan } from './runtime-plan.ts';
+import type { PatchSet } from './devices.ts';
+import type { PatchExec, PreparedRuntimePlan, RuntimePlan } from './runtime-plan.ts';
 import type { runtimeSafety } from './write-safety.ts';
 
 export interface CardRigOptions {
@@ -18,6 +18,10 @@ export interface CardRigOptions {
   skip?: Partial<Record<Device, string>>;
   /** Module roots of the runtime image (`patchkit apply --modules`); omit for the emulator patch set. */
   roots?: string[];
+  /** Patchkit runner (`patchkit` of runtime/patchkit.ts, which marks the test live) for a device with no prebuilt images: it builds the emulator patch set image at test time, `roots` do not apply. */
+  patchExec?: PatchExec;
+  /** The patch set a no-prebuilt device's image is built from (default `emulator`); a device with prebuilt images ignores it. */
+  patchSet?: PatchSet;
   /** The image has no runtime (a patched-in module only): no `DKRT_BOOT`, no runtime readiness; the case is ready 300 emulated ms after the stock firmware's ready point. */
   plain?: boolean;
   /** Plan symbols besides `DKRT_BOOT` and `DKRT_HOST_DIR`. */
@@ -45,7 +49,7 @@ export interface CardRigOptions {
   /** Deliver genuine guest CPU exceptions during the initial baseline as well as later boots. */
   deliverExceptions?: boolean;
   /** Queue ordered panel transitions before every cold boot in this baseline, including boot-time resets. */
-  initialButtons?: readonly InitialButton[];
+  initialButtons?: readonly { key: string | number; down: boolean }[];
   /** Stall threshold of the daemon in emulated ms (default 1000): for a scenario whose single guest request blocks the main loop longer. */
   stallMs?: number;
   /** More checks after the daemon has closed. */

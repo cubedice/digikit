@@ -153,12 +153,12 @@ test('held modifiers remain decoded through the inner tap and are released after
   await vi.advanceTimersByTimeAsync(960);
   await done;
   expect(f.events.map(({ code, down }) => [code, down])).toEqual([
-    [button('FUNC'), true],
-    [button('SRC'), true],
-    [button('SRC'), false],
-    [button('FUNC'), false],
+    [button('FUNC', f.session.options.device), true],
+    [button('SRC', f.session.options.device), true],
+    [button('SRC', f.session.options.device), false],
+    [button('FUNC', f.session.options.device), false],
   ]);
-  const code = button('FUNC'),
+  const code = button('FUNC', f.session.options.device),
     channel = Math.floor((code - 1) / 8),
     bit = (code - 1) % 8;
   for (const event of f.events.slice(1)) expect(Buffer.from(event.mask, 'hex')[channel]! & (1 << bit)).not.toBe(0);
@@ -208,8 +208,8 @@ test('tap retains both the original press failure and a failed release', async (
     ],
   });
   expect(f.inputButton.mock.calls).toEqual([
-    [button('SRC'), true],
-    [button('SRC'), false],
+    [button('SRC', f.session.options.device), true],
+    [button('SRC', f.session.options.device), false],
   ]);
   expect(vi.getTimerCount()).toBe(0);
 });

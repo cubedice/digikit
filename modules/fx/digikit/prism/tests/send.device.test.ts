@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { button } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { alignedCompare, peak, readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
 import { bounded, rpc, word } from '@digi/regression/runtime/guest-access.ts';
@@ -92,7 +91,7 @@ describeOn('dt2', 'DTII PRISM as a send effect', () => {
     const sendRow = async () => (await rows(session, plan, context.slots))[0]!.slice(18, 23);
     // A key goes down (and stays down until a release).
     const down = (key: string) => async () => {
-      await bounded(() => session.client.inputButton(button(key), true));
+      await bounded(() => session.client.inputButton(session.key(key), true));
     };
     // A note of track 1 or 2 (their TRIG keys) for LENGTH frames, captured at the main output; `during` presses the key itself.
     const capture = async (tag: string, during?: () => Promise<void>) => {
@@ -118,7 +117,7 @@ describeOn('dt2', 'DTII PRISM as a send effect', () => {
         track === 1
           ? await capture(tag)
           : await capture(tag, down('TRIG 2')).finally(() =>
-              bounded(() => session.client.inputButton(button('TRIG 2'), false)),
+              bounded(() => session.client.inputButton(session.key('TRIG 2'), false)),
             );
       expect(peak(samples), `${tag}: the TRIG key plays its note`).toBeGreaterThan(0.01);
       return samples;
@@ -133,8 +132,8 @@ describeOn('dt2', 'DTII PRISM as a send effect', () => {
       await selectSine(runtime, profile);
       await mainPage(session);
       await selectTrack(sessionRt(session), 2);
-      expect(profile.track_type_stride).toBeGreaterThan(0);
-      await selectSine(runtime, { ...profile, track_type_word: profile.track_type_word + profile.track_type_stride! });
+      expect(profile.fx.sound_stride).toBeGreaterThan(0);
+      await selectSine(runtime, { ...profile, track_type_word: profile.track_type_word + profile.fx.sound_stride });
       await mainPage(session);
       await selectTrack(sessionRt(session), 1);
     };
