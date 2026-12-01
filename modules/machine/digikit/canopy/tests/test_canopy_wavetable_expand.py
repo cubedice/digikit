@@ -73,7 +73,9 @@ def rig():
         0x20010000,
     )
     externs.update(
-        dict.fromkeys(("_fm_sine", "_sync_bank", "_sync_note", "_cp_fold_block"), 0xB98000)
+        dict.fromkeys(
+            ("_fm_sine", "_sync_bank", "_sync_note", "_cp_fold_block"), 0xB98000
+        )
     )
     linked = pk_sharc.link(obj, 0xB90000, {**externs, **symbols})
     table = symbols["_wt_factory"] // 4

@@ -7,7 +7,11 @@ import numpy as np
 import pytest
 from canopy_paths import DSP
 
-from modules.machine.digikit.canopy.tools.fm_tables import assembly, halfband, sine_cycle
+from modules.machine.digikit.canopy.tools.fm_tables import (
+    assembly,
+    halfband,
+    sine_cycle,
+)
 
 
 def test_fm_generated_assets_are_reproducible():
@@ -41,7 +45,9 @@ def test_fm_expansion_restores_the_prior_sine_words():
 
     linked, _, initial, _, symbols, _ = build_canopy_object(protected=False)
     table = symbols["_fm_sines"] // 4
-    expected = [struct.unpack("<I", struct.pack("<f", sample))[0] for sample in sine_cycle()]
+    expected = [
+        struct.unpack("<I", struct.pack("<f", sample))[0] for sample in sine_cycle()
+    ]
     guard = 0xDEADBEEF
     template = pk_sharc.CallSession([linked], 0xB9F000, fresh_registers=True)
     for word, value in initial.items():
@@ -54,7 +60,9 @@ def test_fm_expansion_restores_the_prior_sine_words():
     session = template.fork(pk_sharc.session_backend())
     kept = {"R4": 0x20050000, "R8": 0x20013000}
     regs = {"M5": 0, "M6": 1, "L0": 0, "L1": 0, "L2": 0, "MODE1": 0x1011800, **kept}
-    first = session.call("_fm_sines_expand", regs=regs, max_steps=3500, read_regs=tuple(kept))
+    first = session.call(
+        "_fm_sines_expand", regs=regs, max_steps=3500, read_regs=tuple(kept)
+    )
     assert first["halt"]["reason"] == "breakpoint"
     assert {name: first["regs"][name] for name in kept} == kept
     assert session.peek(table - 1) == session.peek(table + len(expected)) == guard
