@@ -653,6 +653,8 @@ static void draw_chord(uint8_t *bitmap, uint8_t *font, uint8_t track)
     if (!read_build(track, &build, &root, &voiced))
         return;
     static const char *const labels[] = {"TYPE", "EXT", "VOIC", "KEY"};
+    // The key name can include an accidental and needs more room.
+    static const uint8_t control_x[] = {34, 57, 80, 106};
     char track_name[4];
     *track_label(track_name, track) = 0;
     dk_fw_text_draw_box(bitmap, font, 25, 45, 0, 0, 0, chord_memory_bank ? "MEMORY %s" : "CHORD %s",
@@ -678,31 +680,35 @@ static void draw_chord(uint8_t *bitmap, uint8_t *font, uint8_t track)
         dk_fw_text_draw_box(bitmap, font, 73, 34, 1, 0, 0, "ROOT %s OR MIDI", octave);
     }
     for (unsigned i = 0; i < 4; ++i)
-        dk_fw_text_draw_box(bitmap, font, 36 + 24 * (int)i, 23, 1, 0, 0, "%s", labels[i]);
-    dk_fw_text_draw_box(bitmap, font, 36, 13, 1, 0, 0, "%s", chord_types[build.type]);
-    dk_fw_text_draw_box(bitmap, font, 60, 13, 1, 0, 0, "%s", chord_extensions[build.extension]);
-    draw_build_inversion(bitmap, font, 84, 13, build.inversion);
+        dk_fw_text_draw_box(bitmap, font, control_x[i], 24, 1, 0, 0, "%s", labels[i]);
+    dk_fw_text_draw_box(bitmap, font, control_x[0], 17, 1, 0, 0, "%s", chord_types[build.type]);
+    dk_fw_text_draw_box(bitmap, font, control_x[1], 17, 1, 0, 0, "%s",
+                        chord_extensions[build.extension]);
+    draw_build_inversion(bitmap, font, control_x[2], 17, build.inversion);
     char key[8] = "OFF";
     if (build.key) {
         unsigned pc = (build.key - 1) % 12u;
         char *out = pitch_class_name(key, pc);
         memcpy(out, build.key >= TK_BUILD_MINOR_C ? " MIN" : " MAJ", 5);
     }
-    dk_fw_text_draw_box(bitmap, font, 108, 13, 1, 0, 0, "%s", key);
+    dk_fw_text_draw_box(bitmap, font, control_x[3], 17, 1, 0, 0, "%s", key);
+    // The native label font is wider than a pad cell when the number and
+    // name share a line. Keep the number above the highlighted name.
     for (unsigned i = 0; i < 4; ++i) {
         int x = 36 + 24 * (int)i;
+        dk_fw_text_draw_box(bitmap, font, x, 9, 1, 0, 0, "%d", (int)i + 13);
+        bool selected;
         if (chord_memory_bank) {
-            dk_fw_text_draw_box(bitmap, font, x, 2, 1, 0, 0, "%d M%d", (int)i + 13, (int)i + 1);
+            dk_fw_text_draw_box(bitmap, font, x, 1, 1, 0, 0, "M%d", (int)i + 1);
             if (chord_slots & (1u << i))
                 dk_fw_draw_fill_rect(bitmap, x - 3, 0, x + 3, 0, 1);
-            if (chord_selected_slot == i + 1u)
-                dk_fw_draw_fill_rect(bitmap, x - 11, 0, x + 11, 10, -1);
+            selected = chord_selected_slot == i + 1u;
         } else {
-            dk_fw_text_draw_box(bitmap, font, x, 2, 1, 0, 0, "%d %s", (int)i + 13,
-                                chord_types[TK_BUILD_DIM + i]);
-            if (!chord_selected_slot && build.type == TK_BUILD_DIM + i)
-                dk_fw_draw_fill_rect(bitmap, x - 11, 0, x + 11, 10, -1);
+            dk_fw_text_draw_box(bitmap, font, x, 1, 1, 0, 0, "%s", chord_types[TK_BUILD_DIM + i]);
+            selected = !chord_selected_slot && build.type == TK_BUILD_DIM + i;
         }
+        if (selected)
+            dk_fw_draw_fill_rect(bitmap, x - 11, 0, x + 11, 7, -1);
     }
     chord_frame = chord_display_key(build, root, &voiced);
 }

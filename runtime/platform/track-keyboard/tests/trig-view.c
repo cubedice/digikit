@@ -237,7 +237,7 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
 {
     assert(b == bitmap && x >= 23 && y >= 0 && x < 122 && y <= 52);
     if (tk_chord_view_track() == selected_track) {
-        if (x == 84 && y == 13) {
+        if (x == 80 && y == 17) {
             va_list args;
             va_start(args, fmt);
             vsnprintf(chord_voicing, sizeof chord_voicing, fmt, args);
