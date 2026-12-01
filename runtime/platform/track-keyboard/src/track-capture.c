@@ -81,6 +81,8 @@ static uint8_t placement(const CaptureTrack *t, uint8_t index)
 static TkRecipe initial_voicing(const Input *note)
 {
     const TkRecordedShape *shape = &note->shape;
+    if (shape->memory.count)
+        return tk_memory_chord(&shape->memory, note->pitch, shape->build_limit);
     TkBuild build =
         tk_resolve_build(shape->build, note->pitch, shape->build_limit, &shape->build_reference);
     return tk_build_chord(build, note->pitch, shape->build_limit);

@@ -6,8 +6,8 @@
     .globl tk_image
 tk_image:
     .long 0x544b5331
-    .long 11
-    .long 68
+    .long 12
+    .long 71
     .long tk_defaults
     .long tk_track_defaults
     .long tk_rate_division
@@ -24,6 +24,7 @@ tk_image:
     .long tk_pattern_attach_batch
     .long tk_pattern_has_track
     .long tk_pattern_step_attachment
+    .long tk_pattern_set_attachment
     .long tk_pattern_fw_changed
     .long tk_pattern_fw_existing
     .long tk_pattern_fw_get
@@ -59,6 +60,8 @@ tk_image:
     .long pp_current_pattern
     .long pp_selected_tempo
     .long pp_transport_running
+    .long tk_timeline_open
+    .long tk_timeline_close
     .long cp_valid
     .long ilp_event_pair
     .long instrument_lock_source

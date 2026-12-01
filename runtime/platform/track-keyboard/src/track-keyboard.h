@@ -79,6 +79,24 @@ typedef struct {
     uint8_t count, pitches[TK_BUILD_NOTES]; /* Ascending MIDI pitches. */
 } TkVoicingReference;
 
+enum { TK_CHORD_MEMORIES = 4 };
+
+typedef struct {
+    uint8_t count;
+    int8_t intervals[TK_BUILD_NOTES];
+} TkChordMemory;
+
+static inline bool tk_valid_memory(const TkChordMemory *memory)
+{
+    if (memory->count > TK_BUILD_NOTES)
+        return false;
+    for (uint8_t i = 0; i < memory->count; ++i)
+        if (memory->intervals[i] == INT8_MIN ||
+            (i && memory->intervals[i] <= memory->intervals[i - 1]))
+            return false;
+    return true;
+}
+
 typedef struct {
     int8_t interval;
     uint8_t velocity;
@@ -150,6 +168,7 @@ typedef struct {
     int8_t retrig_rate;
     bool down, stolen;
     TkBuild build;
+    TkChordMemory memory;
 } TkKey;
 
 typedef struct {
@@ -167,6 +186,7 @@ typedef struct {
     TkRecipe user;
     TkBuild build;
     TkVoicingReference build_reference;
+    TkChordMemory memory;
     TkKey keys[TK_KEYS]; /* In physical press order, with pedal ownership. */
     uint16_t pedal[3];
     TkPitch direct[TK_NOTES], candidates[TK_CANDIDATES];
@@ -194,6 +214,7 @@ bool tk_valid(const TkParams *params);
 bool tk_valid_recipe(const TkRecipe *recipe);
 /* Resolve up to four pitches in sounding order, relative to the root. */
 TkRecipe tk_build_chord(TkBuild build, uint8_t root, uint8_t limit);
+TkRecipe tk_memory_chord(const TkChordMemory *memory, uint8_t root, uint8_t limit);
 /* Choose a concrete inversion for AUTO against the preceding live voicing. */
 TkBuild tk_resolve_build(TkBuild build, uint8_t root, uint8_t limit,
                          const TkVoicingReference *reference);
@@ -203,6 +224,7 @@ uint8_t tk_build_limit(const TkState *state);
 TkRecipe tk_held_build(const TkState *state, uint8_t root);
 /* BUILD settings are read only at note-on. A held root keeps its voicing. */
 void tk_set_build(TkState *state, TkBuild build);
+void tk_set_memory(TkState *state, const TkChordMemory *memory);
 /* Apply the current builder settings to held live roots. Sequencer seeds keep their snapshot. */
 void tk_revoice_build(TkState *state);
 bool tk_rate_division(uint8_t rate, uint8_t *numerator, uint8_t *denominator);

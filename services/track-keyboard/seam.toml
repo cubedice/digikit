@@ -8,7 +8,7 @@
 # firmware runs stock: no ARP or KEYS page, no track keyboard, the stock step edits, MIDI routes and sequencer records.
 # Changing the order or the count changes the layout: bump `version`.
 # Match the shared CpPreset Sound and track-keyboard layout.
-version = 11
+version = 12
 
 [output]
 service_file = "services/track-keyboard.dks"
@@ -68,6 +68,13 @@ entries = [
     ["tk_picker_led", "minus1"],
     ["tk_panel_play_on", "zero"],
     ["tk_panel_build_key", "zero"],
+    # The timeline editor draws in the image; the service owns its draft and audition.
+    ["tk_notes_timeline_read", "zero"],
+    ["tk_notes_timeline_commit", "zero"],
+    ["tk_notes_audition", "zero"],
+    ["tk_notes_stop_audition", "rts"],
+    ["tk_trig_decimal", "zero"],
+    ["tk_trig_pitch_name", "zero"],
 ]
 
 # The image table `tk_image` of core/track-keyboard (its [[info]]): what the service takes from the image. The service copies it at
@@ -83,6 +90,7 @@ functions = [
     "tk_defaults", "tk_track_defaults", "tk_rate_division", "tk_valid", "tk_valid_recipe", "tk_seed_valid", "tk_pattern_seed",
     "tk_get_control", "tk_set_control", "tk_assign_helpers", "tk_set_lock", "tk_clear_lock", "tk_resolve_step",
     "tk_pattern_attach_batch", "tk_pattern_has_track", "tk_pattern_step_attachment",
+    "tk_pattern_set_attachment",
     "tk_pattern_fw_changed", "tk_pattern_fw_existing", "tk_pattern_fw_get", "tk_pattern_fw_note_step", "tk_pattern_fw_peek",
     "tk_pattern_fw_revision", "tk_pattern_fw_selected", "tk_pattern_fw_track_base", "tk_pattern_fw_work_write",
     "tk_pool_can_start", "tk_pool_capacity", "tk_pool_link_chord", "tk_pool_link_hidden", "tk_pool_link_init", "tk_pool_link_quiet", "tk_pool_link_ready",
@@ -91,6 +99,7 @@ functions = [
     "dk_ui_core_handle", "dk_ui_core_list_title", "dk_ui_core_menu_front",
     "dkrt_blocks", "dkrt_instrument_type", "dkrt_irq_mask", "dkrt_irq_restore", "dkrt_module", "dkrt_poll_add",
     "pp_current_pattern", "pp_selected_tempo", "pp_transport_running",
+    "tk_timeline_open", "tk_timeline_close",
 ]
 # functions of other adapters that may be missing from the image (0 then): the moved code tests TK_HAVE(name) before a call.
 # CANOPY's host (core/instrument-play, its forwarders into services/instrument.dks) and RELAY's type check (core/relay-track).

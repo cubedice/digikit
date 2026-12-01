@@ -138,11 +138,12 @@ TkTrackConfig tk_track_defaults(void)
     return (TkTrackConfig){.params = tk_defaults(), .selector_octave = -1, .selector_channel = -1};
 }
 
-/* TKEY, version, recipe count, helper mask, control words, recipe, metadata. */
+/* TKEY, version, recipe count, helper mask, control words, recipe, metadata,
+ * BUILD controls from v3, and the memory bank from v4. */
 enum { RECIPE_OFFSET = 8 + 2 * TK_CONTROL_COUNT };
 enum { SELECTOR_OCTAVE = RECIPE_OFFSET + 2 * TK_NOTES, SELECTOR_CHANNEL, CANOPY_MIX, OVERRIDE };
 _Static_assert(SELECTOR_OCTAVE == TK_CONFIG_V1_BYTES && OVERRIDE + 1 == TK_CONFIG_V2_BYTES &&
-                   TK_CONFIG_BYTES == TK_CONFIG_V2_BYTES + 4,
+                   TK_CONFIG_V3_BYTES == TK_CONFIG_V2_BYTES + 4,
                "track record layout");
 
 static void put_u16(uint8_t *p, uint16_t v)
@@ -156,17 +157,78 @@ static unsigned get_u16(const uint8_t *p)
     return (unsigned)p[0] << 8 | p[1];
 }
 
+static bool valid_memories(const TkTrackConfig *config)
+{
+    if (config->selected_memory > TK_CHORD_MEMORIES ||
+        (config->selected_memory && !config->memory[config->selected_memory - 1u].count))
+        return false;
+    for (unsigned slot = 0; slot < TK_CHORD_MEMORIES; ++slot)
+        if (!tk_valid_memory(&config->memory[slot]))
+            return false;
+    return true;
+}
+
+static void encode_memories(const TkTrackConfig *config, uint8_t *tail)
+{
+    *tail++ = config->selected_memory;
+    for (unsigned slot = 0; slot < TK_CHORD_MEMORIES; ++slot, tail += 1 + TK_BUILD_NOTES) {
+        const TkChordMemory *memory = &config->memory[slot];
+        tail[0] = memory->count;
+        for (unsigned note = 0; note < memory->count; ++note)
+            tail[1 + note] = (uint8_t)(memory->intervals[note] + 127);
+    }
+}
+
+static bool decode_memories(TkTrackConfig *config, const uint8_t *tail)
+{
+    config->selected_memory = *tail++;
+    for (unsigned slot = 0; slot < TK_CHORD_MEMORIES; ++slot, tail += 1 + TK_BUILD_NOTES) {
+        TkChordMemory *memory = &config->memory[slot];
+        memory->count = tail[0];
+        if (memory->count > TK_BUILD_NOTES)
+            return false;
+        for (unsigned note = 0; note < TK_BUILD_NOTES; ++note) {
+            uint8_t interval = tail[1 + note];
+            if (note < memory->count) {
+                if (interval == UINT8_MAX)
+                    return false;
+                memory->intervals[note] = (int8_t)(interval - 127);
+            } else if (interval) {
+                return false;
+            }
+        }
+    }
+    return valid_memories(config);
+}
+
+static uint8_t record_version(size_t size)
+{
+    switch (size) {
+    case TK_CONFIG_V1_BYTES:
+        return 1;
+    case TK_CONFIG_V2_BYTES:
+        return 2;
+    case TK_CONFIG_V3_BYTES:
+        return 3;
+    case TK_CONFIG_BYTES:
+        return 4;
+    default:
+        return 0;
+    }
+}
+
 bool tk_config_encode(const TkTrackConfig *config, uint8_t *data, size_t size)
 {
-    if (!data || (size != TK_CONFIG_BYTES && size != TK_CONFIG_V2_BYTES) ||
-        !tk_valid_build(config->build) || !tk_valid(&config->params) ||
+    uint8_t version = record_version(size);
+    if (!data || version < 2 || (version < 4 && tk_config_has_memories(config)) ||
+        !valid_memories(config) || !tk_valid_build(config->build) || !tk_valid(&config->params) ||
         !tk_valid_recipe(&config->user) || !valid_helpers(config->helpers) ||
         config->selector_octave < -1 || config->selector_octave > 10 ||
         config->selector_channel < -1 || config->selector_channel > 15 || config->canopy_mix > 127)
         return false;
     memset(data, 0, size);
     memcpy(data, "TKEY", 4);
-    data[4] = size == TK_CONFIG_BYTES ? 3 : 2;
+    data[4] = version;
     data[5] = config->user.count;
     put_u16(data + 6, config->helpers);
     for (enum TkControl id = TK_CTL_ARP; id < TK_CONTROL_COUNT; ++id) {
@@ -186,22 +248,21 @@ bool tk_config_encode(const TkTrackConfig *config, uint8_t *data, size_t size)
     data[SELECTOR_CHANNEL] = (uint8_t)(config->selector_channel + 1);
     data[CANOPY_MIX] = config->canopy_mix;
     data[OVERRIDE] = config->override;
-    if (size == TK_CONFIG_BYTES) {
+    if (version >= 3) {
         uint8_t *build = data + TK_CONFIG_V2_BYTES;
         build[0] = config->build.type;
         build[1] = config->build.extension;
         build[2] = config->build.key;
         build[3] = (uint8_t)(config->build.inversion + 3);
     }
+    if (version == 4)
+        encode_memories(config, data + TK_CONFIG_V3_BYTES);
     return true;
 }
 
 bool tk_config_decode(TkTrackConfig *config, const uint8_t *data, size_t size)
 {
-    uint8_t version = size == TK_CONFIG_BYTES      ? 3
-                      : size == TK_CONFIG_V2_BYTES ? 2
-                      : size == TK_CONFIG_V1_BYTES ? 1
-                                                   : 0;
+    uint8_t version = record_version(size);
     if (!data || !version || !tk_bytes_equal(data, "TKEY", 4) || data[5] > TK_NOTES ||
         data[4] != version)
         return false;
@@ -216,7 +277,7 @@ bool tk_config_decode(TkTrackConfig *config, const uint8_t *data, size_t size)
         next.canopy_mix = data[CANOPY_MIX];
         next.override = data[OVERRIDE];
     }
-    if (version == 3) {
+    if (version >= 3) {
         const uint8_t *build = data + TK_CONFIG_V2_BYTES;
         if (build[3] > TK_BUILD_AUTO_INV + 3)
             return false;
@@ -227,7 +288,8 @@ bool tk_config_decode(TkTrackConfig *config, const uint8_t *data, size_t size)
         if (!tk_valid_build(next.build))
             return false;
     }
-    if (!valid_helpers(next.helpers))
+    if ((version == 4 && !decode_memories(&next, data + TK_CONFIG_V3_BYTES)) ||
+        !valid_helpers(next.helpers))
         return false;
     for (enum TkControl id = TK_CTL_ARP; id < TK_CONTROL_COUNT; ++id) {
         int value = (int)get_u16(data + 8 + 2 * id);

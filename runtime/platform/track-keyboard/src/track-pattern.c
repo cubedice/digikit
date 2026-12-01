@@ -30,7 +30,7 @@ static bool saved_track(const TkTrackConfig *config)
     if (config->override || config->user.count || config->helpers || config->canopy_mix ||
         config->params.legacy_swing || config->selector_octave != -1 ||
         config->selector_channel != -1 || config->build.type || config->build.key ||
-        config->build.extension || config->build.inversion)
+        config->build.extension || config->build.inversion || tk_config_has_memories(config))
         return true;
     TkTrackConfig defaults = tk_track_defaults();
     for (enum TkControl control = TK_CTL_ARP; control < TK_CONTROL_COUNT; ++control) {
@@ -322,18 +322,22 @@ static const uint8_t *decode_seed(TkPatternSeed *entry, const uint8_t *in, const
 
 static unsigned pattern_track_bytes(const TkPattern *pattern)
 {
+    bool uses_build = false;
     for (unsigned track = 0; track < TK_TRACKS; ++track) {
         const TkTrackConfig *config = &pattern->tracks[track];
-        const TkBuild *build = &config->build;
-        if (config->params.chord == TK_CHORD_BUILD || build->type || build->extension ||
-            build->key || build->inversion)
+        if (tk_config_has_memories(config))
             return TK_CONFIG_BYTES;
+        const TkBuild *build = &config->build;
+        uses_build |= config->params.chord == TK_CHORD_BUILD || build->type || build->extension ||
+                      build->key || build->inversion;
     }
+    if (uses_build)
+        return TK_CONFIG_V3_BYTES;
     for (unsigned i = 0; i < TK_LOCKED_STEPS; ++i) {
         const TkPatternStep *step = &pattern->steps[i];
         if (step->index && (step->locks.mask & (1u << TK_CTL_CHORD)) &&
             step->locks.values[TK_CTL_CHORD] == TK_CHORD_BUILD)
-            return TK_CONFIG_BYTES;
+            return TK_CONFIG_V3_BYTES;
     }
     return TK_CONFIG_V2_BYTES;
 }
@@ -432,7 +436,7 @@ bool tk_pattern_encode(const TkPattern *pattern, uint8_t *data, size_t size)
         next = encode_seed(entry, next);
         ++seeds;
     }
-    data[4] = track_bytes == TK_CONFIG_BYTES ? 3 : 2;
+    data[4] = track_bytes == TK_CONFIG_BYTES ? 4 : track_bytes == TK_CONFIG_V3_BYTES ? 3 : 2;
     write16(data + 6, count);
     write16(data + SEED_COUNT, seeds);
     write16(data + TRACK_MASK, mask);
@@ -483,14 +487,16 @@ bool tk_pattern_decode(TkPattern *pattern, const uint8_t *data, size_t size)
 {
     if (!data || size < LEGACY_HEADER || !tk_bytes_equal(data, "TKPT", 4) || data[5])
         return false;
-    bool legacy = data[4] == 1;
+    uint8_t version = data[4];
+    bool legacy = version == 1;
     unsigned header = legacy ? LEGACY_HEADER : HEADER;
-    if (size < header || (!legacy && data[4] != 2 && data[4] != 3))
+    if (size < header || !version || version > 4)
         return false;
     unsigned count = read16(data + 6);
     unsigned seeds = legacy ? 0 : read16(data + SEED_COUNT);
     unsigned track_bytes = legacy         ? TK_CONFIG_V1_BYTES
-                           : data[4] == 2 ? TK_CONFIG_V2_BYTES
+                           : version == 2 ? TK_CONFIG_V2_BYTES
+                           : version == 3 ? TK_CONFIG_V3_BYTES
                                           : TK_CONFIG_BYTES;
     unsigned mask = legacy ? UINT16_MAX : read16(data + TRACK_MASK);
     size_t expected = header + count * STEP_BYTES;

@@ -643,6 +643,52 @@ static void pattern_roundtrip(void)
     assert(!tk_pattern_decode(&decoded, data, size));
 }
 
+static void chord_memory_persists_with_track(void)
+{
+    static TkPattern source, decoded;
+    uint8_t data[TK_PATTERN_HEADER + 2 * TK_CONFIG_BYTES];
+    tk_pattern_init(&source);
+    source.tracks[0].params.chord = TK_CHORD_BUILD;
+    source.tracks[0].build.type = TK_BUILD_MIN;
+
+    /* A pattern with BUILD settings but no memories is still readable as v3. */
+    size_t original_size = tk_pattern_encoded_size(&source);
+    assert(tk_pattern_encode(&source, data, original_size));
+    assert(data[4] == 3);
+    assert(tk_pattern_decode(&decoded, data, original_size));
+    assert(decoded.tracks[0].build.type == TK_BUILD_MIN);
+    assert(!tk_config_has_memories(&decoded.tracks[0]));
+
+    /* A late track using only memories must survive even after an earlier BUILD track. */
+    TkTrackConfig *memory_track = &source.tracks[TK_TRACKS - 1];
+    memory_track->memory[0] = (TkChordMemory){.count = 3, .intervals = {0, 3, 7}};
+    memory_track->memory[3] = (TkChordMemory){.count = 4, .intervals = {-12, 0, 7, 16}};
+    memory_track->selected_memory = 4;
+    size_t size = tk_pattern_encoded_size(&source);
+    assert(size <= sizeof data && tk_pattern_encode(&source, data, size));
+    assert(tk_pattern_decode(&decoded, data, size));
+    const TkTrackConfig *restored = &decoded.tracks[TK_TRACKS - 1];
+    assert(restored->selected_memory == 4 && restored->memory[0].intervals[1] == 3);
+    assert(restored->memory[3].count == 4 && restored->memory[3].intervals[0] == -12 &&
+           restored->memory[3].intervals[3] == 16);
+    assert(!restored->memory[1].count && decoded.tracks[0].build.type == TK_BUILD_MIN);
+    assert(tk_pattern_has_track(&decoded, TK_TRACKS - 1));
+    assert(tk_pattern_copy_track(&decoded, 1, &decoded, TK_TRACKS - 1));
+    assert(decoded.tracks[1].selected_memory == 4 &&
+           decoded.tracks[1].memory[3].intervals[0] == -12);
+    assert(tk_pattern_copy_track(&decoded, 1, NULL, 0));
+    assert(!tk_pattern_has_track(&decoded, 1));
+
+    memory_track->selected_memory = 2;
+    assert(!tk_pattern_encode(&source, data, size));
+
+    *memory_track = tk_track_defaults();
+    assert(tk_pattern_encoded_size(&source) == original_size);
+    assert(tk_pattern_encode(&source, data, original_size));
+    assert(tk_pattern_decode(&decoded, data, original_size));
+    assert(!tk_pattern_has_track(&decoded, TK_TRACKS - 1));
+}
+
 static void copy_track_attachment(void)
 {
     static TkPattern source, target;
@@ -1216,8 +1262,138 @@ static void records_held_revoicing_in_beat_time(void)
     assert(tk_service_set_backend(0, NULL));
 }
 
+static void chord_memory_tracks_current_root_and_recording(void)
+{
+    static TkPattern pattern;
+    enum { native_pattern = 0x1000, note_table = native_pattern + 0x6a50 };
+    Events e = {0};
+    const TkTrackBackend backend = {.output = track_sink, .context = &e, .voices = 4};
+    TkBuild build = {.key = 1, .extension = TK_BUILD_7};
+    tk_pattern_init(&pattern);
+    tk_service_edit_pattern(&pattern);
+    assert(tk_service_set_backend(0, &backend));
+    assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_BUILD));
+    assert(tk_trig_build_write(0, &build));
+    assert(!tk_trig_memory_store(0, 0));
+
+    assert(tk_service_press(0, TK_USB, 0, 62, 62, 100));
+    assert(tk_trig_memory_store(0, 0)); /* Dm7. */
+    tk_service_release(0, TK_USB, 0, 62);
+    assert(tk_service_press(0, TK_USB, 0, 60, 60, 100));
+    assert(tk_trig_memory_store(0, 1)); /* Cmaj7. */
+    uint8_t selected;
+    assert(tk_trig_memories(0, &selected) == 3 && selected == 0);
+
+    e.count = 0;
+    assert(tk_trig_memory_recall(0, 0));
+    assert(e.count == 4); /* C and G stay held while the third and seventh change. */
+    expect(&e, 2, true, 63, TK_DIRECT);
+    expect(&e, 3, true, 70, TK_DIRECT);
+    assert(tk_trig_memories(0, &selected) == 3 && selected == 1);
+    tk_service_release(0, TK_USB, 0, 60);
+
+    tk_capture_poll(native_pattern, 14400);
+    capture_mode = TK_CAPTURE_LIVE;
+    tk_test_capture_blocks(100);
+    assert(tk_capture_input(0, TK_USB, 0, 60, 60, 100, false));
+    e.count = 0;
+    assert(tk_service_press(0, TK_USB, 0, 60, 60, 100));
+    expect(&e, 0, true, 60, TK_DIRECT);
+    expect(&e, 1, true, 63, TK_DIRECT);
+    expect(&e, 2, true, 67, TK_DIRECT);
+    expect(&e, 3, true, 70, TK_DIRECT);
+    tk_capture_note_commit(note_table, 0, 4, 60, 100);
+    tk_capture_poll(native_pattern, 14400);
+    tk_test_capture_blocks(250);
+    assert(tk_trig_memory_recall(0, 1));
+    assert(e.count == 8);
+    expect(&e, 6, true, 64, TK_DIRECT);
+    expect(&e, 7, true, 71, TK_DIRECT);
+    tk_test_capture_blocks(400);
+    assert(tk_capture_input(0, TK_USB, 0, 60, 60, 0, false));
+    tk_service_release(0, TK_USB, 0, 60);
+    TkStepAttachment captured;
+    assert(tk_pattern_step_attachment(&pattern, 0, 4, &captured));
+    assert(captured.seed.change_count == 1);
+    assert(tk_voicing_pitch(captured.seed.revoice.changes[0].voicing, 1) == 64);
+    expect_build(captured.locks.user, (const int8_t[]){0, 3, 7, 10}, 4);
+    assert(tk_trig_memory_recall(0, 1));
+    assert(tk_trig_memories(0, &selected) == 3 && selected == 0);
+    capture_mode = TK_CAPTURE_OFF;
+    tk_capture_poll(0, 14400);
+    tk_service_edit_pattern(NULL);
+    assert(tk_service_set_backend(0, NULL));
+}
+
+static void notes_timeline_edits_and_audition(void)
+{
+    static TkPattern pattern;
+    Events e = {0};
+    const TkTrackBackend backend = {.output = track_sink, .context = &e, .voices = 4};
+    TkSeed captured = {
+        .count = 1,
+        .change_count = 2,
+        .notes = {{.pitch = 60, .velocity = 90, .gate_ticks = TK_TICKS_PER_QUARTER}}};
+    captured.revoice.changes[0] =
+        (TkVoicingChange){.ticks = TK_TICKS_PER_QUARTER / 4u, .voicing = (1u << 28) | 64u};
+    captured.revoice.changes[1] =
+        (TkVoicingChange){.ticks = TK_TICKS_PER_QUARTER / 2u, .voicing = (1u << 28) | 65u};
+    const TkRecordedShape opening = {.chord = TK_CHORD_USER,
+                                     .user = {.count = 1, .notes = {{.interval = 3}}}};
+    tk_pattern_init(&pattern);
+    tk_service_edit_pattern(&pattern);
+    assert(tk_service_set_backend(0, &backend));
+    assert(tk_trig_lock_write(0, 7, TK_CTL_ARP, 1, false));
+    assert(tk_service_store_edit_seed(0, 7, &captured, &opening));
+
+    TkNotesDraft notes;
+    TkSeed original, edit;
+    assert(tk_notes_open(0, 7, true, &notes));
+    assert(tk_notes_timeline_read(&notes, &original));
+    const TkRecipe audition = {.count = 1, .notes = {{.interval = 7}}};
+    tk_service_play_pattern(&pattern);
+    assert(!tk_notes_audition(&notes, &audition, &original.notes[0]));
+    assert(!e.count);
+    tk_service_play_pattern(NULL);
+    assert(tk_notes_audition(&notes, &audition, &original.notes[0]));
+    expect(&e, 0, true, 67, TK_DIRECT);
+    tk_notes_stop_audition();
+    expect(&e, 1, false, 67, TK_DIRECT);
+    assert(e.count == 2);
+
+    edit = original;
+    edit.revoice.changes[0].ticks = TK_TICKS_PER_QUARTER / 2u;
+    assert(!tk_notes_timeline_commit(&notes, &original, &edit));
+    assert(tk_pattern_seed(&pattern, 0, 7)->revoice.changes[0].ticks == TK_TICKS_PER_QUARTER / 4u);
+    edit.change_count = 1;
+    edit.revoice.changes[0].ticks = TK_TICKS_PER_QUARTER / 8u;
+    edit.revoice.changes[0].voicing = (1u << 28) | 67u;
+    notes.recipe.notes[0].interval = 2;
+    assert(tk_notes_timeline_commit(&notes, &original, &edit));
+    assert(!notes.open);
+    TkStepAttachment saved;
+    assert(tk_pattern_step_attachment(&pattern, 0, 7, &saved));
+    assert(saved.seed.change_count == 1 && saved.seed.notes[0].pitch == 60 &&
+           saved.seed.notes[0].gate_ticks == TK_TICKS_PER_QUARTER);
+    assert(saved.seed.revoice.changes[0].ticks == TK_TICKS_PER_QUARTER / 8u &&
+           tk_voicing_pitch(saved.seed.revoice.changes[0].voicing, 0) == 67u);
+    assert(saved.locks.user.notes[0].interval == 2 && (saved.locks.mask & (1u << TK_CTL_ARP)) &&
+           saved.locks.values[TK_CTL_ARP] == 1);
+
+    assert(tk_notes_open(0, 7, true, &notes));
+    assert(!tk_notes_timeline_commit(&notes, &original, &edit)); /* stale draft */
+    assert(tk_notes_timeline_read(&notes, &original));
+    edit = original;
+    edit.change_count = 0;
+    assert(tk_notes_timeline_commit(&notes, &original, &edit));
+    assert(!tk_pattern_seed(&pattern, 0, 7)->change_count);
+    tk_service_edit_pattern(NULL);
+    assert(tk_service_set_backend(0, NULL));
+}
+
 int main(void)
 {
+    notes_timeline_edits_and_audition();
     direct_notes();
     live_retrigs_keep_owned_pitches();
     full_pitch_pool_from_two_ports();
@@ -1234,6 +1410,8 @@ int main(void)
     selector_retains_common_pitches();
     pattern_switch_keeps_held_keys();
     pattern_roundtrip();
+    chord_memory_persists_with_track();
+    chord_memory_tracks_current_root_and_recording();
     copy_track_attachment();
     copy_step_attachment();
     native_record_roundtrip();

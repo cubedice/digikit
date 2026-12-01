@@ -120,6 +120,21 @@ Shared pitches stay held, and ARP updates on its next scheduled attack.
 Step recording stores the opening voicing. ARP can traverse the full
 chord on a one-voice track.
 
+From a recorded step's NOTES view, open **CHORD CHANGES** to see its
+opening chord and timed voicings. Select START to audition the opening
+chord, or open a later row to audition, move it in 1/64-note increments,
+change its pitches, or delete it. Use LEFT and RIGHT on a value row.
+Use ACCEPT CHANGE to stage an edit
+and APPLY CHANGES to save the timeline. NO backs out of a draft.
+Audition is available while transport is stopped.
+
+Press LEFT in CHORD to show **MEMORY**. Play a chord, then hold FUNC and
+press TRIG 13–16 to save its voicing to M1–M4. Tap a populated pad to
+recall it. The saved intervals transpose with the root, including when
+playing from external MIDI. Recall while holding a root to revoice it
+and capture the change during live recording. Tap the active pad again
+to return to BUILD. The slots are saved with the track's pattern settings.
+
 Stock sample tracks use individually gated voices for live BUILD. If a
 four-note revoicing moves the stock voice, three held notes can retain
 its envelope. An available helper plays the replacement pitch. When

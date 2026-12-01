@@ -295,6 +295,13 @@ bool tk_trig_display(uint8_t track, TkParams *out)
     return true;
 }
 
+uint8_t tk_trig_memories(uint8_t track, uint8_t *selected)
+{
+    (void)track;
+    *selected = 0;
+    return 0;
+}
+
 bool tk_trig_build_display(uint8_t track, TkBuild *out, int *root, TkRecipe *voiced)
 {
     assert(track == 0);

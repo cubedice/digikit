@@ -314,6 +314,21 @@ TkBuild tk_resolve_build(TkBuild build, uint8_t root, uint8_t limit,
     return best;
 }
 
+TkRecipe tk_memory_chord(const TkChordMemory *memory, uint8_t root, uint8_t limit)
+{
+    TkRecipe recipe = {0};
+    if (!memory->count || memory->count > TK_BUILD_NOTES || root > 127 || !limit)
+        return recipe;
+    for (uint8_t i = 0; i < memory->count && recipe.count < limit; ++i) {
+        int pitch = root + memory->intervals[i];
+        if (pitch >= 0 && pitch <= 127)
+            recipe.notes[recipe.count++].interval = memory->intervals[i];
+    }
+    if (!recipe.count)
+        recipe.count = 1;
+    return recipe;
+}
+
 static uint8_t build_direct_limit(const TkState *s, bool packed)
 {
     uint8_t voices = s->voice_limit;
@@ -333,7 +348,8 @@ TkRecipe tk_held_build(const TkState *s, uint8_t root)
         for (uint8_t i = s->key_count; i > 0; --i) {
             const TkKey *key = &s->keys[i - 1];
             if (key->source != TK_SEQUENCER && key->pitch == root)
-                return tk_build_chord(key->build, root, tk_build_limit(s));
+                return key->memory.count ? tk_memory_chord(&key->memory, root, tk_build_limit(s))
+                                         : tk_build_chord(key->build, root, tk_build_limit(s));
         }
     return (TkRecipe){0};
 }
@@ -342,6 +358,14 @@ void tk_set_build(TkState *s, TkBuild build)
 {
     if (tk_valid_build(build))
         s->build = build;
+}
+
+void tk_set_memory(TkState *s, const TkChordMemory *memory)
+{
+    if (memory && tk_valid_memory(memory))
+        s->memory = *memory;
+    else
+        s->memory = (TkChordMemory){0};
 }
 
 static uint8_t chord(const TkState *s, TkKey root, bool direct, TkPitch *notes)
@@ -360,7 +384,8 @@ static uint8_t chord(const TkState *s, TkKey root, bool direct, TkPitch *notes)
     if (s->params.chord == TK_CHORD_BUILD) {
         uint8_t limit =
             direct ? build_direct_limit(s, root.source == TK_SEQUENCER) : TK_BUILD_NOTES;
-        built = tk_build_chord(root.build, root.pitch, limit);
+        built = root.memory.count ? tk_memory_chord(&root.memory, root.pitch, limit)
+                                  : tk_build_chord(root.build, root.pitch, limit);
         recipe = &built;
     }
     if (s->params.chord == TK_CHORD_USER || s->params.chord == TK_CHORD_BUILD) {
@@ -564,7 +589,7 @@ static void rebuild_output(TkState *s, bool restart, bool revoice)
             stop(s, &s->voices[i]);
         } else if (s->params.chord != TK_CHORD_PLAY && notes[next].glide_ticket &&
                    voice->glide_ticket != notes[next].glide_ticket) {
-            if (live_build && s->build.inversion == TK_BUILD_AUTO_INV)
+            if (live_build && (s->memory.count || s->build.inversion == TK_BUILD_AUTO_INV))
                 voice->glide_ticket =
                     notes[next].glide_ticket; /* Future retrigs follow the new root. */
             else
@@ -607,10 +632,13 @@ void tk_revoice_build(TkState *s)
         TkKey *key = &s->keys[i];
         if (key->source == TK_SEQUENCER)
             continue;
-        TkBuild build =
-            tk_resolve_build(s->build, key->pitch, tk_build_limit(s), &s->build_reference);
-        if (!tk_bytes_equal(&key->build, &build, sizeof build)) {
+        TkBuild build = s->memory.count ? s->build
+                                        : tk_resolve_build(s->build, key->pitch, tk_build_limit(s),
+                                                           &s->build_reference);
+        if (!tk_bytes_equal(&key->build, &build, sizeof build) ||
+            !tk_bytes_equal(&key->memory, &s->memory, sizeof s->memory)) {
             key->build = build;
+            key->memory = s->memory;
             changed = true;
         }
     }
@@ -772,6 +800,7 @@ static void advance_seed(TkState *s, bool fresh)
                 .velocity = note.velocity,
                 .down = true,
                 .build = s->build,
+                .memory = s->memory,
             };
             s->seed_started |= bit;
             changed = true;
@@ -860,9 +889,10 @@ bool tk_press_gesture(TkState *s, uint8_t source, uint8_t channel, uint32_t id, 
         .retrig_rate = retrig_rate,
         .down = true,
         .build =
-            s->params.chord == TK_CHORD_BUILD
+            s->params.chord == TK_CHORD_BUILD && !s->memory.count
                 ? tk_resolve_build(s->build, (uint8_t)pitch, tk_build_limit(s), &s->build_reference)
                 : s->build,
+        .memory = s->memory,
     };
     rebuild(s, !live && source != TK_SEQUENCER);
     return true;

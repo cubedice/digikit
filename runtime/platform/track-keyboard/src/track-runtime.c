@@ -6,6 +6,7 @@
 #include "track-pattern-fw.h"
 #include "track-pool.h"
 #include "track-sequence.h"
+#include "track-timeline.h"
 #include "tk-seam.h"
 
 #include "dkrt.h"
@@ -37,6 +38,8 @@ static uint8_t kind[TK_TRACKS], panel_track[TK_NOTES];
 static uint16_t panel_claims, canceled_panel, build_claims, selector_claims, chord_keys;
 extern uint16_t tk_chord_view_scale(uint8_t track);
 extern uint8_t tk_chord_view_type(uint8_t track);
+extern bool tk_chord_view_memories(uint8_t track);
+extern int tk_chord_memory_led(uint8_t slot);
 extern uint8_t tk_chord_view_root_base(void);
 /* The claims of TRIG presses outside keyboard mode (tk_panel_trig_on): each belongs to its key's track, so the keyboard's focus
  * leaves them alone and only their release (or a cancel) ends them. */
@@ -83,6 +86,7 @@ static void notes_update_title(void)
 
 static void close_notes(void)
 {
+    tk_timeline_close();
     if (pool_menu && dk_ui_menu_is_open(pool_menu))
         dk_ui_menu_close(pool_menu);
     if (selector_menu && dk_ui_menu_is_open(selector_menu))
@@ -810,6 +814,17 @@ static void notes_play_pitches(dk_ui_menu *m)
     }
 }
 
+static void notes_chord_changes(void *unused, int32_t value)
+{
+    (void)unused;
+    (void)value;
+    if (!tk_pattern_fw_note_step(editing_pattern, draft.track, draft.step)) {
+        dk_ui_toast(dk_ui_core_handle(), "STEP UNAVAILABLE");
+        return;
+    }
+    tk_timeline_open(&draft, notes_menu);
+}
+
 static void notes_fill(dk_ui_menu *m, void *unused)
 {
     (void)unused;
@@ -857,6 +872,8 @@ static void notes_fill(dk_ui_menu *m, void *unused)
         *tk_trig_decimal(w, draft.recipe.notes[i].velocity) = 0;
         dk_ui_menu_add_action(m, text, note_open, NULL, i);
     }
+    if (draft.recipe.count && tk_notes_timeline_read(&draft, NULL))
+        dk_ui_menu_add_action(m, "CHORD CHANGES", notes_chord_changes, NULL, 0);
     if (!notes_dirty)
         notes_play_pitches(m);
 }
@@ -1137,7 +1154,7 @@ int tk_picker_key(uint32_t key, uint32_t flags)
     if (!(flags & 1u) || (flags & 8u) || (picker_foreign & bit))
         return 0;
     unsigned mode = picker_front();
-    if (mode == PICKER_OFF && index < 16 && !(flags & 2u) && !dk_fw_input_key_down(KEY_TRACK) &&
+    if (mode == PICKER_OFF && index < 16 && !dk_fw_input_key_down(KEY_TRACK) &&
         !dk_fw_input_key_down(KEY_PATTERN)) {
         uint8_t track = tk_chord_view_track();
         if (track < TK_TRACKS) {
@@ -1145,6 +1162,18 @@ int tk_picker_key(uint32_t key, uint32_t flags)
             /* Recorded roots use the native keyboard note action for placement.
              * The raw picker also works on MIDI tracks during performance. */
             if (recording == TK_CAPTURE_OFF || (recording == TK_CAPTURE_LIVE && index >= 12)) {
+                if (index >= 12 && tk_chord_view_memories(track)) {
+                    uint8_t slot = (uint8_t)(index - 12u);
+                    bool save = (flags & 2u) != 0;
+                    bool ok = save ? tk_trig_memory_store(track, slot)
+                                   : tk_trig_memory_recall(track, slot);
+                    if (!ok)
+                        dk_ui_toast(dk_ui_core_handle(), save ? "PLAY A CHORD FIRST" : "EMPTY");
+                    chord_keys |= (uint16_t)bit;
+                    return 1;
+                }
+                if (flags & 2u)
+                    return 0;
                 uint32_t mapped = tk_panel_build_key(index, track);
                 if (mapped == 1 || (mapped > 1 && panel_press(index, track, mapped - 2u, 100, true,
                                                               true, TK_RETRIG_TRACK_DEFAULT))) {
@@ -1179,10 +1208,13 @@ int tk_picker_led(uint32_t logical)
     if (!mode && track < 16) {
         uint8_t owner = tk_chord_view_track();
         uint16_t scale = owner < TK_TRACKS ? tk_chord_view_scale(owner) : 0;
-        if (scale)
-            return track < 12
-                       ? ((scale & (1u << track)) ? 0x41 : 0x01)
-                       : (tk_chord_view_type(owner) == TK_BUILD_DIM + track - 12u ? 0x71 : 0x02);
+        if (scale) {
+            if (track < 12)
+                return (scale & (1u << track)) ? 0x41 : 0x01;
+            if (tk_chord_view_memories(owner))
+                return tk_chord_memory_led((uint8_t)(track - 12u));
+            return tk_chord_view_type(owner) == TK_BUILD_DIM + track - 12u ? 0x71 : 0x02;
+        }
     }
     if (!mode || track >= 16)
         return -1;

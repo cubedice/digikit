@@ -141,6 +141,7 @@ enum {
     EVENT_PUSHED = 20,
     KEY_UP = 11,
     KEY_NO = 12,
+    KEY_LEFT = 13,
     KEY_DOWN = 14,
     KEY_RIGHT = 15,
     FIRST_ENCODER_KEY = 41,
@@ -192,6 +193,8 @@ static uint32_t chord_frame;
 static uint8_t chord_root_base = 60;
 static uint8_t chord_cached_type = TK_BUILD_MAJ, chord_cached_key = UINT8_MAX;
 static uint16_t chord_scale;
+static uint8_t chord_slots, chord_selected_slot;
+static bool chord_memory_bank;
 static const char *const chord_types[] = {"AUTO", "DIM", "MIN", "MAJ", "SUS"};
 static const char *const chord_extensions[] = {"TRI", "6", "7", "M7", "ADD9", "9"};
 
@@ -199,6 +202,7 @@ void tk_chord_view_close(void)
 {
     if (chord_track < TK_TRACKS) {
         chord_track = TK_TRACKS;
+        chord_memory_bank = false;
         trace.use = false;
     }
 }
@@ -545,12 +549,24 @@ uint8_t tk_chord_view_track(void)
 
 uint16_t tk_chord_view_scale(uint8_t track)
 {
-    return track == chord_track ? chord_scale : 0;
+    return track == chord_track ? (chord_selected_slot ? 0xfffu : chord_scale) : 0;
 }
 
 uint8_t tk_chord_view_type(uint8_t track)
 {
     return track == chord_track ? chord_cached_type : TK_BUILD_AUTO;
+}
+
+bool tk_chord_view_memories(uint8_t track)
+{
+    return track == chord_track && chord_memory_bank;
+}
+
+int tk_chord_memory_led(uint8_t slot)
+{
+    if (chord_selected_slot == slot + 1u)
+        return 0x71;
+    return (chord_slots & (1u << slot)) ? 0x41 : 0x01;
 }
 
 static bool read_build(uint8_t track, TkBuild *build, int *root, TkRecipe *voiced)
@@ -560,6 +576,7 @@ static bool read_build(uint8_t track, TkBuild *build, int *root, TkRecipe *voice
     if (!build->key && build->type == TK_BUILD_AUTO)
         build->type = TK_BUILD_MAJ;
     chord_cached_type = build->type;
+    chord_slots = tk_trig_memories(track, &chord_selected_slot);
     if (chord_cached_key != build->key) {
         chord_cached_key = build->key;
         chord_scale = tk_build_scale(build->key);
@@ -574,7 +591,8 @@ static uint32_t chord_display_key(TkBuild build, int root, const TkRecipe *voice
     key = key * 257u + (uint32_t)(root + 1);
     for (uint8_t i = 0; i < voiced->count; ++i)
         key = key * 257u + (uint32_t)(voiced->notes[i].interval + 128);
-    return key;
+    return key * 257u + ((uint32_t)chord_slots << 4) + chord_selected_slot +
+           (chord_memory_bank ? 256u : 0);
 }
 
 static void chord_name(char name[12], TkBuild build, uint8_t root, const TkRecipe *voiced)
@@ -637,11 +655,16 @@ static void draw_chord(uint8_t *bitmap, uint8_t *font, uint8_t track)
     static const char *const labels[] = {"TYPE", "EXT", "VOIC", "KEY"};
     char track_name[4];
     *track_label(track_name, track) = 0;
-    dk_fw_text_draw_box(bitmap, font, 25, 45, 0, 0, 0, "CHORD %s", track_name);
+    dk_fw_text_draw_box(bitmap, font, 25, 45, 0, 0, 0, chord_memory_bank ? "MEMORY %s" : "CHORD %s",
+                        track_name);
+    if (chord_selected_slot)
+        dk_fw_text_draw_box(bitmap, font, 121, 45, 2, 0, 0, "M%d", (int)chord_selected_slot);
     if (root >= 0) {
         char name[12], pitches[24], *out = pitches;
-        chord_name(name, build, (uint8_t)root, &voiced);
-        dk_fw_text_draw_box(bitmap, font, 121, 45, 2, 0, 0, "%s", name);
+        if (!chord_selected_slot) {
+            chord_name(name, build, (uint8_t)root, &voiced);
+            dk_fw_text_draw_box(bitmap, font, 121, 45, 2, 0, 0, "%s", name);
+        }
         for (uint8_t i = 0; i < voiced.count && i < TK_BUILD_NOTES; ++i) {
             if (i)
                 *out++ = ' ';
@@ -668,10 +691,18 @@ static void draw_chord(uint8_t *bitmap, uint8_t *font, uint8_t track)
     dk_fw_text_draw_box(bitmap, font, 108, 13, 1, 0, 0, "%s", key);
     for (unsigned i = 0; i < 4; ++i) {
         int x = 36 + 24 * (int)i;
-        dk_fw_text_draw_box(bitmap, font, x, 2, 1, 0, 0, "%d %s", (int)i + 13,
-                            chord_types[TK_BUILD_DIM + i]);
-        if (build.type == TK_BUILD_DIM + i)
-            dk_fw_draw_fill_rect(bitmap, x - 11, 0, x + 11, 10, -1);
+        if (chord_memory_bank) {
+            dk_fw_text_draw_box(bitmap, font, x, 2, 1, 0, 0, "%d M%d", (int)i + 13, (int)i + 1);
+            if (chord_slots & (1u << i))
+                dk_fw_draw_fill_rect(bitmap, x - 3, 0, x + 3, 0, 1);
+            if (chord_selected_slot == i + 1u)
+                dk_fw_draw_fill_rect(bitmap, x - 11, 0, x + 11, 10, -1);
+        } else {
+            dk_fw_text_draw_box(bitmap, font, x, 2, 1, 0, 0, "%d %s", (int)i + 13,
+                                chord_types[TK_BUILD_DIM + i]);
+            if (!chord_selected_slot && build.type == TK_BUILD_DIM + i)
+                dk_fw_draw_fill_rect(bitmap, x - 11, 0, x + 11, 10, -1);
+        }
     }
     chord_frame = chord_display_key(build, root, &voiced);
 }
@@ -898,6 +929,13 @@ uint8_t tk_trig_key(uint8_t *view, uint8_t *event)
     }
     if (chord_open && (key == KEY_NO || key == KEY_RIGHT) && (flags & 1u) && !(flags & 2u)) {
         chord_exit_key = (uint8_t)key;
+        return 1;
+    }
+    if (chord_open && key == KEY_LEFT && !(flags & 2u)) {
+        if ((flags & 1u) && !(flags & 8u)) {
+            chord_memory_bank = !chord_memory_bank;
+            dk_fw_view_invalidate(view);
+        }
         return 1;
     }
     if (chord_open && (key == KEY_UP || key == KEY_DOWN) && !(flags & 2u)) {

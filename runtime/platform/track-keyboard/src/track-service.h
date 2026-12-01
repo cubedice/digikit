@@ -56,6 +56,7 @@ typedef struct {
     TkRecipe user;
     TkBuild build;
     TkVoicingReference build_reference;
+    TkChordMemory memory;
     uint8_t build_limit;
 } TkRecordedShape;
 
@@ -145,6 +146,9 @@ uint8_t tk_trig_held_pitches(uint8_t track, uint8_t pitches[TK_NOTES]);
 bool tk_trig_display(uint8_t track, TkParams *out);
 bool tk_trig_build_display(uint8_t track, TkBuild *build, int *root, TkRecipe *voiced);
 bool tk_trig_build_write(uint8_t track, const TkBuild *build);
+uint8_t tk_trig_memories(uint8_t track, uint8_t *selected);
+bool tk_trig_memory_store(uint8_t track, uint8_t slot);
+bool tk_trig_memory_recall(uint8_t track, uint8_t slot);
 bool tk_service_build_type(uint8_t track, uint8_t source, uint8_t channel, uint32_t id,
                            uint8_t type, bool down);
 bool tk_service_select_key(uint8_t track, uint8_t source, uint8_t channel, uint32_t id,
@@ -161,5 +165,9 @@ bool tk_notes_open(uint8_t track, uint8_t step, bool step_scope, TkNotesDraft *d
 void tk_notes_learn(TkNotesDraft *draft);
 bool tk_notes_append(TkNotesDraft *draft, uint8_t pitch, uint8_t velocity);
 bool tk_notes_commit(TkNotesDraft *draft);
+bool tk_notes_timeline_read(const TkNotesDraft *draft, TkSeed *seed);
+bool tk_notes_timeline_commit(TkNotesDraft *draft, const TkSeed *expected, const TkSeed *edited);
+bool tk_notes_audition(const TkNotesDraft *draft, const TkRecipe *recipe, const TkSeedNote *root);
+void tk_notes_stop_audition(void);
 
 #endif

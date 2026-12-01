@@ -334,3 +334,62 @@ tk_panel_build_key:
 1:
     moveq #0,%d0
     rts
+    .globl tk_notes_timeline_read
+tk_notes_timeline_read:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 140(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_notes_timeline_commit
+tk_notes_timeline_commit:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 144(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_notes_audition
+tk_notes_audition:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 148(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_notes_stop_audition
+tk_notes_stop_audition:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 152(%a1),%a1
+    jmp (%a1)
+1:
+    rts
+    .globl tk_trig_decimal
+tk_trig_decimal:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 156(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_trig_pitch_name
+tk_trig_pitch_name:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 160(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
