@@ -160,6 +160,24 @@ def stationary_bank(source, amount):
     return cpsb_fold(controls, amount)
 
 
+@pytest.mark.parametrize("amount", [0, 1, 31, 32, 63, 64, 95, 96, 127])
+def test_fold_updates_detail_without_changing_fast_flags(canopy, amount):
+    controls = stationary_bank("wavetable", amount)
+    edits = {0: 5, 1: 96}
+    fast = canopy([note(1, 60)], track=10, controls=controls, edits=edits)["status"]
+    assert fast[0] == 1
+    flags = fast[2]
+    assert flags & ~(0x7F << 16) == 10  # Track 11 with no unrelated status flags.
+    assert ((flags >> 16) & 15).bit_count() == (flags >> 20) & 7 == 1
+
+    # CPSB detail fragment 2 begins at value 12, the FOLD parameter.
+    detail = canopy(
+        track=10, controls=controls, edits=edits, state_edits={188: 2 * 8 + 4}
+    )["status"]
+    assert detail[0] == 1 and detail[5] == 0x50B02
+    assert detail[7] == amount
+
+
 def stationary_capture(canopy, source, amount, pitch, state):
     result = canopy(
         [note(1, pitch, 127)],
