@@ -1363,8 +1363,8 @@ bool tk_notes_timeline_commit(TkNotesDraft *draft, const TkSeed *expected, const
         current->notes[0].pitch != expected->notes[0].pitch ||
         current->notes[0].velocity != expected->notes[0].velocity ||
         current->notes[0].gate_ticks != expected->notes[0].gate_ticks ||
-        edited->change_count > TK_MAX_VOICING_CHANGES ||
-        !draft->recipe.count || !tk_valid_recipe(&draft->recipe))
+        edited->change_count > TK_MAX_VOICING_CHANGES || !draft->recipe.count ||
+        !tk_valid_recipe(&draft->recipe))
         return false;
     TkStepAttachment attachment = {.locks = *find_step(editing, draft->track, draft->step),
                                    .seed = *current};
@@ -1400,7 +1400,8 @@ bool tk_notes_audition(const TkNotesDraft *draft, const TkRecipe *recipe, const 
     if (!available(track) || t->live.key_count || t->sequence_pattern)
         return false;
     uint16_t bpm = tk_valid_tempo(tempo) ? tempo : 120u * 120u;
-    TkSeed seed = {.count = 1, .length_ticks = 900u * bpm,
+    TkSeed seed = {.count = 1,
+                   .length_ticks = 900u * bpm,
                    .notes = {{.pitch = root->pitch, .velocity = root->velocity}}};
     if (!tk_seed_valid(&seed))
         return false;

@@ -165,6 +165,7 @@ name = "cf.track_sequence.fn.set_step_length"
 cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_window_hash", search_len = 40, offset = 0, len = 6, sha256 = "e8d6dd93948dfb1b83853477d37025b70efe57bd6971532a6a7e85e80ea0731d" }
+codegen = false
 mark = "D"
 users = ["core/services/track-keyboard"]
 doc = "Set stock note LEN on a TrackEditor step and publish the usual editor notifications."
