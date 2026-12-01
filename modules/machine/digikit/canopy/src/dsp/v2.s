@@ -18,6 +18,7 @@
 .EXTERN _wt_finish;
 .EXTERN _wt_state;
 .EXTERN _fm_prepare;
+.EXTERN _fm_sines_expand;
 .EXTERN _fm_validate;
 .EXTERN _fm_finish;
 .EXTERN _fm_output;
@@ -30,6 +31,7 @@
 .EXTERN _cp_shed;
 .EXTERN _cp_pressure;
 .EXTERN _cp_shed_mask;
+.EXTERN _cp_fold_prepare;
 _canopy_reset:
     R0 = PASS R8;
     IF LE JUMP _cv_bad;
@@ -462,10 +464,18 @@ _cv_effective_controls:
     R1 = 500;
     COMP(R0, R1);
     IF GT JUMP _cv_bad;
+    // CPSB uses the old word-28 flag for FOLD. Earlier banks keep their
+    // original validation and never apply the flag to the oscillator.
+    R2 = DM(0, I0);
+    R2 = FEXT R2 BY 0:8;
+    R1 = 11;
+    COMP(R2, R1);
+    R1 = 1;
+    R3 = 127;
+    IF EQ R1 = R3;
     R0 = DM(28, I0);
     R0 = PASS R0;
     IF LT JUMP _cv_bad;
-    R1 = 1;
     COMP(R0, R1);
     IF GT JUMP _cv_bad;
     R0 = DM(29, I0);
@@ -948,6 +958,7 @@ _cv_seeded:
     CALL _cp_shed;
     R4 = DM(_cv_state);
     R8 = DM(_cv_input);
+    CALL _fm_sines_expand;
     CALL _fm_prepare;
     R0 = DM(_cv_input);
     I2 = R0;
@@ -955,6 +966,8 @@ _cv_seeded:
     R4 = DM(_cv_state);
     R8 = DM(_cv_input);
     CALL _wt_prepare;
+    R4 = DM(_cv_state);
+    CALL _cp_fold_prepare;
     R4 = DM(_cv_state);
     R8 = DM(_cv_input);
     CALL _cs_prepare;

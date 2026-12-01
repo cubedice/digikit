@@ -97,8 +97,11 @@ engines put FM depth on E and velocity modulation on G. Wavetable uses a compact
 ATK/REL graph, with PENV on D and FENV on H in the rightmost column. Its FM ratio
 is on F. For Velvet and Reed, FM ENV points to AMP.
 **DETAIL** has native TUNE on A and source LEV on H, with pad/arp **MIX**
-on G. LEVEL/DATA sets track level. The page changes preserve stored
-presets and lock IDs. These three pages are the only SRC layout.
+on G. LEVEL/DATA sets track level. On Wavetable, FM and Sync, **B / FOLD**
+adds wavefolding before the notes are mixed. FOLD ranges from 0 to 127
+and is shared when you switch among those three voices. At zero the
+oscillator output passes through unchanged. Hold SRC to show the value.
+You can save FOLD with the Sound or set it on a trig.
 [Full encoder map](../../../../docs/design/dt2-track-arpeggiator.md#canopy-src-after-moving-keyboard-controls)
 
 ### Hard sync
@@ -230,7 +233,8 @@ Native TUNE, source LEV, track LEVEL and routing are outside these presets.
 The factory waves are original, reproducibly generated data, compiled into the
 module. No sample-bank upload is needed. User-table import is a later extension.
 CPST presets use 144 bytes and include independent wavetable, wavetable-FM and
-FM settings. New Sync oscillator settings use CPST version 8.
+FM settings. New Sync oscillator settings use CPST version 8. Nonzero FOLD
+uses CPST version 9. Existing presets load with FOLD at zero.
 Existing 64-byte v1/v2, 96-byte v3 and 128-byte v4 presets remain readable and receive neutral
 defaults for their missing source settings. Loading an older preset does not
 rewrite it. SAVE SOUND writes the format needed for the current settings.

@@ -2,7 +2,7 @@
 static const uint16_t low[CP_CONTROLS] = {0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0,
                                           0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0};
 static const uint16_t high[CP_CONTROLS] = {11, 3,   127, 127, 500, 127, 8,   4,   6,    100, 75,
-                                           2,  0,   0,   127, 127, 4,   700, 100, 1000, 2,   2,
+                                           2,  127, 0,   127, 127, 4,   700, 100, 1000, 2,   2,
                                            1,  200, 127, 127, 200, 200, 100, 15,  200,  200};
 static const uint16_t fm_high[12] = {3, 100, 15, 15, 100, 127, 127, 100, 127, 200, 200, 200};
 uint32_t cs_pages(const CsState *s)
@@ -232,13 +232,13 @@ uint32_t cs_mapped_control(const CsState *s, uint32_t encoder)
          CP_FM_VELOCITY, CS_NONE},
         {CP_SYNC_ATTACK, CP_SYNC_DECAY, CP_SYNC_SUSTAIN, CP_SYNC_RELEASE, CP_SYNC_ENV,
          CP_SYNC_WINDOW, CS_NONE, CS_NONE}};
-    static const uint8_t detail[8] = {CS_TUNE, CS_NONE, CS_NONE,    CS_NONE,
+    static const uint8_t detail[8] = {CS_TUNE, CP_FOLD, CS_NONE,    CS_NONE,
                                       CS_NONE, CS_NONE, CP_ARP_MIX, CS_LEVEL};
     uint32_t bank = source >= CP_FAMILY_WT && source <= CP_FAMILY_SYNC ? source - 1 : 0;
     if (page == CS_VOICE)
         return voice[bank][encoder];
     if (page == CS_DETAIL)
-        return detail[encoder];
+        return encoder == 1 && !bank ? CS_NONE : detail[encoder];
     return page == CS_FM_ENV && bank ? envelopes[bank - 1][encoder] : CS_NONE;
 }
 uint32_t cs_choice_value(const CsState *s, uint32_t control)

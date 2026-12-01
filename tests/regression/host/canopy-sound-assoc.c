@@ -127,7 +127,7 @@ static void test_record(void)
     for (uint32_t n = 0; n < 400; ++n) {
         CpPreset q = p;
         for (uint32_t i = 0; i < 32; ++i)
-            if (i != CP_RESERVED12 && i != CP_SOURCE)
+            if (i != CP_FOLD && i != CP_SOURCE)
                 q.control[i] = (uint16_t)(next() % (high[i] + 1u));
         for (uint32_t i = 0; i < 13; ++i)
             q.fm[i] = (uint16_t)(next() % (fm_high[i] + 1u));
@@ -220,6 +220,27 @@ static void test_record(void)
     assert(!memcmp(back, b, sizeof(b)));
     assert(!sr_decode(&got, back));
     same_preset(&waveforms, &got);
+    for (uint32_t bit = 0; bit < SR_BYTES * 8; ++bit) {
+        b[bit / 8] ^= (uint8_t)(1u << (bit % 8));
+        assert(sr_decode(&got, b) < 0);
+        b[bit / 8] ^= (uint8_t)(1u << (bit % 8));
+    }
+    same_preset(&waveforms, &got);
+    for (uint32_t fold = 1; fold <= 127; ++fold) {
+        waveforms.control[CP_FOLD] = (uint16_t)fold;
+        waveforms.family = (uint8_t)(fold % (CP_FAMILY_SYNC + 1));
+        waveforms.sync_shape = (uint8_t)(fold % 4);
+        waveforms.sync_waveform = (CpSyncWaveform){(uint8_t)(fold & 1), fold & 1 ? -45 : 45,
+                                                   fold & 2 ? -45 : 45, fold & 4 ? -768 : 768};
+        assert(!cp_encode(&waveforms, preset) && preset[4] == 9);
+        assert(!cp_decode(&got, preset, sizeof(preset)));
+        same_preset(&waveforms, &got);
+        assert(!sr_encode(&waveforms, b) && b[0] == SR_FOLD_FORMAT);
+        sr_scatter(record, b);
+        sr_gather(record, back);
+        assert(!memcmp(back, b, sizeof(b)) && !sr_decode(&got, back));
+        same_preset(&waveforms, &got);
+    }
     for (uint32_t bit = 0; bit < SR_BYTES * 8; ++bit) {
         b[bit / 8] ^= (uint8_t)(1u << (bit % 8));
         assert(sr_decode(&got, b) < 0);

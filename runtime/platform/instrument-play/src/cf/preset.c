@@ -1,6 +1,6 @@
 #include "preset.h"
 static const uint16_t maximum[CP_CONTROLS] = {11, 3,   127, 127, 500, 127, 8,   4,   6,    100, 75,
-                                              2,  0,   0,   127, 127, 4,   700, 100, 1000, 2,   2,
+                                              2,  127, 0,   127, 127, 4,   700, 100, 1000, 2,   2,
                                               1,  200, 127, 127, 200, 200, 100, 15,  200,  200};
 static const uint16_t minimum[CP_CONTROLS] = {0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0,
                                               0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0};
@@ -71,7 +71,9 @@ int cp_encode(const CpPreset *p, uint8_t b[CP_RECORD_BYTES])
     b[2] = 'S';
     b[3] = 'T';
     int sync = p->family == CP_FAMILY_SYNC || p->sync_amount;
-    if (cp_has_sync_waveforms(p))
+    if (p->control[CP_FOLD])
+        b[4] = 9;
+    else if (cp_has_sync_waveforms(p))
         b[4] = 8;
     else
         b[4] = cp_has_sync_controls(p) ? 7 : sync ? 6 : 5;
@@ -107,7 +109,7 @@ int cp_encode(const CpPreset *p, uint8_t b[CP_RECORD_BYTES])
     b[130] = p->sync_shape;
     b[131] = p->sync_window;
     b[132] = (uint8_t)p->sync_env;
-    if (b[4] == 8) {
+    if (b[4] >= 8) {
         const CpSyncWaveform *wave = &p->sync_waveform;
         b[133] = wave->source_shape;
         b[134] = (uint8_t)(CP_SYNC_PW_NEUTRAL + wave->source_pw);
@@ -129,12 +131,12 @@ int cp_decode(CpPreset *out, const uint8_t *b, uint32_t length)
         return -1;
     int legacy = length == CP_LEGACY_BYTES;
     int wtfm = length == CP_RECORD_BYTES, fm = length >= CP_FM_BYTES;
-    int waveform = wtfm && b[4] == 8;
+    int waveform = wtfm && b[4] >= 8;
     int extended = waveform || (wtfm && b[4] == 7);
     int sync = extended || (wtfm && b[4] == 6);
     uint8_t version = b[4], controls = b[5];
     int recognized = legacy ? (version == 1 || version == 2) && controls == 16
-                     : wtfm ? version >= 5 && version <= 8 && controls == 32
+                     : wtfm ? version >= 5 && version <= 9 && controls == 32
                             : version == (fm ? 4 : 3) && controls == 28;
     if (!recognized || b[6] || b[7] || b[43])
         return -1;
@@ -175,9 +177,11 @@ int cp_decode(CpPreset *out, const uint8_t *b, uint32_t length)
         p.control[i] = (uint16_t)((uint32_t)b[8 + 2 * i] * 256 + b[9 + 2 * i]);
     /* Every previous CPST version allowed latch 0/1. Accept that field only
      * within its original range, then discard it before active validation. */
-    if (p.control[CP_RESERVED12] > 1)
-        return -1;
-    p.control[CP_RESERVED12] = 0;
+    if (version < 9) {
+        if (p.control[CP_FOLD] > 1)
+            return -1;
+        p.control[CP_FOLD] = 0;
+    }
     if (!legacy)
         for (uint32_t i = 0; i < 12; ++i)
             p.control[16 + i] = (uint16_t)((uint32_t)b[64 + 2 * i] * 256 + b[65 + 2 * i]);

@@ -16,6 +16,7 @@
 .EXTERN _cp_tuning;
 .EXTERN _wt_begin_slot;
 .EXTERN _wt_render_block;
+.EXTERN _wt_fold;
 .EXTERN _wt_blk;
 .EXTERN _wt_enabled;
 .EXTERN _wt_pure;
@@ -23,6 +24,7 @@
 .EXTERN _wt_r7;
 .EXTERN _fm_enabled;
 .EXTERN _fm_render;
+.EXTERN _fm_bank;
 _cp_note_on:
     R8 = PASS R8;
     IF EQ JUMP _cp_reject;
@@ -569,6 +571,9 @@ _cp_block_tables:
     DM(_cp_keep_x) = F2;
     DM(_cp_keep_y) = F3;
     CALL _wt_render_block;
+    R0 = DM(_cp_fold_active);
+    R0 = PASS R0;
+    IF NE CALL _wt_fold;
     F6 = DM(_cp_keep_f6);
     F7 = DM(_cp_keep_f7);
     F10 = DM(_cp_keep_f10);
@@ -1853,3 +1858,107 @@ _cp_post_ramp_last:
 .VAR _cp_h3step = 0;
 
 .VAR _cp_render_count = 6;
+
+
+// CPSB word 28 low half holds FOLD. The active bank follows engine fades.
+// Controller word 63 (instance word 127) keeps the previous block endpoint.
+.SECTION/PM seg_pmco;
+.GLOBAL _cp_fold_prepare;
+.GLOBAL _cp_fold_block;
+.GLOBAL _cp_fold_active;
+_cp_fold_prepare:
+    I0 = R4;
+    R0 = 0;
+    DM(_cp_fold_active) = R0;
+    R1 = DM(_fm_bank);
+    R1 = PASS R1;
+    IF EQ JUMP _cp_fold_clear;
+    I1 = R1;
+    R1 = DM(1,I1);
+    R2 = 2;
+    COMP(R1,R2);
+    IF LT JUMP _cp_fold_clear;
+    R1 = DM(0,I1);
+    R1 = FEXT R1 BY 0:8;
+    R2 = 11;
+    COMP(R1,R2);
+    IF NE JUMP _cp_fold_clear;
+    R0 = DM(28,I1);
+    R0 = FEXT R0 BY 0:16;
+    F0 = FLOAT R0;
+    F1 = 0.007874015748;
+    F0 = F0 * F1;
+    F1 = DM(127,I0);
+    R2 = R0 OR R1;
+    IF EQ RTS;
+    DM(127,I0) = F0;
+    DM(_cp_fold_active) = R2;
+    DM(_cp_fold_start) = F1;
+    DM(_cp_fold_end) = F0;
+    RTS;
+
+_cp_fold_clear:
+    DM(127,I0) = R0;
+    RTS;
+
+// Fold one voice before amplitude and summing. I1/M4 walk the raw samples,
+// R1 counts them, F2 is 1/R1, and F0 is the oscillator bandwidth estimate
+// in cycles per render sample. Caller owns the DAG and selects 1x or 2x.
+// Fade depth from 0.0125 to 0.0625 cycles/sample and bypass the pass above
+// that range. FM runs at double rate with its existing halfband after FOLD.
+_cp_fold_block:
+    F3 = 20.0;
+    F0 = F0 * F3;
+    F3 = 1.25;
+    F0 = F3 - F0;
+    F3 = 0.0;
+    COMP(F0,F3);
+    IF LE RTS;
+    F7 = 1.0;
+    F0 = MIN(F0,F7);
+    F4 = DM(_cp_fold_start);
+    F5 = DM(_cp_fold_end);
+    F5 = F5 - F4;
+    F4 = F4 * F0;
+    F5 = F5 * F0;
+    F5 = F5 * F2;
+
+    F6 = 0.25;
+    F8 = 2.25;
+    F9 = 4.0;
+    F10 = 2.0;
+    F11 = -1.25;
+    F12 = 1.25;
+    LCNTR = R1, DO _cp_fold_last UNTIL LCE;
+    F13 = DM(I1,M5);
+    // Drive from 1x to 5x, then reflect periodically at +/-1. The input
+    // bound and positive offset let TRUNC serve as floor at all depths.
+    F4 = F4 + F5;
+    F0 = F4 + F6;
+    F14 = MAX(F13,F11);
+    F14 = MIN(F14,F12);
+    F0 = F0 * F14;
+    F0 = F0 + F8;
+    R14 = TRUNC F0;
+    F14 = FLOAT R14;
+    F0 = F0 - F14;
+    F0 = F0 * F9;
+    F0 = F0 - F10;
+    F0 = ABS F0;
+    F0 = F7 - F0;
+    // A short mix ramp near zero avoids changing existing BLEP overshoot
+    // abruptly as the first folds emerge.
+    F14 = F4 * F9;
+    F14 = MAX(F14,F3);
+    F14 = MIN(F14,F7);
+    F0 = F0 - F13;
+    F0 = F0 * F14;
+    F0 = F0 + F13;
+_cp_fold_last:
+    DM(I1,M4) = F0;
+    RTS;
+
+.SECTION/DM seg_dmda;
+.VAR _cp_fold_active = 0;
+.VAR _cp_fold_start = 0;
+.VAR _cp_fold_end = 0;

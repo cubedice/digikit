@@ -69,7 +69,7 @@ typedef struct {
     uint32_t phase, prepared;
     /* Stage 3 setup. Updates use the existing atomic configuration channel,
      * retain note ownership, and coalesce knob motion while an ACK is pending. */
-    int pad_family, pad_color, pad_drift, pad_attack, pad_release;
+    int pad_family, pad_color, pad_drift, pad_attack, pad_release, pad_fold;
     uint8_t sync_amount, sync_shape, sync_window;
     int8_t sync_env;
     CpSyncWaveform sync_waveform;
@@ -125,6 +125,7 @@ static void instance_defaults(IpInst *in)
     in->sync_waveform = (CpSyncWaveform){0};
     in->pad_color = 64;
     in->pad_drift = 0;
+    in->pad_fold = 0;
     in->pad_attack = 5;
     in->pad_release = 15;
     in->arp_mix = 0;
@@ -536,7 +537,7 @@ static void preset_snapshot(const IpInst *in, CpPreset *p)
                       (uint16_t)in->arp_gate,
                       (uint16_t)in->arp_swing,
                       (uint16_t)in->arp_restart,
-                      0,
+                      (uint16_t)in->pad_fold,
                       0,
                       (uint16_t)in->pad_attack,
                       (uint16_t)in->pad_release};
@@ -626,6 +627,9 @@ static int src_encoder_raw(uint32_t token, uint32_t encoder, int32_t detents, ui
         break;
     case CP_DRIFT:
         cur->pad_drift = v;
+        break;
+    case CP_FOLD:
+        cur->pad_fold = v;
         break;
     case CP_ARP_MIX:
         cur->arp_mix = v;
@@ -730,8 +734,7 @@ int instrument_src_lock_target(uint32_t encoder, const IlpSnapshot *snapshot, ui
     uint32_t control = cs_mapped_control(&shown, encoder);
     if (control == CS_TUNE || control == CS_LEVEL)
         return CS_NATIVE;
-    if ((control >= CP_CONTROLS && control != CS_WAVE) || control == CP_RESERVED12 ||
-        control == CP_SOURCE)
+    if ((control >= CP_CONTROLS && control != CS_WAVE) || control == CP_SOURCE)
         return CS_READONLY;
     uint32_t wire = ilp_id_for(cs_family(&shown), control);
     if (wire == UINT32_MAX)
@@ -928,6 +931,7 @@ static void preset_apply_locked(IpInst *in, const CpPreset *p)
         in->shape.intervals[i] = p->shape.intervals[i];
     in->pad_color = p->control[CP_COLOR];
     in->pad_drift = p->control[CP_DRIFT];
+    in->pad_fold = p->control[CP_FOLD];
     in->pad_strum = p->control[CP_STRUM];
     in->arp_mix = p->control[CP_ARP_MIX];
     in->arp_rate = p->control[CP_RATE];

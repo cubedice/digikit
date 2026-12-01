@@ -16,7 +16,7 @@ enum {
     CP_GATE = 9,
     CP_SWING = 10,
     CP_RESTART = 11,
-    CP_RESERVED12 = 12,
+    CP_FOLD = 12,
     CP_SOURCE = 13,
     CP_ATTACK = 14,
     CP_RELEASE = 15,
@@ -111,8 +111,8 @@ typedef struct {
  * octaves in one direction. V1 stored total upward octaves (1..3).
  * SOURCE=keyboard only until the sequencer event owner is implemented. Swing
  * retains CPS5's extra-delay percentage, not an incorrectly labelled 50..75%.
- * Slot 12 was latch. It stays reserved at zero; older on-card values migrate
- * to zero without renumbering the remaining preset or transport controls. */
+ * CPST v9 interprets slot 12 as fold. Earlier presets discard the latch
+ * value in that slot. CPSB uses the low halfword of word 28 for fold. */
 int cp_valid(const CpPreset *p);
 static inline uint32_t cp_wave_family(uint32_t wave)
 {

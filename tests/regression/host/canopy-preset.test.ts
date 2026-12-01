@@ -79,17 +79,18 @@ test('preset byte record restores stable controls and the embedded shape', () =>
   });
 });
 
-test.each([1, 2, 3, 4, 5])('preset v%i discards old latch-on and saves a canonical reserved zero', (version) => {
+test.each([1, 2, 3, 4, 5, 6, 7, 8])('preset v%i discards old latch-on and resets fold to zero', (version) => {
   const length = version <= 2 ? 64 : version === 3 ? 96 : version === 4 ? 128 : 144;
-  const migration = version < 5 ? `legacy ${version}\n` : '';
+  const migration = version < 5 ? `legacy ${version}\n` : `byte 4 ${version}\n`;
+  const waveforms = version === 8 ? 'byte 134 50\nbyte 135 50\nbyte 136 3\n' : '';
   const [off, on, record, restored] = run(
     codec,
-    `${migration}resign\ndecode ${length}\nsnapshot\nbyte 33 1\nresign\ndecode ${length}\nsnapshot\nencode\nrecord\ndecode 144\nsnapshot`,
+    `${migration}${waveforms}resign\ndecode ${length}\nsnapshot\nbyte 33 1\nresign\ndecode ${length}\nsnapshot\nencode\nrecord\ndecode 144\nsnapshot`,
   );
   expect(off!.result).toBe(0);
   expect(on).toEqual(off);
   expect((on!.controls as number[])[12]).toBe(0);
-  expect(record).toEqual({ version: 5, reserved: 0 });
+  expect(record).toEqual({ version: 5, fold: 0 });
   expect(restored).toEqual(on);
 });
 
@@ -98,10 +99,22 @@ test.each([2, 255])('old latch value %i outside the original range is rejected w
   expect(after).toEqual({ ...before, result: -1 });
 });
 
-test('active preset validation rejects attempts to save a nonzero reserved latch field', () => {
-  const [invalid, record] = run(codec, 'decode 144\nreserved 1\nencode\nsnapshot\nrecord');
+test.each([1, 63, 64, 127])('preset v9 preserves fold %i', (fold) => {
+  const [record, restored] = run(codec, `decode 144\nfold ${fold}\nencode\nrecord\ndecode 144\nsnapshot`);
+  expect(record).toEqual({ version: 9, fold });
+  expect(restored!.result).toBe(0);
+  expect((restored!.controls as number[])[12]).toBe(fold);
+});
+
+test('preset validation rejects fold above 127 without changing the saved preset', () => {
+  const [invalid, record] = run(codec, 'decode 144\nfold 128\nencode\nsnapshot\nrecord');
   expect(invalid!.result).toBe(-1);
-  expect(record).toEqual({ version: 5, reserved: 0 });
+  expect(record).toEqual({ version: 5, fold: 0 });
+  const [before, corrupt] = run(
+    codec,
+    'decode 144\nfold 1\nencode\ndecode 144\nsnapshot\nbyte 33 128\nresign\ndecode 144\nsnapshot',
+  );
+  expect(corrupt).toEqual({ ...before, result: -1 });
 });
 test('SRC encoder edits use the real preset/configuration bank', () => {
   const [edited, restored, stale] = run(

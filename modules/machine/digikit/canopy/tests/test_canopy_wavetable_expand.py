@@ -62,6 +62,7 @@ def rig():
         (
             "_cp_envelopes",
             "_cp_angles",
+            "_cp_fold_active",
             "_fm_bank",
             "_fm_ratios",
             "_fm_sines",
@@ -71,7 +72,9 @@ def rig():
         ),
         0x20010000,
     )
-    externs.update(dict.fromkeys(("_fm_sine", "_sync_bank", "_sync_note"), 0xB98000))
+    externs.update(
+        dict.fromkeys(("_fm_sine", "_sync_bank", "_sync_note", "_cp_fold_block"), 0xB98000)
+    )
     linked = pk_sharc.link(obj, 0xB90000, {**externs, **symbols})
     table = symbols["_wt_factory"] // 4
     template = pk_sharc.CallSession([linked], 0xB9F000, fresh_registers=True)

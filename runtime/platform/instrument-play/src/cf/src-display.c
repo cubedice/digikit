@@ -68,7 +68,7 @@ static const char *const labels[37] = {"CHORD",
                                        "GATE",
                                        "SWING",
                                        "RESTART",
-                                       "",
+                                       "WAVEFOLD",
                                        "SOURCE",
                                        "ATTACK",
                                        "RELEASE",
@@ -416,7 +416,7 @@ void cv_build_owner(CvDisplay *d, const CsState *s, const IsStatus *status, uint
             continue;
         static const char *const short_labels[] = {
             "CHRD", "VOIC", "COLR", "DRFT", "STRM", "MIX",  "RATE", "ORDR", "OCTS",
-            "GATE", "SWNG", "RST",  "",     "SRC",  "ATK",  "REL",  "TABL", "POS",
+            "GATE", "SWNG", "RST",  "FOLD", "SRC",  "ATK",  "REL",  "TABL", "POS",
             "DEP",  "RATE", "SHAP", "RST",  "CLK",  "ENV",  "ATK",  "REL",  "VEL",
             "WHEL", "DEP",  "RAT",  "ENV",  "WHEL", "TUNE", "LEV",  "WAVE"};
         static const char *const fm_short[] = {"ALG", "BAL", "RTA", "RTB", "FDBK", "ATK",
@@ -441,7 +441,7 @@ void cv_build_owner(CvDisplay *d, const CsState *s, const IsStatus *status, uint
         if ((id < CS_TUNE || id >= CS_WAVE) &&
             (!fresh || !is_detail_confirmed(status, now) || pending(s, id)))
             d->pending |= (uint8_t)(1u << i);
-        if (id == CP_COLOR || id == CP_DRIFT || id == CP_ARP_MIX ||
+        if (id == CP_COLOR || id == CP_DRIFT || id == CP_ARP_MIX || id == CP_FOLD ||
             (d->family == CP_FAMILY_SYNC &&
              (id == CP_SYNC_WINDOW || id == CP_SYNC_CARRIER_TUNE || id == CP_SYNC_SOURCE_PW ||
               id == CP_SYNC_CARRIER_PW || (id >= CP_SYNC_ATTACK && id <= CP_SYNC_ENV))) ||

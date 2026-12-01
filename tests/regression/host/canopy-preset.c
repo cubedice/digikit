@@ -40,10 +40,10 @@ int main(void)
             result = cp_decode(&decoded, bytes, a);
         else if (!strcmp(cmd, "encode"))
             result = cp_encode(&decoded, bytes);
-        else if (!strcmp(cmd, "reserved"))
-            decoded.control[CP_RESERVED12] = (uint16_t)a;
+        else if (!strcmp(cmd, "fold"))
+            decoded.control[CP_FOLD] = (uint16_t)a;
         else if (!strcmp(cmd, "record")) {
-            printf("{\"version\":%u,\"reserved\":%u}\n", bytes[4],
+            printf("{\"version\":%u,\"fold\":%u}\n", bytes[4],
                    (uint32_t)bytes[32] * 256 + bytes[33]);
         } else if (!strcmp(cmd, "sync")) {
             printf("{\"result\":%d,\"amount\":%u,\"shape\":%u,\"window\":%u,\"env\":%d}\n", result,
