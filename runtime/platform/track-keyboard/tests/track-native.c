@@ -492,6 +492,69 @@ static void hidden_legato_checks(const TkTrackBackend *audio)
     tk_native_set_hidden(0, 0);
 }
 
+static void live_build_hidden_checks(const TkTrackBackend *audio)
+{
+    /* Live BUILD uses separate gates, so a held inversion changes only its moving pitch. */
+    kind[0] = TK_NATIVE_AUDIO;
+    count = 0;
+    helper_mask = 1u << 9;
+    route_ready = UINT16_MAX;
+    automatic = true;
+    tk_native_set_hidden(0, TK_COPIES);
+
+    TkState s;
+    tk_init(&s, to_track0, (void *)audio);
+    TkParams params = tk_defaults();
+    params.poly = true;
+    params.chord = TK_CHORD_BUILD;
+    const TkRecipe empty = {0};
+    const uint8_t limit = (uint8_t)(tk_pool_fw_limit(0) + TK_COPIES);
+    sync_voices(&s, limit);
+    tk_set_copies(&s, TK_COPIES);
+    assert(tk_configure(&s, &params, &empty));
+    TkBuild build = {.type = TK_BUILD_MAJ, .extension = TK_BUILD_M7};
+    tk_set_build(&s, build);
+    assert(tk_press(&s, TK_PANEL, 0, 1, 60, 100));
+    assert(tk_native_audio_pending(0) == 4 && tk_native_pending_hidden(0) == 3);
+    tk_native_drain();
+    assert(count == 1 && sent[0].track == 0 && sent[0].pitch == 60);
+    assert(sounds(&s, 60) && sounds(&s, 64) && sounds(&s, 67) && sounds(&s, 71));
+
+    helper_mask = 0; /* All three hidden slots hold common pitches and no helper is available. */
+    build.inversion = 1;
+    tk_set_build(&s, build);
+    tk_revoice_build(&s);
+    tk_native_drain();
+    sync_voices(&s, limit);
+    blocks += 120;
+    tk_native_drain();
+    assert(count == 1 && !tk_native_audio_waiting());
+    assert(!sounds(&s, 60) && sounds(&s, 64) && sounds(&s, 67) && sounds(&s, 71));
+    assert(!sounds(&s, 72));
+
+    build.inversion = 0;
+    tk_set_build(&s, build);
+    tk_revoice_build(&s);
+    tk_native_drain();
+    assert(count == 1 && sounds(&s, 60)); /* Resume the original stock gate. */
+
+    helper_mask = 1u << 9;
+    build.inversion = 1;
+    tk_set_build(&s, build);
+    tk_revoice_build(&s);
+    tk_native_drain();
+    assert(count == 2 && sent[1].track == 9 && sent[1].pitch == 72);
+    assert(sounds(&s, 64) && sounds(&s, 67) && sounds(&s, 71) && sounds(&s, 72));
+
+    tk_panic(&s);
+    tk_native_drain();
+    tk_native_drain();
+    assert(tk_native_idle(0));
+    helper_mask = 0;
+    automatic = false;
+    tk_native_set_hidden(0, 0);
+}
+
 void track_native_checks(void)
 {
     relay_checks();
@@ -547,4 +610,5 @@ void track_native_checks(void)
     automatic_checks(&midi, &audio);
     hidden_checks(&audio);
     hidden_legato_checks(&audio);
+    live_build_hidden_checks(&audio);
 }

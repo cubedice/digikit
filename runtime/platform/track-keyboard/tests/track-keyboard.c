@@ -901,6 +901,80 @@ static void chord_build_keeps_held_voicings(void)
     tk_panic(&s);
 }
 
+static void revoice_changes_only_different_pitches(void)
+{
+    Events e = {0};
+    TkState s;
+    tk_init(&s, sink, &e);
+    tk_set_backend(&s, 4, false);
+    tk_set_copies(&s, 3);
+    TkParams params = tk_defaults();
+    const TkRecipe empty = {0};
+    params.poly = true;
+    params.chord = TK_CHORD_BUILD;
+    assert(tk_configure(&s, &params, &empty));
+
+    TkBuild build = {.type = TK_BUILD_MAJ, .extension = TK_BUILD_M7};
+    tk_set_build(&s, build);
+    assert(tk_press(&s, TK_USB, 0, 60, 60, 100));
+    const uint8_t want[] = {60, 64, 67, 71};
+    assert(e.count == sizeof want);
+    for (unsigned i = 0; i < sizeof want; ++i) {
+        expect(&e, i, true, want[i], TK_DIRECT);
+        assert(!e.events[i].copies && e.events[i].live_build);
+    }
+
+    build.type = TK_BUILD_MIN;
+    tk_set_build(&s, build);
+    tk_revoice_build(&s);
+    assert(e.count == 6);
+    expect(&e, 4, false, 64, TK_DIRECT);
+    expect(&e, 5, true, 63, TK_DIRECT);
+    assert(e.events[4].token == e.events[1].token);
+
+    build.inversion = 1;
+    tk_set_build(&s, build);
+    tk_revoice_build(&s);
+    assert(e.count == 8);
+    expect(&e, 6, false, 60, TK_DIRECT);
+    expect(&e, 7, true, 72, TK_DIRECT);
+    assert(e.events[6].token == e.events[0].token);
+    tk_revoice_build(&s);
+    assert(e.count == 8);
+    tk_release(&s, TK_USB, 0, 60);
+    assert(e.count == 12);
+    assert(!s.key_count && !s.direct_count);
+}
+
+static void revoice_preserves_the_arp_gate_and_clock(void)
+{
+    Events e = {0};
+    TkState s;
+    tk_init(&s, sink, &e);
+    TkParams params = tk_defaults();
+    const TkRecipe empty = {0};
+    params.arp = true;
+    params.chord = TK_CHORD_BUILD;
+    assert(tk_configure(&s, &params, &empty));
+
+    tk_set_build(&s, (TkBuild){.type = TK_BUILD_MAJ});
+    assert(tk_press(&s, TK_USB, 0, 60, 60, 100));
+    tk_tick(&s, 0, 14400);
+    tk_tick(&s, 125000, 0);
+    expect(&e, 2, true, 64, TK_ARP);
+    uint64_t deadline = s.arp_off, next = s.next;
+    tk_set_build(&s, (TkBuild){.type = TK_BUILD_MIN});
+    tk_revoice_build(&s);
+    assert(e.count == 3 && s.arp_off == deadline && s.next == next);
+    assert(s.candidates[1].pitch == 63);
+    tk_tick(&s, 62499, 0);
+    assert(e.count == 3);
+    tk_tick(&s, 1, 0);
+    expect(&e, 3, false, 64, TK_ARP);
+    tk_tick(&s, 62500, 0);
+    expect(&e, 4, true, 67, TK_ARP);
+}
+
 static void recorded_build_survives_track_edits(void)
 {
     static TkPattern pattern, restored;
@@ -926,10 +1000,12 @@ static void recorded_build_survives_track_edits(void)
     for (unsigned i = 0; i < sizeof borrowed; ++i)
         expect(&e, i, true, borrowed[i], TK_DIRECT);
     assert(tk_service_build_type(0, TK_PANEL, 0, 14, TK_BUILD_MAJ, false));
+    assert(e.count == sizeof borrowed + 2);
+    expect(&e, sizeof borrowed, false, 66, TK_DIRECT);
+    expect(&e, sizeof borrowed + 1, true, 65, TK_DIRECT);
     build = (TkBuild){.key = TK_BUILD_MINOR_C, .inversion = -1};
     assert(tk_trig_build_write(0, &build));
     tk_capture_shape_changed(0);
-    assert(e.count == sizeof borrowed);
 
     tk_capture_note_commit(note_table, 0, 7, 62, 100);
     tk_capture_poll(native_pattern, 14400);
@@ -1004,5 +1080,7 @@ int main(void)
     chord_copies();
     chord_building();
     chord_build_keeps_held_voicings();
+    revoice_changes_only_different_pitches();
+    revoice_preserves_the_arp_gate_and_clock();
     recorded_build_survives_track_edits();
 }

@@ -273,6 +273,10 @@ static uint16_t plan_automatic(uint16_t waiting, uint16_t candidates, uint16_t q
             planned_chords |= bit;
         if (need && !(active & bit))
             --need; /* The first pending note uses the owner. */
+        if (need) {
+            uint8_t hidden = tk_native_pending_hidden(owner);
+            need -= hidden < need ? hidden : need;
+        }
         if (!(relay_owners & bit) && pool.epoch == generation) {
             /* A native sample lane can retrigger through its own tail. The
              * mix route is already on the DSP, so no quiet admission is due. */

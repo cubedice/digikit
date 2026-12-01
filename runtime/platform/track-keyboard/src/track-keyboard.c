@@ -58,6 +58,8 @@ static void start_event(TkState *s, TkVoice *voice, TkNoteEvent event)
         *voice = (TkVoice){.note = event, .order = ++s->voice_order, .sent = !s->muted};
 }
 
+static bool live_input(const TkState *s);
+
 static void start(TkState *s, TkVoice *voice, TkPitch pitch, uint8_t lane)
 {
     TkNoteEvent event = {.pitch = pitch.pitch,
@@ -65,6 +67,8 @@ static void start(TkState *s, TkVoice *voice, TkPitch pitch, uint8_t lane)
                          .glide_ticket = pitch.glide_ticket,
                          .lane = lane,
                          .on = 1,
+                         .live_build = lane == TK_DIRECT && s->params.chord == TK_CHORD_BUILD &&
+                                       live_input(s),
                          .lanes = s->params.poly | s->params.arp << 1};
     if (lane == TK_DIRECT && s->direct_copies) {
         event.copies = s->direct_copies;
@@ -225,17 +229,17 @@ TkRecipe tk_build_chord(TkBuild build, uint8_t root, uint8_t limit)
     return recipe;
 }
 
-static uint8_t build_direct_limit(const TkState *s)
+static uint8_t build_direct_limit(const TkState *s, bool packed)
 {
     uint8_t voices = s->voice_limit;
-    if (!s->params.strum_ms && s->copies && voices && voices < s->copies + 1u)
+    if (packed && !s->params.strum_ms && s->copies && voices && voices < s->copies + 1u)
         voices = (uint8_t)(s->copies + 1u);
     return voices < s->params.voices ? voices : s->params.voices;
 }
 
 uint8_t tk_build_limit(const TkState *s)
 {
-    return s->params.arp ? TK_BUILD_NOTES : build_direct_limit(s);
+    return s->params.arp ? TK_BUILD_NOTES : build_direct_limit(s, false);
 }
 
 TkRecipe tk_held_build(const TkState *s, uint8_t root)
@@ -269,8 +273,9 @@ static uint8_t chord(const TkState *s, TkKey root, bool direct, TkPitch *notes)
     TkRecipe built;
     const TkRecipe *recipe = &s->user;
     if (s->params.chord == TK_CHORD_BUILD) {
-        built =
-            tk_build_chord(root.build, root.pitch, direct ? build_direct_limit(s) : TK_BUILD_NOTES);
+        uint8_t limit =
+            direct ? build_direct_limit(s, root.source == TK_SEQUENCER) : TK_BUILD_NOTES;
+        built = tk_build_chord(root.build, root.pitch, limit);
         recipe = &built;
     }
     if (s->params.chord == TK_CHORD_USER || s->params.chord == TK_CHORD_BUILD) {
@@ -374,11 +379,11 @@ static void rebuild_arp(TkState *s, const TkPitch *input_notes, uint8_t n, bool 
     }
 }
 
-static void strum(TkState *s)
+static void strum(TkState *s, bool immediate)
 {
     while (s->strum_index < s->direct_count) {
         uint8_t i = s->strum_index;
-        if (s->direct_count > 1 && s->params.chord != TK_CHORD_PLAY &&
+        if (!immediate && s->direct_count > 1 && s->params.chord != TK_CHORD_PLAY &&
             s->time_us - s->strum_start <
                 (uint64_t)i * s->params.strum_ms * 1000u / (s->direct_count - 1u))
             break;
@@ -397,18 +402,20 @@ static void strum(TkState *s)
     }
 }
 
-static void rebuild(TkState *s, bool restart)
+static void rebuild_output(TkState *s, bool restart, bool revoice)
 {
     bool live = live_input(s);
     TkPitch notes[TK_NOTES];
     uint8_t n = input(s, live, false, notes);
-    rebuild_arp(s, notes, n, restart, false);
+    rebuild_arp(s, notes, n, restart, revoice);
     n = 0;
     if (s->params.poly && (!s->params.arp || s->blend))
         n = input(s, live, true, notes);
     uint8_t copies = 0;
     int8_t intervals[TK_COPIES] = {0};
-    if (n > 1 && s->copies && s->params.chord != TK_CHORD_PLAY && !s->params.strum_ms) {
+    bool split_chord = live && s->params.chord == TK_CHORD_BUILD;
+    if (n > 1 && s->copies && s->params.chord != TK_CHORD_PLAY && !s->params.strum_ms &&
+        !split_chord) {
         /* A chord without strum on a backend that copies a voice: its first note, the others as copies of that note's voice (one voice, no
          * helper). VOIC still limits the notes. A chord with more notes, a velocity of its own or an interval past -32 .. 31 keeps a voice per note. */
         uint8_t keep = n < s->params.voices ? n : s->params.voices;
@@ -472,8 +479,32 @@ static void rebuild(TkState *s, bool restart)
         s->direct_count = n;
         s->strum_index = 0;
         s->strum_start = s->time_us;
+    } else {
+        revoice = false;
     }
-    strum(s);
+    /* A held voicing changes now. STRM times the attack of a new root. */
+    strum(s, revoice);
+}
+
+static void rebuild(TkState *s, bool restart)
+{
+    rebuild_output(s, restart, false);
+}
+
+void tk_revoice_build(TkState *s)
+{
+    if (s->params.chord != TK_CHORD_BUILD)
+        return;
+    bool changed = false;
+    for (uint8_t i = 0; i < s->key_count; ++i) {
+        TkKey *key = &s->keys[i];
+        if (key->source == TK_SEQUENCER || tk_bytes_equal(&key->build, &s->build, sizeof s->build))
+            continue;
+        key->build = s->build;
+        changed = true;
+    }
+    if (changed)
+        rebuild_output(s, false, true);
 }
 
 bool tk_retrig_live(TkState *s, uint8_t root)
@@ -792,7 +823,7 @@ void tk_tick(TkState *s, uint32_t elapsed_us, uint16_t bpm)
     s->clock += advance / 1000u;
     s->remainder = (uint32_t)(advance % 1000u);
     advance_seed(s, false);
-    strum(s);
+    strum(s, false);
     if (!s->playing || !s->bpm)
         return;
     if (s->arp_voice.note.token && s->clock >= s->arp_off)

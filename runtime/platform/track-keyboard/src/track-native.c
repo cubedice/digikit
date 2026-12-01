@@ -13,7 +13,7 @@ typedef struct {
     uint32_t shape; /* the chord the destination's voice plays as copies (tk_pool_link_chord) */
     uint8_t pitch, velocity, state, channel, destination, ports, kind;
     uint8_t hidden; /* 1 .. TK_COPIES: the note plays on that hidden voice of its destination */
-    bool midi, native_seed, seed_direct;
+    bool midi, native_seed, seed_direct, live_build;
     uint16_t queued_at;
 } NativeNote;
 
@@ -48,7 +48,7 @@ static uint8_t audio_pending[TK_TRACKS];
  * faded (its gate word closed) for them. */
 static uint8_t hidden_capacity[TK_TRACKS], hidden_used[TK_TRACKS];
 static uint8_t hidden_serial[TK_TRACKS][TK_COPIES + 1];
-static bool owner_faded[TK_TRACKS];
+static bool owner_faded[TK_TRACKS], build_owner_parked[TK_TRACKS];
 /* The hidden voice each track took last: the next one starts after it, so a key reuses the voice released longest ago and seldom cuts a
  * release still fading in the DSP. */
 static uint8_t hidden_last[TK_TRACKS];
@@ -114,11 +114,44 @@ void tk_native_set_hidden(uint8_t track, uint8_t voices)
         hidden_capacity[track] = voices <= TK_COPIES ? voices : TK_COPIES;
 }
 
-/* The owner's held note (NOTE_HELD) still counts against the track's limit here (tk_native_event), while the engine has released its key:
- * without the slot taken off, the engine would send a key the track declines, and the key would show as held and never sound. */
+/* The parked voice keeps its envelope running for the hidden notes. PLAY needs a smaller
+ * voice limit for stealing, while BUILD must keep its common pitches and can request a helper. */
 uint8_t tk_native_voices(uint8_t track, uint8_t limit)
 {
-    return track < TK_TRACKS && owner_faded[track] && limit > 1 ? (uint8_t)(limit - 1u) : limit;
+    return track < TK_TRACKS && owner_faded[track] && !build_owner_parked[track] && limit > 1
+               ? (uint8_t)(limit - 1u)
+               : limit;
+}
+
+uint8_t tk_native_pending_hidden(uint8_t track)
+{
+    if (track >= TK_TRACKS || !hidden_capacity[track])
+        return 0;
+    const NativeNote *first = NULL, *owner = NULL;
+    uint8_t pending = 0;
+    for (unsigned i = 0; i <= TK_NOTES; ++i) {
+        const NativeNote *note = &notes[track][i];
+        if (note->state == NOTE_PENDING) {
+            if (!first || note->order < first->order)
+                first = note;
+            pending += note->live_build;
+        } else if ((note->state == NOTE_SOUNDING || note->state == NOTE_HELD) &&
+                   note->destination == track && !note->hidden) {
+            owner = note;
+        }
+    }
+    if (!pending || (owner && (owner->shape >> 18)))
+        return 0;
+    if (!owner) {
+        if (!first->live_build || (tk_native_audio_active & (1u << track)))
+            return 0;
+        --pending; /* The first note uses the stock voice. */
+    }
+
+    uint8_t slots = 0;
+    for (uint8_t h = 1; h <= hidden_capacity[track]; ++h)
+        slots += !(hidden_used[track] & (1u << h));
+    return pending < slots ? pending : slots;
 }
 
 /* The 18 low bits of a hidden-voice word: the gate in bit 17, the serial in 14-16, the pitch in 7-13, the velocity in 0-6. */
@@ -161,7 +194,8 @@ bool tk_native_event(void *context, uint8_t track, const TkNoteEvent *event)
             }
             return true;
         }
-        if (entry->state != NOTE_RELEASE)
+        if (entry->state != NOTE_RELEASE &&
+            !(entry->state == NOTE_HELD && entry->live_build && event->live_build))
             ++active;
     }
     if (!event->on)
@@ -186,6 +220,7 @@ bool tk_native_event(void *context, uint8_t track, const TkNoteEvent *event)
                           .midi = midi,
                           .native_seed = native_seed,
                           .seed_direct = native_seed && event->lane == TK_DIRECT,
+                          .live_build = kind == TK_NATIVE_AUDIO && event->live_build,
                           .queued_at = midi ? 0 : (uint16_t)dkrt_blocks()};
     if (!midi) {
         ++audio_pending[track];
@@ -342,6 +377,33 @@ static bool take_hidden(uint8_t owner, NativeNote *note)
     return false;
 }
 
+static void open_owner_gate(uint8_t owner)
+{
+    if (owner_faded[owner]) {
+        tk_pool_link_hidden(owner, 0, hidden_bits(true, 0, 0, 0));
+        owner_faded[owner] = build_owner_parked[owner] = false;
+    }
+}
+
+/* Reusing the parked native pitch lets its hidden notes keep the original envelope. */
+static bool resume_build_owner(uint8_t track, NativeNote *note)
+{
+    if (!note->live_build || !build_owner_parked[track] || tk_pool_fw_reserved(track))
+        return false;
+    for (unsigned i = 0; i <= TK_NOTES; ++i) {
+        NativeNote *held = &notes[track][i];
+        if (held->state == NOTE_HELD && held->pitch == note->pitch &&
+            held->velocity == note->velocity) {
+            *held = (NativeNote){0};
+            open_owner_gate(track);
+            finish_start(track, note);
+            note->state = NOTE_SOUNDING;
+            return true;
+        }
+    }
+    return false;
+}
+
 /* With no hidden voice left the owner's held note gets its stock note-off, and the owner's gate opens again: the DSP keeps fading the
  * released note and plays the owner's next note-on from any source (a key, a trig of the sequencer) at full level. */
 static void release_held(uint8_t owner)
@@ -353,10 +415,7 @@ static void release_held(uint8_t owner)
             notes[owner][i].state = NOTE_RELEASE;
             ++releases;
         }
-    if (owner_faded[owner]) {
-        tk_pool_link_hidden(owner, 0, hidden_bits(true, 0, 0, 0));
-        owner_faded[owner] = false;
-    }
+    open_owner_gate(owner);
 }
 
 static bool choose_audio_destination(uint8_t owner, NativeNote *note, bool automatic, bool expired)
@@ -376,6 +435,8 @@ static bool choose_audio_destination(uint8_t owner, NativeNote *note, bool autom
         note->destination = owner;
         return !automatic || expired || tk_pool_fw_start_ready(owner, owner);
     }
+    if (automatic && note->live_build && take_hidden(owner, note))
+        return true;
     uint16_t available = group & ~active;
     if (automatic)
         for (uint8_t track = 0; track < TK_TRACKS; ++track)
@@ -424,6 +485,7 @@ void tk_native_drain(void)
             /* The owner's key is up while hidden voices sound: its sample fades, its stock note-off waits for them. */
             tk_pool_link_hidden(track, 0, 0);
             owner_faded[track] = true;
+            build_owner_parked[track] = entry->live_build;
             entry->state = NOTE_HELD;
             --releases;
             ++n;
@@ -452,6 +514,10 @@ void tk_native_drain(void)
         int kind = tk_native_kind(track);
         bool pooled =
             kind == TK_NATIVE_AUDIO || (kind == TK_NATIVE_RELAY && tk_pool_fw_relay_ready());
+        if (kind == entry->kind && resume_build_owner(track, entry)) {
+            ++n;
+            continue;
+        }
         bool automatic = pooled && tk_pool_fw_automatic(track);
         bool expired = (uint16_t)(budget_at - entry->queued_at) >= AUTO_WAIT_BLOCKS;
         if (kind != entry->kind ||
@@ -499,11 +565,8 @@ void tk_native_drain(void)
          * the note-on; the DSP then takes the copies late. */
         if (entry->kind == TK_NATIVE_AUDIO)
             tk_pool_link_chord(entry->destination, entry->shape);
-        if (entry->kind == TK_NATIVE_AUDIO && owner_faded[entry->destination]) {
-            tk_pool_link_hidden(entry->destination, 0,
-                                hidden_bits(true, 0, 0, 0)); /* the owner's own note sounds again */
-            owner_faded[entry->destination] = false;
-        }
+        if (entry->kind == TK_NATIVE_AUDIO)
+            open_owner_gate(entry->destination);
         if (!send(track, entry, entry->velocity))
             return;
         if (entry->midi) {

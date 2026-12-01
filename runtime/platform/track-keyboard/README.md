@@ -96,16 +96,23 @@ same four types. The rest of the reserved range stays silent.
 Use TYPE and EXT to assemble the shape, and VOIC to turn the chord through
 inversions. Set KEY to a major or natural minor key to derive the chord
 from the chosen root. EXT 7 then stacks the diatonic seventh. Holding a
-type key overrides the scale for the next root. The controls apply from
-the next note onset, and the root still controls the chord's release.
-CHORD shows the voiced pitches. NO returns to the TRIG page and RIGHT
-opens NOTES.
+type key overrides the scale while held. Change TYPE, EXT, VOIC or KEY
+while holding a root to revoice the chord. The shared pitches sustain
+and new pitches start as the removed pitches release. STRM applies to
+the initial attack. ARP keeps its current gate and uses the new pitches
+on its existing beat grid. CHORD shows the voiced pitches. NO returns
+to the TRIG page and RIGHT opens NOTES.
 
 The audio-track panel recorder uses the native KEYBOARD mode. External
-MIDI can record roots on audio and MIDI tracks. Live and step recordings attach the resolved voicing to the trig as a
-private USER recipe. It retains the captured intervals and strum when
-the BUILD settings change. The track's normal voice limits apply to
-simultaneous notes. ARP can traverse the full chord on a one-voice track.
+MIDI can record roots on audio and MIDI tracks. Live and step recordings
+attach a private USER recipe with the intervals and strum from the
+root's first attack. ARP can traverse the full chord on a one-voice
+track.
+
+Stock sample tracks use individually gated voices for live BUILD. If a
+four-note revoicing moves the stock voice, three held notes can retain
+its envelope. An available helper plays the replacement pitch. When
+the pattern has no available helper, those three pitches keep sounding.
 
 The pattern extension also carries track defaults, helper requests and
 sparse step locks. It is saved alongside the stock pattern and follows

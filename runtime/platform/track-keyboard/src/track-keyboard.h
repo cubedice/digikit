@@ -99,7 +99,7 @@ typedef struct {
     /* A chord the backend plays from this one note: the other notes, in semitones from it. */
     uint8_t copies;
     int8_t intervals[TK_COPIES];
-    bool manual_retrig;
+    bool manual_retrig, live_build;
 } TkNoteEvent;
 
 /* Return false to decline an onset. Accept every release for any accepted onset.
@@ -161,6 +161,8 @@ uint8_t tk_build_limit(const TkState *state);
 TkRecipe tk_held_build(const TkState *state, uint8_t root);
 /* BUILD settings are read only at note-on. A held root keeps its voicing. */
 void tk_set_build(TkState *state, TkBuild build);
+/* Apply the current builder settings to held live roots. Sequencer seeds keep their snapshot. */
+void tk_revoice_build(TkState *state);
 bool tk_rate_division(uint8_t rate, uint8_t *numerator, uint8_t *denominator);
 void tk_init(TkState *state, TkOutput output, void *context);
 void tk_set_backend(TkState *state, uint8_t max_voices, bool mix_direct_and_arp);

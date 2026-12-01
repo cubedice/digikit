@@ -357,6 +357,12 @@ static void configure_build(TkTrack *t, TkBuild build)
     tk_set_build(&t->live, build);
 }
 
+static void revoice_build(TkTrack *t, TkBuild build)
+{
+    configure_build(t, build);
+    tk_revoice_build(&t->live);
+}
+
 static void configure_live(TkTrack *t)
 {
     const TkPattern *p = playing ? playing : editing;
@@ -585,10 +591,11 @@ void tk_service_clear_source(uint8_t track, uint8_t source, uint8_t channel)
         if (source != modifier.source || channel != modifier.channel)
             t->modifiers[kept++] = modifier;
     }
+    bool removed_modifier = kept != t->modifier_count;
     t->modifier_count = kept;
-    if (t->live.params.chord == TK_CHORD_BUILD)
-        configure_build(t, t->live.build);
     tk_clear_source(&t->live, source, channel);
+    if (removed_modifier && t->live.params.chord == TK_CHORD_BUILD)
+        revoice_build(t, t->live.build);
     if (t->backend.live_native)
         sync_live_shadow(t);
     live_priority(t, t->live.key_count != 0);
@@ -646,7 +653,7 @@ bool tk_service_build_type(uint8_t track, uint8_t source, uint8_t channel, uint3
         if (down) {
             build.type = type;
             if (playing && playing != editing)
-                configure_build(t, build);
+                revoice_build(t, build);
             else
                 tk_trig_build_write(track, &build);
         }
@@ -659,14 +666,14 @@ bool tk_service_build_type(uint8_t track, uint8_t source, uint8_t channel, uint3
                 for (uint8_t j = i + 1u; j < t->modifier_count; ++j)
                     t->modifiers[j - 1u] = t->modifiers[j];
                 --t->modifier_count;
-                configure_build(t, build);
+                revoice_build(t, build);
             }
             return true;
         }
     }
     if (down && t->modifier_count < sizeof t->modifiers / sizeof t->modifiers[0]) {
         t->modifiers[t->modifier_count++] = (TkBuildModifier){id, source, channel, type};
-        configure_build(t, build);
+        revoice_build(t, build);
     }
     return true;
 }
@@ -1026,13 +1033,16 @@ bool tk_trig_build_write(uint8_t track, const TkBuild *build)
     TkTrackConfig config = track_settings(track);
     if (config.params.chord != TK_CHORD_BUILD)
         return false;
-    if (config.build.key != build->key)
+    bool live = !playing || playing == editing;
+    if (live && (!config.build.key != !build->key))
         tracks[track].modifier_count = 0;
     config.build = *build;
     if (build->key)
         config.build.type = TK_BUILD_AUTO;
     config.override = true;
-    apply_track_settings(track, &config);
+    editing->tracks[track] = config;
+    if (live)
+        revoice_build(&tracks[track], config.build);
     return true;
 }
 

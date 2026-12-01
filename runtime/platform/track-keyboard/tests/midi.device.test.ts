@@ -222,8 +222,36 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         await edge('TRIG 15', false);
       }
       await expectUsbChord(62, [62, 65, 69, 72], 'Dm7 after the override releases');
+      const expectDelta = async (gesture: () => Promise<unknown>, on: number[], off: number[], label: string) => {
+        await outgoing();
+        const wire: number[] = [];
+        await gesture();
+        await pollEmulated(
+          session,
+          async () => {
+            wire.push(...(await outgoing()));
+            return { on: pitches(wire, true), off: pitches(wire, false) };
+          },
+          (notes) => notes.on.length >= on.length && notes.off.length >= off.length,
+          { emulatedMs: 3000, message: label },
+        );
+        // Let the DIN port finish any extra edges queued by the gesture.
+        await session.wait(30);
+        wire.push(...(await outgoing()));
+        expect(pitches(wire, true), label + ' notes on').toEqual(on);
+        expect(pitches(wire, false), label + ' notes off').toEqual(off);
+      };
+
+      const root = (down: boolean) => control('usb', [down ? 0x90 : 0x80, 62, down ? 100 : 0]);
+      await expectDelta(() => root(true), [62, 65, 69, 72], [], 'begin held Dm7');
+      await expectDelta(() => edge('TRIG 15', true), [66], [65], 'MAJ replaces the third of the held chord');
+      await expectDelta(() => edge('TRIG 15', false), [65], [66], 'releasing MAJ restores the minor third');
+      await expectDelta(() => turn(3, 4), [74], [62], 'inversion moves the held root up an octave');
+      await expectDelta(() => turn(2, -4), [71], [72], 'sixth replaces the seventh in the held inversion');
+      await expectDelta(() => root(false), [], [65, 69, 71, 74], 'root release ends the current voicing');
+
       await tap('NO');
-      await session.expectNoFault('shared MIDI ownership and chord building');
+      await session.expectNoFault('shared MIDI ownership and live chord revoicing');
     },
   );
 });
