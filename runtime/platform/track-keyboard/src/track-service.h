@@ -54,6 +54,8 @@ typedef struct {
     uint8_t chord, voicing;
     uint16_t strum_ms;
     TkRecipe user;
+    TkBuild build;
+    uint8_t build_limit;
 } TkRecordedShape;
 
 typedef struct {
@@ -140,6 +142,14 @@ int tk_trig_arp_pitch(uint8_t track, uint32_t *token);
 uint16_t tk_trig_pitch_display(uint8_t track, uint16_t *held);
 uint8_t tk_trig_held_pitches(uint8_t track, uint8_t pitches[TK_NOTES]);
 bool tk_trig_display(uint8_t track, TkParams *out);
+bool tk_trig_build_display(uint8_t track, TkBuild *build, int *root, TkRecipe *voiced);
+bool tk_trig_build_write(uint8_t track, const TkBuild *build);
+bool tk_service_build_type(uint8_t track, uint8_t source, uint8_t channel, uint32_t id,
+                           uint8_t type, bool down);
+bool tk_service_select_key(uint8_t track, uint8_t source, uint8_t channel, uint32_t id,
+                           uint8_t pitch, bool down);
+uint8_t tk_chord_view_track(void);
+void tk_chord_view_close(void);
 bool tk_trig_write(uint8_t track, enum TkControl control, int value);
 bool tk_trig_lock_display(uint8_t track, uint8_t step, TkParams *out, uint16_t *lock_mask);
 bool tk_trig_lock_write(uint8_t track, uint8_t step, enum TkControl control, int value, bool clear);

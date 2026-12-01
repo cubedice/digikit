@@ -158,6 +158,17 @@ void tk_service_select_chord(uint8_t track, enum TkChord chord)
     record('S', track, 0, 0, (uint8_t)chord, 0);
 }
 
+bool tk_service_select_key(uint8_t track, uint8_t source, uint8_t channel, uint32_t id,
+                           uint8_t pitch, bool down)
+{
+    (void)source;
+    (void)channel;
+    (void)id;
+    if (down)
+        tk_service_select_chord(track, (enum TkChord)(TK_CHORD_MAJ + pitch % 12u));
+    return false;
+}
+
 /* The tracks CANOPY plays through the track keyboard, and the controllers given to them (track-canopy.c). */
 static uint16_t canopy_tracks;
 static Seen given[8];

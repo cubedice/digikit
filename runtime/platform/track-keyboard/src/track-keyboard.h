@@ -30,11 +30,35 @@ enum TkChord {
     TK_CHORD_USER,
     TK_CHORD_MAJ7,
     TK_CHORD_AUG,
+    TK_CHORD_BUILD,
     TK_CHORD_COUNT
 };
 enum TkVoicing { TK_VOICE_CLOSE, TK_VOICE_OPEN, TK_VOICE_INV1, TK_VOICE_INV2 };
 enum TkLane { TK_DIRECT, TK_ARP };
 enum TkSource { TK_PANEL, TK_USB, TK_DIN, TK_SEQUENCER };
+
+enum TkBuildType { TK_BUILD_AUTO, TK_BUILD_DIM, TK_BUILD_MIN, TK_BUILD_MAJ, TK_BUILD_SUS };
+enum TkBuildExtension {
+    TK_BUILD_TRI,
+    TK_BUILD_6,
+    TK_BUILD_7,
+    TK_BUILD_M7,
+    TK_BUILD_ADD9,
+    TK_BUILD_9
+};
+enum { TK_BUILD_NOTES = 4, TK_BUILD_MINOR_C = 13, TK_BUILD_LAST_KEY = 24, TK_BUILD_MAX_INV = 3 };
+
+typedef struct {
+    uint8_t type, extension, key; /* Key: 0 off, then C through B major and natural minor. */
+    int8_t inversion;
+} TkBuild;
+
+static inline bool tk_valid_build(TkBuild build)
+{
+    return build.type <= TK_BUILD_SUS && build.extension <= TK_BUILD_9 &&
+           build.key <= TK_BUILD_LAST_KEY && build.inversion >= -TK_BUILD_MAX_INV &&
+           build.inversion <= TK_BUILD_MAX_INV;
+}
 
 typedef struct {
     uint8_t arp, poly, order, gate, rate;
@@ -88,6 +112,7 @@ typedef struct {
     uint8_t source, channel, pitch, velocity, glide_ticket;
     int8_t retrig_rate;
     bool down, stolen;
+    TkBuild build;
 } TkKey;
 
 typedef struct {
@@ -103,6 +128,7 @@ typedef struct {
 typedef struct {
     TkParams params;
     TkRecipe user;
+    TkBuild build;
     TkKey keys[TK_KEYS]; /* In physical press order, with pedal ownership. */
     uint16_t pedal[3];
     TkPitch direct[TK_NOTES], candidates[TK_CANDIDATES];
@@ -127,6 +153,14 @@ typedef struct {
 TkParams tk_defaults(void);
 bool tk_valid(const TkParams *params);
 bool tk_valid_recipe(const TkRecipe *recipe);
+/* Resolve up to four pitches in sounding order, relative to the root. */
+TkRecipe tk_build_chord(TkBuild build, uint8_t root, uint8_t limit);
+/* Pitch-class bits for the key; with KEY off, every pitch class is available. */
+uint16_t tk_build_scale(uint8_t key);
+uint8_t tk_build_limit(const TkState *state);
+TkRecipe tk_held_build(const TkState *state, uint8_t root);
+/* BUILD settings are read only at note-on. A held root keeps its voicing. */
+void tk_set_build(TkState *state, TkBuild build);
 bool tk_rate_division(uint8_t rate, uint8_t *numerator, uint8_t *denominator);
 void tk_init(TkState *state, TkOutput output, void *context);
 void tk_set_backend(TkState *state, uint8_t max_voices, bool mix_direct_and_arp);

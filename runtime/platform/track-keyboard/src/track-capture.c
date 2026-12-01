@@ -112,6 +112,13 @@ static bool rethink(uint8_t track, uint8_t step, uint16_t group)
     }
     if (!seed.count)
         return true;
+    if (shape.chord == TK_CHORD_BUILD) {
+        /* The root remains in the native note list. Its exact interval set is
+         * attached as a private USER recipe, including any momentary modifier. */
+        shape.user = tk_build_chord(shape.build, seed.notes[0].pitch, shape.build_limit);
+        shape.chord = TK_CHORD_USER;
+        shape.voicing = TK_VOICE_CLOSE;
+    }
     if (!tk_service_store_edit_seed(track, step, &seed, &shape)) {
         ++tk_capture_dropped;
         return false;
@@ -229,7 +236,7 @@ void tk_capture_shape_changed(uint8_t track)
     uint32_t changed[TK_STEPS / 32] = {0};
     for (uint8_t i = 0; i < t->count; ++i) {
         Input *note = &t->inputs[i];
-        if (note->group != t->group)
+        if (note->group != t->group || note->shape.chord == TK_CHORD_BUILD)
             continue;
         note->shape = shape;
         if (note->step < TK_STEPS)

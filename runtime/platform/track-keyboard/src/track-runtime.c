@@ -34,7 +34,10 @@ static uint32_t stopped_boundary;
 static bool was_running;
 static uint16_t registered;
 static uint8_t kind[TK_TRACKS], panel_track[TK_NOTES];
-static uint16_t panel_claims, canceled_panel;
+static uint16_t panel_claims, canceled_panel, build_claims, selector_claims, chord_keys;
+extern uint16_t tk_chord_view_scale(uint8_t track);
+extern uint8_t tk_chord_view_type(uint8_t track);
+extern uint8_t tk_chord_view_root_base(void);
 /* The claims of TRIG presses outside keyboard mode (tk_panel_trig_on): each belongs to its key's track, so the keyboard's focus
  * leaves them alone and only their release (or a cancel) ends them. */
 static uint16_t trig_claims;
@@ -127,9 +130,17 @@ static uint32_t pattern_snapshot(void)
 
 void tk_panel_cancel(void)
 {
-    for (uint8_t key = 0; key < TK_NOTES; ++key)
-        if (panel_claims & (1u << key))
+    for (uint8_t key = 0; key < TK_NOTES; ++key) {
+        if (build_claims & (1u << key))
+            tk_service_build_type(panel_track[key], TK_PANEL, 0, key,
+                                  (uint8_t)(TK_BUILD_DIM + key - 12u), false);
+        else if (panel_claims & (1u << key)) {
+            if (selector_claims & (1u << key))
+                tk_service_select_key(panel_track[key], TK_PANEL, 0, key, 0, false);
             tk_service_release(panel_track[key], TK_PANEL, 0, key);
+        }
+    }
+    build_claims = selector_claims = 0;
     canceled_panel |= panel_claims;
     panel_claims = 0;
     trig_claims = 0;
@@ -148,10 +159,31 @@ static void clear_retrigs(void)
 void tk_panel_focus(uint32_t track)
 {
     for (uint8_t key = 0; key < TK_NOTES; ++key)
-        if ((panel_claims & ~trig_claims & (1u << key)) && panel_track[key] != track) {
+        if ((panel_claims & ~(trig_claims | chord_keys) & (1u << key)) &&
+            panel_track[key] != track) {
             tk_panel_cancel();
             return;
         }
+}
+
+/* Before the stock KeyboardView auditions or records a key, map the CHORD
+ * view's roots and take ownership of its silent chord modifier keys. */
+uint32_t tk_panel_build_key(uint32_t key, uint32_t track)
+{
+    if (key >= 16u || track >= TK_TRACKS || tk_chord_view_track() != track)
+        return 0;
+    if (key < 12u)
+        return 2u + tk_chord_view_root_base() + key;
+    uint16_t mask = (uint16_t)(1u << key);
+    if (!((panel_claims | canceled_panel) & mask)) {
+        tk_service_build_type((uint8_t)track, TK_PANEL, 0, key, (uint8_t)(TK_BUILD_DIM + key - 12u),
+                              true);
+        panel_track[key] = (uint8_t)track;
+        panel_claims |= mask;
+        build_claims |= mask;
+        trig_claims &= (uint16_t)~mask;
+    }
+    return 1;
 }
 
 static bool refresh_pattern(void)
@@ -426,12 +458,14 @@ static int panel_press(uint32_t key, uint32_t track, uint32_t pitch, uint32_t ve
         keyboard && tk_runtime_learn_note((uint8_t)track, (uint8_t)pitch, (uint8_t)velocity);
     poll();
     int8_t octave, channel;
-    bool selector = keyboard && !learned && tk_service_enabled((uint8_t)track) &&
+    bool selector = keyboard && !learned && tk_chord_view_track() != track &&
+                    tk_service_enabled((uint8_t)track) &&
                     tk_service_selector((uint8_t)track, true, &octave, &channel) && channel < 0 &&
                     octave == (int8_t)(pitch / 12u);
     if (selector) {
-        tk_service_select_chord((uint8_t)track, (enum TkChord)(TK_CHORD_MAJ + pitch % 12u));
-        tk_capture_shape_changed((uint8_t)track);
+        selector_claims |= mask;
+        if (!tk_service_select_key((uint8_t)track, TK_PANEL, 0, key, (uint8_t)pitch, true))
+            tk_capture_shape_changed((uint8_t)track);
     } else {
         bool claimed = performance && !learned
                            ? tk_service_play_press((uint8_t)track, TK_PANEL, 0, key, (uint8_t)pitch,
@@ -1053,12 +1087,15 @@ enum {
     PICKER_OFF,
     PICKER_POOL,
     PICKER_STEP,
+    KEY_TRACK = 16,
     KEY_PAGE = 22,
+    KEY_PATTERN = 23,
     KEY_TRIG = 25,
     LED_TRIG = 26,
     LED_PAGE = 42,
 };
 static uint32_t picker_held, picker_foreign;
+int tk_panel_off(uint32_t key);
 
 static void picker_enter(void)
 {
@@ -1085,16 +1122,38 @@ int tk_picker_key(uint32_t key, uint32_t flags)
         return 0;
     uint32_t bit = 1u << index;
     if ((flags & 16u) || !(flags & 11u)) {
+        if (chord_keys & bit) {
+            chord_keys &= (uint16_t)~bit;
+            tk_panel_off(index);
+            return 1;
+        }
         bool owned = (picker_held & bit) != 0;
         picker_held &= ~bit;
         picker_foreign &= ~bit;
         return owned;
     }
-    if (picker_held & bit)
+    if ((picker_held | chord_keys) & bit)
         return 1;
     if (!(flags & 1u) || (flags & 8u) || (picker_foreign & bit))
         return 0;
     unsigned mode = picker_front();
+    if (mode == PICKER_OFF && index < 16 && !(flags & 2u) && !dk_fw_input_key_down(KEY_TRACK) &&
+        !dk_fw_input_key_down(KEY_PATTERN)) {
+        uint8_t track = tk_chord_view_track();
+        if (track < TK_TRACKS) {
+            uint32_t recording = tk_capture_midi_mode();
+            /* Recorded roots use the native keyboard note action for placement.
+             * The raw picker also works on MIDI tracks during performance. */
+            if (recording == TK_CAPTURE_OFF || (recording == TK_CAPTURE_LIVE && index >= 12)) {
+                uint32_t mapped = tk_panel_build_key(index, track);
+                if (mapped == 1 || (mapped > 1 && panel_press(index, track, mapped - 2u, 100, true,
+                                                              true, TK_RETRIG_TRACK_DEFAULT))) {
+                    chord_keys |= (uint16_t)bit;
+                    return 1;
+                }
+            }
+        }
+    }
     if (!mode || (index == 16 && mode != PICKER_STEP))
         return 0;
     picker_held |= bit;
@@ -1117,6 +1176,14 @@ int tk_picker_led(uint32_t logical)
     if (mode == PICKER_STEP && logical >= LED_PAGE && logical < LED_PAGE + TK_STEPS / 16)
         return logical - LED_PAGE == note_bank ? 0x0a : 0x02;
     unsigned track = logical - LED_TRIG;
+    if (!mode && track < 16) {
+        uint8_t owner = tk_chord_view_track();
+        uint16_t scale = owner < TK_TRACKS ? tk_chord_view_scale(owner) : 0;
+        if (scale)
+            return track < 12
+                       ? ((scale & (1u << track)) ? 0x41 : 0x01)
+                       : (tk_chord_view_type(owner) == TK_BUILD_DIM + track - 12u ? 0x71 : 0x02);
+    }
     if (!mode || track >= 16)
         return -1;
     uint16_t bit = (uint16_t)(1u << track);
@@ -1142,7 +1209,19 @@ int tk_panel_off(uint32_t key)
         return 0;
     panel_claims &= (uint16_t)~mask;
     trig_claims &= (uint16_t)~mask;
-    tk_service_release(panel_track[key], TK_PANEL, 0, key);
+    if (build_claims & mask) {
+        build_claims &= (uint16_t)~mask;
+        tk_service_build_type(panel_track[key], TK_PANEL, 0, key,
+                              (uint8_t)(TK_BUILD_DIM + key - 12u), false);
+    } else {
+        /* A selector release matches on physical identity, independent of
+         * the pitch or octave in effect at key-up. */
+        if (selector_claims & mask) {
+            selector_claims &= (uint16_t)~mask;
+            tk_service_select_key(panel_track[key], TK_PANEL, 0, key, 0, false);
+        }
+        tk_service_release(panel_track[key], TK_PANEL, 0, key);
+    }
     tk_native_drain();
     return 1;
 }

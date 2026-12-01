@@ -73,6 +73,7 @@ extern int tk_panel_trig_on(uint32_t key, uint32_t track, uint32_t pitch, uint32
 extern int tk_panel_play_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity,
                             int32_t rate, uint32_t keyboard) __attribute__((weak));
 extern int tk_panel_off(uint32_t key) __attribute__((weak));
+extern uint32_t tk_panel_build_key(uint32_t key, uint32_t track) __attribute__((weak));
 /* The note action's caller is the stock performance handler: a TRIG press outside keyboard mode auditions the key's track.
  * (The host driver defines it: there the caller is the test.) */
 #ifndef IP_PANEL_PERFORMANCE_CALLER
@@ -127,6 +128,13 @@ void ip_panel_on(uint8_t *view, uint32_t key, uint32_t track, uint32_t pitch, ui
     int shared_step = canopy && (step || held) && !live && IP_HAVE(tk_panel_on);
     if (key < 16 && shared_live_record[key])
         return;
+    if (keyboard && !held && !step && IP_HAVE(tk_panel_build_key)) {
+        uint32_t mapped = tk_panel_build_key(key, track);
+        if (mapped == 1)
+            return;
+        if (mapped > 1)
+            pitch = mapped - 2;
+    }
     if (IP_HAVE(tk_capture_panel_press) && recording)
         tk_capture_panel_press(key, track, pitch, velocity, !live && (step || held));
     if (keyboard && live && !held && !step && key < 16 && IP_HAVE(tk_panel_record_audition) &&
@@ -302,6 +310,8 @@ uint32_t ip_panel_key_event(uint8_t *view, uint8_t *event)
             shared_step_keys &= ~mask;
             if (IP_HAVE(tk_panel_off))
                 tk_panel_off(key);
+        } else if (IP_HAVE(tk_panel_off)) {
+            tk_panel_off(key);
         }
     }
     ip_panel_update(view);

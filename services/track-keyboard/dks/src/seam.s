@@ -40,6 +40,7 @@ tk_vec_table:
     .long tk_picker_key
     .long tk_picker_led
     .long tk_panel_play_on
+    .long tk_panel_build_key
     .text
     .even
     .globl tk_defaults

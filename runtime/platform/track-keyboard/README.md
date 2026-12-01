@@ -84,6 +84,29 @@ encoder without turning clears its lock. The stock recorder chooses the
 step for played notes. The extension keeps up to 16 ordered pitches and
 their individual timing within each of 32 captured steps per pattern.
 
+### Build chords
+
+Select **BUILD** with CHRD on KEYS or ARP, then press that encoder to open
+CHORD. In this view, TRIG 1–12 play C through B and
+UP/DOWN change the root octave. TRIG 13–16 select DIM, MIN, MAJ and SUS.
+The track's existing MIDI input also plays roots. In BUILD, the first four
+semitones of a configured silent selector octave or channel select the
+same four types. The rest of the reserved range stays silent.
+
+Use TYPE and EXT to assemble the shape, and VOIC to turn the chord through
+inversions. Set KEY to a major or natural minor key to derive the chord
+from the chosen root. EXT 7 then stacks the diatonic seventh. Holding a
+type key overrides the scale for the next root. The controls apply from
+the next note onset, and the root still controls the chord's release.
+CHORD shows the voiced pitches. NO returns to the TRIG page and RIGHT
+opens NOTES.
+
+The audio-track panel recorder uses the native KEYBOARD mode. External
+MIDI can record roots on audio and MIDI tracks. Live and step recordings attach the resolved voicing to the trig as a
+private USER recipe. It retains the captured intervals and strum when
+the BUILD settings change. The track's normal voice limits apply to
+simultaneous notes. ARP can traverse the full chord on a one-voice track.
+
 The pattern extension also carries track defaults, helper requests and
 sparse step locks. It is saved alongside the stock pattern and follows
 pattern copy and undo. About two seconds after an edit it is also written

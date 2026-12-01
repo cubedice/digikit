@@ -1,3 +1,4 @@
+#include "../src/track-capture.h"
 #include "../src/track-record.h"
 #include "../src/track-keyboard.h"
 #include "../src/track-config.h"
@@ -811,6 +812,172 @@ static void chord_copies(void)
     tk_panic(&s);
 }
 
+/* The host test runs the capture queue and its poller on one thread. */
+uint32_t dkrt_irq_mask(void)
+{
+    return 0;
+}
+
+void dkrt_irq_restore(uint32_t saved)
+{
+    (void)saved;
+}
+
+static void expect_build(TkRecipe recipe, const int8_t *intervals, uint8_t count)
+{
+    assert(recipe.count == count);
+    for (uint8_t i = 0; i < count; ++i)
+        assert(recipe.notes[i].interval == intervals[i]);
+}
+
+static void chord_building(void)
+{
+    TkBuild build = {.type = TK_BUILD_AUTO, .key = 1, .extension = TK_BUILD_7};
+    expect_build(tk_build_chord(build, 62, 4), (const int8_t[]){0, 3, 7, 10}, 4); /* Dm7 */
+    expect_build(tk_build_chord(build, 67, 4), (const int8_t[]){0, 4, 7, 10}, 4); /* G7 */
+    expect_build(tk_build_chord(build, 60, 4), (const int8_t[]){0, 4, 7, 11}, 4); /* Cmaj7 */
+    expect_build(tk_build_chord(build, 61, 4), (const int8_t[]){0}, 1);
+    build.type = TK_BUILD_MAJ;
+    expect_build(tk_build_chord(build, 62, 4), (const int8_t[]){0, 4, 7, 10}, 4); /* D7 */
+    build.type = TK_BUILD_AUTO;
+    build.key = TK_BUILD_MINOR_C;
+    expect_build(tk_build_chord(build, 60, 4), (const int8_t[]){0, 3, 7, 10}, 4); /* Cm7 */
+    expect_build(tk_build_chord(build, 62, 2), (const int8_t[]){0, 6}, 2); /* D half diminished */
+    assert(tk_build_scale(1) & (1u << 4));
+    assert(!(tk_build_scale(TK_BUILD_MINOR_C) & (1u << 4)));
+
+    build = (TkBuild){.type = TK_BUILD_MIN, .extension = TK_BUILD_9};
+    expect_build(tk_build_chord(build, 62, 4), (const int8_t[]){0, 3, 10, 14}, 4);
+    build.inversion = -1;
+    expect_build(tk_build_chord(build, 62, 4), (const int8_t[]){0, 2, 3, 10}, 4);
+    build.inversion = 1;
+    expect_build(tk_build_chord(build, 62, 4), (const int8_t[]){3, 10, 12, 14}, 4);
+    expect_build(tk_build_chord(build, 127, 4), (const int8_t[]){0}, 1);
+}
+
+static void chord_build_keeps_held_voicings(void)
+{
+    Events e = {0};
+    TkState s;
+    tk_init(&s, sink, &e);
+    tk_set_backend(&s, 2, false);
+    TkParams params = tk_defaults();
+    const TkRecipe empty = {0};
+    params.poly = true;
+    params.chord = TK_CHORD_BUILD;
+    assert(tk_configure(&s, &params, &empty));
+
+    tk_set_build(&s, (TkBuild){.type = TK_BUILD_MIN});
+    assert(tk_press(&s, TK_USB, 0, 60, 60, 100));
+    assert(e.count == 2);
+    expect(&e, 0, true, 60, TK_DIRECT);
+    expect(&e, 1, true, 63, TK_DIRECT);
+
+    TkBuild next = {.type = TK_BUILD_MAJ, .extension = TK_BUILD_9, .inversion = 1};
+    tk_set_build(&s, next);
+    assert(tk_configure(&s, &params, &empty));
+    assert(e.count == 2);
+    expect_build(tk_held_build(&s, 60), (const int8_t[]){0, 3}, 2);
+    assert(tk_press(&s, TK_DIN, 0, 62, 62, 100));
+    assert(e.count == 6);
+    expect(&e, 4, true, 66, TK_DIRECT);
+    expect(&e, 5, true, 74, TK_DIRECT);
+    tk_release(&s, TK_DIN, 0, 62);
+    expect(&e, 8, true, 60, TK_DIRECT);
+    expect(&e, 9, true, 63, TK_DIRECT);
+
+    tk_panic(&s);
+    params.arp = true;
+    params.poly = false;
+    tk_set_backend(&s, 1, false);
+    assert(tk_configure(&s, &params, &empty));
+    e.count = 0;
+    assert(tk_press(&s, TK_USB, 0, 62, 62, 100));
+    tk_tick(&s, 0, 120u * 120u);
+    assert(e.count == 1);
+    expect(&e, 0, true, 66, TK_ARP);
+    assert(s.candidate_count == 4 && s.candidates[3].pitch == 76);
+    expect_build(tk_held_build(&s, 62), (const int8_t[]){4, 10, 12, 14}, 4);
+    tk_panic(&s);
+}
+
+static void recorded_build_survives_track_edits(void)
+{
+    static TkPattern pattern, restored;
+    static uint8_t data[TK_PATTERN_BYTES];
+    enum { native_pattern = 0x1000, note_table = native_pattern + 0x6a50 };
+    Events e = {0};
+    const TkTrackBackend backend = {.output = track_sink, .context = &e, .voices = 4};
+    tk_pattern_init(&pattern);
+    tk_service_edit_pattern(&pattern);
+    assert(tk_service_set_backend(0, &backend));
+    assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_BUILD));
+    TkBuild build = {.key = 1, .extension = TK_BUILD_7, .inversion = 1};
+    assert(tk_trig_build_write(0, &build));
+    tk_capture_poll(native_pattern, 14400);
+
+    /* MIDI records the root before the performance note-on. A held MAJ modifier plays
+     * D7 in C major. The native commit can arrive after the player releases the modifier. */
+    assert(tk_service_build_type(0, TK_PANEL, 0, 14, TK_BUILD_MAJ, true));
+    assert(tk_capture_input(0, TK_USB, 0, 62, 62, 100, false));
+    assert(tk_service_press(0, TK_USB, 0, 62, 62, 100));
+    const uint8_t borrowed[] = {66, 69, 72, 74};
+    assert(e.count == sizeof borrowed);
+    for (unsigned i = 0; i < sizeof borrowed; ++i)
+        expect(&e, i, true, borrowed[i], TK_DIRECT);
+    assert(tk_service_build_type(0, TK_PANEL, 0, 14, TK_BUILD_MAJ, false));
+    build = (TkBuild){.key = TK_BUILD_MINOR_C, .inversion = -1};
+    assert(tk_trig_build_write(0, &build));
+    tk_capture_shape_changed(0);
+    assert(e.count == sizeof borrowed);
+
+    tk_capture_note_commit(note_table, 0, 7, 62, 100);
+    tk_capture_poll(native_pattern, 14400);
+    assert(tk_capture_input(0, TK_USB, 0, 62, 62, 0, false));
+    tk_service_release(0, TK_USB, 0, 62);
+
+    e.count = 0;
+    assert(tk_capture_input(0, TK_DIN, 0, 60, 60, 96, false));
+    assert(tk_service_press(0, TK_DIN, 0, 60, 60, 96));
+    assert(e.count == 3);
+    expect(&e, 0, true, 55, TK_DIRECT);
+    expect(&e, 1, true, 60, TK_DIRECT);
+    expect(&e, 2, true, 63, TK_DIRECT);
+    tk_capture_note_commit(note_table, 0, 8, 60, 96);
+    tk_capture_poll(native_pattern, 14400);
+    assert(tk_capture_input(0, TK_DIN, 0, 60, 60, 0, false));
+    tk_service_release(0, TK_DIN, 0, 60);
+
+    size_t length = tk_pattern_encoded_size(&pattern);
+    assert(length <= sizeof data && tk_pattern_encode(&pattern, data, length));
+    assert(tk_pattern_decode(&restored, data, length));
+    const TkTrackConfig *settings = &restored.tracks[0];
+    assert(settings->params.chord == TK_CHORD_BUILD && settings->build.key == TK_BUILD_MINOR_C &&
+           settings->build.inversion == -1);
+
+    TkStepAttachment first, second;
+    assert(tk_pattern_step_attachment(&restored, 0, 7, &first));
+    assert(first.seed.count == 1 && first.seed.notes[0].pitch == 62 &&
+           first.locks.values[TK_CTL_CHORD] == TK_CHORD_USER &&
+           (first.locks.mask & TK_RECIPE_OVERRIDE));
+    expect_build(first.locks.user, (const int8_t[]){4, 7, 10, 12}, 4);
+    assert(tk_pattern_step_attachment(&restored, 0, 8, &second));
+    assert(second.seed.count == 1 && second.seed.notes[0].pitch == 60 &&
+           second.locks.values[TK_CTL_CHORD] == TK_CHORD_USER);
+    expect_build(second.locks.user, (const int8_t[]){-5, 0, 3}, 3);
+
+    tk_service_edit_pattern(&restored);
+    e.count = 0;
+    assert(tk_service_seed(0, 7, &first.seed));
+    assert(e.count == sizeof borrowed);
+    for (unsigned i = 0; i < sizeof borrowed; ++i)
+        expect(&e, i, true, borrowed[i], TK_DIRECT);
+    tk_service_stop();
+    tk_service_edit_pattern(NULL);
+    assert(tk_service_set_backend(0, NULL));
+    tk_capture_poll(0, 14400);
+}
+
 int main(void)
 {
     direct_notes();
@@ -835,4 +1002,7 @@ int main(void)
     track_native_checks();
     track_pool_checks();
     chord_copies();
+    chord_building();
+    chord_build_keeps_held_voicings();
+    recorded_build_survives_track_edits();
 }

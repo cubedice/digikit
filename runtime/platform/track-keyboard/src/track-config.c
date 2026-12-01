@@ -141,7 +141,8 @@ TkTrackConfig tk_track_defaults(void)
 /* TKEY, version, recipe count, helper mask, control words, recipe, metadata. */
 enum { RECIPE_OFFSET = 8 + 2 * TK_CONTROL_COUNT };
 enum { SELECTOR_OCTAVE = RECIPE_OFFSET + 2 * TK_NOTES, SELECTOR_CHANNEL, CANOPY_MIX, OVERRIDE };
-_Static_assert(SELECTOR_OCTAVE == TK_CONFIG_V1_BYTES && OVERRIDE + 1 == TK_CONFIG_BYTES,
+_Static_assert(SELECTOR_OCTAVE == TK_CONFIG_V1_BYTES && OVERRIDE + 1 == TK_CONFIG_V2_BYTES &&
+                   TK_CONFIG_BYTES == TK_CONFIG_V2_BYTES + 4,
                "track record layout");
 
 static void put_u16(uint8_t *p, uint16_t v)
@@ -157,14 +158,15 @@ static unsigned get_u16(const uint8_t *p)
 
 bool tk_config_encode(const TkTrackConfig *config, uint8_t *data, size_t size)
 {
-    if (!data || size != TK_CONFIG_BYTES || !tk_valid(&config->params) ||
+    if (!data || (size != TK_CONFIG_BYTES && size != TK_CONFIG_V2_BYTES) ||
+        !tk_valid_build(config->build) || !tk_valid(&config->params) ||
         !tk_valid_recipe(&config->user) || !valid_helpers(config->helpers) ||
         config->selector_octave < -1 || config->selector_octave > 10 ||
         config->selector_channel < -1 || config->selector_channel > 15 || config->canopy_mix > 127)
         return false;
     memset(data, 0, size);
     memcpy(data, "TKEY", 4);
-    data[4] = 2;
+    data[4] = size == TK_CONFIG_BYTES ? 3 : 2;
     data[5] = config->user.count;
     put_u16(data + 6, config->helpers);
     for (enum TkControl id = TK_CTL_ARP; id < TK_CONTROL_COUNT; ++id) {
@@ -184,18 +186,28 @@ bool tk_config_encode(const TkTrackConfig *config, uint8_t *data, size_t size)
     data[SELECTOR_CHANNEL] = (uint8_t)(config->selector_channel + 1);
     data[CANOPY_MIX] = config->canopy_mix;
     data[OVERRIDE] = config->override;
+    if (size == TK_CONFIG_BYTES) {
+        uint8_t *build = data + TK_CONFIG_V2_BYTES;
+        build[0] = config->build.type;
+        build[1] = config->build.extension;
+        build[2] = config->build.key;
+        build[3] = (uint8_t)(config->build.inversion + 3);
+    }
     return true;
 }
 
 bool tk_config_decode(TkTrackConfig *config, const uint8_t *data, size_t size)
 {
-    if (!data || (size != TK_CONFIG_BYTES && size != TK_CONFIG_V1_BYTES) ||
-        !tk_bytes_equal(data, "TKEY", 4) || data[5] > TK_NOTES ||
-        data[4] != (size == TK_CONFIG_V1_BYTES ? 1 : 2))
+    uint8_t version = size == TK_CONFIG_BYTES      ? 3
+                      : size == TK_CONFIG_V2_BYTES ? 2
+                      : size == TK_CONFIG_V1_BYTES ? 1
+                                                   : 0;
+    if (!data || !version || !tk_bytes_equal(data, "TKEY", 4) || data[5] > TK_NOTES ||
+        data[4] != version)
         return false;
     TkTrackConfig next = tk_track_defaults();
     next.helpers = (uint16_t)get_u16(data + 6);
-    if (data[4] == 2) {
+    if (version >= 2) {
         if (data[SELECTOR_OCTAVE] > 11 || data[SELECTOR_CHANNEL] > 16 || data[CANOPY_MIX] > 127 ||
             data[OVERRIDE] > 1)
             return false;
@@ -204,11 +216,22 @@ bool tk_config_decode(TkTrackConfig *config, const uint8_t *data, size_t size)
         next.canopy_mix = data[CANOPY_MIX];
         next.override = data[OVERRIDE];
     }
+    if (version == 3) {
+        const uint8_t *build = data + TK_CONFIG_V2_BYTES;
+        if (build[3] > 6)
+            return false;
+        next.build = (TkBuild){.type = build[0],
+                               .extension = build[1],
+                               .key = build[2],
+                               .inversion = (int8_t)(build[3] - 3)};
+        if (!tk_valid_build(next.build))
+            return false;
+    }
     if (!valid_helpers(next.helpers))
         return false;
     for (enum TkControl id = TK_CTL_ARP; id < TK_CONTROL_COUNT; ++id) {
         int value = (int)get_u16(data + 8 + 2 * id);
-        unsigned legacy_swing = data[4] == 2 && id == TK_CTL_SWING ? (unsigned)value >> 8 : 0;
+        unsigned legacy_swing = version >= 2 && id == TK_CTL_SWING ? (unsigned)value >> 8 : 0;
         if (legacy_swing > 75)
             return false;
         if (legacy_swing)

@@ -30,6 +30,7 @@ typedef struct {
     int8_t selector_octave, selector_channel;
     uint8_t canopy_mix;
     bool override;
+    TkBuild build;
 } TkTrackConfig;
 
 typedef struct {
@@ -52,7 +53,8 @@ bool tk_assign_helpers(TkTrackConfig *config, uint8_t owner, uint16_t request, u
 
 /* Versioned fixed-width record. Pattern adapters own association and transactions. */
 #define TK_CONFIG_V1_BYTES 64
-#define TK_CONFIG_BYTES 68
+#define TK_CONFIG_V2_BYTES 68
+#define TK_CONFIG_BYTES 72
 bool tk_config_encode(const TkTrackConfig *config, uint8_t *data, size_t size);
 bool tk_config_decode(TkTrackConfig *config, const uint8_t *data, size_t size);
 

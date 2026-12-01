@@ -118,7 +118,144 @@ static bool selected(TkKey key, bool live)
     return (key.source != TK_SEQUENCER) == live;
 }
 
-static uint8_t chord(const TkState *s, TkKey root, TkPitch *notes)
+static const uint8_t *scale_steps(uint8_t key)
+{
+    static const uint8_t major[] = {0, 2, 4, 5, 7, 9, 11};
+    static const uint8_t minor[] = {0, 2, 3, 5, 7, 8, 10};
+    return key < TK_BUILD_MINOR_C ? major : minor;
+}
+
+static uint8_t scale_tonic(uint8_t key)
+{
+    return (uint8_t)((key - 1u) % 12u);
+}
+
+uint16_t tk_build_scale(uint8_t key)
+{
+    if (!key)
+        return 0xfff;
+    if (key > TK_BUILD_LAST_KEY)
+        return 0;
+    uint16_t notes = 0;
+    const uint8_t *scale = scale_steps(key);
+    uint8_t tonic = scale_tonic(key);
+    for (uint8_t i = 0; i < 7; ++i)
+        notes |= (uint16_t)(1u << ((tonic + scale[i]) % 12u));
+    return notes;
+}
+
+static void sort_build_notes(int8_t *offsets, uint8_t count)
+{
+    for (uint8_t i = 1; i < count; ++i) {
+        int8_t offset = offsets[i];
+        uint8_t j = i;
+        for (; j && offsets[j - 1] > offset; --j)
+            offsets[j] = offsets[j - 1];
+        offsets[j] = offset;
+    }
+}
+
+static int8_t scale_interval(const uint8_t *scale, uint8_t degree, uint8_t distance)
+{
+    uint8_t target = degree + distance;
+    return (int8_t)(scale[target % 7] + 12 * (target / 7) - scale[degree]);
+}
+
+TkRecipe tk_build_chord(TkBuild build, uint8_t root, uint8_t limit)
+{
+    static const int8_t thirds[] = {4, 3, 3, 4, 5};
+    TkRecipe recipe = {0};
+    if (!tk_valid_build(build) || root > 127 || !limit)
+        return recipe;
+
+    int8_t third = thirds[build.type];
+    int8_t fifth = build.type == TK_BUILD_DIM ? 6 : 7;
+    int8_t sixth = 9, seventh = 10, ninth = 14;
+    if (build.type == TK_BUILD_AUTO && build.key) {
+        const uint8_t *scale = scale_steps(build.key);
+        uint8_t position = (uint8_t)((root + 12u - scale_tonic(build.key)) % 12u);
+        uint8_t degree = 0;
+        while (degree < 7 && scale[degree] != position)
+            ++degree;
+        if (degree == 7) {
+            recipe.count = 1;
+            return recipe;
+        }
+        third = scale_interval(scale, degree, 2);
+        fifth = scale_interval(scale, degree, 4);
+        sixth = scale_interval(scale, degree, 5);
+        seventh = scale_interval(scale, degree, 6);
+        ninth = scale_interval(scale, degree, 8);
+    }
+
+    /* Keep the root and identifying tone first when the destination has fewer voices.
+     * Extensions outrank a perfect fifth, while an altered fifth defines the quality. */
+    int8_t offsets[5] = {0};
+    uint8_t count = 1;
+    if (fifth != 7)
+        offsets[count++] = fifth;
+    offsets[count++] = third;
+    const int8_t extensions[] = {0, sixth, seventh, 11, ninth, ninth};
+    if (build.extension != TK_BUILD_TRI)
+        offsets[count++] = extensions[build.extension];
+    if (build.extension == TK_BUILD_9)
+        offsets[count++] = seventh;
+    if (fifth == 7)
+        offsets[count++] = fifth;
+    if (limit > TK_BUILD_NOTES)
+        limit = TK_BUILD_NOTES;
+    if (count > limit)
+        count = limit;
+
+    sort_build_notes(offsets, count);
+    if (count > 1) {
+        int direction = build.inversion < 0 ? -1 : 1;
+        for (int i = build.inversion; i; i -= direction) {
+            offsets[direction > 0 ? 0 : count - 1] += (int8_t)(12 * direction);
+            sort_build_notes(offsets, count);
+        }
+    }
+    for (uint8_t i = 0; i < count; ++i) {
+        int pitch = root + offsets[i];
+        if (pitch >= 0 && pitch <= 127)
+            recipe.notes[recipe.count++].interval = offsets[i];
+    }
+    if (!recipe.count)
+        recipe.count = 1;
+    return recipe;
+}
+
+static uint8_t build_direct_limit(const TkState *s)
+{
+    uint8_t voices = s->voice_limit;
+    if (!s->params.strum_ms && s->copies && voices && voices < s->copies + 1u)
+        voices = (uint8_t)(s->copies + 1u);
+    return voices < s->params.voices ? voices : s->params.voices;
+}
+
+uint8_t tk_build_limit(const TkState *s)
+{
+    return s->params.arp ? TK_BUILD_NOTES : build_direct_limit(s);
+}
+
+TkRecipe tk_held_build(const TkState *s, uint8_t root)
+{
+    if (s->params.chord == TK_CHORD_BUILD)
+        for (uint8_t i = s->key_count; i > 0; --i) {
+            const TkKey *key = &s->keys[i - 1];
+            if (key->source != TK_SEQUENCER && key->pitch == root)
+                return tk_build_chord(key->build, root, tk_build_limit(s));
+        }
+    return (TkRecipe){0};
+}
+
+void tk_set_build(TkState *s, TkBuild build)
+{
+    if (tk_valid_build(build))
+        s->build = build;
+}
+
+static uint8_t chord(const TkState *s, TkKey root, bool direct, TkPitch *notes)
 {
     static const int8_t shape[TK_CHORD_COUNT][4] = {
         [TK_CHORD_MAJ] = {0, 4, 7, -1},  [TK_CHORD_MAJ6] = {0, 4, 7, 9},
@@ -129,9 +266,16 @@ static uint8_t chord(const TkState *s, TkKey root, TkPitch *notes)
         [TK_CHORD_MAJ7] = {0, 4, 7, 11}, [TK_CHORD_AUG] = {0, 4, 8, -1},
     };
     uint8_t n = 0;
-    if (s->params.chord == TK_CHORD_USER) {
-        for (uint8_t i = 0; i < s->user.count; ++i) {
-            TkRecipeNote note = s->user.notes[i];
+    TkRecipe built;
+    const TkRecipe *recipe = &s->user;
+    if (s->params.chord == TK_CHORD_BUILD) {
+        built =
+            tk_build_chord(root.build, root.pitch, direct ? build_direct_limit(s) : TK_BUILD_NOTES);
+        recipe = &built;
+    }
+    if (s->params.chord == TK_CHORD_USER || s->params.chord == TK_CHORD_BUILD) {
+        for (uint8_t i = 0; i < recipe->count; ++i) {
+            TkRecipeNote note = recipe->notes[i];
             append(notes, &n, TK_NOTES, root.pitch + note.interval,
                    note.velocity ? note.velocity : root.velocity, root.glide_ticket);
         }
@@ -158,7 +302,7 @@ static uint8_t input(TkState *s, bool live, bool direct, TkPitch *notes)
     if (s->params.chord != TK_CHORD_PLAY) {
         for (uint8_t i = s->key_count; i > 0; --i)
             if (selected(s->keys[i - 1], live))
-                return chord(s, s->keys[i - 1], notes);
+                return chord(s, s->keys[i - 1], direct, notes);
         return 0;
     }
     for (uint8_t i = 0; i < s->key_count; ++i) {
@@ -462,6 +606,7 @@ static void advance_seed(TkState *s, bool fresh)
                 .pitch = note.pitch,
                 .velocity = note.velocity,
                 .down = true,
+                .build = s->build,
             };
             s->seed_started |= bit;
             changed = true;
@@ -547,6 +692,7 @@ bool tk_press_gesture(TkState *s, uint8_t source, uint8_t channel, uint32_t id, 
         .glide_ticket = ticket,
         .retrig_rate = retrig_rate,
         .down = true,
+        .build = s->build,
     };
     rebuild(s, !live && source != TK_SEQUENCER);
     return true;

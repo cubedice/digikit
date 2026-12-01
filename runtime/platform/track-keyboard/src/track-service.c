@@ -7,13 +7,21 @@
 #include "track-memory.h"
 
 typedef struct {
+    uint32_t id;
+    uint8_t source, channel, type;
+} TkBuildModifier;
+
+typedef struct {
     TkState live;
     TkState sequence;
     const TkPattern *sequence_pattern;
     TkTrackBackend backend;
     TkVoice manual_voice;
     uint16_t sequence_pinned;
+    TkBuildModifier modifiers[8];
+    uint8_t modifier_count, last_root;
     uint8_t number;
+    bool played_build;
     bool live_has_priority, early_seed;
 } TkTrack;
 
@@ -155,6 +163,7 @@ static const uint32_t sequence_token_bit = UINT32_C(0x80000000);
 static void live_priority(TkTrack *t, bool muting);
 static TkTrackConfig track_settings(uint8_t track);
 static void configure_live(TkTrack *t);
+static void configure_build(TkTrack *t, TkBuild build);
 
 static bool send_live(void *context, const TkNoteEvent *event)
 {
@@ -267,6 +276,11 @@ bool tk_service_edit_shape(uint8_t track, TkRecordedShape *shape)
                                .voicing = config.params.voicing,
                                .strum_ms = config.params.strum_ms,
                                .user = config.user};
+    if (config.params.chord == TK_CHORD_BUILD) {
+        const TkState *live = &tracks[track].live;
+        shape->build = playing && playing != editing ? config.build : live->build;
+        shape->build_limit = tk_build_limit(live);
+    }
     return true;
 }
 
@@ -336,6 +350,13 @@ static bool resolve_mode(const TkTrack *t, const TkTrackConfig *c, TkParams *par
     return true;
 }
 
+static void configure_build(TkTrack *t, TkBuild build)
+{
+    if (build.key)
+        build.type = t->modifier_count ? t->modifiers[t->modifier_count - 1u].type : TK_BUILD_AUTO;
+    tk_set_build(&t->live, build);
+}
+
 static void configure_live(TkTrack *t)
 {
     const TkPattern *p = playing ? playing : editing;
@@ -346,6 +367,9 @@ static void configure_live(TkTrack *t)
         const TkTrackConfig config = settings_of(p, t->number, &inherited);
         TkParams params = config.params;
         resolve_mode(t, &config, &params);
+        if (params.chord != TK_CHORD_BUILD)
+            t->modifier_count = 0;
+        configure_build(t, config.build);
         tk_configure(&t->live, &params, &config.user);
     } else {
         tk_panic(&t->live);
@@ -387,6 +411,8 @@ bool tk_service_set_backend(uint8_t track, const TkTrackBackend *backend)
         return false;
     TkTrack *t = &tracks[track];
     tk_service_manual_retrig(track, false);
+    t->modifier_count = 0;
+    configure_build(t, t->live.build);
     tk_panic(&t->live);
     if (t->backend.live_native)
         sync_live_shadow(t);
@@ -451,6 +477,8 @@ void tk_service_cancel_track(uint8_t track)
         return;
     TkTrack *t = &tracks[track];
     tk_service_manual_retrig(track, false);
+    t->modifier_count = 0;
+    configure_build(t, t->live.build);
     tk_panic(&t->live);
     if (t->backend.live_native)
         sync_live_shadow(t);
@@ -481,6 +509,10 @@ bool tk_service_press(uint8_t track, uint8_t source, uint8_t channel, uint32_t i
         return false;
     TkTrack *t = &tracks[track];
     live_priority(t, true);
+    if (t->live.params.chord == TK_CHORD_BUILD) {
+        t->last_root = pitch;
+        t->played_build = true;
+    }
     tk_press(&t->live, source, channel, id, pitch, velocity);
     live_priority(t, t->live.key_count != 0);
     /* Capacity declines still belong here so a matching stock note does not
@@ -508,6 +540,10 @@ bool tk_service_play_press(uint8_t track, uint8_t source, uint8_t channel, uint3
     uint8_t ticket = next_glide_ticket(t);
     live_priority(t, true);
     glide_event(track, ticket, LIVE_GLIDE_EXPECT);
+    if (t->live.params.chord == TK_CHORD_BUILD) {
+        t->last_root = pitch;
+        t->played_build = true;
+    }
     if (tk_press_gesture(&t->live, source, channel, id, pitch, velocity, ticket, (int8_t)rate))
         sync_live_shadow(t);
     else
@@ -543,6 +579,15 @@ void tk_service_clear_source(uint8_t track, uint8_t source, uint8_t channel)
     if (track >= TK_TRACKS || !tracks[track].backend.output)
         return;
     TkTrack *t = &tracks[track];
+    uint8_t kept = 0;
+    for (uint8_t i = 0; i < t->modifier_count; ++i) {
+        TkBuildModifier modifier = t->modifiers[i];
+        if (source != modifier.source || channel != modifier.channel)
+            t->modifiers[kept++] = modifier;
+    }
+    t->modifier_count = kept;
+    if (t->live.params.chord == TK_CHORD_BUILD)
+        configure_build(t, t->live.build);
     tk_clear_source(&t->live, source, channel);
     if (t->backend.live_native)
         sync_live_shadow(t);
@@ -574,10 +619,10 @@ bool tk_service_write_selector(uint8_t track, int8_t octave, int8_t channel)
 
 void tk_service_select_chord(uint8_t track, enum TkChord chord)
 {
-    if (!tk_service_enabled(track) || chord < TK_CHORD_MAJ || chord >= TK_CHORD_COUNT)
+    if (!tk_service_enabled(track) || chord < TK_CHORD_MAJ || chord >= TK_CHORD_BUILD)
         return;
     TkTrack *t = &tracks[track];
-    if (t->live.params.chord == TK_CHORD_PLAY)
+    if (t->live.params.chord == TK_CHORD_PLAY || t->live.params.chord == TK_CHORD_BUILD)
         return;
     if (editing && (!playing || playing == editing)) {
         tk_trig_write(track, TK_CTL_CHORD, chord);
@@ -586,6 +631,61 @@ void tk_service_select_chord(uint8_t track, enum TkChord chord)
     TkParams params = t->live.params;
     params.chord = (uint8_t)chord;
     tk_configure(&t->live, &params, &t->live.user);
+}
+
+bool tk_service_build_type(uint8_t track, uint8_t source, uint8_t channel, uint32_t id,
+                           uint8_t type, bool down)
+{
+    if (!tk_service_enabled(track) || type < TK_BUILD_DIM || type > TK_BUILD_SUS)
+        return false;
+    TkTrack *t = &tracks[track];
+    if (t->live.params.chord != TK_CHORD_BUILD)
+        return false;
+    TkBuild build = t->live.build;
+    if (!build.key) {
+        if (down) {
+            build.type = type;
+            if (playing && playing != editing)
+                configure_build(t, build);
+            else
+                tk_trig_build_write(track, &build);
+        }
+        return true;
+    }
+    for (uint8_t i = 0; i < t->modifier_count; ++i) {
+        const TkBuildModifier *modifier = &t->modifiers[i];
+        if (modifier->source == source && modifier->channel == channel && modifier->id == id) {
+            if (!down) {
+                for (uint8_t j = i + 1u; j < t->modifier_count; ++j)
+                    t->modifiers[j - 1u] = t->modifiers[j];
+                --t->modifier_count;
+                configure_build(t, build);
+            }
+            return true;
+        }
+    }
+    if (down && t->modifier_count < sizeof t->modifiers / sizeof t->modifiers[0]) {
+        t->modifiers[t->modifier_count++] = (TkBuildModifier){id, source, channel, type};
+        configure_build(t, build);
+    }
+    return true;
+}
+
+bool tk_service_select_key(uint8_t track, uint8_t source, uint8_t channel, uint32_t id,
+                           uint8_t pitch, bool down)
+{
+    if (!tk_service_enabled(track))
+        return false;
+    if (tracks[track].live.params.chord != TK_CHORD_BUILD) {
+        if (down)
+            tk_service_select_chord(track, (enum TkChord)(TK_CHORD_MAJ + pitch % 12u));
+        return false;
+    }
+    /* The first four semitones in a reserved selector octave match pads 13–16. */
+    uint8_t offset = pitch % 12u;
+    if (!down || offset < 4u)
+        tk_service_build_type(track, source, channel, id, TK_BUILD_DIM + offset, down);
+    return true;
 }
 
 void tk_service_sequence_policy_for(TkSequencePolicy *policy, const TkPattern *p)
@@ -689,6 +789,10 @@ static bool seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSe
     else
         tk_stop_seed(&t->sequence);
     t->sequence_pattern = NULL;
+    TkBuild build = settings.build;
+    if (build.key)
+        build.type = TK_BUILD_AUTO;
+    tk_set_build(&t->sequence, build);
     if (!tk_configure(&t->sequence, &params, &recipe) || !tk_seed(&t->sequence, &effective))
         return false;
     t->sequence_pattern = p;
@@ -887,6 +991,51 @@ bool tk_trig_display(uint8_t track, TkParams *out)
     return true;
 }
 
+bool tk_trig_build_display(uint8_t track, TkBuild *build, int *root, TkRecipe *voiced)
+{
+    if (!tk_trig_ready(track))
+        return false;
+    TkTrackConfig config = track_settings(track);
+    if (config.params.chord != TK_CHORD_BUILD)
+        return false;
+    TkTrack *t = &tracks[track];
+    *build = config.build;
+    if (build->key)
+        build->type = TK_BUILD_AUTO;
+    if (!playing || playing == editing)
+        *build = t->live.build;
+    *voiced = (TkRecipe){0};
+    *root = t->played_build ? t->last_root : -1;
+    for (uint8_t i = t->live.key_count; i > 0; --i) {
+        const TkKey *key = &t->live.keys[i - 1u];
+        if (!key->stolen) {
+            *root = key->pitch;
+            *voiced = tk_held_build(&t->live, key->pitch);
+            break;
+        }
+    }
+    if (*root >= 0 && !voiced->count)
+        *voiced = tk_build_chord(*build, (uint8_t)*root, tk_build_limit(&t->live));
+    return true;
+}
+
+bool tk_trig_build_write(uint8_t track, const TkBuild *build)
+{
+    if (!tk_trig_ready(track) || !build || !tk_valid_build(*build))
+        return false;
+    TkTrackConfig config = track_settings(track);
+    if (config.params.chord != TK_CHORD_BUILD)
+        return false;
+    if (config.build.key != build->key)
+        tracks[track].modifier_count = 0;
+    config.build = *build;
+    if (build->key)
+        config.build.type = TK_BUILD_AUTO;
+    config.override = true;
+    apply_track_settings(track, &config);
+    return true;
+}
+
 bool tk_trig_write(uint8_t track, enum TkControl control, int value)
 {
     if (!tk_trig_ready(track))
@@ -894,6 +1043,8 @@ bool tk_trig_write(uint8_t track, enum TkControl control, int value)
     TkTrackConfig config = track_settings(track);
     if (!tk_set_control(&config.params, control, value))
         return false;
+    if (control == TK_CTL_CHORD && value == TK_CHORD_BUILD && !config.params.arp)
+        config.params.poly = 1;
     config.override = true;
     bool traversal = control == TK_CTL_RATE || control == TK_CTL_ORDER || control == TK_CTL_OCTAVES;
     TkTrack *t = &tracks[track];

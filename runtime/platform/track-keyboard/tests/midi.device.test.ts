@@ -1,8 +1,10 @@
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { acknowledgedPanel } from '@digi/regression/runtime/panel-ack.ts';
+import { selectDt2 } from '@digi/regression/runtime/project-kit.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
+import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { withSession } from '@digi/regression/session-handle.ts';
 import { expect, test } from 'vitest';
@@ -11,7 +13,7 @@ import { trackKeyboardCard, trackKeyboardSymbols } from './track-card.ts';
 describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
   const handle = withSession({ ...trackKeyboardCard(liveOptions('dt2', { fresh: true })), dsp: 'sharc', restart: false });
   test(
-    'keeps USB, DIN and stock fan-out ownership separate',
+    'keeps input ownership separate and routes built chords over MIDI',
     { timeout: 180_000 },
     async () => {
       const { session } = handle;
@@ -139,7 +141,89 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       } finally {
         await tap('STOP');
       }
-      await session.expectNoFault('shared USB/DIN note ownership');
+
+      await selectTrack(2);
+      await selectDt2(sessionRt(session), 2, 5, 6);
+      await tap('SRC');
+      const channelEnabled = async () => ((await session.client.memPeek(0x44e3b9e8)) ?? 0) & 1;
+      if (!(await channelEnabled())) {
+        await edge('FUNC', true);
+        try {
+          await tap('PUSH A');
+        } finally {
+          await edge('FUNC', false);
+        }
+      }
+      await turn(1, 4);
+      expect(await channelEnabled()).toBe(1);
+      await write(0x44e3b9e0, 1); // Stock MIDI output mask, DIN.
+
+      for (let page = 0; page < 4; ++page) await tap('PAGE TRIG');
+      await turn(1, 12); // POLY on.
+      for (let move = 0; move < 3; ++move) await turn(2, 30); // CHRD to BUILD.
+      await tap('PUSH B');
+      await turn(4, 4); // KEY OFF → C major.
+      await turn(2, 8); // EXT triad → 6 → 7.
+
+      const outgoing = async () => {
+        const { hex } = await session.client.call<{ hex: string }>('midi.out', {});
+        return [...Buffer.from(hex.replaceAll(/\s/g, ''), 'hex')].filter((byte) => byte < 0xf8);
+      };
+      const pitches = (wire: number[], on: boolean) => {
+        const notes: number[] = [];
+        for (let index = 0; index + 2 < wire.length; ++index) {
+          const status = wire[index]! & 0xf0;
+          const pitch = wire[index + 1]!;
+          const velocity = wire[index + 2]!;
+          if (pitch > 127 || velocity > 127) continue;
+          if (on ? status === 0x90 && velocity > 0 : status === 0x80 || (status === 0x90 && !velocity))
+            notes.push(pitch);
+        }
+        return notes.sort((left, right) => left - right);
+      };
+      const expectChord = async (send: (down: boolean) => Promise<unknown>, want: number[], label: string) => {
+        await outgoing();
+        const wire: number[] = [];
+        const read = async (on: boolean) => {
+          wire.push(...(await outgoing()));
+          return pitches(wire, on);
+        };
+        await send(true);
+        try {
+          const on = await pollEmulated(session, () => read(true), (notes) => notes.length >= want.length, {
+            emulatedMs: 3000,
+            message: 'BUILD plays every pitch of ' + label,
+          });
+          expect(on).toEqual(want);
+          expect(pitches(wire, false)).toEqual([]);
+        } finally {
+          await send(false);
+        }
+        const off = await pollEmulated(session, () => read(false), (notes) => notes.length >= want.length, {
+          emulatedMs: 3000,
+          message: 'BUILD releases every pitch of ' + label,
+        });
+        expect(off).toEqual(want);
+      };
+
+      const expectUsbChord = (root: number, want: number[], label: string) =>
+        expectChord((down) => control('usb', [down ? 0x90 : 0x80, root, down ? 100 : 0]), want, label);
+
+      await expectUsbChord(62, [62, 65, 69, 72], 'Dm7');
+      await expectUsbChord(67, [67, 71, 74, 77], 'G7');
+      await expectChord((down) => edge('TRIG 1', down), [60, 64, 67, 71], 'Cmaj7 from the panel root');
+      await tap('UP');
+      await expectChord((down) => edge('TRIG 1', down), [72, 76, 79, 83], 'Cmaj7 one octave up');
+      await tap('DOWN');
+      await edge('TRIG 15', true);
+      try {
+        await expectUsbChord(62, [62, 66, 69, 72], 'D7 with a held MAJ pad');
+      } finally {
+        await edge('TRIG 15', false);
+      }
+      await expectUsbChord(62, [62, 65, 69, 72], 'Dm7 after the override releases');
+      await tap('NO');
+      await session.expectNoFault('shared MIDI ownership and chord building');
     },
   );
 });

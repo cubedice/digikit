@@ -18,6 +18,9 @@ uint8_t tk_trig_turn(uint8_t *, uint8_t *);
 uint8_t tk_trig_turn_interface(uint8_t *, uint8_t *);
 uint32_t tk_trig_parameter(uint8_t *, uint32_t);
 void tk_trig_notes_title(char *, uint8_t, int, int);
+uint8_t tk_chord_view_track(void);
+uint8_t tk_chord_view_root_base(void);
+uint16_t tk_chord_view_scale(uint8_t track);
 
 _Alignas(4) static uint8_t view[0x194], editor[0x270], bitmap[1];
 _Alignas(4) static uint8_t manager[0x20], node[12];
@@ -38,6 +41,8 @@ static unsigned allocations, stock_keys, stock_turns, drawn, invalidations, edit
 static unsigned lock_writes, track_writes;
 static bool active, held, record;
 static TkParams config;
+static TkBuild build = {.type = TK_BUILD_MAJ};
+static int build_root = -1;
 const uint32_t tk_trig_label_font = 0;
 
 static uint32_t read(const uint8_t *p, unsigned offset)
@@ -213,7 +218,7 @@ uint8_t *dk_fw_view_brain_view_manager(uint8_t *brain)
 void dk_fw_draw_fill_rect(uint8_t *b, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t color)
 {
     assert(b == bitmap && x0 >= 23 && y0 >= 0 && x1 <= 122 && y1 <= 52);
-    if (color == -1) {
+    if (color == -1 && tk_chord_view_track() != selected_track) {
         assert(x0 == 102 && y0 == 6 && x1 == 122 && y1 == 24);
         ++locks_drawn;
     }
@@ -231,6 +236,8 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
                             int32_t flags, const char *prefix, const char *fmt, ...)
 {
     assert(b == bitmap && x >= 23 && y >= 0 && x < 122 && y <= 52);
+    if (tk_chord_view_track() == selected_track)
+        return 0;
     assert(align == 1 && flags == 0 && !prefix);
     (void)f;
     /* the stock cell centres; a text value on the stock text graphic's rows (19 to 23, 46 to 50) */
@@ -278,6 +285,27 @@ bool tk_trig_display(uint8_t track, TkParams *out)
 {
     assert(track == 0);
     *out = config;
+    return true;
+}
+
+bool tk_trig_build_display(uint8_t track, TkBuild *out, int *root, TkRecipe *voiced)
+{
+    assert(track == 0);
+    if (config.chord != TK_CHORD_BUILD)
+        return false;
+    *out = build;
+    *root = build_root;
+    *voiced =
+        build_root < 0 ? (TkRecipe){0} : tk_build_chord(build, (uint8_t)build_root, TK_BUILD_NOTES);
+    return true;
+}
+
+bool tk_trig_build_write(uint8_t track, const TkBuild *value)
+{
+    assert(track == 0 && tk_valid_build(*value));
+    build = *value;
+    if (build.key)
+        build.type = TK_BUILD_AUTO;
     return true;
 }
 
@@ -369,6 +397,42 @@ static void note_driven_keyboard_redraw(void)
     held_pitches = 0;
     tk_trig_refresh_keys();
     assert(invalidations == before + 4);
+}
+
+static void build_controls_follow_the_trig_view(void)
+{
+    config.chord = TK_CHORD_BUILD;
+    unsigned old_notes = notes, old_writes = track_writes;
+    assert(key(42, 1) && key(42, 16));
+    assert(tk_chord_view_track() == 0 && notes == old_notes);
+    assert(turn(2, 2) && build.extension == TK_BUILD_TRI);
+    assert(turn(2, 6) && build.extension == TK_BUILD_7);
+    assert(turn(4, 4) && build.key == 1);
+    assert(turn(1, 4) && build.type == TK_BUILD_AUTO);
+    assert(tk_chord_view_scale(0) == 0xab5);
+    assert(turn(3, -4) && build.inversion == -1);
+    assert(key(11, 1) && key(11, 16) && tk_chord_view_root_base() == 72);
+    assert(key(14, 1) && key(14, 16) && tk_chord_view_root_base() == 60);
+    assert(track_writes == old_writes);
+
+    tk_trig_draw(view, bitmap);
+    unsigned refreshed = invalidations;
+    build_root = 62;
+    for (unsigned i = 0; i < 8; ++i)
+        tk_trig_refresh_keys();
+    assert(invalidations == refreshed + 1);
+    assert(key(15, 1) && key(15, 16));
+    assert(tk_chord_view_track() == TK_TRACKS && notes == old_notes + 1);
+    assert(key(42, 1) && key(42, 16) && tk_chord_view_track() == 0);
+    assert(key(12, 1) && key(12, 16) && tk_chord_view_track() == TK_TRACKS);
+
+    assert(key(42, 1) && key(42, 16) && tk_chord_view_track() == 0);
+    held = true;
+    write(editor, 0x258, 1u << 17);
+    unsigned old_locks = lock_writes;
+    assert(turn(2, 4) && lock_writes == old_locks + 1);
+    assert(tk_chord_view_track() == TK_TRACKS);
+    held = false;
 }
 
 int main(void)
@@ -508,5 +572,6 @@ int main(void)
     tk_trig_notes_title(title, 0, 0, -1);
     assert(!strcmp(title, "T01 S1 NOTES --"));
     note_driven_keyboard_redraw();
+    build_controls_follow_the_trig_view();
     return 0;
 }

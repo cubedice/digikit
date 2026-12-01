@@ -324,3 +324,13 @@ tk_panel_play_on:
 1:
     moveq #0,%d0
     rts
+    .globl tk_panel_build_key
+tk_panel_build_key:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 136(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts

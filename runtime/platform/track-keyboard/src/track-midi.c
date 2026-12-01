@@ -28,7 +28,7 @@ typedef struct {
 } MidiEvent;
 
 typedef struct {
-    uint16_t tracks, claimed, recorded;
+    uint16_t tracks, claimed, recorded, selectors;
     uint8_t route, note;
     bool used, stock, disconnected;
 } MidiKey;
@@ -81,7 +81,7 @@ static bool enqueue_capture(uint8_t kind, uint16_t tracks, uint8_t route, uint8_
     if (!tracks)
         return true;
     unsigned queued = (write_at + MIDI_QUEUE - read_at) % MIDI_QUEUE;
-    bool onset = kind == MIDI_PRESS || kind == MIDI_SELECT || (kind == MIDI_PEDAL && value);
+    bool onset = kind == MIDI_PRESS || ((kind == MIDI_SELECT || kind == MIDI_PEDAL) && value);
     if (onset && queued >= MIDI_QUEUE - 1u - MIDI_RELEASE_RESERVE) {
         busy = true;
         return false;
@@ -115,8 +115,10 @@ static void revoke(uint16_t tracks)
     active &= (uint16_t)~tracks;
     learning &= (uint16_t)~tracks;
     for (unsigned i = 0; i < key_slots; ++i)
-        if (keys[i].used)
+        if (keys[i].used) {
             keys[i].tracks &= (uint16_t)~tracks;
+            keys[i].selectors &= (uint16_t)~tracks;
+        }
     for (unsigned i = 0; i < MIDI_ROUTES; ++i) {
         assigned[i] &= (uint16_t)~tracks;
         pedals[i] &= (uint16_t)~tracks;
@@ -198,8 +200,10 @@ static void dispatch(const MidiEvent *event)
             tk_service_clear_source(track, source, channel);
             break;
         case MIDI_SELECT:
-            tk_service_select_chord(track, (enum TkChord)(TK_CHORD_MAJ + event->note % 12));
-            tk_capture_shape_changed(track);
+            if (!tk_service_select_key(track, source, channel, event->note, event->note,
+                                       event->value != 0) &&
+                event->value)
+                tk_capture_shape_changed(track);
             break;
         }
     }
@@ -219,7 +223,7 @@ static void disconnect_port(uint8_t port)
     }
     for (unsigned i = 0; i < key_slots; ++i)
         if (keys[i].used && keys[i].route / MIDI_CHANNELS == port) {
-            keys[i].tracks = 0;
+            keys[i].tracks = keys[i].selectors = 0;
             keys[i].disconnected = true;
         }
     for (uint8_t i = read_at; i != write_at; i = (uint8_t)((i + 1u) % MIDI_QUEUE))
@@ -310,7 +314,7 @@ static int controller(uint8_t route, uint8_t note, uint8_t value, uint32_t nativ
             if (tracks)
                 for (unsigned i = 0; i < key_slots; ++i)
                     if (keys[i].used && keys[i].route == route)
-                        keys[i].tracks = 0;
+                        keys[i].tracks = keys[i].selectors = 0;
             assigned[route] = 0;
         }
         enqueue(note == 120 || note == 123 ? MIDI_RESET : MIDI_PEDAL, tracks, route, 0, 0);
@@ -375,6 +379,7 @@ static int note_message(uint8_t route, bool on, uint8_t note, uint8_t value, uin
             uint16_t recording = on ? 0 : key->recorded;
             if (!on) {
                 enqueue_capture(MIDI_RELEASE, key->tracks, route, note, 0, recording, false);
+                enqueue(MIDI_SELECT, key->selectors, route, note, 0);
                 key->used = false;
                 while (key_slots && !keys[key_slots - 1].used)
                     --key_slots;
@@ -427,12 +432,14 @@ static int note_message(uint8_t route, bool on, uint8_t note, uint8_t value, uin
     uint32_t mode = tk_capture_midi_mode();
     uint16_t record = mode == TK_CAPTURE_OFF ? 0 : (tracks & active & (uint16_t)~learning);
     bool step_entry = mode == TK_CAPTURE_STEP || mode == TK_CAPTURE_HELD;
-    enqueue(MIDI_SELECT, select, route, note, value);
+    if (!enqueue(MIDI_SELECT, select, route, note, value))
+        select = 0;
     if (!enqueue_capture(MIDI_PRESS, tracks, route, note, value, record, step_entry))
         tracks = record = 0;
-    assigned[route] |= tracks;
+    assigned[route] |= tracks | select;
     *free_key = (MidiKey){.tracks = tracks,
                           .claimed = owned,
+                          .selectors = select,
                           .recorded = record,
                           .route = route,
                           .note = note,
