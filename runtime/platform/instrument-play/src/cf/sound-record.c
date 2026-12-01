@@ -9,7 +9,22 @@
 static const uint8_t control_bits[CP_CONTROLS] = {4, 2,  7, 7,  9, 7, 4, 3, 3, 7, 7, 2, 0, 0, 7, 7,
                                                   3, 10, 7, 10, 2, 2, 1, 8, 7, 7, 8, 8, 7, 4, 8, 8};
 static const uint8_t fm_bits[13] = {7, 2, 7, 4, 4, 7, 7, 7, 7, 7, 8, 8, 8};
-enum { DATA_AT = 1, CRC_AT = 38, DATA_BITS = (CRC_AT - DATA_AT) * 8 };
+enum {
+    DATA_AT = 1,
+    CRC_AT = 38,
+    DATA_BITS = (CRC_AT - DATA_AT) * 8,
+    FOLD_TAIL_BITS = 6,
+    WAVEFORM_BITS = 32 - FOLD_TAIL_BITS,
+    PW_CHOICES = CP_SYNC_PW_MAX - CP_SYNC_PW_MIN + 1,
+    TUNE_CHOICES = CP_SYNC_TUNE_MAX + 1
+};
+_Static_assert(4u * PW_CHOICES * PW_CHOICES * TUNE_CHOICES <= (1u << WAVEFORM_BITS),
+               "Sound waveform encoding overlaps fold");
+
+static int uses_tail(uint8_t format)
+{
+    return format == SR_SYNC_WAVEFORMS_FORMAT || format == SR_FOLD_FORMAT;
+}
 static uint16_t crc_bytes(uint16_t crc, const uint8_t *p, uint32_t count)
 {
     for (uint32_t i = 0; i < count; ++i) {
@@ -22,9 +37,20 @@ static uint16_t crc_bytes(uint16_t crc, const uint8_t *p, uint32_t count)
 static uint16_t crc(const uint8_t *p)
 {
     uint16_t sum = crc_bytes(0xffff, p, CRC_AT);
-    return p[0] == SR_SYNC_WAVEFORMS_FORMAT
-               ? crc_bytes(sum, p + SR_LEGACY_BYTES, SR_BYTES - SR_LEGACY_BYTES)
-               : sum;
+    return uses_tail(p[0]) ? crc_bytes(sum, p + SR_LEGACY_BYTES, SR_BYTES - SR_LEGACY_BYTES) : sum;
+}
+
+static void write_tail(uint8_t *b, uint32_t packed)
+{
+    for (uint32_t i = 0; i < SR_BYTES - SR_LEGACY_BYTES; ++i)
+        b[SR_LEGACY_BYTES + i] = (uint8_t)(packed >> (24 - 8 * i));
+}
+static uint32_t read_tail(const uint8_t *b)
+{
+    uint32_t packed = 0;
+    for (uint32_t i = SR_LEGACY_BYTES; i < SR_BYTES; ++i)
+        packed = (packed << 8) | b[i];
+    return packed;
 }
 
 static void write_waveforms(uint8_t *b, const CpPreset *p)
@@ -35,14 +61,11 @@ static void write_waveforms(uint8_t *b, const CpPreset *p)
     packed |= (uint32_t)(CP_SYNC_PW_NEUTRAL + w->source_pw) << 2;
     packed |= (uint32_t)(CP_SYNC_PW_NEUTRAL + w->carrier_pw) << 9;
     packed |= (uint32_t)(CP_SYNC_TUNE_BIAS + w->carrier_tune) << 16;
-    for (uint32_t i = 0; i < SR_BYTES - SR_LEGACY_BYTES; ++i)
-        b[SR_LEGACY_BYTES + i] = (uint8_t)(packed >> (24 - 8 * i));
+    write_tail(b, packed);
 }
 static int read_waveforms(CpPreset *p, const uint8_t *b)
 {
-    uint32_t packed = 0;
-    for (uint32_t i = SR_LEGACY_BYTES; i < SR_BYTES; ++i)
-        packed = (packed << 8) | b[i];
+    uint32_t packed = read_tail(b);
     uint32_t tune = packed >> 16;
     if (tune > CP_SYNC_TUNE_MAX)
         return 0;
@@ -54,6 +77,38 @@ static int read_waveforms(CpPreset *p, const uint8_t *b)
     return 1;
 }
 
+/* One remaining compact bit and six tail bits carry fold. The four Sync
+ * waveform controls use mixed-radix encoding in the remaining tail bits. */
+static void write_fold(uint8_t *b, uint32_t *at, const CpPreset *p)
+{
+    const CpSyncWaveform *w = &p->sync_waveform;
+    uint32_t packed = ((uint32_t)p->sync_shape & 2u) | w->source_shape;
+    packed = packed * PW_CHOICES + (CP_SYNC_PW_NEUTRAL + w->source_pw - CP_SYNC_PW_MIN);
+    packed = packed * PW_CHOICES + (CP_SYNC_PW_NEUTRAL + w->carrier_pw - CP_SYNC_PW_MIN);
+    packed = packed * TUNE_CHOICES + (CP_SYNC_TUNE_BIAS + w->carrier_tune);
+    uint32_t fold = p->control[CP_FOLD];
+    canopy_put_bits(b + DATA_AT, at, fold >> FOLD_TAIL_BITS, 1);
+    write_tail(b, packed | ((fold & ((1u << FOLD_TAIL_BITS) - 1)) << WAVEFORM_BITS));
+}
+static int read_fold(CpPreset *p, const uint8_t *b, uint32_t *at)
+{
+    uint32_t tail = read_tail(b);
+    p->control[CP_FOLD] = (uint16_t)((tail >> WAVEFORM_BITS) |
+                                     (canopy_get_bits(b + DATA_AT, at, 1) << FOLD_TAIL_BITS));
+    uint32_t packed = tail & ((1u << WAVEFORM_BITS) - 1);
+    p->sync_waveform.carrier_tune = (int16_t)((int32_t)(packed % TUNE_CHOICES) - CP_SYNC_TUNE_BIAS);
+    packed /= TUNE_CHOICES;
+    p->sync_waveform.carrier_pw =
+        (int8_t)((int32_t)(packed % PW_CHOICES) + CP_SYNC_PW_MIN - CP_SYNC_PW_NEUTRAL);
+    packed /= PW_CHOICES;
+    p->sync_waveform.source_pw =
+        (int8_t)((int32_t)(packed % PW_CHOICES) + CP_SYNC_PW_MIN - CP_SYNC_PW_NEUTRAL);
+    packed /= PW_CHOICES;
+    p->sync_shape |= (uint8_t)(packed & 2u);
+    p->sync_waveform.source_shape = (uint8_t)(packed & 1u);
+    return packed < 4 && p->control[CP_FOLD];
+}
+
 int sr_encode(const CpPreset *p, uint8_t out[SR_BYTES])
 {
     if (!p || !out || !cp_valid(p) || p->clock != CP_ARP_CLOCK || p->bpm != CP_ARP_BPM_RESERVED)
@@ -62,10 +117,15 @@ int sr_encode(const CpPreset *p, uint8_t out[SR_BYTES])
     for (uint32_t i = 0; i < SR_BYTES; ++i)
         b[i] = 0;
     uint32_t at = 0;
-    if (cp_has_sync_controls(p)) {
-        b[0] = cp_has_sync_waveforms(p) ? SR_SYNC_WAVEFORMS_FORMAT : SR_SYNC_CONTROLS_FORMAT;
+    if (p->control[CP_FOLD] || cp_has_sync_controls(p)) {
+        int waveforms = cp_has_sync_waveforms(p);
+        b[0] = p->control[CP_FOLD] ? SR_FOLD_FORMAT
+               : waveforms         ? SR_SYNC_WAVEFORMS_FORMAT
+                                   : SR_SYNC_CONTROLS_FORMAT;
         canopy_write_compact(b + DATA_AT, &at, p);
-        if (b[0] == SR_SYNC_WAVEFORMS_FORMAT)
+        if (b[0] == SR_FOLD_FORMAT)
+            write_fold(b, &at, p);
+        else if (waveforms)
             write_waveforms(b, p);
     } else {
         int sync = p->family == CP_FAMILY_SYNC || p->sync_amount;
@@ -96,7 +156,7 @@ int sr_decode(CpPreset *out, const uint8_t in[SR_BYTES])
 {
     if (!out || !in ||
         (in[0] != SR_FORMAT && in[0] != SR_SYNC_FORMAT && in[0] != SR_SYNC_CONTROLS_FORMAT &&
-         in[0] != SR_SYNC_WAVEFORMS_FORMAT))
+         !uses_tail(in[0])))
         return -1;
     uint16_t sum = crc(in);
     if (in[CRC_AT] != (uint8_t)(sum >> 8) || in[CRC_AT + 1] != (uint8_t)sum)
@@ -105,9 +165,10 @@ int sr_decode(CpPreset *out, const uint8_t in[SR_BYTES])
     for (uint32_t i = 0; i < sizeof(p); ++i)
         ((volatile uint8_t *)&p)[i] = 0;
     uint32_t at = 0;
-    if (in[0] == SR_SYNC_CONTROLS_FORMAT || in[0] == SR_SYNC_WAVEFORMS_FORMAT) {
+    if (in[0] == SR_SYNC_CONTROLS_FORMAT || uses_tail(in[0])) {
         if (!canopy_read_compact(&p, in + DATA_AT, &at) ||
-            (in[0] == SR_SYNC_WAVEFORMS_FORMAT && !read_waveforms(&p, in)))
+            (in[0] == SR_SYNC_WAVEFORMS_FORMAT && !read_waveforms(&p, in)) ||
+            (in[0] == SR_FOLD_FORMAT && !read_fold(&p, in, &at)))
             return -1;
     } else {
         for (uint32_t i = 0; i < CP_CONTROLS; ++i)
@@ -152,17 +213,17 @@ uint32_t sr_offset(uint32_t i)
 }
 void sr_gather(const uint8_t *record, uint8_t out[SR_BYTES])
 {
-    int waveforms = record[sr_offset(0)] == SR_SYNC_WAVEFORMS_FORMAT;
+    int tail = uses_tail(record[sr_offset(0)]);
     for (uint32_t i = 0; i < SR_SLOTS; ++i) {
         uint32_t at = sr_offset(i);
-        int used = i < SR_LEGACY_SLOTS || waveforms;
+        int used = i < SR_LEGACY_SLOTS || tail;
         out[2 * i] = used ? record[at] : 0;
         out[2 * i + 1] = used ? record[at + 1] : 0;
     }
 }
 void sr_scatter(uint8_t *record, const uint8_t in[SR_BYTES])
 {
-    uint32_t slots = in[0] == SR_SYNC_WAVEFORMS_FORMAT ? SR_SLOTS : SR_LEGACY_SLOTS;
+    uint32_t slots = uses_tail(in[0]) ? SR_SLOTS : SR_LEGACY_SLOTS;
     for (uint32_t i = 0; i < slots; ++i) {
         uint32_t at = sr_offset(i);
         record[at] = in[2 * i];

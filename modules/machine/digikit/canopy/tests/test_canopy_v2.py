@@ -3726,7 +3726,7 @@ def test_wavetable_fm_depth_upper_half_cannot_corrupt_fast_status(canopy, latch)
     result = canopy(controls=controls, edits={0: 5, 1: 96})
     ready, *words = result["status"]
     assert ready == 1
-    assert words[1] == latch << 9  # No notes, arp, detail marker or phantom flags.
+    assert words[1] == 0  # The retired latch field and FM depth are not status flags.
 
 
 def test_wavetable_fm_live_ratio_and_depth_keep_phase_and_ramp(canopy):

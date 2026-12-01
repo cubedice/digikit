@@ -1,0 +1,262 @@
+"""CANOPY FOLD through direct and protected SHARC callbacks."""
+
+import hashlib
+import struct
+
+import numpy as np
+import pytest
+from test_canopy_sync import waveform_sync
+from test_canopy_v2 import canopy as canopy
+from test_canopy_v2 import canopy_object as canopy_object
+from test_canopy_v2 import (
+    fm_controls,
+    make_canopy,
+    native_amp,
+    note,
+    voices,
+    wavetable_fm_controls,
+    wt_bits,
+    wt_float,
+)
+
+pytestmark = pytest.mark.integration
+
+SOURCES = ("sync", "fm", "wavetable")
+FOLD_WORD = 28
+PROCESS_LIMIT = 90_000
+
+# Raw PCM and instance state from db844b343 with all three existing sources,
+# before adding FOLD. Test inputs deliberately exercise a real onset and a
+# steal with both shared tails and the independent arp slot active.
+BASELINE = {
+    "sync": (
+        "d4052a513281c47c696bb18834992e83097fa2fd1d90fb7183d0edaa7daec23c",
+        "6d738d4d6c3fcf95f983eb40bdea05a20a88ff58386631440f8c0d66cfaed648",
+    ),
+    "fm": (
+        "55775a5cc3c06524ec62979230c1f2bd2e9477de845cfe0577b635e9163c34a0",
+        "4f261acd0426d6506a86d731bc06aff7a0aec659ddf8804c815026835adae286",
+    ),
+    "wavetable": (
+        "a488c3dff945d058668045ce1458686fe58c9213f9fa6c8db82f69f20ffdb6fd",
+        "dc5d25f76306954f8e2a4fad3306b95eab52c9fa2e8091e9490fda2ab4ccc033",
+    ),
+}
+
+
+def cpsb_fold(controls, amount):
+    bank = controls.copy()
+    bank[0] = (bank[0] & ~255) | 11
+    bank[FOLD_WORD] = (bank[FOLD_WORD] & 0xFFFF0000) | amount
+    return bank
+
+
+def stress_bank(source, amount):
+    if source == "sync":
+        controls = waveform_sync(
+            103,
+            mix=64,
+            source=1,
+            carrier=3,
+            source_pw=17,
+            carrier_pw=81,
+            carrier_tune=648,
+            window=127,
+            env=25,
+        )
+    elif source == "fm":
+        controls = fm_controls(
+            algorithm=3,
+            feedback=100,
+            depth=127,
+            mix=64,
+            env=200,
+            velocity=200,
+            wheel=200,
+        )
+    else:
+        controls = wavetable_fm_controls(
+            fm_depth=100,
+            ratio=15,
+            fm_env=200,
+            fm_wheel=200,
+            table=0,
+            position=345,
+            depth=0,
+            rate=1000,
+            shape=2,
+            env=100,
+            wheel=100,
+            mix=64,
+        )
+    # Three downward arp octaves, reverse order, drift and expression stress
+    # the existing sort, timbre and ownership paths alongside FOLD.
+    controls[3] = 127
+    controls[10] = 4
+    controls[11] = 0
+    for index, value in ((19, 127), (23, 4), (24, 0)):
+        controls[index] = (controls[index] & 0xFFFF0000) | value
+    return cpsb_fold(controls, amount)
+
+
+def steal_trace(canopy, source, amount):
+    initial = stress_bank(source, amount)
+    amp = native_amp(attack=1 / 31, sustain=1, release=0.9991)
+    notes = [note(i + 1, 48 + 3 * i, 127) for i in range(4)]
+    expression = [[3, 0, 0, 1, 127, 0], [4, 0, 0, 0, 16383, 0]]
+    settled = canopy(
+        notes + expression,
+        controls=initial,
+        native=amp,
+        post_amp=True,
+        blocks=12,
+        capture=True,
+    )
+    changed = initial.copy()
+    if source != "sync":
+        # Change WT table or FM graph on the busy block so FOLD competes
+        # with two interpolated timbres rather than an idle oscillator.
+        index = 4 if source == "wavetable" else 0
+        changed[16] = (changed[16] & 0xFFFF) | (index << 16)
+    busy = canopy(
+        [note(i + 5, 50 + 3 * i, 127) for i in range(8)],
+        controls=changed,
+        native=amp,
+        post_amp=True,
+        state_edits={146: 89999},
+    )
+    tail = canopy(controls=changed, native=amp, post_amp=True)
+    assert settled["regs"]["R0"] == 0x200B0000 + 12 * 32 * 4
+    assert busy["regs"]["R0"] == tail["regs"]["R0"] == 0
+    assert len(voices(busy)) == 4
+    assert all(busy["state"][slot] for slot in (32, 40, 136))
+    return settled, busy, tail
+
+
+def digest_trace(trace):
+    pcm = hashlib.sha256()
+    state = hashlib.sha256()
+    for result in trace:
+        for key in ("out", "audio", "common_amp"):
+            words = result.get(key, ())
+            pcm.update(struct.pack(f"<{len(words)}I", *words))
+        words = result["state"]
+        state.update(struct.pack(f"<{len(words)}I", *words))
+    return pcm.hexdigest(), state.hexdigest()
+
+
+@pytest.mark.parametrize("source", SOURCES)
+def test_fold_zero_preserves_the_prior_pcm_and_state(canopy, source):
+    assert digest_trace(steal_trace(canopy, source, 0)) == BASELINE[source]
+
+
+def stationary_bank(source, amount):
+    if source == "sync":
+        controls = waveform_sync(0)
+    elif source == "fm":
+        controls = fm_controls(depth=0)
+    else:
+        controls = wavetable_fm_controls(table=0, position=0, fm_depth=0)
+    return cpsb_fold(controls, amount)
+
+
+@pytest.mark.parametrize("amount", [0, 1, 31, 32, 63, 64, 95, 96, 127])
+def test_fold_updates_detail_without_changing_fast_flags(canopy, amount):
+    controls = stationary_bank("wavetable", amount)
+    edits = {0: 5, 1: 96}
+    fast = canopy([note(1, 60)], track=10, controls=controls, edits=edits)["status"]
+    assert fast[0] == 1
+    flags = fast[2]
+    assert flags & ~(0x7F << 16) == 10  # Track 11 with no unrelated status flags.
+    assert ((flags >> 16) & 15).bit_count() == (flags >> 20) & 7 == 1
+
+    # CPSB detail fragment 2 begins at value 12, the FOLD parameter.
+    detail = canopy(
+        track=10, controls=controls, edits=edits, state_edits={188: 2 * 8 + 4}
+    )["status"]
+    assert detail[0] == 1 and detail[5] == 0x50B02
+    assert detail[7] == amount
+
+
+def stationary_capture(canopy, source, amount, pitch, state):
+    result = canopy(
+        [note(1, pitch, 127)],
+        controls=stationary_bank(source, amount),
+        native=native_amp(attack=1, decay=1, sustain=1),
+        post_amp=True,
+        blocks=512,
+        capture=True,
+        state=state,
+        # The wavetable path already warmed up for this stationary note.
+        state_edits={232: wt_bits(1.0)} if source == "wavetable" else None,
+    )
+    assert result["regs"]["R0"] == 0x200B0000 + 512 * 32 * 4
+    assert set(voices(result)) == {1}
+    audio = np.array([wt_float(word) for word in result["audio"][-12000:]])
+    assert np.isfinite(audio).all()
+    assert 0.005 < np.sqrt(np.mean(audio**2)) < 0.3
+    assert np.max(np.abs(audio)) < 1
+    return audio
+
+
+def spectrum(audio, pitch):
+    # Every tested pitch is an A. Its multiples land exactly on DFT bins
+    # for 12000 samples at 48 kHz. A Hann-windowed +/-2-bin neighborhood
+    # contains each harmonic, even after the taper changes its level.
+    spacing = 110 * 2 ** ((pitch - 69) / 12)
+    power = np.abs(np.fft.rfft(audio * np.hanning(audio.size))) ** 2
+    bins = np.arange(power.size)
+    return power / power.sum(), spacing, bins
+
+
+@pytest.mark.parametrize("source", SOURCES)
+def test_fold_changes_the_normalized_harmonic_balance(canopy, source):
+    pitch = 57
+    dry = stationary_capture(canopy, source, 0, pitch, 0x20050000)
+    wet = stationary_capture(canopy, source, 127, pitch, 0x20054000)
+    before, spacing, bins = spectrum(dry, pitch)
+    after, _, _ = spectrum(wet, pitch)
+    harmonics = np.asarray(
+        [
+            np.abs(bins - frequency) <= 2
+            for frequency in np.arange(spacing, 9 * spacing, spacing)
+        ]
+    )
+    delta = np.abs(harmonics @ after - harmonics @ before).sum()
+    assert delta > 0.03, (source, delta)
+    # Reject a frequency shift that simply removes energy from all bins.
+    assert np.sum(after[harmonics.any(axis=0)]) > 0.60
+
+
+@pytest.mark.parametrize("source", SOURCES)
+def test_fold_high_note_keeps_nonharmonic_energy_bounded(canopy, source):
+    pitch = 93
+    folded = stationary_capture(canopy, source, 127, pitch, 0x20050000)
+    power, spacing, bins = spectrum(folded, pitch)
+    residual = power[np.abs(bins - np.round(bins / spacing) * spacing) > 2].sum()
+    # The established Sync ceiling (-24 dB) is also a maximum for an
+    # enabled Fold stage. This is a stationary nonharmonic residual
+    # measurement, not a blanket alias-free claim.
+    assert residual < 10 ** (-24 / 10), (source, 10 * np.log10(residual))
+
+
+@pytest.mark.parametrize("source", SOURCES)
+def test_fold_keeps_eight_onsets_and_seven_groups_under_budget(canopy_object, source):
+    _, original, _ = steal_trace(make_canopy(canopy_object), source, 0)
+    _, busy, tail = steal_trace(make_canopy(canopy_object), source, 127)
+    assert busy["out"] != original["out"]
+    peak = max(busy["instructions"], tail["instructions"])
+    assert peak <= PROCESS_LIMIT, (source, peak)
+    for block in (busy, tail):
+        audio = np.array([wt_float(word) for word in block["out"]])
+        assert np.isfinite(audio).all() and 0.001 < np.max(np.abs(audio)) < 1
+    print("CANOPY FOLD eight-onset/seven-group instructions", source, peak)
+
+
+def test_fold_outside_the_control_range_is_atomic(canopy):
+    controls = stationary_bank("sync", 127)
+    accepted = canopy([note(1, 69)], controls=controls)
+    assert accepted["regs"]["R0"] == 0
+    rejected = canopy([note(2, 72)], controls=cpsb_fold(controls, 128))
+    assert rejected["regs"]["R0"] == 0xFFFFFFFF
+    assert rejected["state"] == accepted["state"]

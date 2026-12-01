@@ -204,6 +204,9 @@ _iv_lock_source_copy:
     R1 = DM(_iv_lock_sound_flag);
     R1 = PASS R1;
     IF EQ JUMP _iv_lock_source_has;
+    R2 = 3;
+    COMP(R5, R2);
+    IF EQ JUMP _iv_lock_source_sound_fold;
     R2 = 2;
     COMP(R5, R2);
     IF GE JUMP _iv_lock_source_has;
@@ -214,6 +217,18 @@ _iv_lock_source_copy:
     JUMP _iv_lock_source_has;
 _iv_lock_source_sound_high:
     R0 = LSHIFT R0 BY -22;
+    JUMP _iv_lock_source_has;
+_iv_lock_source_sound_fold:
+    R2 = FEXT R0 BY 7:9;
+    R3 = 127;
+    COMP(R2, R3);
+    IF GT JUMP _iv_lock_bad;
+    R2 = LSHIFT R2 BY 4;
+    I2 = _iv_lock_staging;
+    R3 = DM(6, I2);
+    R2 = R2 OR R3;
+    DM(6, I2) = R2;
+    R0 = FEXT R0 BY 0:7;
 _iv_lock_source_has:
     R1 = DM(_iv_lock_source_flag);
     R1 = PASS R1;
@@ -414,10 +429,21 @@ _iv_lock_wave_found:
     JUMP _iv_lock_wave_bank;
 _iv_lock_overlay_sound:
     R8 = FEXT R0 BY 16:15;
+    R10 = FEXT R0 BY 4:7;
     // Sound-wide controls are the final word after 17 source values.
     R9 = DM(18, I0);
     I0 = _iv_lock_controls;
     R0 = DM(0, I0);
+    R1 = FEXT R0 BY 0:8;
+    R2 = 11;
+    COMP(R1, R2);
+    IF NE JUMP _iv_lock_overlay_sound_tune;
+    R1 = DM(28, I0);
+    R1 = LSHIFT R1 BY -16;
+    R1 = LSHIFT R1 BY 16;
+    R1 = R1 OR R10;
+    DM(28, I0) = R1;
+_iv_lock_overlay_sound_tune:
     R0 = FEXT R0 BY 0:16;
     R8 = LSHIFT R8 BY 16;
     R0 = R0 OR R8;
@@ -541,7 +567,18 @@ _iv_lock_overlay_next:
 _iv_lock_overlay_global:
     // Retired CLOCK/BPM IDs remain decodable for old projects, but cannot
     // override the pattern clock. WAVE is handled before this value pass.
-    JUMP _iv_lock_overlay_advance;
+    R0 = 37; // FOLD uses CPSB word 28 without changing the legacy ID 12
+    COMP(R9, R0);
+    IF NE JUMP _iv_lock_overlay_advance;
+    R0 = 2;
+    COMP(R12, R0);
+    IF LT JUMP _iv_lock_overlay_advance;
+    R0 = DM(0, I0);
+    R0 = FEXT R0 BY 0:8;
+    R1 = 11;
+    COMP(R0, R1);
+    IF NE JUMP _iv_lock_overlay_advance;
+    JUMP _iv_lock_overlay_table;
 _iv_lock_overlay_sync:
     R0 = 4;
     COMP(R12, R0);
@@ -895,10 +932,10 @@ _iv_lock_overlay_none:
 .VAR _iv_lock_table_182 = 0;
 .VAR _iv_lock_table_183 = 0;
 .VAR _iv_lock_table_184 = 0xffffffff;
-.VAR _iv_lock_table_185 = 0xffffffff;
+.VAR _iv_lock_table_185 = 28;
 .VAR _iv_lock_table_186 = 0;
 .VAR _iv_lock_table_187 = 0;
-.VAR _iv_lock_table_188 = 0;
+.VAR _iv_lock_table_188 = 127;
 .VAR _iv_lock_table_189 = 0xffffffff;
 .VAR _iv_lock_table_190 = 0xffffffff;
 .VAR _iv_lock_table_191 = 0;

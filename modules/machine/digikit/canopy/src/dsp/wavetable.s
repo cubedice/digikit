@@ -8,6 +8,9 @@
 .GLOBAL _wt_prepare;
 .GLOBAL _wt_begin_slot;
 .GLOBAL _wt_render_block;
+.GLOBAL _wt_fold;
+.EXTERN _cp_fold_active;
+.EXTERN _cp_fold_block;
 .GLOBAL _wt_pm_block;
 .GLOBAL _wt_validate;
 .EXTERN _wt_factory_half;
@@ -1253,6 +1256,21 @@ _sync_shape_ready:
 _sync_last:
     DM(I0,M4) = F0;
 _sync_window:
+    R0 = DM(_cp_fold_active);
+    R0 = PASS R0;
+    IF EQ JUMP _sync_apply_window;
+    // F11 is the final ratio and F12 its per-sample step. Taper using the
+    // largest slave frequency of the block, with at least the master rate.
+    F0 = 32.0;
+    F0 = F12 * F0;
+    F0 = F11 - F0;
+    F0 = MAX(F0,F11);
+    F0 = F0 * F9;
+    F0 = MAX(F0,F9);
+    CALL _wt_fold_carrier;
+    F9 = DM(_wt_increment);
+    F15 = 1.0;
+_sync_apply_window:
     // Multiply the corrected master cycle by 1 - w*(2p-1)^2. The window
     // is symmetric, preserving zero DC. Slew edits across the full block.
     F11 = DM(_sync_window_start);
@@ -1541,6 +1559,20 @@ _sync_phase_wrap:
     COMP(F0,F1);
     IF LT F0 = F0 + F15;
     RTS;
+
+// Sync folds before WIND, while WT folds its mixed oscillator here.
+_wt_fold:
+    R0 = DM(_wt_enabled);
+    R1 = 4;
+    COMP(R0,R1);
+    IF EQ RTS;
+    F0 = DM(_wt_pm_frequency);
+_wt_fold_carrier:
+    I1 = _wt_blk;
+    MODIFY(I1,4) (NW);
+    R1 = 32;
+    F2 = 0.03125;
+    JUMP _cp_fold_block;
 
 // Wavetable rendering of one voice block (replaces the per-sample tick).
 // The voice leaves its 32 pad-oscillator samples in word 4 of the 8-word

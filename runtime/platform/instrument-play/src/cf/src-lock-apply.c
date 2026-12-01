@@ -22,8 +22,7 @@ int ilp_apply(const uint32_t base[32], const IlpSnapshot *snapshot, uint32_t out
         uint32_t control = ilp_control_for(family, id);
         if (control == UINT32_MAX)
             continue; /* a lock for an inactive sound family */
-        if (control == 12 || control == 13 || control == 34 || control > 36 || control == 32 ||
-            control == 33)
+        if (control == 13 || control == 34 || control > 36 || control == 32 || control == 33)
             return ILP_APPLY_UNSUPPORTED;
         if (control == 35) {
             bank[13] = value;

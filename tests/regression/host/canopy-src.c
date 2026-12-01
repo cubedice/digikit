@@ -74,16 +74,16 @@ int main(int argc, char **argv)
               CP_DRIFT},
              {CP_WT_ATTACK, CP_WT_RELEASE, CS_NONE, CP_WT_ENV, CP_WTFM_DEPTH, CP_WTFM_RATIO,
               CP_WT_VELOCITY, CP_WTFM_ENV},
-             {CS_TUNE, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CP_ARP_MIX, CS_LEVEL}},
+             {CS_TUNE, CP_FOLD, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CP_ARP_MIX, CS_LEVEL}},
             {{CS_WAVE, CP_FM_ALG, CP_FM_BAL, CP_FM_RTA, CP_FM_RTB, CP_FM_FB, CS_NONE, CP_DRIFT},
              {CP_FM_ATTACK, CP_FM_DECAY, CP_FM_SUSTAIN, CP_FM_RELEASE, CP_COLOR, CP_FM_ENV,
               CP_FM_VELOCITY, CS_NONE},
-             {CS_TUNE, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CP_ARP_MIX, CS_LEVEL}},
+             {CS_TUNE, CP_FOLD, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CP_ARP_MIX, CS_LEVEL}},
             {{CS_WAVE, CP_SYNC_AMOUNT, CP_SYNC_SHAPE, CP_SYNC_SOURCE_SHAPE, CP_SYNC_CARRIER_PW,
               CP_SYNC_SOURCE_PW, CP_SYNC_CARRIER_TUNE, CP_DRIFT},
              {CP_SYNC_ATTACK, CP_SYNC_DECAY, CP_SYNC_SUSTAIN, CP_SYNC_RELEASE, CP_SYNC_ENV,
               CP_SYNC_WINDOW, CS_NONE, CS_NONE},
-             {CS_TUNE, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CP_ARP_MIX, CS_LEVEL}}};
+             {CS_TUNE, CP_FOLD, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CP_ARP_MIX, CS_LEVEL}}};
         /* the track keyboard's layout is the only one */
         assert(cs_shared_keyboard(&ui) && cs_pages(&ui) == 3 && ui.value[CP_CHORD] == 0);
         for (unsigned family = 0; family <= CP_FAMILY_SYNC; ++family) {
@@ -112,10 +112,13 @@ int main(int argc, char **argv)
         assert(cv_lock_mask(&ui, &locks) == 0);
         assert(cs_edit(&ui, token, 0, 1, 0, &id) == CS_NATIVE && id == CS_TUNE);
         assert(cs_edit(&ui, token, 7, 1, 0, &id) == CS_NATIVE && id == CS_LEVEL);
+        assert(cs_edit(&ui, token, 1, 45, 0, &id) == CS_EDIT && id == CP_FOLD);
         assert(cs_edit(&ui, token, 6, 64, 0, &id) == CS_EDIT && id == CP_ARP_MIX);
         assert(ui.value[CP_ARP_MIX] == 64);
         CvDisplay mix;
         cv_build(&mix, &ui, &status, 0, "", "", 0);
+        assert(mix.raw[CP_FOLD] == 45 && !strcmp(mix.label[1], "FOLD") &&
+               !strcmp(mix.value[1], "45") && (mix.rotary & (1u << 1)));
         assert(mix.raw[CP_ARP_MIX] == 64 && !strcmp(mix.value[6], "50%"));
         uint32_t mix_lock = 0;
         assert(cs_lock_step(&ui, token, 6, 25, 0, 64, &id, &mix_lock) == CS_EDIT);
@@ -698,7 +701,7 @@ int main(int argc, char **argv)
                 assert(!(d.pending & (1u << encoder)) && !(d.rotary & (1u << encoder)));
             }
         }
-        assert(ui.value[CP_ARP_MIX] == 0 && ui.value[CP_RESERVED12] == 0);
+        assert(ui.value[CP_ARP_MIX] == 0 && ui.value[CP_FOLD] == 0);
     } else if (!strcmp(scenario, "stale")) {
         uint32_t old = token;
         token = cs_context(&ui, 0, 12, 1, 1, KB_ROOT, 0, 0, 0);

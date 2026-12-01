@@ -1438,6 +1438,15 @@ _iv_extension_ranges:
     R0 = DM(0,I0);
     R0 = FEXT R0 BY 0:8;
     DM(_iv_extension_version) = R0;
+    // Versions 9 and 10 accept only the original latch range in this slot.
+    R1 = 11;
+    COMP(R0, R1);
+    IF EQ JUMP _iv_wt_presentation_start;
+    R1 = DM(28, I0);
+    R1 = FEXT R1 BY 1:15;
+    R1 = PASS R1;
+    IF NE JUMP _iv_wt_reject;
+_iv_wt_presentation_start:
     I6 = _iv_wt_duplicate;
     R6 = 16;
 _iv_wt_presentation:
@@ -1990,7 +1999,7 @@ _iv_voice_zero:
 .VAR _iv_wt_low_max_9 = 100;
 .VAR _iv_wt_low_max_10 = 75;
 .VAR _iv_wt_low_max_11 = 2;
-.VAR _iv_wt_low_max_12 = 1;
+.VAR _iv_wt_low_max_12 = 127;
 .VAR _iv_wt_low_max_13 = 0;
 .VAR _iv_wt_low_max_14 = 127;
 .VAR _iv_wt_low_max_15 = 127;

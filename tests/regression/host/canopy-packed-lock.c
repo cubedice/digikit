@@ -127,7 +127,7 @@ int main(void)
     uint32_t control, value;
     const int max[ILP_ID_LIMIT] = {12,  3,   127, 127, 500, 127, 8,    4,   6,   100, 75,  2,   0,
                                    0,   127, 127, 4,   700, 100, 1000, 2,   2,   1,   200, 127, 127,
-                                   200, 200, 100, 15,  200, 200, -1,   -1,  8,   2,   300, -1,  -1,
+                                   200, 200, 100, 15,  200, 200, -1,   -1,  8,   2,   300, 127, -1,
                                    -1,  127, 3,   100, 15,  15,  100,  127, 127, 100, 127, 200, 200,
                                    200, 96,  96,  96,  127, 1,   127,  127, 127, 100, 127, 200};
     /* Every valid control/value pair round-trips, including the long WT
@@ -297,6 +297,17 @@ int main(void)
     assert((applied[CP_SYNC_CARRIER_TUNE] >> 16) == 800);
     base[CP_SYNC_SHAPE] = 0;
     assert(ilp_apply(base, &snapshot, applied) == 1 && applied[CP_SYNC_SHAPE] == 0);
+    base[28] = (65u << 16) | 33;
+    snapshot = (IlpSnapshot){.count = 2, .pair = {{ILP_FOLD, 127}, {12, 0}}};
+    for (uint32_t family = CP_FAMILY_WT; family <= CP_FAMILY_SYNC; ++family) {
+        base[1] = family;
+        assert(ilp_apply(base, &snapshot, applied) == 1);
+        assert(applied[28] == ((65u << 16) | 127) && base[28] == ((65u << 16) | 33));
+    }
+    base[1] = 0;
+    assert(ilp_apply(base, &snapshot, applied) == 1 && applied[28] == base[28]);
+    assert(ilp_pack(12, 0, &encoded) && encoded == ((1103u << 2) | 1u));
+    assert(ilp_pack(ILP_FOLD, 0, &encoded) && encoded == ((7557u << 2) | 1u));
     event.count = 1;
     assert(ilp_pack(17, 700, &encoded));
     event.entry[0] = (IlpEventEntry){26, (int16_t)encoded, 0};

@@ -211,6 +211,9 @@ static void load_preset_source(IsnSnapshot *snapshot, const CpPreset *saved, uin
     } else if (cp_wave_family(wave) == CP_FAMILY_WT) {
         snapshot->source[1] = (uint16_t)(wave - 2);
     }
+    /* Every family's third upper halfword fits in seven bits. Its spare
+     * bits carry the Sound's fold through the unchanged trigger sideband. */
+    snapshot->source[3] |= (uint16_t)(saved->control[CP_FOLD] << 7);
 }
 
 static bool prepare_seed(uint8_t track, TkParams *params, TkRecipe *recipe, TkSeed *seed,

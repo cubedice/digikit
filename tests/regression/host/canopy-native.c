@@ -502,13 +502,13 @@ int main(int argc, char **argv)
              {"", "", "", "", "", "", "MIX", ""}},
             {{"WAVE", "POS", "DEP", "HZ", "SHAP", "CLK", "RST", "DRFT"},
              {"ATK", "REL", "", "PENV", "FM", "RAT", "VEL", "FENV"},
-             {"", "", "", "", "", "", "MIX", ""}},
+             {"", "FOLD", "", "", "", "", "MIX", ""}},
             {{"WAVE", "ALG", "BAL", "RTA", "RTB", "FDBK", "", "DRFT"},
              {"ATK", "DEC", "SUS", "REL", "DEP", "ENV", "VEL", ""},
-             {"", "", "", "", "", "", "MIX", ""}},
+             {"", "FOLD", "", "", "", "", "MIX", ""}},
             {{"WAVE", "SYNC", "CARR", "SRC", "CPW", "SPW", "CTUN", "DRFT"},
              {"ATK", "DEC", "SUS", "REL", "ENV", "WIND", "", ""},
-             {"", "", "", "", "", "", "MIX", ""}}};
+             {"", "FOLD", "", "", "", "", "MIX", ""}}};
         compact_envelope_pixels();
         CvDisplay preview = {.family = CP_FAMILY_SYNC};
         assert(sync_sample(&preview, 4, 64) == 2);
@@ -534,6 +534,8 @@ int main(int argc, char **argv)
         assert(v[0x90 / 4] == 0 && mf_src_page_count(type_id) == 3);
         for (uint32_t source = 0; source <= CP_FAMILY_SYNC; ++source) {
             cs_metadata(&state, source << 4);
+            if (source >= CP_FAMILY_WT)
+                state.value[CP_FOLD] = 73;
             if (source == 2) {
                 state.value[CP_WT_CLOCK] = 0;
                 state.value[CP_WT_POS] = 233;
@@ -624,6 +626,9 @@ int main(int argc, char **argv)
                 v[0x190 / 4] = 0x01010101;
                 clear_paint(canvas);
                 ip_src_draw((uint8_t *)v, canvas);
+                if (source >= CP_FAMILY_WT && page == CS_DETAIL)
+                    assert(!strcmp(label_text[1], "73") && (graph_mask & 2) &&
+                           graph_value[1] == 73);
                 if (source == 2 && page == CS_VOICE) {
                     assert(!strcmp(label_text[1], "3.33") && !strcmp(label_text[2], "45%") &&
                            !strcmp(label_text[3], "1.32") && !strcmp(label_text[4], "SINE"));

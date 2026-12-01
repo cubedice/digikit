@@ -68,7 +68,8 @@ static const IlpRange ranges[] = {{0, 12, 0},
                                   {6999, 127, ILP_SYNC_DECAY},
                                   {7127, 100, ILP_SYNC_SUSTAIN},
                                   {7228, 127, ILP_SYNC_RELEASE},
-                                  {7356, 200, ILP_SYNC_ENV}};
+                                  {7356, 200, ILP_SYNC_ENV},
+                                  {7557, 127, ILP_FOLD}};
 /* A later WAVE choice cannot grow its original range into the next ID. */
 enum { SYNC_WAVE_ORDINAL = 6740 };
 static const uint8_t sync_controls[] = {CP_SYNC_SHAPE, CP_SYNC_WINDOW,  CP_SYNC_ATTACK,
@@ -85,6 +86,8 @@ uint32_t ilp_id_for(uint32_t family, uint32_t control)
         return family == CP_FAMILY_SYNC ? ILP_SYNC_AMOUNT
                : family == CP_FAMILY_FM ? ILP_FM_DEPTH
                                         : control;
+    if (control == CP_FOLD)
+        return family >= CP_FAMILY_WT ? ILP_FOLD : UINT32_MAX;
     if (control < 16)
         return control;
     if (family == 2 && control < 32)
@@ -104,8 +107,10 @@ uint32_t ilp_control_for(uint32_t family, uint32_t id)
         return UINT32_MAX;
     if (id == 34 || id == 35 || id == 36)
         return id;
+    if (id == ILP_FOLD)
+        return family >= CP_FAMILY_WT ? CP_FOLD : UINT32_MAX;
     if (id < 16)
-        return family >= CP_FAMILY_FM && id == CP_COLOR ? UINT32_MAX : id;
+        return id == CP_FOLD || (family >= CP_FAMILY_FM && id == CP_COLOR) ? UINT32_MAX : id;
     if (family == CP_FAMILY_SYNC) {
         if (id == ILP_SYNC_AMOUNT)
             return CP_SYNC_AMOUNT;

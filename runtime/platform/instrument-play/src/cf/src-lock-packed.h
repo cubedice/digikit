@@ -11,6 +11,7 @@ enum {
     ILP_ID_LIMIT = 64,
     ILP_POSITION = 17,
     ILP_RATE = 19,
+    ILP_FOLD = 37,
     /* IDs 40..52 distinguish the remembered FM bank from WT/legacy
         * controls that reuse the same CP_* numbers. */
     ILP_FM_DEPTH = 40,

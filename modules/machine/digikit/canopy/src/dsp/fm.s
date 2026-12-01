@@ -14,18 +14,59 @@
 .GLOBAL _fm_validate;
 .GLOBAL _fm_sine;
 .GLOBAL _fm_sine_wrapped;
+.GLOBAL _fm_sines_expand;
 .EXTERN _wt_atan;
 .EXTERN _wt_state;
 .EXTERN _cp_envelopes;
 .EXTERN _cp_level;
 .EXTERN _cp_drift;
-.EXTERN _fm_sines;
+.EXTERN _fm_sine_quarter;
+.EXTERN _fm_sine_midpoint;
 .EXTERN _fm_ratios;
 .EXTERN _fm_halfband;
 .EXTERN _cp_amp_native;
 .EXTERN _cp_amp_samples;
 .EXTERN _cp_amp_end;
 .EXTERN _cp_post_output;
+.EXTERN _cp_fold_active;
+.EXTERN _cp_fold_block;
+// Restore the shipped quarter sine into the same 1025 words used by the
+// hot interpolator. The full analytic table is bit-symmetric except for its
+// nonzero midpoint. Clobbers R0..R2 and I0..I2; M5=0, M6=1, L0..L2=0.
+_fm_sines_expand:
+    R0 = DM(_fm_sines_ready);
+    R0 = PASS R0;
+    IF NE RTS;
+    I0 = _fm_sine_quarter;
+    I1 = _fm_sines;
+    I2 = _fm_sines;
+    MODIFY(I2,512) (NW);
+    R2 = 257;
+    LCNTR = R2, DO _fm_sines_positive UNTIL LCE;
+    R0 = DM(I0,M6);
+    DM(I1,M6) = R0;
+    DM(I2,M5) = R0;
+_fm_sines_positive:
+    MODIFY(I2,-1) (NW);
+    I0 = _fm_sines;
+    I1 = _fm_sines;
+    MODIFY(I1,512) (NW);
+    I2 = I1;
+    R1 = 0x80000000;
+    R2 = 512;
+    LCNTR = R2, DO _fm_sines_negative UNTIL LCE;
+    R0 = DM(I0,M6);
+    R0 = R0 XOR R1;
+_fm_sines_negative:
+    DM(I1,M6) = R0;
+    R0 = DM(_fm_sine_midpoint);
+    DM(I2,M5) = R0;
+    R0 = 0;
+    DM(I1,M5) = R0;
+    R0 = 1;
+    DM(_fm_sines_ready) = R0;
+    RTS;
+
 // Atomic CPSA upper-bank validation. Return low-word validation copy in I0.
 _fm_validate:
     I0 = R4;
@@ -638,6 +679,7 @@ _fm_snapshot_done:
     F2 = 1.0;
     F1 = MAX(F1,F2);
     F3 = F1 * F0; // q = largest current/requested operator frequency /96000
+    DM(_fm_fold_frequency) = F3;
     F1 = PASS F3;
     F2 = 0.18;
     F1 = F2 - F1;
@@ -1129,6 +1171,18 @@ _fm_osc_last:
     DM(3,I0) = F4;
     DM(4,I0) = F7;
     DM(7,I0) = F8;
+    R0 = DM(_cp_fold_active);
+    R0 = PASS R0;
+    IF EQ JUMP _fm_decimate;
+    I1 = _fm_hist;
+    MODIFY(I1,30) (NW);
+    M4 = 1;
+    R1 = 64;
+    F0 = DM(_fm_fold_frequency);
+    F2 = 0.015625;
+    CALL _cp_fold_block;
+    M4 = 12;
+_fm_decimate:
     // Pass D: halfband decimation (even taps symmetric; the odd branch is only
     // the centre coefficient), amplitude and gain into the output.
     I0 = _fm_ctl;
@@ -1567,6 +1621,8 @@ _fm_sine_wrapped:
 .SECTION/DM seg_dmda;
 .GLOBAL _fm_enabled;
 .GLOBAL _fm_bank;
+.PKBSS _fm_sines, 4100;
+.VAR _fm_sines_ready = 0;
 .VAR _fm_enabled = 0;
 .VAR _fm_bank = 0;
 .VAR _fm_state = 0;
@@ -1595,6 +1651,7 @@ _fm_sine_wrapped:
 .VAR _fm_lane = 0;
 .VAR _fm_aux = 0;
 .VAR _fm_increment = 0;
+.VAR _fm_fold_frequency = 0;
 .VAR _fm_key_scale = 0;
 .VAR _fm_base_depth = 0;
 .VAR _fm_index = 0;

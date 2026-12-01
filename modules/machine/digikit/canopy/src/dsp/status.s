@@ -44,10 +44,7 @@ _cu_clear:
     R0 = LSHIFT R0 BY 6;
     R1 = DM(2, I4);
     R0 = R0 OR R1;
-    R1 = DM(28, I1);
-    R1 = FEXT R1 BY 0:16;
-    R1 = LSHIFT R1 BY 9;
-    R0 = R0 OR R1;
+    // FOLD is in the applied detail bank, separate from the fast status flags.
     DM(2, I4) = R0;
     R0 = DM(174, I2);
     DM(5, I4) = R0;
