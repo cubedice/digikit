@@ -47,7 +47,7 @@ typedef struct {
 typedef struct {
     uintptr_t pattern;
     uint8_t track, step, count;
-    bool parameters_only;
+    bool parameters_only : 1, inherited_length : 1;
     uint8_t retrig;
     int8_t velocity_delta;
     uint32_t retrig_id;

@@ -89,6 +89,9 @@ their individual timing within each of 32 captured steps per pattern.
 Select **BUILD** with CHRD on KEYS or ARP, then press that encoder to open
 CHORD. In this view, TRIG 1–12 play C through B and
 UP/DOWN change the root octave. TRIG 13–16 select DIM, MIN, MAJ and SUS.
+With BUILD selected, the regular KEYBOARD mode uses the same twelve root
+pads, scale lights, and four chord-type pads. The octave set in CHORD
+applies in either view.
 The track's existing MIDI input also plays roots. In BUILD, the first four
 semitones of a configured silent selector octave or channel select the
 same four types. The rest of the reserved range stays silent.
@@ -116,6 +119,8 @@ MIDI can record roots on audio and MIDI tracks. A recorded root keeps a
 private USER recipe for the opening voicing and strum. While live
 recording, each trig can also store up to 15 changes made before that
 root is released. The changes follow the pattern tempo on playback.
+If the track's default LEN would cut off a recorded change, playback uses
+the recorded root's hold length. A LEN set on the trig takes precedence.
 Shared pitches stay held, and ARP updates on its next scheduled attack.
 Step recording stores the opening voicing. ARP can traverse the full
 chord on a one-voice track.

@@ -250,6 +250,36 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         expect(pitches(wire, false), label + ' notes off').toEqual(off);
       };
 
+      const buildLeds = async (majorHeld: boolean) => {
+        const expected = Buffer.from([
+          // C major: C, D, E, F, G, A, B. TRIG 13-16 remain qualifiers.
+          0x41, 0x01, 0x41, 0x01, 0x41, 0x41, 0x01, 0x41, 0x01, 0x41, 0x01, 0x41,
+          0x02, 0x02, majorHeld ? 0x71 : 0x02, 0x02,
+        ]);
+        await pollEmulated(
+          session,
+          async () => Buffer.from((await session.leds()).leds, 'hex').subarray(25, 41),
+          (leds) => leds.equals(expected),
+          { emulatedMs: 3000, message: 'KEYBOARD lights the BUILD scale and the held qualifier' },
+        );
+      };
+      await tap('NO'); // Leave CHORD. Keep BUILD selected on the track.
+      await tap('KEYBOARD');
+      try {
+        await buildLeds(false);
+        await expectDelta(() => edge('TRIG 3', true), [62, 65, 69, 72], [], 'KEYBOARD TRIG 3 plays Dm7');
+        await expectDelta(() => edge('TRIG 15', true), [66], [65], 'KEYBOARD MAJ replaces the third');
+        await buildLeds(true);
+        await expectDelta(() => edge('TRIG 15', false), [65], [66], 'KEYBOARD MAJ release restores Dm7');
+        await buildLeds(false);
+        await expectDelta(() => edge('TRIG 3', false), [], [62, 65, 69, 72], 'KEYBOARD releases the whole Dm7');
+      } finally {
+        // Switching off drains any notes left held by a failed assertion.
+        await tap('KEYBOARD');
+      }
+      await expectDelta(() => tap('TRIG 3'), [], [], 'with KEYBOARD off TRIG 3 no longer plays the MIDI track BUILD root');
+      await tap('PUSH B'); // Return to CHORD for the recording and editing checks below.
+
       await expectDelta(() => rootEdge(62, true), [62, 65, 69, 72], [], 'begin held Dm7');
       await expectDelta(() => edge('TRIG 15', true), [66], [65], 'MAJ replaces the third of the held chord');
       await expectDelta(() => edge('TRIG 15', false), [65], [66], 'releasing MAJ restores the minor third');

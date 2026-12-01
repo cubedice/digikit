@@ -185,12 +185,13 @@ static void accept(const TkSequenceHit *hit, const TkPattern *prepared, const ui
             (TkSeedNote){.pitch = note.pitch, .velocity = note.velocity, .gate_ticks = duration};
     }
     if (hit->retrig) {
-        tk_service_retrig_seed(prepared, hit->track, hit->step, &seed, hit->velocity_delta);
+        tk_service_retrig_seed(prepared, hit->track, hit->step, &seed, hit->velocity_delta,
+                               hit->inherited_length);
         return;
     }
     state->audio[hit->track] = hit->audio;
-    bool started = prepared ? tk_service_seed_for(prepared, hit->track, hit->step, &seed)
-                            : tk_service_seed(hit->track, hit->step, &seed);
+    bool started = tk_service_seed_for(prepared, hit->track, hit->step, &seed,
+                                       hit->inherited_length);
     if (started)
         track_pattern[hit->track] = hit->pattern;
     else

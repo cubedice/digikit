@@ -1222,8 +1222,12 @@ static void records_held_revoicing_in_beat_time(void)
 
     tk_service_edit_pattern(&restored);
     tk_service_tick(0, 28800); /* 240 BPM. The changes must arrive twice as fast. */
+    const uint64_t native_length = 3u * TK_TICKS_PER_QUARTER / 10u;
+    const TkSeed native = {.count = 1,
+                     .length_ticks = native_length,
+                     .notes = {{.pitch = 62, .velocity = 100, .gate_ticks = native_length}}};
     e.count = 0;
-    assert(tk_service_seed(0, 7, &captured.seed));
+    assert(tk_service_seed_for(&restored, 0, 7, &native, true));
     assert(e.count == 4);
     expect(&e, 1, true, 65, TK_DIRECT);
     assert(e.events[1].independent_chord);
@@ -1239,6 +1243,17 @@ static void records_held_revoicing_in_beat_time(void)
     expect(&e, 7, true, 65, TK_DIRECT);
     tk_service_tick(100000, 0);
     assert(e.count == 12);
+
+    /* The same length set on the step explicitly ends the sequence at LEN. */
+    e.count = 0;
+    assert(tk_service_seed(0, 7, &native));
+    tk_service_tick(50000, 0);
+    assert(e.count == 6);
+    expect(&e, 5, true, 66, TK_DIRECT);
+    tk_service_tick(25000, 0);
+    assert(e.count == 10);
+    for (unsigned i = 6; i < e.count; ++i)
+        assert(!e.events[i].on);
 
     tk_service_stop();
     assert(tk_trig_write(0, TK_CTL_ARP, 1));

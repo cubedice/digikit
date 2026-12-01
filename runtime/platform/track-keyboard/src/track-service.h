@@ -110,6 +110,7 @@ const TkTrackConfig *tk_service_active_config(uint8_t track);
 /* The settings the active pattern's track plays (its override, or what an inheriting backend's Sound carries); false when it has neither. */
 bool tk_service_active_settings(uint8_t track, TkTrackConfig *out);
 bool tk_service_enabled(uint8_t track);
+uint16_t tk_service_build_keys(uint8_t track, uint8_t *type);
 bool tk_service_press(uint8_t track, uint8_t source, uint8_t channel, uint32_t id, uint8_t pitch,
                       uint8_t velocity);
 enum { TK_RETRIG_TRACK_DEFAULT = -2 };
@@ -126,13 +127,14 @@ bool tk_service_selector(uint8_t track, bool active, int8_t *octave, int8_t *cha
 bool tk_service_write_selector(uint8_t track, int8_t octave, int8_t channel);
 void tk_service_select_chord(uint8_t track, enum TkChord chord);
 bool tk_service_seed(uint8_t track, uint8_t step, const TkSeed *seed);
-bool tk_service_seed_for(const TkPattern *pattern, uint8_t track, uint8_t step, const TkSeed *seed);
+bool tk_service_seed_for(const TkPattern *pattern, uint8_t track, uint8_t step, const TkSeed *seed,
+                         bool inherited_length);
 void tk_service_tick(uint32_t elapsed_us, uint16_t bpm);
 void tk_service_manual_retrig(uint8_t track, bool held);
 uint32_t tk_service_manual_retrig_id(uint8_t track);
 void tk_service_manual_retrig_note(uint8_t track, uint32_t id, uint8_t pitch, uint8_t velocity);
 void tk_service_retrig_seed(const TkPattern *pattern, uint8_t track, uint8_t step,
-                            const TkSeed *seed, int8_t velocity_delta);
+                            const TkSeed *seed, int8_t velocity_delta, bool inherited_length);
 void tk_service_boundary(void);
 void tk_service_stop(void);
 

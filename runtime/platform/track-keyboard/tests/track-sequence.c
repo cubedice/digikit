@@ -39,6 +39,11 @@ uint32_t dkrt_blocks(void)
     return blocks;
 }
 
+uint32_t tk_capture_midi_mode(void)
+{
+    return TK_CAPTURE_OFF;
+}
+
 uint32_t dkrt_irq_mask(void)
 {
     return 0;
@@ -243,7 +248,7 @@ static void recorded_notes(void)
     assert(seed->notes[0].gate_ticks == 2160000u && seed->notes[1].gate_ticks == 4320000u);
     const TkSeed stock = {.count = 1, .notes = {{60, 100, 0, 0}}};
     count = 0;
-    assert(tk_service_seed_for(&bank_a, 0, 13, &stock));
+    assert(tk_service_seed_for(&bank_a, 0, 13, &stock, false));
     assert(count == 2 && events[0].on && events[1].on);
     assert(events[0].pitch == 67 && events[0].velocity == 91);
     assert(events[1].pitch == 60 && events[1].velocity == 75);
@@ -347,7 +352,7 @@ static void recorded_held_chord(void)
      * single attack on playback, while the longer roll above is preserved. */
     count = 0;
     const TkSeed stock = {.count = 1, .notes = {{60, 100, 0, 0}}};
-    assert(tk_service_seed_for(&bank_a, 0, 6, &stock));
+    assert(tk_service_seed_for(&bank_a, 0, 6, &stock, false));
     assert(count == 2 && events[0].on && events[1].on);
     assert(events[0].pitch == 60 && events[1].pitch == 64 && events[1].velocity == 85);
     assert(chord->notes[1].delay_us == 10000);

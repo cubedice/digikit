@@ -520,6 +520,17 @@ bool tk_service_enabled(uint8_t track)
            (tracks[track].live.params.arp || tracks[track].live.params.poly);
 }
 
+uint16_t tk_service_build_keys(uint8_t track, uint8_t *type)
+{
+    if (!tk_service_enabled(track) || tracks[track].live.params.chord != TK_CHORD_BUILD)
+        return 0;
+    const TkState *live = &tracks[track].live;
+    if (type)
+        *type =
+            !live->build.key && live->build.type == TK_BUILD_AUTO ? TK_BUILD_MAJ : live->build.type;
+    return live->memory.count ? 0xfffu : tk_build_scale(live->build.key);
+}
+
 static void live_priority(TkTrack *t, bool muting)
 {
     muting = muting && (t->live.params.arp || t->live.params.poly);
@@ -769,7 +780,7 @@ void tk_service_end_seed(uint8_t track)
 }
 
 static bool seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSeed *seed,
-                     int8_t velocity_delta)
+                     int8_t velocity_delta, bool inherited_length)
 {
     if (!p || track >= TK_TRACKS || step >= TK_STEPS || !available(track))
         return false;
@@ -787,6 +798,14 @@ static bool seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSe
     const TkSeed *recorded = tk_pattern_seed(p, track, step);
     bool revoice = recorded && recorded->change_count && locked &&
                    (locked->mask & TK_RECIPE_OVERRIDE) && params.chord == TK_CHORD_USER;
+    if (revoice && inherited_length && effective.length_ticks) {
+        /* Keep the recorded root held through its last change when the step
+         * inherits a shorter default LEN. An explicit step LEN still wins. */
+        uint32_t last_change = recorded->revoice.changes[recorded->change_count - 1u].ticks;
+        uint64_t recorded_gate = recorded->notes[0].gate_ticks;
+        if (effective.length_ticks <= last_change && recorded_gate > last_change)
+            effective.length_ticks = recorded_gate;
+    }
     if (recorded) {
         /* Group a tightly played chord into one attack without changing its
          * stored timing or flattening a longer roll. */
@@ -847,13 +866,14 @@ static bool seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSe
     return true;
 }
 
-bool tk_service_seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSeed *seed)
+bool tk_service_seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSeed *seed,
+                         bool inherited_length)
 {
-    return seed_for(p, track, step, seed, 0);
+    return seed_for(p ? p : playing ? playing : editing, track, step, seed, 0, inherited_length);
 }
 
 void tk_service_retrig_seed(const TkPattern *p, uint8_t track, uint8_t step, const TkSeed *seed,
-                            int8_t velocity_delta)
+                            int8_t velocity_delta, bool inherited_length)
 {
     if (track >= TK_TRACKS)
         return;
@@ -863,13 +883,13 @@ void tk_service_retrig_seed(const TkPattern *p, uint8_t track, uint8_t step, con
         seed_for(p         ? p
                  : playing ? playing
                            : editing,
-                 track, step, seed, velocity_delta))
+                 track, step, seed, velocity_delta, inherited_length))
         ++tk_canopy_sequence_retrigs;
 }
 
 bool tk_service_seed(uint8_t track, uint8_t step, const TkSeed *seed)
 {
-    return tk_service_seed_for(playing ? playing : editing, track, step, seed);
+    return tk_service_seed_for(NULL, track, step, seed, false);
 }
 
 void tk_service_tick(uint32_t elapsed_us, uint16_t bpm)

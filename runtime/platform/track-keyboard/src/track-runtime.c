@@ -35,6 +35,7 @@ static uint32_t stopped_boundary;
 static bool was_running;
 static uint16_t registered;
 static uint8_t kind[TK_TRACKS], panel_track[TK_NOTES];
+static uint8_t keyboard_track = TK_TRACKS;
 static uint16_t panel_claims, canceled_panel, build_claims, selector_claims, chord_keys;
 extern uint16_t tk_chord_view_scale(uint8_t track);
 extern uint8_t tk_chord_view_type(uint8_t track);
@@ -134,6 +135,7 @@ static uint32_t pattern_snapshot(void)
 
 void tk_panel_cancel(void)
 {
+    keyboard_track = TK_TRACKS;
     for (uint8_t key = 0; key < TK_NOTES; ++key) {
         if (build_claims & (1u << key))
             tk_service_build_type(panel_track[key], TK_PANEL, 0, key,
@@ -166,15 +168,18 @@ void tk_panel_focus(uint32_t track)
         if ((panel_claims & ~(trig_claims | chord_keys) & (1u << key)) &&
             panel_track[key] != track) {
             tk_panel_cancel();
-            return;
+            break;
         }
+    keyboard_track = track < TK_TRACKS ? (uint8_t)track : TK_TRACKS;
 }
 
-/* Before the stock KeyboardView auditions or records a key, map the CHORD
- * view's roots and take ownership of its silent chord modifier keys. */
+/* BUILD uses the same chromatic roots and silent modifiers in the CHORD
+ * overlay and in the stock KeyboardView, including during live recording. */
 uint32_t tk_panel_build_key(uint32_t key, uint32_t track)
 {
-    if (key >= 16u || track >= TK_TRACKS || tk_chord_view_track() != track)
+    if (key >= 16u || track >= TK_TRACKS ||
+        (tk_chord_view_track() != track && ((tk_runtime_learn_mask() & (1u << track)) ||
+                                            !tk_service_build_keys((uint8_t)track, NULL))))
         return 0;
     if (key < 12u)
         return 2u + tk_chord_view_root_base() + key;
@@ -463,6 +468,7 @@ static int panel_press(uint32_t key, uint32_t track, uint32_t pitch, uint32_t ve
     poll();
     int8_t octave, channel;
     bool selector = keyboard && !learned && tk_chord_view_track() != track &&
+                    !tk_service_build_keys((uint8_t)track, NULL) &&
                     tk_service_enabled((uint8_t)track) &&
                     tk_service_selector((uint8_t)track, true, &octave, &channel) && channel < 0 &&
                     octave == (int8_t)(pitch / 12u);
@@ -1207,13 +1213,26 @@ int tk_picker_led(uint32_t logical)
     unsigned track = logical - LED_TRIG;
     if (!mode && track < 16) {
         uint8_t owner = tk_chord_view_track();
-        uint16_t scale = owner < TK_TRACKS ? tk_chord_view_scale(owner) : 0;
+        uint8_t type = TK_BUILD_AUTO;
+        uint16_t scale = 0;
+        if (owner < TK_TRACKS) {
+            scale = tk_chord_view_scale(owner);
+            type = tk_chord_view_type(owner);
+        } else if (keyboard_track < TK_TRACKS &&
+                   !(tk_runtime_learn_mask() & (1u << keyboard_track)) &&
+                   !dk_fw_input_key_down(KEY_TRACK) && !dk_fw_input_key_down(KEY_PATTERN)) {
+            uint32_t recording = tk_capture_midi_mode();
+            if (recording == TK_CAPTURE_OFF || recording == TK_CAPTURE_LIVE) {
+                owner = keyboard_track;
+                scale = tk_service_build_keys(owner, &type);
+            }
+        }
         if (scale) {
             if (track < 12)
                 return (scale & (1u << track)) ? 0x41 : 0x01;
             if (tk_chord_view_memories(owner))
                 return tk_chord_memory_led((uint8_t)(track - 12u));
-            return tk_chord_view_type(owner) == TK_BUILD_DIM + track - 12u ? 0x71 : 0x02;
+            return type == TK_BUILD_DIM + track - 12u ? 0x71 : 0x02;
         }
     }
     if (!mode || track >= 16)

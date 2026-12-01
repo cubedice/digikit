@@ -264,14 +264,18 @@ static bool decode(TkSequenceHit *hit, const uint8_t *table, const uint8_t *trac
             return true;
         int pitch = inherited((int8_t)record[2], track[DEFAULT_PITCH + visited]);
         int velocity = inherited((int8_t)record[3], track[DEFAULT_VELOCITY]);
-        int length = inherited((int8_t)record[4], track[DEFAULT_LENGTH]);
+        int8_t step_length = (int8_t)record[4];
+        int length = inherited(step_length, track[DEFAULT_LENGTH]);
         bool enabled = !visited || pitch != 64;
         if (visited)
             pitch += root - 64;
         if (enabled && pitch >= 0 && pitch <= 127 && velocity > 0 && velocity <= 127 &&
-            length >= 0 && length <= 127)
+            length >= 0 && length <= 127) {
+            if (!hit->count)
+                hit->inherited_length = step_length < 0;
             hit->notes[hit->count++] =
                 (TkSequenceNote){(uint8_t)pitch, (uint8_t)velocity, (uint8_t)length};
+        }
         if (!midi || head < 0)
             return true;
         head = signed16(table + NOTE_NEXT + 2 * head);
