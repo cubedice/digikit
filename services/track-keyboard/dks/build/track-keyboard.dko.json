@@ -17378,91 +17378,105 @@
   },
   {
    "addend": 4,
-   "offset": 24,
+   "offset": 20,
    "section": ".text.rethink",
    "symbol": ".sec..bss.tracks",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 82,
+   "offset": 80,
    "section": ".text.rethink",
    "symbol": "memset",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 144,
+   "offset": 150,
    "section": ".text.rethink",
    "symbol": "memcpy",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 182,
+   "offset": 190,
    "section": ".text.rethink",
    "symbol": ".sec..text.initial_voicing",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 262,
+   "offset": 274,
    "section": ".text.rethink",
    "symbol": "tk_service_store_edit_seed",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 278,
+   "offset": 290,
    "section": ".text.rethink",
    "symbol": ".sec..bss.tk_capture_dropped",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 302,
+   "offset": 314,
    "section": ".text.rethink",
    "symbol": ".sec..text.placement",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 404,
+   "offset": 428,
    "section": ".text.rethink",
    "symbol": "__muldi3",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 424,
+   "offset": 448,
    "section": ".text.rethink",
    "symbol": "__udivdi3",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 510,
+   "offset": 528,
    "section": ".text.rethink",
    "symbol": ".sec..bss.tk_capture_dropped",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 558,
+   "offset": 576,
    "section": ".text.rethink",
    "symbol": "__muldi3",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 604,
+   "offset": 676,
+   "section": ".text.rethink",
+   "symbol": ".sec..bss.pending_lengths",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 684,
+   "section": ".text.rethink",
+   "symbol": ".sec..bss.pending_lengths",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 694,
    "section": ".text.rethink",
    "symbol": ".sec..bss.tk_capture_last_count",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 610,
+   "offset": 700,
    "section": ".text.rethink",
    "symbol": ".sec..bss.tk_capture_committed",
    "type": "cf.32"
@@ -17476,42 +17490,126 @@
   },
   {
    "addend": 0,
-   "offset": 126,
+   "offset": 136,
    "section": ".text.release",
    "symbol": ".sec..text.placement",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 148,
+   "offset": 158,
    "section": ".text.release",
    "symbol": ".sec..text.rethink",
    "type": "cf.32"
   },
   {
+   "addend": 4,
+   "offset": 10,
+   "section": ".text.enqueue_commit",
+   "symbol": ".sec..bss.pattern",
+   "type": "cf.32"
+  },
+  {
+   "addend": 4,
+   "offset": 52,
+   "section": ".text.enqueue_commit",
+   "symbol": ".sec..bss.pattern",
+   "type": "cf.32"
+  },
+  {
    "addend": 0,
    "offset": 90,
+   "section": ".text.enqueue_commit",
+   "symbol": "dkrt_irq_mask",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 102,
+   "section": ".text.enqueue_commit",
+   "symbol": ".sec..bss.write_commit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 108,
+   "section": ".text.enqueue_commit",
+   "symbol": ".sec..bss.read_commit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 122,
+   "section": ".text.enqueue_commit",
+   "symbol": ".sec..bss.write_commit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 4,
+   "offset": 128,
+   "section": ".text.enqueue_commit",
+   "symbol": ".sec..bss.pattern",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 144,
+   "section": ".text.enqueue_commit",
+   "symbol": "dkrt_blocks",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 170,
+   "section": ".text.enqueue_commit",
+   "symbol": ".sec..bss.commits",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 176,
+   "section": ".text.enqueue_commit",
+   "symbol": ".sec..bss.write_commit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 228,
+   "section": ".text.enqueue_commit",
+   "symbol": "dkrt_irq_restore",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 234,
+   "section": ".text.enqueue_commit",
+   "symbol": ".sec..bss.tk_capture_dropped",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 88,
    "section": ".text.tk_capture_input_at.part.0",
    "symbol": ".sec..text.release",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 142,
+   "offset": 138,
    "section": ".text.tk_capture_input_at.part.0",
    "symbol": "tk_trig_display",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 170,
+   "offset": 166,
    "section": ".text.tk_capture_input_at.part.0",
    "symbol": "tk_service_edit_shape",
    "type": "cf.32"
   },
   {
    "addend": 4,
-   "offset": 188,
+   "offset": 184,
    "section": ".text.tk_capture_input_at.part.0",
    "symbol": ".sec..bss.tracks",
    "type": "cf.32"
@@ -17525,42 +17623,42 @@
   },
   {
    "addend": 0,
-   "offset": 342,
+   "offset": 348,
    "section": ".text.tk_capture_input_at.part.0",
    "symbol": ".sec..bss.tk_capture_dropped",
    "type": "cf.32"
   },
   {
    "addend": 2,
-   "offset": 590,
+   "offset": 640,
    "section": ".text.tk_capture_input_at.part.0",
    "symbol": ".sec..bss.tempo",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 620,
+   "offset": 670,
    "section": ".text.tk_capture_input_at.part.0",
    "symbol": "memset",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 660,
+   "offset": 710,
    "section": ".text.tk_capture_input_at.part.0",
    "symbol": "memcpy",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 722,
+   "offset": 786,
    "section": ".text.tk_capture_input_at.part.0",
    "symbol": ".sec..text.placement",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 742,
+   "offset": 806,
    "section": ".text.tk_capture_input_at.part.0",
    "symbol": ".sec..text.rethink",
    "type": "cf.32"
@@ -17588,14 +17686,14 @@
   },
   {
    "addend": 0,
-   "offset": 40,
+   "offset": 44,
    "section": ".text.tk_capture_revoice",
    "symbol": "tk_capture_midi_mode",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 56,
+   "offset": 62,
    "section": ".text.tk_capture_revoice",
    "symbol": ".sec..text.pack_voicing",
    "type": "cf.32"
@@ -17609,37 +17707,37 @@
   },
   {
    "addend": 0,
-   "offset": 202,
+   "offset": 214,
    "section": ".text.tk_capture_revoice",
    "symbol": "dkrt_blocks",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 244,
+   "offset": 238,
    "section": ".text.tk_capture_revoice",
    "symbol": "__muldi3",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 388,
-   "section": ".text.tk_capture_revoice",
-   "symbol": ".sec..text.rethink",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 410,
+   "offset": 376,
    "section": ".text.tk_capture_revoice",
    "symbol": ".sec..text.initial_voicing",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 444,
+   "offset": 412,
    "section": ".text.tk_capture_revoice",
    "symbol": ".sec..bss.tk_capture_dropped",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 484,
+   "section": ".text.tk_capture_revoice",
+   "symbol": ".sec..text.rethink",
    "type": "cf.32"
   },
   {
@@ -17658,7 +17756,7 @@
   },
   {
    "addend": 4,
-   "offset": 62,
+   "offset": 64,
    "section": ".text.tk_capture_shape_changed",
    "symbol": ".sec..bss.tracks",
    "type": "cf.32"
@@ -17679,7 +17777,7 @@
   },
   {
    "addend": 0,
-   "offset": 282,
+   "offset": 296,
    "section": ".text.tk_capture_shape_changed",
    "symbol": "memcpy",
    "type": "cf.32"
@@ -17727,87 +17825,17 @@
    "type": "cf.32"
   },
   {
-   "addend": 4,
-   "offset": 10,
+   "addend": 0,
+   "offset": 24,
    "section": ".text.tk_capture_note_commit",
-   "symbol": ".sec..bss.pattern",
-   "type": "cf.32"
-  },
-  {
-   "addend": 4,
-   "offset": 46,
-   "section": ".text.tk_capture_note_commit",
-   "symbol": ".sec..bss.pattern",
+   "symbol": ".sec..text.enqueue_commit",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 84,
-   "section": ".text.tk_capture_note_commit",
-   "symbol": "dkrt_irq_mask",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 96,
-   "section": ".text.tk_capture_note_commit",
-   "symbol": ".sec..bss.write_commit",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 102,
-   "section": ".text.tk_capture_note_commit",
-   "symbol": ".sec..bss.read_commit",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 116,
-   "section": ".text.tk_capture_note_commit",
-   "symbol": ".sec..bss.write_commit",
-   "type": "cf.32"
-  },
-  {
-   "addend": 4,
-   "offset": 122,
-   "section": ".text.tk_capture_note_commit",
-   "symbol": ".sec..bss.pattern",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 132,
-   "section": ".text.tk_capture_note_commit",
-   "symbol": "dkrt_blocks",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 156,
-   "section": ".text.tk_capture_note_commit",
-   "symbol": ".sec..bss.commits",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 162,
-   "section": ".text.tk_capture_note_commit",
-   "symbol": ".sec..bss.write_commit",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 210,
-   "section": ".text.tk_capture_note_commit",
-   "symbol": "dkrt_irq_restore",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 216,
-   "section": ".text.tk_capture_note_commit",
-   "symbol": ".sec..bss.tk_capture_dropped",
+   "offset": 2,
+   "section": ".text.tk_capture_live_commit",
+   "symbol": ".sec..text.enqueue_commit",
    "type": "cf.32"
   },
   {
@@ -17909,99 +17937,169 @@
    "type": "cf.32"
   },
   {
+   "addend": 0,
+   "offset": 146,
+   "section": ".text.tk_capture_poll",
+   "symbol": ".sec..bss.pending_lengths",
+   "type": "cf.32"
+  },
+  {
    "addend": 4,
-   "offset": 144,
+   "offset": 152,
    "section": ".text.tk_capture_poll",
    "symbol": ".sec..bss.pattern",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 154,
+   "offset": 162,
+   "section": ".text.tk_capture_poll",
+   "symbol": "dkrt_irq_restore",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 168,
    "section": ".text.tk_capture_poll",
    "symbol": ".sec..bss.commits",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 160,
-   "section": ".text.tk_capture_poll",
-   "symbol": "dkrt_irq_restore",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 166,
+   "offset": 174,
    "section": ".text.tk_capture_poll",
    "symbol": ".sec..text.rethink",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 172,
+   "offset": 180,
    "section": ".text.tk_capture_poll",
    "symbol": "dkrt_irq_mask",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 178,
+   "offset": 186,
    "section": ".text.tk_capture_poll",
    "symbol": ".sec..bss.read_commit",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 184,
+   "offset": 192,
    "section": ".text.tk_capture_poll",
    "symbol": ".sec..bss.write_commit",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 208,
+   "offset": 212,
    "section": ".text.tk_capture_poll",
-   "symbol": "dkrt_irq_restore",
+   "symbol": ".sec..bss.pending_lengths",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 214,
+   "offset": 220,
    "section": ".text.tk_capture_poll",
-   "symbol": ".sec..bss.read_commit",
+   "symbol": "dkrt_blocks",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 242,
+   "offset": 230,
    "section": ".text.tk_capture_poll",
-   "symbol": ".sec..bss.read_commit",
+   "symbol": "tk_capture_write_native_length",
    "type": "cf.32"
   },
   {
    "addend": 0,
+   "offset": 244,
+   "section": ".text.tk_capture_poll",
+   "symbol": ".sec..bss.pending_lengths",
+   "type": "cf.32"
+  },
+  {
+   "addend": 4,
    "offset": 270,
-   "section": ".text.tk_capture_poll",
-   "symbol": ".sec..bss.read_commit",
-   "type": "cf.32"
-  },
-  {
-   "addend": 4,
-   "offset": 280,
-   "section": ".text.tk_capture_poll",
-   "symbol": ".sec..bss.pattern",
-   "type": "cf.32"
-  },
-  {
-   "addend": 4,
-   "offset": 290,
    "section": ".text.tk_capture_poll",
    "symbol": ".sec..bss.tracks",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 416,
+   "offset": 278,
+   "section": ".text.tk_capture_poll",
+   "symbol": ".sec..bss.pending_lengths",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 362,
+   "section": ".text.tk_capture_poll",
+   "symbol": ".sec..bss.pending_lengths",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 370,
+   "section": ".text.tk_capture_poll",
+   "symbol": ".sec..bss.pending_lengths",
+   "type": "cf.32"
+  },
+  {
+   "addend": 4,
+   "offset": 426,
+   "section": ".text.tk_capture_poll",
+   "symbol": ".sec..bss.pattern",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 470,
+   "section": ".text.tk_capture_poll",
+   "symbol": "__muldi3",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 604,
+   "section": ".text.tk_capture_poll",
+   "symbol": ".sec..bss.read_commit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 648,
+   "section": ".text.tk_capture_poll",
+   "symbol": ".sec..bss.read_commit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 664,
+   "section": ".text.tk_capture_poll",
+   "symbol": ".sec..bss.read_commit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 4,
+   "offset": 674,
+   "section": ".text.tk_capture_poll",
+   "symbol": ".sec..bss.pattern",
+   "type": "cf.32"
+  },
+  {
+   "addend": 4,
+   "offset": 688,
+   "section": ".text.tk_capture_poll",
+   "symbol": ".sec..bss.tracks",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 820,
    "section": ".text.tk_capture_poll",
    "symbol": ".sec..text.group_placement",
    "type": "cf.32"
@@ -18408,6 +18506,13 @@
   {
    "addend": 0,
    "offset": 18,
+   "section": ".text.editor_note_table",
+   "symbol": ".sec..text.editor_ram",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 18,
    "section": ".text.take",
    "symbol": ".sec..bss.staged",
    "type": "cf.32"
@@ -18535,21 +18640,42 @@
    "addend": 0,
    "offset": 34,
    "section": ".text.tk_capture_note_list_commit",
+   "symbol": ".sec..bss.writing_recorded_length",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 42,
+   "section": ".text.tk_capture_note_list_commit",
    "symbol": ".sec..text.tk_capture_midi_mode",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 78,
+   "offset": 86,
    "section": ".text.tk_capture_note_list_commit",
    "symbol": "tk_capture_note_commit",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 112,
+   "offset": 10,
    "section": ".text.tk_fw_capture_native_live",
-   "symbol": "tk_capture_note_commit",
+   "symbol": ".sec..text.editor_ram",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 60,
+   "section": ".text.tk_fw_capture_native_live",
+   "symbol": ".sec..text.editor_note_table",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 88,
+   "section": ".text.tk_fw_capture_native_live",
+   "symbol": "tk_capture_live_commit",
    "type": "cf.32"
   },
   {
@@ -18606,6 +18732,55 @@
    "offset": 8,
    "section": ".text.tk_fw_seq_stage_midi",
    "symbol": ".sec..text.tk_fw_seq_stage",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 20,
+   "section": ".text.tk_capture_write_native_length",
+   "symbol": ".sec..text.editor_ram",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 44,
+   "section": ".text.tk_capture_write_native_length",
+   "symbol": ".sec..text.editor_ram",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 72,
+   "section": ".text.tk_capture_write_native_length",
+   "symbol": ".sec..text.editor_note_table",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 204,
+   "section": ".text.tk_capture_write_native_length",
+   "symbol": "tk_seq_length_table",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 264,
+   "section": ".text.tk_capture_write_native_length",
+   "symbol": ".sec..bss.writing_recorded_length",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 270,
+   "section": ".text.tk_capture_write_native_length",
+   "symbol": "tk_seq_set_step_length",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 282,
+   "section": ".text.tk_capture_write_native_length",
+   "symbol": ".sec..bss.writing_recorded_length",
    "type": "cf.32"
   },
   {
@@ -23974,7 +24149,7 @@
   },
   {
    "align": 2,
-   "hex": "4feffff0122f001b48d7041c243c000000c4206f0014778130034c032800d488c0fc00c443f00800b3c86632528114017381203c000000c44c00380043e800b8c2fc00c4d3c173a81982d1c37182b081652650c04cd7041c4fef00104e75244279e9fff471ea00b8b08466061029fffc6ae243e9ff3c60b077d171e800b8b0836606102900086acc528243e900c460bc",
+   "hex": "4feffff0122f001b48d7041c243c000000c4206f0014778130034c032800d488c0fc00c443f00800b3c86632528114017381203c000000c44c00380043e800b8c2fc00c4d3c173a81986d1c37182b081652650c04cd7041c4fef00104e75244279e9fff471ea00b8b08466061029fffc6ae243e9ff3c60b077d171e800b8b0836606102900086acc528243e900c460bc",
    "kind": "text",
    "name": ".text.group_placement",
    "size": 144
@@ -24002,24 +24177,31 @@
   },
   {
    "align": 2,
-   "hex": "4e56fe7c48d73cfc4a2e000f6d2a71ae000b7dae000f247900000000c0fc1984d5c02006068000000c4071f20a002a4071ee0012b08d670c70014cee3cfcfe7c4e5e4e754202487800ea42a7486eff164eb9000000004fef000c428349ea000497cb7faa19822d47feba71821e2eff16b0aefeba660000a84a0767bc48780034486b000c240e0682fffffee22f0245f9000000004e9271aefee24fef000c49eeff16720eb280664c260e0683fffffebe2f0b20434eb900000000487800212f03486efee64e92102b00c1383c0b007e011d40ff17e7883d44fee21d47ff160280000007f82f00486b0040486c00184e924fef001c2f022f0c71ae000f2f0071ae000b2f004eb9000000004fef00104a006600014452b9000000006000ff1e73ec00b4bbc1660000c02f002f0a4eb900000000508f7180bc80660000ac4a07660000b0261447ecfffc4a2c00bf660000b8225493c3102c00be1d40feb86708302c00b6660000a842844285200752801d40ff167f872d47fea81e2c00b81d47feb91e2c00b9487807d042a72f0942a71d47fea74eb9000000004fef00104878000342a72f012f004eb9000000004fef00104a2efeb8670a20048085660442847a01202efea87e0e4c07080043f60800136efeb9ff20136efea7ff212344ff262345ff2a2341ff22528249ec00c46000fe7c71877210b2806600ff50420052b9000000006000fe3693c96000ff4a71c0222c0004928342aefeb02d40feb42f2efeb42f2efeb02f0142a72d49feac4eb9000000004fef0010226efeac28012a01d88499844484da852d44fea82800d884d8aefea86000ff1673aeff1623c10000000052b9000000006000fdd2",
+   "hex": "4e56fe8048d73cfc4a2e000f6d2a71ae000b247900000000c0fc1988d5c071ae000f2640068000000c4271f20a00284071ee0012b08c670c70014cee3cfcfe804e5e4e75487800ea42a7486eff164eb9000000004fef000c42834bea0004428442aefea873aa19862d41feba7183142eff16b0aefeba650000b24a0267ba206efea8240e487800340682fffffee24868000c2f0245f9000000004e924fef000c47eeff1671aefee2720eb2806652260e0683fffffebe2f2efea820434eb900000000487800212f03486efee64e92206efea8363c0b007c01102800c13d43fee21d46ff161d40ff17e7880280000007f82f0048680040486b00184e924fef001c2f022f0b71ae000f75ae000b2f002f024eb9000000004fef00104a006600014652b9000000006000ff1273ed00b4b9c1660000c62f002f0a4eb900000000508f7180b7c0660000b24a02660000b6281541edfffc2d48fea8203c000000c44c03080041f208001a2800c208050006660000a8205591c44a056c08302d00b66600009e42864287200252801d40ff167582102d00b8122d00b9487807d042a72f0842a71d40feb81d41feb94eb9000000004fef00104878000342a72f012f004eb9000000004fef00104a056c0a20068087660442867e01700e4c00280041f62800116efeb8ff20116efeb9ff212146ff262147ff2a2141ff2252834bed00c46000fe6c71827210b2806600ff4e420052b9000000006000fe2491c86000ff5a71c0222d0004928442aefeb02d40feb42f2efeb42f2efeb02f0142a72d48feac4eb9000000004fef0010206efeac2c012e01dc869d864486de8722462c00dc86dc896000ff24206efea8760e73a8000cb681663e122800c2080100056734778108030006662c4a016c2844c36b242c2eff268caeff2a671a76108283114100c27201e5a9343900000000828233c10000000073aeff1623c10000000052b9000000006000fd78",
    "kind": "text",
    "name": ".text.rethink",
-   "size": 618
+   "size": 708
   },
   {
    "align": 2,
-   "hex": "4feffff0102f001748d7003c22790000000077af001b79af001f4880c0fc1984d3c075a91982204942807380b28265044200606a4a2800c266187ba800bfb68566107ba800beb88566082a2f0020ba906708528041e800c460d07a01243c000000c44c02080041f10800114500c2342800b8216f002400082f012f094eb900000000508f3f02718042672f0071af001f2f004eb90000000070014fef000c4cd7003c4fef00104e75",
+   "hex": "4fefffe8102f001f48d7047c20790000000042827baf00237daf00274880c0fc1988d1c079a8198622087782b684650442006074203c000000c44c02080043f008004a2900c26d1a244171aa00bfba80661071aa00bebc806608202f0028b092670a52820681000000c460be102900c27280342900b8236f002c00088081134000c22f032f084eb900000000508f3f02718042672f0071af00272f004eb90000000070014fef000c4cd7047c4fef00184e75",
    "kind": "text",
    "name": ".text.release",
-   "size": 168
+   "size": 178
   },
   {
    "align": 2,
-   "hex": "4e56febc122e001f48d73cfc162e000b1a2e000f1d6e0013fef41d6e001bfef51d6e0023feef286e00142a6e00241d41fef6662a7b8577832d4d00182d4c00142d45000c2d4300084cee3cfcfebc71aefef42d4000104e5e4ef9000000004a2efeef67104a05660c71aefef50c800000008067084a2efef56d0000e04a2efef66d0000d87583486efef82f024eb900000000508f4a00670000c44a6efef8670000ba486eff082f024eb900000000508f1d40fef76700023810032079000000004202420442017f852d47fee64880c0fc1984d1c01c2819822d48feea71862d40fef071aefef424407182b0aefef066764a016710206efeea71aefeef73a81983b2806720226efeea3029198052804a4066027001206efeea420431401980116efeef1983420742027d86246efeea47f9000000007187b0866668226efeea70207d8213421982b086670a71847210b280660000f252b90000000042004cee3cfcfebc4e5e4e75226efeea7fe800b871e91980b0876622102800c252844a0066187fa800bfbeaefee6660c7fa800bebe8a6604b9d067c65281528241e800c46000ff48487800c42f0a486eff3c4e934fef000c71ea00b8206efeea122a00c2224071e81980b089674a4a016746420050881d40fef371e800b0b08966184a2800ba67304a2800b86c0c200d90900c80000005dc631e102efef341e800c452801d40fef37180b08666cc528745ea00c46000ff242042203c000000c4758252882d48fef0206efeea4c0028002f00486eff3c1d41fffe487028004e93142efef34fef000c60c43006206efeea52823e39000000001142198234281980c0fc00c4487800c442a745f008002f0a4eb900000000248c246efeea203c000000c44c060800d5c0254d000448780034486eff08486a000c4eb9000000004fef0018354700ba50c7354200b8156efef500bc156efef600bd156efef400be154500bf156efeef00c3154700c04a0467242f062f2efeea4eb900000000508f77833f02718042672f002f034eb9000000004fef000c102efef76000fe68",
+   "hex": "4fefffd848d700fc203900000000068000006a502a2f0030282f0034262f0038242f003c2f6f00400020b0af002c660000c04ab900000000670000b67e0fbe85650000ae20048083ee88660000a40c82000000ff6200009a4eb9000000007c3f2f40002410390000000073b9000000005280cc80b286677073b9000000002279000000007e7e2f4100182f49001c4eb90000000020425388222f0018be8864027464e989226f001c41f90000000013c60000000021891800d1c11145000c1144000d214000041143000e1142000f216f002000084cd700fc2f6f0024002c4fef00284ef90000000052b90000000060e44cd700fc4fef00284e75",
+   "kind": "text",
+   "name": ".text.enqueue_commit",
+   "size": 250
+  },
+  {
+   "align": 2,
+   "hex": "4e56feb8122e001f48d73cfc162e000b1c2e000f1d6e0013feec1d6e001bfeed182e0023286e00142a6e00241d41fef2662a7d8677832d4d00182d4c00142d46000c2d4300084cee3cfcfeb871aefeec2d4000104e5e4ef9000000004a0467104a06660c71aefeed0c800000008067084a2efeed6d0000ea4a2efef26d0000e27583486efef82f024eb900000000508f4a00670000ce4a6efef8670000c4486eff082f024eb900000000508f1d40fef36700027c1003207900000000428242054880c0fc1988d1c01228198671862d48fee62d40fef41d41feeb42017faefeeb2d47feee7faefeec24477182b0aefeee657a4a01670e206efee6718473a81987b280671e226efee63029198452804a4066027001206efee6420531401984114419874207420273aefeeb246efee647f9000000002d41fef47187b0aefef4667a226efee670207f8213421986b087670a71857210b2806600011e52b90000000042004cee3cfcfeb84e5e4e7571e800b8226efee6264071e91984b08b6632203c000000c452854c02080047f1080071ab00c2ee884a0066187fa800bfbeaefef4660c7fa800bebe8a6604b9d067b45281528241e800c46000ff32487800c42f0a486eff3c4e934fef000c71ea00b8206efee62d40fee271e81984b0aefee267684a2efffe6c6271aefffe08000004665873aefeeb508842802d41feee73e800b0b2aefee2662a223c000000c44c001800d2aefee6224173a900c2ee89672a4a2800b86c0c220d92900c81000005dc63185280738041e800c4b2aefeee65be528745ea00c46000fef22202203c000000c47582206efee652812f00486eff3c4c0028002d41feee487028004e93142efef14fef000c60c83007206efee652823479000000001142198634281984c0fc00c4487800c442a747f008002f0b4eb900000000268c266efee6203c000000c44c070800d7c0274d000448780034486eff08486b000c4eb9000000004fef001850c07201c88172bf374200b8374a00ba176efeed00bc176efef200bd176efeec00be174600bf174000c0102b00c2ed8cc0818084174000c24a0567242f072f2efee64eb900000000508f77833f02718042672f002f034eb9000000004fef000c102efef36000fe2e",
    "kind": "text",
    "name": ".text.tk_capture_input_at.part.0",
-   "size": 758
+   "size": 822
   },
   {
    "align": 2,
@@ -24030,17 +24212,17 @@
   },
   {
    "align": 2,
-   "hex": "4fefffa448d77cfc1a2f00632a6f0064282f00684ab900000000675c7185720f2640b28065524eb90000000053804a80664673ad000645f9000000002f012f042f41003c4e92508f2800222f00344a8067264885287900000000cafc1984d9c571ac19823a002c40cafc00c441f45800538e70ffb08e660a4cd77cfc4fef005c4e754a28fffe663a1a28ffff66347da8ff487e0ebe86662a71a8fffb224071ad0004b089661c7da8fffa71ad0005b08666102e15bea8ff3c660871a8fff8b081670641e8ff3c60a84eb900000000243c000000c4220e4c02180042824bf4180077ed00ba90ad00042c412f032f022f0042a74eb9000000004fef00102c0124002601dc869d864486d482d683428072ffd486928391826500ff60102d00c16768738042af002c5e81e789d28e41f418002f5000302c2f002c2e2f00309e839d8266087a0153804a00673e7d8022065381e789d28eb8b41844665a4a056700ff1addcc1d4000c171ee00b82f40006871ae00c02f4b00604cd77cfc2f4000644fef005c4ef9000000004bf4e8002f0d2c0f06860000003f20464eb90000000071ad00bc2f002f064e924fef000cb0846614420060a67e0fbe86660c52b9000000006000feb642007380528024015082e78ae78941f628002183c800d28e298418446000ff7e",
+   "hex": "4fefff9c48d77cfc142f006b2a6f006c262f00704ab9000000006700013a7182720f2640b2806500012e4eb90000000053804a80660001207dad000645f9000000002f062f034e92508f26004a806700010648822c7900000000c4fc1988ddc273ae198620015380c2fc00c441f618007effbe80670000e0243c000000c44c00280049f62800122c00c26b407e40ce812f47003408010006663273a8ff487e0ebe8166287fa8fffb73ad0004b287661c7fa8fffa73ad0005b28766102215b2a8ff3c660873a8fff8b2866708538041e8ff3c609c4eb9000000007bec00ba428490ac00042f052f042f0042a74eb9000000004fef001028012c002e01d88499844484dc86de87428072ffdc84928791866544102c00c1674c738042af002c5e81e789d28241f618002f500030282f002c2a2f00309a8799866626780153804a0067247b8022055381e789d282b6b6184466424a04666a4cd77cfc4fef00644e75420460de420449f628002f0c2a0f06850000004720454eb90000000071ac00bc2f002f054e924fef000cb0836614102f003760be720fb285660c52b90000000060b4102f00377380528028015084e78ce7892044d1c22187e800d2822d831844ddc21d4000c171ee00b82f40007071ae00c02f4b00684cd77cfc2f40006c4fef00644ef900000000",
    "kind": "text",
    "name": ".text.tk_capture_revoice",
-   "size": 484
+   "size": 488
   },
   {
    "align": 2,
-   "hex": "4e56ff9848d70cfc142e000b4ab900000000670000b47782700fb083650000aa280e0684ffffffcc2f042f034eb900000000508f4a0067000090100220790000000042024880c0fc1984d1c042002d48ffb8226effb841e800b87da919827b80ba86666e4a02676042024878001042a7486effbc4eb9000000004fef000c246effb845ea000c7182b085666c420273822001ea8828360cbc701fc08201046718206effb871e819802f002f012f034eb9000000004fef000c20025280140071800c800000008066c64cee0cfcff984e5e4e75226effb87bd073e91980b28566141228000a7a01bb818481528041e800c46000ff6c420160f0206effb873ea00ac71e81980b08166307192720eb2806728487800342f042f0a4eb9000000004fef000c102a00b46b1073807e1fea89c0877e01e1af8fb61cbc528245ea00c46000ff46",
+   "hex": "4e56ff9848d70cfc142e000b4ab900000000670000b47782700fb083650000aa280e0684ffffffcc2f042f034eb900000000508f4a00670000901002420220790000000042814880c0fc1988d1c02d48ffb8226effb841e800b87ba919867181b085656e4a02676042024878001042a7486effbc4eb9000000004fef000c246effb845ea000c7182b085667a420273822001ea8828360cbc701fc08201046718206effb871e819842f002f012f034eb9000000004fef000c20025280140071800c800000008066c64cee0cfcff984e5e4e75226effb87dd071e91984b0866622203c000000c47c014c010800d3c071a900c2ee88bd808480528141e800c46000ff5e420060f0206effb873ea00ac71e81984b08166307192720eb2806728487800342f042f0a4eb9000000004fef000c102a00b46b1073807e1fea89c0877e01e1af8fb61cbc528245ea00c46000ff38",
    "kind": "text",
    "name": ".text.tk_capture_shape_changed",
-   "size": 322
+   "size": 336
   },
   {
    "align": 2,
@@ -24065,17 +24247,24 @@
   },
   {
    "align": 2,
-   "hex": "4fefffe048d700fc203900000000068000006a502a2f0028282f002c262f0030242f0034b0af0024660000b44ab900000000670000aa700fb085650000a220048083ee88660000980c82000000ff6200008e4eb9000000007c3f2f40001c10390000000073b9000000005280cc80bc8167647fb9000000002239000000002f4100184eb9000000002042727e5388b28864027464720c4c01780041f90000000013c600000000222f001811857808118478091183780a1182780b21817800218078044cd700fc2f6f001c00244fef00204ef90000000052b90000000060e44cd700fc4fef00204e75",
+   "hex": "42a72f2f00182f2f00182f2f00182f2f00182f2f00184eb9000000004fef00184e75",
    "kind": "text",
    "name": ".text.tk_capture_note_commit",
-   "size": 232
+   "size": 34
   },
   {
    "align": 2,
-   "hex": "4fefffd048d77cfc362f003a242f00343f0342674eb900000000588f4a00670633c300000000b4b90000000067604ab900000000661a2f3c000198404eb900000000588f23c0000000004a80670001ca4eb90000000042b90000000041f90000000013d0000000002f004eb9000000002f3c0001984042a72f39000000004eb90000000023c2000000004fef00104ab9000000006700018247f9000000004df90000000049f9000000004eb90000000012390000000075b9000000007381b48166124cd77cfc2f4000344fef00304ef90000000073b900000000740c4c02180041f318002a3318001c28000a3e33180a1239000000001428000816280009282800042f003a4652817c3fc28613c1000000004e96588fbab900000000668c758224790000000042863002c0fc1984d5c0300d73aa198241ea0004718022407b861f46002fba816400ff624a2800bc6c2e7ba800b8b3c567080c8500000080661e2a4470fe9bd0b08d6e144a2800be67162a449be80004bbfc000005dc6f08528641e800c460b8203c000000c44c0068004a32680c666271af002f2f002f0a4eb900000000508f18000c8500000080660841f26800314700bc7f834bf27a00d5c63a2d1880154300c0260a0683000000b8204330103b4018803f0042672f072f024e944fef000c4a00661250c0154000c03b4518806000feb450c460ac7984be846700fea8204371d02f002f042f024e944fef000c6000fe944cd77cfc4fef00304e75",
+   "hex": "4ef900000000",
+   "kind": "text",
+   "name": ".text.tk_capture_live_commit",
+   "size": 6
+  },
+  {
+   "align": 2,
+   "hex": "4fefffb848d77cfc362f0052242f004c3f0342674eb900000000588f4a00670633c300000000b4b90000000067684ab900000000661a2f3c000198804eb900000000588f23c0000000004a80670000e44eb90000000042b90000000041f90000000013d0000000002f004eb9000000002f3c0001988042a72f39000000004eb90000000023c20000000042404fef001033c0000000004ab9000000006700009449f90000000047f9000000004bf9000000004eb90000000012390000000075b9000000007381b481660001902f004e94588f4a790000000067584eb9000000004287428347f9000000002f40003c7c01e7ae3239000000002006c0814a40672420064680c0811f43003a4204247900000000d5c733c000000000758471aa1986b082621852830687000019887c10bc8366bc4cd77cfc4fef00484e75223c000000c44c01280041f2280071a800c2080000046722202800082f40002e202f003c90af002e4a806e12303900000000808633c000000000528460a01a2800c06b0000c27385224143e90c4273f29a002c4173e800b8b28e660000aa4a8b670000a40c80000005dc53c02c7900000000448071802f0071e800ba222f003242af004492a800042f4000482f2f00482f2f00482f0142a74eb9000000004fef001022402001d08091804480d28120402009d0802f41003a2f4000362008d1af0036222f003682af003a660c428072012f4000362f41003a2f2f003a2f2f003a41f2280071a800bc7b852f002f0571af004e2f002f0e2f2a18804e934fef00204a006700ff2841f2280072e7102800c27408c0818082114000c26000ff1e73b900000000e9892c33180041f318003233180e1428000e1628000c1828000d2a2800042e2800083f41003a1239000000003c42743f2f005281c28213c1000000004e94588fbcb9000000006600fe0a7783320e24790000000030037381c0fc19882241d5c07daa198641ea000442802f46003c75801200b4af003c6400fdda4a2800bc6c3c7da800b8b3c667080c8600000080662c2c4574fe9dd0b48e6e22243c000000c44c0028004df228004a2e00c26c162c459de80004bdfc000005dc6f08528041e800c460aa4a32280c6600008c73812f012f0a4eb900000000508f1a000c8600000080660a41f22800316f003a00bc4a8756c072017cdf41f228004480c081122800c2eb88c2868280114100c2080100056704254718807f844df27a00d5c2240a0682000000b820423c2e1884154400c030103d4018843f0042672f072f034e954fef000c4a00661250c0154000c03d4618846000fcfe50c560827b85be856700fcf2204271d02f002f052f034e954fef000c6000fcde",
    "kind": "text",
    "name": ".text.tk_capture_poll",
-   "size": 546
+   "size": 982
   },
   {
    "align": 2,
@@ -24099,6 +24288,13 @@
    "size": 4
   },
   {
+   "align": 2,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss.pending_lengths",
+   "size": 2
+  },
+  {
    "align": 1,
    "hex": "",
    "kind": "bss",
@@ -24117,7 +24313,7 @@
    "hex": "",
    "kind": "bss",
    "name": ".bss.commits",
-   "size": 768
+   "size": 1024
   },
   {
    "align": 2,
@@ -24240,6 +24436,20 @@
   },
   {
    "align": 2,
+   "hex": "222f00047003c0814a80670842807201c0814e750c813fffffff63f0203c4800000090af0008b28053c07100448060de",
+   "kind": "text",
+   "name": ".text.editor_ram",
+   "size": 48
+  },
+  {
+   "align": 2,
+   "hex": "2f0a206f000824680030487800042f0a4eb900000000508f4a00673e20127203c2804a81663422000681bffffc000c81003ffbd4622420402268002820090800000066160680bffffc000c80003ffbff62082f4a0008245f4ed1245f42804e75",
+   "kind": "text",
+   "name": ".text.editor_note_table",
+   "size": 96
+  },
+  {
+   "align": 2,
    "hex": "4feffff048d7040c222f0014246f00284ab900000000660c42004cd7040c4fef00104e752401e48a263c000001012079000000004c432000c0fc000cd1c0b29066d671a80008b0af001866cc242800042002068000006a50b0af001c66ba202f0018263c000006a54c030800d082b0af002066a44a2f002767064a28000a6798b29066941628000942901f43000f4878016442a72f0a4eb900000000156f00270004156f001b0005700124824fef000c6000ff68",
    "kind": "text",
    "name": ".text.take",
@@ -24282,17 +24492,17 @@
   },
   {
    "align": 2,
-   "hex": "4fefffec2eaf00182f6f001c00042f6f002000082f6f0024000c2f6f002800104eb90000000053804a8067262f6f001000282f6f000c00242f6f000800202f6f0004001c2f5700184fef00144ef9000000004fef00144e75",
+   "hex": "4fefffec2eaf00182f6f001c00042f6f002000082f6f0024000c2f6f002800104a390000000066324eb90000000053804a8067262f6f001000282f6f000c00242f6f000800202f6f0004001c2f5700184fef00144ef9000000004fef00144e75",
    "kind": "text",
    "name": ".text.tk_capture_note_list_commit",
-   "size": 88
+   "size": 96
   },
   {
    "align": 2,
-   "hex": "4feffff0206f001448d7003c262f0018282f001c2a2f0020242f00244a886754700fb083654e2004727f8085b2806544206800304a88673c22504a896736226900284a89672eb282640274642f084e912f4200282f4500242f4400202f43001c2f4000184cef003c00044fef00144ef9000000004cd7003c4fef00104e75",
+   "hex": "487800402f2f00084eb900000000508f4a00674c700fb0af00086544202f000c727f80af0010b2806536b2af0014640672642f4100142f2f00044eb9000000002f2f00082f2f001c2f2f001c2f2f001c2f2f001c2f004eb9000000004fef001c4e75",
    "kind": "text",
    "name": ".text.tk_fw_capture_native_live",
-   "size": 126
+   "size": 98
   },
   {
    "align": 2,
@@ -24321,6 +24531,13 @@
    "kind": "text",
    "name": ".text.tk_fw_seq_stage_midi",
    "size": 12
+  },
+  {
+   "align": 2,
+   "hex": "4fefffe448d704fc246f0020487800402f0a4eb900000000508f1a006700010e2f3c00013a502f2f00284eb900000000508f1800670000ea7baf002bbaaa003c660000dc2f0a4eb900000000226f0028588f43e96a50b089660000c42005ef8873af002fd08106800000600071c030310a007d400c8600001fff620000a2c1fc000641f108007f90ba876600009271a80001b28066000088102800026a103007226f0024c1fc06a5d3c0102904857baf00337100b08566661a2800044a2f003f67084a056c044205605641f9000000004280225024092609d48295824482d6832c2f00342e2f00389e839d82630a588852807c7fbc8066da7b85ba8067207e012f002f012f0a13c7000000004eb90000000042004fef000c13c0000000001a0410054cd704fc4fef001c4e757a0160f0",
+   "kind": "text",
+   "name": ".text.tk_capture_write_native_length",
+   "size": 304
   },
   {
    "align": 2,
@@ -24391,6 +24608,13 @@
    "kind": "bss",
    "name": ".bss.tk_sequence_audio_hits",
    "size": 4
+  },
+  {
+   "align": 1,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss.writing_recorded_length",
+   "size": 1
   },
   {
    "align": 2,
@@ -25037,7 +25261,7 @@
    "size": 24
   }
  ],
- "source_sha256": "3dec246dd5f66d643e2b1dcc5c5290ec825bfc8bd5418eeb35463906e936bfff",
+ "source_sha256": "8717c5f5c030bf0e70307bf66d6ac07236ef2782aafb651ab25e9d1c34cfd982",
  "symbols": [
   {
    "global": false,
@@ -25575,6 +25799,12 @@
   },
   {
    "global": false,
+   "name": ".sec..bss.pending_lengths",
+   "section": ".bss.pending_lengths",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": ".sec..bss.picker_foreign",
    "section": ".bss.picker_foreign",
    "value": 0
@@ -26003,6 +26233,12 @@
    "global": false,
    "name": ".sec..bss.write_commit",
    "section": ".bss.write_commit",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..bss.writing_recorded_length",
+   "section": ".bss.writing_recorded_length",
    "value": 0
   },
   {
@@ -26763,6 +26999,18 @@
   },
   {
    "global": false,
+   "name": ".sec..text.editor_note_table",
+   "section": ".text.editor_note_table",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.editor_ram",
+   "section": ".text.editor_ram",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": ".sec..text.empty_track",
    "section": ".text.empty_track",
    "value": 0
@@ -26777,6 +27025,12 @@
    "global": false,
    "name": ".sec..text.enqueue_capture",
    "section": ".text.enqueue_capture",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.enqueue_commit",
+   "section": ".text.enqueue_commit",
    "value": 0
   },
   {
@@ -28533,6 +28787,18 @@
   },
   {
    "global": false,
+   "name": "editor_note_table",
+   "section": ".text.editor_note_table",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "editor_ram",
+   "section": ".text.editor_ram",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": "eligible",
    "section": ".bss.eligible",
    "value": 0
@@ -28559,6 +28825,12 @@
    "global": false,
    "name": "enqueue_capture",
    "section": ".text.enqueue_capture",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "enqueue_commit",
+   "section": ".text.enqueue_commit",
    "value": 0
   },
   {
@@ -29255,6 +29527,12 @@
    "global": false,
    "name": "pedals",
    "section": ".bss.pedals",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "pending_lengths",
+   "section": ".bss.pending_lengths",
    "value": 0
   },
   {
@@ -30063,6 +30341,12 @@
   },
   {
    "global": true,
+   "name": "tk_capture_live_commit",
+   "section": ".text.tk_capture_live_commit",
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "tk_capture_midi_mode",
    "section": ".text.tk_capture_midi_mode",
    "value": 0
@@ -30107,6 +30391,12 @@
    "global": true,
    "name": "tk_capture_shape_changed",
    "section": ".text.tk_capture_shape_changed",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "tk_capture_write_native_length",
+   "section": ".text.tk_capture_write_native_length",
    "value": 0
   },
   {
@@ -31173,6 +31463,12 @@
   },
   {
    "global": true,
+   "name": "tk_seq_set_step_length",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "tk_sequence_audio",
    "section": ".text.tk_sequence_audio",
    "value": 0
@@ -32100,6 +32396,12 @@
    "name": "write_commit",
    "section": ".bss.write_commit",
    "value": 0
+  },
+  {
+   "global": false,
+   "name": "writing_recorded_length",
+   "section": ".bss.writing_recorded_length",
+   "value": 0
   }
  ],
  "toolchain": {
@@ -32107,8 +32409,8 @@
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror -DDK_SERVICE=1",
   "exports": "DK_SVC_OWNER dk_module dk_svc_abi",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "25209",
-  "isa_check": "8577847f45074cdf23c8c21ecea4e44992113275a92dc19499bdf95f9e7daece",
+  "instructions_redecoded": "25557",
+  "isa_check": "3afb37257c05466e321a8c84f7606ec706f8a7e898cb5a1859eb0da02662b155",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",

@@ -119,8 +119,11 @@ MIDI can record roots on audio and MIDI tracks. A recorded root keeps a
 private USER recipe for the opening voicing and strum. While live
 recording, each trig can also store up to 15 changes made before that
 root is released. The changes follow the pattern tempo on playback.
-If the track's default LEN would cut off a recorded change, playback uses
-the recorded root's hold length. A LEN set on the trig takes precedence.
+Live recording saves the root's hold as a native trig LEN lock. LEN
+rounds up to the next available stock value so the captured change can
+play through. You can edit LEN afterward by holding the trig on TRIG.
+For older recordings that inherit the track LEN, playback uses the recorded
+hold when that default would cut off a change.
 Shared pitches stay held, and ARP updates on its next scheduled attack.
 Step recording stores the opening voicing. ARP can traverse the full
 chord on a one-voice track.

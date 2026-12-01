@@ -1178,6 +1178,21 @@ static void automatic_inversions_keep_pitches_and_freeze_capture(void)
     tk_capture_poll(0, 14400);
 }
 
+static unsigned length_attempts, lengths_written;
+static uint64_t written_length;
+
+bool tk_capture_write_native_length(uintptr_t editor, uint32_t pattern, uint8_t track, uint8_t step,
+                                    uint8_t pitch, uint64_t ticks, bool await_stock)
+{
+    assert(editor == 0x2000 && pattern == 0x1000 && track == 0 && step == 7 && pitch == 62);
+    assert(await_stock);
+    if (!length_attempts++)
+        return false; /* The native note-off is still queued. */
+    ++lengths_written;
+    written_length = ticks;
+    return true;
+}
+
 static void records_held_revoicing_in_beat_time(void)
 {
     static TkPattern pattern, restored;
@@ -1200,13 +1215,24 @@ static void records_held_revoicing_in_beat_time(void)
     tk_test_capture_blocks(250);
     assert(tk_service_build_type(0, TK_PANEL, 0, 14, TK_BUILD_MAJ, true));
     /* The native step can be assigned after a first change. */
-    tk_capture_note_commit(note_table, 0, 7, 62, 100);
+    tk_capture_live_commit(note_table, 0, 7, 62, 100, 0x2000);
     tk_capture_poll(native_pattern, 14400);
     tk_test_capture_blocks(400);
     assert(tk_service_build_type(0, TK_PANEL, 0, 14, TK_BUILD_MAJ, false));
     tk_test_capture_blocks(700);
     assert(tk_capture_input(0, TK_USB, 0, 62, 62, 0, false));
     tk_service_release(0, TK_USB, 0, 62);
+    tk_capture_poll(native_pattern, 14400);
+    assert(lengths_written == 0); /* Wait for stock to finish its note-off. */
+    tk_test_capture_blocks(701);
+    tk_capture_poll(native_pattern, 14400);
+    assert(length_attempts == 1 && lengths_written == 0);
+    tk_test_capture_blocks(702);
+    tk_capture_poll(native_pattern, 14400);
+    assert(length_attempts == 2 && lengths_written == 1);
+    assert(written_length == 4u * TK_TICKS_PER_QUARTER / 5u);
+    tk_capture_poll(native_pattern, 14400);
+    assert(lengths_written == 1); /* A later edit owns the native LEN. */
     capture_mode = TK_CAPTURE_OFF;
     tk_capture_poll(0, 14400);
 
@@ -1224,8 +1250,8 @@ static void records_held_revoicing_in_beat_time(void)
     tk_service_tick(0, 28800); /* 240 BPM. The changes must arrive twice as fast. */
     const uint64_t native_length = 3u * TK_TICKS_PER_QUARTER / 10u;
     const TkSeed native = {.count = 1,
-                     .length_ticks = native_length,
-                     .notes = {{.pitch = 62, .velocity = 100, .gate_ticks = native_length}}};
+                           .length_ticks = native_length,
+                           .notes = {{.pitch = 62, .velocity = 100, .gate_ticks = native_length}}};
     e.count = 0;
     assert(tk_service_seed_for(&restored, 0, 7, &native, true));
     assert(e.count == 4);

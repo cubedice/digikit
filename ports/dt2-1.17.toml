@@ -4948,6 +4948,16 @@ mark = "D"
 rule = "fw/track-keys:cf_window_hash"
 
 [[anchor]]
+name = "cf.track_sequence.fn.set_step_length"
+cpu = "cf"
+kind = "code"
+addr = 0x40056b9e
+len = 6
+sha256 = "5803a3c6e837206547c6029a7760b343e434ef3d9e91b3b6395b772687c51fe5"
+mark = "D"
+rule = "fw/track-sequence:cf_window_hash"
+
+[[anchor]]
 name = "cf.track_sequence.site.audio_bucket_free_lit"
 cpu = "cf"
 kind = "code"
