@@ -103,6 +103,14 @@ the initial attack. ARP keeps its current gate and uses the new pitches
 on its existing beat grid. CHORD shows the voiced pitches. NO returns
 to the TRIG page and RIGHT opens NOTES.
 
+Turn VOIC past +3 to select **AUTO**. The first chord starts in root
+position when its pitches fit. Each following root tries to keep exact
+pitches in common with the last voicing, then uses the smallest total
+pitch movement to choose between equally good matches. It remembers the
+previous chord even after you lift its root. Overlapping roots keep
+common pitches sounding. A recorded trig saves the inversion chosen at
+its onset. A grid trig without a captured voicing uses root position.
+
 The audio-track panel recorder uses the native KEYBOARD mode. External
 MIDI can record roots on audio and MIDI tracks. Live and step recordings
 attach a private USER recipe with the intervals and strum from the

@@ -55,6 +55,7 @@ typedef struct {
     uint16_t strum_ms;
     TkRecipe user;
     TkBuild build;
+    TkVoicingReference build_reference;
     uint8_t build_limit;
 } TkRecordedShape;
 

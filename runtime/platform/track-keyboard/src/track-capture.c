@@ -115,7 +115,10 @@ static bool rethink(uint8_t track, uint8_t step, uint16_t group)
     if (shape.chord == TK_CHORD_BUILD) {
         /* The root remains in the native note list. Its exact interval set is
          * attached as a private USER recipe, including any momentary modifier. */
-        shape.user = tk_build_chord(shape.build, seed.notes[0].pitch, shape.build_limit);
+        uint8_t root = seed.notes[0].pitch;
+        TkBuild build =
+            tk_resolve_build(shape.build, root, shape.build_limit, &shape.build_reference);
+        shape.user = tk_build_chord(build, root, shape.build_limit);
         shape.chord = TK_CHORD_USER;
         shape.voicing = TK_VOICE_CLOSE;
     }

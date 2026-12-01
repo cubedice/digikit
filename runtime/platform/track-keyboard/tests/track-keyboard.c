@@ -1054,6 +1054,76 @@ static void recorded_build_survives_track_edits(void)
     tk_capture_poll(0, 14400);
 }
 
+static void automatic_inversions_keep_pitches_and_freeze_capture(void)
+{
+    static TkPattern pattern, restored;
+    static uint8_t data[TK_PATTERN_BYTES];
+    enum { native_pattern = 0x1000, note_table = native_pattern + 0x6a50 };
+    Events e = {0};
+    const TkTrackBackend backend = {.output = track_sink, .context = &e, .voices = 4};
+    TkBuild build = {.key = 1, .extension = TK_BUILD_7, .inversion = TK_BUILD_AUTO_INV};
+    tk_pattern_init(&pattern);
+    tk_service_edit_pattern(&pattern);
+    assert(tk_service_set_backend(0, &backend));
+    assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_BUILD));
+    assert(tk_trig_build_write(0, &build));
+
+    /* No previous chord: play Dm7 in root position. */
+    assert(tk_service_press(0, TK_USB, 0, 62, 62, 100));
+    assert(e.count == 4);
+    expect(&e, 0, true, 62, TK_DIRECT);
+    expect(&e, 1, true, 65, TK_DIRECT);
+    expect(&e, 2, true, 69, TK_DIRECT);
+    expect(&e, 3, true, 72, TK_DIRECT);
+    tk_service_release(0, TK_USB, 0, 62);
+
+    /* The panel's step recorder captures before the pitch is known. */
+    tk_capture_poll(native_pattern, 14400);
+    assert(tk_capture_input(0, TK_PANEL, 0, 1, 128, 100, true));
+    e.count = 0;
+    assert(tk_service_press(0, TK_PANEL, 0, 1, 67, 100));
+    const uint8_t g7[] = {62, 65, 67, 71};
+    assert(e.count == sizeof g7);
+    for (unsigned i = 0; i < sizeof g7; ++i)
+        expect(&e, i, true, g7[i], TK_DIRECT);
+
+    assert(tk_service_press(0, TK_USB, 0, 60, 60, 100));
+    assert(e.count == 8); /* Keep G and B on their original voices. */
+    expect(&e, 6, true, 60, TK_DIRECT);
+    expect(&e, 7, true, 64, TK_DIRECT);
+    tk_service_release(0, TK_USB, 0, 60);
+    assert(e.count == 12); /* Restore the G7 voicing of the still-held root. */
+    expect(&e, 10, true, 62, TK_DIRECT);
+    expect(&e, 11, true, 65, TK_DIRECT);
+    tk_service_release(0, TK_PANEL, 0, 1);
+
+    /* Move the live register away before the native note commit arrives. */
+    assert(tk_service_press(0, TK_USB, 0, 84, 84, 100));
+    tk_service_release(0, TK_USB, 0, 84);
+    tk_capture_note_commit(note_table, 0, 7, 67, 100);
+    tk_capture_poll(native_pattern, 14400);
+    assert(tk_capture_input(0, TK_PANEL, 0, 1, 128, 0, true));
+
+    size_t length = tk_pattern_encoded_size(&pattern);
+    assert(length <= sizeof data && tk_pattern_encode(&pattern, data, length));
+    assert(tk_pattern_decode(&restored, data, length));
+    assert(restored.tracks[0].build.inversion == TK_BUILD_AUTO_INV);
+    TkStepAttachment captured;
+    assert(tk_pattern_step_attachment(&restored, 0, 7, &captured));
+    expect_build(captured.locks.user, (const int8_t[]){-5, -2, 0, 4}, 4);
+
+    tk_service_edit_pattern(&restored);
+    e.count = 0;
+    assert(tk_service_seed(0, 7, &captured.seed));
+    assert(e.count == sizeof g7);
+    for (unsigned i = 0; i < sizeof g7; ++i)
+        expect(&e, i, true, g7[i], TK_DIRECT);
+    tk_service_stop();
+    tk_service_edit_pattern(NULL);
+    assert(tk_service_set_backend(0, NULL));
+    tk_capture_poll(0, 14400);
+}
+
 int main(void)
 {
     direct_notes();
@@ -1083,4 +1153,5 @@ int main(void)
     revoice_changes_only_different_pitches();
     revoice_preserves_the_arp_gate_and_clock();
     recorded_build_survives_track_edits();
+    automatic_inversions_keep_pitches_and_freeze_capture();
 }

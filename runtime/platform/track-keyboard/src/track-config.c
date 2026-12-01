@@ -218,7 +218,7 @@ bool tk_config_decode(TkTrackConfig *config, const uint8_t *data, size_t size)
     }
     if (version == 3) {
         const uint8_t *build = data + TK_CONFIG_V2_BYTES;
-        if (build[3] > 6)
+        if (build[3] > TK_BUILD_AUTO_INV + 3)
             return false;
         next.build = (TkBuild){.type = build[0],
                                .extension = build[1],

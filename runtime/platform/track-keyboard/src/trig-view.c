@@ -619,6 +619,14 @@ static void chord_name(char name[12], TkBuild build, uint8_t root, const TkRecip
     *out = 0;
 }
 
+static void draw_build_inversion(uint8_t *bitmap, uint8_t *font, int x, int y, int inversion)
+{
+    if (inversion == TK_BUILD_AUTO_INV)
+        dk_fw_text_draw_box(bitmap, font, x, y, 1, 0, 0, "AUTO");
+    else
+        dk_fw_text_draw_box(bitmap, font, x, y, 1, 0, 0, inversion ? "%+d" : "%d", inversion);
+}
+
 static void draw_chord(uint8_t *bitmap, uint8_t *font, uint8_t track)
 {
     TkBuild build;
@@ -650,8 +658,7 @@ static void draw_chord(uint8_t *bitmap, uint8_t *font, uint8_t track)
         dk_fw_text_draw_box(bitmap, font, 36 + 24 * (int)i, 23, 1, 0, 0, "%s", labels[i]);
     dk_fw_text_draw_box(bitmap, font, 36, 13, 1, 0, 0, "%s", chord_types[build.type]);
     dk_fw_text_draw_box(bitmap, font, 60, 13, 1, 0, 0, "%s", chord_extensions[build.extension]);
-    dk_fw_text_draw_box(bitmap, font, 84, 13, 1, 0, 0, build.inversion ? "%+d" : "%d",
-                        (int)build.inversion);
+    draw_build_inversion(bitmap, font, 84, 13, build.inversion);
     char key[8] = "OFF";
     if (build.key) {
         unsigned pc = (build.key - 1) % 12u;
@@ -733,8 +740,7 @@ void tk_trig_draw(uint8_t *view, uint8_t *bitmap)
             dk_fw_text_draw_box(bitmap, font, x + 9, y, 1, 0, 0, "%s", cell->label);
         /* a text value on the stock text graphic's rows: 19 to 23 at the top, 46 to 50 at the bottom */
         if (show_build_inversion && cell->control == TK_CTL_VOICING)
-            dk_fw_text_draw_box(bitmap, font, x + 9, y + 13, 1, 0, 0, inversion ? "%+d" : "%d",
-                                inversion);
+            draw_build_inversion(bitmap, font, x + 9, y + 13, inversion);
         else if ((parameter && !draw_widget(view, bitmap, i, x, y, cell, value)) ||
                  (!parameter && tk_trig_open_pool))
             draw_value(bitmap, font, x + 9, y + 13, cell, value);
@@ -823,7 +829,7 @@ static uint8_t chord_turn(uint8_t *view, uint8_t track, uint8_t *event, uint8_t 
     case 3:
         current = build.inversion;
         low = -TK_BUILD_MAX_INV;
-        high = TK_BUILD_MAX_INV;
+        high = TK_BUILD_AUTO_INV;
         break;
     default:
         current = build.key;

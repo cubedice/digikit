@@ -46,7 +46,13 @@ enum TkBuildExtension {
     TK_BUILD_ADD9,
     TK_BUILD_9
 };
-enum { TK_BUILD_NOTES = 4, TK_BUILD_MINOR_C = 13, TK_BUILD_LAST_KEY = 24, TK_BUILD_MAX_INV = 3 };
+enum {
+    TK_BUILD_NOTES = 4,
+    TK_BUILD_MINOR_C = 13,
+    TK_BUILD_LAST_KEY = 24,
+    TK_BUILD_MAX_INV = 3,
+    TK_BUILD_AUTO_INV = TK_BUILD_MAX_INV + 1
+};
 
 typedef struct {
     uint8_t type, extension, key; /* Key: 0 off, then C through B major and natural minor. */
@@ -57,7 +63,7 @@ static inline bool tk_valid_build(TkBuild build)
 {
     return build.type <= TK_BUILD_SUS && build.extension <= TK_BUILD_9 &&
            build.key <= TK_BUILD_LAST_KEY && build.inversion >= -TK_BUILD_MAX_INV &&
-           build.inversion <= TK_BUILD_MAX_INV;
+           build.inversion <= TK_BUILD_AUTO_INV;
 }
 
 typedef struct {
@@ -68,6 +74,10 @@ typedef struct {
     uint16_t strum_ms;
     uint8_t voices;
 } TkParams;
+
+typedef struct {
+    uint8_t count, pitches[TK_BUILD_NOTES]; /* Ascending MIDI pitches. */
+} TkVoicingReference;
 
 typedef struct {
     int8_t interval;
@@ -129,6 +139,7 @@ typedef struct {
     TkParams params;
     TkRecipe user;
     TkBuild build;
+    TkVoicingReference build_reference;
     TkKey keys[TK_KEYS]; /* In physical press order, with pedal ownership. */
     uint16_t pedal[3];
     TkPitch direct[TK_NOTES], candidates[TK_CANDIDATES];
@@ -155,6 +166,9 @@ bool tk_valid(const TkParams *params);
 bool tk_valid_recipe(const TkRecipe *recipe);
 /* Resolve up to four pitches in sounding order, relative to the root. */
 TkRecipe tk_build_chord(TkBuild build, uint8_t root, uint8_t limit);
+/* Choose a concrete inversion for AUTO against the preceding live voicing. */
+TkBuild tk_resolve_build(TkBuild build, uint8_t root, uint8_t limit,
+                         const TkVoicingReference *reference);
 /* Pitch-class bits for the key; with KEY off, every pitch class is available. */
 uint16_t tk_build_scale(uint8_t key);
 uint8_t tk_build_limit(const TkState *state);

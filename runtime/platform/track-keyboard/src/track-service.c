@@ -280,6 +280,8 @@ bool tk_service_edit_shape(uint8_t track, TkRecordedShape *shape)
         const TkState *live = &tracks[track].live;
         shape->build = playing && playing != editing ? config.build : live->build;
         shape->build_limit = tk_build_limit(live);
+        if (!playing || playing == editing)
+            shape->build_reference = live->build_reference;
     }
     return true;
 }
@@ -1021,8 +1023,11 @@ bool tk_trig_build_display(uint8_t track, TkBuild *build, int *root, TkRecipe *v
             break;
         }
     }
-    if (*root >= 0 && !voiced->count)
-        *voiced = tk_build_chord(*build, (uint8_t)*root, tk_build_limit(&t->live));
+    if (*root >= 0 && !voiced->count) {
+        uint8_t limit = tk_build_limit(&t->live);
+        TkBuild preview = tk_resolve_build(*build, (uint8_t)*root, limit, &t->live.build_reference);
+        *voiced = tk_build_chord(preview, (uint8_t)*root, limit);
+    }
     return true;
 }
 

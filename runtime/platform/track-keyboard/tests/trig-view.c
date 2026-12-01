@@ -30,7 +30,7 @@ static struct {
     unsigned code;
     int32_t raw;
 } widget_draw[8];
-static char labels[2][8][12];
+static char labels[2][8][12], chord_voicing[12];
 static unsigned focus, focus_touches, locks_drawn;
 static uint16_t voice_group;
 static uint16_t held_pitches, sounding_pitches;
@@ -236,8 +236,15 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
                             int32_t flags, const char *prefix, const char *fmt, ...)
 {
     assert(b == bitmap && x >= 23 && y >= 0 && x < 122 && y <= 52);
-    if (tk_chord_view_track() == selected_track)
+    if (tk_chord_view_track() == selected_track) {
+        if (x == 84 && y == 13) {
+            va_list args;
+            va_start(args, fmt);
+            vsnprintf(chord_voicing, sizeof chord_voicing, fmt, args);
+            va_end(args);
+        }
         return 0;
+    }
     assert(align == 1 && flags == 0 && !prefix);
     (void)f;
     /* the stock cell centres; a text value on the stock text graphic's rows (19 to 23, 46 to 50) */
@@ -411,11 +418,15 @@ static void build_controls_follow_the_trig_view(void)
     assert(turn(1, 4) && build.type == TK_BUILD_AUTO);
     assert(tk_chord_view_scale(0) == 0xab5);
     assert(turn(3, -4) && build.inversion == -1);
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(chord_voicing, "-1"));
+    assert(turn(3, 20) && build.inversion == TK_BUILD_AUTO_INV);
     assert(key(11, 1) && key(11, 16) && tk_chord_view_root_base() == 72);
     assert(key(14, 1) && key(14, 16) && tk_chord_view_root_base() == 60);
     assert(track_writes == old_writes);
 
     tk_trig_draw(view, bitmap);
+    assert(!strcmp(chord_voicing, "AUTO"));
     unsigned refreshed = invalidations;
     build_root = 62;
     for (unsigned i = 0; i < 8; ++i)
@@ -425,6 +436,12 @@ static void build_controls_follow_the_trig_view(void)
     assert(tk_chord_view_track() == TK_TRACKS && notes == old_notes + 1);
     assert(key(42, 1) && key(42, 16) && tk_chord_view_track() == 0);
     assert(key(12, 1) && key(12, 16) && tk_chord_view_track() == TK_TRACKS);
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(labels[1][2], "AUTO"));
+    assert(turn(3, -4) && build.inversion == TK_BUILD_MAX_INV);
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(labels[1][2], "+3"));
+    assert(turn(3, 4) && build.inversion == TK_BUILD_AUTO_INV);
 
     assert(key(42, 1) && key(42, 16) && tk_chord_view_track() == 0);
     held = true;

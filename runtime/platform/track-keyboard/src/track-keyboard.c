@@ -212,7 +212,7 @@ TkRecipe tk_build_chord(TkBuild build, uint8_t root, uint8_t limit)
         count = limit;
 
     sort_build_notes(offsets, count);
-    if (count > 1) {
+    if (count > 1 && build.inversion != TK_BUILD_AUTO_INV) {
         int direction = build.inversion < 0 ? -1 : 1;
         for (int i = build.inversion; i; i -= direction) {
             offsets[direction > 0 ? 0 : count - 1] += (int8_t)(12 * direction);
@@ -227,6 +227,86 @@ TkRecipe tk_build_chord(TkBuild build, uint8_t root, uint8_t limit)
     if (!recipe.count)
         recipe.count = 1;
     return recipe;
+}
+
+/* With already shared pitches removed, match the smaller ordered set to
+ * the larger one. Skip unmatched notes when a voicing gains or loses voices. */
+static unsigned voice_motion(const uint8_t *a, unsigned na, const uint8_t *b, unsigned nb)
+{
+    if (na > nb)
+        return voice_motion(b, nb, a, na);
+
+    unsigned cost[TK_BUILD_NOTES + 1] = {0};
+    for (unsigned i = 1; i <= na; ++i)
+        cost[i] = UINT16_MAX;
+    for (unsigned j = 0; j < nb; ++j) {
+        unsigned matched = na < j + 1 ? na : j + 1;
+        for (unsigned i = matched; i > 0; --i) {
+            int delta = a[i - 1] - b[j];
+            unsigned move = cost[i - 1] + (unsigned)(delta < 0 ? -delta : delta);
+            if (move < cost[i])
+                cost[i] = move;
+        }
+    }
+    return cost[na];
+}
+
+static unsigned shared_pitches(const TkRecipe *recipe, uint8_t root,
+                               const TkVoicingReference *reference, unsigned *motion)
+{
+    uint8_t a[TK_BUILD_NOTES], b[TK_BUILD_NOTES];
+    unsigned na = 0, nb = 0, shared = 0;
+    unsigned i = 0, j = 0;
+    while (i < recipe->count && j < reference->count) {
+        uint8_t pitch = (uint8_t)(root + recipe->notes[i].interval);
+        uint8_t previous = reference->pitches[j];
+        if (pitch == previous) {
+            ++shared;
+            ++i;
+            ++j;
+        } else if (pitch < previous) {
+            a[na++] = pitch;
+            ++i;
+        } else {
+            b[nb++] = previous;
+            ++j;
+        }
+    }
+    while (i < recipe->count)
+        a[na++] = (uint8_t)(root + recipe->notes[i++].interval);
+    while (j < reference->count)
+        b[nb++] = reference->pitches[j++];
+    *motion = voice_motion(a, na, b, nb);
+    return shared;
+}
+
+TkBuild tk_resolve_build(TkBuild build, uint8_t root, uint8_t limit,
+                         const TkVoicingReference *reference)
+{
+    if (build.inversion != TK_BUILD_AUTO_INV)
+        return build;
+
+    TkBuild best = build;
+    best.inversion = 0;
+    unsigned best_count = 0, best_shared = 0, best_motion = UINT16_MAX;
+    /* Visit smaller inversions first. Keep the first candidate on an exact tie. */
+    static const int8_t inversions[] = {0, -1, 1, -2, 2, -3, 3};
+    for (unsigned i = 0; i < sizeof inversions; ++i) {
+        build.inversion = inversions[i];
+        TkRecipe candidate = tk_build_chord(build, root, limit);
+        if (candidate.count < best_count)
+            continue;
+        unsigned motion;
+        unsigned shared = shared_pitches(&candidate, root, reference, &motion);
+        if (candidate.count > best_count || shared > best_shared ||
+            (shared == best_shared && motion < best_motion)) {
+            best = build;
+            best_count = candidate.count;
+            best_shared = shared;
+            best_motion = motion;
+        }
+    }
+    return best;
 }
 
 static uint8_t build_direct_limit(const TkState *s, bool packed)
@@ -402,18 +482,33 @@ static void strum(TkState *s, bool immediate)
     }
 }
 
+static void remember_build(TkState *s, const TkPitch *notes, uint8_t count)
+{
+    if (count > TK_BUILD_NOTES)
+        count = TK_BUILD_NOTES;
+    if (count) {
+        s->build_reference.count = count;
+        for (uint8_t i = 0; i < count; ++i)
+            s->build_reference.pitches[i] = notes[i].pitch;
+    }
+}
+
 static void rebuild_output(TkState *s, bool restart, bool revoice)
 {
     bool live = live_input(s);
     TkPitch notes[TK_NOTES];
     uint8_t n = input(s, live, false, notes);
     rebuild_arp(s, notes, n, restart, revoice);
+    bool split_chord = live && s->params.chord == TK_CHORD_BUILD;
+    if (split_chord && s->params.arp)
+        remember_build(s, notes, n);
     n = 0;
     if (s->params.poly && (!s->params.arp || s->blend))
         n = input(s, live, true, notes);
     uint8_t copies = 0;
     int8_t intervals[TK_COPIES] = {0};
-    bool split_chord = live && s->params.chord == TK_CHORD_BUILD;
+    if (split_chord && !s->params.arp)
+        remember_build(s, notes, n);
     if (n > 1 && s->copies && s->params.chord != TK_CHORD_PLAY && !s->params.strum_ms &&
         !split_chord) {
         /* A chord without strum on a backend that copies a voice: its first note, the others as copies of that note's voice (one voice, no
@@ -456,13 +551,20 @@ static void rebuild_output(TkState *s, bool restart, bool revoice)
         n = limit;
     }
     for (uint8_t i = 0; i < TK_NOTES; ++i) {
-        const TkNoteEvent *voice = &s->voices[i].note;
+        TkNoteEvent *voice = &s->voices[i].note;
         if (!voice->token)
             continue;
         uint8_t next = find_pitch(notes, n, voice->pitch);
-        if (next == n || (s->params.chord != TK_CHORD_PLAY && notes[next].glide_ticket &&
-                          voice->glide_ticket != notes[next].glide_ticket))
+        if (next == n) {
             stop(s, &s->voices[i]);
+        } else if (s->params.chord != TK_CHORD_PLAY && notes[next].glide_ticket &&
+                   voice->glide_ticket != notes[next].glide_ticket) {
+            if (split_chord && s->build.inversion == TK_BUILD_AUTO_INV)
+                voice->glide_ticket =
+                    notes[next].glide_ticket; /* Future retrigs follow the new root. */
+            else
+                stop(s, &s->voices[i]);
+        }
     }
     if (copies != s->direct_copies ||
         !tk_bytes_equal(intervals, s->direct_intervals, sizeof intervals)) {
@@ -498,10 +600,14 @@ void tk_revoice_build(TkState *s)
     bool changed = false;
     for (uint8_t i = 0; i < s->key_count; ++i) {
         TkKey *key = &s->keys[i];
-        if (key->source == TK_SEQUENCER || tk_bytes_equal(&key->build, &s->build, sizeof s->build))
+        if (key->source == TK_SEQUENCER)
             continue;
-        key->build = s->build;
-        changed = true;
+        TkBuild build =
+            tk_resolve_build(s->build, key->pitch, tk_build_limit(s), &s->build_reference);
+        if (!tk_bytes_equal(&key->build, &build, sizeof build)) {
+            key->build = build;
+            changed = true;
+        }
     }
     if (changed)
         rebuild_output(s, false, true);
@@ -560,6 +666,8 @@ bool tk_configure(TkState *s, const TkParams *params, const TkRecipe *user)
     if (!s->params.poly && params->poly)
         for (uint8_t i = 0; i < s->key_count; ++i)
             s->keys[i].stolen = false;
+    if (s->params.chord != params->chord)
+        s->build_reference.count = 0;
     s->params = *params;
     s->user = *user;
     rebuild(s, false);
@@ -723,7 +831,10 @@ bool tk_press_gesture(TkState *s, uint8_t source, uint8_t channel, uint32_t id, 
         .glide_ticket = ticket,
         .retrig_rate = retrig_rate,
         .down = true,
-        .build = s->build,
+        .build =
+            s->params.chord == TK_CHORD_BUILD
+                ? tk_resolve_build(s->build, (uint8_t)pitch, tk_build_limit(s), &s->build_reference)
+                : s->build,
     };
     rebuild(s, !live && source != TK_SEQUENCER);
     return true;
@@ -775,6 +886,7 @@ void tk_panic(TkState *s)
 {
     remove_seed(s);
     s->key_count = 0;
+    s->build_reference.count = 0;
     memset(s->pedal, 0, sizeof s->pedal);
     s->cursor = 0;
     s->have_last = false;

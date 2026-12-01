@@ -206,8 +206,10 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         expect(off).toEqual(want);
       };
 
+      const rootEdge = (pitch: number, down: boolean) =>
+        control('usb', [down ? 0x90 : 0x80, pitch, down ? 100 : 0]);
       const expectUsbChord = (root: number, want: number[], label: string) =>
-        expectChord((down) => control('usb', [down ? 0x90 : 0x80, root, down ? 100 : 0]), want, label);
+        expectChord((down) => rootEdge(root, down), want, label);
 
       await expectUsbChord(62, [62, 65, 69, 72], 'Dm7');
       await expectUsbChord(67, [67, 71, 74, 77], 'G7');
@@ -242,16 +244,40 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         expect(pitches(wire, false), label + ' notes off').toEqual(off);
       };
 
-      const root = (down: boolean) => control('usb', [down ? 0x90 : 0x80, 62, down ? 100 : 0]);
-      await expectDelta(() => root(true), [62, 65, 69, 72], [], 'begin held Dm7');
+      await expectDelta(() => rootEdge(62, true), [62, 65, 69, 72], [], 'begin held Dm7');
       await expectDelta(() => edge('TRIG 15', true), [66], [65], 'MAJ replaces the third of the held chord');
       await expectDelta(() => edge('TRIG 15', false), [65], [66], 'releasing MAJ restores the minor third');
       await expectDelta(() => turn(3, 4), [74], [62], 'inversion moves the held root up an octave');
       await expectDelta(() => turn(2, -4), [71], [72], 'sixth replaces the seventh in the held inversion');
-      await expectDelta(() => root(false), [], [65, 69, 71, 74], 'root release ends the current voicing');
+      await expectDelta(() => rootEdge(62, false), [], [65, 69, 71, 74], 'root release ends the current voicing');
+
+      await turn(2, 4); // EXT 6 → 7.
+      await turn(3, -4); // VOIC +1 → 0.
+      await expectUsbChord(62, [62, 65, 69, 72], 'Dm7 establishes the register');
+      await turn(3, 16); // VOIC 0 → AUTO.
+      await expectUsbChord(62, [62, 65, 69, 72], 'AUTO retains the Dm7 register');
+      await expectDelta(
+        () => rootEdge(67, true),
+        [62, 65, 67, 71],
+        [],
+        'AUTO finds a nearby G7 after the Dm7 root releases',
+      );
+      await expectDelta(
+        () => rootEdge(60, true),
+        [60, 64],
+        [62, 65],
+        'overlapping Cmaj7 preserves the shared G and B',
+      );
+      await expectDelta(
+        () => rootEdge(60, false),
+        [62, 65],
+        [60, 64],
+        'releasing C restores the already-held G7 voicing',
+      );
+      await expectDelta(() => rootEdge(67, false), [], [62, 65, 67, 71], 'G release ends the AUTO voicing');
 
       await tap('NO');
-      await session.expectNoFault('shared MIDI ownership and live chord revoicing');
+      await session.expectNoFault('shared MIDI ownership, revoicing and voice leading');
     },
   );
 });
