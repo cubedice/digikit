@@ -18,8 +18,9 @@ enum {
 typedef struct {
     uint32_t id, started, released_at;
     TkRecordedShape shape;
+    TkVoicingChange changes[TK_MAX_VOICING_CHANGES];
     uint16_t group, bpm;
-    uint8_t pitch, velocity, channel, source, step;
+    uint8_t pitch, velocity, channel, source, step, change_count;
     bool released, step_record;
 } Input;
 
@@ -77,13 +78,35 @@ static uint8_t placement(const CaptureTrack *t, uint8_t index)
     return group_placement(t, index);
 }
 
+static TkRecipe initial_voicing(const Input *note)
+{
+    const TkRecordedShape *shape = &note->shape;
+    TkBuild build =
+        tk_resolve_build(shape->build, note->pitch, shape->build_limit, &shape->build_reference);
+    return tk_build_chord(build, note->pitch, shape->build_limit);
+}
+
+static uint32_t pack_voicing(const TkRecipe *recipe, int root)
+{
+    if (!recipe->count || recipe->count > TK_BUILD_NOTES)
+        return 0;
+    uint32_t word = (uint32_t)recipe->count << 28;
+    for (unsigned i = 0; i < recipe->count; ++i) {
+        int pitch = root + recipe->notes[i].interval;
+        if (pitch < 0 || pitch > 127)
+            return 0;
+        word |= (uint32_t)pitch << (7u * i);
+    }
+    return word;
+}
+
 static bool rethink(uint8_t track, uint8_t step, uint16_t group)
 {
     CaptureTrack *t = &tracks[track];
     if (step >= TK_STEPS || t->step_group[step] != group)
         return true;
     TkSeed seed = {0};
-    TkRecordedShape shape;
+    const Input *opening = NULL;
     uint32_t first = 0;
     for (uint8_t i = 0; i < t->count; ++i) {
         const Input *note = &t->inputs[i];
@@ -91,7 +114,7 @@ static bool rethink(uint8_t track, uint8_t step, uint16_t group)
             continue;
         if (!seed.count) {
             first = note->started;
-            shape = note->shape;
+            opening = note;
         }
         if (seed.count == TK_NOTES) {
             ++tk_capture_dropped;
@@ -112,15 +135,17 @@ static bool rethink(uint8_t track, uint8_t step, uint16_t group)
     }
     if (!seed.count)
         return true;
+    TkRecordedShape shape = opening->shape;
     if (shape.chord == TK_CHORD_BUILD) {
-        /* The root remains in the native note list. Its exact interval set is
-         * attached as a private USER recipe, including any momentary modifier. */
-        uint8_t root = seed.notes[0].pitch;
-        TkBuild build =
-            tk_resolve_build(shape.build, root, shape.build_limit, &shape.build_reference);
-        shape.user = tk_build_chord(build, root, shape.build_limit);
+        /* The native trig supplies placement. Keep the states of its original
+         * root together, even if several key presses quantize to this step. */
+        shape.user = initial_voicing(opening);
         shape.chord = TK_CHORD_USER;
         shape.voicing = TK_VOICE_CLOSE;
+        seed.count = 1;
+        seed.change_count = opening->change_count;
+        memcpy(seed.revoice.changes, opening->changes,
+               seed.change_count * sizeof opening->changes[0]);
     }
     if (!tk_service_store_edit_seed(track, step, &seed, &shape)) {
         ++tk_capture_dropped;
@@ -223,6 +248,50 @@ bool tk_capture_input_at(uint8_t track, uint8_t source, uint8_t channel, uint32_
     if (group_count)
         rethink(track, placement(t, t->count - 1u), t->group);
     return true;
+}
+
+void tk_capture_revoice(uint8_t track, const TkKey *root, const TkRecipe *recipe)
+{
+    if (!pattern || track >= TK_TRACKS || tk_capture_midi_mode() != TK_CAPTURE_LIVE)
+        return;
+    uint32_t voicing = pack_voicing(recipe, root->pitch);
+    if (!voicing)
+        return;
+    CaptureTrack *t = &tracks[track];
+    for (uint8_t i = t->count; i > 0; --i) {
+        Input *note = &t->inputs[i - 1u];
+        if (note->released || note->step_record || note->shape.chord != TK_CHORD_BUILD ||
+            note->source != root->source || note->channel != root->channel ||
+            note->id != root->id || note->pitch != root->pitch)
+            continue;
+        uint64_t ticks = (uint64_t)(dkrt_blocks() - note->started) * 2u * note->bpm;
+        if (ticks > UINT32_MAX)
+            return;
+        uint8_t count = note->change_count;
+        bool same_tick = count && ticks == note->changes[count - 1u].ticks;
+        uint8_t previous_count = (uint8_t)(count - same_tick);
+        uint32_t previous;
+        if (previous_count)
+            previous = note->changes[previous_count - 1u].voicing;
+        else {
+            TkRecipe opening = initial_voicing(note);
+            previous = pack_voicing(&opening, note->pitch);
+        }
+        if (voicing == previous) {
+            if (!same_tick)
+                return;
+            note->change_count = previous_count;
+        } else {
+            if (previous_count == TK_MAX_VOICING_CHANGES) {
+                ++tk_capture_dropped;
+                return;
+            }
+            note->changes[previous_count] = (TkVoicingChange){(uint32_t)ticks, voicing};
+            note->change_count = (uint8_t)(previous_count + 1u);
+        }
+        rethink(track, note->step, note->group);
+        return;
+    }
 }
 
 void tk_capture_shape_changed(uint8_t track)

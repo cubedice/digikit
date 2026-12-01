@@ -80,6 +80,11 @@ int tk_native_channel(uint8_t track)
     return 3;
 }
 
+void tk_test_capture_blocks(uint32_t now)
+{
+    blocks = now;
+}
+
 uint32_t dkrt_blocks(void)
 {
     return blocks;

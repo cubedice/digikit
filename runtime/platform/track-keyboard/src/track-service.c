@@ -1,5 +1,6 @@
 #include "../../instrument-play/src/cf/glide.h"
 #include "track-service.h"
+#include "track-capture.h"
 #include "track-sequence.h"
 #include "track-native.h"
 #include "tk-seam.h"
@@ -363,6 +364,11 @@ static void revoice_build(TkTrack *t, TkBuild build)
 {
     configure_build(t, build);
     tk_revoice_build(&t->live);
+    if (t->live.params.chord == TK_CHORD_BUILD && t->live.key_count) {
+        const TkKey *root = &t->live.keys[t->live.key_count - 1u];
+        TkRecipe voiced = tk_held_build(&t->live, root->pitch);
+        tk_capture_revoice(t->number, root, &voiced);
+    }
 }
 
 static void configure_live(TkTrack *t)
@@ -761,10 +767,12 @@ static bool seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSe
         return false;
     TkSeed effective = *seed;
     const TkSeed *recorded = tk_pattern_seed(p, track, step);
+    bool revoice = recorded && recorded->change_count && locked &&
+                   (locked->mask & TK_RECIPE_OVERRIDE) && params.chord == TK_CHORD_USER;
     if (recorded) {
         /* Group a tightly played chord into one attack without changing its
          * stored timing or flattening a longer roll. */
-        bool together = recorded->notes[recorded->count - 1u].delay_us <= 12000u;
+        bool together = !revoice && recorded->notes[recorded->count - 1u].delay_us <= 12000u;
         effective.count = recorded->count;
         for (uint8_t i = 0; i < recorded->count; ++i) {
             TkSeedNote note = recorded->notes[i];
@@ -774,11 +782,18 @@ static bool seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSe
                 note.gate_ticks = effective.length_ticks;
             effective.notes[i] = note;
         }
+        if (revoice) {
+            effective.change_count = recorded->change_count;
+            memcpy(effective.revoice.changes, recorded->revoice.changes,
+                   recorded->change_count * sizeof recorded->revoice.changes[0]);
+        }
     }
     uint16_t pinned = locked ? locked->mask : 0;
     if (t->backend.prepare_seed &&
         !t->backend.prepare_seed(track, &params, &recipe, &effective, recorded != NULL, &pinned))
         return false;
+    if (revoice)
+        params.chord = TK_CHORD_USER;
     if (!resolve_mode(t, &settings, &params)) {
         tk_stop_transport(&t->sequence);
         t->sequence_pattern = NULL;
@@ -786,6 +801,8 @@ static bool seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSe
     }
     if (params.chord != TK_CHORD_PLAY)
         effective.count = 1;
+    if (params.chord != TK_CHORD_USER)
+        effective.change_count = 0;
     if (velocity_delta)
         for (uint8_t i = 0; i < effective.count; ++i) {
             int velocity = effective.notes[i].velocity + velocity_delta;

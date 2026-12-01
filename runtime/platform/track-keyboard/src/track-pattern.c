@@ -248,20 +248,28 @@ static bool read_varint(const uint8_t **in, const uint8_t *end, uint64_t *value)
     return false;
 }
 
+/* A high count bit distinguishes a timeline on one root from regular notes. */
+enum { SEED_REVOICE = 0x80 };
+
 static size_t seed_bytes(const TkSeed *seed)
 {
-    if (seed->count > TK_NOTES)
+    if (seed->count > TK_NOTES || seed->change_count > TK_MAX_VOICING_CHANGES)
         return 0;
     size_t n = 3;
     for (uint8_t i = 0; i < seed->count; ++i)
         n += 2 + varint_size(seed->notes[i].delay_us) + varint_size(seed->notes[i].gate_ticks);
+    for (uint8_t i = 0; i < seed->change_count; ++i) {
+        TkVoicingChange change = seed->revoice.changes[i];
+        n += varint_size(change.ticks) + varint_size(change.voicing);
+    }
     return n;
 }
 
 static uint8_t *encode_seed(const TkPatternSeed *entry, uint8_t *out)
 {
     write16(out, entry->index);
-    out[2] = entry->seed.count;
+    out[2] = entry->seed.change_count ? (uint8_t)(SEED_REVOICE | entry->seed.change_count)
+                                      : entry->seed.count;
     out += 3;
     for (uint8_t i = 0; i < entry->seed.count; ++i) {
         const TkSeedNote *note = &entry->seed.notes[i];
@@ -270,14 +278,25 @@ static uint8_t *encode_seed(const TkPatternSeed *entry, uint8_t *out)
         out = write_varint(out, note->delay_us);
         out = write_varint(out, note->gate_ticks);
     }
+    for (uint8_t i = 0; i < entry->seed.change_count; ++i) {
+        TkVoicingChange change = entry->seed.revoice.changes[i];
+        out = write_varint(out, change.ticks);
+        out = write_varint(out, change.voicing);
+    }
     return out;
 }
 
 static const uint8_t *decode_seed(TkPatternSeed *entry, const uint8_t *in, const uint8_t *end)
 {
-    if (end - in < 3 || !in[2] || in[2] > TK_NOTES)
+    if (end - in < 3)
         return NULL;
-    *entry = (TkPatternSeed){.index = (uint16_t)read16(in), .seed = {.count = in[2]}};
+    bool revoice = (in[2] & SEED_REVOICE) != 0;
+    uint8_t count = in[2] & (SEED_REVOICE - 1u);
+    if (!count || count > (revoice ? TK_MAX_VOICING_CHANGES : TK_NOTES))
+        return NULL;
+    *entry = (TkPatternSeed){
+        .index = (uint16_t)read16(in),
+        .seed = {.count = revoice ? 1 : count, .change_count = revoice ? count : 0}};
     in += 3;
     for (uint8_t i = 0; i < entry->seed.count; ++i) {
         if (end - in < 2)
@@ -290,6 +309,13 @@ static const uint8_t *decode_seed(TkPatternSeed *entry, const uint8_t *in, const
             !read_varint(&in, end, &note->gate_ticks))
             return NULL;
         note->delay_us = (uint32_t)delay;
+    }
+    for (uint8_t i = 0; i < entry->seed.change_count; ++i) {
+        uint64_t ticks, voicing;
+        if (!read_varint(&in, end, &ticks) || ticks > UINT32_MAX ||
+            !read_varint(&in, end, &voicing) || voicing > UINT32_MAX)
+            return NULL;
+        entry->seed.revoice.changes[i] = (TkVoicingChange){(uint32_t)ticks, (uint32_t)voicing};
     }
     return tk_seed_valid(&entry->seed) ? in : NULL;
 }

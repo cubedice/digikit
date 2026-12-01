@@ -95,11 +95,38 @@ typedef struct {
     uint64_t gate_ticks;
 } TkSeedNote;
 
+/* A series of changes to the one recorded root. The pitch word contains
+ * four 7-bit MIDI pitches and a 4-bit count, in ascending order. */
 typedef struct {
-    uint8_t count;
+    uint32_t ticks, voicing;
+} TkVoicingChange;
+
+enum { TK_MAX_VOICING_CHANGES = TK_NOTES - 1 };
+
+static inline unsigned tk_voicing_count(uint32_t voicing)
+{
+    return voicing >> 28;
+}
+
+static inline uint8_t tk_voicing_pitch(uint32_t voicing, unsigned index)
+{
+    return (uint8_t)((voicing >> (7u * index)) & 127u);
+}
+
+typedef struct {
+    uint8_t count, change_count;
     uint64_t length_ticks;
-    TkSeedNote notes[TK_NOTES];
+    union {
+        TkSeedNote notes[TK_NOTES];
+        struct {
+            TkSeedNote root;
+            TkVoicingChange changes[TK_MAX_VOICING_CHANGES];
+        } revoice;
+    };
 } TkSeed;
+_Static_assert(sizeof(TkSeedNote) + sizeof(TkVoicingChange) * TK_MAX_VOICING_CHANGES <=
+                   sizeof(TkSeedNote) * TK_NOTES,
+               "revoicing fits inside the existing seed note storage");
 
 #define TK_COPIES 3 /* the most chord notes a backend plays as copies of one voice (finding 375) */
 
@@ -109,7 +136,7 @@ typedef struct {
     /* A chord the backend plays from this one note: the other notes, in semitones from it. */
     uint8_t copies;
     int8_t intervals[TK_COPIES];
-    bool manual_retrig, live_build;
+    bool manual_retrig, independent_chord;
 } TkNoteEvent;
 
 /* Return false to decline an onset. Accept every release for any accepted onset.
@@ -157,6 +184,7 @@ typedef struct {
     bool playing, swung, have_last, have_cycle, blend, muted;
     TkSeed seed;
     uint16_t seed_started;
+    uint8_t seed_change;
     TkOutput output;
     void *context;
 } TkState;

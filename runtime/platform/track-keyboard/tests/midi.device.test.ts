@@ -169,18 +169,23 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         const { hex } = await session.client.call<{ hex: string }>('midi.out', {});
         return [...Buffer.from(hex.replaceAll(/\s/g, ''), 'hex')].filter((byte) => byte < 0xf8);
       };
-      const pitches = (wire: number[], on: boolean) => {
-        const notes: number[] = [];
+      const noteEvents = (wire: number[]) => {
+        const notes: { pitch: number; on: boolean }[] = [];
         for (let index = 0; index + 2 < wire.length; ++index) {
           const status = wire[index]! & 0xf0;
           const pitch = wire[index + 1]!;
           const velocity = wire[index + 2]!;
           if (pitch > 127 || velocity > 127) continue;
-          if (on ? status === 0x90 && velocity > 0 : status === 0x80 || (status === 0x90 && !velocity))
-            notes.push(pitch);
+          if (status === 0x90 || status === 0x80)
+            notes.push({ pitch, on: status === 0x90 && velocity > 0 });
         }
-        return notes.sort((left, right) => left - right);
+        return notes;
       };
+      const pitches = (wire: number[], on: boolean) =>
+        noteEvents(wire)
+          .filter((note) => note.on === on)
+          .map((note) => note.pitch)
+          .sort((left, right) => left - right);
       const expectChord = async (send: (down: boolean) => Promise<unknown>, want: number[], label: string) => {
         await outgoing();
         const wire: number[] = [];
@@ -276,8 +281,67 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       );
       await expectDelta(() => rootEdge(67, false), [], [62, 65, 67, 71], 'G release ends the AUTO voicing');
 
+      await turn(3, -16); // VOIC AUTO → 0.
+      const recordedBefore = (await commits()) ?? 0;
+      await edge('RECORD', true);
+      try {
+        await tap('PLAY');
+      } finally {
+        await edge('RECORD', false);
+      }
+      try {
+        await session.wait(200);
+        await expectDelta(() => rootEdge(62, true), [62, 65, 69, 72], [], 'record the opening Dm7 voicing');
+        try {
+          await pollEmulated(session, commits, (n) => (n ?? 0) > recordedBefore, {
+            emulatedMs: 1200,
+            intervalMs: 10,
+            message: 'native live recording places the held MIDI root',
+          });
+          await session.wait(150);
+          await expectDelta(() => edge('TRIG 15', true), [66], [65], 'record the mid-chord MAJ qualifier');
+          try {
+            await session.wait(200);
+          } finally {
+            await expectDelta(() => edge('TRIG 15', false), [65], [66], 'record the MAJ qualifier release');
+          }
+          await session.wait(150);
+        } finally {
+          await expectDelta(() => rootEdge(62, false), [], [62, 65, 69, 72], 'record the held root release');
+        }
+      } finally {
+        await tap('STOP');
+      }
+
       await tap('NO');
-      await session.expectNoFault('shared MIDI ownership, revoicing and voice leading');
+      await outgoing();
+      await tap('PLAY');
+      try {
+        const wire: number[] = [];
+        const replay = await pollEmulated(
+          session,
+          async () => {
+            wire.push(...(await outgoing()));
+            return noteEvents(wire);
+          },
+          (notes) => notes.length >= 12,
+          { emulatedMs: 3000, intervalMs: 10, message: 'the recorded Dm7 plays both qualifier edges and releases' },
+        );
+        expect(replay).toHaveLength(12);
+        const notePitch = (a: { pitch: number }, b: { pitch: number }) => a.pitch - b.pitch;
+        const dm7 = [62, 65, 69, 72];
+        expect(replay.slice(0, 4).sort(notePitch)).toEqual(dm7.map((pitch) => ({ pitch, on: true })));
+        expect(replay.slice(4, 8)).toEqual([
+          { pitch: 65, on: false },
+          { pitch: 66, on: true },
+          { pitch: 66, on: false },
+          { pitch: 65, on: true },
+        ]);
+        expect(replay.slice(8).sort(notePitch)).toEqual(dm7.map((pitch) => ({ pitch, on: false })));
+      } finally {
+        await tap('STOP');
+      }
+      await session.expectNoFault('shared MIDI ownership, revoicing, voice leading and live capture');
     },
   );
 });

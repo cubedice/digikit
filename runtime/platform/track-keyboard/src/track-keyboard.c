@@ -60,6 +60,12 @@ static void start_event(TkState *s, TkVoice *voice, TkNoteEvent event)
 
 static bool live_input(const TkState *s);
 
+static bool split_chord(const TkState *s, bool live)
+{
+    return live ? s->params.chord == TK_CHORD_BUILD
+                : s->seed.change_count && s->params.chord == TK_CHORD_USER;
+}
+
 static void start(TkState *s, TkVoice *voice, TkPitch pitch, uint8_t lane)
 {
     TkNoteEvent event = {.pitch = pitch.pitch,
@@ -67,8 +73,7 @@ static void start(TkState *s, TkVoice *voice, TkPitch pitch, uint8_t lane)
                          .glide_ticket = pitch.glide_ticket,
                          .lane = lane,
                          .on = 1,
-                         .live_build = lane == TK_DIRECT && s->params.chord == TK_CHORD_BUILD &&
-                                       live_input(s),
+                         .independent_chord = lane == TK_DIRECT && split_chord(s, live_input(s)),
                          .lanes = s->params.poly | s->params.arp << 1};
     if (lane == TK_DIRECT && s->direct_copies) {
         event.copies = s->direct_copies;
@@ -499,18 +504,18 @@ static void rebuild_output(TkState *s, bool restart, bool revoice)
     TkPitch notes[TK_NOTES];
     uint8_t n = input(s, live, false, notes);
     rebuild_arp(s, notes, n, restart, revoice);
-    bool split_chord = live && s->params.chord == TK_CHORD_BUILD;
-    if (split_chord && s->params.arp)
+    bool live_build = live && split_chord(s, live);
+    if (live_build && s->params.arp)
         remember_build(s, notes, n);
     n = 0;
     if (s->params.poly && (!s->params.arp || s->blend))
         n = input(s, live, true, notes);
     uint8_t copies = 0;
     int8_t intervals[TK_COPIES] = {0};
-    if (split_chord && !s->params.arp)
+    if (live_build && !s->params.arp)
         remember_build(s, notes, n);
     if (n > 1 && s->copies && s->params.chord != TK_CHORD_PLAY && !s->params.strum_ms &&
-        !split_chord) {
+        !split_chord(s, live)) {
         /* A chord without strum on a backend that copies a voice: its first note, the others as copies of that note's voice (one voice, no
          * helper). VOIC still limits the notes. A chord with more notes, a velocity of its own or an interval past -32 .. 31 keeps a voice per note. */
         uint8_t keep = n < s->params.voices ? n : s->params.voices;
@@ -559,7 +564,7 @@ static void rebuild_output(TkState *s, bool restart, bool revoice)
             stop(s, &s->voices[i]);
         } else if (s->params.chord != TK_CHORD_PLAY && notes[next].glide_ticket &&
                    voice->glide_ticket != notes[next].glide_ticket) {
-            if (split_chord && s->build.inversion == TK_BUILD_AUTO_INV)
+            if (live_build && s->build.inversion == TK_BUILD_AUTO_INV)
                 voice->glide_ticket =
                     notes[next].glide_ticket; /* Future retrigs follow the new root. */
             else
@@ -711,8 +716,29 @@ static void remove_seed(TkState *s)
     for (uint8_t i = s->key_count; i > 0; --i)
         if (s->keys[i - 1].source == TK_SEQUENCER)
             remove_key(s, (uint8_t)(i - 1));
-    s->seed.count = 0;
+    s->seed.count = s->seed.change_count = 0;
     s->seed_started = 0;
+    s->seed_change = 0;
+}
+
+static bool advance_voicing(TkState *s, uint64_t ticks)
+{
+    if (s->seed_change == s->seed.change_count)
+        return false;
+    uint64_t gate = s->seed.notes[0].gate_ticks;
+    if (gate && ticks >= gate)
+        return false;
+    uint8_t first = s->seed_change;
+    while (s->seed_change < s->seed.change_count &&
+           s->seed.revoice.changes[s->seed_change].ticks <= ticks)
+        ++s->seed_change;
+    if (s->seed_change == first)
+        return false;
+    uint32_t voicing = s->seed.revoice.changes[s->seed_change - 1u].voicing;
+    s->user = (TkRecipe){.count = (uint8_t)tk_voicing_count(voicing)};
+    for (uint8_t i = 0; i < s->user.count; ++i)
+        s->user.notes[i].interval = (int8_t)(tk_voicing_pitch(voicing, i) - s->seed.notes[0].pitch);
+    return true;
 }
 
 static void advance_seed(TkState *s, bool fresh)
@@ -757,13 +783,15 @@ static void advance_seed(TkState *s, bool fresh)
             }
         }
     }
-    if (changed && !live_input(s))
-        rebuild(s, fresh);
+    bool revoice = advance_voicing(s, ticks);
+    if ((changed || revoice) && !live_input(s))
+        rebuild_output(s, fresh, revoice && !fresh);
 }
 
 bool tk_seed(TkState *s, const TkSeed *seed)
 {
-    if (!tk_seed_valid(seed) || (s->params.chord != TK_CHORD_PLAY && seed->count != 1))
+    if (!tk_seed_valid(seed) || (s->params.chord != TK_CHORD_PLAY && seed->count != 1) ||
+        (seed->change_count && s->params.chord != TK_CHORD_USER))
         return false;
     if (!live_input(s)) {
         for (uint8_t i = 0; i < TK_NOTES; ++i)

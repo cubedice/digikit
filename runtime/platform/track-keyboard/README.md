@@ -112,10 +112,13 @@ common pitches sounding. A recorded trig saves the inversion chosen at
 its onset. A grid trig without a captured voicing uses root position.
 
 The audio-track panel recorder uses the native KEYBOARD mode. External
-MIDI can record roots on audio and MIDI tracks. Live and step recordings
-attach a private USER recipe with the intervals and strum from the
-root's first attack. ARP can traverse the full chord on a one-voice
-track.
+MIDI can record roots on audio and MIDI tracks. A recorded root keeps a
+private USER recipe for the opening voicing and strum. While live
+recording, each trig can also store up to 15 changes made before that
+root is released. The changes follow the pattern tempo on playback.
+Shared pitches stay held, and ARP updates on its next scheduled attack.
+Step recording stores the opening voicing. ARP can traverse the full
+chord on a one-voice track.
 
 Stock sample tracks use individually gated voices for live BUILD. If a
 four-note revoicing moves the stock voice, three held notes can retain

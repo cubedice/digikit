@@ -7,6 +7,14 @@
 #include <assert.h>
 #include <string.h>
 
+static uint32_t capture_mode;
+extern void tk_test_capture_blocks(uint32_t now);
+
+uint32_t tk_capture_midi_mode(void)
+{
+    return capture_mode;
+}
+
 typedef struct {
     TkNoteEvent events[256];
     unsigned count;
@@ -921,7 +929,7 @@ static void revoice_changes_only_different_pitches(void)
     assert(e.count == sizeof want);
     for (unsigned i = 0; i < sizeof want; ++i) {
         expect(&e, i, true, want[i], TK_DIRECT);
-        assert(!e.events[i].copies && e.events[i].live_build);
+        assert(!e.events[i].copies && e.events[i].independent_chord);
     }
 
     build.type = TK_BUILD_MIN;
@@ -1124,6 +1132,90 @@ static void automatic_inversions_keep_pitches_and_freeze_capture(void)
     tk_capture_poll(0, 14400);
 }
 
+static void records_held_revoicing_in_beat_time(void)
+{
+    static TkPattern pattern, restored;
+    static uint8_t data[TK_PATTERN_BYTES];
+    enum { native_pattern = 0x1000, note_table = native_pattern + 0x6a50 };
+    Events e = {0};
+    const TkTrackBackend backend = {.output = track_sink, .context = &e, .voices = 4};
+    TkBuild build = {.key = 1, .extension = TK_BUILD_7};
+    tk_pattern_init(&pattern);
+    tk_service_edit_pattern(&pattern);
+    assert(tk_service_set_backend(0, &backend));
+    assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_BUILD));
+    assert(tk_trig_build_write(0, &build));
+    tk_capture_poll(native_pattern, 14400);
+    capture_mode = TK_CAPTURE_LIVE;
+
+    tk_test_capture_blocks(100);
+    assert(tk_capture_input(0, TK_USB, 0, 62, 62, 100, false));
+    assert(tk_service_press(0, TK_USB, 0, 62, 62, 100));
+    tk_test_capture_blocks(250);
+    assert(tk_service_build_type(0, TK_PANEL, 0, 14, TK_BUILD_MAJ, true));
+    /* The native step can be assigned after a first change. */
+    tk_capture_note_commit(note_table, 0, 7, 62, 100);
+    tk_capture_poll(native_pattern, 14400);
+    tk_test_capture_blocks(400);
+    assert(tk_service_build_type(0, TK_PANEL, 0, 14, TK_BUILD_MAJ, false));
+    tk_test_capture_blocks(700);
+    assert(tk_capture_input(0, TK_USB, 0, 62, 62, 0, false));
+    tk_service_release(0, TK_USB, 0, 62);
+    capture_mode = TK_CAPTURE_OFF;
+    tk_capture_poll(0, 14400);
+
+    size_t length = tk_pattern_encoded_size(&pattern);
+    assert(length <= sizeof data && tk_pattern_encode(&pattern, data, length));
+    assert(tk_pattern_decode(&restored, data, length));
+    TkStepAttachment captured;
+    assert(tk_pattern_step_attachment(&restored, 0, 7, &captured));
+    assert(captured.seed.count == 1 && captured.seed.change_count == 2);
+    assert(captured.seed.revoice.changes[0].ticks == TK_TICKS_PER_QUARTER / 5u);
+    assert(captured.seed.revoice.changes[1].ticks == 2u * TK_TICKS_PER_QUARTER / 5u);
+    expect_build(captured.locks.user, (const int8_t[]){0, 3, 7, 10}, 4);
+
+    tk_service_edit_pattern(&restored);
+    tk_service_tick(0, 28800); /* 240 BPM. The changes must arrive twice as fast. */
+    e.count = 0;
+    assert(tk_service_seed(0, 7, &captured.seed));
+    assert(e.count == 4);
+    expect(&e, 1, true, 65, TK_DIRECT);
+    assert(e.events[1].independent_chord);
+    tk_service_tick(49999, 0);
+    assert(e.count == 4);
+    tk_service_tick(1, 0);
+    assert(e.count == 6);
+    expect(&e, 4, false, 65, TK_DIRECT);
+    expect(&e, 5, true, 66, TK_DIRECT);
+    tk_service_tick(50000, 0);
+    assert(e.count == 8);
+    expect(&e, 6, false, 66, TK_DIRECT);
+    expect(&e, 7, true, 65, TK_DIRECT);
+    tk_service_tick(100000, 0);
+    assert(e.count == 12);
+
+    tk_service_stop();
+    assert(tk_trig_write(0, TK_CTL_ARP, 1));
+    assert(tk_trig_write(0, TK_CTL_GATE, 100));
+    tk_service_tick(0, 14400);
+    e.count = 0;
+    assert(tk_service_seed(0, 7, &captured.seed));
+    expect(&e, 0, true, 62, TK_ARP);
+    tk_service_tick(100000, 0); /* D7 before the next arp attack. */
+    assert(e.count == 1);
+    tk_service_tick(25000, 0);
+    expect(&e, 2, true, 66, TK_ARP);
+    tk_service_tick(75000, 0); /* Dm7 again, while F-sharp's gate remains open. */
+    assert(e.count == 3);
+    tk_service_tick(50000, 0);
+    expect(&e, 3, false, 66, TK_ARP);
+    expect(&e, 4, true, 69, TK_ARP);
+
+    tk_service_stop();
+    tk_service_edit_pattern(NULL);
+    assert(tk_service_set_backend(0, NULL));
+}
+
 int main(void)
 {
     direct_notes();
@@ -1154,4 +1246,5 @@ int main(void)
     revoice_preserves_the_arp_gate_and_clock();
     recorded_build_survives_track_edits();
     automatic_inversions_keep_pitches_and_freeze_capture();
+    records_held_revoicing_in_beat_time();
 }

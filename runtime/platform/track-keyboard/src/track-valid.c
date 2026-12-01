@@ -46,7 +46,8 @@ bool tk_seed_valid(const TkSeed *seed)
 {
     if (!seed || !seed->count || seed->count > TK_NOTES)
         return false;
-    if (seed->notes[0].delay_us != 0)
+    if (seed->notes[0].delay_us != 0 || seed->change_count > TK_MAX_VOICING_CHANGES ||
+        (seed->change_count && seed->count != 1))
         return false;
     uint32_t last_delay = 0;
     for (uint8_t i = 0; i < seed->count; ++i) {
@@ -56,6 +57,18 @@ bool tk_seed_valid(const TkSeed *seed)
             (seed->length_ticks && note.gate_ticks > seed->length_ticks))
             return false;
         last_delay = note.delay_us;
+    }
+    uint32_t previous = 0;
+    for (uint8_t i = 0; i < seed->change_count; ++i) {
+        TkVoicingChange change = seed->revoice.changes[i];
+        unsigned count = tk_voicing_count(change.voicing);
+        if ((i && change.ticks <= previous) || !count || count > TK_BUILD_NOTES ||
+            ((change.voicing & UINT32_C(0x0fffffff)) >> (7u * count)))
+            return false;
+        for (unsigned j = 1; j < count; ++j)
+            if (tk_voicing_pitch(change.voicing, j) <= tk_voicing_pitch(change.voicing, j - 1))
+                return false;
+        previous = change.ticks;
     }
     return true;
 }
