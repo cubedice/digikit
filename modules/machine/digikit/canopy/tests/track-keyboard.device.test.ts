@@ -334,7 +334,7 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
     await captureSrc('wavetable-fm-env');
     await nextSrcPage(2);
     expect(await fold()).toBe(0);
-    await turn(2, 48);
+    await turn(2, 24);
     const poolFold = await pollEmulated(session, fold, (value) => value !== undefined && value > 0 && value <= 127, {
       emulatedMs: 5000,
       message: 'DETAIL B sends FOLD to the wavetable renderer',
