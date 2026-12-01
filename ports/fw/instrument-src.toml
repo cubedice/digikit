@@ -295,6 +295,26 @@ mark = "D"
 users = ["core/keyboard-panel", "core/services/instrument"]
 doc = "DT2 OS1.17 resolved KeyboardView note ownership; unique current-image window."
 
+[[fn]]
+name = "cf.page.fn.instrument_panel_pitch"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "1bcedfefb06f89f2366bad1f9c8076d8", offset = 0, len = 6 }
+codegen = false
+mark = "D"
+users = ["core/keyboard-panel"]
+doc = "KeyboardView pitch resolver appends one 32-bit note to the reserved vector and returns whether the physical key maps to a note."
+
+[[site]]
+name = "cf.page.site.instrument_panel_pitch_call"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "bc0a20525fec7b8e56d989d43587ff58", offset = 1046, len = 6 }
+codegen = false
+mark = "D"
+users = ["core/keyboard-panel"]
+doc = "KeyboardView key handler direct JSR to the pitch resolver, after reserving four notes and before sounding the resolved notes."
+
 [[site]]
 name = "cf.page.site.instrument_panel_key_slot"
 cpu = "cf"

@@ -7265,7 +7265,7 @@
    "addend": 0,
    "offset": 636,
    "section": ".text.pool_fill",
-   "symbol": ".sec..rodata.CSWTCH.330",
+   "symbol": ".sec..rodata.CSWTCH.332",
    "type": "cf.32"
   },
   {
@@ -10469,112 +10469,119 @@
   },
   {
    "addend": 0,
-   "offset": 116,
-   "section": ".text.tk_picker_led",
-   "symbol": "tk_chord_view_track",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 138,
-   "section": ".text.tk_picker_led",
-   "symbol": "tk_chord_view_scale",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 148,
-   "section": ".text.tk_picker_led",
-   "symbol": "tk_chord_view_type",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 182,
-   "section": ".text.tk_picker_led",
-   "symbol": ".sec..data.keyboard_track",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 194,
-   "section": ".text.tk_picker_led",
-   "symbol": ".sec..text.tk_runtime_learn_mask",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 210,
-   "section": ".text.tk_picker_led",
-   "symbol": "cf.input.fn.key_down",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 228,
-   "section": ".text.tk_picker_led",
-   "symbol": "cf.input.fn.key_down",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 242,
+   "offset": 114,
    "section": ".text.tk_picker_led",
    "symbol": "tk_capture_midi_mode",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 254,
+   "offset": 132,
+   "section": ".text.tk_picker_led",
+   "symbol": "cf.input.fn.key_down",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 152,
    "section": ".text.tk_picker_led",
    "symbol": ".sec..data.keyboard_track",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 268,
+   "offset": 164,
+   "section": ".text.tk_picker_led",
+   "symbol": ".sec..text.tk_runtime_learn_mask",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 180,
+   "section": ".text.tk_picker_led",
+   "symbol": "cf.input.fn.key_down",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 196,
+   "section": ".text.tk_picker_led",
+   "symbol": "cf.input.fn.key_down",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 220,
+   "section": ".text.tk_picker_led",
+   "symbol": ".sec..data.keyboard_track",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 234,
    "section": ".text.tk_picker_led",
    "symbol": "tk_service_build_keys",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 282,
+   "offset": 246,
+   "section": ".text.tk_picker_led",
+   "symbol": "tk_chord_view_track",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 268,
+   "section": ".text.tk_picker_led",
+   "symbol": "tk_chord_view_scale",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 278,
+   "section": ".text.tk_picker_led",
+   "symbol": "tk_chord_view_type",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 332,
    "section": ".text.tk_picker_led",
    "symbol": "tk_chord_view_memories",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 304,
+   "offset": 354,
    "section": ".text.tk_picker_led",
    "symbol": "tk_chord_memory_led",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 348,
+   "offset": 398,
    "section": ".text.tk_picker_led",
    "symbol": ".sec..bss.note_steps",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 364,
+   "offset": 412,
    "section": ".text.tk_picker_led",
    "symbol": ".sec..bss.pool_owner",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 374,
+   "offset": 422,
    "section": ".text.tk_picker_led",
    "symbol": ".sec..bss.pool_request",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 386,
+   "offset": 434,
    "section": ".text.tk_picker_led",
    "symbol": ".sec..bss.pool_eligible",
    "type": "cf.32"
@@ -10765,159 +10772,180 @@
    "addend": 0,
    "offset": 234,
    "section": ".text.tk_picker_key",
-   "symbol": "tk_chord_view_track",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 250,
-   "section": ".text.tk_picker_key",
    "symbol": "tk_capture_midi_mode",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 278,
+   "offset": 264,
    "section": ".text.tk_picker_key",
-   "symbol": "tk_chord_view_memories",
+   "symbol": "cf.input.fn.key_down",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 310,
+   "offset": 276,
    "section": ".text.tk_picker_key",
-   "symbol": "tk_trig_memory_store",
+   "symbol": "tk_midi_selected_track",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 322,
-   "section": ".text.tk_picker_key",
-   "symbol": ".sec..rodata.tk_picker_key.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 328,
-   "section": ".text.tk_picker_key",
-   "symbol": "dk_ui_core_handle",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 338,
-   "section": ".text.tk_picker_key",
-   "symbol": "dk_ui_toast",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 346,
-   "section": ".text.tk_picker_key",
-   "symbol": ".sec..bss.chord_keys",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 354,
-   "section": ".text.tk_picker_key",
-   "symbol": ".sec..bss.chord_keys",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 382,
+   "offset": 288,
    "section": ".text.tk_picker_key",
    "symbol": ".sec..text.tk_panel_build_key",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 426,
+   "offset": 302,
    "section": ".text.tk_picker_key",
-   "symbol": ".sec..text.panel_press",
+   "symbol": ".sec..bss.chord_keys",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 448,
+   "offset": 310,
    "section": ".text.tk_picker_key",
-   "symbol": "tk_trig_memory_recall",
+   "symbol": ".sec..bss.chord_keys",
    "type": "cf.32"
   },
   {
-   "addend": 19,
-   "offset": 460,
+   "addend": 0,
+   "offset": 320,
+   "section": ".text.tk_picker_key",
+   "symbol": "tk_chord_view_track",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 358,
+   "section": ".text.tk_picker_key",
+   "symbol": "tk_chord_view_memories",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 388,
+   "section": ".text.tk_picker_key",
+   "symbol": "tk_trig_memory_store",
+   "type": "cf.32"
+  },
+  {
+   "addend": 6,
+   "offset": 400,
    "section": ".text.tk_picker_key",
    "symbol": ".sec..rodata.tk_picker_key.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 484,
+   "offset": 406,
+   "section": ".text.tk_picker_key",
+   "symbol": "dk_ui_core_handle",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 416,
+   "section": ".text.tk_picker_key",
+   "symbol": "dk_ui_toast",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 444,
+   "section": ".text.tk_picker_key",
+   "symbol": ".sec..text.tk_panel_build_key",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 490,
+   "section": ".text.tk_picker_key",
+   "symbol": ".sec..text.panel_press",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 514,
+   "section": ".text.tk_picker_key",
+   "symbol": "tk_trig_memory_recall",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 528,
+   "section": ".text.tk_picker_key",
+   "symbol": ".sec..rodata.tk_picker_key.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 552,
    "section": ".text.tk_picker_key",
    "symbol": ".sec..bss.picker_held",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 500,
+   "offset": 568,
    "section": ".text.tk_picker_key",
    "symbol": ".sec..text.pool_toggle",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 506,
+   "offset": 574,
    "section": ".text.tk_picker_key",
    "symbol": ".sec..bss.pool_menu",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 512,
+   "offset": 580,
    "section": ".text.tk_picker_key",
    "symbol": "dk_ui_core_menu_front",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 532,
+   "offset": 600,
    "section": ".text.tk_picker_key",
    "symbol": ".sec..bss.pool_menu",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 538,
+   "offset": 606,
    "section": ".text.tk_picker_key",
    "symbol": "dk_ui_menu_select",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 550,
+   "offset": 618,
    "section": ".text.tk_picker_key",
    "symbol": ".sec..bss.note_bank",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 570,
+   "offset": 638,
    "section": ".text.tk_picker_key",
    "symbol": ".sec..bss.notes_menu",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 576,
+   "offset": 644,
    "section": ".text.tk_picker_key",
    "symbol": ".sec..bss.note_bank",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 596,
+   "offset": 664,
    "section": ".text.tk_picker_key",
    "symbol": ".sec..text.notes_pick_step",
    "type": "cf.32"
@@ -11016,21 +11044,21 @@
   {
    "addend": 0,
    "offset": 0,
-   "section": ".rodata.CSWTCH.330",
+   "section": ".rodata.CSWTCH.332",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 67,
    "offset": 4,
-   "section": ".rodata.CSWTCH.330",
+   "section": ".rodata.CSWTCH.332",
    "symbol": ".sec..rodata.pool_fill.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 5,
    "offset": 8,
-   "section": ".rodata.CSWTCH.330",
+   "section": ".rodata.CSWTCH.332",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
@@ -22413,10 +22441,10 @@
   },
   {
    "align": 2,
-   "hex": "4e56ffe848d7003c4eb90000000020407002b08866467229b2ae000864207431b4ae0008652a206e000871b90000000041e8ffd6b08866000156700a6014222e0008700f0681ffffffe6b0816400010270ff4cee003cffe84e5e4e754a8866de282e0008720f0684ffffffe6b28465e042024eb9000000007b801600700f1d42ffffb085652e2f054eb9000000002f0534004eb9000000001d40ffff508f4a4267ae700bb084656c75c20902660000e67001609e75b900000000720fb28265904eb90000000071c005006684487800104eb900000000588f4a806600ff74487800174eb900000000588f4a806600ff624eb900000000e2886600ff56163900000000486effff71832f004eb9000000003400608877832f034eb900000000588f4a0067160684fffffff479842f044eb900000000588f6000ff1a206e000871aeffff41e8ffdbb1c0664470716000ff0470017402e3a8b4886610323900000000c0814a4066e46000ff4875b900000000b2826720323900000000c2804a4166ca323900000000c0814a406700ff2470026000fec070416000feba",
+   "hex": "4e56ffe448d7007c4eb90000000020407002b08866467429b4ae000864207031b0ae0008652a206e000871b90000000041e8ffd6b08866000186700a6014222e0008700f0681ffffffe6b0816400013470ff4cee007cffe44e5e4e754a8866de282e0008740f0684ffffffe6b48465e04eb9000000002a007002b0856674487800124eb900000000588f4a8056c2420044821d40ffff77b900000000700fb08365ae4eb90000000071c0070066a2487800104eb900000000588f4a806692487800174eb900000000588f4a8066827001b08564064a026700ff78163900000000486effff71832f004eb9000000003400602c42024eb9000000007d801600700f1d42ffffb08665322f064eb9000000002f0634004eb9000000001d40ffff508f4a426700ff2c700bb084651475c209026600009270016000ff1a42026000ff5855854a85672677832f034eb900000000588f4a0067160684fffffff479842f044eb900000000588f6000fee8206e000871aeffff41e8ffdbb1c0664270716000fed270017402e3a8b488660e323900000000c0814a4066e4609a75b900000000b2826720323900000000c2804a4166cc323900000000c0814a406700ff7870026000fe9070416000fe8a",
    "kind": "text",
    "name": ".text.tk_picker_led",
-   "size": 410
+   "size": 458
   },
   {
    "align": 2,
@@ -22427,17 +22455,17 @@
   },
   {
    "align": 1,
-   "hex": "504c415920412043484f524420464952535400454d50545900",
+   "hex": "454d50545900504c415920412043484f524420464952535400",
    "kind": "data",
    "name": ".rodata.tk_picker_key.str1.1",
    "size": 25
   },
   {
    "align": 2,
-   "hex": "4feffff0701648d7003c242f00142a2f0018b08267180682ffffffe77210b282640e42804cd7003c4fef00104e7574103839000000007601e5ab71c4080500046608720bc2854a816642c083220346814a806716c2842f0233c1000000004eb900000000588f700160ba2039000000002400c481c3b900000000c08323c2000000004a8056c071004480609880b900000000c0834a8066ce7009c08553804a8066802003c0b9000000004a806600ff744eb9000000004a806600011a7010b0826700ff60487800104eb900000000588f4a806600ff4e487800174eb900000000588f4a806600ff3c4eb9000000007980700fb0846500ff2c4eb9000000004a80676853804a806600ff1a700bb0826400ff122f044eb900000000588f4a0067500682fffffff47582080500016700008c2f022f044eb900000000508f4a006618243c000000004eb9000000002f022f004eb900000000508f303900000000808333c0000000006000fefe720bb28265a2080500016600feac2f042f024eb900000000508f20407001b08867cc6400fe944878fffe4878000148780001487800644868fffe2f042f024eb9000000004fef001c4a806700fe6e609e2f022f044eb900000000508f4a00668e243c000000006000ff747210b28266087202b2806600fe4287b90000000053804a8066362f0242a74eb9000000002f39000000004eb9000000004fef000c4a806700fe5a487800012f39000000004eb900000000508f6000fe441039000000007210b282661652807407c08242a72f390000000013c00000000060d27180e98820404870280042a74eb90000000060c4",
+   "hex": "4fefffec701648d7007c242f00182a2f001cb08267180682ffffffe77210b282640e42804cd7007c4fef00144e7574103839000000007601e5ab71c4080500046608720bc2854a816642c083220346814a806716c2842f0233c1000000004eb900000000588f700160ba2039000000002400c481c3b900000000c08323c2000000004a8056c071004480609880b900000000c0834a8066ce7009c08553804a8066802003c0b9000000004a806600ff744eb9000000004a806600015e7010b0826700ff60487800104eb900000000588f4a806600ff4e487800174eb900000000588f4a806600ff3c4eb9000000002c007002b0866648720bb282644208050001663c487800124eb900000000588f4a80672c4eb90000000071802f002f024eb900000000508f53804a806612303900000000808333c0000000006000ff2a4eb9000000007980700fb0846500fed64a86675653864a866600feca700bb0826400fec22f044eb900000000588f4a00673e0682fffffff4758208050001677e2f022f044eb900000000508f4a00669e243c000000004eb9000000002f022f004eb900000000508f6084720bb28265b4080500016600fe6e2f042f024eb900000000508f20407001b0886700ff626400fe544878fffe4878000148780001487800644868fffe2f042f024eb9000000004fef001c4a806700fe2e6000ff322f022f044eb900000000508f4a006600ff20243c000000006000ff7e7210b28266087202b2806600fdfe87b90000000053804a8066362f0242a74eb9000000002f39000000004eb9000000004fef000c4a806700fe16487800012f39000000004eb900000000508f6000fe001039000000007210b282661652807407c08242a72f390000000013c00000000060d27180e98820404870280042a74eb90000000060c4",
    "kind": "text",
    "name": ".text.tk_picker_key",
-   "size": 602
+   "size": 670
   },
   {
    "align": 2,
@@ -22457,7 +22485,7 @@
    "align": 2,
    "hex": "000000000000000000000000",
    "kind": "data",
-   "name": ".rodata.CSWTCH.330",
+   "name": ".rodata.CSWTCH.332",
    "size": 12
   },
   {
@@ -25261,7 +25289,7 @@
    "size": 24
   }
  ],
- "source_sha256": "8717c5f5c030bf0e70307bf66d6ac07236ef2782aafb651ab25e9d1c34cfd982",
+ "source_sha256": "04eb5db94216515c9e37fca69b64d52031544d5d059825b723d739c328dc2ed9",
  "symbols": [
   {
    "global": false,
@@ -26297,8 +26325,8 @@
   },
   {
    "global": false,
-   "name": ".sec..rodata.CSWTCH.330",
-   "section": ".rodata.CSWTCH.330",
+   "name": ".sec..rodata.CSWTCH.332",
+   "section": ".rodata.CSWTCH.332",
    "value": 0
   },
   {
@@ -27953,8 +27981,8 @@
   },
   {
    "global": false,
-   "name": "CSWTCH.330",
-   "section": ".rodata.CSWTCH.330",
+   "name": "CSWTCH.332",
+   "section": ".rodata.CSWTCH.332",
    "value": 0
   },
   {
@@ -32409,8 +32437,8 @@
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror -DDK_SERVICE=1",
   "exports": "DK_SVC_OWNER dk_module dk_svc_abi",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "25557",
-  "isa_check": "3afb37257c05466e321a8c84f7606ec706f8a7e898cb5a1859eb0da02662b155",
+  "instructions_redecoded": "25601",
+  "isa_check": "4bae61539f51f6945f3a0344f4fd1a6195731cf59954b442fdee8ff65cac8e18",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",

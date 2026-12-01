@@ -125,8 +125,10 @@ play through. You can edit LEN afterward by holding the trig on TRIG.
 For older recordings that inherit the track LEN, playback uses the recorded
 hold when that default would cut off a change.
 Shared pitches stay held, and ARP updates on its next scheduled attack.
-Step recording stores the opening voicing. ARP can traverse the full
-chord on a one-voice track.
+In step recording, hold KEYBOARD to use the BUILD root pads, scale
+lights, and chord-type pads. The chord-type pads set the voicing for
+the next root without placing a trig. Each recorded root stores its
+opening voicing. ARP can traverse the full chord on a one-voice track.
 
 From a recorded step's NOTES view, open **CHORD CHANGES** to see its
 opening chord and timed voicings. Select START to audition the opening

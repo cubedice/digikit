@@ -173,8 +173,8 @@ void tk_panel_focus(uint32_t track)
     keyboard_track = track < TK_TRACKS ? (uint8_t)track : TK_TRACKS;
 }
 
-/* BUILD uses the same chromatic roots and silent modifiers in the CHORD
- * overlay and in the stock KeyboardView, including during live recording. */
+/* BUILD uses the same chromatic roots and silent modifiers in CHORD
+ * and in the stock keyboard, including live and step recording. */
 uint32_t tk_panel_build_key(uint32_t key, uint32_t track)
 {
     if (key >= 16u || track >= TK_TRACKS ||
@@ -1111,6 +1111,7 @@ enum {
     PICKER_POOL,
     PICKER_STEP,
     KEY_TRACK = 16,
+    KEY_KEYBOARD = 18,
     KEY_PAGE = 22,
     KEY_PATTERN = 23,
     KEY_TRIG = 25,
@@ -1162,9 +1163,17 @@ int tk_picker_key(uint32_t key, uint32_t flags)
     unsigned mode = picker_front();
     if (mode == PICKER_OFF && index < 16 && !dk_fw_input_key_down(KEY_TRACK) &&
         !dk_fw_input_key_down(KEY_PATTERN)) {
+        uint32_t recording = tk_capture_midi_mode();
+        /* A silent STEP modifier never registers a native keyboard release
+         * callback. Own both edges at the raw picker so it cannot get stuck. */
+        if (recording == TK_CAPTURE_STEP && index >= 12 && !(flags & 2u) &&
+            dk_fw_input_key_down(KEY_KEYBOARD) &&
+            tk_panel_build_key(index, tk_midi_selected_track()) == 1) {
+            chord_keys |= (uint16_t)bit;
+            return 1;
+        }
         uint8_t track = tk_chord_view_track();
         if (track < TK_TRACKS) {
-            uint32_t recording = tk_capture_midi_mode();
             /* Recorded roots use the native keyboard note action for placement.
              * The raw picker also works on MIDI tracks during performance. */
             if (recording == TK_CAPTURE_OFF || (recording == TK_CAPTURE_LIVE && index >= 12)) {
@@ -1212,7 +1221,10 @@ int tk_picker_led(uint32_t logical)
         return logical - LED_PAGE == note_bank ? 0x0a : 0x02;
     unsigned track = logical - LED_TRIG;
     if (!mode && track < 16) {
-        uint8_t owner = tk_chord_view_track();
+        uint32_t recording = tk_capture_midi_mode();
+        bool step = recording == TK_CAPTURE_STEP;
+        bool step_keys = step && dk_fw_input_key_down(KEY_KEYBOARD);
+        uint8_t owner = step ? TK_TRACKS : tk_chord_view_track();
         uint8_t type = TK_BUILD_AUTO;
         uint16_t scale = 0;
         if (owner < TK_TRACKS) {
@@ -1220,17 +1232,15 @@ int tk_picker_led(uint32_t logical)
             type = tk_chord_view_type(owner);
         } else if (keyboard_track < TK_TRACKS &&
                    !(tk_runtime_learn_mask() & (1u << keyboard_track)) &&
-                   !dk_fw_input_key_down(KEY_TRACK) && !dk_fw_input_key_down(KEY_PATTERN)) {
-            uint32_t recording = tk_capture_midi_mode();
-            if (recording == TK_CAPTURE_OFF || recording == TK_CAPTURE_LIVE) {
-                owner = keyboard_track;
-                scale = tk_service_build_keys(owner, &type);
-            }
+                   !dk_fw_input_key_down(KEY_TRACK) && !dk_fw_input_key_down(KEY_PATTERN) &&
+                   (recording == TK_CAPTURE_OFF || recording == TK_CAPTURE_LIVE || step_keys)) {
+            owner = keyboard_track;
+            scale = tk_service_build_keys(owner, &type);
         }
         if (scale) {
             if (track < 12)
                 return (scale & (1u << track)) ? 0x41 : 0x01;
-            if (tk_chord_view_memories(owner))
+            if (!step && tk_chord_view_memories(owner))
                 return tk_chord_memory_led((uint8_t)(track - 12u));
             return type == TK_BUILD_DIM + track - 12u ? 0x71 : 0x02;
         }

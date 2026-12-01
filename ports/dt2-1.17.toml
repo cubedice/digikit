@@ -1392,6 +1392,16 @@ mark = "D"
 rule = "fw/page:cf_func"
 
 [[anchor]]
+name = "cf.page.fn.instrument_panel_pitch"
+cpu = "cf"
+kind = "code"
+addr = 0x40038ed4
+len = 6
+sha256 = "184626902fd7dc4bef16d57cb3eaed7526119fe1a3d19871dd9bfba5612a02b7"
+mark = "D"
+rule = "fw/instrument-src:cf_func"
+
+[[anchor]]
 name = "cf.page.fn.instrument_panel_trig_mode"
 cpu = "cf"
 kind = "code"
@@ -1760,6 +1770,16 @@ len = 6
 sha256 = "aac214e59938d8fba69c5893a4436a6f0f88cd2a5ab1b7e662532d1c4700daf6"
 mark = "D"
 rule = "fw/instrument-src:cf_window_hash"
+
+[[anchor]]
+name = "cf.page.site.instrument_panel_pitch_call"
+cpu = "cf"
+kind = "code"
+addr = 0x4005e06e
+len = 6
+sha256 = "2356e7ac7aaf3fcfb680de17d6e0096a9715a198504567ba533d446d756013f5"
+mark = "D"
+rule = "fw/instrument-src:cf_func"
 
 [[anchor]]
 name = "cf.page.site.instrument_panel_selected_track"

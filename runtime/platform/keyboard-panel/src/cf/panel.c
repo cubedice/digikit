@@ -28,9 +28,13 @@ static uint8_t *panel_view;
 static uint32_t panel_track = IP_NONE;
 /* Shared step auditions also have a native note-off to run. */
 static uint32_t shared_step_keys;
-/* Native live recording keeps its physical key-up wrapper. The upper byte
+/* Shared recording keeps its physical key-up wrapper. The upper byte
  * stores the original track plus one, and the lower byte stores its pitch. */
-static uint16_t shared_live_record[16];
+static uint16_t shared_record[16];
+typedef struct {
+    uint8_t active, key, track, pitch;
+} StepRoot;
+static StepRoot step_root;
 volatile uint32_t ip_panel_debug[8];
 /* Key presses handed to the stock path for recording (proof counter). */
 volatile uint32_t ip_panel_recorded;
@@ -118,6 +122,7 @@ void ip_panel_on(uint8_t *view, uint32_t key, uint32_t track, uint32_t pitch, ui
     int live = seq && ip_panel_live_record(seq), held = seq && ip_panel_trig_held(seq),
         step = seq && ip_panel_step_record(seq);
     int recording = live || held || step;
+    int mapped_step = step && step_root.active && step_root.key == key && step_root.track == track;
     /* Step recording takes its notes with KEYBOARD held while keyboard mode is off (finding 349): such a press is a keyboard
      * note too, so a CANOPY track's entry sounds through the track keyboard. */
     int entry = step && !keyboard && key < 16 && ip_panel_key_down(0x12);
@@ -126,7 +131,7 @@ void ip_panel_on(uint8_t *view, uint32_t key, uint32_t track, uint32_t pitch, ui
      * records the note and the track keyboard sounds it (CANOPY has no stock
      * voice of its own to audition with). */
     int shared_step = canopy && (step || held) && !live && IP_HAVE(tk_panel_on);
-    if (key < 16 && shared_live_record[key])
+    if (key < 16 && shared_record[key])
         return;
     if (keyboard && !held && !step && IP_HAVE(tk_panel_build_key)) {
         uint32_t mapped = tk_panel_build_key(key, track);
@@ -137,11 +142,11 @@ void ip_panel_on(uint8_t *view, uint32_t key, uint32_t track, uint32_t pitch, ui
     }
     if (IP_HAVE(tk_capture_panel_press) && recording)
         tk_capture_panel_press(key, track, pitch, velocity, !live && (step || held));
-    if (keyboard && live && !held && !step && key < 16 && IP_HAVE(tk_panel_record_audition) &&
-        IP_HAVE(tk_panel_native_record_on) &&
+    if (((keyboard && live && !held && !step) || mapped_step) && key < 16 &&
+        IP_HAVE(tk_panel_record_audition) && IP_HAVE(tk_panel_native_record_on) &&
         tk_panel_native_record_on(key, track, pitch, velocity)) {
         ++ip_panel_recorded;
-        shared_live_record[key] = (uint16_t)(((track + 1u) << 8) | pitch);
+        shared_record[key] = (uint16_t)(((track + 1u) << 8) | pitch);
         tk_panel_record_audition(track, pitch);
         ip_panel_original_on(view, key, track, pitch, velocity, a, b, c);
         tk_panel_record_audition(16, 0);
@@ -193,20 +198,20 @@ void ip_panel_off(uint8_t *view, uint32_t key)
     if (IP_HAVE(tk_capture_panel_release))
         tk_capture_panel_release(key);
     uint32_t mask = key < 16 ? 1u << key : 0;
-    uint16_t recorded_live = mask ? shared_live_record[key] : 0;
+    uint16_t recorded = mask ? shared_record[key] : 0;
     int shared = !(IP_HAVE(tk_panel_retrig) && tk_panel_retrig(key, IP_NONE)) &&
                  IP_HAVE(tk_panel_off) && tk_panel_off(key);
-    if (shared && !recorded_live && !(shared_step_keys & mask))
+    if (shared && !recorded && !(shared_step_keys & mask))
         return;
     shared_step_keys &= ~mask;
     if (key < 16)
         ++ip_panel_debug[1];
-    if (recorded_live) {
-        shared_live_record[key] = 0;
-        tk_panel_record_audition((recorded_live >> 8) - 1u, recorded_live & 0xffu);
+    if (recorded) {
+        shared_record[key] = 0;
+        tk_panel_record_audition((recorded >> 8) - 1u, recorded & 0xffu);
     }
     ip_panel_original_off(view, key);
-    if (recorded_live)
+    if (recorded)
         tk_panel_record_audition(16, 0);
 }
 /* Step recording (finding 349): with KEYBOARD held, a trig key writes its
@@ -253,10 +258,30 @@ void ip_note_list_write(uint8_t *editor, uint32_t track, uint32_t step, uint32_t
             tk_capture_note_list_commit(notes, track, step, note, velocity);
     }
 }
+/* KeyboardView reserves room for four pitches before calling the stock
+ * resolver. Keep the physical key and native step cursor, but submit its
+ * BUILD pitch through the same stock audition and note-list writer. */
+typedef struct {
+    uint32_t *begin, *end, *capacity;
+} PanelPitches;
+extern uint32_t ip_panel_stock_pitch(uint32_t handler, PanelPitches *pitches, uint32_t key);
+
+uint32_t ip_panel_step_pitch(uint32_t handler, PanelPitches *pitches, uint32_t key)
+{
+    if (step_root.active && step_root.key == key && pitches && pitches->begin &&
+        pitches->end == pitches->begin && pitches->end < pitches->capacity) {
+        *pitches->end++ = step_root.pitch;
+        return 1;
+    }
+    return ip_panel_stock_pitch(handler, pitches, key);
+}
 void ip_panel_update(uint8_t *view)
 {
     uint32_t manager = word(view, 0xa0);
-    uint32_t selected = ip_panel_active(manager) ? ip_panel_selected_track(manager) : IP_NONE;
+    uint32_t seq = word(view, 0x98);
+    int step_keys = seq && ip_panel_step_record(seq) && ip_panel_key_down(0x12);
+    uint32_t selected =
+        ip_panel_active(manager) || step_keys ? ip_panel_selected_track(manager) : IP_NONE;
     uint32_t step_track;
     /* KEYBOARD is only held during step entry: keep the entered notes. */
     int keep_step =
@@ -291,20 +316,30 @@ uint32_t ip_panel_key_event(uint8_t *view, uint8_t *event)
     /* Firmware flags: bit 0 is press, bit 3 is auto-repeat, bit 4 is
      * release. The note-off callback may run before the release event. */
     uint32_t flags = event ? word(event, 0x10) : 0;
-    int release = key < 16 && (flags & 0x10u);
-    int step_press = key < 16 && (flags & 1u) && !(flags & 8u) && ip_panel_key_down(0x12);
-    if (IP_HAVE(tk_capture_panel_press) && step_press) {
-        uint32_t seq = word(view, 0x98);
-        if (seq && ip_panel_step_record(seq))
-            tk_capture_panel_press(key, ip_panel_selected_track(word(view, 0xa0)), 128, 100, 1);
+    uint32_t mask = key < 16 ? 1u << key : 0;
+    int release = mask && (flags & 0x10u);
+    StepRoot root = {0};
+    uint32_t seq = word(view, 0x98);
+    if (mask && (flags & 1u) && !(flags & 8u) && seq && ip_panel_step_record(seq) &&
+        ip_panel_key_down(0x12)) {
+        uint32_t track = ip_panel_selected_track(word(view, 0xa0));
+        uint32_t mapped = key < 12u && !(flags & 2u) && IP_HAVE(tk_panel_build_key)
+                              ? tk_panel_build_key(key, track)
+                              : 0;
+        if (mapped > 1)
+            root = (StepRoot){1, (uint8_t)key, (uint8_t)track, (uint8_t)(mapped - 2)};
+        if (IP_HAVE(tk_capture_panel_press))
+            tk_capture_panel_press(key, track, 128, 100, 1);
     }
     if (IP_HAVE(tk_capture_panel_release) && release)
         tk_capture_panel_release(key);
+    StepRoot previous = step_root;
+    step_root = root;
     uint32_t result = ip_panel_stock_key(view, event);
+    step_root = previous;
     if (release) {
         /* Some native paths finish the key event without a note-off callback. */
-        uint32_t mask = 1u << key;
-        if (shared_live_record[key]) {
+        if (shared_record[key]) {
             ip_panel_off(view, key);
         } else if (shared_step_keys & mask) {
             shared_step_keys &= ~mask;
