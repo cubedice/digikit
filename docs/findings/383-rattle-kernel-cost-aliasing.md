@@ -450,6 +450,14 @@ The voice-block costs measured against the publishing and scanning call are as b
     calls (both sites, every cabinet, a partial mix, a crossfade, a release, silent and mono tracks);
   - its state and records in L1 equal the production build's in L2;
   - the words around the range stay.
+- **Emulator**: the rehearsal of the device measurement image `216d31a633385a53` (bench + L1 + the idle early-out, on the
+  installed tree; `~/digikit-data/out/rattle-hw-prep/rehearsal-bench3.json`).
+  - **After the boot:** RATTLE's range is zeroed (no byte unknown), and the rest of block 2 below its cache was never
+    written by anything (65,536 bytes below the range and 44,592 above it, every byte unknown).
+  - **During the run:** a pattern every 256 bytes around the range (429 words) is unchanged after the engaged, dormant,
+    silent and playing bench phases.
+  - **The image itself:** the seven modules load, CANOPY publishes, the stats rows count, and the bench engages from L1
+    (mix 1.0 at track 1).
 - The production object's code is unchanged (only its source hash).
 
 ## Open **[O]**
