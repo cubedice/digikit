@@ -7,8 +7,8 @@ role = "adapter"
 type = "framework"
 author = "digikit"
 status = "experimental"
-summary = "The RATTLE small-amp breakup insert on each audio track, before or after the filter machine (docs/plans/rattle-track-fx.md); DSP kernel and per-track records, step 2."
-requires = []
+summary = "The RATTLE small-amp breakup insert on each audio track, before or after the filter machine (docs/plans/rattle-track-fx.md); DSP kernel, per-track records and their control link, step 2."
+requires = ["core/dsp-link"]
 conflicts = ["test/rattle-probe"]
 ports = ["dt2-1.17"]
 
@@ -24,6 +24,30 @@ devices = ["dt2"]
 [object.externs]
 _rt_pre_next = "dsp.voice.site.chain.after_pre_overdrive.next"
 _rt_post_next = "dsp.voice.site.chain.after_post_overdrive.next"
+
+# ColdFire: the control link (link.c: rattle_set, the image tick rattle_tick) and the cooking of the seven settings into a record (cook.c).
+# The tick sends the records into `_rt_stage`, this module's own DSP buffer, through core/dsp-link's window 5 (finding 382).
+[[object]]
+path = "build/rattle-cf.dko.json"
+sources = ["src/cf/link.c", "src/cf/cook.c"]
+place = "cf.expansion"
+devices = ["dt2"]
+
+[object.externs]
+rt_stage_buf = "link_buffers.rattle_stage.index"
+
+# The staged records: 16 tracks of 16 words. Only this module's ColdFire object writes them (`base` is of kind own).
+[[entry]]
+registry = "link_buffers"
+id = "rattle_stage"
+base = "_rt_stage"
+words = 256
+
+# The runtime calls rattle_tick once per UI pass (an image tick, `platform::image_ticks`).
+[[info]]
+name = "tick_rattle"
+symbol = "rattle_tick"
+tick = true
 
 [[op]]
 op = "hook"

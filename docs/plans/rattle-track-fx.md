@@ -225,12 +225,18 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
      cabinets, crossfade, route change and publish. In the emulator, a staged
      record breaks up track 1 at PRE and at POST, and a cleared one returns
      it to dry. The artifact is a core module with no seam yet.
-   - **Still open.** The ColdFire transport, which needs a new dsp-link
-     window or an owned send into `_rt_stage`. Cooking the 7 settings into a
-     record, with makeup gain: the wet signal is +22 dB over a quiet sample
-     at drive 12. Aliasing against stock OVER. The cost: 1,737 instructions
-     a voice block against about 1,040, so pack and merge the passes, and
-     reuse mono blocks.
+   - **Done, the control link (finding 382).** core/dsp-link window 5, the
+     module buffers: a module sends into a DSP buffer it exports itself
+     (a `link_buffers` entry of field kind `own`, `dl_send_buf`). core/rattle's
+     image tick cooks the 7 settings into records, with a makeup gain linked
+     to DRIVE, and sends them into `_rt_stage`. In the emulator, DRIVE 40 sits
+     +5.1 dB over the dry level of a quiet sine (+22 dB before the makeup).
+   - **Still open.** A helper track's blocks take the owner's record (step 1b:
+     the kernel reads the track keyboard's pool map at PRE, which needs its
+     words exported). The makeup's reference level (a block peak of 0.25) for
+     the listening review. Aliasing against stock OVER. The cost: 1,737
+     instructions a voice block against about 1,040, so pack and merge the
+     passes, and reuse mono blocks.
 3. **Add the Track FX slot and submenu.** Expose H only for audio tracks and
    only when the adapter can apply RATTLE. Hook turn, draw, and click on the
    track page's native handlers. Test alone, beside one and two custom send
