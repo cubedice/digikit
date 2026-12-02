@@ -1,0 +1,278 @@
+# RATTLE track FX
+
+Target Digitakt II OS 1.17. RATTLE is an insert on each audio track. Its
+three-letter display code is `RAT`. It takes its sound direction from the
+Tiny Amp Destroyer's mid-forward small-amp breakup, from edge-of-breakup drive
+to compressed, boxy saturation. [JAM Pedals' Tiny Amp Destroyer](https://www.jampedals.com/products/tiny-amp-destroyer)
+
+## Track FX and detail controls
+
+The stock Track FX page already uses encoders A–H. Put `RAT` on H of the
+existing Track FX extension page, the second page of the FX key. The custom
+send amounts keep cells A and B. That page exists today only while a send
+effect is routed, so the FX key's page list (`fxp_keylist`) must also offer it
+when RATTLE is admitted, including with zero custom sends. Set that condition
+before the main screen view is built, as the send count is set, or the page
+appears only after a restart. Keep the stock Track FX page and global
+send-page navigation available through their current gestures.
+[Track FX extension finding](../findings/64-fx-send-page.md)
+
+H is a cell that RATTLE's hooks own, not a native parameter row. The send
+cells use Sound indices 69 and 70, the only indices no stock parameter uses,
+so no Sound index is left for `RAT`. Its value lives in RATTLE's per-track
+record. Like the send knobs, `RAT` takes no parameter lock, LFO, or MIDI CC:
+a trig-held turn changes the amount and records nothing. Press-and-turn keeps
+its coarse step. Page copy and paste carry H with the page and sound reload
+restores it. Randomize leaves H alone so it cannot jump into full breakup.
+
+Turning H changes `RAT` from 0 to 127. Zero bypasses the insert. At 127 the
+selected insert point receives the full wet signal. Intermediate values blend
+the insert's dry input and wet output. The track FX cell shows the amount
+using the page's existing value-display convention.
+
+Pressing H opens the **RATTLE** detail view for the selected audio track.
+Encoders A–F and H edit the values directly. H repeats `RAT`, so the blend
+and the drive can be set together. Edits apply as the encoders turn. **NO**
+returns to the same Track FX page. Like a stock parameter page, the view
+follows a track change and shows that track's values. It also shows the new
+values after a pattern change. Selecting a track that cannot use RATTLE, or
+leaving the page, closes the view. The view header identifies the track and
+shows PRE or POST.
+
+| Encoder | Label | Function | Initial value |
+| --- | --- | --- | --- |
+| A | DRIVE | Sets the gain into the breakup stages | 40 |
+| B | TONE | Balances dark and bright breakup around a neutral midpoint | 64 |
+| C | SAG | Deepens the gain droop and recovery under loud input | 20 |
+| D | CAB | Selects OPEN, BOX, or RADIO cabinet voicing | BOX |
+| E | OUT | Trims the wet signal from −18 to +6 dB | 0 dB |
+| F | ROUT | Places RATTLE before or after the filter machine | PRE |
+| H | RAT | Sets the blend, the same value as the Track FX cell | 0 |
+
+DRIVE, TONE, and SAG use 0–127. Try BOX with low `RAT` and moderate DRIVE on
+drums for parallel grit. Turn DRIVE and SAG up on a sample with loud attacks
+and gaps between hits to hear the gain recover. SAG follows the sample's own
+level, not the AMP envelope (see Routing and audio).
+
+Implement the page through the track `ParameterPageView` adapter. Use the
+existing FX extension key-list and page descriptor machinery to participate
+in page cycling. The native CHRD overlay is the model for owning encoder
+turns, a short click on release, and view focus. Treat H release as a click
+only when the encoder stayed still during the press.
+[FX page table](../../services/fx/src/fxpage/table.rs) ·
+[FX page hooks](../../services/fx/dks/src/hooks.rs) ·
+[CHRD view](../../runtime/platform/track-keyboard/src/trig-view.c)
+
+## Routing and audio
+
+Each audio track owns two mono voice lanes: L is the even voice and R the odd
+one, and a mono sample plays the same sample in both. The stock chain runs on
+each lane block separately, 32 lane calls a block, and AMP and pan come after
+it. Both insert sites sit inside that chain, so RATTLE runs once per lane,
+after the stock overdrive and before the AMP envelope and pan.
+[Stock DSP chain](../findings/53-stock-dsp-shape.md) ·
+[Stock voice chords](../findings/375-stock-voice-chords.md)
+
+**PRE** places RATTLE before the filter machine so the filter shapes the
+harmonics RATTLE adds. **POST** places it after the filter machine so resonant
+peaks can drive the breakup. `ROUT` is independent of the stock OD.RT setting.
+Use the same boundaries around the filter machine that OD.RT exposes.
+[Digitakt II manual, FX page](https://www.elektron.se/media/2026/10/Digitakt-2-User-Manual_ENG_OS1.17_260930.pdf#page=58)
+
+```text
+PRE    lane → stock pre-filter FX → RATTLE → filter machine
+            → stock post-filter FX → AMP → pan → sends
+POST   lane → stock pre-filter FX → filter machine
+            → stock post-filter FX → RATTLE → AMP → pan → sends
+```
+
+The stock pre- and post-filter FX are level, BR, OVER, and SRR, placed by
+OD.RT and SR.RT. Step 1 records where each site falls relative to SRR.
+Because both sites precede AMP, DRIVE and SAG react to the sample's own level,
+and the AMP envelope then shapes the broken-up signal, as it does for the
+stock overdrive.
+
+Chord copies and hidden voices are summed into the owner's lane block before
+the track's filter, so RATTLE breaks up a chord as one signal, as an amp
+would. A borrowed helper track runs its own chain (see Open decisions).
+
+The blend runs at the selected insert point. Inside that block the output is
+`dry + amount * (wet - dry)` with the amount normalized to 0–1. OUT scales
+the wet branch. Add makeup gain linked to DRIVE so the wet branch stays near
+the dry level at OUT 0 dB; `RAT` then blends tone rather than loudness, and
+OUT trims. Ramp continuous controls. A CAB change crossfades the old and new
+cabinet outputs over one ramp. For a live routing change, ramp the blend to
+dry, switch the active hook at a block boundary, reset the RATTLE state, and
+ramp back. The stock filter continues processing through the transition.
+
+Prototype a small pre-emphasis filter feeding two bounded, mildly asymmetric
+drive stages. A shared envelope detector lowers gain on peaks and recovers
+between hits. Follow the shaper with DC removal, a tone tilt, and fixed
+minimum-phase cabinet filters. OPEN uses the broadest bandwidth, BOX gives
+the strongest midrange focus, and RADIO narrows both ends. Keep the two lanes
+separate and link their gain reduction. The DSP visits the lanes in separate
+calls, so use the previous block's linked peak to give both lanes the same
+sag coefficient. The cabinet filters and DC removal shift the wet branch's
+phase against the dry input, so a partial blend can cancel some frequencies:
+check it with the blend sweep under Release checks.
+
+Measure aliasing at the proven insert rate with a swept sine at maximum DRIVE,
+against the stock overdrive at maximum. Pass when RATTLE aliases no more than
+stock OVER. The cycle share below is unlikely to fit 2× oversampling, so start
+from shapers that alias less (smooth polynomial curves, first-order
+antiderivative antialiasing) and add oversampling only if they fail.
+
+Keep each lane's filter history with its track and precompute drive and tone
+coefficients outside the sample loop. At settled zero mix, skip RATTLE's
+sample loop. Also skip a lane whose input block is silent once RATTLE's own
+tail has decayed; an inactive stock voice arrives as a zero-filled block.
+A mono sample gives both lanes the same signal; step 2 measures whether
+reusing the L result for R saves enough to keep. Confirm both insert sites
+use the same track identity even when a machine or filter takes an alternate
+stock path.
+
+## DSP budget
+
+The device has little headroom. On the owner's pattern with CANOPY ARP and
+POLY, the largest block cost 95–103 % of a block before the CANOPY load
+budget, and single blocks still reach 97–98 % with it. Stock tracks start
+losing note-ons, without any overrun, somewhere between 91 % and 95 %. The
+stock tracks of that pattern alone cost about 603,000 cycles (90.5 %).
+[CANOPY DSP load budget](../findings/377-canopy-dsp-load-budget.md)
+
+A block is 666,667 cycles at the assumed 1 GHz: 32 samples at 48 kHz. The
+provisional ceiling of five percentage points with all 16 tracks engaged is
+about 33,300 cycles a block. That is about 1,040 cycles for each of the 32
+lane calls, or about 32 cycles a sample. The lanes arrive in separate calls,
+so the kernel cannot pair L and R in SIMD at these sites.
+
+RATTLE cannot shed load without an audible dropout, so other work pays for
+it. Its cycles land in the block handler's cost, which both the CANOPY budget
+(`_iv_budget_limit`, 615,000) and the chord-copy budget (`_cs_limit`,
+560,000) read. Engaged inserts therefore push CANOPY into pressure sooner and
+drop chord copies sooner. On the owner's pattern, 33,300 more cycles of
+stock-track load passes 615,000 on its own, and finding 377 notes that
+CANOPY then sits at high pressure, mostly silent. Choose before release:
+accept that order, or cap the number of engaged tracks.
+
+Measure early, on hardware. The emulator's cycle counts have no hardware load
+model. Step 1 runs a fixed-cost dummy insert on the DTII with the owner's
+pattern, and step 2 records the real kernel's cycles per lane call in the
+SHARC rig against the 1,040-cycle share. Neither waits for the UI.
+
+## Implementation sequence
+
+1. **Prove both insert sites.** The payoff is a playable insert that also
+   works around the native filter. Confidence in the stage order is good.
+   Confidence in the patch contracts is provisional until measured.
+   [Stock DSP chain](../findings/53-stock-dsp-shape.md) ·
+   [Filter dispatch](../findings/148-filter-machines.md) ·
+   [CANOPY native track processing](../findings/343-canopy-post-fx-amp.md)
+   - **1a, one day.** Trace the track post-render loop and its lanes. The
+     joins at DSP short-word addresses `0x1c6b9d` and `0x1c6edc` are
+     candidate PRE and POST sites immediately after the corresponding stock
+     overdrive paths. Verify displaced instructions, register contracts,
+     buffer stride, sample rate, and lane-to-track mapping. Instrument a
+     transparent insert and a fixed-gain insert in the emulator on an
+     ordinary sample machine, for both stock OD.RT positions at zero and
+     nonzero stock drive. Resolve the selected sites through hashed port
+     anchors. Run the fixed-cost dummy insert on the DTII (DSP budget).
+   - **1b.** Repeat the placement proof with filter bypass, comb, the other
+     sample machines, STRETCH, a custom voice (CANOPY), chord copies, and
+     hidden voices.
+   - **Fallback.** If one site fails, ship the other without `ROUT`. If both
+     fail, use H2 at the sends-driver entry, which sees each track's stereo
+     bus after AMP, level, and pan. One call there can process every track
+     with L and R paired in SIMD, the stereo link is direct, and SAG follows
+     the AMP envelope, but `ROUT` is lost. H2 is already RELAY's input anchor
+     (`dsp.fx.fn.relay_input`), so RATTLE must chain with RELAY there and
+     decide whether RELAY records RATTLE's output.
+   A verified site, or the chosen fallback, comes before the UI work.
+2. **Build the processor and control link.** Put the DSP kernel behind a
+   track-scoped insert adapter. Feed it a complete, versioned per-track
+   control record. Publish changes at block boundaries and reject stale
+   track or pattern ownership. A cleared or absent record resolves to
+   zero mix. Prove the shaper, sag recovery, cabinet response, aliasing, and
+   gain staging in the SHARC rig before connecting the editor, and record
+   the kernel's cycles per lane call. Name the artifact RATTLE ships as and
+   its seam version. When the seam changes, install the image and the
+   service file together.
+3. **Add the Track FX slot and submenu.** Expose H only for audio tracks and
+   only when the adapter can apply RATTLE. Hook turn, draw, and click on the
+   track page's native handlers. Test alone, beside one and two custom send
+   controls, and while the global send menu is available. The click handler
+   must return the user to the same page and selected track. Test that a
+   trig-held turn records no lock and sends no MIDI, that the detail view
+   follows a track change, and the page copy, paste, reload, and randomize
+   rules above.
+4. **Persist the track settings.** Store the seven values in a versioned
+   per-track entry associated with the pattern's track. This differs from
+   the send amounts on cells A and B, which are global settings: `RAT`
+   changes with the pattern and the send amounts do not. RATTLE does not
+   travel with Sound save and load, the sound pool, or sound locks, and no
+   RATTLE byte goes into an Elektron file. A project opened on stock
+   firmware loses RATTLE and otherwise loads. Read a missing entry as the
+   defaults and preserve all unrelated state when saving. Check capacity on
+   a dense pattern before selecting the storage location. Use a distinct
+   typed entry and the existing save, copy, and undo observation paths.
+   Verify old-project load, working-copy recovery after restart, pattern and
+   track copy/paste, clear, undo, and a queued pattern switch between
+   different RATTLE settings.
+   [Track Keyboard pattern storage](../../runtime/platform/track-keyboard/src/track-pattern-fw.c) ·
+   [Copy hooks](../../runtime/platform/copy-watch) ·
+   [Sound persistence precedent](../findings/351-canopy-sound-persistence.md)
+5. **Measure on the full configuration.** Hold the provisional ceiling of
+   five percentage points of peak DTII DSP load (about 33,300 cycles a
+   block) at 16 active stereo tracks against a matched worst-case baseline.
+   Also run the owner's CANOPY ARP and POLY pattern with RATTLE engaged on
+   its audio tracks. Run bounded paired A/B captures with every insert
+   bypassed and with every insert engaged. Count DSP voice starts per note
+   as finding 377 does; a lost note-on does not show as an underrun. Cold
+   boot the device's full module selection plus RATTLE inside the 440 KiB
+   arena and list the modules in the receipt. Record ColdFire expansion,
+   largest free arena block, and DSP placement separately. Use the measured
+   budget to decide whether the shaper or cabinet design needs trimming
+   before device verification.
+   [Paired benchmark tool](../../tools/devtools/coupled_ab.py)
+
+## Release checks
+
+- With `RAT` at 0, bypass PCM matches the baseline bit for bit (maximum
+  error 0.0) in both route settings after ramps settle. At full blend, OUT
+  changes only the wet level.
+- With RATTLE admitted and `RAT` at 0 on every track, settled idle DSP
+  matches the baseline. With `RAT` above 0 on silent tracks, it returns to
+  the baseline once the tails decay.
+- With matched settings on two tracks, a resonant sweep produces different
+  PRE and POST output at equal loudness. Only the assigned track changes.
+  Confirm the expected downstream sends and check the USB track tap against
+  the stock tap's position.
+- Dry-to-wet moves, route changes, CAB changes, note starts, and pattern
+  switches are click-free and stay within the output gain budget. Test
+  silence, transients, sustained bass, and asymmetric stereo input at
+  maximum DRIVE and SAG.
+- A pink-noise blend sweep of `RAT` from 0 to 127 at low, middle, and
+  maximum DRIVE never falls more than 3 dB below the quieter of dry and wet
+  at any frequency (provisional; set the final level in step 2).
+- At maximum DRIVE, RATTLE aliases no more than stock OVER at maximum.
+- The sound works on stock and custom machines whose DSP lanes reach the
+  verified insert sites. Compare settled idle DSP, one engaged stereo
+  track, and 16 engaged stereo tracks. Check the CPU/DSP harness for
+  underruns or faults. On the owner's CANOPY ARP and POLY pattern, voice
+  starts per note with RATTLE engaged match RATTLE bypassed. Listen on the
+  DTII before release.
+- Headless UI and device tests cover the track FX slot, press-to-open,
+  live edits, NO, per-track isolation, the trig-held turn, and the
+  save/copy lifecycle. The sound review includes a drum loop, sustained
+  bass, and a resonant sweep at matched output levels.
+
+## Open decisions
+
+- **Borrowed helper tracks.** When the track keyboard borrows a helper
+  track, it runs its own chain. Use the owner's RATTLE record for the notes
+  it plays for the owner, so a chord sounds the same across helpers, unless
+  the owner prefers the helper's own settings.
+- **Budget order.** Let CANOPY and chord copies yield to RATTLE, or cap the
+  number of engaged tracks (DSP budget).
+- **Display code.** `RAT` reads as the ProCo RAT pedal, a different-sounding
+  distortion. Keep it or pick another code before the UI strings land.
