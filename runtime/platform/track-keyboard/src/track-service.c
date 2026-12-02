@@ -932,13 +932,8 @@ static bool seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSe
             TkSeedNote note = recorded->notes[i];
             if (together)
                 note.delay_us = 0;
-            if (effective.next_step &&
-                (!effective.length_ticks || note.gate_ticks <= effective.length_ticks))
-                note.gate_ticks = 0; /* Let the next chord hand off the voices. */
-            if (effective.length_ticks && note.gate_ticks > effective.length_ticks) {
-                effective.next_step = 0; /* Shortened LEN ends the linked chord early. */
+            if (effective.length_ticks && note.gate_ticks > effective.length_ticks)
                 note.gate_ticks = effective.length_ticks;
-            }
             effective.notes[i] = note;
         }
         if (revoice) {
@@ -962,6 +957,23 @@ static bool seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSe
         effective.count = 1;
     if (params.chord != TK_CHORD_USER)
         effective.change_count = 0;
+    if (params.chord != TK_CHORD_USER || params.arp) {
+        effective.previous_step = effective.next_step = 0;
+    } else {
+        if (effective.previous_step) {
+            const TkSeed *previous = tk_pattern_seed(p, track, effective.previous_step - 1u);
+            if (!previous || previous->next_step != step + 1u)
+                effective.previous_step = 0;
+        }
+        if (effective.next_step) {
+            const TkSeed *next = tk_pattern_seed(p, track, effective.next_step - 1u);
+            if (!next || next->previous_step != step + 1u ||
+                (effective.length_ticks && recorded->notes[0].gate_ticks > effective.length_ticks))
+                effective.next_step = 0; /* A missing successor or shorter LEN ends normally. */
+            else
+                effective.notes[0].gate_ticks = 0;
+        }
+    }
     if (velocity_delta)
         for (uint8_t i = 0; i < effective.count; ++i) {
             int velocity = effective.notes[i].velocity + velocity_delta;

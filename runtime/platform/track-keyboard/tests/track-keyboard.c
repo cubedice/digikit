@@ -1558,6 +1558,35 @@ static void records_linked_chords_across_loop_wrap(void)
     expect(&e, 4, false, 65, TK_DIRECT);
     expect(&e, 5, true, 66, TK_DIRECT);
     tk_service_stop();
+
+    TkSeed shorter = native;
+    shorter.length_ticks = shorter.notes[0].gate_ticks = length / 2u;
+    e.count = 0;
+    assert(tk_service_seed_for(&restored, 0, 15, &shorter, false));
+    assert(e.count == 4);
+    tk_service_tick(50000, 0);
+    assert(e.count == 8); /* An explicit shorter LEN releases at the edited time. */
+    tk_service_stop();
+
+    assert(tk_trig_write(0, TK_CTL_ARP, 1));
+    assert(tk_trig_write(0, TK_CTL_GATE, 100));
+    e.count = 0;
+    assert(tk_service_seed_for(&restored, 0, 15, &native, false));
+    assert(e.count == 1);
+    expect(&e, 0, true, 62, TK_ARP);
+    tk_service_tick(100000, 0);
+    assert(e.count == 2);
+    expect(&e, 1, false, 62, TK_ARP);
+    tk_service_stop();
+
+    assert(tk_trig_write(0, TK_CTL_ARP, 0));
+    assert(tk_pattern_set_seed(&restored, 0, 0, NULL));
+    e.count = 0;
+    assert(tk_service_seed_for(&restored, 0, 15, &native, false));
+    assert(e.count == 4);
+    tk_service_tick(100000, 0);
+    assert(e.count == 8); /* Deleting the successor removes the handoff. */
+    tk_service_stop();
     tk_service_edit_pattern(NULL);
     assert(tk_service_set_backend(0, NULL));
 }

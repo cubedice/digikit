@@ -373,6 +373,12 @@ int32_t tk_step_copy(uintptr_t descriptor, const StockSteps *input)
         if (has_trig(location, (uint8_t)steps[i]))
             attachment(location, (uint8_t)steps[i], &state->copied.attachments[at++]);
     if (at == copied) {
+        if (at == 1) {
+            /* A copied trig is a playable chord by itself. Full-track copy
+             * keeps the timed links between chords at their original steps. */
+            state->copied.attachments[0].seed.previous_step = 0;
+            state->copied.attachments[0].seed.next_step = 0;
+        }
         state->copied.owner = retain(tk_stock_step_clipboard() + 1);
         state->copied.count = at;
         ++tk_step_clip_info[0];

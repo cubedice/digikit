@@ -798,7 +798,7 @@ static void advance_seed(TkState *s, bool fresh, bool handoff)
     /* The due-event poll may follow the clock tick at the seam between two
      * linked trigs. Bound the extra hold if the successor was muted or removed. */
     uint64_t deadline = s->seed.length_ticks;
-    if (deadline && s->seed.next_step)
+    if (deadline && s->seed.next_step && !s->params.arp)
         deadline += TK_TICKS_PER_QUARTER / 32u;
     if (deadline && ticks >= deadline) {
         remove_seed(s);
