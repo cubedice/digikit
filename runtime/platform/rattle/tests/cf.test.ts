@@ -1,6 +1,6 @@
 // core/rattle's ColdFire side on the host: the cooking of the seven settings into a record (src/cf/cook.c) against the formulas in its
-// header, the control link (src/cf/link.c) over a fake core/dsp-link (tests/cf_harness.c checks the link's cases itself), and the
-// model of the view's controls (src/cf/controls.c).
+// header, the control link (src/cf/link.c) over a fake core/dsp-link (tests/cf_harness.c checks the link's cases itself), each
+// pattern's values (src/cf/store.c, checked in the harness too), and the model of the view's controls (src/cf/controls.c).
 import { buildCHarness } from '@digi/test-support/c-harness';
 import { describe, expect, test } from 'vitest';
 import { w2f } from './record.ts';
@@ -120,6 +120,10 @@ describe('cooking', () => {
 
 test('the control link sends spans of dirty tracks, waits while in flight, and sends again what it could not confirm', () => {
   expect(harness.run({ args: ['link'] }).lines).toEqual(['ok']);
+});
+
+test('each pattern keeps its values: the entry of its record, copies through clipboards, clears and loads (store.c, step 4)', () => {
+  expect(harness.run({ args: ['store'] }).lines).toEqual(['ok']);
 });
 
 // The controls of the RATTLE view (src/cf/controls.c): what the Track FX cell and the detail view show and change (step 3).

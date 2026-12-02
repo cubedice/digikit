@@ -634,6 +634,7 @@
   "runtime/platform/rattle/src/dsp/rattle.s": 1,
   "runtime/platform/rattle/tests/rattle-alias.device.test.ts": 3,
   "runtime/platform/rattle/tests/rattle-link.device.test.ts": 2,
+  "runtime/platform/rattle/tests/rattle-persist.device.test.ts": 5,
   "runtime/platform/rattle/tests/rattle-stats.device.test.ts": 2,
   "runtime/platform/rattle/tests/rattle-ui-sends.device.test.ts": 2,
   "runtime/platform/rattle/tests/rattle-ui.device.test.ts": 5,

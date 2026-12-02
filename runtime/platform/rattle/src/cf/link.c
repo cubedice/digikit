@@ -57,10 +57,15 @@ int rattle_set(u32 track, const RattleSettings *s)
     return 0;
 }
 
+/* store.c: the tracks whose pattern's values differ from the DSP's are set first (not in the host harness) */
+extern void rattle_follow(void) __attribute__((weak));
+
 void rattle_tick(void)
 {
     u32 t, lo, hi, span;
     int r;
+    if (rattle_follow)
+        rattle_follow();
     if (rt_ticket) {
         DlStatus st;
         r = dl_poll_tagged(rt_ticket, &st);

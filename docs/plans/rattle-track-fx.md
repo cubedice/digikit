@@ -309,12 +309,9 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
      `services/fx/tests/table.rs`.
    - Cost: cf.expansion about +3.4 KB (core/rattle's object +3.2 KB, core/fxview
      +0.2 KB); `fx.dks` +0.25 KB.
-   - **Still open.** Page copy and paste do not carry H, and reload has no
-     per-pattern values to restore (step 4). H is no parameter row, so
-     randomize cannot reach it; that is not tested. The values carry their
-     pattern number but are per track until step 4. The display code `RAT`
-     and the header name `RATTLE` are the constants `RATTLE_CODE` and
-     `RATTLE_NAME` of `src/cf/rattle.h`.
+   - **Still open.** The display code `RAT` and the header name `RATTLE` are
+     the constants `RATTLE_CODE` and `RATTLE_NAME` of `src/cf/rattle.h`. Page
+     copy and paste, reload and randomize: step 4.
 4. **Persist the track settings.** Store the seven values in a versioned
    per-track entry associated with the pattern's track. This differs from
    the send amounts on cells A and B, which are global settings: `RAT`
@@ -331,6 +328,35 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
    [Track Keyboard pattern storage](../../runtime/platform/track-keyboard/src/track-pattern-fw.c) ·
    [Copy hooks](../../runtime/platform/copy-watch) ·
    [Sound persistence precedent](../findings/351-canopy-sound-persistence.md)
+   - **Done in the emulator** ([finding 384](../findings/384-rattle-pattern-values.md)).
+     The values of each pattern's tracks are a typed entry, `RTTL` (version
+     1), after the track keyboard's record in the extension of the pattern's
+     record (finding 371): the bytes the stock loader skips. They go with the
+     project save and load, the pattern reload and the working copy, and
+     stock firmware drops them. In memory they are one heap block
+     (`src/cf/store.c`), taken at the first value that is not the initial
+     one. core/copy-watch carries them with pattern and track copies, the
+     clipboards and undo; core/track-keyboard's hooks with the record, the
+     pattern reset and the track clear. A track plays the values of the
+     pattern its current step belongs to (stopped: the scheduled pattern),
+     so a queued switch changes each track's record at the switch, within a
+     UI pass; no record is staged ahead. Every change but a load marks the
+     pattern, and its working copy is written two seconds after the last
+     change, because the firmware does not see a RATTLE change. The views show the values of the
+     pattern the track plays. The Track FX page's copy, paste and clear (the
+     FX key held and RECORD, STOP or PLAY) carry H; randomize and the page
+     reload leave it. Dense pattern: the tail's 302 bytes hold the largest
+     entry (123 bytes) beside a keyboard record of up to 179 bytes; beyond
+     that the entry is left out of that save. Tests:
+     `runtime/platform/rattle/tests/rattle-persist.device.test.ts`, the store
+     cases of `tests/cf.test.ts`, and `native_record_entries` of the track
+     keyboard's host tests.
+   - **Still open.** Hardware. The plan's "no RATTLE byte goes into an
+     Elektron file" is read as no byte in a field the stock format defines:
+     the entry is in the project's pattern records, where stock firmware
+     skips it (owner decision). A pattern too dense for both records says
+     nothing on the panel. The pattern reload is a static reading, not
+     driven in the emulator.
 5. **Measure on the full configuration.** Hold the provisional ceiling of
    five percentage points of peak DTII DSP load (about 33,300 cycles a
    block) at 16 active stereo tracks against a matched worst-case baseline.

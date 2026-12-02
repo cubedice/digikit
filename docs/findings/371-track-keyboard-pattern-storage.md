@@ -14,6 +14,9 @@ the pattern record. If needed, the payload continues in the skipped
 native lock entries in their native order. The two header bytes and
 every populated native lock are preserved. Writes check available space
 and respect a foreign record tail before changing any extension bytes.
+Typed entries of other owners follow the TKPT record in the same stream,
+and the header's length is 0 when the keyboard has no record
+([finding 384](384-rattle-pattern-values.md): RATTLE's `RTTL`).
 
 The enclosed `TKPT` record contains only saved tracks and nonempty step
 entries. Version 2 carries ordered pitches, velocities, delays and

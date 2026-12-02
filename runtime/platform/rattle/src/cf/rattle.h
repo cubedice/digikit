@@ -1,8 +1,9 @@
 /* core/rattle, ColdFire: the settings of the RATTLE insert and their records (docs/plans/rattle-track-fx.md, step 2).
  *
- * The UI (step 3) and the pattern storage (step 4) write a track's settings with rattle_set; the image tick (link.c) cooks them
- * into the track's record and sends it into the DSP's `_rt_stage` through core/dsp-link's window 5. The record layout is the
- * header of src/dsp/rattle.s. */
+ * Each pattern keeps the values of its tracks (store.c, step 4); the views (ui.c, step 3) edit those of the pattern a track plays.
+ * rattle_settings is what the DSP is sent: the store sets a track there with rattle_set whenever the values of the pattern it plays
+ * change, and the image tick (link.c) cooks them into the track's record and sends it into the DSP's `_rt_stage` through
+ * core/dsp-link's window 5. The record layout is the header of src/dsp/rattle.s. */
 #ifndef RATTLE_H
 #define RATTLE_H
 
@@ -97,6 +98,55 @@ int rattle_put(RattleSettings *s, u32 cell, int value);
 int rattle_turn(u32 cell, int value, int steps);
 /* The text of a value (OPEN, BOX, RADIO; PRE, POST; +3 for OUT; 40), NUL-terminated; the end. At most 6 characters. */
 char *rattle_text(char *out, u32 cell, int value);
+
+/* ---- each pattern's values (step 4: store.c) ----------------------------------------------------------------------------------- */
+
+/* No pattern: the project is not up. */
+#define RATTLE_NO_PATTERN 0xffffffffu
+/* The version of the "RTTL" entry in a pattern's record (core/track-keyboard's record extension, finding 371): version, the track
+ * mask (u16, big endian), 7 bytes for each track in it (DRIVE TONE SAG CAB OUT ROUT RAT), a CRC-16/CCITT (big endian) over the rest. */
+#define RATTLE_ENTRY_VERSION 1u
+/* The largest entry: 3 + 16 * 7 + 2 bytes. */
+#define RATTLE_ENTRY_MAX 117u
+
+/* The values of a pattern's track: the initial values where the pattern has none (flags 0), else RATTLE_ON; the owner pattern. */
+void rattle_values(u32 pattern, u32 track, RattleSettings *out);
+/* Keep a track's values with a pattern; 1 when they changed. A track at the initial values is not kept. */
+int rattle_store_put(u32 pattern, u32 track, const RattleSettings *s);
+/* A view's edit: kept with the pattern, sent to the DSP while the track plays that pattern, written to the working copy once the
+ * values settle. 1 when they changed. */
+int rattle_edit(u32 pattern, u32 track, const RattleSettings *s);
+/* The pattern a track plays (the sequencer running) or will start (stopped), 0 to 127, or RATTLE_NO_PATTERN. */
+u32 rattle_track_pattern(u32 track);
+/* At the start of the link tick: every track whose pattern's values differ from those sent last is set (rattle_set). */
+void rattle_follow(void);
+
+/* The entry of a pattern (an RtPattern of store.c): its bytes, 0 when the pattern has no values or they do not fit. */
+u32 rattle_entry_encode(const void *pattern, u8 *out, u32 capacity);
+/* 1 when the bytes are a valid entry (values past a range are stored as its limit); the pattern has no values otherwise. */
+int rattle_entry_decode(void *pattern, const u8 *in, u32 n);
+
+/* The paths of the stock pattern and track operations: core/copy-watch (a copy, a fill) and core/track-keyboard's pattern storage
+ * (the record's writer and loader, the pattern reset, the track clear). `address` is a pattern's native data (or a track's). */
+void rattle_pattern_copied(u32 to, u32 from, u32 bytes);
+void rattle_pattern_cleared(u32 address, u32 bytes);
+void rattle_pattern_reset(u32 address);
+void rattle_track_clear(u32 track, u32 address);
+u32 rattle_pattern_entry(u32 address, u8 *out, u32 capacity);
+void rattle_pattern_load(u32 address, const u8 *entry, u32 bytes);
+
+typedef struct RattleStoreInfo {
+    u32 saved;    /* entries written into a record */
+    u32 loaded;   /* entries loaded from a record */
+    u32 invalid;  /* entries that did not decode */
+    u32 full;     /* entries that did not fit */
+    u32 copies;   /* copies that carried values */
+    u32 clears;   /* native track clears */
+    u32 followed; /* tracks sent because their pattern's values differed */
+    u32 work;     /* working-copy writes */
+    u32 no_store; /* values that found no store (the heap refused) */
+} RattleStoreInfo;
+extern RattleStoreInfo rattle_store_info;
 
 /* The seam between core/rattle and the fx service (services/fx.dks): the image table `rattle_fx`, an [[info]] entry of module.toml.
  * The service finds it by name when it starts. With this magic and version it offers the Track FX extension page (the second page
