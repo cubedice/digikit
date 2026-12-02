@@ -234,9 +234,16 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
    - **Still open.** A helper track's blocks take the owner's record (step 1b:
      the kernel reads the track keyboard's pool map at PRE, which needs its
      words exported). The makeup's reference level (a block peak of 0.25) for
-     the listening review. Aliasing against stock OVER. The cost: 1,737
-     instructions a voice block against about 1,040, so pack and merge the
-     passes, and reuse mono blocks.
+     the listening review. Aliasing (finding 383): from DRIVE 64 up RATTLE
+     aliases 9 to 49 dB more than stock OVER at its maximum, which also
+     saturates far less; first-order ADAA would take 14 to 19 dB off for about
+     +350 instructions a voice block, 2x oversampling less for more. Choose
+     between a lower DRIVE top, less pre-emphasis at high drive, ADAA, or
+     accepting it after a listening review.
+   - **Done, the cost (finding 383).** A track's two blocks run as the SIMD
+     lanes and the passes are pipelined: 582 instructions a voice block at
+     full mix, 859 at worst (a cabinet crossfade), against 1,737 before and
+     the 1,040 share. Cycles on the device are still to be measured.
 3. **Add the Track FX slot and submenu.** Expose H only for audio tracks and
    only when the adapter can apply RATTLE. Hook turn, draw, and click on the
    track page's native handlers. Test alone, beside one and two custom send

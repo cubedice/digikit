@@ -631,6 +631,7 @@
   "runtime/platform/plusdrive-write/tests/plusdrive-write-support.ts": 2,
   "runtime/platform/rattle/module.toml": 1,
   "runtime/platform/rattle/src/dsp/rattle.s": 1,
+  "runtime/platform/rattle/tests/rattle-alias.device.test.ts": 3,
   "runtime/platform/rattle/tests/rattle-link.device.test.ts": 2,
   "runtime/platform/rattle/tests/rattle.device.test.ts": 2,
   "runtime/platform/relay-input/module.toml": 1,

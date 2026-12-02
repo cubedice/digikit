@@ -1,7 +1,7 @@
-// core/rattle: the RATTLE track insert of docs/plans/rattle-track-fx.md, DT2 1.17 (finding 380 for the sites).
-// _rt_pre replaces PC 0x1c6bab (after the chain driver's pre-filter overdrive scan), _rt_post PC 0x1c6ee8 (after the post-filter
-// one, before AMP). Each runs once a block with I5 = the table of the 32 voice block pointers and R15 = the block length (32);
-// track t is voice blocks 2t and 2t + 1. Every address here is a byte address: a DM(n, Ia) offset and an M6 step count words.
+// core/rattle: the RATTLE track insert of docs/plans/rattle-track-fx.md, DT2 1.17 (finding 380 for the sites, 381 and 383 for
+// the kernel). _rt_pre replaces PC 0x1c6bab (after the chain driver's pre-filter overdrive scan), _rt_post PC 0x1c6ee8 (after the
+// post-filter one, before AMP). Each runs once a block with I5 = the table of the 32 voice block pointers; track t is voice blocks
+// 2t and 2t + 1, 32 samples each. Every address here is a byte address: a DM(n, Ia) offset and an M step count words.
 //
 // Records, 16 words a track. The control link writes _rt_stage; at the start of each block (the PRE call) a staged record
 // whose head and tail sequence words agree, differ from the published one and name its own track is copied to _rt_rec:
@@ -12,8 +12,9 @@
 //   8 owner: pattern << 8 | track (the DSP checks the track; the sender checks the pattern); 15 the tail, equal to word 0
 // State, _rt_state, 32 words a track:
 //   0 mix now, 1 sag envelope, 2 drive gain now, 3 route now, 4 cabinet now, 5 next cabinet, 6 crossfade 0..1,
-//   7 live (0: the next engaged block clears the filters); 8 and 16: the filters of the track's two blocks:
-//   +0 pre-emphasis x1, +1 DC x1, +2 DC y1, +3 tilt lp, +4 z1, +5 z2 (cabinet now), +6 z1, +7 z2 (next cabinet).
+//   7 live (0: the next engaged block clears the filters); 8-23 the filters as pairs, block 2t then block 2t + 1:
+//   8 pre-emphasis x1, 10 DC blocker out, 12 tilt lp, 14 z1, 16 z2 (cabinet now), 18 DC blocker in, 20 z1, 22 z2 (next cabinet).
+//   The DC blocker and the tilt run at sqrt(0.5) scale (the stages' scale); out folds sqrt(2) back into the tilt gains.
 //
 // Per block and track: the target mix is the record's, or 0 while the record's route is not the route now (the route
 // switches, and the filters clear, at mix 0). The mix moves at most RT_STEP a block, linearly across the block; a track
@@ -22,6 +23,13 @@
 // the previous block's input peak with a 0.97-a-block release.
 // Per sample: e = x + 0.5 (x - x1); u = clip(g e + b, 1); y = u (1.5 - 0.5 u^2); the same on y + b; d = y - dcx +
 // 0.995 dcy; tilt lp += a (d - lp), v = th d + (tl - th) lp; cabinet biquad (transposed direct form II); out = x + m (w - x).
+//
+// Cost (finding 383). The two blocks of a track run as the two lanes of SIMD (PEx block 2t, PEy block 2t + 1): the input is
+// copied into pairs (pass 0), passes 1 to 3 run on the pairs, and pass 5 writes the mix back into the blocks. Passes 1 to 3 are
+// software pipelined so that no instruction reads the float result of the one before it (the SHARC+ forward stall). The scan
+// of the 16 tracks uses only R1-R4, I0, I1 and I3; the first track with work saves everything else (_rt_save), once a call.
+// A silent block whose filters have decayed is left as it is, and a mix settled at full copies the wet pairs.
+// In SIMD, a single PM move transfers lane x only in the rig (a dual DM/PM move transfers both): the single moves here are DM.
 .SECTION/PM seg_pmco;
 .GLOBAL _rt_pre;
 .GLOBAL _rt_post;
@@ -47,215 +55,249 @@ _rt_post:
     MODIFY(I3, M5);
     JUMP _rt_post_next;
 
-// R0 = the route of the site. Every register, the status and the mode are as on entry when it returns.
+// R0 = the route of the site. Every register, the status and the mode are as on entry when it returns (R0 by the caller).
 _rt_run:
     DM(_rt_sv_r1) = R1;
     DM(_rt_sv_r2) = R2;
     DM(_rt_sv_r3) = R3;
     DM(_rt_sv_r4) = R4;
-    DM(_rt_sv_r5) = R5;
-    DM(_rt_sv_r6) = R6;
-    DM(_rt_sv_r7) = R7;
-    DM(_rt_sv_r8) = R8;
-    DM(_rt_sv_r9) = R9;
-    DM(_rt_sv_r10) = R10;
-    DM(_rt_sv_r11) = R11;
-    DM(_rt_sv_r12) = R12;
-    DM(_rt_sv_r13) = R13;
-    DM(_rt_sv_r14) = R14;
-    R1 = I0;
-    DM(_rt_sv_i0) = R1;
-    R1 = I1;
-    DM(_rt_sv_i1) = R1;
-    R1 = I2;
-    DM(_rt_sv_i2) = R1;
-    R1 = I3;
-    DM(_rt_sv_i3) = R1;
-    R1 = I4;
-    DM(_rt_sv_i4) = R1;
-    R1 = L0;
-    DM(_rt_sv_l0) = R1;
-    R1 = L1;
-    DM(_rt_sv_l1) = R1;
-    R1 = L2;
-    DM(_rt_sv_l2) = R1;
-    R1 = L3;
-    DM(_rt_sv_l3) = R1;
-    R1 = L4;
-    DM(_rt_sv_l4) = R1;
-    R1 = MODE1;
-    DM(_rt_sv_mode1) = R1;
-    R1 = ASTATX;
-    DM(_rt_sv_astatx) = R1;
-    R1 = ASTATY;
-    DM(_rt_sv_astaty) = R1;
-    R1 = STKYX;
-    DM(_rt_sv_stkyx) = R1;
-    R1 = STKYY;
-    DM(_rt_sv_stkyy) = R1;
-    BIT CLR MODE1 0x202000;
+    DM(_rt_sv_i0) = I0;
+    DM(_rt_sv_i1) = I1;
+    DM(_rt_sv_i3) = I3;
+    DM(_rt_sv_l0) = L0;
+    DM(_rt_sv_l1) = L1;
+    DM(_rt_sv_l3) = L3;
+    DM(_rt_sv_astatx) = ASTATX;
+    DM(_rt_sv_astaty) = ASTATY;
     L0 = 0;
     L1 = 0;
-    L2 = 0;
     L3 = 0;
-    L4 = 0;
     DM(_rt_site) = R0;
-    R1 = I5;
-    DM(_rt_tptr) = R1;          // walked with M6 steps: two entries a track
+    R1 = 0;
+    DM(_rt_heavy) = R1;
     R1 = DM(_rt_calls);
-    R1 = R1 + 1;
+    R2 = 1;
+    R1 = R1 + R2;
     DM(_rt_calls) = R1;
     R0 = PASS R0;
     IF EQ CALL _rt_publish;     // once a block, before either site reads a record
-    R13 = 0;                    // the track, kept in _rt_k_t: the passes use every register but R15
-    DM(_rt_k_t) = R13;
-_rt_track:
-    CALL _rt_one;
-    R13 = DM(_rt_k_t);
-    R13 = R13 + 1;
-    DM(_rt_k_t) = R13;
-    R1 = 16;
-    COMP(R13, R1);
-    IF LT JUMP _rt_track;
-    R1 = DM(_rt_sv_i0);
-    I0 = R1;
-    R1 = DM(_rt_sv_i1);
-    I1 = R1;
-    R1 = DM(_rt_sv_i2);
-    I2 = R1;
-    R1 = DM(_rt_sv_i3);
-    I3 = R1;
-    R1 = DM(_rt_sv_i4);
-    I4 = R1;
-    R1 = DM(_rt_sv_l0);
-    L0 = R1;
-    R1 = DM(_rt_sv_l1);
-    L1 = R1;
-    R1 = DM(_rt_sv_l2);
-    L2 = R1;
-    R1 = DM(_rt_sv_l3);
-    L3 = R1;
-    R1 = DM(_rt_sv_l4);
-    L4 = R1;
-    R1 = DM(_rt_sv_mode1);
-    MODE1 = R1;
-    R1 = DM(_rt_sv_astatx);
-    ASTATX = R1;
-    R1 = DM(_rt_sv_astaty);
-    ASTATY = R1;
-    R1 = DM(_rt_sv_stkyx);
-    STKYX = R1;
-    R1 = DM(_rt_sv_stkyy);
-    STKYY = R1;
+    I0 = I5;                    // the block pointers, two a track
+    I1 = _rt_state;
+    I3 = _rt_rec;
+_rt_scan:
+    R1 = DM(0, I3);             // the head
+    R2 = DM(0, I1);             // the mix now
+    R1 = R1 OR R2;
+    R2 = DM(3, I1);             // the route now
+    R1 = R1 OR R2;
+    R2 = DM(7, I1);             // live
+    R1 = R1 OR R2;
+    IF NE CALL _rt_decide;      // else absent, dry, routed PRE and clear: nothing to do at either site
+    MODIFY(I0, 8);
+    MODIFY(I1, 128);
+    MODIFY(I3, 64);
+    R1 = I3;
+    R2 = _rt_rec + 1024;
+    COMP(R1, R2);
+    IF LT JUMP _rt_scan;
+    R1 = DM(_rt_heavy);
+    R1 = PASS R1;
+    IF NE CALL _rt_restore;
+    L0 = DM(_rt_sv_l0);
+    L1 = DM(_rt_sv_l1);
+    L3 = DM(_rt_sv_l3);
+    I0 = DM(_rt_sv_i0);
+    I1 = DM(_rt_sv_i1);
+    I3 = DM(_rt_sv_i3);
+    ASTATX = DM(_rt_sv_astatx);
+    ASTATY = DM(_rt_sv_astaty);
     R1 = DM(_rt_sv_r1);
     R2 = DM(_rt_sv_r2);
     R3 = DM(_rt_sv_r3);
     R4 = DM(_rt_sv_r4);
-    R5 = DM(_rt_sv_r5);
-    R6 = DM(_rt_sv_r6);
-    R7 = DM(_rt_sv_r7);
-    R8 = DM(_rt_sv_r8);
-    R9 = DM(_rt_sv_r9);
-    R10 = DM(_rt_sv_r10);
-    R11 = DM(_rt_sv_r11);
-    R12 = DM(_rt_sv_r12);
-    R13 = DM(_rt_sv_r13);
-    R14 = DM(_rt_sv_r14);
     RTS;
 
 // Publish the staged records (the header): words 0..8 of each that is whole, new and its own track's.
 _rt_publish:
-    R13 = 0;
+    I0 = _rt_stage;
+    I3 = _rt_rec;
+    R4 = 0;                     // the track
 _rt_pub_t:
-    R1 = LSHIFT R13 BY 6;       // 64 bytes a record
-    R2 = _rt_stage;
-    R2 = R1 + R2;
-    I0 = R2;
-    R2 = _rt_rec;
-    R2 = R1 + R2;
-    I4 = R2;
-    R1 = DM(0, I0);             // the head
+    R1 = DM(0, I0);             // the staged head
+    R2 = DM(0, I3);             // the published one
+    COMP(R1, R2);
+    IF EQ JUMP _rt_pub_next;    // nothing new
     R2 = DM(15, I0);            // the tail
     COMP(R1, R2);
     IF NE JUMP _rt_pub_next;    // torn: the sender is still writing it
-    R2 = DM(0, I4);
-    COMP(R1, R2);
-    IF EQ JUMP _rt_pub_next;    // published already
     R2 = DM(8, I0);
     R3 = 255;
     R2 = R2 AND R3;
-    COMP(R2, R13);
+    COMP(R2, R4);
     IF NE JUMP _rt_pub_next;    // another track's record
-    LCNTR = 9, DO _rt_pub_w UNTIL LCE;
-    R1 = DM(I0, M6);
-    NOP;
-    NOP;
-_rt_pub_w:
-    DM(I4, M6) = R1;
+    R2 = DM(1, I0);
+    DM(1, I3) = R2;
+    R2 = DM(2, I0);
+    DM(2, I3) = R2;
+    R2 = DM(3, I0);
+    DM(3, I3) = R2;
+    R2 = DM(4, I0);
+    DM(4, I3) = R2;
+    R2 = DM(5, I0);
+    DM(5, I3) = R2;
+    R2 = DM(6, I0);
+    DM(6, I3) = R2;
+    R2 = DM(7, I0);
+    DM(7, I3) = R2;
+    R2 = DM(8, I0);
+    DM(8, I3) = R2;
+    DM(0, I3) = R1;
 _rt_pub_next:
-    R13 = R13 + 1;
-    R1 = 16;
-    COMP(R13, R1);
+    MODIFY(I0, 64);
+    MODIFY(I3, 64);
+    R3 = 1;
+    R4 = R4 + R3;
+    R3 = 16;
+    COMP(R4, R3);
     IF LT JUMP _rt_pub_t;
     RTS;
 
-// One track, R13 = t (= _rt_k_t; the block passes overwrite R13). I3 = its record and I1 = its state while it runs.
-_rt_one:
-    R1 = DM(_rt_tptr);
-    I0 = R1;
-    R1 = DM(I0, M6);
-    DM(_rt_k_blk0) = R1;        // voice block 2t
-    R1 = DM(I0, M6);
-    DM(_rt_k_blk1) = R1;        // voice block 2t + 1
-    R1 = I0;
-    DM(_rt_tptr) = R1;
-    R1 = LSHIFT R13 BY 6;       // 64 bytes a record
-    R2 = _rt_rec;
-    R1 = R1 + R2;
-    I3 = R1;
-    R1 = LSHIFT R13 BY 7;       // 128 bytes a state
-    R2 = _rt_state;
-    R1 = R1 + R2;
-    I1 = R1;
+// A track with a record, a mix, the POST route or live filters (I1 = its state, I3 = its record, I0 = its block pointers):
+// the target mix, the route switch, the site; the work when it is this site's and not dry and settled. Uses R1-R4.
+_rt_decide:
     R1 = DM(0, I3);
     R1 = LSHIFT R1 BY -24;
-    R2 = 1;
-    F8 = 0.0;                   // the target mix
-    COMP(R1, R2);
-    IF NE JUMP _rt_target;      // an absent record: zero mix
-    F8 = DM(2, I3);
-_rt_target:
-    R4 = DM(1, I3);
-    R5 = 1;
-    R5 = R4 AND R5;             // the record's route
-    R6 = DM(3, I1);             // the route now
-    F7 = DM(0, I1);             // the mix now
-    COMP(R5, R6);
+    R3 = 1;
+    R2 = DM(2, I3);             // the record's mix: the target
+    COMP(R1, R3);
+    IF NE R2 = R3 - R3;         // another version: an absent record, zero mix
+    R1 = DM(1, I3);
+    R1 = R1 AND R3;             // the record's route
+    R3 = DM(3, I1);             // the route now
+    COMP(R1, R3);
     IF EQ JUMP _rt_routed;
-    F8 = 0.0;                   // fade to dry before the route changes
-    F7 = PASS F7;
+    R2 = R3 - R3;               // fade to dry before the route changes
+    R4 = DM(0, I1);
+    R4 = PASS R4;
     IF NE JUMP _rt_routed;
-    DM(3, I1) = R5;             // switch at mix 0; the filters clear when the track engages
-    R6 = PASS R5;
-    R1 = 0;
-    DM(7, I1) = R1;
+    DM(3, I1) = R1;             // switch at mix 0; the filters clear when the track engages
+    R3 = PASS R1;
+    DM(7, I1) = R2;
 _rt_routed:
     R1 = DM(_rt_site);
-    COMP(R6, R1);
+    COMP(R3, R1);
     IF NE RTS;                  // the other site runs this track
-    F8 = PASS F8;
-    IF NE JUMP _rt_engaged;
-    F7 = PASS F7;
-    IF NE JUMP _rt_engaged;
-    R1 = 0;
+    R1 = DM(0, I1);
+    R1 = R1 OR R2;
+    IF NE JUMP _rt_work;
     DM(7, I1) = R1;             // dry and settled: nothing to do
     RTS;
-_rt_engaged:
+_rt_work:
+    DM(_rt_k_tgt) = R2;
+    DM(_rt_k_i0) = I0;
+    DM(_rt_k_i1) = I1;
+    DM(_rt_k_i3) = I3;
+    R1 = DM(_rt_heavy);
+    R1 = PASS R1;
+    IF EQ CALL _rt_save;
+    CALL _rt_one;
+    I0 = DM(_rt_k_i0);
+    I1 = DM(_rt_k_i1);
+    I3 = DM(_rt_k_i3);
+    RTS;
+
+// Save what the work uses beyond the scan's registers (R0 and R5-R15 with S0-S15 as SIMD pairs, the DAG registers, the
+// mode and the stickies), and set the work's mode: RND32, no TRUNC, ALUSAT or broadcast. Once a call.
+_rt_save:
+    DM(_rt_sv_i2) = I2;
+    DM(_rt_sv_i4) = I4;
+    DM(_rt_sv_i8) = I8;
+    DM(_rt_sv_i9) = I9;
+    DM(_rt_sv_i12) = I12;
+    DM(_rt_sv_m4) = M4;
+    DM(_rt_sv_m8) = M8;
+    DM(_rt_sv_m10) = M10;
+    DM(_rt_sv_l2) = L2;
+    DM(_rt_sv_l4) = L4;
+    DM(_rt_sv_l8) = L8;
+    DM(_rt_sv_l9) = L9;
+    DM(_rt_sv_l12) = L12;
+    DM(_rt_sv_mode1) = MODE1;
+    DM(_rt_sv_stkyx) = STKYX;
+    DM(_rt_sv_stkyy) = STKYY;
+    DM(_rt_sv_lcntr) = LCNTR;   // the DO loops leave their count in it
+    L2 = 0;
+    L4 = 0;
+    L8 = 0;
+    L9 = 0;
+    L12 = 0;
+    M4 = 2;                     // a pair: the step of a SIMD access
+    M8 = 2;
+    M10 = 1;
+    I2 = _rt_sv_rs;
+    I8 = _rt_sv_rs + 64;
+    BIT CLR MODE1 0xC0A000;     // BDCST1, BDCST9, TRUNC, ALUSAT
+    BIT SET MODE1 0x210000;     // PEYEN (the saves below), RND32
+    NOP;
+    R0 = PASS R0, DM(I2, M4) = R0, PM(I8, M8) = R8;
+    R1 = PASS R1, DM(I2, M4) = R1, PM(I8, M8) = R9;
+    R2 = PASS R2, DM(I2, M4) = R2, PM(I8, M8) = R10;
+    R3 = PASS R3, DM(I2, M4) = R3, PM(I8, M8) = R11;
+    R4 = PASS R4, DM(I2, M4) = R4, PM(I8, M8) = R12;
+    R5 = PASS R5, DM(I2, M4) = R5, PM(I8, M8) = R13;
+    R6 = PASS R6, DM(I2, M4) = R6, PM(I8, M8) = R14;
+    R7 = PASS R7, DM(I2, M4) = R7, PM(I8, M8) = R15;
+    BIT CLR MODE1 0x200000;
+    NOP;
+    R1 = 1;
+    DM(_rt_heavy) = R1;
+    RTS;
+
+_rt_restore:
+    I2 = _rt_sv_rs;
+    I8 = _rt_sv_rs + 64;
+    BIT SET MODE1 0x200000;
+    NOP;
+    R1 = PASS R1, R0 = DM(I2, M4), R8 = PM(I8, M8);
+    R0 = PASS R0, R1 = DM(I2, M4), R9 = PM(I8, M8);
+    R0 = PASS R0, R2 = DM(I2, M4), R10 = PM(I8, M8);
+    R0 = PASS R0, R3 = DM(I2, M4), R11 = PM(I8, M8);
+    R0 = PASS R0, R4 = DM(I2, M4), R12 = PM(I8, M8);
+    R0 = PASS R0, R5 = DM(I2, M4), R13 = PM(I8, M8);
+    R0 = PASS R0, R6 = DM(I2, M4), R14 = PM(I8, M8);
+    R0 = PASS R0, R7 = DM(I2, M4), R15 = PM(I8, M8);
+    MODE1 = DM(_rt_sv_mode1);
+    NOP;
+    STKYX = DM(_rt_sv_stkyx);
+    STKYY = DM(_rt_sv_stkyy);
+    LCNTR = DM(_rt_sv_lcntr);
+    I2 = DM(_rt_sv_i2);
+    I4 = DM(_rt_sv_i4);
+    I8 = DM(_rt_sv_i8);
+    I9 = DM(_rt_sv_i9);
+    I12 = DM(_rt_sv_i12);
+    M4 = DM(_rt_sv_m4);
+    M8 = DM(_rt_sv_m8);
+    M10 = DM(_rt_sv_m10);
+    L2 = DM(_rt_sv_l2);
+    L4 = DM(_rt_sv_l4);
+    L8 = DM(_rt_sv_l8);
+    L9 = DM(_rt_sv_l9);
+    L12 = DM(_rt_sv_l12);
+    RTS;
+
+// The work of one track: I0 = its block pointers, I1 = its state, I3 = its record, _rt_k_tgt = the target mix.
+_rt_one:
+    R1 = DM(0, I0);
+    DM(_rt_k_blk0) = R1;        // voice block 2t
+    R1 = DM(1, I0);
+    DM(_rt_k_blk1) = R1;        // voice block 2t + 1
+    R4 = DM(1, I3);             // the flags
     R1 = DM(7, I1);
     R1 = PASS R1;
-    IF NE JUMP _rt_warm;
-    CALL _rt_clear;             // the first engaged block after a dry spell or a route switch
-_rt_warm:
+    IF EQ CALL _rt_clear;       // the first engaged block after a dry spell or a route switch
+    F8 = DM(_rt_k_tgt);
+    F7 = DM(0, I1);             // the mix now
     // the mix of this block: from F7 to F7 clamped toward F8 by RT_STEP
     F1 = 0.0666667;             // RT_STEP: 15 blocks (10 ms) from dry to full
     F2 = F7 + F1;
@@ -282,8 +324,8 @@ _rt_warm:
     IF EQ JUMP _rt_fading;
     DM(5, I1) = R2;
     R1 = 0;
-    DM(14, I1) = R1;            // the next cabinet's filters start clear
-    DM(15, I1) = R1;
+    DM(20, I1) = R1;            // the next cabinet's filters start clear
+    DM(21, I1) = R1;
     DM(22, I1) = R1;
     DM(23, I1) = R1;
 _rt_fading:
@@ -329,21 +371,54 @@ _rt_xf:
     DM(_rt_k_g) = F0;
     R1 = 0;
     DM(_rt_k_pk) = R1;
-    // the two blocks
-    R1 = DM(_rt_k_blk0);
-    DM(_rt_k_blk) = R1;
-    R1 = 32;                    // the first block's filters: state word 8
-    CALL _rt_block;
-    R1 = DM(_rt_k_blk1);
-    DM(_rt_k_blk) = R1;
-    R1 = 64;                    // state word 16
-    CALL _rt_block;
-    // the envelope for the next block, and the end of a crossfade
+    // the input as pairs; a silent block after the tail stays as it is
+    CALL _rt_in;
+    R9 = PASS R9;
+    IF NE JUMP _rt_sound;
+    CALL _rt_quiet;
+    R1 = PASS R1;
+    IF EQ JUMP _rt_tail;
+_rt_sound:
+    CALL _rt_shape;
+    CALL _rt_tilt;
+    R1 = DM(4, I1);
+    I4 = _rt_wb;
+    R2 = 56;                    // state word 14
+    CALL _rt_cab;
+    F3 = DM(_rt_k_x1);
+    F3 = PASS F3;
+    IF EQ JUMP _rt_out;
+    R1 = DM(5, I1);
+    I4 = _rt_w2;
+    R2 = 80;                    // state word 20
+    CALL _rt_cab;
+    CALL _rt_blend;
+_rt_out:
+    CALL _rt_mix;
+_rt_tail:
+    // the envelope for the next block: the peak (the square root of _rt_k_pk), and the end of a crossfade
+    F9 = DM(_rt_k_pk);
     F1 = DM(1, I1);
     F2 = 0.97;
     F1 = F1 * F2;
-    F2 = DM(_rt_k_pk);
-    F1 = MAX(F1, F2);
+    F9 = PASS F9;
+    IF EQ JUMP _rt_env;
+    F3 = RSQRTS F9;             // 1 / sqrt(p), two Newton steps from the seed
+    F4 = 0.5;
+    F5 = 1.5;
+    F6 = F3 * F3;
+    F6 = F6 * F9;
+    F6 = F6 * F4;
+    F6 = F5 - F6;
+    F3 = F3 * F6;
+    F6 = F3 * F3;
+    F6 = F6 * F9;
+    F6 = F6 * F4;
+    F6 = F5 - F6;
+    F3 = F3 * F6;
+    F3 = F3 * F9;               // sqrt(p)
+    F1 = MAX(F1, F3);
+_rt_env:
     DM(1, I1) = F1;
     F4 = DM(_rt_k_x1);
     DM(6, I1) = F4;
@@ -352,31 +427,37 @@ _rt_xf:
     IF LT RTS;
     R1 = DM(5, I1);
     DM(4, I1) = R1;             // the next cabinet is the cabinet now
-    R1 = DM(14, I1);
-    DM(12, I1) = R1;
-    R1 = DM(15, I1);
-    DM(13, I1) = R1;
+    R1 = DM(20, I1);
+    DM(14, I1) = R1;
+    R1 = DM(21, I1);
+    DM(15, I1) = R1;
     R1 = DM(22, I1);
-    DM(20, I1) = R1;
+    DM(16, I1) = R1;
     R1 = DM(23, I1);
-    DM(21, I1) = R1;
+    DM(17, I1) = R1;
     R1 = 0;
     DM(6, I1) = R1;
     RTS;
 
-// Clear the track's filters (I1 = its state) and take the record's cabinet without a crossfade.
+// Clear the track's filters (I1 = its state) and take the record's cabinet (R4 = its flags) without a crossfade.
 _rt_clear:
     R1 = 0;
-    R3 = 32;                    // byte offset of state word 8
-    R2 = I1;
-    R3 = R3 + R2;
-    I0 = R3;
-    LCNTR = 16, DO _rt_clear_w UNTIL LCE;
-    NOP;
-    NOP;
-    NOP;
-_rt_clear_w:
-    DM(I0, M6) = R1;
+    DM(8, I1) = R1;
+    DM(9, I1) = R1;
+    DM(10, I1) = R1;
+    DM(11, I1) = R1;
+    DM(12, I1) = R1;
+    DM(13, I1) = R1;
+    DM(14, I1) = R1;
+    DM(15, I1) = R1;
+    DM(16, I1) = R1;
+    DM(17, I1) = R1;
+    DM(18, I1) = R1;
+    DM(19, I1) = R1;
+    DM(20, I1) = R1;
+    DM(21, I1) = R1;
+    DM(22, I1) = R1;
+    DM(23, I1) = R1;
     DM(6, I1) = R1;
     R2 = LSHIFT R4 BY -1;
     R3 = 3;
@@ -391,173 +472,288 @@ _rt_clear_w:
     DM(7, I1) = R1;
     RTS;
 
-// One voice block: _rt_k_blk = its pointer, R1 = the byte offset of its filters in the state (I1), I3 = the record.
-_rt_block:
-    R2 = I1;
-    R1 = R1 + R2;
-    DM(_rt_k_flt) = R1;
-    I2 = R1;
-    // pass 1: pre-emphasis, the two stages, the DC blocker and the peak; the block to _rt_s1
-    R1 = DM(_rt_k_blk);
+// Pass 0: the two blocks into pairs at _rt_xb + 8 (sample n of block 2t, of block 2t + 1), the x1 pair ahead of them;
+// R9 = the OR of every input word (0: a silent block).
+_rt_in:
+    R1 = DM(8, I1);
+    DM(_rt_xb) = R1;
+    R1 = DM(9, I1);
+    DM(_rt_xb + 4) = R1;
+    R1 = DM(_rt_k_blk0);
     I4 = R1;
-    I0 = _rt_s1;
-    F6 = DM(_rt_k_g);
-    F7 = DM(4, I3);             // b
-    F8 = 1.0;
-    F9 = 0.5;
-    F10 = 1.5;
-    F11 = 0.995;
-    F1 = DM(0, I2);             // x1
-    F12 = DM(1, I2);            // dcx
-    F13 = DM(2, I2);            // dcy
-    F14 = DM(_rt_k_pk);
-    LCNTR = R15, DO _rt_p1 UNTIL LCE;
-    F0 = DM(I4, M6);            // x
-    F2 = F0 - F1;
-    F1 = PASS F0;
-    F2 = F2 * F9;
-    F2 = F0 + F2;               // e
-    F3 = F2 * F6;
-    F3 = F3 + F7;
-    F3 = CLIP F3 BY F8;         // u
-    F4 = F3 * F3;
-    F4 = F4 * F9;
-    F4 = F10 - F4;
-    F5 = F3 * F4;               // stage 1
-    F3 = F5 + F7;
-    F3 = CLIP F3 BY F8;
-    F4 = F3 * F3;
-    F4 = F4 * F9;
-    F4 = F10 - F4;
-    F5 = F3 * F4;               // stage 2
-    F2 = F5 - F12;
-    F12 = PASS F5;
-    F13 = F13 * F11;
-    F13 = F13 + F2;             // d
-    F2 = ABS F0;
-    F14 = MAX(F14, F2);
-_rt_p1:
-    DM(I0, M6) = F13;
-    DM(0, I2) = F1;
-    DM(1, I2) = F12;
-    DM(2, I2) = F13;
-    DM(_rt_k_pk) = F14;
-    // pass 2: the tilt, out folded in, in place
-    I0 = _rt_s1;
-    F6 = DM(6, I3);             // (tl - th) out
-    F7 = DM(7, I3);             // th out
-    F8 = 0.0875571;             // 1 - exp(-2 pi 700 / 48000)
-    F3 = DM(3, I2);             // lp
-    LCNTR = R15, DO _rt_p2 UNTIL LCE;
-    F0 = DM(I0, M5);
-    F2 = F0 - F3;
-    F2 = F2 * F8;
-    F3 = F3 + F2;
-    F4 = F0 * F7;
-    F5 = F3 * F6;
-    F4 = F4 + F5;
-_rt_p2:
-    DM(I0, M6) = F4;
-    DM(3, I2) = F3;
-    // pass 3: the cabinet now to _rt_s2; while a crossfade runs, the next cabinet to _rt_s3 and the blend of the two
-    R1 = DM(4, I1);
-    I4 = _rt_s2;
-    R2 = 16;                    // filters +4
-    CALL _rt_cab;
-    F3 = DM(_rt_k_x1);
-    F3 = PASS F3;
-    IF EQ JUMP _rt_mix;
-    R1 = DM(5, I1);
-    I4 = _rt_s3;
-    R2 = 24;                    // filters +6
-    CALL _rt_cab;
-    I0 = _rt_s2;
-    I4 = _rt_s3;
-    F6 = DM(_rt_k_x0);
-    F7 = DM(_rt_k_xs);
-    LCNTR = R15, DO _rt_p3 UNTIL LCE;
-    F0 = DM(I0, M5);
-    F1 = DM(I4, M6);
-    F1 = F1 - F0;
-    F1 = F1 * F6;
-    F6 = F6 + F7;
-    F0 = F0 + F1;
-_rt_p3:
-    DM(I0, M6) = F0;
-_rt_mix:
-    // pass 4: out = x + m (w - x) into the voice block
-    R1 = DM(_rt_k_blk);
-    I4 = R1;
-    I0 = _rt_s2;
-    F6 = DM(_rt_k_m0);
-    F7 = DM(_rt_k_ms);
-    LCNTR = R15, DO _rt_p4 UNTIL LCE;
-    F0 = DM(I4, M5);            // x
-    F1 = DM(I0, M6);            // w
-    F1 = F1 - F0;
-    F1 = F1 * F6;
-    F6 = F6 + F7;
-    F0 = F0 + F1;
-_rt_p4:
-    DM(I4, M6) = F0;
+    R1 = DM(_rt_k_blk1);
+    I12 = R1;
+    I0 = _rt_xb + 8;
+    I8 = _rt_xb + 12;
+    R8 = R8 XOR R8, F0 = DM(I4, M6), F1 = PM(I12, M10);
+    LCNTR = 15, DO _rt_in_l UNTIL LCE;
+        R8 = R8 OR R0, DM(I0, M4) = F0, PM(I8, M8) = F1;
+        R8 = R8 OR R1, F0 = DM(I4, M6), F1 = PM(I12, M10);
+        R8 = R8 OR R0, DM(I0, M4) = F0, PM(I8, M8) = F1;
+_rt_in_l:
+        R8 = R8 OR R1, F0 = DM(I4, M6), F1 = PM(I12, M10);
+    R8 = R8 OR R0, DM(I0, M4) = F0, PM(I8, M8) = F1;
+    R8 = R8 OR R1, F0 = DM(I4, M6), F1 = PM(I12, M10);
+    R8 = R8 OR R0, DM(I0, M4) = F0, PM(I8, M8) = F1;
+    R9 = R8 OR R1;
     RTS;
 
-// A cabinet: R1 = its index (0..2), R2 = the byte offset of its z1, z2 in the block's filters (_rt_k_flt); _rt_s1 to I4.
+// R1 = 0 when no crossfade runs and the filters of both blocks are below 1e-7 (x1, DC out, lp, z1, z2: state words 8-17).
+_rt_quiet:
+    R1 = 1;
+    F2 = DM(_rt_k_x1);
+    F2 = PASS F2;
+    IF NE RTS;
+    F4 = 0.0;
+    F3 = DM(8, I1);
+    F2 = ABS F3, F3 = DM(9, I1);
+    F4 = MAX(F4, F2);
+    F2 = ABS F3, F3 = DM(10, I1);
+    F4 = MAX(F4, F2);
+    F2 = ABS F3, F3 = DM(11, I1);
+    F4 = MAX(F4, F2);
+    F2 = ABS F3, F3 = DM(12, I1);
+    F4 = MAX(F4, F2);
+    F2 = ABS F3, F3 = DM(13, I1);
+    F4 = MAX(F4, F2);
+    F2 = ABS F3, F3 = DM(14, I1);
+    F4 = MAX(F4, F2);
+    F2 = ABS F3, F3 = DM(15, I1);
+    F4 = MAX(F4, F2);
+    F2 = ABS F3, F3 = DM(16, I1);
+    F4 = MAX(F4, F2);
+    F2 = ABS F3, F3 = DM(17, I1);
+    F4 = MAX(F4, F2);
+    F2 = ABS F3;
+    F4 = MAX(F4, F2);
+    F2 = 1.0e-7;
+    COMP(F4, F2);
+    IF GE RTS;
+    R1 = 0;
+    RTS;
+
+// Pass 1, SIMD: pre-emphasis and the two stages at sqrt(0.5) scale (u' = clip(G1 x + G2 x1 + B, sqrt(0.5)),
+// y' = u' (1.5 - u'^2)), _rt_xb -> _rt_yb + 24, and the input's peak squared to _rt_k_pk. Software pipelined over three
+// pairs so that no instruction reads the float result of the one before (the SHARC+ forward stall): pass i takes the
+// products of pair i, the first stage of pair i - 1 and the second of pair i - 2, and writes pair i - 3. The first three
+// passes write dummy pairs ahead of the output; the last two read the zero pairs after the input.
+_rt_shape:
+    F0 = DM(_rt_k_g);
+    F1 = 1.06066017;            // 1.5 sqrt(0.5)
+    F4 = F0 * F1;               // G1
+    F1 = -0.35355339;           // -0.5 sqrt(0.5)
+    F5 = F0 * F1;               // G2
+    F1 = DM(4, I3);
+    F2 = 0.70710677;
+    F12 = F1 * F2;              // B
+    S4 = R4;
+    S5 = R5;
+    S12 = R12;
+    I0 = _rt_xb + 8;            // x, the copy for x^2
+    I2 = _rt_xb + 8;            // x
+    I4 = _rt_xb;                // x1 (a single PM move in SIMD would load only lane x: DM)
+    I9 = _rt_yb;                // y' out
+    BIT SET MODE1 0x200000;
+    NOP;
+    F8 = 1.5;
+    F3 = 0.70710677;            // the clip
+    F9 = 0.0;                   // the peak
+    F14 = 0.0;
+    LCNTR = 35, DO _rt_sh UNTIL LCE;
+        F11 = F2 * F6, F9 = MAX(F9, F14), F0 = DM(I4, M4);     // y1 = q r (i - 2); the peak (i - 1); x1 (i)
+        F10 = F10 + F13, F7 = DM(I0, M4), PM(I9, M8) = F15;     // a + b (i - 1); x (i); y' (i - 3) out
+        F13 = F0 * F5, F11 = F11 + F12;                         // b = G2 x1 (i); y1 + B (i - 2)
+        F10 = F10 + F12, F0 = DM(I2, M4);                       // + B (i - 1); x (i)
+        F1 = CLIP F11 BY F3;                                    // q2 (i - 2)
+        F2 = CLIP F10 BY F3;                                    // q (i - 1)
+        F14 = F1 * F1;                                          // s2 (i - 2)
+        F15 = F2 * F2;                                          // s (i - 1)
+        F14 = F0 * F7, F7 = F8 - F14;                           // x^2 (i); r2 = 1.5 - s2 (i - 2)
+        F10 = F0 * F4, F6 = F8 - F15;                           // a = G1 x (i); r = 1.5 - s (i - 1)
+_rt_sh:
+        F15 = F1 * F7;                                          // y' = q2 r2 (i - 2)
+    BIT CLR MODE1 0x200000;
+    NOP;
+    R10 = S9;
+    F9 = MAX(F9, F10);
+    DM(_rt_k_pk) = F9;
+    R1 = DM(_rt_xb + 256);      // x (31): the x1 pair for the next block
+    DM(8, I1) = R1;
+    R1 = DM(_rt_xb + 260);
+    DM(9, I1) = R1;
+    RTS;
+
+// Pass 2, SIMD: the DC blocker and the 700 Hz tilt, _rt_yb + 24 (the DC blocker's input pair ahead) -> _rt_vb + 8.
+// d = y' - dcx + 0.995 d1; lp = (1 - a) lp + a d; v = th' d + tld' lp. Pipelined so that no instruction reads the float
+// result of the one before: pass n takes d and lp of pair n, e and 0.995 d of pair n + 1, v of pair n - 1.
+_rt_tilt:
+    F2 = DM(6, I3);             // (tl - th) out
+    F1 = 1.41421356;            // the stages' scale back
+    F2 = F2 * F1;               // tld'
+    F6 = DM(7, I3);             // th out
+    F6 = F6 * F1;               // th'
+    S2 = R2;
+    S6 = R6;
+    I0 = _rt_yb + 24;           // y'
+    I8 = _rt_yb + 16;           // the DC blocker's last input: y' one pair back
+    I4 = _rt_vb;                // v out, a dummy pair ahead
+    BIT SET MODE1 0x200000;
+    NOP;
+    F12 = DM(18, I1);           // the DC blocker's last input
+    DM(_rt_yb + 16) = F12;
+    F0 = DM(10, I1);            // d (n - 1)
+    F7 = DM(12, I1);            // lp (n - 1)
+    F1 = 0.9124429;             // 1 - a
+    F4 = 0.995;
+    F5 = 0.0875571;             // a = 1 - exp(-2 pi 700 / 48000)
+    F11 = 0.0;                  // the dummy v
+    R3 = PASS R3, F8 = DM(I0, M4), F12 = PM(I8, M8);
+    F13 = F0 * F4;              // 0.995 d (n - 1)
+    F9 = F8 - F12;              // e (0)
+    LCNTR = 32, DO _rt_tl UNTIL LCE;
+        F15 = F2 * F7, F0 = F9 + F13;                           // tld' lp (n - 1); d = e + 0.995 d1
+        F10 = F1 * F7, F8 = DM(I0, M4), F12 = PM(I8, M8);       // (1 - a) lp (n - 1); y', dcx (n + 1)
+        F14 = F0 * F5, F3 = F11 + F15;                          // a d; v (n - 1)
+        F13 = F0 * F4, F9 = F8 - F12;                           // 0.995 d; e (n + 1)
+        F11 = F0 * F6, F7 = F10 + F14;                          // th' d; lp
+_rt_tl:
+        DM(I4, M4) = F3;                                        // v (n - 1) out
+    F15 = F2 * F7;
+    F3 = F11 + F15;
+    DM(I4, M4) = F3;            // v (31)
+    DM(10, I1) = F0;
+    DM(12, I1) = F7;
+    F2 = DM(_rt_yb + 272);      // y' (31): the DC blocker's last input for the next block
+    DM(18, I1) = F2;
+    BIT CLR MODE1 0x200000;
+    NOP;
+    RTS;
+
+// Pass 3, SIMD: the cabinet R1 on _rt_vb + 8 into I4 (pairs), its z1 and z2 pairs at byte R2 of the state (I1).
+// y = b0 v + z1; z1 = (b1 v + z2) - a1 y; z2 = b2 v - a2 y. Pipelined so that no instruction reads the float result of
+// the one before: b0 v and b1 v of pair n + 1 in pass n.
 _rt_cab:
-    R3 = 20;                    // 5 coefficients of 4 bytes
+    R3 = 40;                    // 5 coefficient pairs of 8 bytes
     R1 = R1 * R3 (SSI);
     R3 = _rt_cabs;
     R1 = R1 + R3;
-    I0 = R1;
-    F8 = DM(0, I0);             // b0
-    F9 = DM(1, I0);             // b1
-    F10 = DM(2, I0);            // b2
-    F11 = DM(3, I0);            // a1
-    F12 = DM(4, I0);            // a2
-    R1 = DM(_rt_k_flt);
-    R1 = R1 + R2;
     I2 = R1;
-    F1 = DM(0, I2);             // z1
-    F2 = DM(1, I2);             // z2
-    I0 = _rt_s1;
-    LCNTR = R15, DO _rt_cab_s UNTIL LCE;
-    F0 = DM(I0, M6);            // v
-    F3 = F0 * F8;
-    F3 = F3 + F1;               // y = b0 v + z1
-    F4 = F0 * F9;
-    F5 = F3 * F11;
-    F4 = F4 - F5;
-    F1 = F4 + F2;               // z1 = b1 v - a1 y + z2
-    F4 = F0 * F10;
-    F5 = F3 * F12;
-    F2 = F4 - F5;               // z2 = b2 v - a2 y
-_rt_cab_s:
-    DM(I4, M6) = F3;
-    DM(0, I2) = F1;
-    DM(1, I2) = F2;
-    R1 = DM(_rt_k_flt);
-    I2 = R1;
+    R3 = I1;
+    R3 = R2 + R3;               // the z pair (R3: F2 takes a2 below)
+    I8 = _rt_vb + 16;           // v (1)
+    BIT SET MODE1 0x200000;
+    NOP;
+    F4 = DM(0, I2);             // b0
+    F5 = DM(2, I2);             // b1
+    F6 = DM(4, I2);             // b2
+    F1 = DM(6, I2);             // a1
+    F2 = DM(8, I2);             // a2
+    I2 = R3;
+    F12 = DM(0, I2);            // z1
+    F13 = DM(2, I2);            // z2
+    F0 = DM(_rt_vb + 8);        // v (0)
+    F8 = F0 * F4;
+    F9 = F0 * F5;
+    LCNTR = 32, DO _rt_cb UNTIL LCE;
+        F11 = F0 * F6, F7 = F8 + F12;                           // b2 v; y
+        F10 = F9 + F13;                                         // b1 v + z2
+        F14 = F1 * F7, DM(I4, M4) = F7, F0 = PM(I8, M8);        // a1 y; y out; the next v
+        F15 = F2 * F7;                                          // a2 y
+        F8 = F0 * F4, F12 = F10 - F14;                          // b0 v (n + 1); z1
+_rt_cb:
+        F9 = F0 * F5, F13 = F11 - F15;                          // b1 v (n + 1); z2
+    DM(0, I2) = F12;
+    DM(2, I2) = F13;
+    BIT CLR MODE1 0x200000;
+    NOP;
+    RTS;
+
+// A cabinet crossfade, SIMD: w = w_now + x (w_next - w_now), x from _rt_k_x0 by _rt_k_xs a sample, in _rt_wb.
+_rt_blend:
+    F6 = DM(_rt_k_x0);
+    F7 = DM(_rt_k_xs);
+    S6 = R6;
+    S7 = R7;
+    I0 = _rt_wb;
+    I8 = _rt_w2;
+    I4 = _rt_wb;
+    BIT SET MODE1 0x200000;
+    NOP;
+    LCNTR = 32, DO _rt_bl UNTIL LCE;
+        R3 = PASS R3, F0 = DM(I0, M4), F1 = PM(I8, M8);
+        F1 = F1 - F0;
+        F1 = F1 * F6;
+        F6 = F6 + F7;
+        F0 = F0 + F1;
+_rt_bl:
+        DM(I4, M4) = F0;
+    BIT CLR MODE1 0x200000;
+    NOP;
+    RTS;
+
+// Pass 5: out = x + m (w - x) from the pairs (_rt_xb + 8, _rt_wb) into the two voice blocks, m from _rt_k_m0 by _rt_k_ms
+// a sample; a settled full mix copies the pairs.
+_rt_mix:
+    R1 = DM(_rt_k_blk0);
+    I4 = R1;
+    R1 = DM(_rt_k_blk1);
+    I12 = R1;
+    F6 = DM(_rt_k_m0);
+    F7 = DM(_rt_k_ms);
+    R1 = PASS R7;
+    IF NE JUMP _rt_ramp;
+    F2 = 1.0;
+    COMP(F6, F2);
+    IF NE JUMP _rt_ramp;
+    I0 = _rt_wb;
+    I8 = _rt_wb + 4;
+    R3 = PASS R3, F0 = DM(I0, M4), F1 = PM(I8, M8);
+    LCNTR = 15, DO _rt_cp UNTIL LCE;
+        R3 = PASS R3, DM(I4, M6) = F0, PM(I12, M10) = F1;
+        R3 = PASS R3, F0 = DM(I0, M4), F1 = PM(I8, M8);
+        R3 = PASS R3, DM(I4, M6) = F0, PM(I12, M10) = F1;
+_rt_cp:
+        R3 = PASS R3, F0 = DM(I0, M4), F1 = PM(I8, M8);
+    R3 = PASS R3, DM(I4, M6) = F0, PM(I12, M10) = F1;
+    R3 = PASS R3, F0 = DM(I0, M4), F1 = PM(I8, M8);
+    R3 = PASS R3, DM(I4, M6) = F0, PM(I12, M10) = F1;
+    RTS;
+_rt_ramp:
+    I2 = _rt_xb + 8;
+    I8 = _rt_wb;
+    R3 = PASS R3, F8 = DM(I2, M6), F12 = PM(I8, M10);    // x and w of block 2t
+    LCNTR = 32, DO _rt_mx UNTIL LCE;
+        F0 = F8 - F12, F9 = DM(I2, M6), F13 = PM(I8, M10);  // x - w (2t); x and w of 2t + 1
+        F12 = F0 * F6, F1 = F9 - F13;                     // m (x - w); x - w (2t + 1)
+        F13 = F1 * F6, F2 = F8 - F12;                     // m (x - w); out (2t)
+        F3 = F9 - F13, F8 = DM(I2, M6), F12 = PM(I8, M10);  // out (2t + 1); the next x and w of 2t
+_rt_mx:
+        F6 = F6 + F7, DM(I4, M6) = F2, PM(I12, M10) = F3;   // m; out
     RTS;
 
 .SECTION/DM seg_dmda;
-// The cabinets at 48 kHz, b0 b1 b2 a1 a2 each: OPEN a 7.5 kHz lowpass (Q 0.707), BOX a 2.2 kHz lowpass (Q 2, +6 dB at
-// 2.2 kHz), RADIO a 1.8 kHz bandpass (Q 1, 0 dB at the peak).
-.PKHEX _rt_cabs, 314a0f3e314a8f3e314a0f3e781f33bf52d3843ee97d9d3ce97d1d3de97d9d3c522fe5bf620e5e3fe90fd63d00000000e90fd6bd83e8debf067c4a3f;
+// The cabinets at 48 kHz, b0 b1 b2 a1 a2 each, every coefficient twice (a SIMD pair): OPEN a 7.5 kHz lowpass (Q 0.707), BOX a
+// 2.2 kHz lowpass (Q 2, +6 dB at 2.2 kHz), RADIO a 1.8 kHz bandpass (Q 1, 0 dB at the peak).
+.PKHEX _rt_cabs, 314a0f3e314a0f3e314a8f3e314a8f3e314a0f3e314a0f3e781f33bf781f33bf52d3843e52d3843ee97d9d3ce97d9d3ce97d1d3de97d1d3de97d9d3ce97d9d3c522fe5bf522fe5bf620e5e3f620e5e3fe90fd63de90fd63d0000000000000000e90fd6bde90fd6bd83e8debf83e8debf067c4a3f067c4a3f;
 .GLOBAL _rt_stage;
 .VAR _rt_stage[256];
 .VAR _rt_rec[256];
 .VAR _rt_state[512];
-.VAR _rt_s1[32];
-.VAR _rt_s2[32];
-.VAR _rt_s3[32];
+.VAR _rt_xb[72];                // the x1 pair, 32 input pairs, three zero pairs
+.VAR _rt_yb[72];                // two dummy pairs, the DC blocker's input pair, 32 stage pairs, one spare pair
+.VAR _rt_vb[68];                // a dummy pair, 32 tilt pairs, one spare pair
+.VAR _rt_wb[64];
+.VAR _rt_w2[64];
+.VAR _rt_sv_rs[32];             // R0-R7 with S0-S7, then R8-R15 with S8-S15
 .VAR _rt_calls;
 .VAR _rt_site;
-.VAR _rt_tptr;
-.VAR _rt_k_t;
+.VAR _rt_heavy;
+.VAR _rt_k_tgt;
+.VAR _rt_k_i0;
+.VAR _rt_k_i1;
+.VAR _rt_k_i3;
 .VAR _rt_k_blk0;
 .VAR _rt_k_blk1;
-.VAR _rt_k_blk;
-.VAR _rt_k_flt;
 .VAR _rt_k_g;
 .VAR _rt_k_pk;
 .VAR _rt_k_m0;
@@ -570,28 +766,28 @@ _rt_cab_s:
 .PKDATA _rt_sv_r2, 8;
 .PKDATA _rt_sv_r3, 8;
 .PKDATA _rt_sv_r4, 8;
-.PKDATA _rt_sv_r5, 8;
-.PKDATA _rt_sv_r6, 8;
-.PKDATA _rt_sv_r7, 8;
-.PKDATA _rt_sv_r8, 8;
-.PKDATA _rt_sv_r9, 8;
-.PKDATA _rt_sv_r10, 8;
-.PKDATA _rt_sv_r11, 8;
-.PKDATA _rt_sv_r12, 8;
-.PKDATA _rt_sv_r13, 8;
-.PKDATA _rt_sv_r14, 8;
 .PKDATA _rt_sv_i0, 8;
 .PKDATA _rt_sv_i1, 8;
 .PKDATA _rt_sv_i2, 8;
 .PKDATA _rt_sv_i3, 8;
 .PKDATA _rt_sv_i4, 8;
+.PKDATA _rt_sv_i8, 8;
+.PKDATA _rt_sv_i9, 8;
+.PKDATA _rt_sv_i12, 8;
+.PKDATA _rt_sv_m4, 8;
+.PKDATA _rt_sv_m8, 8;
+.PKDATA _rt_sv_m10, 8;
 .PKDATA _rt_sv_l0, 8;
 .PKDATA _rt_sv_l1, 8;
 .PKDATA _rt_sv_l2, 8;
 .PKDATA _rt_sv_l3, 8;
 .PKDATA _rt_sv_l4, 8;
+.PKDATA _rt_sv_l8, 8;
+.PKDATA _rt_sv_l9, 8;
+.PKDATA _rt_sv_l12, 8;
 .PKDATA _rt_sv_mode1, 8;
 .PKDATA _rt_sv_astatx, 8;
 .PKDATA _rt_sv_astaty, 8;
 .PKDATA _rt_sv_stkyx, 8;
 .PKDATA _rt_sv_stkyy, 8;
+.PKDATA _rt_sv_lcntr, 8;
