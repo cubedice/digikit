@@ -432,6 +432,26 @@ The voice-block costs measured against the publishing and scanning call are as b
   - The publish test stages through the link stand-ins `_dl_xid` and `_dl_cum`.
 - In the emulator, `rattle.device`, `rattle-link`, `rattle-stats`, `rattle-ui` and `rattle-alias` pass.
 
+## The L1 measurement build
+
+**`RATTLE_L1`** **[D]** is a build option of the kernel, a measurement only, like `RATTLE_BENCH`. It is not for a release.
+- **What moves.** It places the records, the state, the work buffers and the SIMD register save (4,560 bytes) in L1 block 2
+  at `0x310000`. Finding 100 shows that block free below its cache, from `0x300000` to `0x31c000`, in the stock image; no
+  DSP source of the device image's tree names an address there, and modules load into the L2 area.
+- **What stays in L2.** The stage stays, since window 5 takes a buffer the module exports, and so do the scalars and the
+  cabinet coefficients.
+- **Start-up.** Nothing loads L1, so the first call zeroes the range once (`_rt_l1_zero`, `_rt_l1_ready`).
+- **The question.** A device run against the L2 build tells how much of the full path's 3.1 cycles an instruction is
+  memory.
+
+**Proof**:
+- **Rig** (`tests/rattle-l1.rig.test.ts`):
+  - with the range filled with garbage first, the L1 build renders bit for bit what the production build renders, over 140
+    calls (both sites, every cabinet, a partial mix, a crossfade, a release, silent and mono tracks);
+  - its state and records in L1 equal the production build's in L2;
+  - the words around the range stay.
+- The production object's code is unchanged (only its source hash).
+
 ## Open **[O]**
 
 - **Aliasing.** Option 1 is done (above). At the top of DRIVE, reaching stock still needs ADAA1 (about +350 a voice block)

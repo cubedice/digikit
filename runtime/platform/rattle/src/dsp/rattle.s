@@ -52,6 +52,23 @@
 #ifndef RT_STATS_BYTES
 #define RT_STATS_BYTES 304
 #endif
+#ifdef RATTLE_L1
+// MEASUREMENT ONLY (finding 383; a bench build, not for a release): the records, the state, the work buffers and the SIMD
+// register save in L1 block 2 below its cache, which the stock image and the device image's modules leave free (finding 100:
+// 0x300000-0x31c000), to measure what L2 costs the kernel on the device. The stage stays in L2 (core/dsp-link's window 5 takes a
+// buffer the module exports), and so do the scalars. Nothing loads L1: the first call zeroes the range once (_rt_l1_zero). The
+// layout is the one of the .VARs below.
+#define RT_L1 0x310000
+#define RT_L1_WORDS 1140
+#define _rt_rec (RT_L1)
+#define _rt_state (RT_L1 + 0x400)
+#define _rt_xb (RT_L1 + 0xc00)
+#define _rt_yb (RT_L1 + 0xd20)
+#define _rt_vb (RT_L1 + 0xe40)
+#define _rt_wb (RT_L1 + 0xf50)
+#define _rt_w2 (RT_L1 + 0x1050)
+#define _rt_sv_rs (RT_L1 + 0x1150)
+#endif
 
 _rt_pre:
     DM(_rt_sv_r0) = R0;
@@ -89,6 +106,11 @@ _rt_run:
     L0 = 0;
     L1 = 0;
     L3 = 0;
+#ifdef RATTLE_L1
+    R1 = DM(_rt_l1_ready);
+    R1 = PASS R1;
+    IF EQ CALL _rt_l1_zero;     // the first call, before the first publish
+#endif
     DM(_rt_site) = R0;
     R1 = DM(_dl_stctl);         // stats on (0 or 1): core/dsp-link's control word 0, written through window 3
     DM(_rt_k_stats) = R1;
@@ -146,6 +168,22 @@ _rt_done:
     R3 = DM(_rt_sv_r3);
     R4 = DM(_rt_sv_r4);
     RTS;
+
+#ifdef RATTLE_L1
+// Nothing loads L1 block 2: zero RATTLE's range of it once. Uses R1, R2 and I0, which _rt_run saved.
+_rt_l1_zero:
+    I0 = RT_L1;
+    R1 = 0;
+    R2 = RT_L1_WORDS;
+_rt_l1_z:
+    DM(0, I0) = R1;
+    MODIFY(I0, 4);
+    R2 = R2 - 1;
+    IF NE JUMP _rt_l1_z;
+    R1 = 1;
+    DM(_rt_l1_ready) = R1;
+    RTS;
+#endif
 
 // Stats on (finding 383): the start of the call, and the path counts from 0.
 _rt_stats0:
@@ -982,6 +1020,7 @@ _rt_mx:
 .PKHEX _rt_cabs, 314a0f3e314a0f3e314a8f3e314a8f3e314a0f3e314a0f3e781f33bf781f33bf52d3843e52d3843ee97d9d3ce97d9d3ce97d1d3de97d1d3de97d9d3ce97d9d3c522fe5bf522fe5bf620e5e3f620e5e3fe90fd63de90fd63d0000000000000000e90fd6bde90fd6bd83e8debf83e8debf067c4a3f067c4a3f;
 .GLOBAL _rt_stage;
 .VAR _rt_stage[256];
+#ifndef RATTLE_L1
 .VAR _rt_rec[256];
 .VAR _rt_state[512];
 .VAR _rt_xb[72];                // the x1 pair, 32 input pairs, three zero pairs
@@ -990,6 +1029,9 @@ _rt_mx:
 .VAR _rt_wb[64];
 .VAR _rt_w2[64];
 .VAR _rt_sv_rs[32];             // R0-R7 with S0-S7, then R8-R15 with S8-S15
+#else
+.VAR _rt_l1_ready;              // (measurement) nonzero once the L1 range is zeroed
+#endif
 .VAR _rt_calls;
 .VAR _rt_site;
 .VAR _rt_heavy;
