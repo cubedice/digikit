@@ -16,6 +16,9 @@ const PRE_NEXT = 0xb9f100;
 const POST_NEXT = 0xb9f200;
 const TABLE = 0x200c0000; // byte address of the 32 block pointers (free L2 above the module data)
 const BLOCKS = 0x200c1000; // voice block v at BLOCKS + 0x80 v (32 floats)
+/** Stand-ins for core/dsp-link's stats control words (`_dl_stctl`: on, clear generation, period) and stats window (`_dk_stats`, 104 words). */
+export const STCTL = 0x200c3000;
+export const STATS = 0x200c3100;
 export const RATE = 48_000;
 export const N = 32;
 
@@ -28,11 +31,13 @@ export class Kernel {
   static async open(text = source, externs: Record<string, number> = {}): Promise<Kernel> {
     const rig = await RawRig.open({
       objects: [{ text, base: 0xb90000 }],
-      externs: { _rt_pre_next: PRE_NEXT, _rt_post_next: POST_NEXT, ...externs },
+      externs: { _rt_pre_next: PRE_NEXT, _rt_post_next: POST_NEXT, _dl_stctl: STCTL, _dk_stats: STATS, ...externs },
       returnSw: PRE_NEXT,
       breaks: [PRE_NEXT, POST_NEXT],
     });
     for (let v = 0; v < 32; v++) rig.poke(TABLE / 4 + v, BLOCKS + 0x80 * v);
+    for (let i = 0; i < 3; i++) rig.poke(STCTL / 4 + i, 0); // stats off
+    for (let i = 0; i < 104; i++) rig.poke(STATS / 4 + i, 0);
     return new Kernel(rig);
   }
   /** Stage a record; the next PRE call publishes it. */

@@ -151,1064 +151,1260 @@
   },
   {
    "addend": 0,
-   "offset": 84,
+   "offset": 82,
+   "section": "seg_pmco",
+   "symbol": "_dl_stctl",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 85,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_stats",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 89,
+   "section": "seg_pmco",
+   "symbol": "_rt_stats0",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 94,
    "section": "seg_pmco",
    "symbol": "_rt_heavy",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 87,
-   "section": "seg_pmco",
-   "symbol": "_rt_calls",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 93,
-   "section": "seg_pmco",
-   "symbol": "_rt_calls",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
    "offset": 97,
    "section": "seg_pmco",
+   "symbol": "_rt_calls",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 103,
+   "section": "seg_pmco",
+   "symbol": "_rt_calls",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 107,
+   "section": "seg_pmco",
    "symbol": "_rt_publish",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 102,
+   "offset": 112,
    "section": "seg_pmco",
    "symbol": "_rt_state",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 105,
+   "offset": 115,
    "section": "seg_pmco",
    "symbol": "_rt_rec",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 119,
+   "offset": 129,
    "section": "seg_pmco",
    "symbol": "_rt_decide",
    "type": "sharc.abs24"
   },
   {
    "addend": 1024,
-   "offset": 133,
+   "offset": 143,
    "section": "seg_pmco",
    "symbol": "_rt_rec",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 137,
+   "offset": 147,
    "section": "seg_pmco",
    "symbol": "_rt_scan",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 140,
+   "offset": 150,
    "section": "seg_pmco",
    "symbol": "_rt_heavy",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 144,
+   "offset": 154,
    "section": "seg_pmco",
    "symbol": "_rt_restore",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 147,
+   "offset": 157,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_stats",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 161,
+   "section": "seg_pmco",
+   "symbol": "_rt_stats1",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 164,
    "section": "seg_pmco",
    "symbol": "_rt_sv_l0",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 150,
+   "offset": 167,
    "section": "seg_pmco",
    "symbol": "_rt_sv_l1",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 153,
+   "offset": 170,
    "section": "seg_pmco",
    "symbol": "_rt_sv_l3",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 156,
+   "offset": 173,
    "section": "seg_pmco",
    "symbol": "_rt_sv_i0",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 159,
+   "offset": 176,
    "section": "seg_pmco",
    "symbol": "_rt_sv_i1",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 162,
+   "offset": 179,
    "section": "seg_pmco",
    "symbol": "_rt_sv_i3",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 165,
+   "offset": 182,
    "section": "seg_pmco",
    "symbol": "_rt_sv_astatx",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 168,
+   "offset": 185,
    "section": "seg_pmco",
    "symbol": "_rt_sv_astaty",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 171,
+   "offset": 188,
    "section": "seg_pmco",
    "symbol": "_rt_sv_r1",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 174,
+   "offset": 191,
    "section": "seg_pmco",
    "symbol": "_rt_sv_r2",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 177,
+   "offset": 194,
    "section": "seg_pmco",
    "symbol": "_rt_sv_r3",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 180,
+   "offset": 197,
    "section": "seg_pmco",
    "symbol": "_rt_sv_r4",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 184,
+   "offset": 203,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_c0",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 208,
+   "section": "seg_pmco",
+   "symbol": "_rt_n_quiet",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 211,
+   "section": "seg_pmco",
+   "symbol": "_rt_n_full",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 217,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_c0",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 221,
+   "section": "seg_pmco",
+   "symbol": "_rt_site",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 304,
+   "offset": 227,
+   "section": "seg_pmco",
+   "symbol": "_dk_stats",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 352,
+   "offset": 260,
+   "section": "seg_pmco",
+   "symbol": "_dk_stats",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 265,
+   "section": "seg_pmco",
+   "symbol": "_rt_n_quiet",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 278,
+   "section": "seg_pmco",
+   "symbol": "_rt_n_full",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 292,
    "section": "seg_pmco",
    "symbol": "_rt_stage",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 187,
+   "offset": 295,
    "section": "seg_pmco",
    "symbol": "_rt_rec",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 197,
+   "offset": 305,
    "section": "seg_pmco",
    "symbol": "_rt_pub_next",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 203,
+   "offset": 311,
    "section": "seg_pmco",
    "symbol": "_rt_pub_next",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 212,
-   "section": "seg_pmco",
-   "symbol": "_rt_pub_next",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 265,
-   "section": "seg_pmco",
-   "symbol": "_rt_pub_t",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 290,
-   "section": "seg_pmco",
-   "symbol": "_rt_routed",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 298,
-   "section": "seg_pmco",
-   "symbol": "_rt_routed",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 306,
-   "section": "seg_pmco",
-   "symbol": "_rt_site",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 314,
-   "section": "seg_pmco",
-   "symbol": "_rt_work",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
    "offset": 320,
    "section": "seg_pmco",
+   "symbol": "_rt_pub_next",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 373,
+   "section": "seg_pmco",
+   "symbol": "_rt_pub_t",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 398,
+   "section": "seg_pmco",
+   "symbol": "_rt_routed",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 406,
+   "section": "seg_pmco",
+   "symbol": "_rt_routed",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 414,
+   "section": "seg_pmco",
+   "symbol": "_rt_site",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 422,
+   "section": "seg_pmco",
+   "symbol": "_rt_work",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 428,
+   "section": "seg_pmco",
    "symbol": "_rt_k_tgt",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 323,
+   "offset": 431,
    "section": "seg_pmco",
    "symbol": "_rt_k_i0",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 326,
+   "offset": 434,
    "section": "seg_pmco",
    "symbol": "_rt_k_i1",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 329,
+   "offset": 437,
    "section": "seg_pmco",
    "symbol": "_rt_k_i3",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 332,
+   "offset": 440,
    "section": "seg_pmco",
    "symbol": "_rt_heavy",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 336,
+   "offset": 444,
    "section": "seg_pmco",
    "symbol": "_rt_save",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 339,
+   "offset": 447,
    "section": "seg_pmco",
    "symbol": "_rt_one",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 342,
+   "offset": 450,
    "section": "seg_pmco",
    "symbol": "_rt_k_i0",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 345,
+   "offset": 453,
    "section": "seg_pmco",
    "symbol": "_rt_k_i1",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 348,
+   "offset": 456,
    "section": "seg_pmco",
    "symbol": "_rt_k_i3",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 352,
+   "offset": 460,
    "section": "seg_pmco",
    "symbol": "_rt_sv_i2",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 355,
+   "offset": 463,
    "section": "seg_pmco",
    "symbol": "_rt_sv_i4",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 358,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_i8",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 361,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_i9",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 364,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_i12",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 367,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_m4",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 370,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_m8",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 373,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_m10",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 376,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_l2",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 379,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_l4",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 382,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_l8",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 385,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_l9",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 388,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_l12",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 391,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_mode1",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 394,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_stkyx",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 397,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_stkyy",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 400,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_lcntr",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 419,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_rs",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 64,
-   "offset": 422,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_rs",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 462,
-   "section": "seg_pmco",
-   "symbol": "_rt_heavy",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
    "offset": 466,
    "section": "seg_pmco",
-   "symbol": "_rt_sv_rs",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 64,
-   "offset": 469,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_rs",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 500,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_mode1",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 504,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_stkyx",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 507,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_stkyy",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 510,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_lcntr",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 513,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_i2",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 516,
-   "section": "seg_pmco",
-   "symbol": "_rt_sv_i4",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 519,
-   "section": "seg_pmco",
    "symbol": "_rt_sv_i8",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 522,
+   "offset": 469,
    "section": "seg_pmco",
    "symbol": "_rt_sv_i9",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 525,
+   "offset": 472,
    "section": "seg_pmco",
    "symbol": "_rt_sv_i12",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 528,
+   "offset": 475,
    "section": "seg_pmco",
    "symbol": "_rt_sv_m4",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 531,
+   "offset": 478,
    "section": "seg_pmco",
    "symbol": "_rt_sv_m8",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 534,
+   "offset": 481,
    "section": "seg_pmco",
    "symbol": "_rt_sv_m10",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 537,
+   "offset": 484,
    "section": "seg_pmco",
    "symbol": "_rt_sv_l2",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 540,
+   "offset": 487,
    "section": "seg_pmco",
    "symbol": "_rt_sv_l4",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 543,
+   "offset": 490,
    "section": "seg_pmco",
    "symbol": "_rt_sv_l8",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 546,
+   "offset": 493,
    "section": "seg_pmco",
    "symbol": "_rt_sv_l9",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 549,
+   "offset": 496,
    "section": "seg_pmco",
    "symbol": "_rt_sv_l12",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 555,
+   "offset": 499,
    "section": "seg_pmco",
-   "symbol": "_rt_k_blk0",
+   "symbol": "_rt_sv_mode1",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 560,
+   "offset": 502,
    "section": "seg_pmco",
-   "symbol": "_rt_k_blk1",
+   "symbol": "_rt_sv_stkyx",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 568,
+   "offset": 505,
    "section": "seg_pmco",
-   "symbol": "_rt_clear",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 571,
-   "section": "seg_pmco",
-   "symbol": "_rt_k_tgt",
+   "symbol": "_rt_sv_stkyy",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 595,
+   "offset": 508,
    "section": "seg_pmco",
-   "symbol": "_rt_k_m0",
+   "symbol": "_rt_sv_lcntr",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 598,
+   "offset": 527,
    "section": "seg_pmco",
-   "symbol": "_rt_k_ms",
+   "symbol": "_rt_sv_rs",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 64,
+   "offset": 530,
+   "section": "seg_pmco",
+   "symbol": "_rt_sv_rs",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 570,
+   "section": "seg_pmco",
+   "symbol": "_rt_heavy",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 574,
+   "section": "seg_pmco",
+   "symbol": "_rt_sv_rs",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 64,
+   "offset": 577,
+   "section": "seg_pmco",
+   "symbol": "_rt_sv_rs",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 608,
+   "section": "seg_pmco",
+   "symbol": "_rt_sv_mode1",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 612,
+   "section": "seg_pmco",
+   "symbol": "_rt_sv_stkyx",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
    "offset": 615,
    "section": "seg_pmco",
-   "symbol": "_rt_fading",
-   "type": "sharc.abs24"
+   "symbol": "_rt_sv_stkyy",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 618,
+   "section": "seg_pmco",
+   "symbol": "_rt_sv_lcntr",
+   "type": "sharc.abs32"
   },
   {
    "addend": 0,
    "offset": 621,
    "section": "seg_pmco",
-   "symbol": "_rt_fading",
-   "type": "sharc.abs24"
+   "symbol": "_rt_sv_i2",
+   "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 649,
+   "offset": 624,
    "section": "seg_pmco",
-   "symbol": "_rt_xf",
-   "type": "sharc.abs24"
+   "symbol": "_rt_sv_i4",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 627,
+   "section": "seg_pmco",
+   "symbol": "_rt_sv_i8",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 630,
+   "section": "seg_pmco",
+   "symbol": "_rt_sv_i9",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 633,
+   "section": "seg_pmco",
+   "symbol": "_rt_sv_i12",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 636,
+   "section": "seg_pmco",
+   "symbol": "_rt_sv_m4",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 639,
+   "section": "seg_pmco",
+   "symbol": "_rt_sv_m8",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 642,
+   "section": "seg_pmco",
+   "symbol": "_rt_sv_m10",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 645,
+   "section": "seg_pmco",
+   "symbol": "_rt_sv_l2",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 648,
+   "section": "seg_pmco",
+   "symbol": "_rt_sv_l4",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 651,
+   "section": "seg_pmco",
+   "symbol": "_rt_sv_l8",
+   "type": "sharc.abs32"
   },
   {
    "addend": 0,
    "offset": 654,
    "section": "seg_pmco",
-   "symbol": "_rt_xf",
-   "type": "sharc.abs24"
+   "symbol": "_rt_sv_l9",
+   "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 659,
+   "offset": 657,
    "section": "seg_pmco",
-   "symbol": "_rt_k_x0",
+   "symbol": "_rt_sv_l12",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 663,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_blk0",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
    "offset": 668,
    "section": "seg_pmco",
-   "symbol": "_rt_k_xs",
+   "symbol": "_rt_k_blk1",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 671,
+   "offset": 676,
    "section": "seg_pmco",
-   "symbol": "_rt_k_x1",
+   "symbol": "_rt_clear",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 679,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_tgt",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 711,
+   "offset": 700,
    "section": "seg_pmco",
-   "symbol": "_rt_k_g",
-   "type": "sharc.abs32"
+   "symbol": "_rt_cabinet",
+   "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 716,
+   "offset": 707,
    "section": "seg_pmco",
-   "symbol": "_rt_k_pk",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 719,
-   "section": "seg_pmco",
-   "symbol": "_rt_in",
+   "symbol": "_rt_cabinet",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
    "offset": 723,
    "section": "seg_pmco",
-   "symbol": "_rt_sound",
+   "symbol": "_rt_cabinet",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
    "offset": 726,
    "section": "seg_pmco",
-   "symbol": "_rt_quiet",
+   "symbol": "_rt_zero",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 730,
+   "offset": 729,
    "section": "seg_pmco",
-   "symbol": "_rt_tail",
+   "symbol": "_rt_cabinet",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 733,
+   "offset": 740,
    "section": "seg_pmco",
-   "symbol": "_rt_shape",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 736,
-   "section": "seg_pmco",
-   "symbol": "_rt_tilt",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 741,
-   "section": "seg_pmco",
-   "symbol": "_rt_wb",
+   "symbol": "_rt_n_quiet",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 746,
+   "offset": 744,
    "section": "seg_pmco",
-   "symbol": "_rt_cab",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 749,
-   "section": "seg_pmco",
-   "symbol": "_rt_k_x1",
+   "symbol": "_rt_n_quiet",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
    "offset": 754,
    "section": "seg_pmco",
-   "symbol": "_rt_out",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 759,
-   "section": "seg_pmco",
-   "symbol": "_rt_w2",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 764,
-   "section": "seg_pmco",
-   "symbol": "_rt_cab",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 767,
-   "section": "seg_pmco",
-   "symbol": "_rt_blend",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 770,
-   "section": "seg_pmco",
-   "symbol": "_rt_mix",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 773,
-   "section": "seg_pmco",
-   "symbol": "_rt_k_pk",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 784,
-   "section": "seg_pmco",
-   "symbol": "_rt_env",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 814,
-   "section": "seg_pmco",
-   "symbol": "_rt_k_x1",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 910,
-   "section": "seg_pmco",
-   "symbol": "_rt_xb",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 4,
-   "offset": 915,
-   "section": "seg_pmco",
-   "symbol": "_rt_xb",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 918,
-   "section": "seg_pmco",
-   "symbol": "_rt_k_blk0",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 923,
-   "section": "seg_pmco",
-   "symbol": "_rt_k_blk1",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 8,
-   "offset": 928,
-   "section": "seg_pmco",
-   "symbol": "_rt_xb",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 12,
-   "offset": 931,
-   "section": "seg_pmco",
-   "symbol": "_rt_xb",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 966,
-   "section": "seg_pmco",
-   "symbol": "_rt_k_x1",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 1033,
-   "section": "seg_pmco",
-   "symbol": "_rt_k_g",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 8,
-   "offset": 1061,
-   "section": "seg_pmco",
-   "symbol": "_rt_xb",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 8,
-   "offset": 1064,
-   "section": "seg_pmco",
-   "symbol": "_rt_xb",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 1067,
-   "section": "seg_pmco",
-   "symbol": "_rt_xb",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 1070,
-   "section": "seg_pmco",
-   "symbol": "_rt_yb",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 1131,
-   "section": "seg_pmco",
-   "symbol": "_rt_k_pk",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 256,
-   "offset": 1134,
-   "section": "seg_pmco",
-   "symbol": "_rt_xb",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 260,
-   "offset": 1139,
-   "section": "seg_pmco",
-   "symbol": "_rt_xb",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 24,
-   "offset": 1158,
-   "section": "seg_pmco",
-   "symbol": "_rt_yb",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 16,
-   "offset": 1161,
-   "section": "seg_pmco",
-   "symbol": "_rt_yb",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 1164,
-   "section": "seg_pmco",
-   "symbol": "_rt_vb",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 16,
-   "offset": 1173,
-   "section": "seg_pmco",
-   "symbol": "_rt_yb",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 272,
-   "offset": 1228,
-   "section": "seg_pmco",
-   "symbol": "_rt_yb",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 1241,
-   "section": "seg_pmco",
-   "symbol": "_rt_cabs",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 16,
-   "offset": 1251,
-   "section": "seg_pmco",
-   "symbol": "_rt_vb",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 8,
-   "offset": 1274,
-   "section": "seg_pmco",
-   "symbol": "_rt_vb",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 1311,
-   "section": "seg_pmco",
-   "symbol": "_rt_k_x0",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 1314,
-   "section": "seg_pmco",
-   "symbol": "_rt_k_xs",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 1321,
-   "section": "seg_pmco",
-   "symbol": "_rt_wb",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 1324,
-   "section": "seg_pmco",
-   "symbol": "_rt_w2",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 1327,
-   "section": "seg_pmco",
-   "symbol": "_rt_wb",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 1360,
-   "section": "seg_pmco",
-   "symbol": "_rt_k_blk0",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 1365,
-   "section": "seg_pmco",
-   "symbol": "_rt_k_blk1",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 1370,
-   "section": "seg_pmco",
    "symbol": "_rt_k_m0",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1373,
+   "offset": 757,
    "section": "seg_pmco",
    "symbol": "_rt_k_ms",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1377,
+   "offset": 774,
    "section": "seg_pmco",
-   "symbol": "_rt_ramp",
+   "symbol": "_rt_fading",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1384,
+   "offset": 780,
    "section": "seg_pmco",
-   "symbol": "_rt_ramp",
+   "symbol": "_rt_fading",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1387,
+   "offset": 808,
+   "section": "seg_pmco",
+   "symbol": "_rt_xf",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 813,
+   "section": "seg_pmco",
+   "symbol": "_rt_xf",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 818,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_x0",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 827,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_xs",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 830,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_x1",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 835,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_pk",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 838,
+   "section": "seg_pmco",
+   "symbol": "_rt_in",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 842,
+   "section": "seg_pmco",
+   "symbol": "_rt_sound",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 845,
+   "section": "seg_pmco",
+   "symbol": "_rt_quiet",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 849,
+   "section": "seg_pmco",
+   "symbol": "_rt_sound",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 856,
+   "section": "seg_pmco",
+   "symbol": "_rt_n_quiet",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 860,
+   "section": "seg_pmco",
+   "symbol": "_rt_n_quiet",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 863,
+   "section": "seg_pmco",
+   "symbol": "_rt_tail",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 870,
+   "section": "seg_pmco",
+   "symbol": "_rt_n_full",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 874,
+   "section": "seg_pmco",
+   "symbol": "_rt_n_full",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 914,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_g",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 917,
+   "section": "seg_pmco",
+   "symbol": "_rt_shape",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 920,
+   "section": "seg_pmco",
+   "symbol": "_rt_tilt",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 925,
    "section": "seg_pmco",
    "symbol": "_rt_wb",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 930,
+   "section": "seg_pmco",
+   "symbol": "_rt_cab",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 933,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_x1",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 938,
+   "section": "seg_pmco",
+   "symbol": "_rt_out",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 943,
+   "section": "seg_pmco",
+   "symbol": "_rt_w2",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 948,
+   "section": "seg_pmco",
+   "symbol": "_rt_cab",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 951,
+   "section": "seg_pmco",
+   "symbol": "_rt_blend",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 954,
+   "section": "seg_pmco",
+   "symbol": "_rt_mix",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 957,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_pk",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 968,
+   "section": "seg_pmco",
+   "symbol": "_rt_env",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 998,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_x1",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1096,
+   "section": "seg_pmco",
+   "symbol": "_rt_xb",
    "type": "sharc.abs32"
   },
   {
    "addend": 4,
-   "offset": 1390,
-   "section": "seg_pmco",
-   "symbol": "_rt_wb",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 8,
-   "offset": 1421,
+   "offset": 1101,
    "section": "seg_pmco",
    "symbol": "_rt_xb",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1424,
+   "offset": 1104,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_blk0",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1109,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_blk1",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 8,
+   "offset": 1114,
+   "section": "seg_pmco",
+   "symbol": "_rt_xb",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 12,
+   "offset": 1117,
+   "section": "seg_pmco",
+   "symbol": "_rt_xb",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1154,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_blk0",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1159,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_blk1",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1249,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_x1",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1316,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_g",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 8,
+   "offset": 1344,
+   "section": "seg_pmco",
+   "symbol": "_rt_xb",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 8,
+   "offset": 1347,
+   "section": "seg_pmco",
+   "symbol": "_rt_xb",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1350,
+   "section": "seg_pmco",
+   "symbol": "_rt_xb",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1353,
+   "section": "seg_pmco",
+   "symbol": "_rt_yb",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1414,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_pk",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 256,
+   "offset": 1417,
+   "section": "seg_pmco",
+   "symbol": "_rt_xb",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 260,
+   "offset": 1422,
+   "section": "seg_pmco",
+   "symbol": "_rt_xb",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 24,
+   "offset": 1441,
+   "section": "seg_pmco",
+   "symbol": "_rt_yb",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 16,
+   "offset": 1444,
+   "section": "seg_pmco",
+   "symbol": "_rt_yb",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1447,
+   "section": "seg_pmco",
+   "symbol": "_rt_vb",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 16,
+   "offset": 1456,
+   "section": "seg_pmco",
+   "symbol": "_rt_yb",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 272,
+   "offset": 1511,
+   "section": "seg_pmco",
+   "symbol": "_rt_yb",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1524,
+   "section": "seg_pmco",
+   "symbol": "_rt_cabs",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 16,
+   "offset": 1534,
+   "section": "seg_pmco",
+   "symbol": "_rt_vb",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 8,
+   "offset": 1557,
+   "section": "seg_pmco",
+   "symbol": "_rt_vb",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1594,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_x0",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1597,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_xs",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1604,
+   "section": "seg_pmco",
+   "symbol": "_rt_wb",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1607,
+   "section": "seg_pmco",
+   "symbol": "_rt_w2",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1610,
+   "section": "seg_pmco",
+   "symbol": "_rt_wb",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1643,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_blk0",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1648,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_blk1",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1653,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_m0",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1656,
+   "section": "seg_pmco",
+   "symbol": "_rt_k_ms",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1660,
+   "section": "seg_pmco",
+   "symbol": "_rt_ramp",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 1667,
+   "section": "seg_pmco",
+   "symbol": "_rt_ramp",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 1670,
+   "section": "seg_pmco",
+   "symbol": "_rt_wb",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 4,
+   "offset": 1673,
+   "section": "seg_pmco",
+   "symbol": "_rt_wb",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 8,
+   "offset": 1704,
+   "section": "seg_pmco",
+   "symbol": "_rt_xb",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1707,
    "section": "seg_pmco",
    "symbol": "_rt_wb",
    "type": "sharc.abs32"
@@ -1217,17 +1413,17 @@
  "sections": [
   {
    "align": 8,
-   "hex": "001100000000800f0000be060000000000100000000075c27e713f893e043fa83e0600000000001100000000800f0100be06000000000010000000007e71bf893e043fe83e0600000000011100000000021100000000031100000000041100000000101100000000111100000000131100000000301100000000311100000000331100000000761100000000771100000000b00f0000b10f0000b30f0000001100000000810f0000011100000000011000000000820f010012c001110000000000c28006000000007e713f88110f00000000130f00000000089680000892000112cd0892030112cd0892070112cda006000000000016000008000116000080000316000040003f71bf80020f0000000012c302060000000001100000000011c2a00600000000301000000000311000000000331000000000101000000000111000000000131000000000761000000000771000000000011000000000021000000000031000000000041000000000be0a100f00000000130f00000000840f0000089080000896000112c300060000000008900f0112c320060000000008900801830fff0023cc24c320060000000008900101089701010890020108970201089003010897030108900401089704010890050108970501089006010897060108900701089707010890080108970801089009010897090108978000001600004000031600004000830f010043c0830f100043c30206000000003e0a00000000089680003e02007811e8830f01000896020113c32001000033220896810013cc0892830113c3000600000000800133220892000244c22006000000000893830031c20893070101100000000031c3a00a0892800012cd20060000000008938700be0a02110000000010110000000011110000000013110000000001100000000011c2800600000000be0600000000101000000000111000000000131000000000be0a1211000000001411000000001811000000001911000000001c11000000002411000000002811000000002a11000000003211000000003411000000003811000000003911000000003c1100000000721100000000781100000000791100000000681100000000b20f0000b40f0000b80f0000b90f0000bc0f0000a40f0200a80f0200aa0f0100120f00000000180f000000002214c00000a002142100000001002035020400102235820410112435020520122635820530132835020640142a35820650152c35020760162e35820770172214200000000100810f0100011100000000be0a120f00000000180f0000000002142000000001000025020410110225820400100425020500100625820500100825020600100a25820600100c25020700100e258207001072100000000001007810000000007910000000006810000000001210000000001410000000001810000000001910000000001c10000000002410000000002810000000002a10000000003210000000003410000000003810000000003910000000003c1000000000be0a0890800001110000000008908100011100000000089601020892870011c280060000000008100000000008928003010f883d8d8888017112880171238e0182198e0193290893800488019722010f003d000021cf0711000000000211000000003e02007824ff810f030021cc810f020086012112089286018a0130132006000000000892840021c300060000000008930501810f000008939400089395000893960008939700010f003e000088013114010f803f00008e0141140892840021c32006000000008a013013200600000000840f000003110000000088014322010f003d000021cf021100000000041100000000089685000892010112cf020f803f000012c88c011040020f00400000930110058801252505cf930110058801252505cf0896830001cf0892820001c9020f003f000002cf01c808930200001100000000810f0000011100000000be060000000099c2200600000000be060000000011c2000600000000be0600000000be060000000008928400140f00000000820f3800be06000000000310000000008a01301300060000000008928500140f00000000820f5000be0600000000be0600000000be060000000009100000000008928100020f783fec5112cf8a0190190006000000008c019053040f003f0000050fc03f00009301330669cf64cf8801562636cf9301330669cf64cf8801562636cf39cf8e0113210893810004100000000008930602010f803f000041cb820a08928500089384000892940008938e000892950008938f0008929600089390000892970008939100810f000008938600be0a810f0000089388000893890008938a0008938b0008938c0008938d0008938e0008938f000893900008939100089392000893930008939400089395000893960008939700089386003e02007824ff830f030023cc830f02008601231208930401089305010896830008938200810f010008938700be0a08928800011100000000089289000111000000000110000000003e703f8a0110000000003e703f8e100f00000000180f00000000812984108828000c000f0c0020318400801881298410811820318400801881298410811820318400801881298410811820318400801884018119be0a810f01000210000000008a012012a00a840f0000089288013e628b4930028e0142243e628b5130028e0142243e628b5930028e0142243e628b6130028e0142243e628b6930028e0142243e628b7130028e0142243e628b7930028e0142243e628b8130028e0142243e628b8930028e0142248b0130028e014224020fd63395bf42cba20a810f0000be0a001000000000010f353ff30401cf0896890093010105880105148a01502508968400020f353ff3049301120c7e703f2a7e70bfaafe703f2e100f00000000120f00000000140f00000000190f000000000214200000000100080fc03f0000030f353ff304890f00008e0f0000000c002321003e595e00a6b92e218847ad1a3e0158001cdb3e550800ac1a3e010e00b3313e010e00a3323e011300110e3e011300220f3e01590032e73e01590003a63e011300170f2214200000000100be753f858e019a290911000000000110000000000893880001100000000008938900be0a08960601010fb53ff30421cf0896070361cf3f703f297f703f2b100f00000000180f00000000140f000000000214200000000100089212060c110000000008920a0008928c03010f693fdc95040f7e3f52b8050fb33d23518b0f00001021020630139301040d88018c29000c002012003e015800b5f010211306170a3e0158001fe33e01590000d93e0158002ab73e59808100009301270f8801bf13339908930a0008938c03021000000000089312012214200000000100be0a830f280013c7030f0000000013c03e703f893e71bf8180012313180f00000000021420000000010008940002089482020894040308948600089408013f703f8908940006089482060010000000009301040893010509000c002012003e01580020b73e0108009d1a0e391300170e3e011300270f3e0159000a8c3e0159001f9d08950006089582062214200000000100be0a0610000000000710000000007f703f2b7f70bfab100f00000000180f00000000140f000000000214200000000100000c002012000021820030133e01080010213e01130016013e01080067163e01080001103e59008000002214200000000100be0a0110000000003e703f8a0110000000003e703f8e06100000000007100000000017c2200600000000020f803f000062cb200600000000100f00000000180f00000000002182003013000c000f0c00a13982103013002182003013a13982103013002182003013a13982103013002182003013a13982103013be0a120f00000000180f00000000902502163013000c00200f00922588168c203e01590025c13e01590060d2902508169d23a53988116716be0a",
+   "hex": "001100000000800f0000be060000000000100000000075c27e713f893e043fa83e0600000000001100000000800f0100be06000000000010000000007e71bf893e043fe83e0600000000011100000000021100000000031100000000041100000000101100000000111100000000131100000000301100000000311100000000331100000000761100000000771100000000b00f0000b10f0000b30f000000110000000001100000000001110000000011c2a00600000000810f0000011100000000011000000000820f010012c001110000000000c28006000000007e713f88110f00000000130f00000000089680000892000112cd0892030112cd0892070112cda006000000000016000008000116000080000316000040003f71bf80020f0000000012c302060000000001100000000011c2a0060000000001100000000011c2a00600000000301000000000311000000000331000000000101000000000111000000000131000000000761000000000771000000000011000000000021000000000031000000000041000000000be0abe76bf80011100000000810f0000011100000000011100000000be0abe76bf8002100000000012c1021000000000830f180023c7030f0000000023c03f703f080890800133c5089180010890810131c0089181010890820182013053089182010890830186013123089183010890850131c008918501030f000000003f703f880110000000000890800131c0089180010890850131c0089185010110000000000890860131c00891860108908b0131c008918b01be0a100f00000000130f00000000840f0000089080000896000112c300060000000008900f0112c320060000000008900801830fff0023cc24c320060000000008900101089701010890020108970201089003010897030108900401089704010890050108970501089006010897060108900701089707010890080108970801089009010897090108978000001600004000031600004000830f010043c0830f100043c30206000000003e0a00000000089680003e02007811e8830f01000896020113c32001000033220896810013cc0892830113c3000600000000800133220892000244c22006000000000893830031c20893070101100000000031c3a00a0892800012cd20060000000008938700be0a02110000000010110000000011110000000013110000000001100000000011c2800600000000be0600000000101000000000111000000000131000000000be0a1211000000001411000000001811000000001911000000001c11000000002411000000002811000000002a11000000003211000000003411000000003811000000003911000000003c1100000000721100000000781100000000791100000000681100000000b20f0000b40f0000b80f0000b90f0000bc0f0000a40f0200a80f0200aa0f0100120f00000000180f000000002214c00000a002142100000001002035020400102235820410112435020520122635820530132835020640142a35820650152c35020760162e35820770172214200000000100810f0100011100000000be0a120f00000000180f0000000002142000000001000025020410110225820400100425020500100625820500100825020600100a25820600100c25020700100e258207001072100000000001007810000000007910000000006810000000001210000000001410000000001810000000001910000000001c10000000002410000000002810000000002a10000000003210000000003410000000003810000000003910000000003c1000000000be0a0890800001110000000008908100011100000000089601020892870011c280060000000008100000000008928003010f883d8d8888017112880171238e0182198e019329089380040892980011c2000600000000089286018a0130132006000000003e02007824ff810f030021cc810f0200860121120892840021c3200600000000be060000000020060000000008928100020f783fec5112cf0893810001100000000011c5011100000000be0a88019722010f003d000021cf0711000000000211000000003e02007824ff810f030021cc810f020086012112089286018a0130132006000000000892840021c300060000000008930501810f000008939400089395000893960008939700010f003e000088013114010f803f00008e0141140892840021c32006000000008a013013200600000000840f000003110000000088014322010f003d000021cf021100000000041100000000810f0000011100000000be060000000099c2200600000000be060000000011c2200600000000810f01000893980001100000000011c50111000000003e0600000000810f00000893980001100000000011c5011100000000089685000892010112cf020f803f000012c88c011040020f00400000930110058801252505cf930110058801252505cf0896830001cf0892820001c9020f003f000002cf01c808930200001100000000be0600000000be060000000008928400140f00000000820f3800be06000000000310000000008a01301300060000000008928500140f00000000820f5000be0600000000be0600000000be060000000009100000000008928100020f783fec5112cf8a0190190006000000008c019053040f003f0000050fc03f00009301330669cf64cf8801562636cf9301330669cf64cf8801562636cf39cf8e0113210893810004100000000008930602010f803f000041cb820a08928500089384000892940008938e000892950008938f0008929600089390000892970008939100810f000008938600be0a810f0000089388000893890008938a0008938b0008938c0008938d0008938e0008938f00089390000893910008939200089393000893940008939500089396000893970008939800089386003e02007824ff830f030023cc830f02008601231208930401089305010896830008938200810f010008938700be0a08928800011100000000089289000111000000000110000000003e703f8a0110000000003e703f8e100f00000000180f00000000812984108828000c000f0c0020318400801881298410811820318400801881298410811820318400801881298410811820318400801881cd0a0fff7fffff84018a09be0a0110000000003e703f8a0110000000003e703f8e021420000000010001298400bb2b05298401b01b01298400b11bb2cdb3cd05298401b01b01298400b11bb2cdb3cd05298401b01b01298400b11bb2cdb3cd05298401b01b01298400b11bb2cdb3cd05298401b01b01298400b11bb2cdb3cd05298401b01b01298400b11bb2cdb3cd05298401b01b01298400b11bb2cdb3cd05298401b01b01298400b11bb2cdb3cd2214200000000100bf753f86bccd0c0fff7fffffbcccbe0a810f01000210000000008a012012a00a840f0000089288013e628b4930028e0142243e628b5130028e0142243e628b5930028e0142243e628b6130028e0142243e628b6930028e0142243e628b7130028e0142243e628b7930028e0142243e628b8130028e0142243e628b8930028e0142248b0130028e014224020fd63395bf42cba20a810f0000be0a001000000000010f353ff30401cf0896890093010105880105148a01502508968400020f353ff3049301120c7e703f2a7e70bfaafe703f2e100f00000000120f00000000140f00000000190f000000000214200000000100080fc03f0000030f353ff304890f00008e0f0000000c002321003e595e00a6b92e218847ad1a3e0158001cdb3e550800ac1a3e010e00b3313e010e00a3323e011300110e3e011300220f3e01590032e73e01590003a63e011300170f2214200000000100be753f858e019a290911000000000110000000000893880001100000000008938900be0a08960601010fb53ff30421cf0896070361cf3f703f297f703f2b100f00000000180f00000000140f000000000214200000000100089212060c110000000008920a0008928c03010f693fdc95040f7e3f52b8050fb33d23518b0f00001021020630139301040d88018c29000c002012003e015800b5f010211306170a3e0158001fe33e01590000d93e0158002ab73e59808100009301270f8801bf13339908930a0008938c03021000000000089312012214200000000100be0a830f280013c7030f0000000013c03e703f893e71bf8180012313180f00000000021420000000010008940002089482020894040308948600089408013f703f8908940006089482060010000000009301040893010509000c002012003e01580020b73e0108009d1a0e391300170e3e011300270f3e0159000a8c3e0159001f9d08950006089582062214200000000100be0a0610000000000710000000007f703f2b7f70bfab100f00000000180f00000000140f000000000214200000000100000c002012000021820030133e01080010213e01130016013e01080067163e01080001103e59008000002214200000000100be0a0110000000003e703f8a0110000000003e703f8e06100000000007100000000017c2200600000000020f803f000062cb200600000000100f00000000180f00000000002182003013000c000f0c00a13982103013002182003013a13982103013002182003013a13982103013002182003013a13982103013be0a120f00000000180f00000000902502163013000c00200f00922588168c203e01590025c13e01590060d2902508169d23a53988116716be0a",
    "kind": "text",
    "name": "seg_pmco",
-   "size": 2898
+   "size": 3464
   },
   {
    "align": 8,
-   "hex": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "hex": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
    "kind": "data",
    "name": "seg_dmda",
-   "size": 5648
+   "size": 5664
   },
   {
    "align": 4,
@@ -1447,67 +1643,73 @@
    "size": 8
   }
  ],
- "source_sha256": "2ca6c16e66e48d11f4245458b96ab2f1ff758fcaa9744d6f7572b01ce3955dc7",
+ "source_sha256": "407ceacf4dd1b6cad92440e33dfddb4aeda571add96da3edda97dba7330a2d61",
  "symbols": [
   {
    "global": false,
    "name": "_rt_blend",
    "section": "seg_pmco",
-   "value": 1311
+   "value": 1594
   },
   {
    "global": false,
    "name": "_rt_cab",
    "section": "seg_pmco",
-   "value": 1238
+   "value": 1521
+  },
+  {
+   "global": false,
+   "name": "_rt_cabinet",
+   "section": "seg_pmco",
+   "value": 748
   },
   {
    "global": false,
    "name": "_rt_clear",
    "section": "seg_pmco",
-   "value": 849
+   "value": 1033
   },
   {
    "global": false,
    "name": "_rt_decide",
    "section": "seg_pmco",
-   "value": 271
+   "value": 379
   },
   {
    "global": false,
    "name": "_rt_env",
    "section": "seg_pmco",
-   "value": 812
+   "value": 996
   },
   {
    "global": false,
    "name": "_rt_fading",
    "section": "seg_pmco",
-   "value": 636
+   "value": 795
   },
   {
    "global": false,
    "name": "_rt_in",
    "section": "seg_pmco",
-   "value": 908
+   "value": 1094
   },
   {
    "global": false,
    "name": "_rt_mix",
    "section": "seg_pmco",
-   "value": 1360
+   "value": 1643
   },
   {
    "global": false,
    "name": "_rt_one",
    "section": "seg_pmco",
-   "value": 553
+   "value": 661
   },
   {
    "global": false,
    "name": "_rt_out",
    "section": "seg_pmco",
-   "value": 770
+   "value": 954
   },
   {
    "global": true,
@@ -1525,43 +1727,43 @@
    "global": false,
    "name": "_rt_pub_next",
    "section": "seg_pmco",
-   "value": 253
+   "value": 361
   },
   {
    "global": false,
    "name": "_rt_pub_t",
    "section": "seg_pmco",
-   "value": 192
+   "value": 300
   },
   {
    "global": false,
    "name": "_rt_publish",
    "section": "seg_pmco",
-   "value": 184
+   "value": 292
   },
   {
    "global": false,
    "name": "_rt_quiet",
    "section": "seg_pmco",
-   "value": 964
+   "value": 1247
   },
   {
    "global": false,
    "name": "_rt_ramp",
    "section": "seg_pmco",
-   "value": 1421
+   "value": 1704
   },
   {
    "global": false,
    "name": "_rt_restore",
    "section": "seg_pmco",
-   "value": 466
+   "value": 574
   },
   {
    "global": false,
    "name": "_rt_routed",
    "section": "seg_pmco",
-   "value": 306
+   "value": 414
   },
   {
    "global": false,
@@ -1573,49 +1775,67 @@
    "global": false,
    "name": "_rt_save",
    "section": "seg_pmco",
-   "value": 352
+   "value": 460
   },
   {
    "global": false,
    "name": "_rt_scan",
    "section": "seg_pmco",
-   "value": 108
+   "value": 118
   },
   {
    "global": false,
    "name": "_rt_shape",
    "section": "seg_pmco",
-   "value": 1033
+   "value": 1316
   },
   {
    "global": false,
    "name": "_rt_sound",
    "section": "seg_pmco",
-   "value": 733
+   "value": 866
+  },
+  {
+   "global": false,
+   "name": "_rt_stats0",
+   "section": "seg_pmco",
+   "value": 201
+  },
+  {
+   "global": false,
+   "name": "_rt_stats1",
+   "section": "seg_pmco",
+   "value": 215
   },
   {
    "global": false,
    "name": "_rt_tail",
    "section": "seg_pmco",
-   "value": 773
+   "value": 957
   },
   {
    "global": false,
    "name": "_rt_tilt",
    "section": "seg_pmco",
-   "value": 1145
+   "value": 1428
   },
   {
    "global": false,
    "name": "_rt_work",
    "section": "seg_pmco",
-   "value": 320
+   "value": 428
   },
   {
    "global": false,
    "name": "_rt_xf",
    "section": "seg_pmco",
-   "value": 659
+   "value": 818
+  },
+  {
+   "global": false,
+   "name": "_rt_zero",
+   "section": "seg_pmco",
+   "value": 1154
   },
   {
    "global": true,
@@ -1646,6 +1866,12 @@
    "name": "_rt_k_blk1",
    "section": "seg_dmda",
    "value": 5616
+  },
+  {
+   "global": false,
+   "name": "_rt_k_c0",
+   "section": "seg_dmda",
+   "value": 5652
   },
   {
    "global": false,
@@ -1691,6 +1917,12 @@
   },
   {
    "global": false,
+   "name": "_rt_k_stats",
+   "section": "seg_dmda",
+   "value": 5648
+  },
+  {
+   "global": false,
    "name": "_rt_k_tgt",
    "section": "seg_dmda",
    "value": 5596
@@ -1712,6 +1944,18 @@
    "name": "_rt_k_xs",
    "section": "seg_dmda",
    "value": 5640
+  },
+  {
+   "global": false,
+   "name": "_rt_n_full",
+   "section": "seg_dmda",
+   "value": 5660
+  },
+  {
+   "global": false,
+   "name": "_rt_n_quiet",
+   "section": "seg_dmda",
+   "value": 5656
   },
   {
    "global": false,
@@ -1955,6 +2199,18 @@
   },
   {
    "global": true,
+   "name": "_dk_stats",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_dl_stctl",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "_rt_post_next",
    "section": null,
    "value": 0
@@ -1967,7 +2223,7 @@
   }
  ],
  "toolchain": {
-  "instructions_redecoded": "618",
+  "instructions_redecoded": "756",
   "selache_rev": "967c1d1e4d02e41f483181964f0ba333558a1fa7"
  }
 }

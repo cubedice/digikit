@@ -285,13 +285,101 @@ have it.
   - With the bench object in `build/`, `patchkit apply` of core/rattle and core/health on DT2 1.17 links: the extern
     resolves. The committed object stays the production one.
 
+## Silent path on hardware
+
+**What the device showed** (the bench image of c9d54408d on the owner's DTII, measured by the coordinator):
+- With all 16 tracks engaged and the sequencer stopped, RATTLE took +2.2 points of the block. That is about 14,800 cycles,
+  or about 925 cycles per silent track per block.
+- Playing, it took +2.4 points: at any moment most tracks are silent.
+- So on the device RATTLE's real cost was its silent path. The rig counted about 232 instructions for a silent track, so
+  the device paid about 4 times its instruction count, where stock code pays about 1.5 times.
+- In the emulator the skip did engage. With all 16 tracks engaged and nothing playing, the filter state stayed 0 and pass 1
+  never ran. So the cost was cycles, not logic.
+
+**The cause** **[O]**, likely but not measured: memory. Before deciding anything, the old silent path:
+- read both voice blocks (`0x8045b3c0` and up, external DDR on the 2156x);
+- wrote them as 64 pair words into the L2 buffer;
+- then loaded the record and state from L2 and ran the drive and sag maths, a dependent RECIPS and Newton chain.
+
+**The change** **[D]**:
+- **A quiet word.** State word 24 is set when a silent block finds the filters decayed (state words 8-17 under 1e-7, the
+  old check). It is cleared whenever the track is processed or cleared. The filters move only when the track is
+  processed, so the word stands for the check.
+- **The silent path.** A quiet track with no crossfade running and no new cabinet goes straight to `_rt_zero`, right
+  after the mix ramp. `_rt_zero` ORs the 64 input words in place: SIMD paired reads through DM and PM, unrolled, with no
+  stores. When the OR is 0, the block is left as it is, and only the envelope's release (x0.97) and a path count run. There
+  is no pair copy, no gain or sag maths, and no filter.
+- **Anything else** goes on to the full path: the cabinet set-up, the pair copy, the old quiet check (which now sets the
+  quiet word), and then the drive gain, moved to just before pass 1.
+- **-0 is silent.** Both silence tests drop the sign bits, so a block of +0 and -0 is silent. The coordinator's diagnostic
+  found -0 in the voice blocks later in the chain; the old test counted -0 as sound, so a block that carried it never took
+  the skip.
+- **Behaviour.** The drive gain no longer moves on a silent block of a quiet track. It resumes, halfway a block, when the
+  sound comes back, and the envelope still releases. The model (`tests/kernel-model.ts`) does the same.
+
+The silent path, per track, in the rig (the scan, the decision and the call's share included):
+
+| | Before | After |
+| --- | --- | --- |
+| instructions | about 232 | about 120 |
+| reads of the voice blocks | 64 words, one at a time | 64 words in 32 paired reads, plus 2 pairs past the end |
+| stores to the L2 pair buffer | 64 | 0 |
+| other loads and stores (records, state, scratch) | about 64 | about 37 |
+| float maths | the mix ramp, the crossfade set-up, RECIPS with two Newton steps | the mix ramp, one multiply |
+
+In the cost test, a silent block costs 59.8 instructions a voice block, against 115.8. The full path costs 587.8, against
+582.8 (+5: the quiet word, a path count and the stats test). An idle call costs 478 at PRE and 297 at POST, against 471
+and 290.
+
+**Cycle counters** (PROFILE_DSP). While core/dsp-link's stats are on, RATTLE adds to the stats window `_dk_stats`:
+
+| Row | calls | cycles (64-bit), largest call, largest block |
+| --- | --- | --- |
+| 12 | PRE calls | the whole `_rt_run` of each, as a service span does |
+| 13 | POST calls | the same |
+| 14 | tracks that took the silent path | none: the block sum counts the tracks |
+| 15 | tracks that took the full path | none: the block sum counts the tracks |
+
+- **The rows.** The effect rows count up from 8 in the fx registry order, so rows 12 to 15 collide only with 5 effects or
+  more; rows 8 to 10 are in use on the owner's device. `RT_STATS_BYTES` in `rattle.s` moves them.
+- **The switch.** It is core/dsp-link's control word 0 (`_dl_stctl`), which the runtime writes through window 3. RATTLE
+  imports `_dl_stctl` and `_dk_stats` (both global symbols of dsp-link, so neither dsp-link nor `module.toml` changes).
+  core/dsp-link's block tail folds rows 12 to 15 like any other: the largest block, and the block sum back to 0.
+- **Cost.** With stats off, a call pays 7 instructions (a load, a store, a test and a branch at entry; a load, a test and
+  a branch at exit), and each track with work pays 3 for its path count. With stats on, a call pays about 47 more: two
+  reads of the cycle counter and the row updates. In the rig, a block with both calls costs 4,830 against 4,736.
+- **Reading them.** With the debug module: PROFILE_DSP op 1 (start), then op 0 (get), then rows 12 to 15 of the sweep.
+  - PRE cycles per call = row 12 cycles / row 12 calls.
+  - Silent-path cycles per track: with every track silent, the PRE call minus an idle call (no track engaged), divided by
+    16. The silent tracks per call are row 14 calls / row 12 calls.
+  - On the bench image, op 3 (clear) also flips the bench, so every clear starts a count of the other state.
+
+**Proof**:
+- **Rig** (`tests/kernel.rig.test.ts` 11 tests and `tests/bench.rig.test.ts` 2, all pass):
+  - the model match still holds over the 214 blocks, silence included;
+  - the sag test now checks the envelope's release in silence, the gain held once the track is quiet, and the gain back
+    within six quiet blocks of sound;
+  - a new test: with stats off, rows 12 to 15 stay 0. With stats on, 10 blocks with 2 sounding and 2 silent tracks at PRE
+    and 1 sounding at POST give 10 PRE and 10 POST calls, 20 silent and 30 full tracks, and the cycles. Off again, the
+    rows stay;
+  - every register is restored with stats on.
+- **Emulator** (`tests/rattle-stats.device.test.ts`, passes, `out/rattle-stats-device.json`; stats switched on by writing
+  control word 0, the window's rows written to 0 first):
+  - 16 tracks engaged, nothing playing: 761 PRE calls with 16 silent tracks each (12,176 in row 14) and none on the full
+    path. A PRE call costs 2,357 instructions (the emulator's counter counts instructions).
+  - Track 1 playing: 543 of the 548 blocks took the full path.
+  - Off again: the rows stay.
+- `tests/rattle.device.test.ts`, `rattle-link.device.test.ts` (wet +4.05 dB) and `rattle-alias.device.test.ts` pass.
+  - This aliasing run gave -27.8 dB at 3 kHz and -25.8 at 8 kHz on track 1 at DRIVE 127, against -31.6 and -28.8 in the run
+    above. The processing did not change, so runs agree only within about 4 dB there.
+
 ## Open **[O]**
 
 - **Aliasing.** Option 1 is done (above). At the top of DRIVE, reaching stock still needs ADAA1 (about +350 a voice block)
   or oversampling, and the listening review.
 - **Two mono tracks in one pass.** Since a mono sample's two blocks are equal, two mono tracks could share one SIMD pass,
   one track a lane. That would halve their cost, but it needs per-lane coefficients and a pairing of tracks.
-- **Cycles on the device.** The stall estimate above, and the 11-cycle loop exit of each short hardware loop, are not
-  measured.
+- **Cycles on the device.** The silent path's cycles after the change, read from rows 12 to 15 on the bench image; the
+  stall estimate above; the 11-cycle loop exit of each short hardware loop. Whether memory latency was the cause.
 - **The SIMD single PM move.** Whether the silicon also transfers lane x only, as the rig does.
 - **The partial mix.** Its 4 stalls a pair: a 7-instruction schedule would remove them.

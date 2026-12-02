@@ -16,6 +16,7 @@
 //   7 live (0: the next engaged block clears the filters); 8-23 the filters as pairs, block 2t then block 2t + 1:
 //   8 pre-emphasis x1, 10 DC blocker out, 12 tilt lp, 14 z1, 16 z2 (cabinet now), 18 DC blocker in, 20 z1, 22 z2 (next cabinet).
 //   The DC blocker and the tilt run at sqrt(0.5) scale (the stages' scale); out folds sqrt(2) back into the tilt gains.
+//   24 quiet: 1 once the filters have decayed (below 1e-7) on a silent block, 0 again when the track is processed or cleared.
 //
 // Per block and track: the target mix is the record's, or 0 while the record's route is not the route now (the route
 // switches, and the filters clear, at mix 0). The mix moves at most RT_STEP a block, linearly across the block; a track
@@ -29,15 +30,22 @@
 // copied into pairs (pass 0), passes 1 to 3 run on the pairs, and pass 5 writes the mix back into the blocks. Passes 1 to 3 are
 // software pipelined so that no instruction reads the float result of the one before it (the SHARC+ forward stall). The scan
 // of the 16 tracks uses only R1-R4, I0, I1 and I3; the first track with work saves everything else (_rt_save), once a call.
-// A silent block whose filters have decayed is left as it is, and a mix settled at full copies the wet pairs.
+// A silent block (every input word +0 or -0) of a quiet track is left as it is, and its test reads the input in place: no
+// copy, no gain, no filters (the silent path). A mix settled at full copies the wet pairs. While core/dsp-link's stats are
+// on, each call adds itself and its path counts to the stats window (_rt_stats1).
 // In SIMD, a single PM move transfers lane x only in the rig (a dual DM/PM move transfers both): the single moves here are DM.
 .SECTION/PM seg_pmco;
 .GLOBAL _rt_pre;
 .GLOBAL _rt_post;
 .EXTERN _rt_pre_next;
 .EXTERN _rt_post_next;
-#ifdef RATTLE_BENCH
 .EXTERN _dl_stctl;               // core/dsp-link's stats control words (on, clear generation, period)
+.EXTERN _dk_stats;               // core/dsp-link's stats window (PROFILE_DSP): 4 header words, 16 rows of 6
+// The stats rows RATTLE adds to while stats are on (finding 383): row 12 the PRE calls, 13 the POST calls, 14 the tracks that
+// took the silent path, 15 those that took the full path. The effect rows count up from 8 in the fx registry order, so these
+// are taken only with 5 effects or more. RT_STATS_BYTES is the byte offset of the first in the window: 16 + 24 x 12.
+#ifndef RT_STATS_BYTES
+#define RT_STATS_BYTES 304
 #endif
 
 _rt_pre:
@@ -77,6 +85,10 @@ _rt_run:
     L1 = 0;
     L3 = 0;
     DM(_rt_site) = R0;
+    R1 = DM(_dl_stctl);         // stats on (0 or 1): core/dsp-link's control word 0, written through window 3
+    DM(_rt_k_stats) = R1;
+    R1 = PASS R1;
+    IF NE CALL _rt_stats0;
     R1 = 0;
     DM(_rt_heavy) = R1;
     R1 = DM(_rt_calls);
@@ -107,6 +119,9 @@ _rt_scan:
     R1 = DM(_rt_heavy);
     R1 = PASS R1;
     IF NE CALL _rt_restore;
+    R1 = DM(_rt_k_stats);
+    R1 = PASS R1;
+    IF NE CALL _rt_stats1;
     L0 = DM(_rt_sv_l0);
     L1 = DM(_rt_sv_l1);
     L3 = DM(_rt_sv_l3);
@@ -119,6 +134,62 @@ _rt_scan:
     R2 = DM(_rt_sv_r2);
     R3 = DM(_rt_sv_r3);
     R4 = DM(_rt_sv_r4);
+    RTS;
+
+// Stats on (finding 383): the start of the call, and the path counts from 0.
+_rt_stats0:
+    R1 = EMUCLK;
+    DM(_rt_k_c0) = R1;
+    R1 = 0;
+    DM(_rt_n_quiet) = R1;
+    DM(_rt_n_full) = R1;
+    RTS;
+
+// Stats on: the call goes to its row (RT_STATS_BYTES: PRE, the row after it POST) as a span of the services does (dk_span.inc:
+// calls, the cycles as 64 bits, the largest call, the sum of the block that core/dsp-link folds into the largest block), and
+// the tracks of the call to the next two rows: the silent path's, then the full path's (calls, and the sum of the block).
+// Uses R1-R4 and I0, which the caller restores.
+_rt_stats1:
+    R1 = EMUCLK;
+    R2 = DM(_rt_k_c0);
+    R1 = R1 - R2;               // the cycles of this call
+    R2 = DM(_rt_site);
+    R3 = 24;                    // 6 words a row
+    R2 = R2 * R3 (SSI);
+    R3 = _dk_stats + RT_STATS_BYTES;
+    R2 = R2 + R3;
+    I0 = R2;
+    R3 = DM(0, I0);
+    R3 = R3 + 1;
+    DM(0, I0) = R3;             // calls
+    R3 = DM(1, I0);
+    R3 = R3 + R1;
+    DM(1, I0) = R3;             // cycles, low word
+    R3 = DM(2, I0);
+    R3 = R3 + CI;               // the carry of the add above (loads and stores leave it)
+    DM(2, I0) = R3;             // cycles, high word
+    R3 = DM(3, I0);
+    R3 = MAX(R3, R1);
+    DM(3, I0) = R3;             // the largest call
+    R3 = DM(5, I0);
+    R3 = R3 + R1;
+    DM(5, I0) = R3;             // the sum of the block
+    R3 = _dk_stats + RT_STATS_BYTES + 48;
+    I0 = R3;
+    R1 = DM(_rt_n_quiet);
+    R3 = DM(0, I0);
+    R3 = R3 + R1;
+    DM(0, I0) = R3;             // the silent path: tracks
+    R3 = DM(5, I0);
+    R3 = R3 + R1;
+    DM(5, I0) = R3;
+    R1 = DM(_rt_n_full);
+    R3 = DM(6, I0);
+    R3 = R3 + R1;
+    DM(6, I0) = R3;             // the full path: tracks
+    R3 = DM(11, I0);
+    R3 = R3 + R1;
+    DM(11, I0) = R3;
     RTS;
 
 // Publish the staged records (the header): words 0..9 of each that is whole, new and its own track's.
@@ -368,6 +439,34 @@ _rt_one:
     F9 = MIN(F8, F2);
     F9 = MAX(F9, F3);           // the mix at the end of the block
     DM(0, I1) = F9;
+    // The silent path (finding 383): a quiet track (state word 24: its filters have decayed) with no crossfade and no new
+    // cabinet whose two input blocks are all zero is left as it is. Only the mix ramp above and the envelope's release run:
+    // no copy of the input, no gain, no filters. The input is read in place.
+    R1 = DM(24, I1);
+    R1 = PASS R1;
+    IF EQ JUMP _rt_cabinet;
+    F3 = DM(6, I1);
+    F3 = PASS F3;
+    IF NE JUMP _rt_cabinet;     // a crossfade runs
+    R2 = LSHIFT R4 BY -1;
+    R1 = 3;
+    R2 = R2 AND R1;
+    R1 = 2;
+    R2 = MIN(R2, R1);           // the record's cabinet
+    R1 = DM(4, I1);
+    COMP(R2, R1);
+    IF NE JUMP _rt_cabinet;     // another cabinet: its crossfade starts below
+    CALL _rt_zero;
+    IF NE JUMP _rt_cabinet;     // the input sounds
+    F1 = DM(1, I1);
+    F2 = 0.97;
+    F1 = F1 * F2;
+    DM(1, I1) = F1;             // the envelope's release
+    R1 = DM(_rt_n_quiet);
+    R1 = R1 + 1;
+    DM(_rt_n_quiet) = R1;
+    RTS;
+_rt_cabinet:
     F2 = F9 - F7;
     F1 = 0.03125;
     F2 = F2 * F1;
@@ -409,7 +508,28 @@ _rt_xf:
     F2 = F2 * F1;
     DM(_rt_k_xs) = F2;
     DM(_rt_k_x1) = F4;
-    // the drive gain: record gain / (1 + sag depth * envelope), half way toward it a block
+    R1 = 0;
+    DM(_rt_k_pk) = R1;
+    // the input as pairs; a silent block once the filters have decayed makes the track quiet
+    CALL _rt_in;
+    R9 = PASS R9;
+    IF NE JUMP _rt_sound;
+    CALL _rt_quiet;
+    R1 = PASS R1;
+    IF NE JUMP _rt_sound;
+    R1 = 1;
+    DM(24, I1) = R1;            // quiet until the input sounds or the filters move
+    R1 = DM(_rt_n_quiet);
+    R1 = R1 + 1;
+    DM(_rt_n_quiet) = R1;
+    JUMP _rt_tail;
+_rt_sound:
+    R1 = 0;
+    DM(24, I1) = R1;            // the filters move: not quiet
+    R1 = DM(_rt_n_full);
+    R1 = R1 + 1;
+    DM(_rt_n_full) = R1;
+    // the drive gain: record gain / (1 + sag depth * envelope), half way toward it a block (a silent block leaves it as it is)
     F1 = DM(5, I3);
     F2 = DM(1, I1);
     F1 = F1 * F2;
@@ -432,16 +552,6 @@ _rt_xf:
     F0 = F0 + F1;
     DM(2, I1) = F0;
     DM(_rt_k_g) = F0;
-    R1 = 0;
-    DM(_rt_k_pk) = R1;
-    // the input as pairs; a silent block after the tail stays as it is
-    CALL _rt_in;
-    R9 = PASS R9;
-    IF NE JUMP _rt_sound;
-    CALL _rt_quiet;
-    R1 = PASS R1;
-    IF EQ JUMP _rt_tail;
-_rt_sound:
     CALL _rt_shape;
     CALL _rt_tilt;
     R1 = DM(4, I1);
@@ -521,6 +631,7 @@ _rt_clear:
     DM(21, I1) = R1;
     DM(22, I1) = R1;
     DM(23, I1) = R1;
+    DM(24, I1) = R1;            // not quiet: the next silent block checks the filters
     DM(6, I1) = R1;
     R2 = LSHIFT R4 BY -1;
     R3 = 3;
@@ -558,7 +669,41 @@ _rt_in_l:
     R8 = R8 OR R0, DM(I0, M4) = F0, PM(I8, M8) = F1;
     R8 = R8 OR R1, F0 = DM(I4, M6), F1 = PM(I12, M10);
     R8 = R8 OR R0, DM(I0, M4) = F0, PM(I8, M8) = F1;
-    R9 = R8 OR R1;
+    R8 = R8 OR R1;
+    R10 = 0x7fffffff;
+    R9 = R8 AND R10;            // without the sign bits: -0 is silent too
+    RTS;
+
+// The silent test of the silent path: the OR of the 64 input words of the track, read in place, without their sign bits, so
+// R11 = 0 (and EQ) when both blocks hold only +0 and -0. SIMD: a load takes two words of a block, block 2t through DM and
+// block 2t + 1 through PM. Keeps R4, R5-R9 (the caller's flags and mix); unrolled, as a short hardware loop costs its exit.
+#define RT_OR8 \
+    R11 = R11 OR R0, R2 = DM(I4, M4), R3 = PM(I12, M8); \
+    R11 = R11 OR R1, R0 = DM(I4, M4), R1 = PM(I12, M8); \
+    R11 = R11 OR R2; \
+    R11 = R11 OR R3
+_rt_zero:
+    R1 = DM(_rt_k_blk0);
+    I4 = R1;
+    R1 = DM(_rt_k_blk1);
+    I12 = R1;
+    BIT SET MODE1 0x200000;
+    NOP;
+    R11 = R11 XOR R11, R0 = DM(I4, M4), R1 = PM(I12, M8);
+    RT_OR8;
+    RT_OR8;
+    RT_OR8;
+    RT_OR8;
+    RT_OR8;
+    RT_OR8;
+    RT_OR8;
+    RT_OR8;
+    BIT CLR MODE1 0x200000;
+    NOP;
+    R12 = S11;
+    R11 = R11 OR R12;
+    R12 = 0x7fffffff;
+    R11 = R11 AND R12;
     RTS;
 
 // R1 = 0 when no crossfade runs and the filters of both blocks are below 1e-7 (x1, DC out, lp, z1, z2: state words 8-17).
@@ -826,6 +971,10 @@ _rt_mx:
 .VAR _rt_k_x0;
 .VAR _rt_k_xs;
 .VAR _rt_k_x1;
+.VAR _rt_k_stats;               // stats on in this call
+.VAR _rt_k_c0;                  // the cycle counter at the start of this call
+.VAR _rt_n_quiet;               // the tracks of this call that took the silent path
+.VAR _rt_n_full;                // and the full path
 .PKDATA _rt_sv_r0, 8;
 .PKDATA _rt_sv_r1, 8;
 .PKDATA _rt_sv_r2, 8;

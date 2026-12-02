@@ -82,17 +82,18 @@ export class TrackModel {
     let x4 = Math.min(f(x3 + 0.125), 1);
     if (recCab === this.cab && x3 === 0) x4 = 0;
     const xs = f(f(x4 - x3) * 0.03125);
-    const d = f(f(f(r.sag) * this.env) + 1);
-    const g = f(f(f(f(f(1 / d) * f(r.drive)) - this.gain) * 0.5) + this.gain);
-    this.gain = g;
-    // the kernel ORs the input words: -0 is not silent
-    const silent = [...a, ...b].every((x) => x === 0 && !Object.is(x, -0));
+    // the kernel ORs the input words without their sign bits: +0 and -0 are silent
+    const silent = [...a, ...b].every((x) => x === 0);
     const quiet =
       x4 === 0 && this.lanes.every((l) => Math.max(Math.abs(l.x1), Math.abs(l.d), Math.abs(l.lp), Math.abs(l.z1), Math.abs(l.z2)) < 1e-7);
     let pk2 = 0;
     let out: [number[], number[]] = [a.slice(), b.slice()];
     this.skipped = silent && quiet;
     if (!this.skipped) {
+      // the drive gain moves only on a block that is processed: a silent one leaves it as it is
+      const d = f(f(f(r.sag) * this.env) + 1);
+      const g = f(f(f(f(f(1 / d) * f(r.drive)) - this.gain) * 0.5) + this.gain);
+      this.gain = g;
       const sg = f(g * f(0.70710677));
       const kg = f(sg * f(r.pre));
       const G1 = f(sg + kg);

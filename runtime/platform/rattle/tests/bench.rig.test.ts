@@ -6,10 +6,9 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Kernel, N, rms, stereo, variant } from './rig.ts';
+import { Kernel, N, rms, STCTL, stereo, variant } from './rig.ts';
 import { w2f } from './record.ts';
 
-const STCTL = 0x200c3000; // byte address of the stand-in `_dl_stctl` (on, clear generation, period)
 /** Words 1-7 and 9 of the bench record (cf_harness cook "64 64 20 1 0 0 127 1 0 0 1"): PRE, BOX, mix 1, DRIVE 64, SAG 20, k. */
 const BENCH = [0x2, 0x3f800000, 0x411a4e01, 0x3df5c28f, 0x3fa14285, 0, 0x3e431e3d, 0x3ece974c];
 
@@ -20,9 +19,7 @@ afterEach(async () => {
 });
 
 async function open(defines: string[]): Promise<Kernel> {
-  const k = await Kernel.open(variant(['RATTLE_BENCH', ...defines]), { _dl_stctl: STCTL });
-  for (let i = 0; i < 3; i++) k.rig.poke(STCTL / 4 + i, 0);
-  return k;
+  return Kernel.open(variant(['RATTLE_BENCH', ...defines]));
 }
 const generation = (k: Kernel, g: number) => k.rig.poke(STCTL / 4 + 1, g);
 /** Each voice block against its dry input: the largest difference. */

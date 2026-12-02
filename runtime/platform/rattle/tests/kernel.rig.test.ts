@@ -7,7 +7,7 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { f2w, record, w2f, type Settings } from './record.ts';
-import { Kernel, N, rms, sine, source, stereo } from './rig.ts';
+import { Kernel, N, rms, sine, source, STATS, STCTL, stereo } from './rig.ts';
 import { cabinets, TrackModel, type ModelRecord } from './kernel-model.ts';
 
 // MODE1 at both sites (finding 380): secondary registers, circular buffering, RND32; SIMD off
@@ -45,7 +45,7 @@ describe('RATTLE kernel', () => {
     out.forEach((block, v) => block.forEach((x, n) => expect(x).toBe(Math.fround(input(v, n)))));
   });
 
-  it('restores every register, the mode, the stickies and the loop counter after an engaged call', async () => {
+  it('restores every register, the mode, the stickies and the loop counter after an engaged call with stats on', async () => {
     kernel = await Kernel.open();
     kernel.set(5, { drive: 6, sag: 1, mix: 0.5, route: 1 });
     for (let b = 0; b < 3; b++) {
@@ -61,6 +61,7 @@ describe('RATTLE kernel', () => {
     for (const r of [0, 1, 2, 4, 8, 9, 12]) regs[`I${r}`] = 0x200d0000 + 0x40 * r;
     for (const r of [0, 1, 2, 3, 4, 8, 9, 12]) regs[`L${r}`] = 0;
     Object.assign(regs, { M4: 3, M5: 0, M6: 1, M8: 5, M10: 7, LCNTR: 9 });
+    kernel.rig.poke(STCTL / 4, 1); // stats on: the counters run in this call too
     const { out, call } = await kernel.block('post', stereo(0.3, 3), regs);
     for (const [name, value] of Object.entries(regs)) expect(call.regs[name], name).toBe(value);
     expect(out[10]!.some((x, n) => x !== Math.fround(stereo(0.3, 3)(10, n))), 'track 5 is engaged at POST').toBe(true);
@@ -134,15 +135,59 @@ describe('RATTLE kernel', () => {
     expect(Math.abs(tail.reduce((a, x) => a + x, 0) / N), 'the DC blocker').toBeLessThan(0.01);
   });
 
-  it('sags under loud input and recovers in silence', async () => {
+  it('sags under loud input, releases the envelope in silence and recovers when the sound comes back', async () => {
     kernel = await Kernel.open();
     kernel.set(0, { drive: 8, sag: 4 });
     for (let b = 0; b < 20; b++) await kernel.block('pre', sine(1, 220, b));
     const loud = w2f((await kernel.state(0))[2]!);
     for (let b = 0; b < 150; b++) await kernel.block('pre', () => 0);
-    const rested = w2f((await kernel.state(0))[2]!);
+    const silent = await kernel.state(0);
+    // once the filters have decayed the track is quiet: a silent block leaves the gain as it is (the silent path does no gain
+    // maths) and releases the envelope
+    for (let b = 0; b < 20; b++) await kernel.block('pre', () => 0);
+    const later = await kernel.state(0);
+    for (let b = 0; b < 6; b++) await kernel.block('pre', sine(0.001, 220, b));
+    const back = w2f((await kernel.state(0))[2]!);
     expect(loud, 'the gain under a full-scale sine').toBeLessThan(8 * 0.4);
-    expect(rested, 'the gain after 100 ms of silence').toBeGreaterThan(8 * 0.95);
+    expect(w2f(silent[1]!), 'the envelope after 100 ms of silence').toBeLessThan(0.05);
+    expect(silent[24], 'quiet').toBe(1);
+    expect(later[2], 'the gain holds while the track is quiet').toBe(silent[2]);
+    expect(w2f(later[1]!), 'the envelope releases').toBeLessThan(w2f(silent[1]!));
+    expect(back, 'six quiet blocks later').toBeGreaterThan(8 * 0.95);
+  });
+
+  it('counts its calls, their cycles and its silent and full tracks in the stats window, only while stats are on', async () => {
+    kernel = await Kernel.open();
+    const row = (k: Kernel, r: number) => k.rig.peek(STATS / 4 + 4 + 6 * r, 6).then((w) => w.map((x) => x ?? 0));
+    // tracks 0-3 engaged at PRE, track 4 at POST; 0, 1 and 4 sound, 2 and 3 stay silent
+    for (let t = 0; t < 5; t++) kernel.set(t, { drive: 4, route: t === 4 ? 1 : 0 });
+    const input = (b: number) => (v: number, n: number) => (v < 4 || v === 8 || v === 9 ? stereo(0.3, b)(v, n) : 0);
+    const both = async (b: number) => {
+      const pre = await kernel!.block('pre', input(b));
+      const post = await kernel!.block('post', input(b));
+      return pre.call.instructions + post.call.instructions;
+    };
+    for (let b = 0; b < 40; b++) await both(b); // the silent tracks become quiet
+    for (let r = 12; r < 16; r++) expect(await row(kernel, r), `stats off: row ${r} stays 0`).toEqual([0, 0, 0, 0, 0, 0]);
+    const off = await both(40);
+    kernel.rig.poke(STCTL / 4, 1);
+    const blocks = 10;
+    let on = 0;
+    for (let b = 41; b < 41 + blocks; b++) on = await both(b);
+    const [pre, post, silent, full] = [await row(kernel, 12), await row(kernel, 13), await row(kernel, 14), await row(kernel, 15)];
+    expect(pre[0], 'PRE calls').toBe(blocks);
+    expect(post[0], 'POST calls').toBe(blocks);
+    expect(pre[1]! / blocks, 'cycles a PRE call (the rig counts instructions)').toBeGreaterThan(1000);
+    expect(pre[2], 'the high word').toBe(0);
+    expect(pre[3]! * blocks, 'the largest call').toBeGreaterThanOrEqual(pre[1]!);
+    expect(silent[0], 'silent tracks: 2 a block').toBe(2 * blocks);
+    expect(full[0], 'full tracks: 3 a block (2 at PRE, 1 at POST)').toBe(3 * blocks);
+    expect(silent[5], 'the block sums, which core/dsp-link folds').toBe(2 * blocks);
+    expect(pre[1]! + post[1]!, 'the calls\' cycles against the whole calls').toBeLessThanOrEqual(blocks * on);
+    kernel.rig.poke(STCTL / 4, 0);
+    await both(51);
+    expect(await row(kernel, 12), 'off again: the row stays').toEqual(pre);
+    writeFileSync(path.resolve(import.meta.dirname, '../../../../out/rattle-stats.json'), `${JSON.stringify({ off, on, pre, post, silent, full })}\n`);
   });
 
   it('shapes the response by cabinet', async () => {
@@ -228,7 +273,7 @@ describe('RATTLE kernel', () => {
     passes.mixFull = await pass('_rt_mix');
     writeFileSync(path.resolve(import.meta.dirname, '../../../../out/rattle-cost.json'), `${JSON.stringify({ ...cost, passes })}\n`);
     expect(cost.worst, 'instructions a voice block, stereo, 16 tracks (the plan allows about 1,040 cycles)').toBeLessThan(1040);
-    expect(cost.silent, 'a silent block after the tail').toBeLessThan(150);
+    expect(cost.silent, 'a silent block after the tail (the silent path)').toBeLessThan(70);
     expect(cost.idlePre, 'an idle PRE call').toBeLessThan(600);
   });
 

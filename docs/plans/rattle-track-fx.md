@@ -245,7 +245,11 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
    - **Done, the cost (finding 383).** A track's two blocks run as the SIMD
      lanes and the passes are pipelined: 582 instructions a voice block at
      full mix, 859 at worst (a cabinet crossfade), against 1,737 before and
-     the 1,040 share. Cycles on the device are still to be measured.
+     the 1,040 share. On the DTII (bench build, 2026-12-02), all 16 tracks
+     engaged cost +2.2 points of a block with the sequencer stopped and
+     +2.4 playing: silent tracks dominate, so the silent path now tests the
+     input in place and skips the rest, and RATTLE counts its own cycles in
+     DSP stats rows 12 to 15 for the next device run.
 3. **Add the Track FX slot and submenu.** Expose H only for audio tracks and
    only when the adapter can apply RATTLE. Hook turn, draw, and click on the
    track page's native handlers. Test alone, beside one and two custom send
