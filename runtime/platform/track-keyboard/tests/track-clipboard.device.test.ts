@@ -87,13 +87,13 @@ describeOn('dt2', 'shared keyboard track clipboard', () => {
       // A single source chord needs one free seed slot on paste. Fill all
       // other slots with unrelated steps, then verify native and shared state.
       const pattern = (await session.client.memPeek(sym('pattern_slots')))!;
-      const seedRows = Buffer.alloc(236 * 32);
+      const seedRows = Buffer.alloc(238 * 32);
       for (let row = 0; row < 32; row++) {
-        const offset = row * 236;
+        const offset = row * 238;
         seedRows.writeUInt16BE(row === 0 ? 129 : 256 + row, offset);
         seedRows[offset + 2] = 1; // TkPatternSeed.seed.count.
-        seedRows[offset + 12] = 60;
-        seedRows[offset + 13] = 100;
+        seedRows[offset + 14] = 60;
+        seedRows[offset + 15] = 100;
       }
       const seeds = pattern + 9248;
       await session.client.call('mem.cf.write', { addr: seeds, hex: seedRows.toString('hex') });
@@ -108,7 +108,7 @@ describeOn('dt2', 'shared keyboard track clipboard', () => {
       expect(await session.client.memPeek(sym('tk_storage_info') + 12), 'the native paste was refused').toBe((rejected ?? 0) + 1);
       expect(await step5(), 'refusal preserves the native track').toBe(0);
       expect(await arp(1), 'refusal preserves the destination attachment').toBe(1);
-      await session.client.call('mem.cf.write', { addr: seeds + 31 * 236, hex: '0000' });
+      await session.client.call('mem.cf.write', { addr: seeds + 31 * 238, hex: '0000' });
       await modified('FUNC', 'STOP');
       expect(await step5(), 'the paste applies with exactly one slot available').not.toBe(0);
       await modified('FUNC', 'STOP');
