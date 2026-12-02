@@ -16,7 +16,11 @@
  *   int dl_send(u32 dst_l2, const void *buf, u32 len);   0 started; -1 busy; -2 bad request or exhausted identity counter
  *   int dl_send_win(u32 win, u32 dst_word, const void *buf, u32 len);   the same into window `win` (1: the voices registry, 2: the effect rows of core/fx, 3: the stats control words, only the runtime
  *       sends them, 4: the optional V2 registration data of core/instrument-registry),
- *       the destination in words from the start of the window; the DSP checks it against the window's size (status 3)
+ *       5: the module buffers, see dl_send_buf), the destination in words from the start of the window; the DSP checks it against the window's
+ *       size (status 3)
+ *   int dl_send_buf(u32 buf, u32 word, const void *src, u32 len, u32 *ticket);   a tagged send into window 5, the module buffers: `buf` is the
+ *       number of the caller's own buffer (the extern `link_buffers.<id>.index` of its `[[entry]] registry = "link_buffers"`), `word` the first
+ *       word written in it; -2 when the buffer number or the words are outside what the window can address (32 buffers of 4096 words)
  *   int dl_poll(DlStatus *st);                           the state (DL_IDLE, DL_BUSY, DL_DONE, DL_ERROR), and *st filled
  *   int dl_send_tagged(u32 win, u32 dst, const void *buf, u32 len, u32 *ticket); returns the accepted identity
  *   int dl_poll_tagged(u32 ticket, DlStatus *st); -1 mismatch; 0 pending; 1 terminal and END frames drained
@@ -60,9 +64,13 @@ typedef unsigned char u8;
 #define DL_AREA_BYTES DL_AREA_MAX_BYTES
 /* DL_SLOT_WORDS (generated, sdk.toml [dsp.slots]): window 0 words 0 to DL_SLOT_WORDS - 1 are the slot block, the next word is the first word of the area. */
 #define DL_WINDOW 12u
-/* The last window: 4, the V2 registration data. Its number needs a third bit, bit 29 of the header word, which windows 0 to 3 leave clear
- * (write_chunk, src/dsp/dsp-link.inc); idx keeps the 13 bits below it. */
-#define DL_WIN_LAST 4u
+/* The last window: 5, the module buffers (4 is the V2 registration data). Their numbers need a third bit, bit 29 of the header word, which
+ * windows 0 to 3 leave clear (write_chunk, src/dsp/dsp-link.inc); idx keeps the 13 bits below it. */
+#define DL_WIN_LAST 5u
+/* Window 5: bits 12-16 of the destination are the buffer, bits 0-11 the word in it (src/dsp/dsp-link.inc). */
+#define DL_WIN_BUFS 5u
+#define DL_BUFS_MAX 32u
+#define DL_BUF_WORDS 4096u
 /* A transfer has at most 2^13 chunks. The most a device needs: the whole DT2 area (131072 words) in chunks of 17 words, the smallest DT2 chunk (every
  * frame provider in the image), is 7711; the DN2 area (81920 words) in its 12-word chunks is 6827. */
 #define DL_MAX_CHUNKS 8192u
@@ -390,6 +398,15 @@ int dl_send_tagged(u32 win, u32 dst, const void *buf, u32 len, u32 *ticket)
     if (result == 0)
         *ticket = dl_link.serial;
     return result;
+}
+
+/* A tagged send into the caller's own buffer of window 5 (the registry `link_buffers` of module.toml). The DSP checks the buffer number and
+ * the end of the write against the image's table (status 3); here only what the destination field can carry. */
+int dl_send_buf(u32 buf, u32 word, const void *src, u32 len, u32 *ticket)
+{
+    if (buf >= DL_BUFS_MAX || word >= DL_BUF_WORDS || len > 4u * (DL_BUF_WORDS - word))
+        return -2;
+    return dl_send_tagged(DL_WIN_BUFS, buf << 12 | word, src, len, ticket);
 }
 
 /* -1: stale/zero identity or null output (output untouched); 0: pending;

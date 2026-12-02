@@ -938,8 +938,9 @@ impl DevAlloc {
 #[derive(Clone, Debug, Deserialize)]
 pub struct FieldDef {
     pub name: String,
-    /// `u8`, `u16`, `u32`, `cstr` (a pointer to a string placed behind the rows) or `sym` (an expression; a symbol
-    /// of any module, or `<registry>.<id>.index`)
+    /// `u8`, `u16`, `u32`, `cstr` (a pointer to a string placed behind the rows), `sym` (an expression; a symbol
+    /// of any module, or `<registry>.<id>.index`) or `own` (the name of a symbol that the entry's own module exports:
+    /// `core/dsp-link`'s module buffers take only the module's own data)
     pub kind: String,
     #[serde(default)]
     pub max_len: Option<usize>,

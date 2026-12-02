@@ -566,7 +566,8 @@ Primitives (patchkit, Rust, wasm parity; every one usable by any module):
   the symbols `<reg>.first`, `<reg>.count`, `<reg>.rows`, `<reg>.row_size`, `<reg>.<id>.index` (= first + k), plus
   an automatic claim `<reg>.<id>`. This replaces `[[machine]]`, `[[param]]`, `[[table]]` and `op = "register"`.
   Fields of kind `sym` hold another module's symbol or another registry's `<reg>.<id>.index` (e.g. a machine's
-  descriptor fields name `params.pluck_decay.index`).
+  descriptor fields name `params.pluck_decay.index`). A field of kind `own` names a symbol that the entry's own module
+  exports, and nothing else (core/dsp-link's module buffers, finding 382).
 - **P3 Expressions.** Wherever a number or symbol is accepted (write bytes, relocs, section lengths, registry
   `first`, row words): integers, symbols, `+ - * / & | << >>`, parentheses, and `image.u8|u16|u32(anchor [+ off])`
   (a value read from the image at apply time, e.g. a stock bound). `write` gains typed fields:
@@ -660,7 +661,7 @@ Manifest syntax (all expressions are strings or integers; symbols are `[A-Za-z_.
 [[registry]]                      # P2 (framework)
 name = "machines"; first = "image.u8(cf.x + 1) + 7"; max = 16; region = "cf.expansion"; devices = ["dt2"]
 [[registry.field]]
-name = "routine"; kind = "sym"    # u8 | u16 | u32 | cstr (max_len?) | sym ; default?
+name = "routine"; kind = "sym"    # u8 | u16 | u32 | cstr (max_len?) | sym | own ; default?
 [[entry]]                         # P2 (content module)
 registry = "machines"; id = "pluck"; routine = "pluck_render"; devices = ["dt2"]
 [[section]]                       # P1

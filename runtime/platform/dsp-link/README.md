@@ -14,7 +14,7 @@ device's DSP-link area. The ordinary upload, voice and effect windows and upstre
 
 The window number has three bits: bits 30-31 of the chunk header word hold its low two bits, as they did for windows 0 to 3,
 and bit 29 its third. Windows 0 to 3 keep bit 29 clear, so their headers are the ones a two-bit field gives; window 4 is bit
-29 alone, and windows 5 to 7 are refused on both sides. Bit 29 was the top bit of the chunk number, which keeps 13 bits
+29 alone, window 5 (the module buffers, below) bits 29 and 30, and windows 6 and 7 are refused on both sides. Bit 29 was the top bit of the chunk number, which keeps 13 bits
 (bits 16-28): a transfer has at most 8192 chunks, more than any device needs (7711 for the whole Digitakt II area in the
 smallest chunk, 17 words with every frame provider; 6827 on the Digitone II), and the sender refuses a longer transfer
 before its first chunk (`DL_E_GEOMETRY`). An older DSP side reads a window 4 chunk as a chunk number of 8192 or more, which
@@ -25,6 +25,38 @@ The experimental `core/instrument-registry` provider exposes a query-only mailbo
 on DTII. It is not enabled by default. Publication, reset completion, detachment
 and matching loader tickets still require the V2 lifecycle implementation. Do not publish an instrument
 on a data-transfer ACK alone.
+
+## Module buffers (window 5)
+
+A module sends data into a DSP buffer that it exports itself. It declares the buffer as an entry of the registry
+`link_buffers` of this module:
+
+```toml
+[[entry]]
+registry = "link_buffers"
+id = "rattle_stage"
+base = "_rt_stage"   # a global of the module's own DSP object
+words = 256          # at most 4096
+```
+
+`base` is a field of kind `own`: patchkit refuses an entry whose symbol another module exports, so a module can name
+only its own data. The module's ColdFire object takes the buffer's number as an extern
+(`rt_stage_buf = "link_buffers.rattle_stage.index"`; the address of the extern is the number) and sends with
+`dl_send_buf(buf, word, src, len, ticket)`, a tagged send into window 5. The destination carries the buffer in bits 12 to
+16 and the word in bits 0 to 11, so there are at most 32 buffers of 4096 words. The ColdFire refuses what the field cannot
+carry (-2). The DSP looks the buffer up in the registry's table (`_dl_win5_base`, `_dl_win5_rows`: a row of 2 words, the
+buffer's byte address and its word count) and refuses a buffer number past the table or a write past the buffer's end
+(status 3). The link sends the bytes as they lie in ColdFire memory and the DSP reads each word low byte first, so a ColdFire
+sender stores its words that way (byte-swapped from its own order).
+
+The link carries one transfer at a time for every sender, and the runtime's own queue (runtime/core/link) polls the
+untagged state. A module should therefore send from the UI task, poll its own ticket with `dl_poll_tagged`, and send
+again when the answer is -1 (a later transfer replaced its own before it saw the end) or an error. Data that arrives twice
+must change nothing, as with a record whose head and tail carry its sequence. One interaction is left: when a module's
+transfer starts after a runtime transfer has drained but before the runtime's next poll, the runtime reads the module's
+state for its own. A module transfer that ends in an error then fails the runtime's request. That needs a link that has
+stopped anyway (a timeout, or a reset).
+`core/rattle` is the first user (finding 382).
 
 ## Transfer identity and drainage
 
@@ -103,7 +135,7 @@ outside the reservation. Live coexistence and the event protocol remain open.
   at the end of the DSP's block handler (to take the chunk, copy it into a reserved area of free L2 (512 KiB on the Digitakt II, 320 KiB on the Digitone II), and
   acknowledge). The ColdFire interface is `dl_send(dst_l2, buf, len)`, `dl_send_win(win, dst_word, buf, len)` (window 1: the voices registry of
   `core/dsp-voice`, window 2: the effect rows of `core/fx`, one word at a time, window 3: the stats control words, only the runtime sends them,
-  window 4: optional V2 registration data) and `dl_poll(status)` (C ABI).
+  window 4: optional V2 registration data, window 5: the module buffers through `dl_send_buf`) and `dl_poll(status)` (C ABI).
 - Speed: about 960 KB/s on the Digitakt II and 72 KB/s on the Digitone II; with no transfer it costs the DSP about 90
   instructions per block (about 0.04 % of a block's cycles: 24 for the link itself, 23 to pin and restore M5, M6, L2 and L3, 43 for
   the diagnostic words below and the record addresses; findings 45 and 48).

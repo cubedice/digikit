@@ -368,7 +368,7 @@
   "packages/patchkit/tests/lfo_graph.rs": 4,
   "packages/patchkit/tests/machines_fw.rs": 4,
   "packages/patchkit/tests/preflight.rs": 2,
-  "packages/patchkit/tests/prims.rs": 152,
+  "packages/patchkit/tests/prims.rs": 153,
   "packages/patchkit/tests/repack.rs": 15,
   "packages/patchkit/tests/sections.rs": 3,
   "packages/patchkit/tests/service_c_sources.rs": 3,

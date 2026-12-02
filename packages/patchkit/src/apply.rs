@@ -1704,11 +1704,34 @@ pub fn apply_with(
         None
     };
     let mut globals: BTreeMap<String, u64> = BTreeMap::new();
+    let mut global_owner: BTreeMap<String, String> = BTreeMap::new();
     for p in &placed {
         let l = link::define(&p.dko, p.base)?;
         for g in &l.globals {
             if globals.insert(g.clone(), l.symbols[g]).is_some() {
                 return Err(err!("symbol {g} is exported twice"));
+            }
+            global_owner.insert(g.clone(), p.owner.clone());
+        }
+    }
+    // A field of kind `own` names a symbol that the entry's own module exports.
+    for r in &active.regs {
+        for (fi, f) in r.def.field.iter().enumerate() {
+            if r.kinds[fi] != prim::FKind::Own {
+                continue;
+            }
+            for e in r.entries.iter().filter(|e| !e.gap) {
+                let t = r.text(fi, e)?;
+                let name = t.trim();
+                if global_owner.get(name) != Some(&e.owner.tag()) {
+                    return Err(err!(
+                        "{}: entry {} field {}: {name:?} is not a symbol that {} exports (a field of kind own takes only the module's own symbols)",
+                        e.owner.id(),
+                        e.def.id,
+                        f.name,
+                        e.owner.id()
+                    ));
+                }
             }
         }
     }
