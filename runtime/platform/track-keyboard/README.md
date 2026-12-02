@@ -122,15 +122,16 @@ its onset. A grid trig without a captured voicing uses root position.
 
 The audio-track panel recorder uses the native KEYBOARD mode. External
 MIDI can record roots on audio and MIDI tracks. A recorded root keeps a
-private USER recipe for the opening voicing and strum. While live
-recording, each trig can also store up to 15 changes made before that
-root is released. The changes follow the pattern tempo on playback.
-Live recording saves the root's hold as a native trig LEN lock. LEN
-rounds up to the next available stock value so the captured change can
-play through. You can edit LEN afterward by holding the trig on TRIG.
-For older recordings that inherit the track LEN, playback uses the recorded
-hold when that default would cut off a change.
-Shared pitches stay held, and ARP updates on its next scheduled attack.
+private USER recipe for the opening voicing and strum. Release the root
+to finish recording a held chord. Each change that lands on a free grid
+step becomes an editable trig of its own, with its original native
+microtiming and a LEN lock up to the next change or the root release.
+Changes inside one step stay on its timeline. If the destination already
+contains a trig or the keyboard's recording slots are full, the change
+stays on the earlier timeline. Older recordings still play from their
+original timeline. Their captured hold covers late changes when they
+inherit a shorter track LEN. Direct notes shared by adjacent recorded
+chords stay held during playback when the backend has voices for them.
 In step recording, hold KEYBOARD to use the BUILD root pads, scale
 lights, and chord-type pads. The chord-type pads set the voicing for
 the next root without placing a trig. Each recorded root stores its

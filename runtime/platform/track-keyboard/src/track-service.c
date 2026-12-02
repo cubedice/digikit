@@ -21,7 +21,7 @@ typedef struct {
     uint16_t sequence_pinned;
     TkBuildModifier modifiers[8];
     uint8_t modifier_count, last_root;
-    uint8_t number;
+    uint8_t number, sequence_step;
     bool played_build;
     bool live_has_priority, early_seed;
 } TkTrack;
@@ -266,6 +266,20 @@ bool tk_service_store_edit_seed(uint8_t track, uint8_t step, const TkSeed *seed,
         return true;
     store_step(editing, track, step, &previous);
     return false;
+}
+
+bool tk_service_capture_slot(uint8_t track, uint8_t step)
+{
+    if (!editing || track >= TK_TRACKS || step >= TK_STEPS)
+        return false;
+    TkStepAttachment existing;
+    if (tk_pattern_step_attachment(editing, track, step, &existing))
+        return false;
+    int32_t position = step;
+    TkStepAttachment needed = {.locks.mask = TK_RECIPE_OVERRIDE, .seed.count = 1};
+    bool changed;
+    return tk_pattern_attach_batch(editing, track, &position, 1, &needed, false, &changed) ==
+           TK_ATTACH_OK;
 }
 
 static const TkChordMemory *selected_memory(const TkTrackConfig *config)
@@ -827,6 +841,12 @@ static bool seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSe
             effective.length_ticks = recorded_gate;
     }
     if (recorded) {
+        bool linked =
+            locked && (locked->mask & TK_RECIPE_OVERRIDE) && params.chord == TK_CHORD_USER;
+        if (linked) {
+            effective.previous_step = recorded->previous_step;
+            effective.next_step = recorded->next_step;
+        }
         /* Group a tightly played chord into one attack without changing its
          * stored timing or flattening a longer roll. */
         bool together = !revoice && recorded->notes[recorded->count - 1u].delay_us <= 12000u;
@@ -835,8 +855,13 @@ static bool seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSe
             TkSeedNote note = recorded->notes[i];
             if (together)
                 note.delay_us = 0;
-            if (effective.length_ticks && note.gate_ticks > effective.length_ticks)
+            if (effective.next_step &&
+                (!effective.length_ticks || note.gate_ticks <= effective.length_ticks))
+                note.gate_ticks = 0; /* Let the next chord hand off the voices. */
+            if (effective.length_ticks && note.gate_ticks > effective.length_ticks) {
+                effective.next_step = 0; /* Shortened LEN ends the linked chord early. */
                 note.gate_ticks = effective.length_ticks;
+            }
             effective.notes[i] = note;
         }
         if (revoice) {
@@ -867,19 +892,34 @@ static bool seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSe
                                                     : velocity > 127 ? 127
                                                                      : velocity);
         }
-    if (t->sequence_pattern && t->sequence_pattern != p)
-        tk_stop_transport(&t->sequence);
-    else
-        tk_stop_seed(&t->sequence);
-    t->sequence_pattern = NULL;
-    TkBuild build = settings.build;
-    if (build.key)
-        build.type = TK_BUILD_AUTO;
-    tk_set_build(&t->sequence, build);
-    tk_set_memory(&t->sequence, selected_memory(&settings));
-    if (!tk_configure(&t->sequence, &params, &recipe) || !tk_seed(&t->sequence, &effective))
+    bool handoff = t->sequence_pattern == p && t->sequence.seed.count &&
+                   t->sequence.seed.next_step == step + 1u &&
+                   effective.previous_step == t->sequence_step + 1u && !params.arp &&
+                   !t->sequence.params.arp && params.chord == TK_CHORD_USER &&
+                   t->sequence.params.chord == TK_CHORD_USER;
+    if (handoff) {
+        if (!tk_valid(&params) || !tk_valid_recipe(&recipe))
+            return false;
+        t->sequence.params = params;
+        t->sequence.user = recipe;
+    } else {
+        if (t->sequence_pattern && t->sequence_pattern != p)
+            tk_stop_transport(&t->sequence);
+        else
+            tk_stop_seed(&t->sequence);
+        t->sequence_pattern = NULL;
+        TkBuild build = settings.build;
+        if (build.key)
+            build.type = TK_BUILD_AUTO;
+        tk_set_build(&t->sequence, build);
+        tk_set_memory(&t->sequence, selected_memory(&settings));
+        if (!tk_configure(&t->sequence, &params, &recipe))
+            return false;
+    }
+    if (!tk_seed(&t->sequence, &effective))
         return false;
     t->sequence_pattern = p;
+    t->sequence_step = step;
     t->sequence_pinned = pinned;
     t->early_seed = playing && p != playing;
     tk_tick(&t->sequence, 0, tempo);

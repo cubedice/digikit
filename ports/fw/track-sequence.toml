@@ -170,6 +170,66 @@ mark = "D"
 users = ["core/services/track-keyboard"]
 doc = "Set stock note LEN on a TrackEditor step and publish the usual editor notifications."
 
+[[fn]]
+name = "cf.track_sequence.fn.record_position"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 40, offset = 0, len = 6, sha256 = "c24a665da14fc7a6af4a1be9114b6ce53dcdcb50397f89da74935864f27a82e0" }
+codegen = false
+mark = "D"
+users = ["core/services/track-keyboard"]
+doc = "Resolve the nearest track step and signed microtiming from the native live-recorder clock."
+
+[[fn]]
+name = "cf.track_sequence.fn.enable_recorded_step"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 40, offset = 0, len = 6, sha256 = "386b8f4fecf35b6d99eff0db8284bfab1395e2b210049347026579769dcbd3c8" }
+codegen = false
+mark = "D"
+users = ["core/services/track-keyboard"]
+doc = "Enable or clear a recorded step through its native TrackEditor."
+
+[[fn]]
+name = "cf.track_sequence.fn.set_recorded_pitch"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 40, offset = 0, len = 6, sha256 = "7d37158f3ff848c9bebdaaa592def2764960dc2b89c580502149542500a7ef2a" }
+codegen = false
+mark = "D"
+users = ["core/services/track-keyboard"]
+doc = "Write the primary note of a newly recorded step."
+
+[[fn]]
+name = "cf.track_sequence.fn.set_recorded_velocity"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 40, offset = 0, len = 6, sha256 = "536cffb08e2493e88fa0f220fcf463c6c5bd3c97b90814ea378cf2950239b99e" }
+codegen = false
+mark = "D"
+users = ["core/services/track-keyboard"]
+doc = "Write the new step’s native velocity."
+
+[[fn]]
+name = "cf.track_sequence.fn.set_recorded_micro"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 40, offset = 0, len = 6, sha256 = "7574719787d48dbffec72e24562218c97f92ea90e0f14c7a036e3baeb0d2aa3c" }
+codegen = false
+mark = "D"
+users = ["core/services/track-keyboard"]
+doc = "Write the new step’s native microtiming in the editor’s centered representation."
+
+[[fn]]
+name = "cf.track_sequence.fn.record_quantize"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 40, offset = 0, len = 6, sha256 = "01378637b59a3b06abbe5cd9c96d3adf3148bb9708a4ca2a3606c10464e0d961" }
+codegen = false
+mark = "D"
+users = ["core/services/track-keyboard"]
+doc = "Read live recording quantize from the native project settings."
+
 [[site]]
 name = "cf.track_sequence.site.length_table"
 cpu = "cf"

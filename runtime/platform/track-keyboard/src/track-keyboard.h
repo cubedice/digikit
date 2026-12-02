@@ -133,6 +133,8 @@ static inline uint8_t tk_voicing_pitch(uint32_t voicing, unsigned index)
 
 typedef struct {
     uint8_t count, change_count;
+    uint8_t previous_step,
+        next_step; /* One-based linked chord changes, zero for an ordinary phrase. */
     uint64_t length_ticks;
     union {
         TkSeedNote notes[TK_NOTES];

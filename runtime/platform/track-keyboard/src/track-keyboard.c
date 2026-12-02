@@ -63,7 +63,8 @@ static bool live_input(const TkState *s);
 static bool split_chord(const TkState *s, bool live)
 {
     return live ? s->params.chord == TK_CHORD_BUILD
-                : s->seed.change_count && s->params.chord == TK_CHORD_USER;
+                : (s->seed.change_count || s->seed.previous_step || s->seed.next_step) &&
+                      s->params.chord == TK_CHORD_USER;
 }
 
 static void start(TkState *s, TkVoice *voice, TkPitch pitch, uint8_t lane)
@@ -745,6 +746,7 @@ static void remove_seed(TkState *s)
         if (s->keys[i - 1].source == TK_SEQUENCER)
             remove_key(s, (uint8_t)(i - 1));
     s->seed.count = s->seed.change_count = 0;
+    s->seed.previous_step = s->seed.next_step = 0;
     s->seed_started = 0;
     s->seed_change = 0;
 }
@@ -769,13 +771,18 @@ static bool advance_voicing(TkState *s, uint64_t ticks)
     return true;
 }
 
-static void advance_seed(TkState *s, bool fresh)
+static void advance_seed(TkState *s, bool fresh, bool handoff)
 {
     if (!s->seed.count)
         return;
     uint64_t ticks = s->clock - s->seed_start;
     uint64_t elapsed_us = s->time_us - s->seed_time_us;
-    if (s->seed.length_ticks && ticks >= s->seed.length_ticks) {
+    /* The due-event poll may follow the clock tick at the seam between two
+     * linked trigs. Bound the extra hold if the successor was muted or removed. */
+    uint64_t deadline = s->seed.length_ticks;
+    if (deadline && s->seed.next_step)
+        deadline += TK_TICKS_PER_QUARTER / 32u;
+    if (deadline && ticks >= deadline) {
         remove_seed(s);
         rebuild(s, false);
         return;
@@ -814,7 +821,7 @@ static void advance_seed(TkState *s, bool fresh)
     }
     bool revoice = advance_voicing(s, ticks);
     if ((changed || revoice) && !live_input(s))
-        rebuild_output(s, fresh, revoice && !fresh);
+        rebuild_output(s, fresh && !handoff, handoff || (revoice && !fresh));
 }
 
 bool tk_seed(TkState *s, const TkSeed *seed)
@@ -822,7 +829,9 @@ bool tk_seed(TkState *s, const TkSeed *seed)
     if (!tk_seed_valid(seed) || (s->params.chord != TK_CHORD_PLAY && seed->count != 1) ||
         (seed->change_count && s->params.chord != TK_CHORD_USER))
         return false;
-    if (!live_input(s)) {
+    bool handoff = s->seed.count && s->seed.next_step && seed->previous_step &&
+                   s->params.chord == TK_CHORD_USER && !s->params.arp;
+    if (!live_input(s) && !handoff) {
         for (uint8_t i = 0; i < TK_NOTES; ++i)
             stop(s, &s->voices[i]);
         stop(s, &s->arp_voice);
@@ -833,7 +842,7 @@ bool tk_seed(TkState *s, const TkSeed *seed)
     s->seed = *seed;
     s->seed_start = s->clock;
     s->seed_time_us = s->time_us;
-    advance_seed(s, true);
+    advance_seed(s, true, handoff);
     return true;
 }
 
@@ -1003,7 +1012,7 @@ void tk_tick(TkState *s, uint32_t elapsed_us, uint16_t bpm)
             s->remainder = (uint32_t)(advance % 1000u);
         }
     }
-    advance_seed(s, false);
+    advance_seed(s, false, false);
     strum(s, false);
     if (!s->playing || !s->bpm)
         return;

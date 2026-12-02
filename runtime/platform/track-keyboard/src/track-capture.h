@@ -4,6 +4,11 @@
 #include "track-service.h"
 
 enum { TK_CAPTURE_OFF, TK_CAPTURE_LIVE, TK_CAPTURE_STEP, TK_CAPTURE_HELD };
+/* A live recorder placement sampled when the chord changes. */
+typedef struct {
+    uint8_t step;
+    int8_t micro;
+} TkCaptureGrid;
 
 /* Native recording still determines placement. Ingress and note-list commits
  * are paired by track, pitch and admission order before storing an extension.

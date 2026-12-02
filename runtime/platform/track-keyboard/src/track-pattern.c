@@ -249,13 +249,13 @@ static bool read_varint(const uint8_t **in, const uint8_t *end, uint64_t *value)
 }
 
 /* A high count bit distinguishes a timeline on one root from regular notes. */
-enum { SEED_REVOICE = 0x80 };
+enum { SEED_LINKED = 0x40, SEED_REVOICE = 0x80 };
 
 static size_t seed_bytes(const TkSeed *seed)
 {
     if (seed->count > TK_NOTES || seed->change_count > TK_MAX_VOICING_CHANGES)
         return 0;
-    size_t n = 3;
+    size_t n = seed->previous_step || seed->next_step ? 5 : 3;
     for (uint8_t i = 0; i < seed->count; ++i)
         n += 2 + varint_size(seed->notes[i].delay_us) + varint_size(seed->notes[i].gate_ticks);
     for (uint8_t i = 0; i < seed->change_count; ++i) {
@@ -270,7 +270,13 @@ static uint8_t *encode_seed(const TkPatternSeed *entry, uint8_t *out)
     write16(out, entry->index);
     out[2] = entry->seed.change_count ? (uint8_t)(SEED_REVOICE | entry->seed.change_count)
                                       : entry->seed.count;
+    if (entry->seed.previous_step || entry->seed.next_step)
+        out[2] |= SEED_LINKED;
     out += 3;
+    if (entry->seed.previous_step || entry->seed.next_step) {
+        *out++ = entry->seed.previous_step;
+        *out++ = entry->seed.next_step;
+    }
     for (uint8_t i = 0; i < entry->seed.count; ++i) {
         const TkSeedNote *note = &entry->seed.notes[i];
         *out++ = note->pitch;
@@ -291,13 +297,22 @@ static const uint8_t *decode_seed(TkPatternSeed *entry, const uint8_t *in, const
     if (end - in < 3)
         return NULL;
     bool revoice = (in[2] & SEED_REVOICE) != 0;
-    uint8_t count = in[2] & (SEED_REVOICE - 1u);
+    bool linked = (in[2] & SEED_LINKED) != 0;
+    uint8_t count = in[2] & (SEED_LINKED - 1u);
     if (!count || count > (revoice ? TK_MAX_VOICING_CHANGES : TK_NOTES))
         return NULL;
     *entry = (TkPatternSeed){
         .index = (uint16_t)read16(in),
         .seed = {.count = revoice ? 1 : count, .change_count = revoice ? count : 0}};
     in += 3;
+    if (linked) {
+        if (end - in < 2)
+            return NULL;
+        entry->seed.previous_step = *in++;
+        entry->seed.next_step = *in++;
+        if (!entry->seed.previous_step && !entry->seed.next_step)
+            return NULL;
+    }
     for (uint8_t i = 0; i < entry->seed.count; ++i) {
         if (end - in < 2)
             return NULL;
