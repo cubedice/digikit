@@ -19,11 +19,20 @@ send-page navigation available through their current gestures.
 
 H is a cell that RATTLE's hooks own, not a native parameter row. The send
 cells use Sound indices 69 and 70, the only indices no stock parameter uses,
-so no Sound index is left for `RAT`. Its value lives in RATTLE's per-track
-record. Like the send knobs, `RAT` takes no parameter lock, LFO, or MIDI CC:
-a trig-held turn changes the amount and records nothing. Press-and-turn keeps
-its coarse step. Page copy and paste carry H with the page and sound reload
-restores it. Randomize leaves H alone so it cannot jump into full breakup.
+so no Sound index is left for `RAT`. The seven values belong to the track's
+Sound, as the stock Track FX parameters do (owner, 2026-12-02: "Make it work
+similarly to other track fx", then "Sounds and parameter locks"). They travel
+with Sound save and load, the sound pool, sound locks, the copies of tracks,
+kits and patterns, and the stock reloads. Each control takes parameter locks
+as OVER does: a turn with trigs held records a lock on each held trig, live
+recording records one on the playing step, the cells show a held trig's
+locked values, pressing the encoder with the trig held clears it, and the
+stock copies, pastes and clears of trigs, tracks and patterns carry the locks.
+The DSP takes a Sound's values and a trig's locks where and when it takes
+OVER's (step 4e). `RAT` takes no LFO and no MIDI CC (not requested). Press-and-
+turn keeps its coarse step. Page copy and paste carry H with the page, page
+reload restores it from the saved Sound, and randomize leaves H alone so it
+cannot jump into full breakup.
 
 Turning H changes `RAT` from 0 to 127. Zero bypasses the insert. At 127 the
 selected insert point receives the full wet signal. Intermediate values blend
@@ -275,7 +284,7 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
    track page's native handlers. Test alone, beside one and two custom send
    controls, and while the global send menu is available. The click handler
    must return the user to the same page and selected track. Test that a
-   trig-held turn records no lock and sends no MIDI, that the detail view
+   trig-held turn sends no MIDI (and, until step 4f, records no lock), that the detail view
    follows a track change, and the page copy, paste, reload, and randomize
    rules above.
    - **Done in the emulator, first version.** The FX key's view is a plain
@@ -298,7 +307,7 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
      beside RAT), CAB and ROUT as OD.RT (CAB as text). The header shows `RATTLE=40`
      while H turns, as the stock title shows a turned parameter, and
      `RATTLE T01 PRE` in the detail view. A trig-held turn changes the
-     amount, writes no lock and sends no MIDI; the held step is marked edited,
+     amount, writes no lock (superseded: step 4f) and sends no MIDI; the held step is marked edited,
      as a stock lock edit marks it, so its release keeps the trig.
    - Tests: `runtime/platform/rattle/tests/rattle-ui.device.test.ts` (the cell
      alone, the click, the CAB and ROUT values, the record staged and
@@ -312,51 +321,225 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
    - **Still open.** The display code `RAT` and the header name `RATTLE` are
      the constants `RATTLE_CODE` and `RATTLE_NAME` of `src/cf/rattle.h`. Page
      copy and paste, reload and randomize: step 4.
-4. **Persist the track settings.** Store the seven values in a versioned
-   per-track entry associated with the pattern's track. This differs from
-   the send amounts on cells A and B, which are global settings: `RAT`
-   changes with the pattern and the send amounts do not. RATTLE does not
-   travel with Sound save and load, the sound pool, or sound locks, and no
-   RATTLE byte goes into an Elektron file. A project opened on stock
-   firmware loses RATTLE and otherwise loads. Read a missing entry as the
-   defaults and preserve all unrelated state when saving. Check capacity on
-   a dense pattern before selecting the storage location. Use a distinct
-   typed entry and the existing save, copy, and undo observation paths.
-   Verify old-project load, working-copy recovery after restart, pattern and
-   track copy/paste, clear, undo, and a queued pattern switch between
-   different RATTLE settings.
-   [Track Keyboard pattern storage](../../runtime/platform/track-keyboard/src/track-pattern-fw.c) ·
-   [Copy hooks](../../runtime/platform/copy-watch) ·
-   [Sound persistence precedent](../findings/351-canopy-sound-persistence.md)
-   - **Done in the emulator** ([finding 384](../findings/384-rattle-pattern-values.md)).
-     The values of each pattern's tracks are a typed entry, `RTTL` (version
-     1), after the track keyboard's record in the extension of the pattern's
-     record (finding 371): the bytes the stock loader skips. They go with the
-     project save and load, the pattern reload and the working copy, and
-     stock firmware drops them. In memory they are one heap block
-     (`src/cf/store.c`), taken at the first value that is not the initial
-     one. core/copy-watch carries them with pattern and track copies, the
-     clipboards and undo; core/track-keyboard's hooks with the record, the
-     pattern reset and the track clear. A track plays the values of the
-     pattern its current step belongs to (stopped: the scheduled pattern),
-     so a queued switch changes each track's record at the switch, within a
-     UI pass; no record is staged ahead. Every change but a load marks the
-     pattern, and its working copy is written two seconds after the last
-     change, because the firmware does not see a RATTLE change. The views show the values of the
-     pattern the track plays. The Track FX page's copy, paste and clear (the
-     FX key held and RECORD, STOP or PLAY) carry H; randomize and the page
-     reload leave it. Dense pattern: the tail's 302 bytes hold the largest
-     entry (123 bytes) beside a keyboard record of up to 179 bytes; beyond
-     that the entry is left out of that save. Tests:
-     `runtime/platform/rattle/tests/rattle-persist.device.test.ts`, the store
-     cases of `tests/cf.test.ts`, and `native_record_entries` of the track
-     keyboard's host tests.
-   - **Still open.** Hardware. The plan's "no RATTLE byte goes into an
-     Elektron file" is read as no byte in a field the stock format defines:
-     the entry is in the project's pattern records, where stock firmware
-     skips it (owner decision). A pattern too dense for both records says
-     nothing on the panel. The pattern reload is a static reading, not
-     driven in the emulator.
+4. **Make the seven values Track FX of the Sound.** The owner's decision of
+   2026-12-02 ("Make it work similarly to other track fx", then "Sounds and
+   parameter locks") replaces this step's earlier rules (values per pattern
+   and no lock). The values belong to the track's Sound: they go with Sound
+   save and load, the sound pool, sound locks, track, kit and pattern copies,
+   and the stock reloads. Every control takes parameter locks as OVER does.
+   These rules stand: randomize leaves H alone; page copy and paste carry H
+   with the page; no byte goes into a field of Elektron's formats that stock
+   firmware reads or defines (stock-skipped or stock-zero-filled positions
+   are allowed, as CANOPY uses them). LFO and MIDI CC are not part of it
+   (see "LFO and MIDI CC" below). Owner (2026-12-02): if a +Drive preset slot
+   has no spare room, presets of CANOPY and RELAY Sounds may lose their RATTLE
+   values (4d).
+   [Sound persistence precedent](../findings/351-canopy-sound-persistence.md) ·
+   [Trig locks precedent](../findings/347-canopy-trig-locks.md) ·
+   [Stock reference and reloads](../findings/384-rattle-pattern-values.md) ·
+   [Firmware facts](../findings/385-rattle-sound-and-lock-facts.md)
+   - **Superseded: the values per pattern** ([finding 384](../findings/384-rattle-pattern-values.md),
+     never installed, so no project holds them). A typed entry `RTTL` after the
+     track keyboard's record in the pattern record's extension, an 18,692-byte
+     heap store, the playing-table follow and a pattern working-copy write.
+     Stock Track FX follow a kit, sound and page reload, which read the kit
+     record; the pattern entry followed none of those and did follow a
+     sequence reload, which stock Track FX do not. Steps 4c and 4d remove it;
+     finding 384 stays as the record of it and of the stock reference.
+   - **The design.**
+     - *Values in RAM.* A store of the seven values for each kit-track Sound
+       (129 kits of 16) and each pool Sound (128): 2,192 slots of 8 bytes and
+       256 sealed temporaries for Sounds copied elsewhere (clipboards, undo,
+       the reload's temporary kit), about 23 KB of bss. It follows CANOPY's
+       association store: whole-Sound copies and fills (core/copy-watch), the
+       Sound loader `0x400db3b2`, the Sound writer `0x400dba94` and the Sound
+       initializer `0x400e65c8`, but not the machine-type write (stock keeps
+       Track FX across a machine change).
+     - *Values on the card.* A Sound whose record payload CANOPY and RELAY
+       left zero takes a 14-byte RATTLE payload in record positions 4..28 step
+       4 (`0xd2 'R' 'T' 'L'`, version, the seven values, CRC-16), which every
+       container of Sound records then carries: kits, the pool, presets, the
+       working copy. A CANOPY Sound has no position left (stock 69, CANOPY 20,
+       position 32 reserved, CANOPY's formats 4 and 5 also 0 and 90), and RELAY's
+       payload is under its own CRC, so their values go into the kit record's
+       tail (`+0x573e..+0x5800`, 194 bytes: entry `RTKT`, at most 155 bytes for
+       16 tracks with a seal each) and the project's gap after the pool
+       (`0xdc8484..0xdc8600`, 380 bytes: entry `RTPL`, 37 Sounds). A +Drive
+       preset uses 0x45a bytes of a 4 KiB slot; 2,982 bytes are neither written
+       nor read, so two hooks on the preset writer's and reader's lengths could
+       carry a trailer for CANOPY and RELAY presets (4d).
+     - *Locks.* Stock lock lanes in RAM, so the stock set, clear, copy, paste,
+       undo, trig delete, lock counts and trig LEDs serve them: lane (t, 0)
+       RAT and DRIVE, (t, 69) TONE and SAG, (t, 70) CAB, OUT and ROUT, each a
+       15-bit mixed-radix code with "unlocked" in each field (lane 0's codes
+       never have a zero low byte, so a stock `x << 8` value is not taken for
+       RATTLE's). A track uses one lane for RAT and DRIVE locks and at most
+       three of the pattern's 80. The stock saves a lane's id as the low byte
+       of its save table entry, which is 0 for index 69 and 1 (LFO1 SPEED) for
+       index 70, both through the pattern serializer and through the working
+       copy's update at every lock change (`PatternParamLocks::vfunc_17`
+       `0x40040c3c` calls the lane writer `0x400dc94e`, or `0x400dc804` for all
+       lanes). So RATTLE converts its lanes in both writers: their entries are
+       written as unused (`ff ff`, which the stock loader skips) and their steps
+       go into a typed entry `RTLK` in the track keyboard's record extension,
+       which the freed 256 bytes of each such lane pay for; the pattern loader's
+       hook rebuilds the lanes, the lane map and the counts. Fallback if a lane
+       of 69 or 70 proves unsafe: lane 0 alone (one RATTLE control locked per
+       trig), which stock saves and loads as id 0 with no conversion.
+     - *The DSP follows the Sound as OVER does.* At a trig, the frame handler
+       copies the trig's Sound into the track's parameter mirror when it is
+       another Sound than the one in its table (`0x8000470c + 4t`, or the table
+       holds 0), with `FUN_4002d438`; RATTLE takes that Sound's values at the
+       same call, so it changes when and where OVER does: at the later trig of
+       a queued switch that stock waits for, and not at all on a track without
+       a trig (finding 384). At a trig with the same Sound the stock restores
+       the parameters the last trig had locked; RATTLE restores its values. The
+       due event's locks then apply on top (the second due site, `0x4002e5d2`);
+       a trigless lock applies on top without a restore (the first,
+       `0x4002e358`). An edit of the live kit's Sound, a reload, a load or a
+       paste into it reaches the DSP at once, as the stock writes its mirror.
+       Sound locks: the due event's Sound is the pool Sound (`+0x40`), so its
+       values come from the pool slot.
+     - *Ramps, as stock.* A change at a trig (another Sound, a lock, a lock's
+       end) steps at the block boundary; the stock OVER stage then moves
+       linearly across that one block, which RATTLE may copy for about 160
+       instructions a track in such a block (optional). A change outside a
+       trig glides with a one-pole of about 0.97 a block (about 22 ms), as the
+       stock smoother glides an encoder turn. CAB keeps its crossfade and ROUT
+       its pass through dry, at a trig as well (a route or cabinet cannot jump
+       inside a block without a click).
+     - *Timing.* The block interrupt handler sends the frame it built at the end
+       of its previous run (`0x4002dd74`, offset 0x68, where core/dsp-link's
+       `dl_frame_hook` writes the frame tail first), then applies the due events
+       and builds the next frame from the smoother (`0x4002eb8c..`). RATTLE's
+       update queued at a due site therefore goes out in the frame that carries
+       the stock values of the same due event, written by its tail writer at the
+       next send: a 2-word region of the frame tail, one track a block (tag,
+       track, 36 bits of values, the step flag, a check), and a round-robin
+       refresh of every track when idle (16 blocks). The kernel's receiver
+       (pattern-position's early block hook, beside `_tk_pool_receive`) keeps
+       the update and PRE cooks it (cook.c moved to the SHARC: about 150 cycles
+       an update, at most one a block, 0.02 % of a block); window 5, `_rt_stage`
+       and the ColdFire cook go. Cost: the link's chunk area shrinks from 16 to
+       14 words a block, and its largest transfer from 131,072 to 114,688
+       words; k tracks changing in one block reach the DSP over k blocks.
+     - *Shared hooks.* core/sound-watch takes the Sound loader, writer,
+       initializer and type-write entries from core/instrument-play and calls
+       CANOPY's and RATTLE's clients; core/lock-watch takes the two due entries
+       from CANOPY (`src-lock-capture.s`) and calls `ip_lock_capture` and
+       `rattle_due`. CANOPY keeps its own store. RATTLE requires
+       core/track-keyboard (the record extension and the pattern hooks).
+     - *Reloads* (finding 384). Every stock reload reads the card: the
+       project's slot or Temp (slot 0x80, which must carry the project's save
+       stamp); the RAM working copy is not Temp. The PATTERN menu's kit reload
+       reads kit record k into `0x409908e4` and loads it with `FUN_400db898`
+       (the Sound loader, then the kit loader's return for `RTKT`); its
+       sequence reload loads pattern record k with `0x400dc702` (the lanes and
+       `RTLK`). The page reload and the track sound reload read kit record k
+       from Temp into a temporary kit (`FUN_400484dc`), whose Sounds take their
+       values as any kit load gives them (temporaries). The sound reload copies
+       the whole Sound with the hooked memcpy, which carries the values; the
+       page reload copies the page's parameters a halfword at a time, so
+       RATTLE copies RAT (the extension page) or all seven (the detail view)
+       from the temporary kit's Sound at the return of `FUN_400484dc`.
+   - **4a. Settle the firmware facts.** The static facts are pinned in
+     `tests/patchkit/test_rattle_sound_sites.py` (image bytes) and the
+     emulator probes are `runtime/platform/rattle/tests/rattle-facts.device.test.ts`
+     ([finding 385](../findings/385-rattle-sound-and-lock-facts.md)).
+     - **Done in the emulator.** Lanes 0, 69 and 70 planted on two trigs:
+       the stock applies them to the track's parameter mirror and the
+       smoother, and the PCM is identical to a run without them (the floor
+       between two plain runs is 0), no MIDI leaves, and nothing writes a
+       Sound's 69 or 70; an OVER lock on the same trigs changes the PCM by
+       12.6 dB. So the lanes 0, 69 and 70 plan holds; the lane-0 fallback is
+       not needed on these grounds. The project save writes the lanes as ids
+       0, 0 and 1, and a lock change reaches the working copy at once through
+       `PatternParamLocks::vfunc_17` and the lane writer `0x400dc94e`: the
+       conversion must sit in both lane writers (4f). A trigless lock takes
+       the first due site, a note's locks the second. The handler sends its
+       frame before the due events and builds the next one after them, so the
+       frame tail written at the next send carries a due event's result with
+       its stock values (4e). Clearing a held trig's locks (the page key and
+       PLAY) takes the lanes with the others. The sound save of a held trig
+       (SAVE P-LOCK AS PRESET) writes all of the trig's locks, the lanes
+       included, into the saved Sound, which the Sound writer then drops for
+       69 and 70 (4f gives it RATTLE's values). No SRC cell locks index 0. A
+       +Drive preset uses 0x45a bytes of its 4 KiB slot (4d).
+     - **Still open.** A set of a lane of 69 or 70 through the stock routine
+       (its notification also reaches `FUN_400d7244`, not read); MIDI with CC
+       output on; a pool save of a held trig's sound.
+   - **4b. Share the Sound and due hooks.** core/sound-watch and
+     core/lock-watch as above, CANOPY's behaviour unchanged. Tests: CANOPY's
+     persistence, pattern-copy, copy-handoff, sound-transfer and plock device
+     tests unchanged; host dispatch tests; patchkit claims. Risks: installed
+     CANOPY code moves; keep the long-copy filter (finding 351: a store
+     without it starved the boot); if the instrument seam changes, install the
+     image and `services/instrument.dks` together.
+   - **4c. The values with every Sound in RAM.** The store, its clients of
+     core/copy-watch and core/sound-watch, the views on the live kit Sound
+     (`*0x80004704 + 0x34 + 0x450t`); store.c's pattern store, the `RTTL`
+     entry and the playing-table follow go. Tests: host (`tests/cf.test.ts`:
+     slots, temporaries and seals, copies, fills, init, a type change keeps
+     the values); emulator: track Sound copy and paste (TRK + TRIG + RECORD and
+     STOP), pattern copy, paste and undo, pool save and load to a track, a
+     machine change keeps RAT, a Sound init clears it.
+   - **4d. The values with the Sound on the card.** The payload, `RTKT`,
+     `RTPL`; hooks: the Sound writer and loader (4b), the kit save site
+     `0x400dbee4` and a new kit-loader return, the project serializer before its
+     header store and a new project-loader return; the working copy's kit and
+     pool records written two seconds after a change (arena `0x4099d588` +
+     0x110 + the file offset), as `tk_pattern_fw_work_write` does. The preset
+     trailer for CANOPY and RELAY Sounds, if the owner wants it: the two length
+     arguments 0x45a of `FUN_401309a6` and `FUN_4012f8c0`. Tests: host codecs;
+     emulator: save, cold boot and stock load of plain and CANOPY tracks; the
+     PATTERN menu's kit reload, the track sound reload and the page reload
+     restore the saved values (from Temp); a +Drive preset of a plain Sound; the
+     pool across a save; a restart with `DKRT_SAVE_MODE` 2; a project opened on
+     an image without core/rattle plays as stock. Risks: stock firmware saves
+     keep stale tails (the seals catch a replaced Sound).
+   - **4e. The DSP follows the Sound.** The ColdFire part (the copy client at
+     `FUN_4002d438`, the due client, the UI pass for edits, the queue, the
+     tail writer) and the kernel part (receiver, cook, step and glide) as
+     above. Tests: rig (the SHARC cook equals the ColdFire model within 1e-6; a
+     step at a block boundary; the glide's time constant; the receiver's tag,
+     check and refresh); emulator against stock OVER on the same tracks: a
+     queued switch (RATTLE changes in the frame where OVER does, on the track
+     with trigs, and not on the track without), stopped (a pattern selection
+     changes nothing, a trig copies, an encoder turn applies at once), the
+     recovery after a DSP reset; RATTLE's stats rows idle and per update.
+     Risks: the link's chunk area and largest transfer; the skew of k
+     simultaneous changes.
+   - **4f. Parameter locks.** The lane codes; a turn with trigs held writes
+     them through `0x40054ad4` for every held step (validated first, rolled
+     back on a full pattern) and marks the step edited; live recording on the
+     playing step; an encoder press clears; the due client applies them; the
+     lane conversion in `0x400dc94e` and `0x400dc804`, `RTLK` and the rebuild
+     on load; the preset save of a held trig (`0x40047d00` writes every index
+     0..70 of the trig into the saved Sound) gets back the Sound's 0, 69 and 70
+     and the locked values as the saved Sound's. Tests: host codecs, `RTLK`
+     sparse and dense, the rebuild, capacity; emulator: a held turn on step 5
+     records RAT 100 and playback applies it in the frame of an OVER lock on
+     the same trig, the next trig restores; a trigless lock holds until the
+     next note trig; several held trigs; live recording; clear; trig, track and
+     pattern copy, paste and undo; save, cold boot and load; the working copy
+     after a lock change and a restart with `DKRT_SAVE_MODE` 2; a sound lock
+     plays the pool Sound's values; CANOPY's packed locks beside RATTLE's; the
+     80-lane refusal. Risk: a lane write that escapes both converted writers
+     would turn a lane of 70 into an LFO1 SPEED lock.
+   - **4g. The views.** Held-trig values and the lock highlight on H and in
+     the detail view; page copy, paste and clear with trigs held; the page
+     reload (FX and NO) restores RAT on the extension page and all seven in
+     the detail view from Temp, as the stock page reload. Tests:
+     `rattle-ui.device.test.ts` and `rattle-ui-sends.device.test.ts`
+     extended (frames; beside a send cell, a held trig shows no lock there).
+   - **4h. Measure and record.** cf.expansion, bss, DSP PM and DM, cycles,
+     the link's chunk size, a dense pattern; the owner's image set fits
+     (`patchkit apply`); a finding; this plan.
+   - **LFO and MIDI CC** (not requested). An LFO would need a fork destination
+     in the LFO DEST list, the ColdFire LFO's output for that destination, an
+     update a block for each modulated track (a wider frame region) and a cook
+     a block for it (about 150 cycles a track). MIDI CC would need a CC map for
+     the seven controls, core/midi-events' input hook, and CC out on turns.
 5. **Measure on the full configuration.** Hold the provisional ceiling of
    five percentage points of peak DTII DSP load (about 33,300 cycles a
    block) at 16 active stereo tracks against a matched worst-case baseline.
@@ -391,6 +574,9 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
   maximum DRIVE never falls more than 3 dB below the quieter of dry and wet
   at any frequency (provisional; set the final level in step 2).
 - At maximum DRIVE, RATTLE aliases no more than stock OVER at maximum.
+- A RATTLE lock and an OVER lock on the same trig reach the DSP in the same
+  frame, and a queued switch changes RATTLE where it changes OVER.
+- A sound-locked trig plays the pool Sound's RATTLE values.
 - The sound works on stock and custom machines whose voice blocks reach the
   verified insert sites. Compare settled idle DSP, one engaged stereo
   track, and 16 engaged stereo tracks. Check the CPU/DSP harness for
@@ -408,3 +594,18 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
   number of engaged tracks (DSP budget).
 - **Display code.** `RAT` reads as the ProCo RAT pedal, a different-sounding
   distortion. Keep it or pick another code before the UI strings land.
+- **Lock lanes.** Lanes 0, 69 and 70 (every control lockable on every trig,
+  the lane conversion in both stock lane writers, core/track-keyboard
+  required), or lane 0 alone (one RATTLE control locked per trig, no
+  conversion). Step 4a found the three lanes harmless at playback (finding
+  385); what they cost is the conversion.
+- **RAM lanes.** In RAM RATTLE's locks are stock lock structures that hold
+  RATTLE's codes, as CANOPY's packed locks do; on the card nothing of them is
+  in a field stock reads. Confirm that this reading of the rule stands.
+- **CANOPY and RELAY presets.** With 2,982 bytes of each preset slot unused,
+  carry their RATTLE values in a trailer (two more hooks), or accept that
+  those presets lose them (the owner's fallback of 2026-12-02).
+- **Frame region.** Two words (one track a block) against three or four
+  (two or three tracks a block, a smaller link chunk).
+- **Lockable controls.** Whether CAB and ROUT take locks: a ROUT lock passes
+  through dry at each locked trig.
