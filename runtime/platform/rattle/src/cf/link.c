@@ -57,7 +57,7 @@ int rattle_set(u32 track, const RattleSettings *s)
     return 0;
 }
 
-/* store.c: the tracks whose pattern's values differ from the DSP's are set first (not in the host harness) */
+/* store.c: the tracks whose Sound's values differ from the DSP's are set first */
 extern void rattle_follow(void) __attribute__((weak));
 
 void rattle_tick(void)

@@ -7,7 +7,7 @@ role = "adapter"
 type = "framework"
 author = "digikit"
 status = "stable"
-summary = "The stock memcpy, memset and bzero, watched for long copies and fills: pattern and track copies for the track keyboard and RATTLE, Sound copies for CANOPY's Sound persistence."
+summary = "The stock memcpy, memset and bzero, watched for long copies and fills: pattern and track copies for the track keyboard, Sound copies for CANOPY's Sound persistence and RATTLE's values."
 requires = ["core/runtime"]
 conflicts = []
 ports = ["dt2-1.17"]
@@ -16,14 +16,14 @@ ports = ["dt2-1.17"]
 "dt2-1.17" = "stable"
 
 # The entries of copy-watch.s were CANOPY's (sound-persist.s of core/instrument-play) until the track keyboard needed them without
-# CANOPY (docs/plans/fork-image-diet.md section 9). The clients are optional symbols of copy-watch.c: the track keyboard's, RATTLE's
-# (core/rattle, docs/plans/rattle-track-fx.md step 4) and CANOPY's.
+# CANOPY (docs/plans/fork-image-diet.md section 9). The clients are optional symbols of copy-watch.c: the track keyboard's,
+# CANOPY's and RATTLE's (core/rattle, docs/plans/rattle-track-fx.md step 4c).
 [[object]]
 path = "build/copy-watch-cf.dko.json"
 sources = ["src/cf/copy-watch.c", "src/cf/copy-watch.s"]
 place = "cf.expansion"
 devices = ["dt2"]
-optional = ["ip_sa_copy_before", "ip_sa_copy_after", "ip_sa_cleared", "tk_pattern_copied", "tk_pattern_cleared", "rattle_pattern_copied", "rattle_pattern_cleared"]
+optional = ["ip_sa_copy_before", "ip_sa_copy_after", "ip_sa_cleared", "tk_pattern_copied", "tk_pattern_cleared", "rattle_copied", "rattle_cleared"]
 
 [object.externs]
 cw_memcpy_resume = "hook.cf.util.site.memcpy.return"

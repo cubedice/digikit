@@ -1,5 +1,6 @@
 /* core/rattle on the host: the cooking (cook.c), the control link (link.c, included for its state) over a fake core/dsp-link, and
- * each pattern's values (store.c, included without its firmware side) over fake native memory.
+ * the values with every Sound (store.c, included without its firmware side) over fake native memory, reached through the
+ * dispatch of core/copy-watch (copy-watch.c) and core/sound-watch (sound-watch.c) as in the image, without CANOPY.
  *
  *   harness cook    stdin lines "drive tone sag cab out rout rat flags pattern track seq": one line of 16 hex words each
  *   harness exp2    stdin lines "x": one line "x 2^x" each
@@ -11,6 +12,9 @@
 #include <string.h>
 
 #include "../src/cf/link.c"
+/* the dispatch first: its weak declarations of RATTLE's clients precede their definitions in store.c */
+#include "../../copy-watch/src/cf/copy-watch.c"
+#include "../../sound-watch/src/cf/sound-watch.c"
 #define RATTLE_HOST
 #include "../src/cf/store.c"
 
@@ -149,22 +153,29 @@ static void link_cases(void)
     printf("ok\n");
 }
 
-/* ---- store.c's host side: native memory for the temporaries (four pattern-sized buffers from TEMP_BASE), the heap, the mask ---- */
-#define TEMP_BASE 0x42000000u
-static u8 temp_memory[4 * RT_PATTERN_BYTES];
-static u32 allocations;
+/* ---- store.c's host side: native memory around the kit table and the pool (at their DTII 1.17 addresses), the literals, the mask */
+#define MEM_BASE 0x42600000u
+#define MEM_BYTES 0x400000u
+#define KITS 0x426532b8u
+#define POOL 0x4291377au
+/* clipboards and undo buffers: outside the kit table and the pool, in the window */
+#define CLIP 0x42940000u
+#define CLIP_KIT 0x42950000u
+static u8 *memory_bytes;
+volatile u32 rt_fw_kit_table_lit, rt_fw_sound_pool_lit;
+/* the live kit of rattle_track_sound: 0 is none (the link's cases run without one) */
+static u32 live_kit = 0xffffffffu;
 
 const u8 *rt_native(u32 address)
 {
-    if (address < TEMP_BASE || address - TEMP_BASE >= sizeof temp_memory)
+    if (address < MEM_BASE || address - MEM_BASE >= MEM_BYTES)
         abort();
-    return temp_memory + (address - TEMP_BASE);
+    return memory_bytes + (address - MEM_BASE);
 }
 
-void *rt_fw_alloc(u32 size)
+static u8 *at(u32 address)
 {
-    allocations++;
-    return malloc(size);
+    return (u8 *)rt_native(address);
 }
 
 u32 dkrt_irq_mask(void)
@@ -177,15 +188,52 @@ void dkrt_irq_restore(u32 sr)
     (void)sr;
 }
 
-static u32 pattern_at(u32 i)
+u32 rattle_track_sound(u32 track)
 {
-    return RT_PROJECT_PATTERNS + i * RT_PATTERN_BYTES;
+    return live_kit < RT_KITS && track < RATTLE_TRACKS
+               ? KITS + live_kit * RT_KIT + RT_KIT_FIRST + track * RT_SOUND
+               : 0;
 }
 
-static RattleSettings values(u32 pattern, u32 track)
+static u32 sound(u32 kit, u32 track)
+{
+    return KITS + kit * RT_KIT + RT_KIT_FIRST + track * RT_SOUND;
+}
+
+static u32 pool(u32 i)
+{
+    return POOL + i * RT_SOUND;
+}
+
+/* the stock memcpy and memset as core/copy-watch's hook brackets them (copy-watch.s) */
+static void stock_copy(u32 to, u32 from, u32 n)
+{
+    cw_copy_before(to, from, n);
+    memmove(at(to), at(from), n);
+    cw_copy_after(to, from, n);
+}
+
+static void stock_fill(u32 to, u32 n)
+{
+    memset(at(to), 0, n);
+    cw_cleared(to, n);
+}
+
+/* a successful (or failed) stock Sound load into `to`, as core/sound-watch's hook brackets it (sound-watch.s) */
+static void stock_load(u32 to, u32 result)
+{
+    u8 keep[64];
+    memset(keep, 0xa5, sizeof keep);
+    u32 token = sw_load_begin(to, 0x42001000u, keep);
+    if (result)
+        at(to)[0x20] ^= 0x5a; /* the stock body wrote the Sound */
+    sw_load_end(to, result, keep, token);
+}
+
+static RattleSettings values_of(u32 address)
 {
     RattleSettings s;
-    rattle_values(pattern, track, &s);
+    rattle_sound_values(address, &s);
     return s;
 }
 
@@ -202,161 +250,147 @@ static RattleSettings custom(u8 drive, u8 rat, s8 out)
 static void store_cases(void)
 {
     RattleSettings s = custom(90, 100, -6), d;
-    RtPattern a, b;
-    u8 entry[RATTLE_ENTRY_MAX + 8];
-    u32 n, i, tmp = TEMP_BASE, tmp2 = TEMP_BASE + RT_PATTERN_BYTES;
+    u32 i, gen;
+    memory_bytes = calloc(1, MEM_BYTES);
+    for (i = 0; i < MEM_BYTES; i++)
+        memory_bytes[i] = (u8)(i * 31u + (i >> 9));
     rattle_defaults(&d, 0);
 
-    /* the initial values are not kept: no store is taken for them */
-    CHECK(!rattle_store_put(3, 0, &d) && !rattle_store && !allocations);
-    s = values(3, 0);
-    CHECK(s.drive == 40 && s.tone == 64 && s.sag == 20 && s.cab == 1 && s.rat == 0 && !s.flags &&
-          s.pattern == 3);
-    CHECK(rattle_pattern_entry(pattern_at(3), entry, sizeof entry) == 0);
+    /* nothing before the literals hold the store's bases; copy-watch is not asked for every long copy yet */
+    CHECK(!rattle_sound_put(sound(3, 2), &s) && !rattle_store.kits && !cw_long_watch);
+    CHECK(rattle_sound_slot(sound(3, 2)) == -1);
+    rt_fw_kit_table_lit = KITS;
+    rt_fw_sound_pool_lit = POOL;
 
-    /* a value that is not the initial one: the store, RATTLE_ON, and the owner pattern */
-    s = custom(90, 100, -6);
-    CHECK(rattle_store_put(3, 0, &s) && allocations == 1 && rattle_store);
-    CHECK(!rattle_store_put(3, 0, &s)); /* unchanged */
-    s = values(3, 0);
+    /* the slots: 129 kits of 16 Sounds, then the 128 pool Sounds; nothing else */
+    CHECK(!rattle_sound_put(sound(3, 2), &d)); /* the initial values: none, nothing changed */
+    CHECK(rattle_store.kits == KITS && cw_long_watch == 1);
+    CHECK(rattle_sound_slot(sound(0, 0)) == 0 && rattle_sound_slot(sound(3, 2)) == 50);
+    CHECK(rattle_sound_slot(sound(128, 15)) == 129 * 16 - 1 &&
+          rattle_sound_slot(pool(0)) == 129 * 16);
+    CHECK(rattle_sound_slot(pool(127)) == RT_SLOTS - 1 && rattle_sound_slot(pool(128)) == -1);
+    CHECK(rattle_sound_slot(sound(3, 2) + 2) == -1 && rattle_sound_slot(KITS) == -1 &&
+          rattle_sound_slot(sound(3, 16)) == -1 && rattle_sound_slot(CLIP) == -1);
+    CHECK(sizeof rattle_store.slot == RT_SLOTS * 8 && sizeof(RtTemp) == 20);
+
+    /* a value: the slot holds it, RATTLE_ON, the owner kit; the initial values again: none */
+    CHECK(rattle_sound_put(sound(3, 2), &s) && !rattle_sound_put(sound(3, 2), &s));
+    s = values_of(sound(3, 2));
     CHECK(s.drive == 90 && s.rat == 100 && s.out == -6 && s.flags == RATTLE_ON && s.pattern == 3);
-    CHECK(!values(3, 1).flags && !values(4, 0).flags);
-    /* back to the initial values: no longer kept */
-    CHECK(rattle_store_put(3, 0, &d) && !values(3, 0).flags);
+    CHECK(!values_of(sound(3, 1)).flags && !values_of(sound(4, 2)).flags);
+    CHECK(rattle_store.slot[50][0] == 90 && rattle_store.slot[50][6] == 100 &&
+          rattle_store.slot[50][4] == (u8)-6 && rattle_store.slot[50][RT_SET] == 1);
+    CHECK(rattle_sound_put(sound(3, 2), &d) && !values_of(sound(3, 2)).flags);
+    for (i = 0; i < RATTLE_VALUES; i++)
+        CHECK(rattle_store.slot[50][i] == 0);
+    /* a Sound with no slot takes no edit */
+    CHECK(!rattle_sound_put(CLIP, &s) && !rattle_sound_put(0, &s));
+    s = custom(90, 100, -6);
+    rattle_sound_put(sound(3, 2), &s);
 
-    /* the entry: tracks 0 and 15, the round trip, and what does not decode */
-    zero(&a, sizeof a);
-    s = custom(127, 64, 6);
-    s.cab = 2;
-    s.rout = 1;
-    pack(a.v[0], &s);
-    pack(a.v[15], &d); /* initial: not in the entry */
-    s = custom(0, 1, -18);
-    pack(a.v[15], &s);
-    n = rattle_entry_encode(&a, entry, sizeof entry);
-    CHECK(n == 3 + 2 * 7 + 2 && entry[0] == RATTLE_ENTRY_VERSION && entry[1] == 0x80 &&
-          entry[2] == 1);
-    CHECK(rattle_entry_decode(&b, entry, n) && !memcmp(&a, &b, sizeof a));
-    CHECK(rattle_entry_encode(&a, entry, n - 1) == 0); /* does not fit */
-    entry[5] ^= 1;
-    CHECK(!rattle_entry_decode(&b, entry, n) && empty(&b));
-    entry[5] ^= 1;
-    entry[0] = 2;
-    CHECK(!rattle_entry_decode(&b, entry, n));
-    entry[0] = RATTLE_ENTRY_VERSION;
-    CHECK(!rattle_entry_decode(&b, entry, n - 1) && !rattle_entry_decode(&b, 0, 0));
-    /* values past their ranges are stored as their limits */
+    /* a kit copy, and a Sound copy inside a kit */
+    stock_copy(KITS + 5 * RT_KIT, KITS + 3 * RT_KIT, RT_KIT);
+    CHECK(values_of(sound(5, 2)).rat == 100 && !values_of(sound(5, 3)).flags);
+    stock_copy(sound(3, 7), sound(3, 2), RT_SOUND);
+    CHECK(values_of(sound(3, 7)).drive == 90 && values_of(sound(3, 2)).rat == 100);
+    /* a Sound without values copied over one with them clears it */
+    stock_copy(sound(5, 2), sound(5, 3), RT_SOUND);
+    CHECK(!values_of(sound(5, 2)).flags);
+
+    /* through a clipboard: the copy keeps the values in a sealed temporary; the paste takes the copy-time values */
+    stock_copy(CLIP, sound(3, 2), RT_SOUND);
+    CHECK(rattle_store.used == 1 && rattle_store.temp[0].addr == CLIP);
+    s = custom(10, 20, 0);
+    rattle_sound_put(sound(3, 2), &s); /* an edit after the copy */
+    stock_copy(sound(6, 0), CLIP, RT_SOUND);
+    CHECK(values_of(sound(6, 0)).rat == 100 && values_of(sound(6, 0)).drive == 90);
+    CHECK(values_of(CLIP).rat == 100); /* a temporary reads as its Sound's values */
+    /* the clipboard's bytes changed: the seal breaks, and a paste from there has no values */
+    at(CLIP)[0x40] ^= 0xff;
+    stock_copy(sound(6, 1), CLIP, RT_SOUND);
+    CHECK(!values_of(sound(6, 1)).flags && rattle_store_info.temp_stale >= 1 && !rattle_store.used);
+    /* a change past the sealed bytes (the slice table) keeps the seal */
+    stock_copy(CLIP, sound(6, 0), RT_SOUND);
+    at(CLIP)[RT_SEAL_BYTES + 4] ^= 0xff;
+    stock_copy(sound(6, 1), CLIP, RT_SOUND);
+    CHECK(values_of(sound(6, 1)).rat == 100);
+
+    /* a kit through a kit-sized clipboard (16 temporaries, the ones without values dropped), and an undo buffer of the target */
+    stock_copy(CLIP_KIT, KITS + 3 * RT_KIT, RT_KIT);
+    CHECK(rattle_store.used == 1 + 2); /* CLIP, and tracks 2 and 7 of kit 3 */
+    stock_copy(CLIP_KIT + 0x10000u, KITS + 7 * RT_KIT,
+               RT_KIT); /* the undo buffer: kit 7 has none */
+    stock_copy(KITS + 7 * RT_KIT, CLIP_KIT, RT_KIT);
+    CHECK(values_of(sound(7, 2)).rat == 20 && values_of(sound(7, 7)).rat == 100);
+    stock_copy(KITS + 7 * RT_KIT, CLIP_KIT + 0x10000u, RT_KIT); /* the undo */
+    CHECK(!values_of(sound(7, 2)).flags && !values_of(sound(7, 7)).flags);
+    stock_copy(KITS + 7 * RT_KIT, CLIP_KIT, RT_KIT); /* the paste again: the clipboard stays */
+    CHECK(values_of(sound(7, 2)).rat == 20);
+
+    /* the pool: a save is a copy into a pool slot, a load a copy out of it */
+    stock_copy(pool(1), sound(3, 7), RT_SOUND);
+    CHECK(values_of(pool(1)).drive == 90 && values_of(pool(1)).pattern == 0);
+    stock_copy(sound(0, 4), pool(1), RT_SOUND);
+    CHECK(values_of(sound(0, 4)).rat == 100);
+
+    /* fills: of a kit (its Sounds lose their values) and of a clipboard (its temporaries go) */
+    stock_fill(KITS + 7 * RT_KIT, RT_KIT);
+    CHECK(!values_of(sound(7, 2)).flags && !values_of(sound(7, 7)).flags);
+    stock_fill(CLIP_KIT, RT_KIT);
+    stock_copy(KITS + 8 * RT_KIT, CLIP_KIT, RT_KIT);
+    CHECK(!values_of(sound(8, 2)).flags && !values_of(sound(8, 7)).flags);
+
+    /* core/sound-watch: the Sound initializer clears; a machine-type change keeps the values; a successful load sets the record's
+     * values, none before step 4d; a failed load changes nothing */
+    sw_sound_init(sound(3, 7));
+    CHECK(!values_of(sound(3, 7)).flags && values_of(sound(3, 2)).rat == 20);
+    at(sound(3, 2))[0xa2] ^= 1;
+    sw_sound_type(sound(3, 2));
+    CHECK(values_of(sound(3, 2)).rat == 20 && values_of(sound(3, 2)).drive == 10);
+    stock_load(sound(0, 4), 0);
+    CHECK(values_of(sound(0, 4)).rat == 100);
+    stock_load(sound(0, 4), 1);
+    CHECK(!values_of(sound(0, 4)).flags && rattle_store_info.loads == 1);
+    /* a load into memory with no slot (the reloads' temporary kit) drops its temporary */
+    stock_copy(CLIP, sound(3, 2), RT_SOUND);
+    stock_load(CLIP, 1);
+    CHECK(!values_of(CLIP).flags);
+    CHECK(sw_info[0] == 3 && sw_info[2] == 1 && sw_info[3] == 1);
+
+    /* a long copy away from every Sound and temporary passes after a few compares; a short one is not seen */
     {
-        u8 raw[3 + 7 + 2] = {RATTLE_ENTRY_VERSION, 0, 2, 200, 200, 200, 9, 100, 3, 200};
-        u32 crc = crc16(raw, 10);
-        raw[10] = (u8)(crc >> 8);
-        raw[11] = (u8)crc;
-        CHECK(rattle_entry_decode(&b, raw, sizeof raw));
-        CHECK(b.v[1][0] == 127 && b.v[1][1] == 127 && b.v[1][2] == 127 && b.v[1][3] == 2 &&
-              b.v[1][4] == 6 && b.v[1][5] == 1 && b.v[1][6] == 127 && b.v[1][RT_SET] == 1);
+        u32 passed = rattle_store_info.passed, copies = rattle_store_info.copies;
+        stock_copy(0x42980000u, 0x429a0000u, 0x2000);
+        CHECK(rattle_store_info.passed == passed + 1 && rattle_store_info.copies == copies);
+        rattle_copied(sound(9, 0), sound(3, 2), 0x44f);
+        CHECK(!values_of(sound(9, 0)).flags && rattle_store_info.copies == copies);
     }
 
-    /* save and load: pattern 3's entry loads into pattern 9; a missing entry leaves a pattern without values */
-    s = custom(90, 100, -6);
-    rattle_store_put(3, 2, &s);
-    n = rattle_pattern_entry(pattern_at(3), entry, sizeof entry);
-    CHECK(n == 3 + 7 + 2);
-    rattle_pattern_load(pattern_at(9), entry, n);
-    CHECK(values(9, 2).rat == 100 && values(9, 2).flags && !values(9, 0).flags);
-    rattle_pattern_load(pattern_at(9), 0, 0);
-    CHECK(!values(9, 2).flags);
-    entry[4] ^= 0x40;
-    rattle_pattern_load(pattern_at(9), entry, n);
-    CHECK(!values(9, 2).flags && rattle_store_info.invalid == 1);
-    entry[4] ^= 0x40;
+    /* 256 temporaries: the 257th copy takes the oldest's place */
+    for (i = 0; i <= RT_TEMPS; i++)
+        stock_copy(0x42980000u + RT_SOUND * i, sound(3, 2), RT_SOUND);
+    CHECK(rattle_store.used == RT_TEMPS && !temp_at(0x42980000u) &&
+          temp_at(0x42980000u + RT_SOUND));
+    CHECK(rattle_store_info.evictions >= 1);
+    stock_copy(sound(10, 1), 0x42980000u + RT_SOUND * RT_TEMPS, RT_SOUND);
+    CHECK(values_of(sound(10, 1)).rat == 20);
 
-    /* a pattern copy between patterns of the project, and from one without values */
-    rattle_pattern_copied(pattern_at(5), pattern_at(3), RT_PATTERN_BYTES);
-    CHECK(values(5, 2).rat == 100);
-    rattle_pattern_copied(pattern_at(5), pattern_at(8), RT_PATTERN_BYTES);
-    CHECK(!values(5, 2).flags);
-
-    /* through a clipboard: the copy keeps the values in a sealed temporary; the paste takes them while the bytes still match */
-    for (i = 0; i < sizeof temp_memory; i++)
-        temp_memory[i] = (u8)(i * 31u);
-    rattle_pattern_copied(tmp, pattern_at(3), RT_PATTERN_BYTES);
-    s = custom(10, 20, 0);
-    rattle_store_put(3, 2, &s); /* an edit after the copy */
-    rattle_pattern_copied(pattern_at(6), tmp, RT_PATTERN_BYTES);
-    CHECK(values(6, 2).rat == 100 && values(6, 2).drive == 90);
-    /* the clipboard's bytes changed: the temporary no longer matches, so a paste from there has no values */
-    temp_memory[10] ^= 0xff;
-    rattle_pattern_copied(pattern_at(7), tmp, RT_PATTERN_BYTES);
-    CHECK(!values(7, 2).flags);
-    temp_memory[10] ^= 0xff;
-    /* an undo buffer of the pasted pattern, then the undo */
-    rattle_pattern_copied(tmp2, pattern_at(6), RT_PATTERN_BYTES);
-    rattle_pattern_copied(pattern_at(6), pattern_at(8), RT_PATTERN_BYTES);
-    CHECK(!values(6, 2).flags);
-    rattle_pattern_copied(pattern_at(6), tmp2, RT_PATTERN_BYTES);
-    CHECK(values(6, 2).rat == 100);
-
-    /* a track copy: pattern 3 track 2 (now 10/20) to pattern 4 track 7, through a track clipboard and back */
-    rattle_pattern_copied(pattern_at(4) + 7 * RT_TRACK_BYTES, pattern_at(3) + 2 * RT_TRACK_BYTES,
-                          RT_TRACK_BYTES);
-    CHECK(values(4, 7).rat == 20 && values(4, 7).drive == 10 && !values(4, 2).flags);
-    rattle_pattern_copied(tmp + 3, pattern_at(4) + 7 * RT_TRACK_BYTES, RT_TRACK_BYTES);
-    rattle_pattern_copied(pattern_at(4) + 9 * RT_TRACK_BYTES, tmp + 3, RT_TRACK_BYTES);
-    CHECK(values(4, 9).rat == 20);
-    /* a track without values copied over one with them clears it */
-    rattle_pattern_copied(pattern_at(4) + 9 * RT_TRACK_BYTES, pattern_at(4) + 0 * RT_TRACK_BYTES,
-                          RT_TRACK_BYTES);
-    CHECK(!values(4, 9).flags && values(4, 7).flags);
-
-    /* the native track clear and pattern reset, and a fill of a pattern */
-    rattle_track_clear(7, pattern_at(4) + 7 * RT_TRACK_BYTES);
-    CHECK(!values(4, 7).flags && rattle_store_info.clears == 1);
-    rattle_track_clear(6, pattern_at(4) + 7 * RT_TRACK_BYTES); /* not the track's data: nothing */
-    CHECK(values(6, 2).flags);
-    rattle_pattern_reset(pattern_at(6));
-    CHECK(!values(6, 2).flags && values(3, 2).flags);
-    rattle_pattern_cleared(pattern_at(3), RT_PATTERN_BYTES);
-    CHECK(!values(3, 2).flags);
-
-    /* 16 temporaries: a 17th copy takes the oldest's place */
-    s = custom(50, 60, 0);
-    rattle_store_put(1, 1, &s);
-    for (i = 0; i < RT_TEMPS + 1u; i++)
-        rattle_pattern_copied(TEMP_BASE + 2u * i, pattern_at(1), RT_PATTERN_BYTES);
-    CHECK(!find_temp(TEMP_BASE) && find_temp(TEMP_BASE + 2u) &&
-          find_temp(TEMP_BASE + 2u * RT_TEMPS));
-    rattle_pattern_copied(pattern_at(2), TEMP_BASE + 2u * RT_TEMPS, RT_PATTERN_BYTES);
-    CHECK(values(2, 1).rat == 60);
-    /* a load into memory that is no pattern of the project (a pattern read from the card into a buffer) */
-    n = rattle_pattern_entry(pattern_at(1), entry, sizeof entry);
-    rattle_pattern_load(tmp2, entry, n);
-    rattle_pattern_copied(pattern_at(11), tmp2, RT_PATTERN_BYTES);
-    CHECK(values(11, 1).rat == 60);
-    CHECK(allocations == 1);
-
-    /* the marks for the working copy: every change of a pattern of the project but a load; nothing for an unchanged copy */
-    for (i = 0; i < RT_PATTERNS / 32; i++)
-        rattle_unwritten[i] = 0;
-#define MARKED(p) (rattle_unwritten[(p) >> 5] >> ((p) & 31) & 1u)
-    rattle_pattern_load(pattern_at(12), entry, n);
-    rattle_pattern_load(pattern_at(11), 0, 0);
-    CHECK(!MARKED(12) && !MARKED(11) && values(12, 1).rat == 60 && !values(11, 1).flags);
-    rattle_pattern_copied(pattern_at(13), pattern_at(12), RT_PATTERN_BYTES);
-    CHECK(MARKED(13) && !MARKED(12));
-    rattle_unwritten[0] = 0;
-    rattle_pattern_copied(pattern_at(13), pattern_at(12),
-                          RT_PATTERN_BYTES); /* the same values again */
-    rattle_pattern_copied(pattern_at(14), pattern_at(15), RT_PATTERN_BYTES); /* none over none */
-    CHECK(!MARKED(13) && !MARKED(14));
-    rattle_pattern_copied(pattern_at(14) + RT_TRACK_BYTES, pattern_at(13) + RT_TRACK_BYTES,
-                          RT_TRACK_BYTES);
-    CHECK(MARKED(14));
-    rattle_pattern_cleared(pattern_at(13), RT_PATTERN_BYTES);
-    rattle_track_clear(1, pattern_at(12) + RT_TRACK_BYTES);
-    CHECK(MARKED(13) && MARKED(12));
-    s = custom(1, 2, 3);
-    rattle_store_put(40, 4, &s);
-    CHECK(MARKED(40));
+    /* the DSP follows the live kit's Sound of each track: a change sends, no change sends nothing, the owner byte is the kit */
+    live_kit = 3;
+    gen = rattle_gen[2];
+    rattle_follow();
+    CHECK(rattle_gen[2] == gen + 1 && rattle_settings[2].rat == 20 &&
+          rattle_settings[2].pattern == 3 && rattle_settings[2].flags == RATTLE_ON);
+    rattle_follow();
+    CHECK(rattle_gen[2] == gen + 1);
+    live_kit = 7; /* another pattern's kit: track 2 has none there */
+    rattle_follow();
+    CHECK(rattle_gen[2] == gen + 2 && !rattle_settings[2].flags);
+    /* a view's edit goes into the live kit's Sound and to the DSP at once */
+    s = custom(64, 77, 2);
+    CHECK(rattle_edit(2, &s) && rattle_gen[2] == gen + 3 && rattle_settings[2].rat == 77);
+    CHECK(values_of(sound(7, 2)).rat == 77 && values_of(sound(3, 2)).rat == 20);
+    CHECK(!rattle_edit(2, &s)); /* unchanged */
     printf("ok\n");
 }
 

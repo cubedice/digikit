@@ -8,14 +8,14 @@
  * The FX key's view is a plain ParameterPageView; core/fxview owns its draw, key and encoder slots and calls this page adapter there
  * (rattle_fxv_draw, rattle_fxv_key, rattle_fxv_turn; rattle_help_draw after the help view). The cell and the view take their encoder
  * turns and clicks, so the firmware's handlers never see them: no parameter lock, no LFO, no MIDI CC, and a turn with a trig held
- * changes the amount and records nothing. The values are those of the pattern the track plays (store.c, step 4: rattle_values), so
- * the views show the new pattern's after a pattern change; every change goes to rattle_edit, which keeps it with the pattern and sends
- * it, so the DSP follows as the encoders turn.
+ * changes the amount and records nothing. The values are those of the track's Sound in the live kit (store.c, step 4c), so the views
+ * show the new pattern's after a pattern change, as the stock Track FX cells do; every change goes to rattle_edit, which keeps it with
+ * that Sound and sends it, so the DSP follows as the encoders turn.
  *
  * The page operations of the Track FX page carry H (the FX key held and RECORD, STOP or PLAY: the stock handler then copies, pastes or
  * clears the page's stock parameters): a copy takes the track's RAT, a paste sets it (repeated, it undoes), a clear sets RAT to its
- * initial value (repeated, it undoes). Randomize (FX and YES) and the page reload (FX and NO) leave RATTLE alone: RAT is no parameter
- * row, and the pattern reload restores it with the pattern (store.c).
+ * initial value (repeated, it undoes). Randomize (FX and YES) leaves RATTLE alone: RAT is no parameter row. The page reload (FX and NO)
+ * leaves it as well until step 4g restores it from the saved Sound.
  *
  * The page is the fx service's: its key list offers it while a send effect has a cell or RATTLE is in the image, and the service writes
  * the page's code into the seam table `rattle_fx` when it starts (rattle.h). Before that (no fx service, or one that does not know this
@@ -86,7 +86,8 @@ static struct {
     uint8_t valid, rat;
 } clip;
 static struct {
-    uint8_t armed, kind, track, pattern, before;
+    uint8_t armed, kind, track, before;
+    uint32_t sound;
 } undo;
 
 static uint8_t detail =
@@ -151,13 +152,13 @@ static int context(uint8_t *view, uint32_t *track)
     return 1;
 }
 
-/* The values of the track in the pattern it plays (the initial values where the pattern has none); its pattern in `*pattern`. */
-static void settings(uint32_t track, RattleSettings *s, uint32_t *pattern)
+/* The values of the track's Sound in the live kit (the initial values where it has none); that Sound in `*sound` (0: none). */
+static void settings(uint32_t track, RattleSettings *s, uint32_t *sound)
 {
-    uint32_t p = rattle_track_pattern(track);
-    rattle_values(p, track, s);
-    if (pattern)
-        *pattern = p;
+    uint32_t a = rattle_track_sound(track);
+    rattle_sound_values(a, s);
+    if (sound)
+        *sound = a;
 }
 
 /* The stock graphic of a knob or the route switch for the raw value `raw`, at the cell's origin. 0 when the view gives no such
@@ -310,9 +311,9 @@ static int steps(uint8_t *view, uint32_t cell, const uint8_t *event)
 static void edit(uint8_t *view, uint32_t track, uint32_t cell, const uint8_t *event)
 {
     RattleSettings s;
-    uint32_t pattern, editor = word(view, EDITOR);
+    uint32_t editor = word(view, EDITOR);
     int before, after;
-    settings(track, &s, &pattern);
+    settings(track, &s, 0);
     before = rattle_get(&s, cell);
     after = rattle_turn(cell, before, steps(view, cell, event));
     if (editor && rt_fw_trig_held(editor))
@@ -320,7 +321,7 @@ static void edit(uint8_t *view, uint32_t track, uint32_t cell, const uint8_t *ev
     fxv_focus_touch(view, cell);
     if (after != before) {
         rattle_put(&s, cell, after);
-        if (rattle_edit(pattern, track, &s))
+        if (rattle_edit(track, &s))
             ++rattle_ui_debug[5];
         undo.armed = 0;
     }
@@ -331,9 +332,9 @@ static void edit(uint8_t *view, uint32_t track, uint32_t cell, const uint8_t *ev
 static void page_operation(uint8_t *view, uint32_t track, uint32_t key)
 {
     RattleSettings s;
-    uint32_t pattern, kind;
-    settings(track, &s, &pattern);
-    if (pattern == RATTLE_NO_PATTERN)
+    uint32_t sound, kind;
+    settings(track, &s, &sound);
+    if (!sound)
         return;
     if (key == KEY_RECORD) {
         clip.valid = 1;
@@ -343,7 +344,7 @@ static void page_operation(uint8_t *view, uint32_t track, uint32_t key)
         return;
     }
     kind = key == KEY_STOP ? 1u : 2u;
-    if (undo.armed && undo.kind == kind && undo.track == track && undo.pattern == pattern) {
+    if (undo.armed && undo.kind == kind && undo.track == track && undo.sound == sound) {
         rattle_put(&s, RATTLE_CELL_RAT, undo.before);
         undo.armed = 0;
         ++rattle_page_ops[3];
@@ -353,13 +354,13 @@ static void page_operation(uint8_t *view, uint32_t track, uint32_t key)
         undo.armed = 1;
         undo.kind = (uint8_t)kind;
         undo.track = (uint8_t)track;
-        undo.pattern = (uint8_t)pattern;
+        undo.sound = sound;
         undo.before = s.rat;
         rattle_put(&s, RATTLE_CELL_RAT,
                    kind == 1u ? clip.rat : rattle_control(RATTLE_CELL_RAT)->initial);
         ++rattle_page_ops[kind];
     }
-    rattle_edit(pattern, track, &s);
+    rattle_edit(track, &s);
     dk_fw_view_invalidate(view);
 }
 

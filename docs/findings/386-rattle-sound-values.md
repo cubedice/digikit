@@ -65,3 +65,74 @@ are byte-identical to the ones on the card, and the track keyboard service loads
 open. `canopy-plock` and `canopy-lock` of `tests/regression/runtime` need proof images (`out/patch/canopy-multi-release.syx`) that
 no longer exist. The CANOPY ColdFire tests of `tests/patchkit` (`test_canopy_sound_load`, `test_canopy_load_bracket_cf`,
 `test_canopy_copy_guard_cf`) pass with a `cf_script` built in this worktree.
+
+## Step 4c: the values with every Sound in RAM
+
+**The store** (core/rattle `src/cf/store.c`), in bss: one slot of 8 bytes for each kit-track Sound (129 kits of 16) and each pool
+Sound (128), 2,192 slots, and 256 temporaries of 20 bytes for Sounds copied elsewhere, 22,940 bytes with the page marks. A slot holds
+DRIVE, TONE, SAG, CAB, OUT, ROUT, RAT and a set flag; all zero means the initial values. A temporary is sealed with the hash of the
+copied Sound's first 0x140 bytes (header, parameters, machine fields and name) and used only while that hash matches. The code
+follows CANOPY's `sound-assoc.c` but is a copy: CANOPY's slot carries the sequence number its instances follow (`sa_seq`, `sa_put`,
+words of the instrument seam's image table), and RATTLE's slot is the payload alone, so a shared version would have changed
+installed CANOPY code and the seam.
+
+| Stock operation | Path | RATTLE |
+| --- | --- | --- |
+| a copy of whole Sounds (a kit, a track Sound, the pool, a clipboard, an undo buffer) | core/copy-watch, `rattle_copied` | carries the values; into memory with no slot, a sealed temporary |
+| a fill of whole Sounds | core/copy-watch, `rattle_cleared` | none |
+| the Sound initializer | core/sound-watch, `rattle_sound_init` | none |
+| a successful Sound load | core/sound-watch, `rattle_sound_load_*` | the record's values: none until step 4d |
+| a machine-type write | none | kept |
+
+The first call of any client reads the kit table and pool literals (`cf.project.site.kit_table_lit`, `sound_pool_lit`) and then
+asks core/copy-watch for every long copy and fill (`cw_long_watch`). The filter of `sound-assoc.c` keeps a copy that touches neither
+a slot nor a page holding a temporary to a few compares.
+
+**The live kit is `*0x80004704`.** The views edit the track's Sound at `*0x80004704 + 0x34 + 0x450 t`, as finding 61 found for the
+fx pages. The object that `cf.project.fn.active_kit` returns is the project's Kit, whose tracks give their Sound through a getter
+(CANOPY's `sound.c`); the first build used it as a kit-table address, so its edits found no slot. Until step 4e `rattle_follow`
+sends a track the values of that Sound through the window-5 link when they change.
+
+**The values do not reach the card yet.** A successful Sound load clears them, since no record has a RATTLE payload before step 4d:
+the boot's project load (2,192 Sound loads), a kit reload, a +Drive load and the temporary kit of the page and sound reloads.
+
+**What went.** The 18,692-byte heap store of step 4, the `RTTL` entry with its writer and reader (core/track-keyboard's save,
+working-copy and load hooks), the calls of the pattern reset and track clear hooks, the playing-table follow and the pattern
+working-copy write. The typed entries after the track keyboard's `TKPT` record stay, for RATTLE's lock entry (`RTLK`, step 4f).
+
+**Proof.**
+- Host (`runtime/platform/rattle/tests/cf.test.ts`, the store through the real dispatch of `copy-watch.c` and `sound-watch.c`):
+  nothing before the literals hold the store's bases; the slots of the kit table and the pool and nothing else; a value, the initial
+  values as none; kit and Sound copies; a clipboard's sealed temporary giving the copy-time values, a broken seal giving none, a
+  change past the sealed bytes keeping it; a kit through a kit-sized clipboard and an undo buffer; the pool; fills of a kit and of a
+  clipboard; the initializer clears, a machine-type write keeps, a successful load clears and a failed one keeps; a load into memory
+  with no slot drops its temporary; a long copy away from every Sound passes, a short one is not seen; the 257th temporary evicts
+  the oldest; the follow of the live kit and a view's edit.
+- Emulator (`runtime/platform/rattle/tests/rattle-values.device.test.ts`, image core/rattle and core/health with `fx.dks`; it
+  replaces `rattle-persist`). Results in `out/rattle-values/values.json`:
+  - The boot loads 2,192 Sounds and leaves every slot empty. About 26,000 long copies and fills pass the filter by then.
+  - The views put RAT 100 and DRIVE 90 into kit 0's track 1 Sound, and the DSP takes them.
+  - A track Sound copy (TRK + TRIG 1 + RECORD), then RAT 50 on track 1, then the paste onto track 2 (TRK + TRIG 2 + STOP): track 2
+    has RAT 100 and DRIVE 90 through one sealed temporary, track 1 keeps 50, and the DSP follows track 2.
+  - A machine change on track 1 (type 0 to 1) keeps RAT 50 and DRIVE 90.
+  - A pool save of track 1 fills pool slot 001's values. After RAT 20 on track 1, the pool load onto track 3 gives track 3 RAT 50.
+  - A pattern copy of A01 and its paste onto A03 carry each track's values with the kit (kit 2's tracks 1 to 3: RAT 20, 100 and 50),
+    and the DSP follows. The undo leaves kit 2 without values, and a second paste brings them back.
+  - The page's copy and paste carry H alone (track 4: RAT 20, DRIVE 40), and a repeat undoes it. The clear sets RAT 0 and keeps
+    DRIVE, and a repeat undoes it. Randomize leaves the values.
+  - A +Drive save of track 1 and its load onto track 2 go through the Sound loader (3 loads), and track 2 has no values after it, as
+    expected before step 4d.
+  - No step called the Sound initializer (0 initializations), as in step 4b's runs. The Sound init is proved on the host only.
+- `rattle`, `rattle-link`, `rattle-ui`, `rattle-ui-sends` and `rattle-facts` pass: the L1 boot and region, the window-5 records, the cell, the detail view, a track
+  change, the trig-held turn, the cell beside send cells and step 4a's lane facts. Step 4b's `watch.device.test.ts` passes again with
+  this step's core/copy-watch. The known failures of `track-clipboard.device.test.ts:61` and `trig-clipboard.device.test.ts:84`
+  (core/track-keyboard) are unchanged: the same lines and messages before and after this step.
+- The owner's image set with core/rattle applies: cf.expansion 541,704 of 1,396,736 bytes (step 4: 519,304).
+
+## Open [O]
+
+- Hardware.
+- Why the track keyboard service does not load beside the instrument and machines services (step 4b, above).
+- A stock path that calls the Sound initializer, in the emulator.
+- The values on the card: step 4d.
+

@@ -1,6 +1,7 @@
 // core/rattle's ColdFire side on the host: the cooking of the seven settings into a record (src/cf/cook.c) against the formulas in its
-// header, the control link (src/cf/link.c) over a fake core/dsp-link (tests/cf_harness.c checks the link's cases itself), each
-// pattern's values (src/cf/store.c, checked in the harness too), and the model of the view's controls (src/cf/controls.c).
+// header, the control link (src/cf/link.c) over a fake core/dsp-link (tests/cf_harness.c checks the link's cases itself), the values
+// with every Sound (src/cf/store.c through core/copy-watch's and core/sound-watch's dispatch, checked in the harness too), and the
+// model of the view's controls (src/cf/controls.c).
 import { buildCHarness } from '@digi/test-support/c-harness';
 import { describe, expect, test } from 'vitest';
 import { w2f } from './record.ts';
@@ -122,7 +123,7 @@ test('the control link sends spans of dirty tracks, waits while in flight, and s
   expect(harness.run({ args: ['link'] }).lines).toEqual(['ok']);
 });
 
-test('each pattern keeps its values: the entry of its record, copies through clipboards, clears and loads (store.c, step 4)', () => {
+test('every Sound keeps its values: slots, sealed temporaries, copies, fills, init, loads, a type change keeps them (store.c, step 4c)', () => {
   expect(harness.run({ args: ['store'] }).lines).toEqual(['ok']);
 });
 

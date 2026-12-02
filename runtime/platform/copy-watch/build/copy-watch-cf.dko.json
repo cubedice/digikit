@@ -97,21 +97,21 @@
    "addend": 0,
    "offset": 60,
    "section": ".text.cw_copy_after",
-   "symbol": "rattle_pattern_copied",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 98,
-   "section": ".text.cw_copy_after",
    "symbol": "ip_sa_copy_after",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 128,
+   "offset": 82,
    "section": ".text.cw_copy_after",
-   "symbol": "ip_sa_copy_after",
+   "symbol": "rattle_copied",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 112,
+   "section": ".text.cw_copy_after",
+   "symbol": "rattle_copied",
    "type": "cf.32"
   },
   {
@@ -125,35 +125,21 @@
    "addend": 0,
    "offset": 40,
    "section": ".text.cw_cleared",
-   "symbol": "rattle_pattern_cleared",
+   "symbol": "ip_sa_cleared",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 58,
    "section": ".text.cw_cleared",
-   "symbol": "rattle_pattern_cleared",
+   "symbol": "rattle_cleared",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 66,
+   "offset": 80,
    "section": ".text.cw_cleared",
-   "symbol": "ip_sa_cleared",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 88,
-   "section": ".text.cw_cleared",
-   "symbol": "ip_sa_cleared",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 94,
-   "section": ".text.cw_cleared",
-   "symbol": "rattle_pattern_cleared",
+   "symbol": "rattle_cleared",
    "type": "cf.32"
   }
  ],
@@ -174,17 +160,17 @@
   },
   {
    "align": 2,
-   "hex": "4feffff448d7001c262f0010282f0014242f001841f9000000004a88671c0c820001db8c67080c82000006a566322f022f042f034e904fef000c41f9000000004a88671c0c820001db8c67080c82000006a5660c2f022f042f034e904fef000c203c000000004a80671a2f4200182f4400142f4300104cd7001c4fef000c4ef9000000004cd7001c4fef000c4e75",
+   "hex": "4feffff448d7001c262f0010282f0014242f001841f9000000004a88671c0c820001db8c67080c82000006a5660c2f022f042f034e904fef000c41f9000000004a88670c2f022f042f034e904fef000c203c000000004a80671a2f4200182f4400142f4300104cd7001c4fef000c4ef9000000004cd7001c4fef000c4e75",
    "kind": "text",
    "name": ".text.cw_copy_after",
-   "size": 142
+   "size": 126
   },
   {
    "align": 2,
-   "hex": "2f032f02262f000c242f001041f9000000004a8867460c820001db8c66222f022f034e90508f203c000000004a8067102f3c0001db8c2f034eb900000000508f203c000000004a8067262f4200102f43000c241f261f4ef900000000203c000000004a8067da0c820001db8c66d260c0241f261f4e75",
+   "hex": "2f032f02262f000c242f001041f9000000004a8867100c820001db8c66082f022f034e90508f41f9000000004a8867082f022f034e90508f203c000000004a8067122f4200102f43000c241f261f4ef900000000241f261f4e75",
    "kind": "text",
    "name": ".text.cw_cleared",
-   "size": 118
+   "size": 90
   },
   {
    "align": 2,
@@ -194,7 +180,7 @@
    "size": 4
   }
  ],
- "source_sha256": "bb6190f440383c9ef50c74cd6b1dd1aef649e349b166f0e07a95047fcbbf365f",
+ "source_sha256": "2b141a8306bc6a08297185613a7d5534282c74a17ee2c43f59dd35d332ce3f12",
  "symbols": [
   {
    "global": true,
@@ -276,13 +262,13 @@
   },
   {
    "global": true,
-   "name": "rattle_pattern_cleared",
+   "name": "rattle_cleared",
    "section": null,
    "value": 0
   },
   {
    "global": true,
-   "name": "rattle_pattern_copied",
+   "name": "rattle_copied",
    "section": null,
    "value": 0
   },
@@ -303,8 +289,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "174",
-  "isa_check": "afcb9a3a01ef45bdc69559f53b5718663667384062342c6a618a5dc0ceb01cad",
+  "instructions_redecoded": "164",
+  "isa_check": "e2445652e1c80cf726c7baf5fc7b03f94982805e30fb8e4466419b7f98e7bdfc",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

@@ -7,11 +7,10 @@ role = "adapter"
 type = "framework"
 author = "digikit"
 status = "experimental"
-summary = "The RATTLE small-amp breakup insert on each audio track, before or after the filter machine (docs/plans/rattle-track-fx.md); DSP kernel, per-track records and their control link (step 2), RAT on the Track FX extension page and the RATTLE detail view (step 3), the values of each pattern's tracks with the project (step 4)."
+summary = "The RATTLE small-amp breakup insert on each audio track, before or after the filter machine (docs/plans/rattle-track-fx.md); DSP kernel, per-track records and their control link (step 2), RAT on the Track FX extension page and the RATTLE detail view (step 3), the values with every Sound in RAM (step 4c)."
 # core/fxview calls the views of ui.c (its `rattle` page adapter); the page itself is the fx service's (boot_need_fx below).
-# core/copy-watch carries the values with the stock pattern and track copies (store.c); core/track-keyboard's pattern storage, when
-# the image has it, keeps them in the pattern's record (an optional link: without it the values are not saved).
-requires = ["core/dsp-link", "core/fxview", "core/copy-watch"]
+# core/copy-watch and core/sound-watch carry the values with the stock whole-Sound copies, fills, loads and initializations (store.c).
+requires = ["core/dsp-link", "core/fxview", "core/copy-watch", "core/sound-watch"]
 conflicts = ["test/rattle-probe"]
 ports = ["dt2-1.17"]
 
@@ -40,15 +39,12 @@ devices = ["dt2"]
 # The tick sends the records into `_rt_stage`, this module's own DSP buffer, through core/dsp-link's window 5 (finding 382).
 # The controls (step 3): the model of the seven controls (controls.c) and the views in the Track FX key's view (ui.c: cell H of the
 # Track FX extension page and the RATTLE detail view, core/fxview's `rattle` page adapter; the seam table `rattle_fx` of the fx service).
-# Step 4: each pattern's values (store.c), which the tick sends as the tracks play their patterns.
+# Step 4c: the values with every Sound in RAM (store.c, bss), which the tick sends for each track's Sound in the live kit.
 [[object]]
 path = "build/rattle-cf.dko.json"
 sources = ["src/cf/link.c", "src/cf/cook.c", "src/cf/controls.c", "src/cf/ui.c", "src/cf/store.c"]
 place = "cf.expansion"
 devices = ["dt2"]
-# core/pattern-position's scheduled pattern (without it the project's selected pattern), and core/track-keyboard's writer of the
-# working copy (without it an edit reaches the working copy only when the firmware writes the pattern)
-optional = ["pp_current_pattern", "tk_pattern_fw_work_write"]
 
 [object.externs]
 rt_stage_buf = "link_buffers.rattle_stage.index"
@@ -59,9 +55,9 @@ rt_fw_encoder_delta = "cf.page.site.encoder_delta"
 # a held trig, and its edit marker (a turn with a trig held keeps the trig, as a stock lock edit does)
 rt_fw_trig_held = "cf.page.site.instrument_trig_held"
 rt_fw_mark_edited = "cf.page.site.instrument_lock_mark_edited"
-# the firmware heap (the store), and the stock tick's playing table (the pattern each track's current step belongs to)
-rt_fw_alloc = "cf.mem.fn.new"
-rt_fw_playing_lit = "cf.pattern.site.playing_lit"
+# literals of stock code: the live kit table and the Sound pool (the store's slots, as CANOPY's sound-assoc.c has them)
+rt_fw_kit_table_lit = "cf.project.site.kit_table_lit"
+rt_fw_sound_pool_lit = "cf.project.site.sound_pool_lit"
 
 # The staged records: 16 tracks of 16 words. Only this module's ColdFire object writes them (`base` is of kind own).
 [[entry]]

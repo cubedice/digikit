@@ -331,9 +331,10 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
    with the page; no byte goes into a field of Elektron's formats that stock
    firmware reads or defines (stock-skipped or stock-zero-filled positions
    are allowed, as CANOPY uses them). LFO and MIDI CC are not part of it
-   (see "LFO and MIDI CC" below). Owner (2026-12-02): if a +Drive preset slot
-   has no spare room, presets of CANOPY and RELAY Sounds may lose their RATTLE
-   values (4d).
+   (see "LFO and MIDI CC" below). Owner (2026-12-02): "If there's no spare
+   room it's fine" for presets of CANOPY and RELAY Sounds. A +Drive preset slot
+   has 2,982 spare bytes (finding 385), so 4d carries their RATTLE values there;
+   losing them is only the fallback (4d).
    [Sound persistence precedent](../findings/351-canopy-sound-persistence.md) ·
    [Trig locks precedent](../findings/347-canopy-trig-locks.md) ·
    [Stock reference and reloads](../findings/384-rattle-pattern-values.md) ·
@@ -344,8 +345,10 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
      heap store, the playing-table follow and a pattern working-copy write.
      Stock Track FX follow a kit, sound and page reload, which read the kit
      record; the pattern entry followed none of those and did follow a
-     sequence reload, which stock Track FX do not. Steps 4c and 4d remove it;
-     finding 384 stays as the record of it and of the stock reference.
+     sequence reload, which stock Track FX do not. Step 4c removed it (the
+     store, the `RTTL` entry and its writer and reader, the playing-table
+     follow and the working-copy write); finding 384 stays as the record of it
+     and of the stock reference.
    - **The design.**
      - *Values in RAM.* A store of the seven values for each kit-track Sound
        (129 kits of 16) and each pool Sound (128): 2,192 slots of 8 bytes and
@@ -366,8 +369,8 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
        16 tracks with a seal each) and the project's gap after the pool
        (`0xdc8484..0xdc8600`, 380 bytes: entry `RTPL`, 37 Sounds). A +Drive
        preset uses 0x45a bytes of a 4 KiB slot; 2,982 bytes are neither written
-       nor read, so two hooks on the preset writer's and reader's lengths could
-       carry a trailer for CANOPY and RELAY presets (4d).
+       nor read, so two hooks on the preset writer's and reader's lengths carry
+       a trailer for CANOPY and RELAY presets (4d, the owner's decision).
      - *Locks.* Stock lock lanes in RAM, so the stock set, clear, copy, paste,
        undo, trig delete, lock counts and trig LEDs serve them: lane (t, 0)
        RAT and DRIVE, (t, 69) TONE and SAG, (t, 70) CAB, OUT and ROUT, each a
@@ -515,17 +518,71 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
      the values); emulator: track Sound copy and paste (TRK + TRIG + RECORD and
      STOP), pattern copy, paste and undo, pool save and load to a track, a
      machine change keeps RAT, a Sound init clears it.
+     - **Done in the emulator** ([finding 386](../findings/386-rattle-sound-values.md)).
+       `src/cf/store.c` keeps the values in bss: 2,192 slots of 8 bytes (the
+       seven values and a set flag; all zero for the initial values) and 256
+       temporaries of 20 bytes, sealed with the hash of the copied Sound's first
+       0x140 bytes, with the page filter of `sound-assoc.c`: 22,940 bytes.
+       It is a copy of CANOPY's association store, not a generic one: CANOPY's
+       slot carries the sequence number its instances follow (`sa_seq`,
+       `sa_put`, in the instrument seam's image table), RATTLE's slot is the
+       payload alone, so a shared version would have changed installed CANOPY
+       code and the seam. The clients: core/copy-watch (`rattle_copied`,
+       `rattle_cleared`: every copy or fill of at least one Sound; RATTLE sets
+       `cw_long_watch` once it has read the kit table and pool literals) and
+       core/sound-watch (`rattle_sound_init` clears; `rattle_sound_load_*` set a
+       successfully loaded Sound's values from its record; no type-write
+       client). The views edit the track's Sound in the live kit
+       (`*0x80004704 + 0x34 + 0x450 t`, finding 61; the object of
+       `cf.project.fn.active_kit` is another one). Until 4e, `rattle_follow` sends a track the
+       values of that Sound through window 5 when they change (the record's
+       owner byte is the kit).
+     - **Removed:** the pattern store (the 18,692-byte heap block), the `RTTL`
+       entry with its writer and reader in core/track-keyboard, the pattern
+       reset and track clear calls, the playing-table follow and the pattern
+       working-copy write. The track keyboard's typed entries after `TKPT` stay
+       for `RTLK` (4f). core/rattle no longer uses the firmware heap, the
+       playing table, core/pattern-position or core/track-keyboard.
+     - **The values do not survive a save yet.** Nothing writes them to the
+       card before 4d, and a successful Sound load clears them, as the record
+       has no RATTLE payload yet: a project or kit load, a kit reload, a +Drive
+       load and the temporary kit of the page and sound reloads. Expected for
+       this step; 4d gives the records their payload.
+     - Tests: host (`tests/cf.test.ts`, the store through the real dispatch of
+       `copy-watch.c` and `sound-watch.c`: slots, temporaries and seals, kit,
+       Sound, clipboard and undo copies, the pool, fills, the initializer, a
+       type change that keeps the values, loads, the 257th temporary, the
+       follow and an edit); emulator (`tests/rattle-values.device.test.ts`,
+       replacing `rattle-persist`): the views edit the live kit's Sound, a track
+       Sound copy and paste takes the copy-time values, a machine change keeps
+       RAT, a pool save and load onto another track, a pattern copy, paste and
+       undo carry each track's values with the kit, the page's copy, paste and
+       clear carry H and randomize leaves it, a +Drive load leaves none. No
+       panel gesture in these runs called the Sound initializer (finding 386),
+       so "a Sound init clears it" is proved on the host only.
+     - Cost: with the owner's image set and core/rattle, cf.expansion holds
+       541,704 of 1,396,736 bytes (step 4: 519,304; 4b: 519,864). core/rattle's
+       object has 12,576 bytes of text (-242) and 24,681 of bss (+22,959, the
+       store). core/copy-watch loses 44 bytes of text, and core/track-keyboard's
+       image object 408 of text and 396 of bss (the entry buffers). The 18,692-byte
+       heap block of step 4 is gone.
    - **4d. The values with the Sound on the card.** The payload, `RTKT`,
      `RTPL`; hooks: the Sound writer and loader (4b), the kit save site
      `0x400dbee4` and a new kit-loader return, the project serializer before its
      header store and a new project-loader return; the working copy's kit and
      pool records written two seconds after a change (arena `0x4099d588` +
      0x110 + the file offset), as `tk_pattern_fw_work_write` does. The preset
-     trailer for CANOPY and RELAY Sounds, if the owner wants it: the two length
-     arguments 0x45a of `FUN_401309a6` and `FUN_4012f8c0`. Tests: host codecs;
+     trailer for CANOPY and RELAY Sounds: hooks on the two length arguments
+     0x45a of the slot writer `FUN_401309a6` and reader `FUN_4012f8c0` let the
+     RATTLE values follow the Sound record in the slot's 2,982 unused bytes
+     (finding 385). The owner decided this on 2026-12-02: "If there's no spare
+     room it's fine", and there is room. Losing those presets' values remains
+     the fallback only if the file system's handling of the slot's last sector
+     rules the hooks out (finding 385, open). Tests: host codecs;
      emulator: save, cold boot and stock load of plain and CANOPY tracks; the
      PATTERN menu's kit reload, the track sound reload and the page reload
-     restore the saved values (from Temp); a +Drive preset of a plain Sound; the
+     restore the saved values (from Temp); a +Drive preset of a plain Sound and
+     of a CANOPY Sound (the trailer), with the slot's last sector read back; the
      pool across a save; a restart with `DKRT_SAVE_MODE` 2; a project opened on
      an image without core/rattle plays as stock. Risks: stock firmware saves
      keep stale tails (the seals catch a replaced Sound).
@@ -634,9 +691,12 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
 - **RAM lanes.** In RAM RATTLE's locks are stock lock structures that hold
   RATTLE's codes, as CANOPY's packed locks do; on the card nothing of them is
   in a field stock reads. Confirm that this reading of the rule stands.
-- **CANOPY and RELAY presets.** With 2,982 bytes of each preset slot unused,
-  carry their RATTLE values in a trailer (two more hooks), or accept that
-  those presets lose them (the owner's fallback of 2026-12-02).
+- **CANOPY and RELAY presets.** Decided 2026-12-02. The owner said "If there's
+  no spare room it's fine". Each +Drive preset slot has 2,982 unused bytes
+  (finding 385), so 4d carries the RATTLE values of CANOPY and RELAY Sounds in a
+  trailer there, through hooks on the slot writer's and reader's lengths. The
+  loss of those values is the fallback only, if the file system's handling of
+  the slot's last sector rules the hooks out.
 - **Frame region.** Two words (one track a block) against three or four
   (two or three tracks a block, a smaller link chunk).
 - **Lockable controls.** Whether CAB and ROUT take locks: a ROUT lock passes

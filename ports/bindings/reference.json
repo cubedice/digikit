@@ -20837,7 +20837,8 @@
       },
       "subsystem": "project",
       "users": [
-        "core/instrument-play"
+        "core/instrument-play",
+        "core/rattle"
       ],
       "was": []
     },
@@ -21132,7 +21133,8 @@
       },
       "subsystem": "project",
       "users": [
-        "core/instrument-play"
+        "core/instrument-play",
+        "core/rattle"
       ],
       "was": []
     },

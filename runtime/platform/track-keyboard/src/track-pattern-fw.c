@@ -42,20 +42,6 @@ static uint32_t age;
 volatile uint32_t tk_storage_info[5]; /* loads, saves, copies, full records, allocation failures */
 /* The typed entries after the TKPT record (track-record.h): written, left out because they did not fit beside it, loaded. */
 volatile uint32_t tk_entry_info[3];
-
-/* core/rattle's entry ("RTTL", finding 384): its payload for a pattern's native data, and its loader, the pattern reset and the
- * track clear. core/rattle may be missing from the image. */
-extern uint32_t rattle_pattern_entry(uint32_t address, uint8_t *out, uint32_t capacity)
-    __attribute__((weak));
-extern void rattle_pattern_load(uint32_t address, const uint8_t *entry, uint32_t bytes)
-    __attribute__((weak));
-extern void rattle_pattern_reset(uint32_t address) __attribute__((weak));
-extern void rattle_track_clear(uint32_t track, uint32_t address) __attribute__((weak));
-
-enum { RATTLE_PAYLOAD = 128 };
-/* the entry of the record writer, of the working-copy writer and of the loader (three tasks) */
-static uint8_t save_entry[TK_ENTRY_HEADER + RATTLE_PAYLOAD],
-    work_entry[TK_ENTRY_HEADER + RATTLE_PAYLOAD], load_entry[RATTLE_PAYLOAD];
 volatile uint32_t
     tk_work_info[3]; /* working-copy writes, no record there, settings that did not fit */
 
@@ -78,21 +64,8 @@ static uint32_t seal(uint32_t address, uint32_t bytes)
     return h;
 }
 
-/* RATTLE's entry for the pattern at `address`, tag and length included; 0 bytes when it has none. */
-static size_t rattle_entry(uint32_t address, uint8_t *out)
-{
-    uint32_t n = rattle_pattern_entry
-                     ? rattle_pattern_entry(address, out + TK_ENTRY_HEADER, RATTLE_PAYLOAD)
-                     : 0;
-    if (!n)
-        return 0;
-    memcpy(out, "RTTL", 4);
-    out[4] = (uint8_t)(n >> 8);
-    out[5] = (uint8_t)n;
-    return TK_ENTRY_HEADER + n;
-}
-
-/* The keyboard's record and the entries after it; the keyboard's alone when both do not fit. */
+/* The keyboard's record and the entries after it; the keyboard's alone when both do not fit. No other owner writes an entry
+ * now: core/rattle's pattern entry (RTTL, finding 384) went with step 4c of docs/plans/rattle-track-fx.md. */
 static bool write_record(uint8_t *record, const uint8_t *data, size_t size, const uint8_t *extra,
                          size_t extra_size)
 {
@@ -375,13 +348,12 @@ uint32_t tk_pattern_fw_save(uint8_t *record, uint32_t address, uint32_t result)
     const TkPattern *p = lookup(address, PATTERN_BYTES);
     if (p && !ensure_record())
         return 0;
-    size_t extra = rattle_entry(address, save_entry);
     uint32_t sr = dkrt_irq_mask();
     size_t size = p ? tk_pattern_encoded_size(p) : 0;
     if (size == TK_PATTERN_HEADER)
         size = 0;
     bool valid = (!size || tk_pattern_encode(p, record_bytes, size)) &&
-                 write_record(record, record_bytes, size, save_entry, extra);
+                 write_record(record, record_bytes, size, NULL, 0);
     if (!valid)
         ++tk_storage_info[3];
     else if (size)
@@ -418,33 +390,20 @@ bool tk_pattern_fw_work_write(uint32_t address)
     size_t size = p ? tk_pattern_encoded_size(p) : 0;
     if (size == TK_PATTERN_HEADER)
         size = 0;
-    size_t extra = rattle_entry(address, work_entry);
     bool valid = !size || tk_pattern_encode(p, work_bytes, size);
     if (valid) {
         uint32_t sr = dkrt_irq_mask();
-        valid = write_record((uint8_t *)(uintptr_t)at, work_bytes, size, work_entry, extra);
+        valid = write_record((uint8_t *)(uintptr_t)at, work_bytes, size, NULL, 0);
         dkrt_irq_restore(sr);
     }
     ++tk_work_info[valid ? 0 : 2];
     return valid;
 }
 
-/* The entries after the keyboard's record: RATTLE's, or none (the pattern has no RATTLE values then). */
-static void load_entries(uint32_t address, const uint8_t *record)
-{
-    if (!rattle_pattern_load)
-        return;
-    size_t n = tk_record_entry(record, "RTTL", load_entry, sizeof load_entry);
-    if (n)
-        ++tk_entry_info[2];
-    rattle_pattern_load(address, n ? load_entry : NULL, (uint32_t)n);
-}
-
 void tk_pattern_fw_load(uint32_t address, const uint8_t *record, uint32_t result)
 {
     if (!(result & 0xffu))
         return;
-    load_entries(address, record);
     if (!tk_bytes_equal(record + TK_NATIVE_TAIL_OFFSET, "TKR1", 4) || !ensure_record()) {
         tk_pattern_fw_reset(address);
         return;
@@ -462,20 +421,4 @@ void tk_pattern_fw_load(uint32_t address, const uint8_t *record, uint32_t result
         tk_pattern_fw_reset(address);
     }
     dkrt_irq_restore(sr);
-}
-
-/* The native pattern reset's hook (track-pattern-hooks.s): the keyboard's settings and RATTLE's. */
-void tk_pattern_fw_reset_hook(uint32_t address)
-{
-    tk_pattern_fw_reset(address);
-    if (rattle_pattern_reset)
-        rattle_pattern_reset(address);
-}
-
-/* The native track clear's hook (track-pattern-hooks.s). */
-void tk_pattern_fw_track_clear_hook(uint32_t track, uint32_t address)
-{
-    tk_pattern_fw_track_clear(track, address);
-    if (rattle_track_clear)
-        rattle_track_clear(track, address);
 }
