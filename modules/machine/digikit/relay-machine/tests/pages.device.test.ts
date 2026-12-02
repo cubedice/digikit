@@ -45,15 +45,23 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     } finally {
       await session.client.inputButton(session.key('PUSH B'), false);
     }
-    await rt.ui.wait({ ms: 120, why: 'process RATE release and any resulting tape command' });
-    expect(await rate(), 'release retains the fine rate').toBe(fineRate);
+
+    // The stock encoder ignores quick turns following a push.
+    await tap('PUSH D', 400);
+    const coarseRate = Math.floor(1011 * 65536 / 1000);
+    await rt.ui.turn('ENC B', 2, {
+      until: {
+        state: rate,
+        done: value => value === coarseRate,
+        what: 'released RATE retains the fine adjustment and resumes coarse steps',
+        withinMs: 1500,
+      },
+    });
     await rt.ui.tap('PUSH B', {
       until: { state: rate, done: value => value === 65536, what: 'RATE click restores +1×' },
     });
 
     const tone = async () => (await dspWords(session, tape + 98 * 4, 1))[0];
-    // The stock encoder ignores quick turns following a push.
-    await tap('PUSH D', 400);
     await rt.ui.turn('ENC D', -12, {
       until: { state: tone, done: value => !!value, what: 'TONE changes the feedback filter', withinMs: 1500 },
     });
