@@ -187,14 +187,18 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
      and proved again in 1b). Still open
      from 1a: the fixed-cost dummy insert on the DTII (DSP budget), and a
      paired bit-exact bypass render against an image without the probe.
-   - **1b, partly done in the emulator (finding 380, step 1b).** Every filter
-     type and the filter skip, every sample machine including STRETCH, and a
-     stereo sample (block 2t is L, 2t + 1 is R) keep the track in its two
-     blocks at both sites. A bias step proves the filter sits between PRE
-     and POST; the step 1a highpass proof was confounded by the base-width
-     filter (stage `0x1ccbd8`, BW.RT), which sits after PRE when routed PRE
-     FLTR. Still open: chord copies, hidden voices and CANOPY (their services
-     do not load on this branch).
+   - **1b, done in the emulator (finding 380, step 1b).** Every filter type
+     and the filter skip, every sample machine including STRETCH, a stereo
+     sample (block 2t is L, 2t + 1 is R), a chord's copies, hidden voices and
+     CANOPY keep track t in its two blocks at both sites. A helper track's
+     notes are in the helper's own blocks; the DSP pool map
+     (`_tk_pool_mask`, `_tk_pool_owners_low` and `_high`) names its owner,
+     whose record the helper's blocks must take. A bias step proves the
+     filter sits between PRE and POST; the step 1a highpass proof was
+     confounded by the base-width filter (stage `0x1ccbd8`, BW.RT), which
+     sits after PRE when routed PRE FLTR. The track keyboard and CANOPY
+     cases ran on main's services: on this branch
+     `services/track-keyboard.dks` is 1,860 bytes over the staging buffer.
    - **Fallback.** If one site fails, ship the other without `ROUT`. If both
      fail, use H2 at the sends-driver entry, which sees each track's stereo
      bus after AMP, level, and pan. One call there can process every track

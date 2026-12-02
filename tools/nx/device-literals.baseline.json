@@ -864,7 +864,7 @@
   "tests/fixtures/modules/project-user/module.toml": 2,
   "tests/fixtures/modules/rattle-probe/module.toml": 1,
   "tests/fixtures/modules/rattle-probe/src/dsp/rattle-probe.s": 1,
-  "tests/fixtures/modules/rattle-probe/tests/rattle-matrix.device.test.ts": 7,
+  "tests/fixtures/modules/rattle-probe/tests/rattle-matrix.device.test.ts": 20,
   "tests/fixtures/modules/rattle-probe/tests/rattle-sites.device.test.ts": 3,
   "tests/fixtures/modules/registry-demo/module.toml": 1,
   "tests/fixtures/modules/rust-demo/module.toml": 2,

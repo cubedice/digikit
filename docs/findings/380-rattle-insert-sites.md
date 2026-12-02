@@ -111,12 +111,13 @@ it landed at byte 16.
 ## Open **[O]**
 
 - **Hardware.** The sites and their cost on the device.
-- **Step 1b.** Chord copies, hidden voices and CANOPY; their services do not load on this branch (step 1b below).
+- **Step 1b on this branch.** The track keyboard and CANOPY cases ran on main's services (step 1b below); on this branch
+  they wait until `services/track-keyboard.dks` packs again.
 - **Bit-exact bypass.** No paired render yet against an image without the probe. Here, bypass was compared only
   within the probed image.
 - **Unknown role.** The DO loop at 0x1c6b46. Stage 0x1ccbd8 is the base-width filter (step 1b).
 
-## Step 1b: filter machines, sample machines, a stereo sample
+## Step 1b: machines, a stereo sample, the track keyboard and CANOPY
 
 Test `tests/fixtures/modules/rattle-probe/tests/rattle-matrix.device.test.ts`, the same probe, emulator, 2026-12-01; its
 four tests passed together in the final run. The numbers below are from its runs that day (`out/rattle-matrix.json`).
@@ -192,11 +193,70 @@ from the Sound (bytes +0xa2 and +0xa3). Row order of the lists **[D]**: SRC ONES
 
   Block 2t carries a stereo sample's L channel and block 2t + 1 its R channel; for a mono sample both carry the sample.
 
-Open after step 1b **[O]**:
+### The track keyboard and CANOPY, on main's services
 
-- **Chord copies and hidden voices.** Not run. The track keyboard service does not pack on this branch: `patchkit pack
-  core/services/track-keyboard` stops with "the module file is 111428 bytes; the runtime stages 109568". The packed file
-  in `dist/modules/dt2` (from earlier in the day) is not loaded by the image built from the branch ("service
-  track-keyboard is not in the load table").
-- **CANOPY.** Not run, for the same reason: with CANOPY's card (canopy.dkm and the services it needs) the image does not
-  load `instrument.dks` ("service instrument is not in the load table").
+The three describes of the same test for the track keyboard and CANOPY passed together on 2026-12-01 in a worktree of
+origin/main (ba40f2a3a) with the probe, its port anchors and this test added, emulator with the SHARC core. On this
+branch they cannot run yet (below). Main's track keyboard has the stock chord prototype, hidden voices and helper groups
+(findings 369 and 375). Levels are tone levels (Hann window) or RMS against a unit capture; L and R agree in every row.
+
+- **Chord copies** **[D]**. KEYS POLY, CHRD MAJ, TRIG 9: track 1 alone (`tk_native_audio_active` 1), voices 0 and 1 on
+  the chord path (`_cs_vmask` 3), two copies, shape word `0xc5`.
+
+  | Setting | Root, 220 Hz | Third | Fifth |
+  | --- | --- | --- | --- |
+  | PRE, blocks 0 and 1 x 0.5 | 0.5001 | 0.5006 | 0.5007 |
+  | POST, the same | 0.4998 | 0.5007 | 0.5009 |
+  | PRE, every other block x 0 | 1.0003 | 1.0017 | 1.0019 |
+  | POST, the same | 0.9980 | 0.9940 | 0.9958 |
+  | a second unit chord | 1.0003 | 1.0018 | 1.0020 |
+
+  The copies are in the owner's two blocks at both sites: core/dsp-voice adds them into the owner's block right after
+  its render (finding 375). The final run, the three describes together, gave 0.4999 to 0.5021 with the blocks halved
+  and 1.0001 to 1.0091 with every other block silenced; the copies vary most between notes.
+- **Hidden voices** **[D]**. CHRD PLAY, TRIG 9 then TRIG 13 (220 and 330 Hz), no helper (active 1), the second key on
+  hidden voice 1 of track 1 (word `0xc6`, gate open). Both notes are at 0.4999 to 0.5001 with blocks 0 and 1 halved at
+  PRE or POST, and at 0.9999 to 1.0001 with every other block silenced at either site.
+- **A helper track** **[D]**. A group of track 1 with track 2, its first eligible helper, applied as in
+  `pool.device.test.ts`; TRIG 9 and TRIG 11 (220 and 277 Hz) held together, both tracks active:
+
+  | Setting | TRIG 9, 220 Hz | TRIG 11, 277 Hz |
+  | --- | --- | --- |
+  | PRE, blocks 0 and 1 x 0.5 | 0.5003 | 1.0009 |
+  | POST, the same | 0.4994 | 1.0004 |
+  | PRE, blocks 2 and 3 x 0.5 | 1.0008 | 0.5004 |
+  | POST, the same | 1.0003 | 0.4993 |
+  | PRE, every other block x 0 | 1.0005 | 1.0005 |
+
+  A helper's note is in the helper's own blocks 2h and 2h + 1, not in its owner's. The DSP knows the owner from the
+  track keyboard's pool map, which `_tk_pool_receive` (`track-pool.s` of core/track-keyboard) takes from the frame once a
+  block: `_tk_pool_mask` held 2 (track 2 is a helper) and nibble 1 of `_tk_pool_owners_low` held 0 (its owner is
+  track 1). A non-helper's nibble is empty, so the mask decides. Both words are local to `track-pool.s`.
+- **CANOPY** **[D]**. CANOPY on track 1 (MACHINE SEL, the last entry), MIDI note 57 held on channel 1 and captured
+  continuously:
+
+  | Setting | RMS ratio |
+  | --- | --- |
+  | PRE, block 0 x 0.5 | 0.7499 |
+  | PRE, block 1 x 0.5 | 0.7500 |
+  | PRE, blocks 0 and 1 x 0.5 | 0.5001 |
+  | POST, the same | 0.5002 |
+  | PRE, every other block x 0 | 0.9999 |
+  | POST, the same | 0.9984 |
+  | the held note again | 0.9999 |
+
+  CANOPY's voice is in blocks 0 and 1 at both sites, each half of both channels, as a mono sample is.
+- **For RATTLE.** Track t's sound is in blocks 2t and 2t + 1 at both sites for every machine, filter, chord copy,
+  hidden voice and CANOPY. A helper's notes are in the helper's blocks, so the helper's blocks must take the owner's
+  settings, with filter state of their own: either the control link stages the owner's record for the helper track
+  while the group holds it, or the kernel reads the pool map at PRE.
+
+Why not on this branch **[D]**: `patchkit pack core/services/track-keyboard` stops at 111,428 bytes against the
+109,568-byte staging buffer. On main the file is 90,752 bytes (image 67,808, 2,505 relocations). On this branch it has
+81,178 bytes of code, 2,981 of read-only data and 3,036 relocations of 8 bytes each, a fifth of the file. The older
+packed file in `dist/modules/dt2` is not loaded by the branch's image ("service track-keyboard is not in the load
+table"). CANOPY's card fails with it: canopy.dkm needs the track-keyboard service, while `instrument.dks` itself packs
+(76,152 bytes, as on main). Unreferenced code is already dropped (`ld -r --gc-sections` from the exports), and the
+64-bit compiler helpers the arpeggiator's tick arithmetic pulls in are about 1.1 KB. A fix belongs to the track
+keyboard's own work **[O]**: trimming or moving code (b5953ccd8 moved `track-step-keys.c` into the image adapter), a
+compact relocation format (patchkit and the runtime loader), or a second service file.

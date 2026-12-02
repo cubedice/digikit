@@ -1,26 +1,34 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { repoRoot, type Session } from '@digi/test-support';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
+import { seedModules, seedServices } from '@digi/regression/runtime/card-seed.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { dspWords } from '@digi/regression/runtime/dsp-state.ts';
 import { rpc, word } from '@digi/regression/runtime/guest-access.ts';
+import { waitInstrumentReady } from '@digi/regression/runtime/instrument-ready.ts';
+import { instrumentSymbols } from '@digi/regression/runtime/instrument-symbols.ts';
 import { liveSampleFolder, seededCard } from '@digi/regression/runtime/live-card.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
+import { loadedServiceSymbols } from '@digi/regression/runtime/loaded-service-symbols.ts';
+import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { acknowledgedPanel } from '@digi/regression/runtime/panel-ack.ts';
 import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
 import { waitEmulated } from '@digi/regression/runtime/port-compat.ts';
 import { TRACK_OBJ_WORD } from '@digi/regression/runtime/project-slot.ts';
+import { liveProtocol } from '@digi/regression/runtime/protocol.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { planSymbol, type RuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
+import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { withSession } from '@digi/regression/session-handle.ts';
 
 // RATTLE step 1b (docs/plans/rattle-track-fx.md, finding 380): the insert sites of test/rattle-probe for what step 1a did not cover, the
-// filter machines, the sample machines and a stereo sample (the track keyboard's chord copies and hidden voices and CANOPY are open: their
-// services do not load on this branch, finding 380). The core check is that of rattle-sites.device.test.ts: a gain of 0.5 on track 1's
-// two voice blocks at PRE, then at POST, gives half the RMS (captures are separate notes; equal settings agree within about 0.2 %). The
-// measurements go to out/rattle-matrix.json.
+// filter machines, the sample machines, a stereo sample, the track keyboard's chord copies, hidden voices and helper tracks, and CANOPY.
+// The core check is that of rattle-sites.device.test.ts: a gain of 0.5 on track 1's two voice blocks at PRE, then at POST, gives half the
+// level (captures are separate notes; equal settings agree within about 0.2 %), and silencing every other block leaves it whole. The
+// measurements go to out/rattle-matrix.json. The track keyboard and CANOPY describes need a packed services/track-keyboard.dks that
+// the branch's image loads (dist/modules/dt2; finding 380).
 
 const ON = 0;
 const GAINS = 16;
@@ -46,7 +54,11 @@ interface Setting {
 const floatWord = (value: number) => new Uint32Array(new Float32Array([value]).buffer)[0]!;
 const hex8 = (value: number) => (value >>> 0).toString(16).padStart(8, '0');
 const track1 = (value: number): Record<number, number> => ({ 0: value, 1: value });
-const rms = (pcm: Float32Array, channel: 0 | 1) => {
+/** `value` for each of `blocks`. */
+const lanes = (blocks: number[], value: number): Record<number, number> => Object.fromEntries(blocks.map((block) => [block, value]));
+/** `value` for every voice block except `keep`. */
+const allBut = (keep: number[], value: number) => lanes(Array.from({ length: 32 }, (_, v) => v).filter((v) => !keep.includes(v)), value);
+const rms =(pcm: Float32Array, channel: 0 | 1) => {
   let sum = 0;
   for (let i = channel; i < pcm.length; i += 2) sum += pcm[i]! * pcm[i]!;
   return Math.sqrt(sum / (pcm.length / 2));
@@ -99,6 +111,16 @@ function tone(pcm: Float32Array, frequency: number, channel: 0 | 1): number {
   }
   return Math.hypot(real, imaginary) / WINDOW;
 }
+/** The strongest frequency (1 Hz steps) of channel 0 between `lowest` and `highest`. */
+function fundamental(pcm: Float32Array, lowest = 100, highest = 1200): number {
+  let best = { frequency: 0, level: 0 };
+  for (let frequency = lowest; frequency <= highest; frequency++) {
+    const level = tone(pcm, frequency, 0);
+    if (level > best.level) best = { frequency, level };
+  }
+  expect(best.level, 'the note is audible').toBeGreaterThan(0.001);
+  return best.frequency;
+}
 
 const results: Record<string, unknown> = {};
 const save = (key: string, value: unknown) => {
@@ -108,17 +130,25 @@ const save = (key: string, value: unknown) => {
   fs.writeFileSync(file, `${JSON.stringify({ ...old, ...results }, null, 2)}\n`);
 };
 
-/** A card folder under out/ for one describe: filled before the session starts, removed after it. */
-function cardSeed(prefix: string, fill: (dir: string) => Promise<void> | void): string {
+/** A card folder under out/ for one describe: made and filled before the session starts (call this before `withSession`), removed
+ * after it. A describe that does not run makes none. Returns the folder's path, known once the describe runs. */
+function cardSeed(prefix: string, fill: (dir: string) => Promise<void> | void): () => string {
   const root = fs.realpathSync(path.join(repoRoot(), 'out'));
-  const seed = fs.mkdtempSync(path.join(root, prefix));
-  beforeAll(async () => fill(seed));
+  let seed: string | undefined;
+  beforeAll(async () => {
+    seed = fs.mkdtempSync(path.join(root, prefix));
+    await fill(seed);
+  });
   afterAll(() => {
+    if (!seed) return;
     const owned = fs.realpathSync(seed);
     if (path.dirname(owned) !== root || !path.basename(owned).startsWith(prefix)) throw new Error('Refusing to remove an unowned card fixture');
     fs.rmSync(owned, { recursive: true });
   });
-  return seed;
+  return () => {
+    if (!seed) throw new Error(`${prefix}: the card folder is made when the describe starts`);
+    return seed;
+  };
 }
 const copySamples = (dir: string, names = ['1-sine220.wav', '2-sine880.wav', '3-noise.wav']) => {
   for (const name of names) fs.copyFileSync(path.join(liveSampleFolder('dt2')!, name), path.join(dir, name));
@@ -159,8 +189,9 @@ function rig(session: Session, plan: RuntimePlan) {
     await patch(lines);
   };
   const set = (settings: Partial<Record<Site, Setting>>) => paused(() => apply(settings));
-  /** Press `keys` in order (40 ms apart), capture `ms` of the output 60 ms after the last, release them. */
-  const render = async (label: string, keys: string[] = ['TRIG 1'], ms = 200) => {
+  /** Press `keys` in order (40 ms apart), capture `ms` of the output 60 ms after the last, release them. `during` runs right before
+   * the capture, the keys held. */
+  const render = async (label: string, keys: string[] = ['TRIG 1'], ms = 200, during?: () => Promise<void>) => {
     await waitEmulated(session, 1300); // the sample of the last note (one second) has ended
     const file = path.join(session.runDir, `matrix-${label}.wav`);
     const down: string[] = [];
@@ -171,6 +202,7 @@ function rig(session: Session, plan: RuntimePlan) {
         await waitEmulated(session, 40);
       }
       await waitEmulated(session, 20);
+      await during?.();
       await session.client.call('pcm.tap', { action: 'capture', path: file });
       try {
         await waitEmulated(session, ms);
@@ -227,8 +259,8 @@ function rig(session: Session, plan: RuntimePlan) {
   return { ...panel, set, paused, patch, render, selectTrack1, step };
 }
 
-async function boot(session: Session, modules: string[]) {
-  const image = await prepareRuntimePlanModulesOffline(session.options, session.runDir, session.runDir, ['DKRT_BOOT'], { modules });
+async function boot(session: Session, modules: string[], symbols = ['DKRT_BOOT']) {
+  const image = await prepareRuntimePlanModulesOffline(session.options, session.runDir, session.runDir, symbols, { modules });
   await session.client.firmwareLoad({
     syx: image.syx, base_sha256: image.plan.base.syx_sha256, start: 'auto',
     force: true, auto_no: true, card: session.cardPath,
@@ -253,6 +285,34 @@ async function halves(r: ReturnType<typeof rig>, label: string, keys?: string[])
   return { level, pre, post, again, unit };
 }
 const halved = (ratio: number) => Math.abs(ratio - 0.5) < TOLERANCE;
+
+type Rig = ReturnType<typeof rig>;
+type Settings = Record<string, Partial<Record<Site, Setting>>>;
+type ToneRatios = Record<string, Record<string, [number, number]>>;
+/** Hold `keys` once with no setting (the unit) and once under each of `settings` and `again` (none): the level of each of `tones` (Hz) on
+ * both channels, as a ratio to the unit's. `during` runs while the unit's keys are held. */
+async function toneMap(r: Rig, label: string, keys: string[], tones: Record<string, number>, settings: Settings, during?: () => Promise<void>) {
+  const levels = (pcm: Float32Array) =>
+    Object.fromEntries(Object.entries(tones).map(([name, frequency]) => [name, [tone(pcm, frequency, 0), tone(pcm, frequency, 1)]])) as Record<
+      string,
+      [number, number]
+    >;
+  await r.set({});
+  const unit = levels(await r.render(`${label}-unit`, keys, 200, during));
+  const ratios: ToneRatios = {};
+  for (const [name, setting] of Object.entries({ ...settings, again: {} })) {
+    await r.set(setting);
+    const got = levels(await r.render(`${label}-${name}`, keys));
+    ratios[name] = Object.fromEntries(Object.entries(got).map(([key, [l, rr]]) => [key, [l / unit[key]![0], rr / unit[key]![1]]]));
+  }
+  await r.set({});
+  return { unit, ratios };
+}
+/** Every tone on both channels of `ratios[setting]` is `want` (within `tolerance`). */
+const tonesAre = (ratios: ToneRatios, setting: string, want: number, only?: string[], tolerance = 0.02) =>
+  Object.entries(ratios[setting]!)
+    .filter(([key]) => !only || only.includes(key))
+    .every(([, pair]) => pair.every((ratio) => Math.abs(ratio - want) < tolerance));
 
 /** A booted session on the live card with track 1 selected, and the MACHINE SEL chooser. */
 async function chooserRig(session: Session) {
@@ -484,7 +544,7 @@ describeOn('dt2', 'RATTLE insert sites: a stereo sample', () => {
     fs.writeFileSync(path.join(dir, '1-stereo.wav'), wav);
   });
   const options = liveOptions('dt2', { fresh: true });
-  const handle = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, seed), dsp: 'sharc', restart: false });
+  const handle = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, seed()), dsp: 'sharc', restart: false });
   test('block 0 carries the L channel of a stereo sample and block 1 the R channel', { timeout: 900_000 }, async () => {
     const { session } = handle;
     const plan = await boot(session, ['test/rattle-probe', 'core/health']);
@@ -515,5 +575,259 @@ describeOn('dt2', 'RATTLE insert sites: a stereo sample', () => {
       expect(halved(zero.left) && Math.abs(zero.right - 1) < TOLERANCE, `${site}: block 0 is L`).toBe(true);
       expect(halved(one.right) && Math.abs(one.left - 1) < TOLERANCE, `${site}: block 1 is R`).toBe(true);
     }
+  });
+});
+
+/** A card of the live samples and services/track-keyboard.dks (the image asks the boot for the track keyboard's player itself). */
+const trackKeyboardSeed = (prefix: string) =>
+  cardSeed(prefix, async (dir) => {
+    copySamples(dir);
+    await seedServices(dir, 'dt2', ['track-keyboard']);
+  });
+/** The panel steps of the track keyboard proofs (stock-chord.device.test.ts, pool.device.test.ts): track 1, KEYS POLY on. */
+async function keysPoly(r: Rig) {
+  await r.tap('NO'); // the stock FILE SYSTEM OK acknowledgement
+  await r.selectTrack1();
+  await r.tap('SRC');
+  for (let page = 0; page < 4; page++) await r.tap('PAGE TRIG');
+  await r.turn(1, 12); // KEYS POLY on
+}
+
+describeOn('dt2', 'RATTLE insert sites: chord copies and hidden voices', () => {
+  // core/dsp-voice renders a chord's copies and a track's hidden voices with the stock renderer and adds them into the owner's own output
+  // blocks (finding 375): the whole chord must scale with track 1's two blocks, and nothing of it may be in another block.
+  const seed = trackKeyboardSeed('rattle-chord-card-');
+  const options = liveOptions('dt2', { fresh: true });
+  const handle = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, seed()), dsp: 'sharc', restart: false });
+  test("a chord's copies and a hidden voice are in the owner's two blocks at PRE and POST", { timeout: 1_800_000 }, async () => {
+    const { session } = handle;
+    const plan = await boot(session, ['test/rattle-probe', 'core/track-keyboard', 'core/health', 'core/dsp-voice']);
+    const dsp = (name: string) => planSymbol(plan, name);
+    const sym = await loadedServiceSymbols(session, plan, ['track-keyboard']);
+    const cf = async (name: string) => ((await session.client.memPeek(sym(name))) ?? 0) >>> 0;
+    const r = rig(session, plan);
+    await keysPoly(r);
+    await r.tap('KEYBOARD');
+    const settings: Settings = {
+      pre: { pre: { gains: track1(0.5) } },
+      post: { post: { gains: track1(0.5) } },
+      'others-pre': { pre: { gains: allBut([0, 1], 0) } },
+      'others-post': { post: { gains: allBut([0, 1], 0) } },
+    };
+    const f0 = fundamental(await r.render('chord-single', ['TRIG 9']));
+
+    await r.turn(2, 4); // KEYS CHRD MAJ: the third and the fifth are copies of the voice
+    let held = { active: 0, vmask: 0, copies: 0, shape: 0 };
+    const chord = await toneMap(r, 'chord', ['TRIG 9'], { root: f0, third: f0 * 2 ** (4 / 12), fifth: f0 * 2 ** (7 / 12) }, settings, async () => {
+      const row = await dspWords(session, dsp('_cs_cfg'), 6);
+      held = {
+        active: await cf('tk_native_audio_active'),
+        vmask: (await dspWords(session, dsp('_cs_vmask'), 1))[0]!,
+        copies: row[0]!,
+        shape: row[5]! >>> 24,
+      };
+    });
+    save('chord', { f0, held, ...chord });
+
+    await r.turn(2, -4); // KEYS CHRD PLAY: a second key, with no helper, plays on a hidden voice of track 1
+    const f1 = fundamental(await r.render('hidden-single', ['TRIG 13']));
+    let hidden = { active: 0, word: 0 };
+    const voices = await toneMap(r, 'hidden', ['TRIG 9', 'TRIG 13'], { owner: f0, hidden: f1 }, settings, async () => {
+      hidden = { active: await cf('tk_native_audio_active'), word: (await dspWords(session, dsp('_hv_state') + 32, 1))[0]! };
+    });
+    save('hidden', { f0, f1, hidden: { active: hidden.active, magic: hidden.word >>> 24, gate: (hidden.word >>> 17) & 1 }, ...voices });
+
+    expect(held.active, 'the chord plays on track 1 alone').toBe(1);
+    expect(held.vmask & 3, 'voices 0 and 1 take the chord path').toBe(3);
+    expect(held.copies, 'two copies').toBe(2);
+    expect(held.shape, 'the shape word came from the frame').toBe(0xc5);
+    expect(hidden.active, 'the second key took no helper').toBe(1);
+    expect(hidden.word >>> 24, 'it plays on hidden voice 1 of track 1').toBe(0xc6);
+    expect(Math.abs(f1 - f0), 'two keys, two pitches').toBeGreaterThan(20);
+    for (const [name, { ratios }] of [['chord', chord], ['hidden', voices]] as const) {
+      expect(tonesAre(ratios, 'again', 1), `${name}: a second unit note`).toBe(true);
+      expect(tonesAre(ratios, 'pre', 0.5), `${name}: PRE halves every note`).toBe(true);
+      expect(tonesAre(ratios, 'post', 0.5), `${name}: POST halves every note`).toBe(true);
+      expect(tonesAre(ratios, 'others-pre', 1), `${name}: no note in another block at PRE`).toBe(true);
+      expect(tonesAre(ratios, 'others-post', 1), `${name}: no note in another block at POST`).toBe(true);
+    }
+    await session.expectNoFault('RATTLE sites: chord copies and hidden voices');
+  });
+});
+
+describeOn('dt2', 'RATTLE insert sites: a helper track', () => {
+  // A group's helper plays the owner's notes on its own voices (finding 369): the note is in the helper's blocks 2h and 2h + 1, and the
+  // DSP knows the owner from the track keyboard's pool map (_tk_pool_mask, _tk_pool_owners_low and _high in track-pool.s).
+  const seed = trackKeyboardSeed('rattle-helper-card-');
+  const options = liveOptions('dt2', { fresh: true });
+  const handle = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, seed()), dsp: 'sharc', restart: false });
+  test("a helper's note is in the helper's own blocks at PRE and POST", { timeout: 1_800_000 }, async () => {
+    const { session } = handle;
+    const plan = await boot(session, ['test/rattle-probe', 'core/track-keyboard', 'core/health'], ['DKRT_BOOT', 'pp_position']);
+    const sym = await loadedServiceSymbols(session, plan, ['track-keyboard']);
+    const cf = async (name: string) => ((await session.client.memPeek(sym(name))) ?? 0) >>> 0;
+    const r = rig(session, plan);
+    await keysPoly(r);
+    const candidates = ((await cf('eligible')) >>> 16) & ~1;
+    expect(candidates, 'an empty track can help').toBeGreaterThan(0);
+    const helper = 31 - Math.clz32(candidates & -candidates);
+    const led = async (track: number) => {
+      const { leds } = await session.leds();
+      return parseInt(leds.slice(2 * (25 + track), 2 * (26 + track)), 16);
+    };
+    // The group picker (pool.device.test.ts): PUSH H, the helper's TRIG, YES applies the group.
+    await r.tap('PUSH H');
+    await pollEmulated(session, () => led(0), (value) => value === 0x41, { emulatedMs: 2000, message: 'the group picker is open' });
+    await r.tap(`TRIG ${helper + 1}`);
+    await pollEmulated(session, () => led(helper), (value) => value === 0x71, { emulatedMs: 2000, message: 'the helper is staged' });
+    await r.tap('YES');
+    await pollEmulated(session, async () => (await cf('reserved')) >>> 16, (value) => value === 1 << helper, {
+      emulatedMs: 4000, message: 'the helper is admitted',
+    });
+    await r.tap('KEYBOARD');
+    const f9 = fundamental(await r.render('helper-9', ['TRIG 9']));
+    const f11 = fundamental(await r.render('helper-11', ['TRIG 11']));
+    const pair = [2 * helper, 2 * helper + 1];
+    const settings: Settings = {
+      'owner-pre': { pre: { gains: track1(0.5) } },
+      'owner-post': { post: { gains: track1(0.5) } },
+      'helper-pre': { pre: { gains: lanes(pair, 0.5) } },
+      'helper-post': { post: { gains: lanes(pair, 0.5) } },
+      'others-pre': { pre: { gains: allBut([0, 1, ...pair], 0) } },
+    };
+    let held = { active: 0, mask: -1, owners: [-1, -1] };
+    const map = await toneMap(r, 'helper', ['TRIG 9', 'TRIG 11'], { k9: f9, k11: f11 }, settings, async () => {
+      const local = async (name: string) => {
+        try {
+          return (await dspWords(session, planSymbol(plan, name), 1))[0]!;
+        } catch {
+          return -1; // a local name the plan does not list
+        }
+      };
+      held = {
+        active: await cf('tk_native_audio_active'),
+        mask: await local('_tk_pool_mask'),
+        owners: [await local('_tk_pool_owners_low'), await local('_tk_pool_owners_high')],
+      };
+    });
+    const nibble = (track: number) => (held.owners[track >> 3]! >>> (4 * (track & 7))) & 15;
+    save('helper', {
+      helper, f9, f11, active: held.active, mask: held.mask, owners: held.owners.map((w) => hex8(w)),
+      ownerOfHelper: held.owners[0]! < 0 ? null : nibble(helper), ...map,
+    });
+    expect(held.active & 1 && held.active & (1 << helper), 'the owner and the helper both sound').toBeTruthy();
+    expect(Math.abs(f11 - f9), 'two keys, two pitches').toBeGreaterThan(20);
+    const { ratios } = map;
+    expect(tonesAre(ratios, 'again', 1), 'a second unit pair').toBe(true);
+    expect(tonesAre(ratios, 'others-pre', 1), 'no note outside the two pairs of blocks').toBe(true);
+    // One key is in track 1's blocks, the other in the helper's, at both sites.
+    const placed = (key: string) =>
+      ['pre', 'post'].map((site) => {
+        const owner = tonesAre(ratios, `owner-${site}`, 0.5, [key]) && tonesAre(ratios, `helper-${site}`, 1, [key]);
+        const borrowed = tonesAre(ratios, `helper-${site}`, 0.5, [key]) && tonesAre(ratios, `owner-${site}`, 1, [key]);
+        return owner ? 'owner' : borrowed ? 'helper' : 'mixed';
+      });
+    const at = { k9: placed('k9'), k11: placed('k11') };
+    save('helper-placement', at);
+    expect(new Set([...at.k9, ...at.k11]).has('mixed'), 'each key is wholly in one pair of blocks').toBe(false);
+    expect(at.k9[0], 'PRE and POST agree').toBe(at.k9[1]);
+    expect(at.k11[0]).toBe(at.k11[1]);
+    expect([at.k9[0], at.k11[0]].sort(), 'one key on the owner, one on the helper').toEqual(['helper', 'owner']);
+    await session.expectNoFault('RATTLE sites: a helper track');
+  });
+});
+
+describeOn('dt2', 'RATTLE insert sites: CANOPY', () => {
+  // CANOPY renders on track 1's stock voice through core/instrument-play and the track keyboard (finding 343: the source PCM is
+  // normalized before the stock track effects and the common envelope applied at the AMP hook). A held MIDI note is captured
+  // continuously under each setting.
+  vi.setConfig({ hookTimeout: 600_000 });
+  const moduleFile = moduleArtifact('dt2', 'digikit/canopy');
+  const seed = cardSeed('rattle-canopy-card-', async (dir) => {
+    copySamples(dir);
+    await seedModules(dir, 'dt2', [{ file: moduleFile, name: 'canopy.dkm', needs: ['machines', 'instrument', 'track-keyboard'] }]);
+  });
+  const options = liveOptions('dt2', { fresh: true });
+  const handle = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, seed()), dsp: 'sharc', restart: false });
+  test("CANOPY's note on track 1 is in blocks 0 and 1 at PRE and POST", { timeout: 1_800_000 }, async () => {
+    const { session } = handle;
+    const { syx, plan } = await prepareRuntimePlanModulesOffline(session.options, session.runDir, session.runDir, ['DKRT_BOOT'], {
+      modules: ['test/rattle-probe', 'core/instrument-play', 'core/track-keyboard', 'core/health'],
+    });
+    await session.client.firmwareLoad({ syx, base_sha256: plan.base.syx_sha256, start: 'auto', force: true, auto_no: true, card: session.cardPath });
+    await session.client.call('run.mode', { mode: 'free' });
+    const dk = liveProtocol(session);
+    await dk.select(['modules/canopy.dkm']);
+    const epoch = Number((await session.status()).epoch);
+    await dk.restart();
+    await dk.waitForBoot();
+    const sym = await instrumentSymbols(session, plan);
+    const cf = async (name: string, index = 0) => {
+      const value = await session.client.memPeek(sym(name) + 4 * index);
+      if (value === null) throw new Error(`Unreadable ${name}[${index}]`);
+      return value >>> 0;
+    };
+    await waitInstrumentReady(cf);
+    await expectRuntimeUi(session, plan, session.runDir, { afterEpoch: epoch, emulatedMs: 180_000 });
+    const r = rig(session, plan);
+    // CANOPY on track 1 (canopy-panel.ts chooseCanopy): MACHINE SEL, the last entry of the list, YES twice.
+    await r.selectTrack1();
+    await r.edge('FUNC', true);
+    try {
+      await r.tap('SRC');
+    } finally {
+      await r.edge('FUNC', false);
+    }
+    for (let i = 0; i < 20; i++) await r.tap('DOWN');
+    await r.tap('YES');
+    await r.tap('YES');
+    const admitted = () => Promise.all(Array.from({ length: 4 }, (_, i) => cf('ip_tracks', i)));
+    await expect.poll(async () => (await admitted()).includes(0), { timeout: 60_000 }).toBe(true);
+
+    const midi = (bytes: number[]) => session.client.call('midi.usb.in', { bytes });
+    const capture = async (label: string) => {
+      const file = path.join(session.runDir, `canopy-${label}.wav`);
+      await waitEmulated(session, 100);
+      await session.client.call('pcm.tap', { action: 'capture', path: file });
+      try {
+        await waitEmulated(session, 200);
+      } finally {
+        await session.client.call('pcm.tap', { action: 'capture_stop' });
+      }
+      return readFloatWav(file);
+    };
+    const settings: Settings = {
+      'pre-0': { pre: { gains: { 0: 0.5 } } },
+      'pre-1': { pre: { gains: { 1: 0.5 } } },
+      pre: { pre: { gains: track1(0.5) } },
+      post: { post: { gains: track1(0.5) } },
+      'others-pre': { pre: { gains: allBut([0, 1], 0) } },
+      'others-post': { post: { gains: allBut([0, 1], 0) } },
+    };
+    const canopy: Record<string, [number, number]> = {};
+    await midi([0x90, 57, 100]); // channel 1 plays track 1 in the default MIDI config
+    try {
+      await waitEmulated(session, 400);
+      await r.set({});
+      const unit = await capture('unit');
+      const level: [number, number] = [rms(unit, 0), rms(unit, 1)];
+      for (const [name, setting] of Object.entries({ ...settings, again: {} })) {
+        await r.set(setting);
+        const pcm = await capture(name);
+        canopy[name] = [rms(pcm, 0) / level[0], rms(pcm, 1) / level[1]];
+      }
+      await r.set({});
+      save('canopy', { level, pitch: fundamental(unit, 100, 2000), ratios: canopy });
+      expect(Math.min(...level), 'CANOPY sounds on both channels').toBeGreaterThan(0.002);
+    } finally {
+      await midi([0x80, 57, 0]);
+    }
+    const near = (pair: [number, number] | undefined, want: number) => !!pair && pair.every((ratio) => Math.abs(ratio - want) < 0.02);
+    expect(near(canopy.again, 1), 'the held note is steady').toBe(true);
+    expect(near(canopy.pre, 0.5), 'PRE halves the note').toBe(true);
+    expect(near(canopy.post, 0.5), 'POST halves the note').toBe(true);
+    expect(near(canopy['others-pre'], 1), 'nothing of the note is in another block at PRE').toBe(true);
+    expect(near(canopy['others-post'], 1), 'nor at POST').toBe(true);
+    await session.expectNoFault('RATTLE sites: CANOPY');
   });
 });
