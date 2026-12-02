@@ -720,8 +720,20 @@ static void copy_track_attachment(void)
     /* An unavailable lock slot refuses the transfer before altering tracks. */
     for (unsigned i = 0; i < TK_LOCKED_STEPS; ++i)
         target.steps[i].index = (uint16_t)(i + 1);
+    assert(!tk_pattern_can_copy_track(&target, 2, &source, 4));
     assert(!tk_pattern_copy_track(&target, 2, &source, 4));
     assert(!tk_pattern_has_track(&target, 2) && target.tracks[0].params.poly == 1);
+
+    tk_pattern_init(&target);
+    for (uint8_t step = 0; step < TK_RECORDED_STEPS; ++step)
+        assert(tk_pattern_set_seed(&target, 0, step, &recipe));
+    assert(!tk_pattern_can_copy_track(&target, 2, &source, 4));
+    assert(!tk_pattern_copy_track(&target, 2, &source, 4));
+    assert(!tk_pattern_has_track(&target, 2));
+    assert(tk_pattern_set_seed(&target, 0, TK_RECORDED_STEPS - 1, NULL));
+    assert(tk_pattern_can_copy_track(&target, 2, &source, 4));
+    assert(tk_pattern_copy_track(&target, 2, &source, 4));
+    assert(tk_pattern_seed(&target, 2, 0));
 }
 
 static void copy_step_attachment(void)

@@ -76,6 +76,8 @@ typedef struct {
 
 void tk_pattern_init(TkPattern *pattern);
 bool tk_pattern_has_track(const TkPattern *pattern, uint8_t track);
+bool tk_pattern_can_copy_track(const TkPattern *destination, uint8_t to, const TkPattern *source,
+                               uint8_t from);
 bool tk_pattern_copy_track(TkPattern *destination, uint8_t to, const TkPattern *source,
                            uint8_t from);
 bool tk_pattern_step_attachment(const TkPattern *pattern, uint8_t track, uint8_t step,
@@ -100,6 +102,8 @@ bool tk_pattern_encode(const TkPattern *pattern, uint8_t *data, size_t size);
 bool tk_pattern_decode(TkPattern *pattern, const uint8_t *data, size_t size);
 bool tk_service_init(void);
 void tk_service_edit_pattern(TkPattern *pattern);
+void tk_service_edit_address(uint32_t address, const TkPattern *pattern);
+void tk_service_play_address(uint32_t address, const TkPattern *pattern);
 void tk_service_play_pattern(const TkPattern *pattern);
 void tk_service_set_voice_capacity(uint8_t track, uint8_t voices);
 /* How many chord notes the track's backend plays as copies of one voice (tk_set_copies; 0 for every backend but a stock sample machine's). */

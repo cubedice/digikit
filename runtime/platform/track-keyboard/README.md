@@ -176,6 +176,8 @@ into the firmware's working copy of the project, which a power cycle
 brings back, so the settings survive one without a project save
 (finding 374). Native grid track copy, paste, clear and undo also
 preserve the corresponding track settings, locks and recorded notes.
+Track paste reports CHORD STEPS FULL and keeps the destination intact when
+the keyboard's saved step slots cannot fit the source.
 Hold a trig in grid recording and press RECORD, STOP or PLAY to copy,
 paste or clear its locks and recipe. Repeat paste or clear on the same
 trig within four seconds to undo a shared edit. A clipboard operation that

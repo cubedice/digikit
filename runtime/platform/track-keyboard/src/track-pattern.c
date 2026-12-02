@@ -170,11 +170,11 @@ bool tk_pattern_has_track(const TkPattern *p, uint8_t track)
     return false;
 }
 
-bool tk_pattern_copy_track(TkPattern *dst, uint8_t to, const TkPattern *src, uint8_t from)
+bool tk_pattern_can_copy_track(const TkPattern *dst, uint8_t to, const TkPattern *src, uint8_t from)
 {
-    if (!dst || to >= TK_TRACKS || from >= TK_TRACKS)
+    if (to >= TK_TRACKS || from >= TK_TRACKS)
         return false;
-    if (dst == src && to == from)
+    if (!dst || (dst == src && to == from))
         return true;
     unsigned steps = 0, seeds = 0, free_steps = 0, free_seeds = 0;
     for (unsigned i = 0; i < TK_LOCKED_STEPS; ++i) {
@@ -185,8 +185,15 @@ bool tk_pattern_copy_track(TkPattern *dst, uint8_t to, const TkPattern *src, uin
         seeds += src && belongs(src->seeds[i].index, from);
         free_seeds += !dst->seeds[i].index || belongs(dst->seeds[i].index, to);
     }
-    if (steps > free_steps || seeds > free_seeds)
+    return steps <= free_steps && seeds <= free_seeds;
+}
+
+bool tk_pattern_copy_track(TkPattern *dst, uint8_t to, const TkPattern *src, uint8_t from)
+{
+    if (!dst || !tk_pattern_can_copy_track(dst, to, src, from))
         return false;
+    if (dst == src && to == from)
+        return true;
     dst->tracks[to] = src ? src->tracks[from] : tk_track_defaults();
     for (unsigned i = 0; i < TK_LOCKED_STEPS; ++i)
         if (belongs(dst->steps[i].index, to))

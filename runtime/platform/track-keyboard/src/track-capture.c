@@ -574,12 +574,23 @@ void tk_capture_poll(uint32_t edit_pattern, uint16_t bpm)
         tempo = bpm;
     if (pattern != edit_pattern) {
         uint32_t sr = dkrt_irq_mask();
+        uint32_t previous = pattern;
         pattern = 0;
         read_commit = write_commit;
         dkrt_irq_restore(sr);
-        for (uint8_t track = 0; track < TK_TRACKS; ++track)
-            if (tracks[track])
-                memset(tracks[track], 0, sizeof *tracks[track]);
+        if (previous) {
+            for (uint8_t track = 0; track < TK_TRACKS; ++track) {
+                CaptureTrack *t = tracks[track];
+                if (!t)
+                    continue;
+                /* The occupied prefix is empty; inputs initialize on append. */
+                t->count = 0;
+                t->group = 0;
+                t->step_mode = false;
+                t->native_editor = 0;
+                memset(t->step_group, 0, sizeof t->step_group);
+            }
+        }
         pending_lengths = 0;
         pattern = edit_pattern;
     }
