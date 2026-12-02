@@ -278,6 +278,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         await tap('KEYBOARD');
       }
       await expectDelta(() => tap('TRIG 3'), [], [], 'with KEYBOARD off TRIG 3 no longer plays the MIDI track BUILD root');
+      await selectTrack(2); // TRIG 3 selected its own track outside KEYBOARD.
       await tap('PUSH B'); // Return to CHORD for the recording and editing checks below.
 
       await expectDelta(() => rootEdge(62, true), [62, 65, 69, 72], [], 'begin held Dm7');

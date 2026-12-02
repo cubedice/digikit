@@ -824,8 +824,10 @@ bool tk_service_select_key(uint8_t track, uint8_t source, uint8_t channel, uint3
     return true;
 }
 
-uint64_t tk_service_sequence_backends(void)
+uint64_t tk_service_sequence_backends(const TkPattern *p)
 {
+    if (!p)
+        p = playing ? playing : editing;
     uint64_t signature = 0;
     for (uint8_t track = 0; track < TK_TRACKS; ++track) {
         signature <<= 4;
@@ -836,7 +838,7 @@ uint64_t tk_service_sequence_backends(void)
         if (inherit) {
             flags |= 2;
             TkTrackConfig legacy;
-            if (inherit(track, &legacy))
+            if (p && !p->tracks[track].override && inherit(track, &legacy))
                 flags |= (unsigned)legacy.params.arp << 2 | (unsigned)legacy.params.poly << 3;
         }
         signature |= flags;
