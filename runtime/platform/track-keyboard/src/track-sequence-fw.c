@@ -11,7 +11,7 @@
 extern const uint32_t tk_seq_length_table[128];
 extern void tk_seq_set_step_length(const uint32_t *editor, uint32_t step, uint32_t length);
 extern void tk_seq_record_position(uint32_t clock, uint32_t track, uint8_t result[3]);
-extern int tk_seq_record_quantize(uintptr_t settings);
+extern uint8_t tk_seq_record_quantize(uintptr_t settings);
 extern void tk_seq_enable_recorded_step(const uint32_t *editor, uint32_t step, uint32_t on);
 extern void tk_seq_set_recorded_pitch(const uint32_t *editor, uint32_t step, int pitch);
 extern void tk_seq_set_recorded_velocity(const uint32_t *editor, uint32_t step, int velocity);
@@ -318,8 +318,9 @@ bool tk_capture_write_native_step(uintptr_t owner, uint32_t pattern, uint8_t tra
     const uint8_t *native = (const uint8_t *)(uintptr_t)pattern + TRACK_BYTES * track;
     const uint8_t *table = (const uint8_t *)(uintptr_t)(pattern + NOTE_TABLE);
     const uint8_t *head = table + NOTE_HEAD + 2u * (TK_STEPS * track + grid.step);
-    /* Either trig flag or a note-list entry means the step belongs to the project. */
-    if (enable && ((native[2u * grid.step + 1u] & 3u) || signed16(head) >= 0))
+    /* Live recording can leave note-list entries on inactive steps.
+     * The trig flags protect visible note and lock trigs. */
+    if (enable && (native[2u * grid.step + 1u] & 3u))
         return false;
     writing_recorded_length = true;
     tk_seq_enable_recorded_step(editor, grid.step, enable);
@@ -328,8 +329,11 @@ bool tk_capture_write_native_step(uintptr_t owner, uint32_t pattern, uint8_t tra
         tk_seq_set_recorded_velocity(editor, grid.step, velocity);
         tk_seq_set_recorded_micro(editor, grid.step, 64 + grid.micro);
         int index = signed16(head);
-        bool written = tk_pattern_fw_note_step(pattern, track, grid.step) && index >= 0 &&
-                       index < NOTE_COUNT && table[6u * (unsigned)index + 2u] == pitch;
+        const uint8_t *note =
+            index >= 0 && index < NOTE_COUNT ? table + 6u * (unsigned)index : NULL;
+        bool written = tk_pattern_fw_note_step(pattern, track, grid.step) && note &&
+                       note[0] == track && note[1] == grid.step &&
+                       inherited((int8_t)note[2], native[DEFAULT_PITCH]) == pitch;
         if (!written)
             tk_seq_enable_recorded_step(editor, grid.step, 0);
         enable = written;
