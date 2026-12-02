@@ -732,6 +732,26 @@ bool tk_service_select_key(uint8_t track, uint8_t source, uint8_t channel, uint3
     return true;
 }
 
+uint64_t tk_service_sequence_backends(void)
+{
+    uint64_t signature = 0;
+    for (uint8_t track = 0; track < TK_TRACKS; ++track) {
+        signature <<= 4;
+        if (!available(track))
+            continue;
+        unsigned flags = 1;
+        TkTrackInherit inherit = tracks[track].backend.inherit;
+        if (inherit) {
+            flags |= 2;
+            TkTrackConfig legacy;
+            if (inherit(track, &legacy))
+                flags |= (unsigned)legacy.params.arp << 2 | (unsigned)legacy.params.poly << 3;
+        }
+        signature |= flags;
+    }
+    return signature;
+}
+
 void tk_service_sequence_policy_for(TkSequencePolicy *policy, const TkPattern *p)
 {
     memset(policy, 0, sizeof *policy);

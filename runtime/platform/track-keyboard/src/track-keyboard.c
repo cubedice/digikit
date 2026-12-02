@@ -989,9 +989,20 @@ void tk_tick(TkState *s, uint32_t elapsed_us, uint16_t bpm)
     if (tk_valid_tempo(bpm))
         s->bpm = bpm;
     /* 21.6M ticks per quarter; bpm is 120 times BPM. Carry fractional ticks. */
-    uint64_t advance = (uint64_t)elapsed_us * s->bpm * 3u + s->remainder;
-    s->clock += advance / 1000u;
-    s->remainder = (uint32_t)(advance % 1000u);
+    if (elapsed_us) {
+        uint32_t scale = (uint32_t)s->bpm * 3u;
+        /* At up to 300 BPM, ordinary polls fit in a native 32-bit divide.
+         * Long catch-up intervals still use the same exact tick arithmetic. */
+        if (elapsed_us <= (UINT32_MAX - 999u) / (36000u * 3u)) {
+            uint32_t advance = elapsed_us * scale + s->remainder;
+            s->clock += advance / 1000u;
+            s->remainder = advance % 1000u;
+        } else {
+            uint64_t advance = (uint64_t)elapsed_us * scale + s->remainder;
+            s->clock += advance / 1000u;
+            s->remainder = (uint32_t)(advance % 1000u);
+        }
+    }
     advance_seed(s, false);
     strum(s, false);
     if (!s->playing || !s->bpm)

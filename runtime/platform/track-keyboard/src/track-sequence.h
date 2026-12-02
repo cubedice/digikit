@@ -8,6 +8,7 @@ typedef struct {
 } TkSequencePolicy;
 
 /* Snapshot track eligibility on the service task. */
+uint64_t tk_service_sequence_backends(void);
 void tk_service_sequence_policy(TkSequencePolicy *policy);
 void tk_service_sequence_policy_for(TkSequencePolicy *policy, const TkPattern *pattern);
 void tk_service_end_seed(uint8_t track);

@@ -145,6 +145,31 @@ static bool post(const TkTrackBackend *backend, uint8_t track, uint32_t token, u
     return backend->output(backend->context, track, &note);
 }
 
+static void midi_pitch_ownership(const TkTrackBackend *backend)
+{
+    kind[0] = TK_NATIVE_MIDI;
+    unsigned first = count;
+    blocks += 1500;
+    assert(post(backend, 0, 30, 127, 100));
+    assert(post(backend, 1, 30, 127, 100));
+    tk_native_drain();
+    assert(count == first + 1 && sent[first].track == 0 && tk_native_idle(1));
+
+    /* Even under backpressure, release the old owner before reusing the pitch. */
+    assert(post(backend, 1, 31, 127, 100));
+    assert(post(backend, 0, 30, 127, 0));
+    blocked = true;
+    tk_native_drain();
+    assert(count == first + 1);
+    blocked = false;
+    tk_native_drain();
+    assert(count == first + 3 && sent[first + 1].track == 0 && !sent[first + 1].velocity);
+    assert(sent[first + 2].track == 1 && sent[first + 2].velocity);
+    assert(post(backend, 1, 31, 127, 0));
+    tk_native_drain();
+    assert(count == first + 4 && tk_native_idle(0) && tk_native_idle(1));
+}
+
 static void midi_wire_budget(const TkTrackBackend *backend)
 {
     kind[0] = TK_NATIVE_MIDI;
@@ -611,6 +636,7 @@ void track_native_checks(void)
     tk_native_drain();
     assert(count == 8 && sent[7].track == 0 && sent[7].velocity == 0);
     assert(tk_native_idle(0));
+    midi_pitch_ownership(&midi);
     midi_wire_budget(&midi);
     automatic_checks(&midi, &audio);
     hidden_checks(&audio);

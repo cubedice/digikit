@@ -4,7 +4,13 @@
 
 #include <assert.h>
 
-static uint32_t blocks;
+static uint32_t blocks, policy_edit;
+
+uint32_t tk_pattern_fw_generation(uint32_t address)
+{
+    (void)address;
+    return policy_edit;
+}
 static TkPattern bank_a, bank_b;
 static TkNoteEvent events[64];
 static unsigned count;
@@ -78,6 +84,7 @@ static void native_due(void)
     assert(!tk_sequence_wants_seed(id, 0, 4));
     assert(tk_trig_write(0, TK_CTL_POLY, true));
     assert(tk_trig_lock_write(0, 5, TK_CTL_POLY, false, false));
+    ++policy_edit;
     tk_sequence_drain(id, true, 0, lengths);
     assert(tk_sequence_wants_seed(id, 0, 4));
     assert(!tk_sequence_wants_seed(id, 0, 5));
@@ -179,6 +186,16 @@ static void prepared_destination(void)
     assert(tk_sequence_wants_seed(outgoing, 0, 15));
     assert(tk_sequence_wants_seed(incoming, 0, 3));
 
+    /* A queued pattern can change while its address and blocked mask stay put. */
+    destination.tracks[0].params.poly = false;
+    ++policy_edit;
+    tk_sequence_prepare(&target, 1);
+    assert(!tk_sequence_wants_seed(incoming, 0, 3));
+    destination.tracks[0].params.poly = true;
+    ++policy_edit;
+    tk_sequence_prepare(&target, 1);
+    assert(tk_sequence_wants_seed(incoming, 0, 3));
+
     const unsigned before = count;
     assert(tk_sequence_offer(TK_SEQUENCE_AUDIO, &a));
     tk_sequence_drain(outgoing, true, 0, lengths);
@@ -208,6 +225,7 @@ static void prepared_destination(void)
     tk_service_play_pattern(&bank_a);
     destination.tracks[0].params.poly = 0;
     destination.tracks[0].params.arp = 1;
+    ++policy_edit;
     destination.tracks[0].params.reset = TK_RESET_PATTERN;
     const TkSeed chord = {.count = 2, .notes = {{75, 94, 0, 0}, {79, 90, 0, 0}}};
     assert(tk_pattern_set_seed(&destination, 0, 3, &chord));
