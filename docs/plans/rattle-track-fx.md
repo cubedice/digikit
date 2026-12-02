@@ -67,11 +67,12 @@ only when the encoder stayed still during the press.
 
 Each audio track owns two mono voice blocks, 2t and 2t + 1. A mono sample
 plays in both, and each is half of what reaches both output channels; a stereo
-sample is expected to put L and R in them (unverified). The stock chain driver
+sample puts L in 2t and R in 2t + 1 (step 1b). The stock chain driver
 runs each stage over all 32 blocks before the next stage. Both insert sites
 run once a block over all 32 blocks: PRE right after the pre-filter overdrive
 scan and POST right after the post-filter one, each before its side's SRR and
-both before the AMP envelope and pan (step 1a, finding 380).
+base-width filter (BW.RT picks the side) and both before the AMP envelope and
+pan (steps 1a and 1b, finding 380).
 [Stock DSP chain](../findings/53-stock-dsp-shape.md) ·
 [Stock voice chords](../findings/375-stock-voice-chords.md) ·
 [Insert sites](../findings/380-rattle-insert-sites.md)
@@ -130,8 +131,9 @@ Keep each block's filter history with its track and precompute drive and tone
 coefficients outside the sample loop. At settled zero mix, skip RATTLE's
 sample loop. Also skip a block whose input is silent once RATTLE's own
 tail has decayed; an inactive stock voice arrives as a zero-filled block.
-A mono sample gives both blocks the same signal; step 2 measures whether
-reusing the first block's result for the second saves enough to keep. Confirm
+A mono sample gives both blocks the same signal (a stereo sample does not);
+step 2 measures whether reusing the first block's result for the second saves
+enough to keep. Confirm
 both insert sites use the same track identity even when a machine or filter
 takes an alternate stock path.
 
@@ -181,12 +183,18 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
      resume sites. The fixture `test/rattle-probe` and its device test prove:
      once a block over the 32 voice blocks; track t is blocks 2t and 2t + 1;
      PRE between the two overdrive scans (OVER driven, both OD.RT ends); PRE
-     before and POST after the filter (a bias through a highpass). Still open
+     before and POST after the filter (a bias through a highpass; confounded,
+     and proved again in 1b). Still open
      from 1a: the fixed-cost dummy insert on the DTII (DSP budget), and a
      paired bit-exact bypass render against an image without the probe.
-   - **1b.** Repeat the placement proof with filter bypass, comb, the other
-     sample machines, STRETCH, a custom voice (CANOPY), chord copies, and
-     hidden voices.
+   - **1b, partly done in the emulator (finding 380, step 1b).** Every filter
+     type and the filter skip, every sample machine including STRETCH, and a
+     stereo sample (block 2t is L, 2t + 1 is R) keep the track in its two
+     blocks at both sites. A bias step proves the filter sits between PRE
+     and POST; the step 1a highpass proof was confounded by the base-width
+     filter (stage `0x1ccbd8`, BW.RT), which sits after PRE when routed PRE
+     FLTR. Still open: chord copies, hidden voices and CANOPY (their services
+     do not load on this branch).
    - **Fallback.** If one site fails, ship the other without `ROUT`. If both
      fail, use H2 at the sends-driver entry, which sees each track's stereo
      bus after AMP, level, and pan. One call there can process every track
@@ -204,6 +212,21 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
    the kernel's cycles per voice block. Name the artifact RATTLE ships as and
    its seam version. When the seam changes, install the image and the
    service file together.
+   - **Done, first version (finding 381).** `core/rattle`
+     (`runtime/platform/rattle`): the DSP kernel at both sites, 16-word
+     versioned records with an owner word and head and tail sequence words,
+     published from `_rt_stage` once a block. A torn, repeated or misdirected
+     record waits; an absent or cleared record is zero mix. Rig tests cover
+     bypass bit-exactness and registers, the ramps, bounds and DC, sag,
+     cabinets, crossfade, route change and publish. In the emulator, a staged
+     record breaks up track 1 at PRE and at POST, and a cleared one returns
+     it to dry. The artifact is a core module with no seam yet.
+   - **Still open.** The ColdFire transport, which needs a new dsp-link
+     window or an owned send into `_rt_stage`. Cooking the 7 settings into a
+     record, with makeup gain: the wet signal is +22 dB over a quiet sample
+     at drive 12. Aliasing against stock OVER. The cost: 1,737 instructions
+     a voice block against about 1,040, so pack and merge the passes, and
+     reuse mono blocks.
 3. **Add the Track FX slot and submenu.** Expose H only for audio tracks and
    only when the adapter can apply RATTLE. Hook turn, draw, and click on the
    track page's native handlers. Test alone, beside one and two custom send

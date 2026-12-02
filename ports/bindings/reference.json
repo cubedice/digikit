@@ -34551,7 +34551,8 @@
       "site": "dsp.voice.site.chain.after_post_overdrive",
       "subsystem": "voice",
       "users": [
-        "test/rattle-probe"
+        "test/rattle-probe",
+        "core/rattle"
       ],
       "was": []
     },
@@ -34592,7 +34593,8 @@
       "site": "dsp.voice.site.chain.after_pre_overdrive",
       "subsystem": "voice",
       "users": [
-        "test/rattle-probe"
+        "test/rattle-probe",
+        "core/rattle"
       ],
       "was": []
     },
@@ -36300,7 +36302,8 @@
       },
       "subsystem": "voice",
       "users": [
-        "test/rattle-probe"
+        "test/rattle-probe",
+        "core/rattle"
       ],
       "was": []
     },
@@ -36332,7 +36335,8 @@
       },
       "subsystem": "voice",
       "users": [
-        "test/rattle-probe"
+        "test/rattle-probe",
+        "core/rattle"
       ],
       "was": []
     },
@@ -36364,7 +36368,8 @@
       },
       "subsystem": "voice",
       "users": [
-        "test/rattle-probe"
+        "test/rattle-probe",
+        "core/rattle"
       ],
       "was": []
     },
@@ -36396,7 +36401,8 @@
       },
       "subsystem": "voice",
       "users": [
-        "test/rattle-probe"
+        "test/rattle-probe",
+        "core/rattle"
       ],
       "was": []
     },

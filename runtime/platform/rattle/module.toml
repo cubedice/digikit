@@ -1,0 +1,42 @@
+[module]
+id = "core/rattle"
+version = "0.1.0"
+name = "RATTLE track insert"
+category = "core"
+role = "adapter"
+type = "framework"
+author = "digikit"
+status = "experimental"
+summary = "The RATTLE small-amp breakup insert on each audio track, before or after the filter machine (docs/plans/rattle-track-fx.md); DSP kernel and per-track records, step 2."
+requires = []
+conflicts = ["test/rattle-probe"]
+ports = ["dt2-1.17"]
+
+[targets]
+"dt2-1.17" = "experimental"
+
+[[object]]
+path = "build/rattle-dsp.dko.json"
+sources = ["src/dsp/rattle.s"]
+place = "dsp.l2"
+devices = ["dt2"]
+
+[object.externs]
+_rt_pre_next = "dsp.voice.site.chain.after_pre_overdrive.next"
+_rt_post_next = "dsp.voice.site.chain.after_post_overdrive.next"
+
+[[op]]
+op = "hook"
+hook = "dsp.voice.hook.chain.after_pre_overdrive"
+to = "_rt_pre"
+
+[[claim]]
+resource = "dsp.voice.site.chain.after_pre_overdrive"
+
+[[op]]
+op = "hook"
+hook = "dsp.voice.hook.chain.after_post_overdrive"
+to = "_rt_post"
+
+[[claim]]
+resource = "dsp.voice.site.chain.after_post_overdrive"
