@@ -132,6 +132,8 @@ bool tk_service_selector(uint8_t track, bool active, int8_t *octave, int8_t *cha
 bool tk_service_write_selector(uint8_t track, int8_t octave, int8_t channel);
 void tk_service_select_chord(uint8_t track, enum TkChord chord);
 bool tk_service_seed(uint8_t track, uint8_t step, const TkSeed *seed);
+bool tk_service_seed_at(const TkPattern *pattern, uint32_t address, uint8_t track, uint8_t step,
+                        const TkSeed *seed, bool inherited_length);
 bool tk_service_seed_for(const TkPattern *pattern, uint8_t track, uint8_t step, const TkSeed *seed,
                          bool inherited_length);
 void tk_service_tick(uint32_t elapsed_us, uint16_t bpm);

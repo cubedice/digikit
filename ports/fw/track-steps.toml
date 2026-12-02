@@ -149,7 +149,7 @@ site = "cf.track_steps.site.track_restore_copy"
 cpu = "cf"
 devices = ["dt2"]
 mode = "replace"
-regs = { in = ["sp"], clobbers = ["d0-d1", "a0-a1", "ccr"] }
+regs = { clobbers = ["d0-d1", "a0-a1", "ccr"] }
 mark = "D"
 users = ["core/track-keyboard"]
 doc = "Preflight the keyboard attachment before restoring this track."
@@ -178,7 +178,7 @@ site = "cf.track_steps.site.track_paste_copy"
 cpu = "cf"
 devices = ["dt2"]
 mode = "replace"
-regs = { in = ["sp", "a2", "a3"], clobbers = ["d0-d1", "a0-a1", "ccr"] }
+regs = { in = ["a2", "a3"], clobbers = ["d0-d1", "a0-a1", "ccr"] }
 mark = "D"
 users = ["core/track-keyboard"]
 doc = "Preflight the keyboard attachment before replacing the native destination."

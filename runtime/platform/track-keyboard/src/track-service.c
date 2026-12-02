@@ -17,6 +17,7 @@ typedef struct {
     TkState live;
     TkState sequence;
     const TkPattern *sequence_pattern;
+    uint32_t sequence_address;
     TkTrackBackend backend;
     TkVoice manual_voice;
     uint16_t sequence_pinned;
@@ -65,7 +66,8 @@ static TkPattern *edit_for_write(void)
         if (writable) {
             if (playing && plays_edit()) {
                 for (uint8_t i = 0; i < TK_TRACKS; ++i)
-                    if (tracks[i].sequence_pattern == playing)
+                    if (tracks[i].sequence_pattern == playing &&
+                        tracks[i].sequence_address == playing_address)
                         tracks[i].sequence_pattern = writable;
                 playing = writable;
             }
@@ -315,8 +317,8 @@ bool tk_service_capture_slot(uint8_t track, uint8_t step)
     int32_t position = step;
     TkStepAttachment needed = {.locks.mask = TK_RECIPE_OVERRIDE, .seed.count = 1};
     bool changed;
-    return tk_pattern_attach_batch(editing, track, &position, 1, &needed, false, &changed) ==
-           TK_ATTACH_OK;
+    return writable && tk_pattern_attach_batch(writable, track, &position, 1, &needed, false,
+                                               &changed) == TK_ATTACH_OK;
 }
 
 static const TkChordMemory *selected_memory(const TkTrackConfig *config)
@@ -480,7 +482,6 @@ void tk_service_play_address(uint32_t address, const TkPattern *p)
 {
     if (playing == p && playing_address == address)
         return;
-    bool reused = playing && playing == p;
     playing = p;
     playing_address = address;
     for (unsigned i = 0; i < TK_TRACKS; ++i) {
@@ -488,7 +489,7 @@ void tk_service_play_address(uint32_t address, const TkPattern *p)
         if (!t->backend.output)
             continue;
         /* A negative-microtimed destination note can already be sounding. */
-        if (!p || reused || t->sequence_pattern != p) {
+        if (!p || t->sequence_pattern != p || t->sequence_address != address) {
             tk_stop_transport(&t->sequence);
             t->sequence_pattern = NULL;
         }
@@ -890,8 +891,8 @@ void tk_service_end_seed(uint8_t track)
     }
 }
 
-static bool seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSeed *seed,
-                     int8_t velocity_delta, bool inherited_length)
+static bool seed_for(const TkPattern *p, uint32_t address, uint8_t track, uint8_t step,
+                     const TkSeed *seed, int8_t velocity_delta, bool inherited_length)
 {
     if (!p || track >= TK_TRACKS || step >= TK_STEPS || !available(track))
         return false;
@@ -981,7 +982,8 @@ static bool seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSe
                                                     : velocity > 127 ? 127
                                                                      : velocity);
         }
-    bool handoff = t->sequence_pattern == p && t->sequence.seed.count &&
+    bool same_pattern = t->sequence_pattern == p && t->sequence_address == address;
+    bool handoff = same_pattern && t->sequence.seed.count &&
                    t->sequence.seed.next_step == step + 1u &&
                    effective.previous_step == t->sequence_step + 1u && !params.arp &&
                    !t->sequence.params.arp && params.chord == TK_CHORD_USER &&
@@ -992,7 +994,7 @@ static bool seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSe
         t->sequence.params = params;
         t->sequence.user = recipe;
     } else {
-        if (t->sequence_pattern && t->sequence_pattern != p)
+        if (t->sequence_pattern && !same_pattern)
             tk_stop_transport(&t->sequence);
         else
             tk_stop_seed(&t->sequence);
@@ -1008,17 +1010,28 @@ static bool seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSe
     if (!tk_seed(&t->sequence, &effective))
         return false;
     t->sequence_pattern = p;
+    t->sequence_address = address;
     t->sequence_step = step;
     t->sequence_pinned = pinned;
-    t->early_seed = playing && p != playing;
+    t->early_seed = playing && (p != playing || address != playing_address);
     tk_tick(&t->sequence, 0, tempo);
     return true;
+}
+
+bool tk_service_seed_at(const TkPattern *p, uint32_t address, uint8_t track, uint8_t step,
+                        const TkSeed *seed, bool inherited_length)
+{
+    return seed_for(p         ? p
+                    : playing ? playing
+                              : editing,
+                    address, track, step, seed, 0, inherited_length);
 }
 
 bool tk_service_seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSeed *seed,
                          bool inherited_length)
 {
-    return seed_for(p ? p : playing ? playing : editing, track, step, seed, 0, inherited_length);
+    uint32_t address = (!p && playing) || (p && p == playing) ? playing_address : editing_address;
+    return tk_service_seed_at(p, address, track, step, seed, inherited_length);
 }
 
 void tk_service_retrig_seed(const TkPattern *p, uint8_t track, uint8_t step, const TkSeed *seed,
@@ -1032,7 +1045,7 @@ void tk_service_retrig_seed(const TkPattern *p, uint8_t track, uint8_t step, con
         seed_for(p         ? p
                  : playing ? playing
                            : editing,
-                 track, step, seed, velocity_delta, inherited_length))
+                 t->sequence_address, track, step, seed, velocity_delta, inherited_length))
         ++tk_canopy_sequence_retrigs;
 }
 
@@ -1105,7 +1118,8 @@ void tk_service_boundary(void)
         tk_pattern_boundary(&t->live);
         uint8_t cursor = t->sequence.cursor;
         tk_pattern_boundary(&t->sequence);
-        if (playing && t->early_seed && t->sequence_pattern == playing) {
+        if (playing && t->early_seed && t->sequence_pattern == playing &&
+            t->sequence_address == playing_address) {
             /* The first destination onset already advanced its traversal.
              * Record the actual cycle origin without replaying that note. */
             t->sequence.cursor = cursor;
@@ -1349,7 +1363,8 @@ bool tk_trig_write(uint8_t track, enum TkControl control, int value)
     } else if (!apply_track_settings(track, &config)) {
         return false;
     }
-    if (traversal && t->sequence_pattern == editing && !(t->sequence_pinned & (1u << control))) {
+    if (traversal && t->sequence_pattern == editing && t->sequence_address == editing_address &&
+        !(t->sequence_pinned & (1u << control))) {
         TkParams params = t->sequence.params;
         tk_set_control(&params, control, value);
         tk_arp_traversal(&t->sequence, &params);

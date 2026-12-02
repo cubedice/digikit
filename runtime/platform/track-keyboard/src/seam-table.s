@@ -6,8 +6,8 @@
     .globl tk_image
 tk_image:
     .long 0x544b5331
-    .long 14
-    .long 107
+    .long 15
+    .long 110
     .long tk_defaults
     .long tk_track_defaults
     .long tk_rate_division
@@ -33,7 +33,10 @@ tk_image:
     .long tk_pattern_fw_revision
     .long tk_pattern_fw_selected
     .long tk_pattern_fw_track_base
-    .long tk_pattern_fw_work_write
+    .long tk_pattern_fw_work_poll
+    .long tk_pattern_fw_read
+    .long tk_pattern_fw_generation
+    .long tk_pattern_fw_dirty
     .long tk_pool_can_start
     .long tk_pool_capacity
     .long tk_pool_link_chord

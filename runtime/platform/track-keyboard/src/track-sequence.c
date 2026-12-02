@@ -215,8 +215,8 @@ static void accept(const TkSequenceHit *hit, const TkPattern *prepared, const ui
         return;
     }
     state->audio[hit->track] = hit->audio;
-    bool started =
-        tk_service_seed_for(prepared, hit->track, hit->step, &seed, hit->inherited_length);
+    bool started = tk_service_seed_at(prepared, (uint32_t)hit->pattern, hit->track, hit->step,
+                                      &seed, hit->inherited_length);
     if (started)
         track_pattern[hit->track] = hit->pattern;
     else

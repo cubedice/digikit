@@ -287,7 +287,7 @@ static void prepare_sequence_targets(void)
             already_prepared |= targets[j].address == address;
         if (already_prepared)
             continue;
-        const TkPattern *destination = tk_pattern_fw_existing(address);
+        const TkPattern *destination = tk_pattern_fw_read(address);
         if (!destination)
             continue;
         uint16_t blocked = (uint16_t)~registered;

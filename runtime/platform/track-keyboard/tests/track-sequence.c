@@ -177,7 +177,7 @@ static void prepared_destination(void)
     TkSequenceHit b = {
         .pattern = incoming, .track = 0, .step = 3, .count = 1, .notes = {{64, 91, 127}}};
     TkSequenceTarget target = {.address = incoming, .pattern = &destination, .blocked_tracks = 1};
-    tk_service_play_pattern(&bank_a);
+    tk_service_play_address((uint32_t)outgoing, &bank_a);
     tk_sequence_drain(outgoing, true, 0, lengths);
     tk_sequence_prepare(&target, 1);
     assert(!tk_sequence_wants_seed(incoming, 0, 3));
@@ -207,22 +207,22 @@ static void prepared_destination(void)
     assert(count == before + 3 && !events[before + 1].on);
     assert(events[before + 2].on && events[before + 2].pitch == 75);
     assert(tk_sequence_offer(TK_SEQUENCE_AUDIO, &a));
-    tk_service_play_pattern(&destination);
+    tk_service_play_address((uint32_t)incoming, &destination);
     tk_sequence_drain(incoming, true, 0, lengths);
     assert(count == before + 3); /* Neither a new note nor a cut at the boundary. */
 
     tk_sequence_reset();
-    tk_service_play_pattern(&bank_a);
+    tk_service_play_address((uint32_t)outgoing, &bank_a);
     tk_sequence_drain(outgoing, true, 0, lengths);
     tk_sequence_prepare(&target, 1);
     const unsigned before_direct = count;
     assert(tk_sequence_offer(TK_SEQUENCE_MIDI, &a));
     assert(tk_sequence_offer(TK_SEQUENCE_MIDI, &b));
-    tk_service_play_pattern(&destination);
+    tk_service_play_address((uint32_t)incoming, &destination);
     tk_sequence_drain(incoming, true, 0, lengths);
     assert(count == before_direct + 1 && events[before_direct].pitch == 75);
     tk_sequence_reset();
-    tk_service_play_pattern(&bank_a);
+    tk_service_play_address((uint32_t)outgoing, &bank_a);
     destination.tracks[0].params.poly = 0;
     destination.tracks[0].params.arp = 1;
     ++policy_edit;
@@ -235,7 +235,7 @@ static void prepared_destination(void)
     assert(tk_sequence_offer(TK_SEQUENCE_AUDIO, &b));
     tk_sequence_drain(outgoing, true, 0, lengths);
     assert(count == before_arp + 1 && events[before_arp].pitch == 75);
-    tk_service_play_pattern(&destination);
+    tk_service_play_address((uint32_t)incoming, &destination);
     tk_service_boundary();
     tk_service_tick(125000, 14400);
     assert(count == before_arp + 3 && events[before_arp + 2].on &&
