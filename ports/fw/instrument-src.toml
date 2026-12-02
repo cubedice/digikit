@@ -480,7 +480,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_window_hash", search_len = 48, offset = 16, len = 6, sha256 = "6473886f90ee5e1ece589636ab9a3288fce0f8c38bc20711e7e460a350332e17" }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/lock-watch"]
 doc = "DT2 1.17 audio ISR due-event lock pointer check on the non-note path. Finding 347."
 
 [[site]]
@@ -498,7 +498,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_window_hash", search_len = 48, offset = 16, len = 6, sha256 = "2d3637c8659c7e91bc0e66577a61b869323bc029daf32fc6a90cebec2a636419" }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/lock-watch"]
 doc = "DT2 1.17 audio ISR due-note lock pointer check. Finding 347."
 
 [[site]]
@@ -507,7 +507,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_window_hash", search_len = 48, offset = 16, len = 6, sha256 = "6ecd08a3d5cdc1ed3908c0cccb846531be657c2dfe1bbd98de5568d741845f91" }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/lock-watch"]
 doc = "DT2 1.17 non-note continuation when the event has no lock list."
 
 [[site]]
@@ -516,7 +516,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_window_hash", search_len = 48, offset = 16, len = 6, sha256 = "c2ad4179ec63130b15bc2b083fd6af9e3bf0b39cc7764c0f93a3c84f720f4150" }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/lock-watch"]
 doc = "DT2 1.17 note continuation when the event has no lock list."
 
 [[hook]]
@@ -527,7 +527,7 @@ devices = ["dt2"]
 mode = "replace"
 regs = { in = ["d2", "a0"], clobbers = ["d0", "ccr"] }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/lock-watch"]
 doc = "Capture due lock lists, including absence, before replaying the stock pointer check."
 
 [[hook]]
@@ -538,7 +538,7 @@ devices = ["dt2"]
 mode = "replace"
 regs = { in = ["d2", "a0"], clobbers = ["d0", "ccr"] }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/lock-watch"]
 doc = "Capture due note lock lists, including absence, before replaying the stock pointer check."
 
 # The two names the panel's note-on wrapper (core/keyboard-panel, panel.c) checks for the stock performance caller. The port lockfile had

@@ -1,0 +1,52 @@
+[module]
+id = "core/sound-watch"
+version = "0.1.0"
+name = "Sound watch"
+category = "core"
+role = "adapter"
+type = "framework"
+author = "digikit"
+status = "experimental"
+summary = "The stock Sound loader, writer, initializer and machine-type write, watched for the Sound persistence of CANOPY (core/instrument-play) and the values of RATTLE (core/rattle)."
+requires = ["core/runtime"]
+# The CANOPY carrier fixture wraps the Sound loader itself.
+conflicts = ["test/canopy-carrier"]
+ports = ["dt2-1.17"]
+
+[targets]
+"dt2-1.17" = "experimental"
+
+# The entries of sound-watch.s were core/instrument-play's (sound-load.s, sound-persist.s; finding 351) until RATTLE needed them
+# too (docs/plans/rattle-track-fx.md, step 4b). The clients are optional symbols of sound-watch.c: CANOPY's and RATTLE's.
+[[object]]
+path = "build/sound-watch-cf.dko.json"
+sources = ["src/cf/sound-watch.c", "src/cf/sound-watch.s"]
+place = "cf.expansion"
+devices = ["dt2"]
+optional = ["ip_sa_load_begin", "ip_sa_load_end", "ip_sound_begin", "ip_sound_end", "ip_sa_saved", "ip_sa_reset", "rattle_sound_load_begin", "rattle_sound_load_end", "rattle_sound_saved", "rattle_sound_init"]
+
+[object.externs]
+sw_load_resume = "hook.cf.machine.site.sound_deserialize.return"
+sw_save_resume = "hook.cf.machine.site.sound_serialize.return"
+sw_init_resume = "hook.cf.machine.site.sound_init_slices.return"
+sw_type_resume = "hook.cf.machine.site.sound_type_write.return"
+
+[[op]]
+op = "hook"
+hook = "cf.machine.hook.sound_deserialize"
+to = "sw_load_entry"
+
+[[op]]
+op = "hook"
+hook = "cf.machine.hook.sound_serialize"
+to = "sw_save_entry"
+
+[[op]]
+op = "hook"
+hook = "cf.machine.hook.sound_init_slices"
+to = "sw_init_site"
+
+[[op]]
+op = "hook"
+hook = "cf.machine.hook.sound_type_write"
+to = "sw_type_site"

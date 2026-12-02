@@ -4452,7 +4452,8 @@
       "site": "cf.machine.site.sound_deserialize",
       "subsystem": "machine",
       "users": [
-        "test/canopy-carrier"
+        "test/canopy-carrier",
+        "core/sound-watch"
       ],
       "was": []
     },
@@ -4483,7 +4484,7 @@
       "site": "cf.machine.site.sound_init_slices",
       "subsystem": "machine",
       "users": [
-        "core/instrument-play"
+        "core/sound-watch"
       ],
       "was": []
     },
@@ -4516,7 +4517,7 @@
       "site": "cf.machine.site.sound_serialize",
       "subsystem": "machine",
       "users": [
-        "core/instrument-play"
+        "core/sound-watch"
       ],
       "was": []
     },
@@ -4549,7 +4550,7 @@
       "site": "cf.machine.site.sound_type_write",
       "subsystem": "machine",
       "users": [
-        "core/instrument-play"
+        "core/sound-watch"
       ],
       "was": []
     },
@@ -6812,7 +6813,8 @@
       },
       "subsystem": "machine",
       "users": [
-        "test/canopy-carrier"
+        "test/canopy-carrier",
+        "core/sound-watch"
       ],
       "was": []
     },
@@ -6843,7 +6845,7 @@
       },
       "subsystem": "machine",
       "users": [
-        "core/instrument-play"
+        "core/sound-watch"
       ],
       "was": []
     },
@@ -6922,7 +6924,7 @@
       },
       "subsystem": "machine",
       "users": [
-        "core/instrument-play"
+        "core/sound-watch"
       ],
       "was": []
     },
@@ -6953,7 +6955,7 @@
       },
       "subsystem": "machine",
       "users": [
-        "core/instrument-play"
+        "core/sound-watch"
       ],
       "was": []
     },
@@ -11480,7 +11482,7 @@
       "site": "cf.page.site.instrument_lock_due_1",
       "subsystem": "page",
       "users": [
-        "core/instrument-play"
+        "core/lock-watch"
       ],
       "was": []
     },
@@ -11515,7 +11517,7 @@
       "site": "cf.page.site.instrument_lock_due_2",
       "subsystem": "page",
       "users": [
-        "core/instrument-play"
+        "core/lock-watch"
       ],
       "was": []
     },
@@ -12627,7 +12629,7 @@
       },
       "subsystem": "page",
       "users": [
-        "core/instrument-play"
+        "core/lock-watch"
       ],
       "was": []
     },
@@ -12658,7 +12660,7 @@
       },
       "subsystem": "page",
       "users": [
-        "core/instrument-play"
+        "core/lock-watch"
       ],
       "was": []
     },
@@ -12786,7 +12788,7 @@
       },
       "subsystem": "page",
       "users": [
-        "core/instrument-play"
+        "core/lock-watch"
       ],
       "was": []
     },
@@ -12817,7 +12819,7 @@
       },
       "subsystem": "page",
       "users": [
-        "core/instrument-play"
+        "core/lock-watch"
       ],
       "was": []
     },

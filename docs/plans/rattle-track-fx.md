@@ -475,6 +475,38 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
      CANOPY code moves; keep the long-copy filter (finding 351: a store
      without it starved the boot); if the instrument seam changes, install the
      image and `services/instrument.dks` together.
+     - **Done in the emulator** ([finding 386](../findings/386-rattle-sound-values.md)).
+       `runtime/platform/sound-watch` (core/sound-watch) holds the four Sound
+       entries (`sound-watch.s`) and their dispatch (`sound-watch.c`);
+       `runtime/platform/lock-watch` (core/lock-watch) holds the two due
+       entries and `lw_due`. Register use and replayed instructions are
+       unchanged. The loader's frame keeps CANOPY's 48 payload bytes and adds 16
+       for RATTLE. CANOPY's clients run first, in their old order, then
+       RATTLE's (optional symbols; RATTLE has no machine-type client).
+       `ip_lock_capture` gets the lock list as before, `rattle_due` the event
+       record and the path (1 or 2). core/instrument-play requires both and
+       keeps its C and its forwarders; the long-copy filter is unchanged
+       (core/copy-watch and `sound-assoc.c`).
+     - **The seam did not change.** `services/instrument/seam.toml` stays at
+       version 8: the forwarders `ip_lock_capture`, `ip_sound_begin` and
+       `ip_sound_end` stay in core/instrument-play's `seam.s` and are now called
+       from the new modules. The image installs without a new
+       `services/instrument.dks`.
+     - Tests: host dispatch (`dispatch.test.ts` of both modules: both clients,
+       each alone, none); the entries around the real stock loader and writer
+       in the ColdFire emulator (`tests/patchkit/test_sound_watch_cf.py`: the
+       stock result and bytes, a refused load, the clients' order, RATTLE's 16
+       bytes intact); `runtime/platform/sound-watch/tests/watch.device.test.ts`
+       (CANOPY's image part without services: trigs, a track Sound paste, a
+       machine change, +Drive and pool saves and loads, a project save), with
+       results identical to the image before the move; the owner's image set
+       applies, with and without core/rattle.
+     - **Not run: CANOPY's own device tests.** Persistence, pattern-copy,
+       copy-handoff, sound-transfer and track-keyboard cannot run on this branch,
+       before or after the move: the runtime refuses `canopy.dkm` because the
+       track keyboard service does not load in its selection (boot detail
+       E_MISSING, track-keyboard), with ARENA and STAGE room to spare.
+       `canopy-plock` and `canopy-lock` need proof images that no longer exist.
    - **4c. The values with every Sound in RAM.** The store, its clients of
      core/copy-watch and core/sound-watch, the views on the live kit Sound
      (`*0x80004704 + 0x34 + 0x450t`); store.c's pattern store, the `RTTL`

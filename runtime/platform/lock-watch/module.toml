@@ -1,0 +1,41 @@
+[module]
+id = "core/lock-watch"
+version = "0.1.0"
+name = "Lock watch"
+category = "core"
+role = "adapter"
+type = "framework"
+author = "digikit"
+status = "experimental"
+summary = "The two due-event paths of the stock audio interrupt, watched for the trig locks of CANOPY (core/instrument-play) and RATTLE (core/rattle)."
+requires = ["core/runtime"]
+conflicts = []
+ports = ["dt2-1.17"]
+
+[targets]
+"dt2-1.17" = "experimental"
+
+# The entries of lock-watch.s were core/instrument-play's (src-lock-capture.s; finding 347) until RATTLE needed them too
+# (docs/plans/rattle-track-fx.md, step 4b). The clients are optional symbols of lock-watch.c: CANOPY's and RATTLE's.
+[[object]]
+path = "build/lock-watch-cf.dko.json"
+sources = ["src/cf/lock-watch.c", "src/cf/lock-watch.s"]
+place = "cf.expansion"
+devices = ["dt2"]
+optional = ["ip_lock_capture", "rattle_due"]
+
+[object.externs]
+lw_due_1_next = "hook.cf.page.site.instrument_lock_due_1.return"
+lw_due_1_skip = "cf.page.site.instrument_lock_skip_1"
+lw_due_2_next = "hook.cf.page.site.instrument_lock_due_2.return"
+lw_due_2_skip = "cf.page.site.instrument_lock_skip_2"
+
+[[op]]
+op = "hook"
+hook = "cf.page.hook.instrument_lock_due_1"
+to = "lw_due_1"
+
+[[op]]
+op = "hook"
+hook = "cf.page.hook.instrument_lock_due_2"
+to = "lw_due_2"
