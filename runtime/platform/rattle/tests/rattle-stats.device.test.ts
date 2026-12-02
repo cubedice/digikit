@@ -46,6 +46,8 @@ describeOn('dt2', 'core/rattle stats', () => {
       await edge('TRK', false);
     }
     const stage = planSymbol(image.plan, '_rt_stage');
+    // The kernel publishes after a chunk of the link (_rt_ready); a write past the link marks one: its last signature to -1.
+    const sig = planSymbol(image.plan, '_rt_sig');
     const stctl = planSymbol(image.plan, '_dl_stctl');
     const stats = planSymbol(image.plan, '_dk_stats');
     const patch = async (writes: [number, number][]) => {
@@ -78,6 +80,7 @@ describeOn('dt2', 'core/rattle stats', () => {
       record(t, { route: 0, cab: 1, mix: 1, drive: 9.64, sag: 1.26, pre: 0.403 }, 1).forEach((w, i) => writes.push([stage + 4 * (16 * t + i), w]));
     }
     for (let i = 0; i < 24; i++) writes.push([stats + 16 + 24 * ROWS[0]! + 4 * i, 0]);
+    writes.push([sig, 0xffffffff]);
     await patch(writes);
     await waitEmulated(session, 300);
     const off = await rows();

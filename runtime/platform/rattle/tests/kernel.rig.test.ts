@@ -234,15 +234,21 @@ describe('RATTLE kernel', () => {
   it('costs this much with all 16 tracks engaged', async () => {
     kernel = await Kernel.open();
     const cost: Record<string, number> = {};
-    cost.idlePre = (await kernel.block('pre', stereo(0.3, 0))).call.instructions;
+    // the first PRE call publishes (nothing came yet) and scans; after it both calls take the idle early-out
+    cost.firstPre = (await kernel.block('pre', stereo(0.3, 0))).call.instructions;
     cost.idlePost = (await kernel.block('post', stereo(0.3, 0))).call.instructions;
+    cost.idlePre = (await kernel.block('pre', stereo(0.3, 0))).call.instructions;
+    // a PRE call that publishes and scans 16 tracks with nothing to do (the idle call before the early-out): the base of the
+    // costs a voice block below
+    kernel.link();
+    cost.scanPre = (await kernel.block('pre', stereo(0.3, 0))).call.instructions;
     const engaged = async (s: Settings, input: (b: number) => (v: number, n: number) => number, blocks: number, sequence: number) => {
       for (let t = 0; t < 16; t++) kernel!.set(t, s, sequence);
       let busy = 0;
       for (let b = 1; b <= blocks; b++) busy = (await kernel!.block('pre', input(b))).call.instructions;
       return busy;
     };
-    const per = (busy: number) => (busy - cost.idlePre!) / 32;
+    const per = (busy: number) => (busy - cost.scanPre!) / 32;
     // a mix ramping in (the first block), then settled at full (the copy of pass 5), then a partial mix
     cost.ramp = per(await engaged({ drive: 6, sag: 2 }, (b) => stereo(0.3, b), 1, 1));
     cost.full = per(await engaged({ drive: 6, sag: 2 }, (b) => stereo(0.3, b), 19, 1));
@@ -274,7 +280,9 @@ describe('RATTLE kernel', () => {
     writeFileSync(path.resolve(import.meta.dirname, '../../../../out/rattle-cost.json'), `${JSON.stringify({ ...cost, passes })}\n`);
     expect(cost.worst, 'instructions a voice block, stereo, 16 tracks (the plan allows about 1,040 cycles)').toBeLessThan(1040);
     expect(cost.silent, 'a silent block after the tail (the silent path)').toBeLessThan(70);
-    expect(cost.idlePre, 'an idle PRE call').toBeLessThan(600);
+    expect(cost.scanPre, 'a PRE call that publishes and scans with nothing to do').toBeLessThan(600);
+    expect(cost.idlePre, 'an idle PRE call (the early-out)').toBeLessThan(80);
+    expect(cost.idlePost, 'an idle POST call (the early-out)').toBeLessThan(80);
   });
 
   it('publishes a staged record only when it is whole, new and its own track', async () => {

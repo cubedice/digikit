@@ -3,9 +3,9 @@
 // post-filter one, before AMP). Each runs once a block with I5 = the table of the 32 voice block pointers; track t is voice blocks
 // 2t and 2t + 1, 32 samples each. Every address here is a byte address: a DM(n, Ia) offset and an M step count words.
 //
-// Records, 16 words a track. The control link writes _rt_stage; at the start of each block (the PRE call) a staged record
-// whose head and tail sequence words agree, differ from the published one and name its own track is copied to _rt_rec:
-// a torn, repeated or misdirected record waits.
+// Records, 16 words a track. The control link writes _rt_stage; at the start of a block (the PRE call) after core/dsp-link
+// took a chunk (_rt_ready), a staged record whose head and tail sequence words agree, differ from the published one and name
+// its own track is copied to _rt_rec: a torn, repeated or misdirected record waits for the next chunk.
 //   0 version << 24 | sequence (the head); version 1, any other is an absent record (zero mix)
 //   1 flags: bit 0 the route (0 PRE, 1 POST), bits 1-2 the cabinet (0 OPEN, 1 BOX, 2 RADIO)
 //   2 mix 0..1, 3 drive gain, 4 bias, 5 sag depth, 6 (low gain - high gain) * out, 7 high gain * out (floats)
@@ -33,6 +33,9 @@
 // A silent block (every input word +0 or -0) of a quiet track is left as it is, and its test reads the input in place: no
 // copy, no gain, no filters (the silent path). A mix settled at full copies the wet pairs. While core/dsp-link's stats are
 // on, each call adds itself and its path counts to the stats window (_rt_stats1).
+// Idle (finding 383): the publish runs only when the link took a chunk since the last PRE call (_rt_ready), and the scan only
+// when the last scan saw a track with a target, a mix or live filters, or a publish ran (_rt_busy): with every track dry and
+// settled a call costs its entry, a few tests and its exit.
 // In SIMD, a single PM move transfers lane x only in the rig (a dual DM/PM move transfers both): the single moves here are DM.
 .SECTION/PM seg_pmco;
 .GLOBAL _rt_pre;
@@ -41,6 +44,8 @@
 .EXTERN _rt_post_next;
 .EXTERN _dl_stctl;               // core/dsp-link's stats control words (on, clear generation, period)
 .EXTERN _dk_stats;               // core/dsp-link's stats window (PROFILE_DSP): 4 header words, 16 rows of 6
+.EXTERN _dl_xid;                 // core/dsp-link's transfer in progress and the chunks it took (_rt_ready)
+.EXTERN _dl_cum;
 // The stats rows RATTLE adds to while stats are on (finding 383): row 12 the PRE calls, 13 the POST calls, 14 the tracks that
 // took the silent path, 15 those that took the full path. The effect rows count up from 8 in the fx registry order, so these
 // are taken only with 5 effects or more. RT_STATS_BYTES is the byte offset of the first in the window: 16 + 24 x 12.
@@ -96,7 +101,12 @@ _rt_run:
     R1 = R1 + R2;
     DM(_rt_calls) = R1;
     R0 = PASS R0;
-    IF EQ CALL _rt_publish;     // once a block, before either site reads a record
+    IF EQ CALL _rt_ready;       // PRE: publish what the link brought (once a block, before either site reads a record)
+    R1 = DM(_rt_busy);
+    R1 = PASS R1;
+    IF EQ JUMP _rt_done;        // the idle early-out: the last scan left every track dry and settled, and nothing came since
+    R1 = 0;
+    DM(_rt_busy) = R1;          // the scan sets it again for each track with work ahead (_rt_decide)
     I0 = I5;                    // the block pointers, two a track
     I1 = _rt_state;
     I3 = _rt_rec;
@@ -116,6 +126,7 @@ _rt_scan:
     R2 = _rt_rec + 1024;
     COMP(R1, R2);
     IF LT JUMP _rt_scan;
+_rt_done:
     R1 = DM(_rt_heavy);
     R1 = PASS R1;
     IF NE CALL _rt_restore;
@@ -191,6 +202,23 @@ _rt_stats1:
     R3 = R3 + R1;
     DM(11, I0) = R3;
     RTS;
+
+// PRE: the publish runs only when core/dsp-link took a chunk since the last PRE call. Each chunk it takes changes _dl_xid (the
+// first chunk of a transfer) or _dl_cum (each further one), and its hook takes at most one chunk a block, so a write into the
+// stage between two PRE calls always changes this signature (cum << 5 | xid; xid has 5 bits). The bench's clear generation
+// comes through the link too (window 3). A publish makes the scan run once (_rt_busy).
+_rt_ready:
+    R1 = DM(_dl_cum);
+    R1 = LSHIFT R1 BY 5;
+    R2 = DM(_dl_xid);
+    R1 = R1 OR R2;
+    R2 = DM(_rt_sig);
+    COMP(R1, R2);
+    IF EQ RTS;                  // nothing came
+    DM(_rt_sig) = R1;
+    R1 = 1;
+    DM(_rt_busy) = R1;
+    JUMP _rt_publish;           // its RTS returns to _rt_run
 
 // Publish the staged records (the header): words 0..9 of each that is whole, new and its own track's.
 _rt_publish:
@@ -305,6 +333,13 @@ _rt_decide:
     R2 = DM(2, I3);             // the record's mix: the target
     COMP(R1, R3);
     IF NE R2 = R3 - R3;         // another version: an absent record, zero mix
+    R1 = DM(0, I1);             // work ahead for the idle early-out (_rt_run): a target, a mix now or live filters. Without
+    R4 = DM(7, I1);             // them this call leaves the track settled (a route switch at mix 0 happens below), and
+    R1 = R1 OR R2;              // every later call leaves it as it is until a new record comes
+    R1 = R1 OR R4;
+    R4 = DM(_rt_busy);
+    R1 = R1 OR R4;
+    DM(_rt_busy) = R1;
     R1 = DM(1, I3);
     R1 = R1 AND R3;             // the record's route
     R3 = DM(3, I1);             // the route now
@@ -975,6 +1010,8 @@ _rt_mx:
 .VAR _rt_k_c0;                  // the cycle counter at the start of this call
 .VAR _rt_n_quiet;               // the tracks of this call that took the silent path
 .VAR _rt_n_full;                // and the full path
+.VAR _rt_sig = -1;              // the link's signature at the last publish (_rt_ready); -1: none yet, the first PRE publishes
+.VAR _rt_busy;                  // nonzero: the next call scans (a track had work ahead at the last scan, or a publish ran)
 .PKDATA _rt_sv_r0, 8;
 .PKDATA _rt_sv_r1, 8;
 .PKDATA _rt_sv_r2, 8;

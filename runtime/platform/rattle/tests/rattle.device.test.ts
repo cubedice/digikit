@@ -61,6 +61,8 @@ describeOn('dt2', 'core/rattle', () => {
       await edge('TRK', false);
     }
     const stage = planSymbol(image.plan, '_rt_stage');
+    // The kernel publishes after a chunk of the link (_rt_ready); a write past the link marks one: its last signature to -1.
+    const sig = planSymbol(image.plan, '_rt_sig');
     let sequence = 1;
     const send = async (s: Settings) => {
       const words = record(0, s, sequence++);
@@ -68,6 +70,7 @@ describeOn('dt2', 'core/rattle', () => {
       try {
         const old = await dspWords(session, stage, 16);
         const lines = words.map((w, i) => `DM ${(stage + 4 * i).toString(16)} ${hex8(w)} was ${hex8(old[i]!)}`);
+        lines.push(`DM ${sig.toString(16)} ffffffff`);
         await rpc(session, 'dsp.patch', { text: `BASE ${'0'.repeat(64)}\n${lines.join('\n')}\n` });
       } finally {
         await session.client.call('run.mode', { mode: 'free' });

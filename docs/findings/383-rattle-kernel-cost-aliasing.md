@@ -399,6 +399,39 @@ to 15. Each run had 3 engaged and 3 dormant phases of 10 s, about 15,000 blocks 
 - **Memory latency** fits every figure, though it is not proven. The records, the state and the stage are in L2
   (`dsp.l2`), and the voice blocks are in DDR. The paths that touch the most memory per instruction pay the most.
 
+## Idle early-out
+
+**The change** **[D]**. An idle call used to publish and scan on every block: 16 staged heads against 16 published ones,
+then four state words of each track. That is 32 + 64 scattered loads for nothing. Now a call skips both when nothing can
+change:
+- **The publish runs only after a chunk of the link** (`_rt_ready`, PRE). core/dsp-link changes `_dl_xid` with the first
+  chunk of a transfer and `_dl_cum` with every further one. Its hook takes at most one chunk a block, so a write into the
+  stage between two PRE calls always changes `cum << 5 | xid`, which the kernel keeps in `_rt_sig`. The bench's clear
+  generation comes through the link too (window 3). A write past the link, such as a test's `dsp.patch` or the rig's
+  `stage`, must mark one: `_rt_sig = -1` (or a new `cum`).
+- **The scan runs only while there is work ahead** (`_rt_busy`). A decided track adds its target mix, its mix now and its
+  live flag. After that call such a track is settled (a route switch at mix 0 happens in it), and every later call leaves
+  it as it is until a new record comes. A publish sets `_rt_busy` too. So the skip is exact: the scan it saves would have
+  changed nothing.
+- **The stats rows** still count every call, the early-out included. The silent and full rows count only tracks with work.
+
+**Cost** (rig instructions, `tests/kernel.rig.test.ts`):
+
+| | Before | After |
+| --- | --- | --- |
+| idle PRE call | 478 | 65 |
+| idle POST call | 297 | 57 |
+| PRE call that publishes and scans with nothing to do | 478 | 494 |
+| a decided track, each call | | +7 (its work-ahead test) |
+
+The voice-block costs measured against the publishing and scanning call are as before: 585.6 at full mix, 869.3 at worst.
+
+**Proof**:
+- The rig tests pass: 11 kernel, 2 bench and 1 alias.
+  - The bench's dormant call after the release ramp again costs what an idle call at boot costs.
+  - The publish test stages through the link stand-ins `_dl_xid` and `_dl_cum`.
+- In the emulator, `rattle.device`, `rattle-link`, `rattle-stats`, `rattle-ui` and `rattle-alias` pass.
+
 ## Open **[O]**
 
 - **Aliasing.** Option 1 is done (above). At the top of DRIVE, reaching stock still needs ADAA1 (about +350 a voice block)
@@ -406,7 +439,7 @@ to 15. Each run had 3 engaged and 3 dormant phases of 10 s, about 15,000 blocks 
 - **Two mono tracks in one pass.** Since a mono sample's two blocks are equal, two mono tracks could share one SIMD pass,
   one track a lane. That would halve their cost, but it needs per-lane coefficients and a pairing of tracks.
 - **Cycles on the device.** Measured (above): 253 a silent track, 3,645 a track on the full path, about 3,960 a block
-  idle. Still open: whether memory latency is the cause (the records and state in L1 would show it), an early out of the
-  idle call when no track is engaged, and the full path against the 1,040 share.
+  idle before the early-out (above: 65 + 57 instructions now; its cycles are not measured yet). Still open: whether memory
+  latency is the cause (the records and state in L1 would show it) and the full path against the 1,040 share.
 - **The SIMD single PM move.** Whether the silicon also transfers lane x only, as the rig does.
 - **The partial mix.** Its 4 stalls a pair: a 7-instruction schedule would remove them.

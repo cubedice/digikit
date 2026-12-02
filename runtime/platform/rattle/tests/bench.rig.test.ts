@@ -21,7 +21,11 @@ afterEach(async () => {
 async function open(defines: string[]): Promise<Kernel> {
   return Kernel.open(variant(['RATTLE_BENCH', ...defines]));
 }
-const generation = (k: Kernel, g: number) => k.rig.poke(STCTL / 4 + 1, g);
+/** A new clear generation, written through window 3 as the runtime writes it (a chunk of the link). */
+const generation = (k: Kernel, g: number) => {
+  k.rig.poke(STCTL / 4 + 1, g);
+  k.link();
+};
 /** Each voice block against its dry input: the largest difference. */
 const moved = (out: number[][], b: number) => out.map((block, v) => Math.max(...block.map((x, n) => Math.abs(x - Math.fround(stereo(0.3, b)(v, n))))));
 

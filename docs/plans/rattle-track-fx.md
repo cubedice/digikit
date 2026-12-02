@@ -257,6 +257,10 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
      - the idle call: about 3,960 cycles a block.
      All 16 tracks sounding would take about 9.3 % of a block against the
      5 % budget, so the budget order decision stands.
+   - **Done, the idle early-out (finding 383).** The publish runs only after
+     a chunk of the link, and the scan only while a track has work ahead.
+     An idle block now costs 65 + 57 instructions at the two sites, against
+     478 + 297.
 3. **Add the Track FX slot and submenu.** Expose H only for audio tracks and
    only when the adapter can apply RATTLE. Hook turn, draw, and click on the
    track page's native handlers. Test alone, beside one and two custom send

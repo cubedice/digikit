@@ -19,6 +19,9 @@ const BLOCKS = 0x200c1000; // voice block v at BLOCKS + 0x80 v (32 floats)
 /** Stand-ins for core/dsp-link's stats control words (`_dl_stctl`: on, clear generation, period) and stats window (`_dk_stats`, 104 words). */
 export const STCTL = 0x200c3000;
 export const STATS = 0x200c3100;
+/** Stand-ins for core/dsp-link's transfer words `_dl_xid` and `_dl_cum`: the kernel publishes only when they changed (`link`). */
+export const XID = 0x200c3300;
+export const CUM = 0x200c3304;
 export const RATE = 48_000;
 export const N = 32;
 
@@ -31,21 +34,29 @@ export class Kernel {
   static async open(text = source, externs: Record<string, number> = {}): Promise<Kernel> {
     const rig = await RawRig.open({
       objects: [{ text, base: 0xb90000 }],
-      externs: { _rt_pre_next: PRE_NEXT, _rt_post_next: POST_NEXT, _dl_stctl: STCTL, _dk_stats: STATS, ...externs },
+      externs: { _rt_pre_next: PRE_NEXT, _rt_post_next: POST_NEXT, _dl_stctl: STCTL, _dk_stats: STATS, _dl_xid: XID, _dl_cum: CUM, ...externs },
       returnSw: PRE_NEXT,
       breaks: [PRE_NEXT, POST_NEXT],
     });
     for (let v = 0; v < 32; v++) rig.poke(TABLE / 4 + v, BLOCKS + 0x80 * v);
     for (let i = 0; i < 3; i++) rig.poke(STCTL / 4 + i, 0); // stats off
     for (let i = 0; i < 104; i++) rig.poke(STATS / 4 + i, 0);
+    rig.poke(XID / 4, 0);
+    rig.poke(CUM / 4, 0);
     return new Kernel(rig);
   }
-  /** Stage a record; the next PRE call publishes it. */
+  private chunks = 0;
+  /** core/dsp-link took a chunk (a write into the stage, or window 3's clear generation): the next PRE call publishes. */
+  link(): void {
+    this.rig.poke(CUM / 4, ++this.chunks);
+  }
+  /** Stage a record as the link writes it; the next PRE call publishes it. */
   set(track: number, s: Settings, sequence = 1): void {
     this.stage(track, record(track, s, sequence));
   }
   stage(slot: number, words: number[]): void {
     words.forEach((w, i) => this.rig.poke(this.rig.data._rt_stage! / 4 + 16 * slot + i, w));
+    this.link();
   }
   async published(track: number): Promise<number[]> {
     return (await this.rig.peek(this.rig.data._rt_rec! / 4 + 16 * track, 10)).map((w) => w ?? 0);

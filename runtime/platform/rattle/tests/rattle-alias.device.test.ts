@@ -106,6 +106,8 @@ function suite(name: string, tones: [number, number]) {
         for (let i = 0; i < 6; i++) await turn(encoder, 28 * direction);
       };
       const stage = planSymbol(image.plan, '_rt_stage');
+      // The kernel publishes after a chunk of the link (_rt_ready); a write past the link marks one: its last signature to -1.
+      const sig = planSymbol(image.plan, '_rt_sig');
       // the input pairs (_rt_xb + 8; the plan names only some symbols): _rt_rec, _rt_state (1 and 2 KiB) and _rt_xb follow each other
       const pairs = planSymbol(image.plan, '_rt_rec') + 3072 + 8;
       let sequence = 1;
@@ -116,6 +118,7 @@ function suite(name: string, tones: [number, number]) {
           const at = stage + 64 * track;
           const old = await dspWords(session, at, 16);
           const lines = words.map((w, i) => `DM ${(at + 4 * i).toString(16)} ${hex8(w)} was ${hex8(old[i]!)}`);
+          lines.push(`DM ${sig.toString(16)} ffffffff`);
           await rpc(session, 'dsp.patch', { text: `BASE ${'0'.repeat(64)}\n${lines.join('\n')}\n` });
         } finally {
           await session.client.call('run.mode', { mode: 'free' });
