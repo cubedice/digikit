@@ -258,6 +258,43 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
    trig-held turn records no lock and sends no MIDI, that the detail view
    follows a track change, and the page copy, paste, reload, and randomize
    rules above.
+   - **Done in the emulator, first version.** The FX key's view is a plain
+     `ParameterPageView` (table `0x401f879c` on 1.17, pages 12 and 36), not
+     the FX view. core/fxview now owns its draw, key, turn and encoder slots
+     too (`cf.page.site.param_page_*`) and calls core/rattle's page adapter
+     there (`src/cf/ui.c`; the model of the controls is `src/cf/controls.c`).
+     The fx service offers the extension page without a send effect through
+     the seam **`rattle_fx`, version 1**: an image table of core/rattle that
+     the service finds by name when it starts, before the main screen view is
+     built, and into which it writes the page's code. core/rattle asks the
+     boot for `services/fx.dks` itself (`boot_need_fx`). RATTLE ships as the
+     image module core/rattle with `services/fx.dks`; install both together
+     when the seam's version changes.
+   - The cells turn through the stock encoder filter with the value class of
+     a stock parameter, so the lead-in, the acceleration and the coarse
+     press-and-turn step are the stock ones, and they draw that parameter's
+     stock graphic: DRIVE as OVER, TONE as the filter's ENV depth (a knob with
+     - and +), SAG, OUT and RAT as a plain knob (RESO, as the send knobs
+     beside RAT), CAB and ROUT as OD.RT (CAB as text). The header shows `RATTLE=40`
+     while H turns, as the stock title shows a turned parameter, and
+     `RATTLE T01 PRE` in the detail view. A trig-held turn changes the
+     amount, writes no lock and sends no MIDI; the held step is marked edited,
+     as a stock lock edit marks it, so its release keeps the trig.
+   - Tests: `runtime/platform/rattle/tests/rattle-ui.device.test.ts` (the cell
+     alone, the click, the CAB and ROUT values, the record staged and
+     published, a playing track breaking up, a track change, a MIDI track,
+     NO, a trig-held turn against a held stock knob that does record a lock)
+     and `rattle-ui-sends.device.test.ts` (beside one and two send cells, and
+     the FX view of FUNC + FX); host tests in `tests/cf.test.ts` and
+     `services/fx/tests/table.rs`.
+   - Cost: cf.expansion about +3.4 KB (core/rattle's object +3.2 KB, core/fxview
+     +0.2 KB); `fx.dks` +0.25 KB.
+   - **Still open.** Page copy and paste do not carry H, and reload has no
+     per-pattern values to restore (step 4). H is no parameter row, so
+     randomize cannot reach it; that is not tested. The values carry their
+     pattern number but are per track until step 4. The display code `RAT`
+     and the header name `RATTLE` are the constants `RATTLE_CODE` and
+     `RATTLE_NAME` of `src/cf/rattle.h`.
 4. **Persist the track settings.** Store the seven values in a versioned
    per-track entry associated with the pattern's track. This differs from
    the send amounts on cells A and B, which are global settings: `RAT`

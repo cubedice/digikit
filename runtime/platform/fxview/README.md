@@ -3,7 +3,7 @@
 The one owner of the table slots of the firmware's FX page view on the Digitakt II (OS 1.17). An effect that wants a page
 of its own, with its own drawing and keys, is a **page adapter**: it provides up to three functions, and this module calls
 them from the view's callbacks. Two adapters exist: `core/phrase-ui` (PRISM's page) and `core/loop-display` (Overloop's).
-Either, both or neither may be in an image.
+Either, both or neither may be in an image. The Track FX key's view has its slots here too, for `core/rattle` (below).
 
 ## Why it exists
 
@@ -20,6 +20,25 @@ so a second effect could not have a page with keys. Now this module writes the s
 
 The anchors keep their names from the time `core/phrase-ui` owned the slots (`ports/fw/phrase-ui.toml`); their user is
 this module.
+
+## The Track FX key's view
+
+The FX key's view (the Track FX page, 12, and its extension page, 36, which the fx service adds: finding 64) is not an FX
+view: it is a plain `ParameterPageView` with a table of its own (`0x401f879c` on 1.17; its key and turn are the shared
+ParameterPageView handlers the FX view inherits). This module owns its slots too, for one adapter, core/rattle's `rattle_`
+(RAT on cell H of the extension page and the RATTLE detail view, docs/plans/rattle-track-fx.md step 3):
+
+| Slot (anchor, `ports/fw/page.toml`) | Function here | What it does |
+| --- | --- | --- |
+| `cf.page.site.param_page_draw_slot` | `fxv_param_draw` | the stock draw (`cf.page.site.param_page_draw`), then `rattle_fxv_draw` |
+| `cf.page.site.param_page_key_slot` | `fxv_param_key` | `rattle_fxv_key`; else the stock function |
+| `cf.page.site.param_page_turn_slot` | `fxv_param_turn` | `rattle_fxv_turn`; else the stock function |
+| `cf.page.site.param_page_encoder_slot` | `fxv_param_encoder` | the view's second encoder entry, same as the turn |
+
+`fxv_visible_param_view()` is that view while it is on the screen (as `fxv_visible_view()` for the FX view), and
+`fxv_help_draw` calls `rattle_help_draw(help, bitmap)` after the stock help view (the detail view's title, or RAT's value
+while it turns). Every other page that uses the table runs the stock handlers. The phrase and loop adapters are not called
+there.
 
 ## The contract of an adapter
 
@@ -54,4 +73,5 @@ The view and the bitmap are borrowed for the callback only. Nothing here keeps a
 The dispatcher has no logic of its own to test on the host: the adapters' models have host tests
 (`core/phrase-ui:test-host`, `core/loop-display:test-host`). On the emulated device both pages run through it:
 `digikit/prism:test-device--ui` and `digikit/overloop:test-device`; `digikit/prism:test-device--coexistence` has both
-adapters in one image.
+adapters in one image. The Track FX key's view: `runtime/platform/rattle/tests/rattle-ui.device.test.ts` and
+`rattle-ui-sends.device.test.ts`.

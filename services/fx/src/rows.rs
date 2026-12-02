@@ -47,5 +47,6 @@ pub fn bytes() -> &'static [u8] {
 pub fn reset() {
     unsafe { core::ptr::write_bytes(addr_of_mut!(DKRT_FROWS), 0, 1) }
     crate::fxsend::reset_published();
+    crate::fxsend::rattle::reset();
     crate::phrase::reset();
 }

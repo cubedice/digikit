@@ -69,6 +69,11 @@
       "roots": ["core/runtime", "core/rows", "core/dyndsp", "core/dynfx", "core/ui"]
     },
     {
+      "id": "rt-dynfx-rattle",
+      "roots": ["core/runtime", "core/rows", "core/dyndsp", "core/dynfx", "core/rattle"],
+      "devices": ["dt2"]
+    },
+    {
       "id": "instrument-play",
       "roots": ["core/instrument-play", "core/digikit-menu", "core/health"],
       "devices": ["dt2"]

@@ -15,11 +15,12 @@ ports = ["dt2-1.17"]
 [targets]
 "dt2-1.17" = "experimental"
 
-# The page adapters are optional symbols (<dk/fxview.h>): core/phrase-ui has the phrase_ ones, core/loop-display the loop_ ones.
+# The page adapters are optional symbols (<dk/fxview.h>): core/phrase-ui has the phrase_ ones, core/loop-display the loop_ ones;
+# core/rattle has the rattle_ ones, called from the Track FX key's view (RAT on its extension page and the RATTLE detail view).
 [[object]]
 path = "build/fxview-cf.dko.json"
 sources = ["src/native.c", "src/walk.s"]
-optional = ["phrase_fxv_draw", "phrase_fxv_key", "phrase_fxv_turn", "loop_fxv_draw", "loop_fxv_key", "loop_fxv_turn", "phrase_dispatch_trig", "relay_trig", "rtm_stop_key", "rtm_help_draw", "ip_help_draw", "tk_picker_key", "tk_picker_led", "phrase_led_claim"]
+optional = ["phrase_fxv_draw", "phrase_fxv_key", "phrase_fxv_turn", "loop_fxv_draw", "loop_fxv_key", "loop_fxv_turn", "rattle_fxv_draw", "rattle_fxv_key", "rattle_fxv_turn", "rattle_help_draw", "phrase_dispatch_trig", "relay_trig", "rtm_stop_key", "rtm_help_draw", "ip_help_draw", "tk_picker_key", "tk_picker_led", "phrase_led_claim"]
 place = "cf.expansion"
 devices = ["dt2"]
 
@@ -27,6 +28,7 @@ devices = ["dt2"]
 fxv_walk_back = "hook.cf.page.site.phrase_key_walk.return"
 fxv_stock_led = "hook.cf.page.site.phrase_led_set.tail"
 fxv_stock_draw = "cf.page.site.phrase_fx_draw"
+fxv_stock_param_draw = "cf.page.site.param_page_draw"
 fxv_stock_help_draw = "cf.page.site.phrase_help_draw"
 fxv_stock_key = "cf.page.site.phrase_fx_key"
 fxv_stock_focus_touch = "cf.page.site.instrument_focus_touch"
@@ -91,3 +93,39 @@ width = 4
 
 [[claim]]
 resource = "cf.page.site.phrase_help_draw_slot"
+
+# The Track FX key's view, a plain ParameterPageView (ports/fw/page.toml, `param_page_*`): its draw, key, turn and encoder slots,
+# for the rattle_ adapter (RAT on cell H of the Track FX extension page, the RATTLE detail view). Every other page of that
+# table runs the stock handlers.
+[[op]]
+op = "write"
+anchor = "cf.page.site.param_page_draw_slot"
+value = "fxv_param_draw"
+width = 4
+
+[[op]]
+op = "write"
+anchor = "cf.page.site.param_page_key_slot"
+value = "fxv_param_key"
+width = 4
+
+[[op]]
+op = "write"
+anchor = "cf.page.site.param_page_turn_slot"
+value = "fxv_param_turn"
+width = 4
+
+[[op]]
+op = "write"
+anchor = "cf.page.site.param_page_encoder_slot"
+value = "fxv_param_encoder"
+width = 4
+
+[[claim]]
+resource = "cf.page.site.param_page_draw_slot"
+[[claim]]
+resource = "cf.page.site.param_page_key_slot"
+[[claim]]
+resource = "cf.page.site.param_page_turn_slot"
+[[claim]]
+resource = "cf.page.site.param_page_encoder_slot"

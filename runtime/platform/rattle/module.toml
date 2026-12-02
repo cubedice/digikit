@@ -7,8 +7,9 @@ role = "adapter"
 type = "framework"
 author = "digikit"
 status = "experimental"
-summary = "The RATTLE small-amp breakup insert on each audio track, before or after the filter machine (docs/plans/rattle-track-fx.md); DSP kernel, per-track records and their control link, step 2."
-requires = ["core/dsp-link"]
+summary = "The RATTLE small-amp breakup insert on each audio track, before or after the filter machine (docs/plans/rattle-track-fx.md); DSP kernel, per-track records and their control link (step 2), RAT on the Track FX extension page and the RATTLE detail view (step 3)."
+# core/fxview calls the views of ui.c (its `rattle` page adapter); the page itself is the fx service's (boot_need_fx below)
+requires = ["core/dsp-link", "core/fxview"]
 conflicts = ["test/rattle-probe"]
 ports = ["dt2-1.17"]
 
@@ -27,14 +28,25 @@ _rt_post_next = "dsp.voice.site.chain.after_post_overdrive.next"
 
 # ColdFire: the control link (link.c: rattle_set, the image tick rattle_tick) and the cooking of the seven settings into a record (cook.c).
 # The tick sends the records into `_rt_stage`, this module's own DSP buffer, through core/dsp-link's window 5 (finding 382).
+# The controls (step 3): the model of the seven controls (controls.c) and the views in the Track FX key's view (ui.c: cell H of the
+# Track FX extension page and the RATTLE detail view, core/fxview's `rattle` page adapter; the seam table `rattle_fx` of the fx service).
 [[object]]
 path = "build/rattle-cf.dko.json"
-sources = ["src/cf/link.c", "src/cf/cook.c"]
+sources = ["src/cf/link.c", "src/cf/cook.c", "src/cf/controls.c", "src/cf/ui.c"]
 place = "cf.expansion"
 devices = ["dt2"]
+# core/pattern-position's playing pattern, which a track's settings carry (pattern 0 without it)
+optional = ["pp_current_pattern"]
 
 [object.externs]
 rt_stage_buf = "link_buffers.rattle_stage.index"
+# a track in MIDI mode, the value class of a stock parameter and the stock encoder filter (the cells turn as the stock knobs)
+rt_fw_midi_mode = "cf.track_keys.fn.midi_mode"
+rt_fw_param_class = "cf.page.site.param_class"
+rt_fw_encoder_delta = "cf.page.site.encoder_delta"
+# a held trig, and its edit marker (a turn with a trig held keeps the trig, as a stock lock edit does)
+rt_fw_trig_held = "cf.page.site.instrument_trig_held"
+rt_fw_mark_edited = "cf.page.site.instrument_lock_mark_edited"
 
 # The staged records: 16 tracks of 16 words. Only this module's ColdFire object writes them (`base` is of kind own).
 [[entry]]
@@ -48,6 +60,25 @@ words = 256
 name = "tick_rattle"
 symbol = "rattle_tick"
 tick = true
+
+# The detail view's tick (ui.c): it closes when its page went and repaints a cell whose focus ran out.
+[[info]]
+name = "tick_rattle_ui"
+symbol = "rattle_ui_tick"
+tick = true
+
+# The seam with the fx service (services/fx.dks), version 1 (RATTLE_FX_VERSION, src/cf/rattle.h): the service finds this table by
+# name, offers the Track FX extension page also without a send effect and writes the page's code into it. A change of the table
+# changes its version: install the image and fx.dks together.
+[[info]]
+name = "rattle_fx"
+symbol = "rattle_fx"
+
+# The page is the fx service's, so the image asks the boot for services/fx.dks itself (the runtime looks up `boot_need_<service>`;
+# the address is not read): RATTLE has its controls also on a card with no effect module.
+[[info]]
+name = "boot_need_fx"
+symbol = "rattle_fx"
 
 [[op]]
 op = "hook"

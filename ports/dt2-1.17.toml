@@ -1482,6 +1482,16 @@ mark = "D"
 rule = "fw/page:cf_func"
 
 [[anchor]]
+name = "cf.page.site.encoder_delta"
+cpu = "cf"
+kind = "code"
+addr = 0x40111cda
+len = 8
+sha256 = "9763fb611c807f5dc904f9b5ee15ae74bda1e39d0f9e46671289a147cd2daaa7"
+mark = "D"
+rule = "fw/page:cf_window_hash"
+
+[[anchor]]
 name = "cf.page.site.filter_graph_test"
 cpu = "cf"
 kind = "code"
@@ -2110,6 +2120,66 @@ len = 6
 sha256 = "90ab58e17b7b96f8970081ad71e17e29f16dda1e297d963b9ca4d69eb44add3c"
 mark = "D"
 rule = "fw/instrument-src:cf_window_hash"
+
+[[anchor]]
+name = "cf.page.site.param_class"
+cpu = "cf"
+kind = "code"
+addr = 0x400c892e
+len = 6
+sha256 = "2e00bf3f6a0d392db77c03fb33873740b6c1471cf16c6783c040fe7f3d4d41f4"
+mark = "D"
+rule = "fw/page:cf_window_hash"
+
+[[anchor]]
+name = "cf.page.site.param_page_draw"
+cpu = "cf"
+kind = "code"
+addr = 0x4006b0b0
+len = 6
+sha256 = "75393f0b413ea9d40b485947e22450072436572d4a0b0ba9219ca445fe575777"
+mark = "D"
+rule = "fw/page:cf_window_hash"
+
+[[anchor]]
+name = "cf.page.site.param_page_draw_slot"
+cpu = "cf"
+kind = "code"
+addr = 0x401f87ac
+len = 4
+sha256 = "6615877ed54cccb5e91333242018a9395732978e08003efa193f0f30485dbdec"
+mark = "D"
+rule = "fw/page:cf_window_hash"
+
+[[anchor]]
+name = "cf.page.site.param_page_encoder_slot"
+cpu = "cf"
+kind = "code"
+addr = 0x401f889c
+len = 4
+sha256 = "9df26a6aeefe68c780e5e711e779e685fde19b0fa380ec6263218ee96719548a"
+mark = "D"
+rule = "fw/page:cf_window_hash"
+
+[[anchor]]
+name = "cf.page.site.param_page_key_slot"
+cpu = "cf"
+kind = "code"
+addr = 0x401f87a4
+len = 4
+sha256 = "ca9a45f36785cd0c4c933dc6c7c3277ab2d9bc1327618510e5195b973a7774ec"
+mark = "D"
+rule = "fw/page:cf_window_hash"
+
+[[anchor]]
+name = "cf.page.site.param_page_turn_slot"
+cpu = "cf"
+kind = "code"
+addr = 0x401f87e0
+len = 4
+sha256 = "6826b6e6c45bd66228c86a61533dd5304b82038a386678f12b1718f13ebc29aa"
+mark = "D"
+rule = "fw/page:cf_window_hash"
 
 [[anchor]]
 name = "cf.page.site.phrase_fx_draw"

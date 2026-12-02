@@ -145,6 +145,43 @@ static void link_cases(void)
     printf("ok\n");
 }
 
+/* the model of the view's controls (controls.c), one stdin line each:
+ *   t CELL VALUE STEPS   -> the value after the turn
+ *   x CELL VALUE         -> the value's text
+ *   p CELL VALUE         -> what put returns and get then reads, over the defaults
+ *   c CELL               -> "LABEL LOW HIGH INITIAL KIND" (LABEL "-" for none)
+ *   d PATTERN            -> the defaults: drive tone sag cab out rout rat flags pattern */
+static void controls_lines(void)
+{
+    char line[256], text[16];
+    int a, b, c;
+    RattleSettings s;
+    while (fgets(line, sizeof line, stdin)) {
+        if (sscanf(line, "t %d %d %d", &a, &b, &c) == 3) {
+            printf("%d\n", rattle_turn((u32)a, b, c));
+        } else if (sscanf(line, "x %d %d", &a, &b) == 2) {
+            rattle_text(text, (u32)a, b);
+            printf("%s\n", text);
+        } else if (sscanf(line, "p %d %d", &a, &b) == 2) {
+            int put;
+            rattle_defaults(&s, 0);
+            put = rattle_put(&s, (u32)a, b);
+            printf("%d %d\n", put, rattle_get(&s, (u32)a));
+        } else if (sscanf(line, "c %d", &a) == 1) {
+            const RattleControl *k = rattle_control((u32)a);
+            printf("%s %d %d %d %d\n", k->label[0] ? k->label : "-", k->low, k->high, k->initial,
+                   k->kind);
+        } else if (sscanf(line, "d %d", &a) == 1) {
+            memset(&s, 0xee, sizeof s);
+            rattle_defaults(&s, (u32)a);
+            printf("%d %d %d %d %d %d %d %d %d\n", s.drive, s.tone, s.sag, s.cab, s.out, s.rout,
+                   s.rat, s.flags, s.pattern);
+        } else {
+            exit(3);
+        }
+    }
+}
+
 int main(int argc, char **argv)
 {
     char line[256];
@@ -152,6 +189,10 @@ int main(int argc, char **argv)
         return 2;
     if (!strcmp(argv[1], "link")) {
         link_cases();
+        return 0;
+    }
+    if (!strcmp(argv[1], "controls")) {
+        controls_lines();
         return 0;
     }
     while (fgets(line, sizeof line, stdin)) {

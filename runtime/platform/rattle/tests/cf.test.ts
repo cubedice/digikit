@@ -1,11 +1,12 @@
 // core/rattle's ColdFire side on the host: the cooking of the seven settings into a record (src/cf/cook.c) against the formulas in its
-// header, and the control link (src/cf/link.c) over a fake core/dsp-link (tests/cf_harness.c checks the link's cases itself).
+// header, the control link (src/cf/link.c) over a fake core/dsp-link (tests/cf_harness.c checks the link's cases itself), and the
+// model of the view's controls (src/cf/controls.c).
 import { buildCHarness } from '@digi/test-support/c-harness';
 import { describe, expect, test } from 'vitest';
 import { w2f } from './record.ts';
 
 const harness = buildCHarness({
-  sources: ['runtime/platform/rattle/tests/cf_harness.c', 'runtime/platform/rattle/src/cf/cook.c'],
+  sources: ['runtime/platform/rattle/tests/cf_harness.c', 'runtime/platform/rattle/src/cf/cook.c', 'runtime/platform/rattle/src/cf/controls.c'],
   includes: ['runtime/platform/rattle/src/cf'],
   optimize: '-O2',
 });
@@ -119,4 +120,60 @@ describe('cooking', () => {
 
 test('the control link sends spans of dirty tracks, waits while in flight, and sends again what it could not confirm', () => {
   expect(harness.run({ args: ['link'] }).lines).toEqual(['ok']);
+});
+
+// The controls of the RATTLE view (src/cf/controls.c): what the Track FX cell and the detail view show and change (step 3).
+describe('controls', () => {
+  const controls = (input: string[]) => harness.run({ args: ['controls'], input }).lines;
+  const [DRIVE, TONE, SAG, CAB, OUT, ROUT, NONE, RAT] = [0, 1, 2, 3, 4, 5, 6, 7];
+
+  test('the cells A to H, their ranges and the initial values of the plan', () => {
+    expect(controls([0, 1, 2, 3, 4, 5, 6, 7].map((c) => `c ${c}`))).toEqual([
+      'DRIVE 0 127 40 1',
+      'TONE 0 127 64 1',
+      'SAG 0 127 20 1',
+      'CAB 0 2 1 2',
+      'OUT -18 6 0 1',
+      'ROUT 0 1 0 2',
+      '- 0 0 0 0',
+      'RAT 0 127 0 1',
+    ]);
+    // DRIVE 40, TONE 64, SAG 20, CAB BOX, OUT 0 dB, ROUT PRE, RAT 0, RATTLE_ON, and the pattern given
+    expect(controls(['d 5'])).toEqual(['40 64 20 1 0 0 0 1 5']);
+  });
+
+  test('a turn moves a knob by its steps within its range and a choice by one step', () => {
+    const turn = (cell: number, value: number, steps: number) => Number(controls([`t ${cell} ${value} ${steps}`])[0]);
+    expect(turn(RAT, 0, 5)).toBe(5);
+    expect(turn(RAT, 120, 16)).toBe(127);
+    expect(turn(RAT, 3, -8)).toBe(0);
+    expect(turn(DRIVE, 40, -4)).toBe(36);
+    expect(turn(OUT, 0, 9)).toBe(6);
+    expect(turn(OUT, 0, -30)).toBe(-18);
+    expect(turn(CAB, 1, 3), 'a fast turn of a choice is one step').toBe(2);
+    expect(turn(CAB, 1, -1)).toBe(0);
+    expect(turn(CAB, 2, 1)).toBe(2);
+    expect(turn(ROUT, 0, 2)).toBe(1);
+    expect(turn(ROUT, 1, 0)).toBe(1);
+    expect(turn(NONE, 0, 5), 'G has no control').toBe(0);
+    expect(turn(SAG, 20, 0)).toBe(20);
+  });
+
+  test('put stores a value limited to its range, and get reads it back', () => {
+    expect(controls(['p 0 200', 'p 4 -30', 'p 4 3', 'p 3 9', 'p 7 99', 'p 1 0', 'p 6 5'])).toEqual([
+      '127 127',
+      '-18 -18',
+      '3 3',
+      '2 2',
+      '99 99',
+      '0 0',
+      '0 0',
+    ]);
+  });
+
+  test('the texts of the values', () => {
+    expect(
+      controls([`x ${CAB} 0`, `x ${CAB} 1`, `x ${CAB} 2`, `x ${ROUT} 0`, `x ${ROUT} 1`, `x ${OUT} 3`, `x ${OUT} 0`, `x ${OUT} -18`, `x ${RAT} 127`, `x ${TONE} 64`]),
+    ).toEqual(['OPEN', 'BOX', 'RADIO', 'PRE', 'POST', '+3', '0', '-18', '127', '64']);
+  });
 });

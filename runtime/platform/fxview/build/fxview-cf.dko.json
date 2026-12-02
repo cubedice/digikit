@@ -19,6 +19,20 @@
   {
    "addend": 0,
    "offset": 10,
+   "section": ".text.visible",
+   "symbol": "cf.view.fn.brain.instance",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 22,
+   "section": ".text.visible",
+   "symbol": "cf.view.fn.brain.view_manager",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 10,
    "section": ".text.fxv_view_draw",
    "symbol": "fxv_stock_draw",
    "type": "cf.32"
@@ -35,6 +49,20 @@
    "offset": 44,
    "section": ".text.fxv_view_draw",
    "symbol": "loop_fxv_draw",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 10,
+   "section": ".text.fxv_param_draw",
+   "symbol": "fxv_stock_param_draw",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 18,
+   "section": ".text.fxv_param_draw",
+   "symbol": "rattle_fxv_draw",
    "type": "cf.32"
   },
   {
@@ -102,23 +130,30 @@
   },
   {
    "addend": 0,
-   "offset": 10,
-   "section": ".text.fxv_visible_view",
-   "symbol": "cf.view.fn.brain.instance",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 22,
-   "section": ".text.fxv_visible_view",
-   "symbol": "cf.view.fn.brain.view_manager",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 80,
+   "offset": 2,
    "section": ".text.fxv_visible_view",
    "symbol": ".sec..text.fxv_view_draw",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 8,
+   "section": ".text.fxv_visible_view",
+   "symbol": ".sec..text.visible",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2,
+   "section": ".text.fxv_visible_param_view",
+   "symbol": ".sec..text.fxv_param_draw",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 8,
+   "section": ".text.fxv_visible_param_view",
+   "symbol": ".sec..text.visible",
    "type": "cf.32"
   },
   {
@@ -195,19 +230,26 @@
    "addend": 0,
    "offset": 62,
    "section": ".text.fxv_help_draw",
+   "symbol": "rattle_help_draw",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 80,
+   "section": ".text.fxv_help_draw",
    "symbol": ".sec..text.fxv_visible_view",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 74,
+   "offset": 92,
    "section": ".text.fxv_help_draw",
    "symbol": "phrase_fxv_draw",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 98,
+   "offset": 116,
    "section": ".text.fxv_help_draw",
    "symbol": "loop_fxv_draw",
    "type": "cf.32"
@@ -260,6 +302,41 @@
    "section": ".text.fxv_encoder_interface",
    "symbol": ".sec..text.fxv_view_turn",
    "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 14,
+   "section": ".text.fxv_param_key",
+   "symbol": "rattle_fxv_key",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 36,
+   "section": ".text.fxv_param_key",
+   "symbol": "fxv_stock_key",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 14,
+   "section": ".text.fxv_param_turn",
+   "symbol": "rattle_fxv_turn",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 36,
+   "section": ".text.fxv_param_turn",
+   "symbol": "fxv_stock_turn",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 6,
+   "section": ".text.fxv_param_encoder",
+   "symbol": ".sec..text.fxv_param_turn",
+   "type": "cf.32"
   }
  ],
  "sections": [
@@ -272,10 +349,24 @@
   },
   {
    "align": 2,
+   "hex": "4feffff448d7040c4eb9000000004a8067502f004eb900000000588f4a806742224024002069001c068200000014722042804a88672cb1c26728226800084a8967184a290030661224514a8a670c262f0010b6aa001066022009205053814a8166d04cd7040c4fef000c4e75",
+   "kind": "text",
+   "name": ".text.visible",
+   "size": 108
+  },
+  {
+   "align": 2,
    "hex": "2f2f00082f2f00084eb900000000508f41f9000000004a88671042a72f2f000c2f2f000c4e904fef000c41f9000000004a88671042a72f2f000c2f2f000c4e904fef000c4e75",
    "kind": "text",
    "name": ".text.fxv_view_draw",
    "size": 70
+  },
+  {
+   "align": 2,
+   "hex": "2f2f00082f2f00084eb900000000508f41f9000000004a88671042a72f2f000c2f2f000c4e904fef000c4e75",
+   "kind": "text",
+   "name": ".text.fxv_param_draw",
+   "size": 44
   },
   {
    "align": 2,
@@ -300,10 +391,17 @@
   },
   {
    "align": 2,
-   "hex": "4feffff448d7040c4eb9000000004a8067522f004eb900000000588f4a806744224024002069001c068200000014722042804a88672eb1c2672a226800084a89671a4a290030661424514a8a670e263c00000000b6aa001066022009205053814a8166ce4cd7040c4fef000c4e75",
+   "hex": "4879000000004eb900000000588f4e75",
    "kind": "text",
    "name": ".text.fxv_visible_view",
-   "size": 110
+   "size": 16
+  },
+  {
+   "align": 2,
+   "hex": "4879000000004eb900000000588f4e75",
+   "kind": "text",
+   "name": ".text.fxv_visible_param_view",
+   "size": 16
   },
   {
    "align": 2,
@@ -356,10 +454,10 @@
   },
   {
    "align": 2,
-   "hex": "2f032f02262f0010242f000c2f032f024eb900000000508f41f9000000004a8867082f032f024e90508f41f9000000004a8867082f032f024e90508f4eb90000000024004a80673041f9000000004a88670e487800012f032f004e904fef000c41f9000000004a88670e487800012f032f024e904fef000c241f261f4e75",
+   "hex": "2f032f02242f0010262f000c2f022f034eb900000000508f41f9000000004a8867082f022f034e90508f41f9000000004a8867082f022f034e90508f41f9000000004a8867082f022f034e90508f4eb90000000026004a80673041f9000000004a88670e487800012f022f004e904fef000c41f9000000004a88670e487800012f022f034e904fef000c241f261f4e75",
    "kind": "text",
    "name": ".text.fxv_help_draw",
-   "size": 126
+   "size": 144
   },
   {
    "align": 2,
@@ -381,9 +479,30 @@
    "kind": "text",
    "name": ".text.fxv_encoder_interface",
    "size": 10
+  },
+  {
+   "align": 2,
+   "hex": "2f032f02242f000c262f001041f9000000004a8866122f4300102f42000c241f261f4ef9000000002f032f024e90508f4a8067e2241f7001261f4e75",
+   "kind": "text",
+   "name": ".text.fxv_param_key",
+   "size": 60
+  },
+  {
+   "align": 2,
+   "hex": "2f032f02242f000c262f001041f9000000004a8866122f4300102f42000c241f261f4ef9000000002f032f024e90508f4a8067e2241f7001261f4e75",
+   "kind": "text",
+   "name": ".text.fxv_param_turn",
+   "size": 60
+  },
+  {
+   "align": 2,
+   "hex": "59af00044ef900000000",
+   "kind": "text",
+   "name": ".text.fxv_param_encoder",
+   "size": 10
   }
  ],
- "source_sha256": "c92f50bfaaae1a6fb618b38cc3d64ddd19e1ff4f1642ec60d398405a96bd35f7",
+ "source_sha256": "435e1437dfaba8376e6aa5516568bc89a59fd24d5aaba8aa08558162bc7f3e60",
  "symbols": [
   {
    "global": false,
@@ -395,6 +514,18 @@
    "global": false,
    "name": ".sec..text.fxv_box",
    "section": ".text.fxv_box",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.fxv_param_draw",
+   "section": ".text.fxv_param_draw",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.fxv_param_turn",
+   "section": ".text.fxv_param_turn",
    "value": 0
   },
   {
@@ -413,6 +544,12 @@
    "global": false,
    "name": ".sec..text.fxv_visible_view",
    "section": ".text.fxv_visible_view",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.visible",
+   "section": ".text.visible",
    "value": 0
   },
   {
@@ -501,6 +638,30 @@
   },
   {
    "global": true,
+   "name": "fxv_param_draw",
+   "section": ".text.fxv_param_draw",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "fxv_param_encoder",
+   "section": ".text.fxv_param_encoder",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "fxv_param_key",
+   "section": ".text.fxv_param_key",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "fxv_param_turn",
+   "section": ".text.fxv_param_turn",
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "fxv_stock_draw",
    "section": null,
    "value": 0
@@ -532,6 +693,12 @@
   {
    "global": true,
    "name": "fxv_stock_led",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "fxv_stock_param_draw",
    "section": null,
    "value": 0
   },
@@ -569,6 +736,12 @@
    "global": true,
    "name": "fxv_view_turn",
    "section": ".text.fxv_view_turn",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "fxv_visible_param_view",
+   "section": ".text.fxv_visible_param_view",
    "value": 0
   },
   {
@@ -645,6 +818,30 @@
   },
   {
    "global": true,
+   "name": "rattle_fxv_draw",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "rattle_fxv_key",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "rattle_fxv_turn",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "rattle_help_draw",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "relay_trig",
    "section": null,
    "value": 0
@@ -672,14 +869,20 @@
    "name": "tk_picker_led",
    "section": null,
    "value": 0
+  },
+  {
+   "global": false,
+   "name": "visible",
+   "section": ".text.visible",
+   "value": 0
   }
  ],
  "toolchain": {
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "428",
-  "isa_check": "059e67332842565d6b596a7fcceacd3b325ea5f7721e04ea3c9ef008bfec3fbe",
+  "instructions_redecoded": "502",
+  "isa_check": "39029f554a47aac79976c23f0023ef771d5a028cff0c6b2adea25e6024ece11f",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

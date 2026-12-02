@@ -19,6 +19,74 @@ mark = "D"
 users = ["core/loop-display"]
 doc = "DTII 1.17 stock FxPageView per-view update entry, retained by the vtable adapter. Local ABI void(u8 *view); the wrapper calls it before its own invalidation policy."
 
+# ---- the Track FX key's view (DT2 1.17): a plain ParameterPageView, primary table 0x401f879c, pages {12, 36} (the Track FX page and the
+# extension page of finding 64). Its key (slot 2) and turn (slot 17) are the shared ParameterPageView handlers 0x4006cf20 and 0x4006cb14
+# (the targets of cf.page.site.phrase_fx_key and phrase_fx_turn); slot 64 is the encoder interface's thunk (`subq.l #4,4(sp); bra` to the
+# turn). One 260-byte window from slot 0 holds the four slots core/fxview replaces (RATTLE's cell and view, docs/plans/rattle-track-fx.md).
+[[site]]
+name = "cf.page.site.param_page_key_slot"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 260, offset = 8, len = 4, sha256 = "5b740e966f8dc317f0612368aa8059fb0f81e31ffdf9554f6a258f2488ccb2f4" }
+mark = "D"
+users = ["core/fxview"]
+doc = "DTII 1.17 ParameterPageView (the Track FX key's view) key vtable slot 2. Stock target 0x4006cf20, the shared ParameterPageView key handler."
+
+[[site]]
+name = "cf.page.site.param_page_draw_slot"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 260, offset = 16, len = 4, sha256 = "5b740e966f8dc317f0612368aa8059fb0f81e31ffdf9554f6a258f2488ccb2f4" }
+mark = "D"
+users = ["core/fxview"]
+doc = "DTII 1.17 ParameterPageView (the Track FX key's view) draw vtable slot 4. Stock target 0x4006b0b0 (cf.page.site.param_page_draw)."
+
+[[site]]
+name = "cf.page.site.param_page_turn_slot"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 260, offset = 68, len = 4, sha256 = "5b740e966f8dc317f0612368aa8059fb0f81e31ffdf9554f6a258f2488ccb2f4" }
+mark = "D"
+users = ["core/fxview"]
+doc = "DTII 1.17 ParameterPageView (the Track FX key's view) turn vtable slot 17. Stock target 0x4006cb14, the shared ParameterPageView turn handler."
+
+[[site]]
+name = "cf.page.site.param_page_encoder_slot"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 260, offset = 256, len = 4, sha256 = "5b740e966f8dc317f0612368aa8059fb0f81e31ffdf9554f6a258f2488ccb2f4" }
+mark = "D"
+users = ["core/fxview"]
+doc = "DTII 1.17 ParameterPageView (the Track FX key's view) encoder interface slot 64. Stock target 0x4006cf18: `subq.l #4,4(sp)`, then the turn handler 0x4006cb14."
+
+[[site]]
+name = "cf.page.site.param_page_draw"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 24, len = 6, sha256 = "259d28f15ff09fc800250c8fca4d0e38620e149c5fc775480657b0240ff39276" }
+mark = "D"
+users = ["core/fxview"]
+doc = "DTII 1.17 stock ParameterPageView::vfunc_4 draw entry (0x4006b0b0): the header, the track rail, the page dots and the grid of A to H. Local ABI void(u8 *view, u8 *bitmap)."
+
+# ---- what the shared ParameterPageView turn handler (0x4006cb14) does with an encoder event before it writes a value (DT2 1.17) ----
+[[site]]
+name = "cf.page.site.param_class"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 24, len = 6, sha256 = "6d167dcc8b2446fabe41bb3c78700990f538650eb22d5cc9144e9812575ff7a3" }
+mark = "D"
+users = ["core/rattle"]
+doc = "DTII 1.17 `u8 *f(u32 code)` (0x400c892e): the value class of a parameter code, a 0x44-byte RAM row (0x4293c040 + 0x44 code; code 0 past 0x112). +4 and +8: the tick multipliers of a plain and a pressed turn; +0x10: the step table the encoder filter reads (0x1c bytes). The turn handler reads them for the turned parameter."
+
+[[site]]
+name = "cf.page.site.encoder_delta"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 24, len = 8, sha256 = "73cfe4f9a33fd9c7e7fa96555304dc74b1d79e55aaf4b85810165774ee784ec3" }
+mark = "D"
+users = ["core/rattle"]
+doc = "DTII 1.17 `i32 f(u8 *tracker, u32 encoder, i32 ticks, const u8 *steps, u32 pressed)` (0x40111cda): the encoder filter of the parameter pages (the lead-in after idle, the acceleration, the coarse step of a pressed turn), with its state per encoder in the view's tracker (view + 0x94). ticks is the event's count times the class's multiplier; the result is the value change, in 1/256 units for a plain value (byte 1 of the steps), or 0."
+
 [[data]]
 name = "cf.page.data.fx_key_list"
 was = ["cf.fxpages.keystock", "cf.page.data.keystock"]

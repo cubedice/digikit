@@ -19,6 +19,8 @@ pub(super) const KEY_MAX: usize = 48;
 
 /// Words of the bound table of the effect pages (`fxpage::w`; byte offset / 4).
 pub(super) mod w {
+    pub const FIRST: usize = 5;
+    pub const PAGES: usize = 6;
     pub const TPL_PERCENT: usize = 16;
     pub const CELLS: usize = 39;
     pub const ROW: usize = 40;

@@ -12007,6 +12007,36 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40111cda",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DTII 1.17 `i32 f(u8 *tracker, u32 encoder, i32 ticks, const u8 *steps, u32 pressed)` (0x40111cda): the encoder filter of the parameter pages (the lead-in after idle, the acceleration, the coarse step of a pressed turn), with its state per encoder in the view's tracker (view + 0x94). ticks is the event's count times the class's multiplier; the result is the value change, in 1/256 units for a plain value (byte 1 of the steps), or 0.",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.encoder_delta",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 8
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x4006f718",
@@ -14087,6 +14117,190 @@
         "core/keyboard-panel",
         "core/services/track-keyboard",
         "core/services/instrument"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400c892e",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DTII 1.17 `u8 *f(u32 code)` (0x400c892e): the value class of a parameter code, a 0x44-byte RAM row (0x4293c040 + 0x44 code; code 0 past 0x112). +4 and +8: the tick multipliers of a plain and a pressed turn; +0x10: the step table the encoder filter reads (0x1c bytes). The turn handler reads them for the turned parameter.",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.param_class",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 6
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4006b0b0",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DTII 1.17 stock ParameterPageView::vfunc_4 draw entry (0x4006b0b0): the header, the track rail, the page dots and the grid of A to H. Local ABI void(u8 *view, u8 *bitmap).",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.param_page_draw",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 6
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/fxview"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x401f87ac",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DTII 1.17 ParameterPageView (the Track FX key's view) draw vtable slot 4. Stock target 0x4006b0b0 (cf.page.site.param_page_draw).",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.param_page_draw_slot",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 4,
+          "offset": 16
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/fxview"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x401f889c",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DTII 1.17 ParameterPageView (the Track FX key's view) encoder interface slot 64. Stock target 0x4006cf18: `subq.l #4,4(sp)`, then the turn handler 0x4006cb14.",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.param_page_encoder_slot",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 4,
+          "offset": 256
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/fxview"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x401f87a4",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DTII 1.17 ParameterPageView (the Track FX key's view) key vtable slot 2. Stock target 0x4006cf20, the shared ParameterPageView key handler.",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.param_page_key_slot",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 4,
+          "offset": 8
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/fxview"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x401f87e0",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DTII 1.17 ParameterPageView (the Track FX key's view) turn vtable slot 17. Stock target 0x4006cb14, the shared ParameterPageView turn handler.",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.param_page_turn_slot",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 4,
+          "offset": 68
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/fxview"
       ],
       "was": []
     },
@@ -38278,7 +38492,7 @@
       "name": "midi"
     },
     {
-      "count": 119,
+      "count": 126,
       "cpu": "cf",
       "file": "devices/fw/instrument-src.toml",
       "meaning": "parameter and FX pages",

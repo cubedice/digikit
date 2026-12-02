@@ -58,4 +58,60 @@ typedef struct RattleStats {
 } RattleStats;
 extern RattleStats rattle_stats;
 
+/* ---- the controls (step 3: controls.c is the model, ui.c the views in the firmware's Track FX view) ---------------------------- */
+
+/* The display code of the insert: the caption of its cell on the Track FX extension page and of H in the detail view. An open owner
+ * decision (the plan's "Display code": `RAT` reads as the ProCo RAT pedal): this is the one place to change it. */
+#define RATTLE_CODE "RAT"
+/* The insert's name: the detail view's title, and the header while RAT turns ("RATTLE=40", as the stock "Overdrive=40"). */
+#define RATTLE_NAME "RATTLE"
+
+/* The cells of the detail view, A to H; H (RAT) is also the cell of the Track FX extension page. */
+enum {
+    RATTLE_CELL_DRIVE,
+    RATTLE_CELL_TONE,
+    RATTLE_CELL_SAG,
+    RATTLE_CELL_CAB,
+    RATTLE_CELL_OUT,
+    RATTLE_CELL_ROUT,
+    RATTLE_CELL_NONE,
+    RATTLE_CELL_RAT,
+    RATTLE_CONTROLS
+};
+enum { RATTLE_NONE, RATTLE_KNOB, RATTLE_CHOICE };
+
+typedef struct RattleControl {
+    char label[6];
+    s8 low, high, initial;
+    u8 kind; /* RATTLE_KNOB: a number, its caption shows it while turned; RATTLE_CHOICE: text values, one a step; RATTLE_NONE: no control */
+} RattleControl;
+
+const RattleControl *rattle_control(u32 cell);
+/* The view's initial values (DRIVE 40, TONE 64, SAG 20, CAB BOX, OUT 0 dB, ROUT PRE, RAT 0), RATTLE_ON, and `pattern`. */
+void rattle_defaults(RattleSettings *s, u32 pattern);
+/* The value of a cell, and its new value: `value` limited to the cell's range (what was stored). */
+int rattle_get(const RattleSettings *s, u32 cell);
+int rattle_put(RattleSettings *s, u32 cell, int value);
+/* `value` after a turn of `steps` (what the stock encoder filter made of the encoder's ticks, ui.c), within the cell's range; a choice
+ * moves one step at most. */
+int rattle_turn(u32 cell, int value, int steps);
+/* The text of a value (OPEN, BOX, RADIO; PRE, POST; +3 for OUT; 40), NUL-terminated; the end. At most 6 characters. */
+char *rattle_text(char *out, u32 cell, int value);
+
+/* The seam between core/rattle and the fx service (services/fx.dks): the image table `rattle_fx`, an [[info]] entry of module.toml.
+ * The service finds it by name when it starts. With this magic and version it offers the Track FX extension page (the second page
+ * of the FX key, its send page) also without a send effect, leaves cell `cell` to RATTLE and writes the page's code into `page`.
+ * The views act only on that page (ui.c). A change of the layout or of its meaning changes RATTLE_FX_VERSION: the image and the
+ * service file are then installed together. */
+#define RATTLE_FX_MAGIC 0x52544631u /* "RTF1" */
+#define RATTLE_FX_VERSION 1u
+typedef struct RattleFx {
+    u32 magic;
+    u32 version;
+    u32 cell; /* the cell of the page RATTLE owns: RATTLE_CELL_RAT (H); the send effects take theirs from A */
+    volatile u32
+        page; /* written by the service: the page code of the Track FX extension page; 0 before it started */
+} RattleFx;
+extern RattleFx rattle_fx;
+
 #endif
