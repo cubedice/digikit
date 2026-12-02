@@ -43,15 +43,16 @@ name = "tk_image"
 
 # The image keeps what the boot's project load and the stock firmware reach before a card service is bound: the pattern storage
 # and its hook entries, the parameter and seed validators, the pool frame writer, the hook entries of the sequencer, MIDI and step
-# paths (their calls into the player go through the forwarders), the TRIG title, the step editor views and the second interface
-# slot (image.c). The player, the TRIG and KEYS pages, the MIDI routes, capture, the pool admission and the runtime are compiled
-# into the service file (services/track-keyboard/dks).
+# paths (their calls into the player go through the forwarders), the TRIG title, the step editor views, the chord and arpeggiator
+# engine the player drives (track-keyboard.c, kept here so that the service file fits the runtime's staging buffer) and the second
+# interface slot (image.c). The player, the TRIG and KEYS pages, the MIDI routes, capture, the pool admission and the runtime are
+# compiled into the service file (services/track-keyboard/dks).
 [[object]]
 path = "build/track-keyboard.dko.json"
 optional = ["rtm_is_type", "cp_valid", "ilp_event_pair", "instrument_lock_source", "instrument_locked_sound", "instrument_src_track_keyboard", "instrument_track_keyboard_lanes", "instrument_track_keyboard_legacy", "instrument_track_keyboard_locked_note", "instrument_track_keyboard_controller", "instrument_track_owned", "ip_glide_live_event"]
 sources = ["src/track-valid.c", "src/track-config.c", "src/track-pattern.c", "src/track-pattern-fw.c", "src/track-record.c", "src/track-pattern-hooks.s",
   "src/track-step-hooks.s", "src/track-midi-hooks.s", "src/track-sequence-hooks.s",
-  "src/track-timeline.c", "src/track-step-keys.c", "src/track-pool.c", "src/track-pool-fw.c", "src/track-pool-hooks.s", "src/trig-title.s", "src/image.c", "src/seam.s", "src/seam-table.s"]
+  "src/track-timeline.c", "src/track-step-keys.c", "src/track-keyboard.c", "src/track-pool.c", "src/track-pool-fw.c", "src/track-pool-hooks.s", "src/trig-title.s", "src/image.c", "src/seam.s", "src/seam-table.s"]
 place = "cf.expansion"
 devices = ["dt2"]
 [object.externs]

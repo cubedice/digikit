@@ -26,12 +26,13 @@ when = { sample_pool = "stock" }
 # Rust glue (src/lib.rs, src/seam.rs) with the C of the adapter that left the image, and the generated seam (src/seam.s: the vector
 # table, the thunks into the image, the copy of the image table). The C stays where it was, so its host tests do not move; it is
 # compiled with -DDK_SERVICE (src/tk-seam.h of core/track-keyboard reads the image table then). memcpy and memset are the
-# object's own (compiler_builtins), not the firmware's.
+# object's own (compiler_builtins), not the firmware's. The chord and arpeggiator engine (track-keyboard.c) stays in the image,
+# which the file reaches through the thunks of seam.s: it calls nothing of the service, and the file must fit the runtime's
+# staging buffer (stage_bytes of devices/*.toml).
 [[object]]
 path = "build/track-keyboard.dko.json"
 sources = [
     "Cargo.toml",
-    "../../../runtime/platform/track-keyboard/src/track-keyboard.c",
     "../../../runtime/platform/track-keyboard/src/track-canopy.c",
     "../../../runtime/platform/track-keyboard/src/track-service.c",
     "../../../runtime/platform/track-keyboard/src/track-runtime.c",
