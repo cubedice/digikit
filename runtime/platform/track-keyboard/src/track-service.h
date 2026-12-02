@@ -167,6 +167,7 @@ bool tk_notes_open(uint8_t track, uint8_t step, bool step_scope, TkNotesDraft *d
 void tk_notes_learn(TkNotesDraft *draft);
 bool tk_notes_append(TkNotesDraft *draft, uint8_t pitch, uint8_t velocity);
 bool tk_notes_commit(TkNotesDraft *draft);
+bool tk_notes_play_commit(TkNotesDraft *draft, const TkSeed *expected, const TkSeed *edited);
 bool tk_notes_timeline_read(const TkNotesDraft *draft, TkSeed *seed);
 bool tk_notes_timeline_commit(TkNotesDraft *draft, const TkSeed *expected, const TkSeed *edited);
 bool tk_notes_audition(const TkNotesDraft *draft, const TkRecipe *recipe, const TkSeedNote *root);

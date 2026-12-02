@@ -1351,6 +1351,36 @@ bool tk_notes_commit(TkNotesDraft *draft)
     return true;
 }
 
+bool tk_notes_play_commit(TkNotesDraft *draft, const TkSeed *expected, const TkSeed *edited)
+{
+    if (!draft->step_scope || !notes_current(draft) || !tk_seed_valid(edited) ||
+        edited->change_count || edited->length_ticks)
+        return false;
+    TkStepAttachment attachment;
+    tk_pattern_step_attachment(editing, draft->track, draft->step, &attachment);
+    const TkSeed *current = attachment.seed.count ? &attachment.seed : NULL;
+    if (!!current != !!expected)
+        return false;
+    if (current) {
+        if (current->count != expected->count || current->change_count)
+            return false;
+        for (unsigned i = 0; i < current->count; ++i) {
+            TkSeedNote a = current->notes[i], b = expected->notes[i];
+            if (a.pitch != b.pitch || a.velocity != b.velocity || a.delay_us != b.delay_us ||
+                a.gate_ticks != b.gate_ticks)
+                return false;
+        }
+    }
+    if (!tk_set_lock(&attachment.locks, TK_CTL_CHORD, TK_CHORD_PLAY))
+        return false;
+    attachment.locks.mask &= (uint16_t)~TK_RECIPE_OVERRIDE;
+    attachment.seed = *edited;
+    if (!tk_pattern_set_attachment(editing, draft->track, draft->step, &attachment))
+        return false;
+    draft->open = false;
+    return true;
+}
+
 static const TkSeed *notes_timeline(const TkNotesDraft *draft)
 {
     if (!draft->step_scope || !notes_current(draft))

@@ -76,6 +76,7 @@ entries = [
     ["tk_trig_decimal", "zero"],
     ["tk_trig_pitch_name", "zero"],
     ["tk_notes_commit", "zero"],
+    ["tk_notes_play_commit", "zero"],
 ]
 
 # The image table `tk_image` of core/track-keyboard (its [[info]]): what the service takes from the image. The service copies it at

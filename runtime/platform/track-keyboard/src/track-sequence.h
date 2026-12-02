@@ -3,6 +3,9 @@
 
 #include "track-service.h"
 
+bool tk_sequence_native_play(uint32_t pattern, uint8_t track, uint8_t step, bool midi,
+                             TkSeed *seed);
+
 typedef struct {
     uint32_t steps[TK_TRACKS][TK_STEPS / 32];
 } TkSequencePolicy;

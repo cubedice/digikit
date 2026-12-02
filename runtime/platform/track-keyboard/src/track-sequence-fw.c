@@ -342,8 +342,7 @@ static bool decode(TkSequenceHit *hit, const uint8_t *table, const uint8_t *trac
     return !midi || record[5] != group;
 }
 
-uint8_t tk_sequence_native_pitches(uint32_t pattern, uint8_t track, uint8_t step, bool midi,
-                                   uint8_t pitches[4])
+bool tk_sequence_native_play(uint32_t pattern, uint8_t track, uint8_t step, bool midi, TkSeed *seed)
 {
     if (!tk_pattern_fw_note_step(pattern, track, step))
         return 0;
@@ -353,11 +352,28 @@ uint8_t tk_sequence_native_pitches(uint32_t pattern, uint8_t track, uint8_t step
     int head = signed16(table + NOTE_HEAD + 2u * (TK_STEPS * track + step));
     const uint8_t fallback[6] = {track, step, 0xff, 0xff, 0xff, 0};
     TkSequenceHit hit = {0};
-    if (!decode(&hit, table, data, head, fallback, midi))
+    if (!decode(&hit, table, data, head, fallback, midi) || !hit.count)
+        return false;
+    *seed = (TkSeed){.count = hit.count};
+    for (uint8_t i = 0; i < hit.count; ++i) {
+        TkSequenceNote note = hit.notes[i];
+        seed->notes[i] =
+            (TkSeedNote){.pitch = note.pitch,
+                         .velocity = note.velocity,
+                         .gate_ticks = 2u * (uint64_t)tk_seq_length_table[note.length]};
+    }
+    return true;
+}
+
+uint8_t tk_sequence_native_pitches(uint32_t pattern, uint8_t track, uint8_t step, bool midi,
+                                   uint8_t pitches[4])
+{
+    TkSeed seed;
+    if (!tk_sequence_native_play(pattern, track, step, midi, &seed))
         return 0;
-    for (uint8_t i = 0; i < hit.count; ++i)
-        pitches[i] = hit.notes[i].pitch;
-    return hit.count;
+    for (uint8_t i = 0; i < seed.count; ++i)
+        pitches[i] = seed.notes[i].pitch;
+    return seed.count;
 }
 
 static bool end_stock(uint8_t source, TkSequenceHit *hit)

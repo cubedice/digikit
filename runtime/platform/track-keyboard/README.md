@@ -136,13 +136,17 @@ lights, and chord-type pads. The chord-type pads set the voicing for
 the next root without placing a trig. Each recorded root stores its
 opening voicing. ARP can traverse the full chord on a one-voice track.
 
-The step keyboard shows the track, step, and selected voicing. The piano
-shows two octaves. The TRIG 1–12 lights show the notes in the active
-octave, starting at C. Tap a key or play a MIDI note routed to that track
-to add or remove its pitch. UP and DOWN change octave. LEFT and RIGHT
-select the opening chord or a timed change. YES saves the draft to the
-step and NO discards it. Press B before editing to open NOTES for
-individual velocities and timing.
+The step keyboard shows the track, step, and selected voicing. Open it from
+a held step or from the NOTES step picker. TRIG 1–12 edit pitches in the
+active octave, starting at C. Play a routed MIDI note to edit the same draft.
+UP and DOWN change the octave. LEFT and RIGHT select the opening chord or a
+timed change. Press B for MORE, then use UP/DOWN to select a note and
+LEFT/RIGHT to edit it. The panel or MIDI keyboard replaces the selected
+pitch in MORE. Press C to select velocity or change timing when available.
+Press B again to return to KEYS. In PLAY recordings, moving a pitch preserves
+its attack time, velocity and release. Press A to hear the selected voicing
+while transport is stopped. YES saves from either view, and NO discards the
+draft. Starting and stopping transport leaves the draft open on the same step.
 
 From a recorded step's NOTES view, open **CHORD CHANGES** to see its
 opening chord and timed voicings. Select START to audition the opening

@@ -393,45 +393,40 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         }
       };
       const owner = 'core/services/track-keyboard';
-      const selectMenu = menuSelection(
+      const selectNotes = menuSelection(
         session,
         {
           ...image.plan,
-          symbols: Object.fromEntries(
-            ['notes_menu', 'timeline_menu', 'change_menu'].map((menu) => [owner + '@0.1.0:' + menu, sym(menu)]),
-          ),
+          symbols: { [owner + '@0.1.0:notes_menu']: sym('notes_menu') },
         },
         owner,
         tap,
       );
-      const activate = async (menu: string, row: number) => {
-        await selectMenu(menu, row);
-        await tap('YES');
-      };
       await tap('PUSH B'); // CHORD
       await tap('RIGHT'); // NOTES
-      await selectMenu('notes_menu', 0);
+      await selectNotes('notes_menu', 0);
       await tap('RIGHT'); // INSERT, SELECTOR, EDIT STEP.
       await tap('DOWN');
       await tap('DOWN');
       await tap('YES'); // EDIT STEP
       await tap('TRIG ' + (recordedStep + 1));
-      await activate('notes_menu', 6); // CHORD CHANGES below the four opening pitches.
-      await activate('timeline_menu', 1); // First recorded change.
-      await selectMenu('change_menu', 1); // MOVE 1/64
-      await tap('RIGHT');
-      await selectMenu('change_menu', 4); // Second pitch of the changed voicing.
+      await tap('RIGHT'); // First recorded voicing change.
+      await tap('PUSH B'); // MORE within the same draft.
+      await tap('DOWN');
       await tap('RIGHT'); // F-sharp → G.
-      await selectMenu('change_menu', 7);
+      await tap('PUSH C'); // Nudge the selected change.
+      await tap('RIGHT');
+      await tap('PUSH B'); // Return to the keys without saving.
+      await tap('PLAY');
+      await tap('STOP'); // The draft survives transport changes.
       await expectChord(
         async (down) => {
-          if (down) await tap('YES');
+          if (down) await tap('PUSH A');
         },
         [62, 67, 69, 72],
         'the edited timeline voicing on audition',
       );
-      await activate('change_menu', 8); // ACCEPT CHANGE
-      await activate('timeline_menu', 3); // APPLY CHANGES
+      await tap('YES');
       await expectRecordedChange(67);
 
       await tap('PUSH B'); // CHORD

@@ -1432,9 +1432,55 @@ static void notes_timeline_edits_and_audition(void)
     assert(tk_service_set_backend(0, NULL));
 }
 
+static void edit_play_preserves_recorded_notes(void)
+{
+    static TkPattern pattern;
+    Events e = {0};
+    const TkTrackBackend backend = {.output = track_sink, .context = &e, .voices = 4};
+    const TkSeed original = {
+        .count = 3,
+        .notes = {{.pitch = 60, .velocity = 76, .gate_ticks = 9000000},
+                  {.pitch = 63, .velocity = 91, .delay_us = 18000, .gate_ticks = 7300000},
+                  {.pitch = 67, .velocity = 107, .delay_us = 37000, .gate_ticks = 8000000}},
+    };
+    const TkRecordedShape played = {.chord = TK_CHORD_PLAY};
+    tk_pattern_init(&pattern);
+    tk_service_edit_pattern(&pattern);
+    assert(tk_service_set_backend(0, &backend));
+    assert(tk_trig_lock_write(0, 3, TK_CTL_POLY, 1, false));
+    assert(tk_service_store_edit_seed(0, 3, &original, &played));
+
+    TkNotesDraft draft, stale;
+    assert(tk_notes_open(0, 3, true, &draft));
+    stale = draft;
+    TkSeed revised = original;
+    revised.notes[1].pitch = 64;
+    /* The native editor binding remains the same when only transport changes. */
+    tk_service_play_pattern(&pattern);
+    tk_service_stop();
+    assert(tk_notes_play_commit(&draft, &original, &revised));
+    assert(!draft.open);
+    assert(!tk_notes_play_commit(&stale, &original, &original));
+    TkStepAttachment result;
+    assert(tk_pattern_step_attachment(&pattern, 0, 3, &result));
+    assert(result.seed.count == 3 && (result.locks.mask & (1u << TK_CTL_POLY)) &&
+           result.locks.values[TK_CTL_POLY] == 1 &&
+           result.locks.values[TK_CTL_CHORD] == TK_CHORD_PLAY);
+    for (unsigned i = 0; i < original.count; ++i) {
+        TkSeedNote note = result.seed.notes[i];
+        assert(note.pitch == revised.notes[i].pitch &&
+               note.velocity == original.notes[i].velocity &&
+               note.delay_us == original.notes[i].delay_us &&
+               note.gate_ticks == original.notes[i].gate_ticks);
+    }
+    tk_service_edit_pattern(NULL);
+    assert(tk_service_set_backend(0, NULL));
+}
+
 int main(void)
 {
     notes_timeline_edits_and_audition();
+    edit_play_preserves_recorded_notes();
     direct_notes();
     live_retrigs_keep_owned_pitches();
     full_pitch_pool_from_two_ports();
