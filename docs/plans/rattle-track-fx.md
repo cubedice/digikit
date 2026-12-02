@@ -249,7 +249,14 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
      engaged cost +2.2 points of a block with the sequencer stopped and
      +2.4 playing: silent tracks dominate, so the silent path now tests the
      input in place and skips the rest, and RATTLE counts its own cycles in
-     DSP stats rows 12 to 15 for the next device run.
+     DSP stats rows 12 to 15. Read from those rows on the device (finding
+     383, "Cycles on the device"):
+     - a silent track: 253 cycles (was about 925);
+     - a track on the full path: 3,645 cycles, about 1,820 a voice block,
+       1.75 times the share;
+     - the idle call: about 3,960 cycles a block.
+     All 16 tracks sounding would take about 9.3 % of a block against the
+     5 % budget, so the budget order decision stands.
 3. **Add the Track FX slot and submenu.** Expose H only for audio tracks and
    only when the adapter can apply RATTLE. Hook turn, draw, and click on the
    track page's native handlers. Test alone, beside one and two custom send

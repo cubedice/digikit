@@ -373,13 +373,40 @@ and 290.
   - This aliasing run gave -27.8 dB at 3 kHz and -25.8 at 8 kHz on track 1 at DRIVE 127, against -31.6 and -28.8 in the run
     above. The processing did not change, so runs agree only within about 4 dB there.
 
+## Cycles on the device
+
+**Measured** **[C]** on the owner's DTII on 2026-12-02 with the bench image of 4a276397f (b0248dbbb5bb2b81), read from rows 12
+to 15. Each run had 3 engaged and 3 dormant phases of 10 s, about 15,000 blocks each. Results:
+`~/digikit-data/out/dt2-install-20261202-rattle2/measure2-{stopped,playing}.json`.
+
+| | cycles | rig instructions | cycles an instruction |
+| --- | --- | --- | --- |
+| idle PRE call (no track engaged) | 3,375 | 478 | 7.1 |
+| idle POST call | 583 | 297 | 2.0 |
+| silent track (stopped: (engaged PRE call - idle) / 16) | 253 (was about 925) | about 120 | 2.1 |
+| track on the full path, both voice blocks (playing, 0.92 tracks a block) | 3,645 | 2 x 587.8 | 3.1 |
+
+- **Stopped**, with all 16 tracks engaged, RATTLE's own share is 1.25 % of a block against 0.59 % dormant. core/health's
+  mean is +0.67 points, against +2.2 on the old kernel. There are no overruns.
+- **Playing** the owner's pattern, the share is 1.70 % against 0.58 %. The largest block stays at 81.4 %, with no overruns.
+- **The full path** costs about 1,820 cycles a voice block, 1.75 times the plan's 1,040 share. With all 16 tracks sounding
+  through RATTLE, the projection is about 16 x 3,645 + 3,958 = 62,300 cycles, 9.3 % of a block, against the plan's
+  33,300.
+- **The release** is the largest single call. The first block after the bench disengages all 16 tracks (the crossfade path)
+  costs 56,300 cycles, 8.4 % of a block.
+- **The idle cost** is paid on every block by every image with core/rattle: about 3,960 cycles (0.59 %) with no track
+  engaged. The idle PRE call runs 7 cycles an instruction, the worst ratio here.
+- **Memory latency** fits every figure, though it is not proven. The records, the state and the stage are in L2
+  (`dsp.l2`), and the voice blocks are in DDR. The paths that touch the most memory per instruction pay the most.
+
 ## Open **[O]**
 
 - **Aliasing.** Option 1 is done (above). At the top of DRIVE, reaching stock still needs ADAA1 (about +350 a voice block)
   or oversampling, and the listening review.
 - **Two mono tracks in one pass.** Since a mono sample's two blocks are equal, two mono tracks could share one SIMD pass,
   one track a lane. That would halve their cost, but it needs per-lane coefficients and a pairing of tracks.
-- **Cycles on the device.** The silent path's cycles after the change, read from rows 12 to 15 on the bench image; the
-  stall estimate above; the 11-cycle loop exit of each short hardware loop. Whether memory latency was the cause.
+- **Cycles on the device.** Measured (above): 253 a silent track, 3,645 a track on the full path, about 3,960 a block
+  idle. Still open: whether memory latency is the cause (the records and state in L1 would show it), an early out of the
+  idle call when no track is engaged, and the full path against the 1,040 share.
 - **The SIMD single PM move.** Whether the silicon also transfers lane x only, as the rig does.
 - **The partial mix.** Its 4 stalls a pair: a 7-instruction schedule would remove them.
