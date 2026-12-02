@@ -91,6 +91,83 @@ The Track FX page's operations carry H: the FX key held and RECORD copies the tr
 it to 0 (again: undo); the stock handler then runs its own operation on the page's stock parameters. Randomize (the page key and
 YES) does not reach H.
 
+## Stock reference: a queued switch and its ramp
+
+What a stock Track FX parameter does at a queued pattern switch, measured for OVER (Sound mirror index 67, finding 02) on the
+emulated DTII 1.17 with the SHARC core; the reference for RATTLE's own link. RATTLE's timing above is unchanged by this section.
+
+**The path to the SHARC [D]** (static reading, checked against memory in the emulator):
+- The frame handler (`vector_191_handler` `0x4002dd0c`) keeps a raw mirror of each track's Sound parameters at `0x80003362 + 0x8e t`
+  (Sound + 0x14, 0x8e bytes, index i at + 2i). It copies a track's Sound there at a trig with `FUN_4002d438` (calls at `0x4002e50c`
+  and `0x4002e574`), and only when the Sound differs from the one in its table at `0x8000470c + 4 t` (the table finding 02 names)
+  or the table holds 0. Otherwise the trig applies only the parameters marked changed (`FUN_400d9210`). An edit of the live kit's
+  Sound writes the mirror at once.
+- A per-frame smoother (`FUN_400d9406`) runs over the mirrors and returns `0x80005b50`: track t's index i is halfword 17 + 71 t + i.
+- The SPI2 TX frame's track page (`0x80005348 + 0x60 t`) takes four runs of the smoother's output: + 0xda indices 25 to 34, + 0xfa 35
+  to 48, + 0x116 49 to 61, + 0x130 64 to 68. So BR (64) is at + 0x130, SRR (65) at + 0x132 and OVER (67) at + 0x136. **[C]** Finding
+  04 reads the page as index 25 onward without gaps; that holds only for its first run (the sample slot, index 28, at + 0xe0).
+- Finding 04's ColdFire addresses (read on 1.16) hold on 1.17: the literals `0x80003362`, `0x80005348`, `0x80005b50` and
+  `0x80003cd0` are in 1.17's frame code, and the values read back as the kit's.
+
+**A queued switch [D]** (five runs of an image with core/rattle, core/pattern-position and core/health, one of them with
+core/track-keyboard as well; A01 OVER 72 to 108, A02 OVER 0; track 1 with trigs on steps 1, 5, 9 and 13 of both patterns, track 2 with none; sampled
+every 23 to 26 frames):
+- The live kit (`*0x80004704`, finding 61) moves to A02's kit in the boundary frame that core/pattern-position commits. In the same
+  sample the table entry of track 1 goes to 0.
+- Track 1's OVER reached the TX frame 588 frames (392 ms) after the boundary in four runs and 591 in the first. In the same sample
+  the table took A02's track 1 Sound, so the change was a trig's copy. It was not the trig on the new pattern's first step but a later
+  one (with the table at 0 the frame handler copies the live kit's Sound at the next trig). Why the first step's trig did not copy
+  is **[O]**: probably it is handled before the live kit moves in the same frame.
+- Track 2 (no trig) kept A01's OVER for the whole run (60 samples after the boundary, about 1.5 s): stock changes a track's Track FX
+  at a pattern switch only at a trig of that track.
+- With and without core/track-keyboard the same, to the frame.
+- Stopped, selecting another pattern does not change the mirror. A trig (a TRIG key) copies the new Sound. An encoder turn writes the
+  mirror at once.
+
+**Step or smooth at a switch [D]:**
+- The trig's copy steps. TX went from 18432 to 0 within one sample (25 frames). The smoother's glide would still be above 8,000
+  there. `FUN_400d9210` and `FUN_400d9348` write the smoother's state with the value; `FUN_400d9164`, which `FUN_4002d438` calls
+  after its copy, was not read.
+- On the SHARC the overdrive stage (`dsp.voice.fn.overdrive`, `0x1cb3d8`) reads each block's target and moves from the last one
+  linearly across the block (32 samples) [D static]. So a switch is a one-block linear ramp at the trig.
+- BR (stage `0x1cdd8b`) and SRR (`0x1cdecb`) take the same ColdFire path (indices 64 and 65). Whether their stages also ramp
+  within the block was not read **[O]**.
+- An encoder turn glides. The smoother is a one-pole of about 0.97 a frame: 51, 36, 25, 18, 13 at about 11.5-frame steps, a time
+  constant of about 33 frames (22 ms).
+
+**Against RATTLE today [D]:**
+- RATTLE's record changes 23 to 29 ms before the boundary, on every track with or without a trig.
+- At the change RAT ramps by at most 1/15 a block, DRIVE moves half way a block, and TONE, SAG and OUT step at a block boundary.
+- Stock's reference for a new link: a track takes the new pattern's values in the frame of its first trig that copies the new
+  pattern's Sound. A track with no trig keeps the old values. The value steps, and the DSP stage ramps it across that one block.
+  An edit glides with a time constant of about 22 ms.
+
+## Stock reloads: where they read the saved state [D]
+
+Static reading of DTII 1.17; only the pattern reload's loader was run in the emulator (through the project load, not the menu).
+- **Sources.** Every stock reload reads the card, through the file system's slot read `FUN_4012f23a`. It reads either the project's
+  slot ("Proj") or slot 0x80 ("Temp"). The slot must exist (`FUN_4012f106` answers 5). Temp must also carry the project's save stamp
+  (`FUN_4012f16a` against `FUN_40041c66`), else "Prj must be re-saved". The RAM arena (the working copy, finding 374) is not Temp,
+  so the working-copy writes of the track keyboard and RATTLE do not change what a reload restores.
+- **Temp is written** by the project save (the project's slot, then 0x80), after a project load, by the temp save `FUN_40047fe6`
+  ("Ptn/Kit/Seq. saved to Temp Area" or "Proj"), and after a reload from Proj (the reloaded pattern and kit go to Temp:
+  `FUN_40047ee0`, `FUN_400437a2`).
+- **The PATTERN menu's reloads** (`FUN_400482f4`, from `MainScreenView` and the menu's actions):
+  - a sequence reload (`FUN_400481d6`) reads pattern record k (sector `(k * 0x15c00 + 0x200) >> 9`, 0x15c00 bytes) into a buffer
+    and loads it with `0x400dc702`, the loader core/track-keyboard hooks;
+  - a kit reload (`FUN_40044536`) reads kit record k (sector `(k * 0x5800 + 0xae0200) >> 9`, 0x5800 bytes; kit 0x80 when project
+    setting + 0x114 bit 0 is set) into `0x409908e4` and loads it into the live kit with `FUN_400db898`;
+  - "Ptn" reloads both, "Seq." the sequence alone, "Kit" the kit alone.
+- **The page reload and the track sound reload** both use `FUN_400484dc(project, Temp, kit k, track t, parameters)`:
+  - the page reload is the page key with NO (`FUN_40069e36` via `FUN_40048778`; FilterPageView and SourcePageView have their own
+    callers); the track sound reload comes from `TrackSelectionView` via `FUN_400487e2`;
+  - `FUN_400484dc` reads kit record k from Temp into a heap buffer and loads it into a temporary kit;
+  - with no parameter list it copies the track's whole Sound (0x450 bytes) with the hooked memcpy ("Track sound reloaded");
+  - with a list (a page) it copies the listed parameters one halfword at a time ("Params reloaded").
+- **Consequence for RATTLE in the pattern record.** Its entry follows a sequence reload, which stock Track FX does not. It does not
+  follow a kit, sound or page reload, which stock Track FX does. Values kept with the track's Sound would follow those reloads
+  with the Sound.
+
 ## Cost
 
 | Object | text | data | bss |
