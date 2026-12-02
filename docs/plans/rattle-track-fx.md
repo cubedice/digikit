@@ -264,8 +264,10 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
    - **Measured, L1.** A measurement build with RATTLE's records and state in
      L1 block 2 (RATTLE_L1) cut a track on the full path to 2,605 cycles (was
      3,645), so all 16 tracks sounding would take about 6.4 % of a block
-     (finding 383, "The early-out and L1 on the device"). Keeping that gain
-     needs a real L1 placement.
+     (finding 383, "The early-out and L1 on the device").
+   - **Done, the L1 placement (finding 383).** The kernel's data is a second
+     DSP object, `src/dsp/rattle-l1.s`, in the port's new `dsp.l1` region (L1
+     block 2 below its cache), loaded by the boot stream as one FILL block.
 3. **Add the Track FX slot and submenu.** Expose H only for audio tracks and
    only when the adapter can apply RATTLE. Hook turn, draw, and click on the
    track page's native handlers. Test alone, beside one and two custom send

@@ -449,7 +449,7 @@ module fits.
 | --- | --- |
 | `path` | The built object, for example `build/NAME-dsp.dko.json`. |
 | `sources` | The sources `module:build` compiles into it. All sources of one object are for one CPU. |
-| `place` | `dsp.l2` for SHARC+ code, `cf.expansion` for ColdFire code. |
+| `place` | `dsp.l2` for SHARC+ code, `cf.expansion` for ColdFire code. `dsp.l1` (DT2, image modules only): SHARC+ data the kernel reaches often, in L1 instead of L2, loaded by the boot stream; an object there has no code (core/rattle's `rattle-l1.s`). |
 | `devices` | Optional: `["dt2"]`, `["dn2"]` or both. Default: both. |
 
 `src/module.c` is an `[[object]]` with `place = "cf.expansion"`. The SDK sources a module uses are linked by the packer: do not list them.

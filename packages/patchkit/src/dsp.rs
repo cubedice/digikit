@@ -1,7 +1,7 @@
 //! The SHARC+ boot stream (container section 7): a chain of 16-byte block headers (code, target address,
 //! byte count, argument; little endian, XOR of the 16 bytes zero) each followed by its payload unless the
 //! FILL flag is set. Port of the parts of `tools/sharc_dev/sharcldr.py` and `tools/patchkit/dsp_patch.py` (`Stream`) that
-//! patching needs: reads with last-writer-wins, in-place writes, and `append_block`.
+//! patching needs: reads with last-writer-wins, in-place writes, `append_block` (L2) and `append_l1_block` (the `dsp.l1` region).
 
 use crate::error::*;
 
@@ -17,6 +17,12 @@ pub const L2_BOOT_LIMIT: u32 = crate::bootrom::ROM_WORKSPACE.0;
 pub const L2_SW_BASE: u32 = 0x00B8_0000;
 /// The ColdFire boot routine sends at most this many depacked bytes.
 pub const MAX_STREAM: usize = 0xF_FFFF;
+/// L1 of the ADSP-2156x core, blocks 0 to 3, as the core addresses it (byte addresses).
+pub const L1_BYTE_BASE: u32 = 0x0024_0000;
+pub const L1_BYTE_LIMIT: u32 = 0x0040_0000;
+/// A boot stream loads L1 through this alias: the block of core byte address `a` targets `L1_LOAD_ALIAS + a` (the stock
+/// stream's L1 blocks target 0x28240000 and up; the same window as `SW_ALIAS_BASE`, where L1 code is pc * 2 above it).
+pub const L1_LOAD_ALIAS: u32 = SW_ALIAS_BASE;
 
 #[derive(Clone, Debug)]
 pub struct Block {
@@ -52,10 +58,20 @@ fn u32le(b: &[u8], at: usize) -> u32 {
 
 /// A block header: flags 1 (plain data), core 0; byte 2 makes the XOR of all 16 bytes zero.
 pub fn block_header(target: u32, count: u32) -> [u8; 16] {
+    header(0xAD00_0001, target, count, 0)
+}
+
+/// A FILL block's header: `count` bytes at `target` take the repeated word `value`, and no payload follows.
+pub fn fill_header(target: u32, count: u32, value: u32) -> [u8; 16] {
+    header(0xAD00_0001 | FILL_BIT, target, count, value)
+}
+
+fn header(code: u32, target: u32, count: u32, argument: u32) -> [u8; 16] {
     let mut raw = [0u8; 16];
-    raw[0..4].copy_from_slice(&(0xAD00_0001u32).to_le_bytes());
+    raw[0..4].copy_from_slice(&code.to_le_bytes());
     raw[4..8].copy_from_slice(&target.to_le_bytes());
     raw[8..12].copy_from_slice(&count.to_le_bytes());
+    raw[12..16].copy_from_slice(&argument.to_le_bytes());
     let mut x = 0u8;
     for b in raw {
         x ^= b;
@@ -162,13 +178,60 @@ impl Stream {
                 "APPEND {addr:#x}..{end:#x}: outside bootable L2 {L2_BYTE_BASE:#x}..{L2_BOOT_LIMIT:#x}"
             ));
         }
-        for a in (addr..end as u32).step_by(4) {
+        self.refuse_loaded(addr, end as u32, addr)?;
+        let mut block = block_header(addr, payload.len() as u32).to_vec();
+        block.extend_from_slice(&payload);
+        self.insert_before_final(block)
+    }
+
+    /// Insert a block that loads `data` at the L1 core byte address `addr` (through `L1_LOAD_ALIAS`) before the FINAL block:
+    /// one FILL block (its header alone) when every byte is zero, else a plain data block. The payload is padded to 4 bytes.
+    /// Refused: outside L1, over loaded memory, an address not a multiple of 4, a stream over `MAX_STREAM`. Code does not
+    /// go here (the `dsp.l1` region is data; apply refuses an object with code in it).
+    pub fn append_l1_block(&mut self, addr: u32, data: &[u8]) -> Result<()> {
+        if data.is_empty() {
+            return Err(err!("APPEND L1: empty block"));
+        }
+        if !addr.is_multiple_of(4) {
+            return Err(err!(
+                "APPEND L1 {addr:#x}: the address is not a multiple of 4"
+            ));
+        }
+        let len = data.len().div_ceil(4) * 4;
+        let end = addr as u64 + len as u64;
+        if addr < L1_BYTE_BASE || end > L1_BYTE_LIMIT as u64 {
+            return Err(err!(
+                "APPEND L1 {addr:#x}..{end:#x}: outside L1 {L1_BYTE_BASE:#x}..{L1_BYTE_LIMIT:#x}"
+            ));
+        }
+        let target = L1_LOAD_ALIAS + addr;
+        self.refuse_loaded(target, target + len as u32, addr)?;
+        let block = if data.iter().all(|&b| b == 0) {
+            fill_header(target, len as u32, 0).to_vec()
+        } else {
+            let mut b = block_header(target, len as u32).to_vec();
+            b.extend_from_slice(data);
+            b.resize(HEADER_LEN + len, 0);
+            b
+        };
+        self.insert_before_final(block)
+    }
+
+    /// Refuse a block over `[lo, hi)` of loader addresses that the stream already loads (`shown` names it in the error).
+    fn refuse_loaded(&self, lo: u32, hi: u32, shown: u32) -> Result<()> {
+        for a in (lo..hi).step_by(4) {
             if self.present(a) || self.present(a + 3) {
                 return Err(err!(
-                    "APPEND {a:#x}: the boot stream already loads this address"
+                    "APPEND {:#x}: the boot stream already loads this address",
+                    shown + (a - lo)
                 ));
             }
         }
+        Ok(())
+    }
+
+    /// Insert a whole block (header and payload) before the FINAL block, and grow the FIRST blocks' next pointers.
+    fn insert_before_final(&mut self, block: Vec<u8>) -> Result<()> {
         let fin = self
             .blocks
             .iter()
@@ -176,8 +239,6 @@ impl Stream {
             .find(|b| b.is_final())
             .ok_or_else(|| err!("the boot stream has no FINAL block"))?
             .offset;
-        let mut block = block_header(addr, payload.len() as u32).to_vec();
-        block.extend_from_slice(&payload);
         if self.blob.len() + block.len() > MAX_STREAM {
             return Err(err!(
                 "APPEND: the stream would be {:#x} bytes, more than the {MAX_STREAM:#x} the ColdFire boot routine sends",

@@ -502,6 +502,10 @@ fn slot_place(s: &crate::module::SlotDef) -> String {
     s.place.clone().unwrap_or_else(|| "cf.expansion".into())
 }
 
+/// The region of free L1 (block 2 below its cache on the DTII, finding 100): data only, loaded by the boot stream through the
+/// L1 alias (`dsp::Stream::append_l1_block`), as a FILL block when it is all zero.
+const DSP_L1: &str = "dsp.l1";
+
 /// Region of a hook's tail: `place`, else the CPU's code region.
 fn hook_place(port: &Port, op: &Op) -> String {
     op.place
@@ -1594,6 +1598,12 @@ pub fn apply_with(
                     region.cpu
                 ));
             }
+            if o.place == DSP_L1 && dko.sections.iter().any(|s| s.kind == "text" && s.size != 0) {
+                return Err(err!(
+                    "{id}: {} has code: {DSP_L1} holds data only (code goes in dsp.l2)",
+                    o.path
+                ));
+            }
             let al = allocs.get_mut(&o.place).unwrap();
             let base = al.take(size.max(4), align.max(4)).ok_or_else(|| {
                 err!(
@@ -1651,6 +1661,9 @@ pub fn apply_with(
         for (hi, h) in stg.hooks.iter().enumerate() {
             if h.module.id() == id && h.run {
                 let who = format!("{id}: hook {} tail", h.anchor.name);
+                if h.place == DSP_L1 {
+                    return Err(err!("{who}: {DSP_L1} holds data only, not a hook's tail"));
+                }
                 // ColdFire executable tails must own complete 16-byte cache
                 // lines. Adjacent writable object/registry data otherwise
                 // dirties an executable line without an instruction-cache
@@ -2375,6 +2388,16 @@ pub fn apply_with(
     }
     for c in &chunks {
         match (c.cpu, c.region.as_str()) {
+            (SHARC, DSP_L1) => {
+                if c.code.iter().any(|(lo, hi)| hi > lo) {
+                    return Err(err!("{}: {DSP_L1} holds data only, not code", c.owner));
+                }
+                mem.stream
+                    .as_mut()
+                    .ok_or_else(|| err!("{}: the device has no DSP", c.addr))?
+                    .append_l1_block(c.addr as u32, &c.image)?;
+                mem.stream_dirty = true;
+            }
             (SHARC, _) => {
                 mem.stream
                     .as_mut()

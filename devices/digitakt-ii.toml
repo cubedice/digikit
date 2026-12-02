@@ -362,6 +362,12 @@ dsp_l2_hi = 0x20100000
 
 # The stock start-up sets this range as an L2 cache range (finding 100).
 dsp_l2_excludes = [[0x200FA000, 0x200FE000]]
+# The free L1 the `dsp.l1` region takes (core byte addresses; finding 100): block 2 below its 16 KiB cache (the cache
+# configuration 0x414141 puts it at 0x31C000). The stock stream loads none of it and no stock instruction addresses it (the
+# block-2 literals of the stock image are numbers, finding 375). Data only: the boot stream loads it through the 0x28000000
+# alias of L1, as the stock blocks of L1 do (port_resolve.py checks that no stock block loads it).
+dsp_l1_lo = 0x300000
+dsp_l1_hi = 0x31C000
 
 # Named module sets, as roots (the modules they require are added). `patchkit apply` without --modules applies `device`
 # (`--set NAME` picks another); `firmware.load {runtime: true}` patches the stock image with `emulator` (`patch_set` picks

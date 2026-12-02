@@ -20,6 +20,8 @@ import { record, type Settings } from './record.ts';
 // card is a 220 Hz sine, so the breakup shows as harmonics; levels are RMS over separate notes (about 0.2 % apart when equal).
 
 const RATE = 48_000;
+/** The port's dsp.l1 region (ports/dt2-1.17.toml): L1 block 2 below its cache. */
+const L1 = [0x300000, 0x31c000] as const;
 const hex8 = (value: number) => (value >>> 0).toString(16).padStart(8, '0');
 const rms = (pcm: Float32Array) => {
   let sum = 0;
@@ -60,6 +62,26 @@ describeOn('dt2', 'core/rattle', () => {
     } finally {
       await edge('TRK', false);
     }
+    // The kernel's data object is in the port's dsp.l1 region (L1 block 2 below its cache, finding 383): the boot stream loaded
+    // it (no byte unknown, all zero), and left the rest of the region unwritten. A pattern every 256 bytes over the rest must
+    // survive the whole test.
+    const rec = planSymbol(image.plan, '_rt_rec');
+    const l1End = planSymbol(image.plan, '_rt_sv_rs') + 128;
+    expect([rec, l1End - rec], "the kernel's data opens dsp.l1").toEqual([L1[0], 4 * 1140]);
+    const unknown = async (a: number, b: number) => {
+      let n = 0;
+      for (; a < b; a += 0x8000) n += ((await rpc(session, 'dsp.peek', { addr: a, len: Math.min(0x8000, b - a) })) as { unknown: number }).unknown;
+      return n;
+    };
+    const l1Boot = {
+      unknown: await unknown(rec, l1End),
+      nonzero: (await dspWords(session, rec, 1140)).filter((w) => w !== 0).length,
+      restUnknown: await unknown(l1End, L1[1]),
+      restBytes: L1[1] - l1End,
+    };
+    const pattern = Array.from({ length: Math.floor((L1[1] - l1End - 256) / 256) }, (_, i) => l1End + 256 * (i + 1));
+    const mark = (a: number) => (0x5a000000 | (a & 0xffffff)) >>> 0;
+    await rpc(session, 'dsp.patch', { text: `BASE ${'0'.repeat(64)}\n${pattern.map((a) => `DM ${a.toString(16)} ${hex8(mark(a))}`).join('\n')}\n` });
     const stage = planSymbol(image.plan, '_rt_stage');
     // The kernel publishes after a chunk of the link (_rt_ready); a write past the link marks one: its last signature to -1.
     const sig = planSymbol(image.plan, '_rt_sig');
@@ -111,8 +133,22 @@ describeOn('dt2', 'core/rattle', () => {
     const post = await render('post');
     await send({ route: 1, drive: 12, version: 0 });
     const back = await render('back');
-    Object.assign(report, { pre, post, back });
+    const l1After = {
+      changed: (await Promise.all(pattern.map(async (a) => ((await dspWords(session, a, 1))[0] === mark(a) ? null : a.toString(16))))).filter(Boolean),
+      record: await dspWords(session, rec, 9),
+      unknownBetween: (await unknown(l1End, L1[1])) - (L1[1] - l1End - 4 * pattern.length),
+    };
+    Object.assign(report, { pre, post, back, l1Boot, l1After });
     save();
+    expect(l1Boot, 'the boot stream loaded the object with zeros and nothing else of the region').toEqual({
+      unknown: 0,
+      nonzero: 0,
+      restUnknown: l1Boot.restBytes,
+      restBytes: l1Boot.restBytes,
+    });
+    expect(l1After.changed, 'the pattern over the rest of the region').toEqual([]);
+    expect(l1After.unknownBetween, 'and nothing else of it was written').toBe(0);
+    expect(l1After.record.slice(1, 9), 'the last record, published in L1').toEqual(record(0, { route: 1, drive: 12, version: 0 }, sequence - 1).slice(1, 9));
     for (const driven of [pre, post]) {
       expect(driven.finite).toBe(true);
       expect(driven.third, 'the breakup adds a third harmonic').toBeGreaterThan(10 * dry.third);

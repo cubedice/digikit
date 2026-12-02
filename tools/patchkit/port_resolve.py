@@ -87,8 +87,9 @@ Rule kinds (SHARC rules use the image's sharcdb through tools/sharc_dev/sharc.py
   cf_reset_helper       which = "copy" | "clear": a value anchor, the address of that helper, read from the same
                  8 bytes (the displacement of its jsr).
 
-Regions: dsp.l2 (the stream's loaded end to the end of L2, minus excludes), cf.flash_cave (the zero cave that ends at
-the reset clear's start) and cf.expansion (the gap above the DMA arena), from tools/coldfire/regions.py `analyse`.
+Regions: dsp.l2 (the stream's loaded end to the end of L2, minus excludes), dsp.l1 (the device's `[patch] dsp_l1_lo` to
+`dsp_l1_hi`, free L1 that no stock block loads; only a device that names it), cf.flash_cave (the zero cave that ends at the
+reset clear's start) and cf.expansion (the gap above the DMA arena), from tools/coldfire/regions.py `analyse`.
 
 Every anchor is stamped with the rule that produced it and a mark (D = measured or read once). A rule that
 matches nothing or more than one place is an error, so a firmware that moved code fails here, not at patch time.
@@ -949,6 +950,38 @@ def dsp_l2_region(stream, patch: dict) -> dict:
     }
 
 
+# L1 of the ADSP-2156x core (byte addresses, blocks 0 to 3) and the alias through which a boot stream loads it
+# (the stock stream's L1 blocks target 0x28240000 and up; patchkit's dsp.rs `L1_LOAD_ALIAS`).
+L1_LO, L1_HI = 0x240000, 0x400000
+L1_LOAD_ALIAS = 0x28000000
+
+
+def dsp_l1_region(stream, patch: dict) -> dict | None:
+    """The device's free L1 (`[patch] dsp_l1_lo`, `dsp_l1_hi`) as the region `dsp.l1`, or None when the device names
+    none. A stock block that loads any of it is an error: the range is not free on this firmware."""
+    if "dsp_l1_lo" not in patch:
+        return None
+    lo, hi = patch["dsp_l1_lo"], patch["dsp_l1_hi"]
+    if not (L1_LO <= lo < hi <= L1_HI) or lo % 8 or hi % 8:
+        raise ResolveError(
+            f"dsp_l1 [{lo:#x}, {hi:#x}) is not an 8-aligned range of L1 [{L1_LO:#x}, {L1_HI:#x})"
+        )
+    for b in stream.mem.blocks:
+        t, n = b["target_address"], b["byte_count"]
+        if n and t < L1_LOAD_ALIAS + hi and L1_LOAD_ALIAS + lo < t + n:
+            raise ResolveError(
+                f"dsp_l1 [{lo:#x}, {hi:#x}): the stock block {t:#x}+{n:#x} loads part of it"
+            )
+    return {
+        "name": "dsp.l1",
+        "cpu": "sharc",
+        "start": lo,
+        "end": hi,
+        "excludes": [],
+        "mark": "D",
+    }
+
+
 def toml_int(v: int) -> str:
     return f"0x{v:x}" if v >= 10 else str(v)
 
@@ -1170,6 +1203,11 @@ def resolve(syx: Path, root: Path = ROOT) -> tuple[str, str]:
             "mark": "D",
         },
         *([dsp_l2_region(dsp.stream, prof["patch"])] if dsp is not None else []),
+        *(
+            [r]
+            if dsp is not None and (r := dsp_l1_region(dsp.stream, prof["patch"]))
+            else []
+        ),
     ]
     port = {
         "device": device,

@@ -258,6 +258,13 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
             "{id}: a peer renderer or voice belongs to a run-time machine"
         ));
     }
+    // dsp.l1 is placed by the boot stream of an image (patchkit apply); a run-time file has no stream to load it
+    if let Some((_, r)) = objects().find(|(_, r)| r.place == "dsp.l1") {
+        return Err(err!(
+            "{id}: {} is placed in dsp.l1, which only an image module can use (a .dkm loads into the DSP area of L2)",
+            r.path
+        ));
+    }
     let service = m.manifest.module.service.is_some();
     let has_override = |device: &str| {
         objects().any(|(obj, r)| obj.arch == "cf" && r.devices.iter().any(|d| d == device))

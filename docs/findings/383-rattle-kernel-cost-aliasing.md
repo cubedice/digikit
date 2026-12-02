@@ -434,7 +434,8 @@ The voice-block costs measured against the publishing and scanning call are as b
 
 ## The L1 measurement build
 
-**`RATTLE_L1`** **[D]** is a build option of the kernel, a measurement only, like `RATTLE_BENCH`. It is not for a release.
+**`RATTLE_L1`** **[D]** was a build option of the kernel, a measurement only, like `RATTLE_BENCH` (removed since: "L1
+placement" below keeps its layout in a real region).
 - **What moves.** It places the records, the state, the work buffers and the SIMD register save (4,560 bytes) in L1 block 2
   at `0x310000`. Finding 100 shows that block free below its cache, from `0x300000` to `0x31c000`, in the stock image; no
   DSP source of the device image's tree names an address there, and modules load into the L2 area.
@@ -487,6 +488,47 @@ RATTLE_L1 and the idle early-out. The method was the same as above. Results:
   claims, proved free only statically and in the emulator. A product build needs a real dsp.l1 region in patchkit, or
   another way to claim the range.
 
+## L1 placement **[D]**
+
+The owner chose to keep the gain (2026-12-02). RATTLE_L1 is gone; the kernel's data has a real place in L1.
+- **The region.** `dsp.l1` on the DT2 1.17 port: L1 block 2 below its cache, `0x300000-0x31c000` (114,688 bytes; finding
+  100). `devices/digitakt-ii.toml` names the range (`dsp_l1_lo`, `dsp_l1_hi`) and `port_resolve.py` emits the region
+  only when no stock stream block loads any of it (none does). DN2 has no such region.
+- **Boot contents: the stream loads them.** A stock stream loads L1 through the alias `0x28000000 + address` (its blocks
+  of L1 blocks 0, 1 and 3, FILL blocks among them), so patchkit does the same: an all-zero object is one FILL block (a
+  16-byte header, no payload), anything else a plain block (`dsp::Stream::append_l1_block`). L1 data then starts as L2
+  data does, at every DSP boot, and the module needs no zeroing of its own (the measurement build's `_rt_l1_zero` and
+  its first-call test are gone). The alternative, a bss-only region that each module zeroes, would put a zeroing path
+  and its ready flag in every user, and a DSP boot without the CPU's first call would see stale words.
+- **Data only, image modules only.** apply refuses an object with code in `dsp.l1` and a hook tail placed there; pack
+  refuses a module with a `dsp.l1` object (a `.dkm` loads into the DSP area of L2 and has no stream). The allocator
+  refuses overflow and keeps two objects apart as in every region; the stream refuses a block over loaded memory.
+- **core/rattle.** A second DSP object, `src/dsp/rattle-l1.s`, holds the records, the state, the work buffers and the
+  SIMD register save (1,140 words, all `.VAR`, in the measurement build's order) with `place = "dsp.l1"`; the kernel
+  names them as externs. The stage (window 5 takes a buffer of L2), the scalars and the cabinets stay in L2 with the
+  code. The kernel's code is unchanged (3,566 parcels); its L2 data is 1,112 bytes (was 5,672). The object opens the
+  region: `_rt_rec` at `0x300000`, the state at `0x300400`, the register save ending at `0x3011d0`.
+- **The rigs.** `RawRig` places an object's data at its own `dataBase`; rattle's rig puts the L1 object at `0x300000`
+  for every rig test.
+
+**Proof**:
+- **patchkit** (`tests/dsp_l1.rs`, on the stock DT2 1.17 and DN2 1.12 images; `bootrom.rs`):
+  - 4,560 zero bytes become one FILL block at `0x28000000 + address`, 8 bytes of data a plain block, both inside the
+    region and apart, nothing of the stock stream in the region, and the boot ROM's rules hold;
+  - 114,688 bytes fit, 4 more do not, two objects that fit alone do not fit together, an object with code is refused;
+  - DN2 refuses the module (no region), pack refuses a run-time module with a `dsp.l1` object;
+  - `append_l1_block`: FILL or plain block, refused over loaded memory, outside L1, unaligned or empty.
+- **The resolver** (`tests/patchkit/test_port_l1.py`): no keys, no region; a stock block in the range, a range outside L1 or
+  unaligned is refused; the DT2 port holds the device's range and the DN2 ports none. Regenerated, `ports/dt2-1.17.toml`
+  differs from before only by the region.
+- **Rig** (`tests/rattle-l1.rig.test.ts`, and every rig test with the object in L1): over 140 calls the kernel renders
+  bit for bit, and in the same instructions, what it renders with the object in L2; its state and records are in L1;
+  the words after the object stay.
+- **Emulator** (`tests/rattle.device.test.ts`): after the boot RATTLE's 4,560 bytes are loaded and zero, and the other
+  110,128 bytes of the region are unwritten; a pattern every 256 bytes over them survives the PRE, POST and cleared
+  renders, nothing else of them is written, and the last record is published in L1. `rattle-link`, `rattle-stats`,
+  `rattle-ui`, `rattle-ui-sends` and `rattle-alias` pass.
+
 ## Open **[O]**
 
 - **Aliasing.** Option 1 is done (above). At the top of DRIVE, reaching stock still needs ADAA1 (about +350 a voice block)
@@ -494,7 +536,7 @@ RATTLE_L1 and the idle early-out. The method was the same as above. Results:
 - **Two mono tracks in one pass.** Since a mono sample's two blocks are equal, two mono tracks could share one SIMD pass,
   one track a lane. That would halve their cost, but it needs per-lane coefficients and a pairing of tracks.
 - **Cycles on the device.** Measured (above): 253 a silent track, 3,645 a track on the full path, about 3,960 a block
-  idle. The early-out and L1 then cut these to 321 a block idle and 2,605 a full track (above). Still open: a real L1
-  placement for the product (a patchkit dsp.l1 region), and the full path's remaining 1.25 times the 1,040 share.
+  idle. The early-out and L1 then cut these to 321 a block idle and 2,605 a full track (above), and the L1 placement
+  keeps them (above). Still open: the full path's remaining 1.25 times the 1,040 share.
 - **The SIMD single PM move.** Whether the silicon also transfers lane x only, as the rig does.
 - **The partial mix.** Its 4 stalls a pair: a 7-instruction schedule would remove them.

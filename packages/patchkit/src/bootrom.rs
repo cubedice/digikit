@@ -255,4 +255,41 @@ mod tests {
         st.append_block(0x200F_DFFC, &[0u8; 4]).unwrap();
         assert_eq!(check(&st.blob), Vec::<String>::new());
     }
+
+    #[test]
+    fn append_l1_block_loads_through_the_alias_as_a_fill_or_a_payload() {
+        use crate::dsp::{L1_LOAD_ALIAS, Stream};
+        let mut st = Stream::parse(stock_like()).unwrap();
+        let before = st.blob.len();
+        // zeros: one FILL block, its header alone
+        st.append_l1_block(0x30_0000, &[0u8; 4560]).unwrap();
+        assert_eq!(st.blob.len(), before + HEADER);
+        let b = st
+            .blocks
+            .iter()
+            .find(|b| b.target == L1_LOAD_ALIAS + 0x30_0000)
+            .unwrap();
+        assert!(b.fill() && b.count == 4560 && b.argument == 0);
+        assert_eq!(st.read(L1_LOAD_ALIAS + 0x30_0000, 8).unwrap(), vec![0u8; 8]);
+        assert_eq!(
+            st.read(L1_LOAD_ALIAS + 0x30_0000 + 4556, 4).unwrap(),
+            vec![0u8; 4]
+        );
+        assert!(!st.present(L1_LOAD_ALIAS + 0x30_0000 + 4560));
+        // initialised data: a plain block, padded to 4 bytes
+        st.append_l1_block(0x30_2000, &[1, 2, 3, 4, 5]).unwrap();
+        assert_eq!(
+            st.read(L1_LOAD_ALIAS + 0x30_2000, 8).unwrap(),
+            vec![1, 2, 3, 4, 5, 0, 0, 0]
+        );
+        assert_eq!(check(&st.blob), Vec::<String>::new());
+        // refused: over loaded memory (its own blocks and the stock L1 block at 0x240000), outside L1, unaligned, empty
+        assert!(st.append_l1_block(0x30_0ffc, &[0u8; 8]).is_err());
+        assert!(st.append_l1_block(0x24_0000, &[0u8; 4]).is_err());
+        assert!(st.append_l1_block(0x23_fffc, &[0u8; 4]).is_err());
+        assert!(st.append_l1_block(0x3f_fffc, &[0u8; 8]).is_err());
+        assert!(st.append_l1_block(0x30_4002, &[0u8; 4]).is_err());
+        assert!(st.append_l1_block(0x30_4000, &[]).is_err());
+        assert_eq!(check(&st.blob), Vec::<String>::new());
+    }
 }

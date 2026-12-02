@@ -26,6 +26,14 @@ devices = ["dt2"]
 _rt_pre_next = "dsp.voice.site.chain.after_pre_overdrive.next"
 _rt_post_next = "dsp.voice.site.chain.after_post_overdrive.next"
 
+# The kernel's records, state, work buffers and register save (zeros at boot): L1 block 2 below its cache, the port's dsp.l1
+# region (finding 100), about 30 % fewer cycles a track than from L2 (finding 383). Data only; the boot stream loads it.
+[[object]]
+path = "build/rattle-l1.dko.json"
+sources = ["src/dsp/rattle-l1.s"]
+place = "dsp.l1"
+devices = ["dt2"]
+
 # ColdFire: the control link (link.c: rattle_set, the image tick rattle_tick) and the cooking of the seven settings into a record (cook.c).
 # The tick sends the records into `_rt_stage`, this module's own DSP buffer, through core/dsp-link's window 5 (finding 382).
 # The controls (step 3): the model of the seven controls (controls.c) and the views in the Track FX key's view (ui.c: cell H of the

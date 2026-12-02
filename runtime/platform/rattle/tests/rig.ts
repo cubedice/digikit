@@ -12,6 +12,10 @@ const raw = readFileSync(path.resolve(import.meta.dirname, '../src/dsp/rattle.s'
 /** The production kernel, and the source with the build options `defines` (RATTLE_BENCH, RATTLE_BENCH_POST). */
 export const source = applyConditionals(raw, []);
 export const variant = (defines: string[]) => applyConditionals(raw, defines);
+/** The kernel's data object (src/dsp/rattle-l1.s): the records, the state, the work buffers and the register save. */
+export const l1Source = readFileSync(path.resolve(import.meta.dirname, '../src/dsp/rattle-l1.s'), 'utf8').replaceAll('\r\n', '\n');
+/** Where the device image puts it: the start of the port's dsp.l1 region (L1 block 2 below its cache). */
+export const L1_DATA = 0x300000;
 const PRE_NEXT = 0xb9f100;
 const POST_NEXT = 0xb9f200;
 const TABLE = 0x200c0000; // byte address of the 32 block pointers (free L2 above the module data)
@@ -30,10 +34,16 @@ export class Kernel {
   private constructor(rig: RawRig) {
     this.rig = rig;
   }
-  /** The kernel of `text` (the production source by default); `externs` adds stand-ins for its other imports. */
-  static async open(text = source, externs: Record<string, number> = {}): Promise<Kernel> {
+  /**
+   * The kernel of `text` (the production source by default) with its data object at `l1` (the device's place, L1 block 2, by
+   * default; `null`: in the shared L2 runs with the kernel's own data); `externs` adds stand-ins for its other imports.
+   */
+  static async open(text = source, externs: Record<string, number> = {}, l1: number | null = L1_DATA): Promise<Kernel> {
     const rig = await RawRig.open({
-      objects: [{ text, base: 0xb90000 }],
+      objects: [
+        { text, base: 0xb90000 },
+        { text: l1Source, base: 0xb98000, ...(l1 === null ? {} : { dataBase: l1 }) },
+      ],
       externs: { _rt_pre_next: PRE_NEXT, _rt_post_next: POST_NEXT, _dl_stctl: STCTL, _dk_stats: STATS, _dl_xid: XID, _dl_cum: CUM, ...externs },
       returnSw: PRE_NEXT,
       breaks: [PRE_NEXT, POST_NEXT],

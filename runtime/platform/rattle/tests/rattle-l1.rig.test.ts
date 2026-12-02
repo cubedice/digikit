@@ -1,15 +1,14 @@
 /**
- * The measurement build RATTLE_L1 (src/dsp/rattle.s, finding 383): the same kernel with its records, its state, its work buffers and
- * its SIMD register save in L1 block 2 (from 0x310000), to measure on the device what L2 costs it. On the rig it must render bit for
- * bit what the production build renders, start from a range it zeroed itself, keep its state where its defines put it, and leave the
- * words around the range alone.
+ * The kernel's data object (src/dsp/rattle-l1.s) in L1: module.toml places it in the port's dsp.l1 region (L1 block 2 below its
+ * cache), where the boot stream loads it with zeros (finding 383). The kernel must render the same wherever that object is: from
+ * L1 block 2 as on the device, and from L2 with the kernel's own data. It keeps its records and state in that object, starts
+ * from the zeros the boot stream loads (there is no zeroing of its own), and leaves the words around the object alone.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { Kernel, sine, stereo, variant } from './rig.ts';
+import { Kernel, L1_DATA, sine, stereo } from './rig.ts';
 
-const RT_L1 = 0x310000;
-const RT_L1_WORDS = 1140;
-const STATE = RT_L1 + 0x400;
+/** The object's size: the records (256 words), the state (512), the work buffers (340) and the register save (32). */
+const L1_WORDS = 1140;
 
 let kernels: Kernel[] = [];
 afterEach(async () => {
@@ -17,14 +16,18 @@ afterEach(async () => {
   kernels = [];
 });
 
-describe('RATTLE_L1 (a measurement build)', () => {
-  it('renders what the production build renders, from L1 block 2', async () => {
-    const prod = await Kernel.open();
-    const l1 = await Kernel.open(variant(['RATTLE_L1']));
-    kernels = [prod, l1];
-    // what nothing loads: words in the range that the first call must clear, and words around it that must stay
-    for (let i = 0; i < RT_L1_WORDS; i++) l1.rig.poke(RT_L1 / 4 + i, (0x7fc00000 + i) >>> 0);
-    const around = [RT_L1 - 8, RT_L1 - 4, RT_L1 + 4 * RT_L1_WORDS, RT_L1 + 4 * RT_L1_WORDS + 4];
+describe("the kernel's data in L1", () => {
+  it('renders what it renders with the data in L2, and keeps its state in L1', async () => {
+    const l1 = await Kernel.open();
+    const l2 = await Kernel.open(undefined, {}, null);
+    kernels = [l1, l2];
+    expect(l1.rig.data._rt_rec, 'the records open the object').toBe(L1_DATA);
+    expect(l1.rig.data._rt_state).toBe(L1_DATA + 0x400);
+    expect(l1.rig.data._rt_sv_rs! + 128, 'the register save closes it').toBe(L1_DATA + 4 * L1_WORDS);
+    expect(l2.rig.data._rt_rec! >= 0x2000_0000, 'the other kernel has them in L2').toBe(true);
+    // the words after the object up to the end of the region (it opens block 2: below it is no memory), which the kernel must
+    // leave alone
+    const around = [L1_DATA + 4 * L1_WORDS, L1_DATA + 4 * L1_WORDS + 4, 0x31bff8, 0x31bffc];
     around.forEach((a, i) => l1.rig.poke(a / 4, (0x5a5a0000 + i) >>> 0));
 
     // tracks at PRE and at POST, every cabinet, a partial mix, a silent track and a mono one; then a cabinet change (the
@@ -41,20 +44,20 @@ describe('RATTLE_L1 (a measurement build)', () => {
       if (b === 25) for (const k of kernels) k.set(0, { drive: 6, sag: 2, cab: 1 }, 2);
       if (b === 45) for (const k of kernels) k.set(7, { drive: 4, cab: 1, version: 0 }, 2);
       for (const site of ['pre', 'post'] as const) {
-        const a = await prod.block(site, input(b));
+        const a = await l2.block(site, input(b));
         const c = await l1.block(site, input(b));
         expect(c.out, `block ${b} ${site}`).toEqual(a.out);
+        expect(c.call.instructions, `block ${b} ${site}: the same instructions`).toBe(a.call.instructions);
         compared++;
       }
     }
     expect(compared).toBe(140);
-    const prodState = (await prod.rig.peek(prod.rig.data._rt_state! / 4, 512)).map((w) => w ?? 0);
-    const l1State = (await l1.rig.peek(STATE / 4, 512)).map((w) => w ?? 0);
-    expect(l1State, 'the state of the 16 tracks, in L1').toEqual(prodState);
-    const prodRec = (await prod.rig.peek(prod.rig.data._rt_rec! / 4, 256)).map((w) => w ?? 0);
-    const l1Rec = (await l1.rig.peek(RT_L1 / 4, 256)).map((w) => w ?? 0);
-    expect(l1Rec, 'the published records, in L1').toEqual(prodRec);
-    expect((await l1.rig.peek(l1.rig.data._rt_l1_ready! / 4, 1))[0], 'zeroed once').toBe(1);
+    const l2State = (await l2.rig.peek(l2.rig.data._rt_state! / 4, 512)).map((w) => w ?? 0);
+    const l1State = (await l1.rig.peek(L1_DATA / 4 + 256, 512)).map((w) => w ?? 0);
+    expect(l1State, 'the state of the 16 tracks, in L1').toEqual(l2State);
+    const l2Rec = (await l2.rig.peek(l2.rig.data._rt_rec! / 4, 256)).map((w) => w ?? 0);
+    const l1Rec = (await l1.rig.peek(L1_DATA / 4, 256)).map((w) => w ?? 0);
+    expect(l1Rec, 'the published records, in L1').toEqual(l2Rec);
     for (const [i, a] of around.entries()) expect((await l1.rig.peek(a / 4, 1))[0], `the word at ${a.toString(16)}`).toBe((0x5a5a0000 + i) >>> 0);
   });
 });
