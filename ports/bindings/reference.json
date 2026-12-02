@@ -34519,6 +34519,87 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x2838ddd0",
+            "pm": true
+          }
+        ]
+      },
+      "cpu": "sharc",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "A per-block insert on all 32 voice blocks after the post-filter overdrive, before AMP (RATTLE POST); resume at dsp.voice.site.chain.after_post_overdrive.next.",
+      "file": "devices/fw/dsp/voice.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "dsp.voice.hook.chain.after_post_overdrive",
+      "regs": {
+        "clobbers": [],
+        "in": [
+          "i5",
+          "m5"
+        ],
+        "modes": {
+          "l3": 0,
+          "l4": 0,
+          "l5": 0,
+          "m6": 1,
+          "simd": false
+        }
+      },
+      "site": "dsp.voice.site.chain.after_post_overdrive",
+      "subsystem": "voice",
+      "users": [
+        "test/rattle-probe"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x2838d756",
+            "pm": true
+          }
+        ]
+      },
+      "cpu": "sharc",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "A per-block insert on all 32 voice blocks after the pre-filter overdrive (RATTLE PRE); resume at dsp.voice.site.chain.after_pre_overdrive.next.",
+      "file": "devices/fw/dsp/voice.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "dsp.voice.hook.chain.after_pre_overdrive",
+      "regs": {
+        "clobbers": [],
+        "in": [
+          "r5",
+          "i5",
+          "m5"
+        ],
+        "modes": {
+          "l3": 0,
+          "l4": 0,
+          "l5": 0,
+          "m6": 1,
+          "simd": false
+        }
+      },
+      "site": "dsp.voice.site.chain.after_pre_overdrive",
+      "subsystem": "voice",
+      "users": [
+        "test/rattle-probe"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x2838d8b2",
             "pm": true
           }
@@ -36188,6 +36269,134 @@
       "subsystem": "voice",
       "users": [
         "core/dsp-voice"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x2838ddd0",
+            "len": 6,
+            "pm": true
+          }
+        ]
+      },
+      "cpu": "sharc",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 PC 0x1c6ee8, `I3 = MODIFY(I5, M5)`: the first 48-bit instruction after the chain driver's post-filter overdrive scan of the 32 voices, reached only by falling through, before the post-filter SRR scan and AMP. Runs once a block; I5 as at dsp.voice.site.chain.after_pre_overdrive (docs/plans/rattle-track-fx.md, POST).",
+      "file": "devices/fw/dsp/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "dsp.voice.site.chain.after_post_overdrive",
+      "rule": {
+        "dt2": {
+          "kind": "sharc_func",
+          "len": 6,
+          "offset": 2750
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "test/rattle-probe"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x2838ddd6",
+            "len": 4,
+            "pm": true
+          }
+        ]
+      },
+      "cpu": "sharc",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 PC 0x1c6eeb, the head of the post-filter SRR scan loop (its back branch's target).",
+      "file": "devices/fw/dsp/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "dsp.voice.site.chain.after_post_overdrive.next",
+      "rule": {
+        "dt2": {
+          "kind": "sharc_func",
+          "len": 4,
+          "offset": 2753
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "test/rattle-probe"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x2838d756",
+            "len": 6,
+            "pm": true
+          }
+        ]
+      },
+      "cpu": "sharc",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 PC 0x1c6bab, `R7 = PASS R5, I2 = MODIFY(I5, M5)`: the first instruction after the chain driver's pre-filter overdrive scan of the 32 voices, reached only by falling through, before the pre-filter SRR scan and the filter loop. Runs once a block; I5 is the table of the 32 voice block pointers (docs/plans/rattle-track-fx.md, PRE).",
+      "file": "devices/fw/dsp/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "dsp.voice.site.chain.after_pre_overdrive",
+      "rule": {
+        "dt2": {
+          "kind": "sharc_func",
+          "len": 6,
+          "offset": 1921
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "test/rattle-probe"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x2838d75c",
+            "len": 4,
+            "pm": true
+          }
+        ]
+      },
+      "cpu": "sharc",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 PC 0x1c6bae, the head of the pre-filter SRR scan loop (its back branch's target).",
+      "file": "devices/fw/dsp/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "dsp.voice.site.chain.after_pre_overdrive.next",
+      "rule": {
+        "dt2": {
+          "kind": "sharc_func",
+          "len": 4,
+          "offset": 1924
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "test/rattle-probe"
       ],
       "was": []
     },
@@ -38245,7 +38454,7 @@
       "name": "pattern"
     },
     {
-      "count": 108,
+      "count": 114,
       "cpu": "sharc",
       "file": "devices/fw/dsp/voice.toml",
       "meaning": "voice rendering",

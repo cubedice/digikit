@@ -6300,6 +6300,50 @@ mark = "D"
 rule = "fw/dsp/voice:sharc_literal"
 
 [[anchor]]
+name = "dsp.voice.site.chain.after_post_overdrive"
+cpu = "sharc"
+kind = "code"
+addr = 0x2838ddd0
+pm = 0x1c6ee8
+len = 6
+sha256 = "7c166f06e37f9e2236eaa8a900e17fe37476ea39c3ff941d7e83d31f85e80b80"
+mark = "D"
+rule = "fw/dsp/voice:sharc_func"
+
+[[anchor]]
+name = "dsp.voice.site.chain.after_post_overdrive.next"
+cpu = "sharc"
+kind = "code"
+addr = 0x2838ddd6
+pm = 0x1c6eeb
+len = 4
+sha256 = "d247e23b247cc3f926ea16c1b934b5d60530f123ea6776943c6d2ebcfba68e15"
+mark = "D"
+rule = "fw/dsp/voice:sharc_func"
+
+[[anchor]]
+name = "dsp.voice.site.chain.after_pre_overdrive"
+cpu = "sharc"
+kind = "code"
+addr = 0x2838d756
+pm = 0x1c6bab
+len = 6
+sha256 = "51f4ffd621d7edee61b10d276cf12b7d3d8cf2f18a01238005a62e555d988623"
+mark = "D"
+rule = "fw/dsp/voice:sharc_func"
+
+[[anchor]]
+name = "dsp.voice.site.chain.after_pre_overdrive.next"
+cpu = "sharc"
+kind = "code"
+addr = 0x2838d75c
+pm = 0x1c6bae
+len = 4
+sha256 = "5fe11560361198307026daff714586aeef79ed2da94c6688088d3af35a7a92c4"
+mark = "D"
+rule = "fw/dsp/voice:sharc_func"
+
+[[anchor]]
 name = "dsp.voice.site.chain.overdrive_call"
 cpu = "sharc"
 kind = "code"
@@ -7282,6 +7326,16 @@ clobbers = ["r0-r3", "i4", "astat"]
 name = "dsp.pattern.hook.block_entry"
 site = "dsp.pattern.site.block_entry"
 mode = "before"
+
+[[hook]]
+name = "dsp.voice.hook.chain.after_post_overdrive"
+site = "dsp.voice.site.chain.after_post_overdrive"
+mode = "replace"
+
+[[hook]]
+name = "dsp.voice.hook.chain.after_pre_overdrive"
+site = "dsp.voice.site.chain.after_pre_overdrive"
+mode = "replace"
 
 [[hook]]
 name = "dsp.voice.hook.chain.overdrive_call"

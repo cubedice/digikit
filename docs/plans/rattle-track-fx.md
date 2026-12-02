@@ -65,13 +65,16 @@ only when the encoder stayed still during the press.
 
 ## Routing and audio
 
-Each audio track owns two mono voice lanes: L is the even voice and R the odd
-one, and a mono sample plays the same sample in both. The stock chain runs on
-each lane block separately, 32 lane calls a block, and AMP and pan come after
-it. Both insert sites sit inside that chain, so RATTLE runs once per lane,
-after the stock overdrive and before the AMP envelope and pan.
+Each audio track owns two mono voice blocks, 2t and 2t + 1. A mono sample
+plays in both, and each is half of what reaches both output channels; a stereo
+sample is expected to put L and R in them (unverified). The stock chain driver
+runs each stage over all 32 blocks before the next stage. Both insert sites
+run once a block over all 32 blocks: PRE right after the pre-filter overdrive
+scan and POST right after the post-filter one, each before its side's SRR and
+both before the AMP envelope and pan (step 1a, finding 380).
 [Stock DSP chain](../findings/53-stock-dsp-shape.md) ·
-[Stock voice chords](../findings/375-stock-voice-chords.md)
+[Stock voice chords](../findings/375-stock-voice-chords.md) ·
+[Insert sites](../findings/380-rattle-insert-sites.md)
 
 **PRE** places RATTLE before the filter machine so the filter shapes the
 harmonics RATTLE adds. **POST** places it after the filter machine so resonant
@@ -80,21 +83,23 @@ Use the same boundaries around the filter machine that OD.RT exposes.
 [Digitakt II manual, FX page](https://www.elektron.se/media/2026/10/Digitakt-2-User-Manual_ENG_OS1.17_260930.pdf#page=58)
 
 ```text
-PRE    lane → stock pre-filter FX → RATTLE → filter machine
-            → stock post-filter FX → AMP → pan → sends
-POST   lane → stock pre-filter FX → filter machine
-            → stock post-filter FX → RATTLE → AMP → pan → sends
+PRE    block → BR → [OVER] → RATTLE → [SRR] → filter machine
+             → [OVER] → [SRR] → AMP → pan → sends
+POST   block → BR → [OVER] → [SRR] → filter machine
+             → [OVER] → RATTLE → [SRR] → AMP → pan → sends
 ```
 
-The stock pre- and post-filter FX are level, BR, OVER, and SRR, placed by
-OD.RT and SR.RT. Step 1 records where each site falls relative to SRR.
-Because both sites precede AMP, DRIVE and SAG react to the sample's own level,
+OVER and SRR run on the side of the filter that OD.RT and SR.RT choose; each
+runs once. On both routes RATTLE comes after the overdrive of its side and
+before the SRR of its side. Because both sites precede AMP, DRIVE and SAG react to the sample's own level,
 and the AMP envelope then shapes the broken-up signal, as it does for the
 stock overdrive.
 
-Chord copies and hidden voices are summed into the owner's lane block before
+Chord copies and hidden voices are summed into the owner's voice block before
 the track's filter, so RATTLE breaks up a chord as one signal, as an amp
-would. A borrowed helper track runs its own chain (see Open decisions).
+would. A borrowed helper track runs its own chain; it uses the owner's RATTLE
+record for the notes it plays for the owner, so a chord sounds the same across
+helpers.
 
 The blend runs at the selected insert point. Inside that block the output is
 `dry + amount * (wet - dry)` with the amount normalized to 0–1. OUT scales
@@ -109,10 +114,9 @@ Prototype a small pre-emphasis filter feeding two bounded, mildly asymmetric
 drive stages. A shared envelope detector lowers gain on peaks and recovers
 between hits. Follow the shaper with DC removal, a tone tilt, and fixed
 minimum-phase cabinet filters. OPEN uses the broadest bandwidth, BOX gives
-the strongest midrange focus, and RADIO narrows both ends. Keep the two lanes
-separate and link their gain reduction. The DSP visits the lanes in separate
-calls, so use the previous block's linked peak to give both lanes the same
-sag coefficient. The cabinet filters and DC removal shift the wet branch's
+the strongest midrange focus, and RADIO narrows both ends. Keep a track's two
+blocks separate and link their gain reduction: both arrive in the same call,
+so both blocks get the same sag coefficient from the current block. The cabinet filters and DC removal shift the wet branch's
 phase against the dry input, so a partial blend can cancel some frequencies:
 check it with the blend sweep under Release checks.
 
@@ -122,14 +126,14 @@ stock OVER. The cycle share below is unlikely to fit 2× oversampling, so start
 from shapers that alias less (smooth polynomial curves, first-order
 antiderivative antialiasing) and add oversampling only if they fail.
 
-Keep each lane's filter history with its track and precompute drive and tone
+Keep each block's filter history with its track and precompute drive and tone
 coefficients outside the sample loop. At settled zero mix, skip RATTLE's
-sample loop. Also skip a lane whose input block is silent once RATTLE's own
+sample loop. Also skip a block whose input is silent once RATTLE's own
 tail has decayed; an inactive stock voice arrives as a zero-filled block.
-A mono sample gives both lanes the same signal; step 2 measures whether
-reusing the L result for R saves enough to keep. Confirm both insert sites
-use the same track identity even when a machine or filter takes an alternate
-stock path.
+A mono sample gives both blocks the same signal; step 2 measures whether
+reusing the first block's result for the second saves enough to keep. Confirm
+both insert sites use the same track identity even when a machine or filter
+takes an alternate stock path.
 
 ## DSP budget
 
@@ -143,8 +147,9 @@ stock tracks of that pattern alone cost about 603,000 cycles (90.5 %).
 A block is 666,667 cycles at the assumed 1 GHz: 32 samples at 48 kHz. The
 provisional ceiling of five percentage points with all 16 tracks engaged is
 about 33,300 cycles a block. That is about 1,040 cycles for each of the 32
-lane calls, or about 32 cycles a sample. The lanes arrive in separate calls,
-so the kernel cannot pair L and R in SIMD at these sites.
+voice blocks, or about 32 cycles a sample. Each site is one call a block over
+all 32 blocks, so the call overhead is paid once and a track's two blocks
+can be processed together.
 
 RATTLE cannot shed load without an audible dropout, so other work pays for
 it. Its cycles land in the block handler's cost, which both the CANOPY budget
@@ -157,7 +162,7 @@ accept that order, or cap the number of engaged tracks.
 
 Measure early, on hardware. The emulator's cycle counts have no hardware load
 model. Step 1 runs a fixed-cost dummy insert on the DTII with the owner's
-pattern, and step 2 records the real kernel's cycles per lane call in the
+pattern, and step 2 records the real kernel's cycles per voice block in the
 SHARC rig against the 1,040-cycle share. Neither waits for the UI.
 
 ## Implementation sequence
@@ -168,15 +173,17 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
    [Stock DSP chain](../findings/53-stock-dsp-shape.md) ·
    [Filter dispatch](../findings/148-filter-machines.md) ·
    [CANOPY native track processing](../findings/343-canopy-post-fx-amp.md)
-   - **1a, one day.** Trace the track post-render loop and its lanes. The
-     joins at DSP short-word addresses `0x1c6b9d` and `0x1c6edc` are
-     candidate PRE and POST sites immediately after the corresponding stock
-     overdrive paths. Verify displaced instructions, register contracts,
-     buffer stride, sample rate, and lane-to-track mapping. Instrument a
-     transparent insert and a fixed-gain insert in the emulator on an
-     ordinary sample machine, for both stock OD.RT positions at zero and
-     nonzero stock drive. Resolve the selected sites through hashed port
-     anchors. Run the fixed-cost dummy insert on the DTII (DSP budget).
+   - **1a, done in the emulator (finding 380).** The candidate joins
+     `0x1c6b9d` and `0x1c6edc` are loop-counter steps inside the overdrive
+     scans and cannot hold a 48-bit hook. The sites are the first 48-bit
+     instructions after each scan, `0x1c6bab` (PRE) and `0x1c6ee8` (POST),
+     declared in `ports/fw/dsp/voice.toml` as hashed anchors with `.next`
+     resume sites. The fixture `test/rattle-probe` and its device test prove:
+     once a block over the 32 voice blocks; track t is blocks 2t and 2t + 1;
+     PRE between the two overdrive scans (OVER driven, both OD.RT ends); PRE
+     before and POST after the filter (a bias through a highpass). Still open
+     from 1a: the fixed-cost dummy insert on the DTII (DSP budget), and a
+     paired bit-exact bypass render against an image without the probe.
    - **1b.** Repeat the placement proof with filter bypass, comb, the other
      sample machines, STRETCH, a custom voice (CANOPY), chord copies, and
      hidden voices.
@@ -194,7 +201,7 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
    track or pattern ownership. A cleared or absent record resolves to
    zero mix. Prove the shaper, sag recovery, cabinet response, aliasing, and
    gain staging in the SHARC rig before connecting the editor, and record
-   the kernel's cycles per lane call. Name the artifact RATTLE ships as and
+   the kernel's cycles per voice block. Name the artifact RATTLE ships as and
    its seam version. When the seam changes, install the image and the
    service file together.
 3. **Add the Track FX slot and submenu.** Expose H only for audio tracks and
@@ -255,7 +262,7 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
   maximum DRIVE never falls more than 3 dB below the quieter of dry and wet
   at any frequency (provisional; set the final level in step 2).
 - At maximum DRIVE, RATTLE aliases no more than stock OVER at maximum.
-- The sound works on stock and custom machines whose DSP lanes reach the
+- The sound works on stock and custom machines whose voice blocks reach the
   verified insert sites. Compare settled idle DSP, one engaged stereo
   track, and 16 engaged stereo tracks. Check the CPU/DSP harness for
   underruns or faults. On the owner's CANOPY ARP and POLY pattern, voice
@@ -268,10 +275,6 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
 
 ## Open decisions
 
-- **Borrowed helper tracks.** When the track keyboard borrows a helper
-  track, it runs its own chain. Use the owner's RATTLE record for the notes
-  it plays for the owner, so a chord sounds the same across helpers, unless
-  the owner prefers the helper's own settings.
 - **Budget order.** Let CANOPY and chord copies yield to RATTLE, or cap the
   number of engaged tracks (DSP budget).
 - **Display code.** `RAT` reads as the ProCo RAT pedal, a different-sounding
