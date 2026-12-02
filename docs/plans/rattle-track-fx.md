@@ -260,7 +260,12 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
    - **Done, the idle early-out (finding 383).** The publish runs only after
      a chunk of the link, and the scan only while a track has work ahead.
      An idle block now costs 65 + 57 instructions at the two sites, against
-     478 + 297.
+     478 + 297. On the device that is about 321 cycles a block (was 3,958).
+   - **Measured, L1.** A measurement build with RATTLE's records and state in
+     L1 block 2 (RATTLE_L1) cut a track on the full path to 2,605 cycles (was
+     3,645), so all 16 tracks sounding would take about 6.4 % of a block
+     (finding 383, "The early-out and L1 on the device"). Keeping that gain
+     needs a real L1 placement.
 3. **Add the Track FX slot and submenu.** Expose H only for audio tracks and
    only when the adapter can apply RATTLE. Hook turn, draw, and click on the
    track page's native handlers. Test alone, beside one and two custom send

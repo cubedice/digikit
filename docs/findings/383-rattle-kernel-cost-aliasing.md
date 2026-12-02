@@ -460,6 +460,33 @@ The voice-block costs measured against the publishing and scanning call are as b
     (mix 1.0 at track 1).
 - The production object's code is unchanged (only its source hash).
 
+## The early-out and L1 on the device
+
+**Measured** **[C]** on the owner's DTII on 2026-12-02 with image 216d31a633385a53: the bench build of 289ce3f40 with
+RATTLE_L1 and the idle early-out. The method was the same as above. Results:
+`~/digikit-data/out/dt2-install-20261202-rattle3/measure3-{stopped,playing}.json`.
+
+| | L2, no early-out (b0248dbb) | L1 + early-out (216d31a6) | change |
+| --- | --- | --- | --- |
+| idle, PRE + POST a block | 3,958 cycles (0.59 %) | 321 (0.05 %) | -92 % |
+| PRE call, 16 tracks engaged and silent | 7,419 | 4,681 | -37 % |
+| POST call, engaged | 896 | 791 | -12 % |
+| PRE call, playing (0.92 tracks on the full path) | 10,498 | 6,827 | -35 % |
+| a track on the full path, both voice blocks | 3,645 | 2,605 | -29 % |
+| the release of all 16 tracks (largest PRE call) | 56,300 | 44,573 | -21 % |
+
+- **The idle line is the early-out alone.** Its path does not touch the data that moved.
+- **The other lines are mostly L1.** The early-out adds 7 instructions a decided track there.
+- **The full path** now runs about 2.2 cycles an instruction (was 3.1): about 1,300 cycles a voice block, 1.25 times the
+  plan's 1,040 share.
+- **All 16 tracks sounding** would take about 42,800 cycles, 6.4 % of a block (was 9.3 %), against the 5 % budget.
+- **No overruns.** The largest block, playing, was 82.1 %.
+- **Memory latency is confirmed as most of the device's excess.** Moving 4,560 bytes of records, state and work buffers
+  from L2 to L1 block 2 cut every engaged path by 12 to 37 %, far more than the 6 % the chord records gained (finding 375).
+- **RATTLE_L1 is a measurement switch, not a placement.** It writes a fixed range of L1 block 2 that nothing in the tree
+  claims, proved free only statically and in the emulator. A product build needs a real dsp.l1 region in patchkit, or
+  another way to claim the range.
+
 ## Open **[O]**
 
 - **Aliasing.** Option 1 is done (above). At the top of DRIVE, reaching stock still needs ADAA1 (about +350 a voice block)
@@ -467,7 +494,7 @@ The voice-block costs measured against the publishing and scanning call are as b
 - **Two mono tracks in one pass.** Since a mono sample's two blocks are equal, two mono tracks could share one SIMD pass,
   one track a lane. That would halve their cost, but it needs per-lane coefficients and a pairing of tracks.
 - **Cycles on the device.** Measured (above): 253 a silent track, 3,645 a track on the full path, about 3,960 a block
-  idle before the early-out (above: 65 + 57 instructions now; its cycles are not measured yet). Still open: whether memory
-  latency is the cause (the records and state in L1 would show it) and the full path against the 1,040 share.
+  idle. The early-out and L1 then cut these to 321 a block idle and 2,605 a full track (above). Still open: a real L1
+  placement for the product (a patchkit dsp.l1 region), and the full path's remaining 1.25 times the 1,040 share.
 - **The SIMD single PM move.** Whether the silicon also transfers lane x only, as the rig does.
 - **The partial mix.** Its 4 stalls a pair: a 7-instruction schedule would remove them.
