@@ -376,14 +376,17 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       };
       await expectRecordedChange(66);
 
-      // Find the one recorded trig on track 2 through the native trig flags.
+      // The qualifier press and release each land on a different grid step.
       const pattern = await session.client.memPeek(0x4316501c);
       if (!pattern) throw new Error('No active pattern');
       const firstPageT2 = await Promise.all(
         Array.from({ length: 16 }, (_, index) => session.client.memPeek(pattern + 0x6a5 + 2 * index)),
       );
-      const recordedStep = firstPageT2.findIndex((word) => word !== null && ((word >>> 16) & 1) !== 0);
-      expect(recordedStep, 'recorded trig on the first page of track 2').toBeGreaterThanOrEqual(0);
+      const recordedSteps = firstPageT2.flatMap((word, step) =>
+        word !== null && ((word >>> 16) & 1) !== 0 ? [step] : [],
+      );
+      expect(recordedSteps, 'opening, qualifier press, and qualifier release have their own trigs').toHaveLength(3);
+      const changedStep = recordedSteps[1]!;
       const holdKey = async (key: string, action: () => Promise<unknown>) => {
         await edge(key, true);
         try {
@@ -409,13 +412,10 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       await tap('DOWN');
       await tap('DOWN');
       await tap('YES'); // EDIT STEP
-      await tap('TRIG ' + (recordedStep + 1));
-      await tap('RIGHT'); // First recorded voicing change.
+      await tap('TRIG ' + (changedStep + 1));
       await tap('PUSH B'); // MORE within the same draft.
       await tap('DOWN');
       await tap('RIGHT'); // F-sharp → G.
-      await tap('PUSH C'); // Nudge the selected change.
-      await tap('RIGHT');
       await tap('PUSH B'); // Return to the keys without saving.
       await tap('PLAY');
       await tap('STOP'); // The draft survives transport changes.
@@ -424,7 +424,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
           if (down) await tap('PUSH A');
         },
         [62, 67, 69, 72],
-        'the edited timeline voicing on audition',
+        'the edited D7 trig on audition',
       );
       await tap('YES');
       await expectRecordedChange(67);
