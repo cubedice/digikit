@@ -48,7 +48,7 @@ tk_pattern_reset_entry:
     addq.l #8,%sp
     move.l %d0,%d2
     move.l %a2,-(%sp)
-    jsr tk_pattern_fw_reset
+    jsr tk_pattern_fw_reset_hook
     addq.l #4,%sp
     move.l %d2,%d0
     movem.l (%sp),%d2/%a2
@@ -66,7 +66,7 @@ tk_pattern_track_clear_entry:
     movem.l %d0-%d1/%a0-%a1,(%sp)
     move.l 24(%sp),-(%sp)        /* native track data */
     move.l 24(%sp),-(%sp)        /* native track index */
-    jsr tk_pattern_fw_track_clear
+    jsr tk_pattern_fw_track_clear_hook
     addq.l #8,%sp
     movem.l (%sp),%d0-%d1/%a0-%a1
     lea 16(%sp),%sp
