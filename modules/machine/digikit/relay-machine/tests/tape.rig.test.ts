@@ -456,6 +456,49 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
       expect(slip(b.status), 'earlier seek cannot read outside the shortened tape').toBe(0);
       expect(b.audio.every(Number.isFinite)).toBe(true);
     }
+
+    // THROW arms a moving tape. Stock note edges admit the input, and closing
+    // that gate still prints feedback at the independent playback head.
+    await block(14);
+    await block(9);
+    const noteGate = rig.data._rtm_note_gate! / 4;
+    const throwSettings = (1 << 24) | 8192; // Playback 32 frames behind on this 256-frame tape.
+    await block(11, plain | (50 << 12), 65536, throwSettings);
+    input(true);
+    b = await block(15, 0, 0, captureFrames, 8);
+    expect(b.status[2]! & 15).toBe(1);
+    expect(b.status[11]! & 2).toBe(0);
+    rig.poke(noteGate, 1 << (track + 1));
+    b = await block();
+    expect(b.audio[0]).toBe(0);
+    expect(b.status[11]! & 2).toBe(0);
+    rig.poke(noteGate, 1 << track);
+    b = await block();
+    expect(b.status[6]).toBe(96);
+    expect(b.status[11]! & 2).toBe(2);
+    rig.poke(noteGate, 0);
+    b = await block(); // The still-hot source should contribute nothing to this lap.
+    expect(b.status[11]! & 2).toBe(0);
+    expect(b.audio[0]).toBeCloseTo(0.5, 5);
+    b = await block();
+    expect(b.audio[0]).toBeCloseTo(0.25, 5);
+    expect(b.audio[32]).toBeCloseTo(-0.125, 5);
+    for (let i = 0; i < 4; ++i) b = await block();
+    expect(b.status[2]! & 15).toBe(1);
+    b = await block(15);
+    expect(b.status[2]! & 15).toBe(0);
+    expect(await sample(0)).toBe(0x0100ff80); // Feedback wraps into the first block.
+    expect(await sample(32)).toBe(0);
+    expect(await sample(64)).toBe(0x4000e000);
+    expect(await sample(96)).toBe(0x2000f000);
+
+    const revision = b.status[9];
+    b = await block(15);
+    expect(b.status[2]! & 15).toBe(2);
+    b = await block(15);
+    expect(b.status[2]! & 15).toBe(0);
+    expect(b.status[9]).toBe(revision);
+    expect(await sample(64)).toBe(0x4000e000);
   } finally {
     await rig.close();
   }

@@ -9,6 +9,8 @@ _tape_slow_write:
     COMP(R0,R1); IF NE R2 = R2 XOR R2;
     DM(T_WRITE_DIRECTION,I5) = R0;
     F0 = DM(_t_dry_l); F1 = DM(_t_dry_r);
+    R3 = DM(_t_admit); R3 = PASS R3;
+    IF EQ R0 = R0 XOR R0; IF EQ R1 = R1 XOR R1;
     R2 = PASS R2; IF EQ JUMP _tape_slow_accumulate;
     F3 = DM(T_WRITE_SUM_L,I5); F0 = F0 + F3;
     F3 = DM(T_WRITE_SUM_R,I5); F1 = F1 + F3;
@@ -24,8 +26,9 @@ _tape_slow_monitor:
     // monitor sample, not the current one, feeds the causal feedback path.
     F0 = DM(T_LAST_L,I5); F1 = DM(T_LAST_R,I5);
     DM(T_WRITE_FEEDBACK_L,I5) = F0; DM(T_WRITE_FEEDBACK_R,I5) = F1;
+    R2 = DM(T_TONE_ALPHA,I5); R2 = PASS R2; IF NE CALL _tape_tone_sample;
     F2 = DM(T_EFF_FEEDBACK,I5); F0 = F0 * F2; F1 = F1 * F2;
-    F2 = DM(_t_dry_l); F0 = F0 + F2; F2 = DM(_t_dry_r); F1 = F1 + F2;
+    R2 = DM(_t_admit); R2 = PASS R2; IF NE CALL _tape_add_input;
     CALL _tape_slow_clip;
     DM(_t_wet_l) = F0; DM(_t_wet_r) = F1;
 _tape_slow_departure:
@@ -66,6 +69,7 @@ _tape_slow_print:
 _tape_slow_feedback:
     F0 = DM(T_WRITE_FEEDBACK_L,I5); F1 = DM(T_WRITE_FEEDBACK_R,I5);
 _tape_slow_average:
+    R2 = DM(T_TONE_ALPHA,I5); R2 = PASS R2; IF NE CALL _tape_tone_commit;
     // Nonzero Q16 speed crosses one cell in at most 65536 arrivals.
     R2 = DM(T_WRITE_COUNT,I5); F2 = FLOAT R2; F3 = RECIPS F2;
     R4 = 0x40000000; F6 = F2 * F3; F6 = F4 - F6; F3 = F3 * F6;

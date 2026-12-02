@@ -3,7 +3,9 @@ import path from 'node:path';
 import { expect, it } from 'vitest';
 import { RawRig, f2w, w2f } from '@digi/sharc-rig-kit';
 
-it('reconstructs a recorded stereo take at reduced rates through storage and loop boundaries', async () => {
+const q16 = 65536;
+
+async function openTape() {
   const root = path.resolve(import.meta.dirname, '../../../../..');
   const storage = 'runtime/platform/relay-storage/src/dsp';
   const tapeDsp = 'runtime/platform/relay-track/src/dsp';
@@ -37,12 +39,6 @@ it('reconstructs a recorded stereo take at reduced rates through storage and loo
   const track = 3;
   const tape = rig.data._rtm_tapes! / 4 + track * 128;
   const trackRow = rig.data._rtm_tracks! / 4 + track * 16;
-  const frames = 513; // The last cell is alone in its storage group.
-  const q16 = 65536;
-  const wrap = (frame: number) => ((frame % frames) + frames) % frames;
-  const signal = (channel: number, frame: number) =>
-    0.6 * Math.sin((2 * Math.PI * (channel === 0 ? 71 : 93) * frame) / frames + channel * 0.35);
-  const pcm = (channel: number, frame: number) => Math.round(signal(channel, wrap(frame)) * 32768) / 32768;
   let sequence = 0;
   let peakInstructions = 0;
   async function block(op = 0, source = 0, rate = 0, arg = 0, end = 0) {
@@ -52,10 +48,20 @@ it('reconstructs a recorded stereo take at reduced rates through storage and loo
     peakInstructions = Math.max(peakInstructions, result.instructions);
     return result.reads[0]!.map((word) => w2f(word!));
   }
+  // Initialize the input and link mailboxes, including the transport header.
+  for (let i = 0; i < 480; ++i) rig.poke(external / 4 + i, 0);
+  return { rig, block, external, timing, tape, trackRow, peakInstructions: () => peakInstructions };
+}
+
+it('reconstructs a recorded stereo take at reduced rates through storage and loop boundaries', async () => {
+  const { rig, block, external, timing, tape, trackRow, peakInstructions } = await openTape();
+  const frames = 513; // The last cell is alone in its storage group.
+  const wrap = (frame: number) => ((frame % frames) + frames) % frames;
+  const signal = (channel: number, frame: number) =>
+    0.6 * Math.sin((2 * Math.PI * (channel === 0 ? 71 : 93) * frame) / frames + channel * 0.35);
+  const pcm = (channel: number, frame: number) => Math.round(signal(channel, wrap(frame)) * 32768) / 32768;
   const setRate = (rate: number) => block(11, (100 << 5) | (100 << 19), rate, q16);
   try {
-    // Initialize the input and link mailboxes, including the transport header.
-    for (let i = 0; i < 480; ++i) rig.poke(external / 4 + i, 0);
     rig.poke(timing / 4 + 1, frames);
     await setRate(q16);
     for (let start = 0; start < frames; start += 32) {
@@ -93,7 +99,52 @@ it('reconstructs a recorded stereo take at reduced rates through storage and loo
       if (rate !== q16) expect(Math.sqrt(playbackError / linearError)).toBeLessThan(0.4);
     }
     // Includes reverse cubic reads across the last single-cell storage window.
-    expect(peakInstructions).toBeLessThan(9800);
+    expect(peakInstructions()).toBeLessThan(9800);
+  } finally {
+    await rig.close();
+  }
+});
+
+it.each([1, 0.5])('darkens each regenerated echo at %s× without filtering the incoming hit', async (speed) => {
+  const { rig, block, external, timing } = await openTape();
+  const frames = 512;
+  const hit = 16;
+  const echoDelay = frames / 8 / speed;
+  const toneLoss = 60;
+  const alpha = 1 - 0.0095 * toneLoss;
+  const feedback = 0.5;
+  const mix = 100;
+  try {
+    rig.poke(timing / 4 + 1, frames);
+    await block(11, (100 << 5) | (50 << 12) | (mix << 19), q16 * speed, q16 / 8 | (toneLoss << 17));
+    // At half speed the writer averages two arrivals into one tape cell.
+    for (let i = 0; i < 1 / speed; ++i) {
+      rig.poke(external / 4 + hit + i, f2w(0.5));
+      rig.poke(external / 4 + 32 + hit + i, f2w(-0.25));
+    }
+    const audio = [await block(1, 0, 0, frames, 16)];
+    for (let i = 0; i < 64; ++i) rig.poke(external / 4 + i, 0);
+    while (audio.length * 32 <= hit + 3 * echoDelay + 1 / speed) audio.push(await block());
+    function sample(frame: number, channel: number) {
+      return audio[frame >> 5]![32 * channel + (frame & 31)]!;
+    }
+    for (const [channel, amplitude] of [0.5, -0.25].entries()) {
+      const first = hit + echoDelay;
+      const second = first + echoDelay;
+      const third = second + echoDelay;
+      expect(sample(first, channel)).toBeCloseTo(amplitude, 5);
+      expect(sample(first + 1 / speed, channel)).toBe(0);
+      // A half-speed write samples feedback at the midpoint between cells.
+      // The preceding cell then receives half the impulse before the nominal echo.
+      const interpolation = 1 - speed;
+      const lead = alpha * interpolation;
+      const head = alpha * (1 - interpolation) + lead * (1 - alpha);
+      const tail = head * (1 - alpha);
+      expect(sample(second - 1 / speed, channel)).toBeCloseTo(amplitude * feedback * lead, 4);
+      expect(sample(second, channel)).toBeCloseTo(amplitude * feedback * head, 4);
+      expect(sample(second + 1 / speed, channel)).toBeCloseTo(amplitude * feedback * tail, 4);
+      expect(sample(third, channel)).toBeCloseTo(amplitude * feedback ** 2 * (head ** 2 + 2 * lead * tail), 4);
+    }
   } finally {
     await rig.close();
   }

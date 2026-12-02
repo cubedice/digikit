@@ -131,7 +131,7 @@ ${ampDone}`,
     for (const trackRow of [row, helperRow]) {
       for (let i = 0; i < 16; ++i) rig.poke(trackRow + i, 0);
     }
-    rig.poke(tapes / 4 + owner * 128, 0);
+    for (let i = 0; i < 128; ++i) rig.poke(tapes / 4 + owner * 128 + i, 0);
     await pool(0);
     await pool(2);
     for (let i = 1; i <= length; ++i) await pool(3, ((i << 16) | (-i & 0xffff)) >>> 0);

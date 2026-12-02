@@ -8,6 +8,9 @@
 #define T_WRITE_SUM_R 30
 #define T_WRITE_FEEDBACK_L 96
 #define T_WRITE_FEEDBACK_R 97
+#define T_TONE_ALPHA 98
+#define T_TONE_L 99
+#define T_TONE_R 100
 _tape_row:
     R2 = LSHIFT R8 BY T_STRIDE_SHIFT; R3 = _rtm_tapes; R2 = R2 + R3; I5 = R2; RTS;
 _tape_settings:
@@ -18,15 +21,30 @@ _tape_settings:
     IF NE DM(T_MOD_PRIMED,I5) = R1; DM(T_MOD_TYPE,I5) = R2;
     R3 = DM(5,I0); R1 = DM(T_RATE,I5); COMP(R1,R3); IF NE CALL _tape_transition;
     DM(T_RATE,I5) = R3;
-    R3 = DM(6,I0); R1 = DM(T_SPACING,I5); COMP(R1,R3); IF EQ JUMP _tape_spacing_ready;
+    R3 = DM(6,I0); R3 = FEXT R3 BY 0:17;
+    R1 = DM(T_SPACING,I5); COMP(R1,R3); IF EQ JUMP _tape_spacing_ready;
     CALL _tape_transition; R1 = 0; DM(T_SLIP,I5) = R1;
 _tape_spacing_ready:
     DM(T_SPACING,I5) = R3;
+    R2 = DM(6,I0); R2 = FEXT R2 BY RT_THROW_SHIFT:1;
+    DM(T_THROW,I5) = R2;
     R1 = 127; R2 = LSHIFT R0 BY -5; R2 = R2 AND R1; F2 = FLOAT R2;
     R3 = 0x3c23d70a; F2 = F2 * F3; DM(T_GAIN,I5) = R2; DM(T_EFF_GAIN,I5) = R2;
     R2 = LSHIFT R0 BY -12; R2 = R2 AND R1; F2 = FLOAT R2; F2 = F2 * F3; DM(T_FEEDBACK,I5) = R2;
     R2 = LSHIFT R0 BY -19; R2 = R2 AND R1;
     F2 = FLOAT R2; F2 = F2 * F3; DM(T_MIX,I5) = R2;
+    // RT_SETTINGS carries brightness loss above the 17-bit head spacing.
+    // Zero means open. A one-pole return ranges from nearly flat to about 390 Hz at unity speed.
+    R2 = DM(6,I0); R2 = FEXT R2 BY 17:7; R2 = PASS R2;
+    IF NE JUMP _tape_tone_cutoff;
+    DM(T_TONE_L,I5) = R2; DM(T_TONE_R,I5) = R2;
+    JUMP _tape_tone_set;
+_tape_tone_cutoff:
+    R3 = 100; R2 = MIN(R2,R3);
+    F2 = FLOAT R2; R3 = 0x3c1ba5e3; F2 = F2 * F3; // 0.0095 per step
+    R3 = 0x3f800000; F2 = F3 - F2;
+_tape_tone_set:
+    DM(T_TONE_ALPHA,I5) = R2;
     R0 = 1; DM(T_ACTIVE,I5) = R0;
     R0 = DM(7,I0); R1 = FEXT R0 BY 0:16; R1 = PASS R1; IF GT DM(T_GRID,I5) = R1;
     R0 = LSHIFT R0 BY -16; R1 = DM(T_LOOP_Q16,I5); COMP(R0,R1); IF EQ JUMP _rt_schedule;
@@ -56,12 +74,18 @@ _tape_prepare:
     R4 = RLY_TAPE; CALL _relay_pool; R0 = PASS R0; IF LT JUMP _rt_full_abort;
     R8 = DM(_rt_writer); CALL _rt_row;
     CALL _tape_row; R0 = 0; DM(T_STOPPED,I5) = R0; DM(T_WRITE_COUNT,I5) = R0;
+    DM(T_TONE_L,I5) = R0; DM(T_TONE_R,I5) = R0;
+    DM(_t_throw_started) = R0;
     R0 = DM(_rt_goal); DM(RT_LENGTH,I4) = R0;
     R0 = RLY_WRITER; DM(RT_SLOT,I4) = R0;
     R0 = 0; DM(_rt_armed) = R0; DM(RT_PREVIEW_END,I4) = R0;
     R1 = DM(RT_PLAYING,I4); R0 = 1; R1 = R1 XOR R0;
     DM(RT_LAUNCH,I4) = R1; DM(RT_PLAYING,I4) = R0;
     JUMP _rt_advance;
+_tape_finish_write:
+    // An arm with no throw leaves the previous tape revision intact.
+    R0 = DM(T_THROW,I5); R0 = PASS R0; IF EQ JUMP _tape_close;
+    R0 = DM(_t_throw_started); R0 = PASS R0; IF EQ JUMP _rt_abort;
 _tape_close:
     // Publish the complete private tape even for a punch lasting one frame.
     R8 = DM(_rt_writer); CALL _rt_row; CALL _tape_row;
@@ -261,6 +285,21 @@ _tape_monitor_ready:
     R1 = DM(_rt_armed); R1 = PASS R1; IF NE JUMP _tape_write_gate;
     R0 = DM(_rt_mode); R1 = 3; COMP(R0,R1); IF EQ R0 = R0 XOR R0;
 _tape_write_gate:
+    R2 = 1; DM(_t_admit) = R2;
+    R0 = PASS R0; IF EQ JUMP _tape_write_mode;
+    R1 = DM(T_THROW,I5); R1 = PASS R1; IF EQ JUMP _tape_write_mode;
+    // Read the real track note before the independent output envelope.
+    R1 = DM(_rtm_note_gate); R2 = DM(_t_track); R2 = -R2; R1 = LSHIFT R1 BY R2;
+    R2 = 1; R1 = R1 AND R2; DM(_t_admit) = R1;
+    R3 = DM(_t_rate); R3 = PASS R3; IF EQ R1 = R1 XOR R1;
+    DM(_t_throw_input) = R1;
+    R1 = PASS R1; IF EQ JUMP _tape_throw_tail;
+    DM(_t_throw_started) = R2;
+_tape_throw_tail:
+    R1 = DM(_t_throw_started); R1 = PASS R1;
+    // Once a throw begins, keep printing feedback with the source gated off.
+    R0 = 2; IF EQ R0 = R0 XOR R0;
+_tape_write_mode:
     DM(_t_gate) = R0;
     // Use cubic reconstruction at reduced speeds with WRITE closed. Keep
     // the existing linear feedback path while a write is in progress.
@@ -360,8 +399,9 @@ _tape_heard:
     R2 = DM(_t_separation); R2 = PASS R2; IF NE JUMP _tape_print;
     F0 = DM(T_LAST_L,I5); F1 = DM(T_LAST_R,I5);
 _tape_print:
+    R2 = DM(T_TONE_ALPHA,I5); R2 = PASS R2; IF NE CALL _tape_tone_commit;
     F2 = DM(T_EFF_FEEDBACK,I5); F0 = F0 * F2; F1 = F1 * F2;
-    F2 = DM(_t_dry_l); F0 = F0 + F2; F2 = DM(_t_dry_r); F1 = F1 + F2;
+    R2 = DM(_t_admit); R2 = PASS R2; IF NE CALL _tape_add_input;
     R2 = 0xbf800000; F0 = MAX(F0,F2); F1 = MAX(F1,F2);
     R2 = 0x3f7ffe00; F0 = MIN(F0,F2); F1 = MIN(F1,F2);
     R2 = DM(_t_separation); R2 = PASS R2; IF NE JUMP _tape_pack;
@@ -431,6 +471,22 @@ _tape_dry_sample: DM(I3,M6) = R2;
     R8 = DM(_t_track);
     JUMP _rt_step_next;
 
+// Add fresh input to the write head. The dry monitor uses its own gain.
+_tape_add_input:
+    F2 = DM(_t_dry_l); F0 = F0 + F2; F2 = DM(_t_dry_r); F1 = F1 + F2; RTS;
+
+// Filter only the wet signal on its way back to tape. F0/F1 are stereo
+// feedback, F2 is alpha. The slow monitor can preview without advancing it.
+_tape_tone_commit:
+    CALL _tape_tone_sample;
+    DM(T_TONE_L,I5) = F0; DM(T_TONE_R,I5) = F1;
+    RTS;
+_tape_tone_sample:
+    F3 = DM(T_TONE_L,I5); F4 = DM(T_TONE_R,I5);
+    F0 = F0 - F3; F1 = F1 - F4;
+    F0 = F0 * F2; F1 = F1 * F2;
+    F0 = F0 + F3; F1 = F1 + F4; RTS;
+
 #include "slow-write.inc"
 
 .SECTION/DM seg_dmda;
@@ -458,6 +514,9 @@ _tape_dry_sample: DM(I3,M6) = R2;
 .VAR _t_left;
 .VAR _t_right;
 .VAR _t_gate;
+.VAR _t_admit;
+.VAR _t_throw_input;
+.VAR _t_throw_started;
 .VAR _t_dry_l;
 .VAR _t_dry_r;
 .VAR _t_wet_l;
