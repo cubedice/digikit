@@ -529,6 +529,24 @@ The owner chose to keep the gain (2026-12-02). RATTLE_L1 is gone; the kernel's d
   renders, nothing else of them is written, and the last record is published in L1. `rattle-link`, `rattle-stats`,
   `rattle-ui`, `rattle-ui-sends` and `rattle-alias` pass.
 
+**On the device** **[C]** (2026-12-02, the owner's DTII, image 6b14e4e06fb42cfd: the bench build of 8a98ec981 with the
+placement and the early-out; `~/digikit-data/out/dt2-install-20261202-rattle4/measure4-{stopped,playing}.json`):
+- **The boot ROM takes the block.** It is the first stream with a block in L1 block 2, a FILL block through the L1 alias.
+  The DSP booted, every module and CANOPY came up, and the kernel ran from L1 through all phases. Stock firmware never
+  loads block 2, so this was the open hardware question.
+- **The cost matches the measurement build within about 1 %:**
+
+| | measurement build (216d31a6) | placement (6b14e4e0) |
+| --- | --- | --- |
+| idle, PRE + POST a block | 321 | 377 |
+| PRE call, 16 tracks engaged and silent | 4,681 | 4,715 |
+| PRE call, playing (0.92 tracks on the full path) | 6,827 | 6,846 |
+| a track on the full path, both voice blocks | 2,605 | 2,595 |
+
+- **The small differences** fit the new addresses: the object at `0x300000` instead of `0x310000`, and the L2 objects
+  after it `0x40` lower.
+- **Playing,** the largest block was 82.4 %, and there were no overruns.
+
 ## Open **[O]**
 
 - **Aliasing.** Option 1 is done (above). At the top of DRIVE, reaching stock still needs ADAA1 (about +350 a voice block)

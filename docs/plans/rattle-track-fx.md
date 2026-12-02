@@ -268,6 +268,8 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
    - **Done, the L1 placement (finding 383).** The kernel's data is a second
      DSP object, `src/dsp/rattle-l1.s`, in the port's new `dsp.l1` region (L1
      block 2 below its cache), loaded by the boot stream as one FILL block.
+     On the DTII it boots, and a track on the full path costs 2,595 cycles,
+     as in the measurement build.
 3. **Add the Track FX slot and submenu.** Expose H only for audio tracks and
    only when the adapter can apply RATTLE. Hook turn, draw, and click on the
    track page's native handlers. Test alone, beside one and two custom send

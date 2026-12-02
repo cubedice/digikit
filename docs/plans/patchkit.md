@@ -297,7 +297,8 @@ Spec (decided 2026-10-13):
   L1 are: an all-zero object (`.VAR`s) as one FILL block of 16 bytes, anything else as a plain block
   (`dsp::Stream::append_l1_block`). So L1 data starts as L2 data does, at every DSP boot, with no zeroing of its own. A
   port without the region refuses the module like any missing region (DN2). The rigs place such an object at its L1
-  address too (`RawObject.dataBase`). First user: core/rattle (finding 383, about 30 % fewer cycles a track than from L2).
+  address too (`RawObject.dataBase`). First user: core/rattle (finding 383, about 30 % fewer cycles a track than from L2). On the DTII the boot ROM takes
+  the FILL block into block 2, and RATTLE runs from it (finding 383, "L1 placement", 2026-12-02).
 - **Apply order and conflicts**: dependency topology then id; refuse overlapping bytes after linking, colliding
   claims, unmet requires/conflicts, a region over capacity, or an anchor hash mismatch.
 - **Patch record** `DKPR` (format version, base `syx_sha256`, `id@version` list) in `cf.expansion` when the patch
