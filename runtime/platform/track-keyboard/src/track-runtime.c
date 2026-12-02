@@ -6,6 +6,7 @@
 #include "track-pattern-fw.h"
 #include "track-pool.h"
 #include "track-sequence.h"
+#include "track-step-keys.h"
 #include "track-timeline.h"
 #include "tk-seam.h"
 
@@ -87,6 +88,7 @@ static void notes_update_title(void)
 
 static void close_notes(void)
 {
+    tk_step_keys_close();
     tk_timeline_close();
     if (pool_menu && dk_ui_menu_is_open(pool_menu))
         dk_ui_menu_close(pool_menu);
@@ -121,6 +123,16 @@ bool tk_runtime_learn_note(uint8_t track, uint8_t pitch, uint8_t velocity)
     if (!tk_notes_append(&draft, pitch, velocity))
         dk_ui_toast(dk_ui_core_handle(), "NOTES FULL");
     return true;
+}
+
+uint16_t tk_runtime_edit_mask(void)
+{
+    return tk_step_keys_active(draft.track) ? (uint16_t)(1u << draft.track) : 0;
+}
+
+bool tk_runtime_edit_note(uint8_t track, uint8_t pitch, uint8_t velocity)
+{
+    return tk_step_keys_note(track, pitch, velocity);
 }
 
 static uint32_t pattern_snapshot(void)
@@ -444,7 +456,7 @@ void tk_runtime_touch(uint8_t track)
     if (track >= TK_TRACKS)
         return;
     tk_runtime_init();
-    if (draft.open && draft.track != track)
+    if (draft.track != track && (draft.open || tk_step_keys_active(draft.track)))
         close_notes();
     if (polling)
         poll();
@@ -884,6 +896,60 @@ static void notes_fill(dk_ui_menu *m, void *unused)
         notes_play_pitches(m);
 }
 
+static bool open_notes_menu(void)
+{
+    notes_update_title();
+    dk_ui_menu_select(notes_menu, 0);
+    if (dk_ui_menu_open(notes_menu) < 0) {
+        draft.open = false;
+        return false;
+    }
+    return true;
+}
+
+static void step_keys_details(void *unused)
+{
+    (void)unused;
+    if (tk_pattern_fw_note_step(editing_pattern, draft.track, draft.step) &&
+        tk_notes_open(draft.track, draft.step, true, &draft))
+        open_notes_menu();
+}
+
+static bool open_step_keys(void)
+{
+    TkParams params;
+    uint16_t locks;
+    if (!tk_trig_lock_display(draft.track, draft.step, &params, &locks))
+        return false;
+
+    const TkSeed *seed = tk_pattern_seed(draft.pattern, draft.track, draft.step);
+    TkSeedNote root = {.velocity = 100};
+    TkRecipe opening = draft.recipe;
+    uint8_t note_count;
+    if (seed) {
+        note_count = seed->count;
+        root = seed->notes[0];
+    } else {
+        uint8_t pitches[4];
+        note_count = tk_sequence_native_pitches(editing_pattern, draft.track, draft.step,
+                                                kind[draft.track] == TK_NATIVE_MIDI, pitches);
+        if (!note_count)
+            return false;
+        root.pitch = pitches[0];
+    }
+
+    if (params.chord == TK_CHORD_PLAY) {
+        /* A played phrase can have independently timed notes. Keep its
+         * existing NOTES workflow instead of collapsing it into a chord. */
+        if (note_count != 1)
+            return false;
+        opening = (TkRecipe){.count = 1};
+    } else if (params.chord != TK_CHORD_USER) {
+        return false;
+    }
+    return tk_step_keys_open(&draft, &root, &opening, step_keys_details, NULL);
+}
+
 bool tk_trig_open_notes(uint8_t track, int step)
 {
     static const dk_ui_menu_desc desc = {.name = "track-keyboard/notes",
@@ -904,16 +970,17 @@ bool tk_trig_open_notes(uint8_t track, int step)
         }
         if (!tk_notes_open(track, step < 0 ? 0 : (uint8_t)step, step >= 0, &draft))
             return false;
-        notes_dirty = notes_existing_step = false;
+        notes_dirty = false;
     }
     notes_choosing_step = draft.learn = false;
-    notes_update_title();
-    dk_ui_menu_select(notes_menu, 0);
-    if (dk_ui_menu_open(notes_menu) < 0) {
+    notes_existing_step =
+        draft.step_scope && tk_pattern_fw_note_step(editing_pattern, draft.track, draft.step);
+    if (step >= 0 && notes_existing_step && !notes_dirty && open_step_keys()) {
         draft.open = false;
-        return false;
+        tk_midi_poll();
+        return true;
     }
-    return true;
+    return open_notes_menu();
 }
 
 static uint16_t pool_original, pool_request;
@@ -1160,6 +1227,8 @@ int tk_picker_key(uint32_t key, uint32_t flags)
         return 1;
     if (!(flags & 1u) || (flags & 8u) || (picker_foreign & bit))
         return 0;
+    if (tk_step_keys_active(draft.track))
+        return 0; /* The editor owns the keys through its screen callback. */
     unsigned mode = picker_front();
     if (mode == PICKER_OFF && index < 16 && !dk_fw_input_key_down(KEY_TRACK) &&
         !dk_fw_input_key_down(KEY_PATTERN)) {
@@ -1216,6 +1285,9 @@ int tk_picker_key(uint32_t key, uint32_t flags)
 
 int tk_picker_led(uint32_t logical)
 {
+    int editor = tk_step_keys_led(logical - LED_TRIG);
+    if (editor >= 0)
+        return editor;
     unsigned mode = picker_front();
     if (mode == PICKER_STEP && logical >= LED_PAGE && logical < LED_PAGE + TK_STEPS / 16)
         return logical - LED_PAGE == note_bank ? 0x0a : 0x02;

@@ -70,7 +70,9 @@ an entry, choose a reference note, clear the recipe or configure a silent
 chord selector for a track. The APPLY row identifies the track and step
 when editing a step recipe. In grid recording,
 hold a step and use FUNC with the CHRD encoder click to edit its private
-recipe. In NOTES, RIGHT then EDIT STEP lights the existing note trigs.
+recipe. A saved chord or single played note opens the keyboard editor.
+Other steps open the detailed NOTES list. In NOTES, RIGHT then EDIT STEP
+lights the existing note trigs.
 Tap a lit TRIG to edit its step. PAGE moves through banks of 16 steps.
 You can also select a step with the arrow keys or LEVEL/DATA, then press YES.
 In PLAY, read-only rows show absolute note names from the saved recording,
@@ -83,6 +85,8 @@ encoder with steps held sets a lock. Clicking an
 encoder without turning clears its lock. The stock recorder chooses the
 step for played notes. The extension keeps up to 16 ordered pitches and
 their individual timing within each of 32 captured steps per pattern.
+A track allocates its temporary recording history on its first recorded
+note and reuses that memory across patterns.
 
 ### Build chords
 
@@ -129,6 +133,14 @@ In step recording, hold KEYBOARD to use the BUILD root pads, scale
 lights, and chord-type pads. The chord-type pads set the voicing for
 the next root without placing a trig. Each recorded root stores its
 opening voicing. ARP can traverse the full chord on a one-voice track.
+
+The step keyboard shows the track, step, and selected voicing. The piano
+shows two octaves. The TRIG 1–12 lights show the notes in the active
+octave, starting at C. Tap a key or play a MIDI note routed to that track
+to add or remove its pitch. UP and DOWN change octave. LEFT and RIGHT
+select the opening chord or a timed change. YES saves the draft to the
+step and NO discards it. Press B before editing to open NOTES for
+individual velocities and timing.
 
 From a recorded step's NOTES view, open **CHORD CHANGES** to see its
 opening chord and timed voicings. Select START to audition the opening

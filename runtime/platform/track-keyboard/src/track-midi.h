@@ -21,6 +21,8 @@ void tk_midi_cancel_track(uint8_t track);
 
 /* UI task editor callbacks. */
 uint16_t tk_runtime_learn_mask(void);
+uint16_t tk_runtime_edit_mask(void);
+bool tk_runtime_edit_note(uint8_t track, uint8_t pitch, uint8_t velocity);
 bool tk_runtime_learn_note(uint8_t track, uint8_t pitch, uint8_t velocity);
 void tk_runtime_midi_busy(void);
 

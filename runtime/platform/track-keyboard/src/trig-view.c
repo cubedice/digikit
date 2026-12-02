@@ -975,6 +975,9 @@ uint8_t tk_trig_key(uint8_t *view, uint8_t *event)
             const TrigCell *cell = &(page == ARP_PAGE ? arp : keys)[i];
             if (click_step >= 0) {
                 if (click_modified && cell->control == TK_CTL_CHORD && tk_trig_open_notes) {
+                    /* The stock grid would toggle the trig on release if the
+                     * hold were still treated as an unedited tap. */
+                    tk_trig_stock_mark_edited(word(view, EDITOR), 1);
                     tk_trig_open_notes(track, click_step);
                 } else if (!click_modified && cell->control < TK_CTL_VOICES) {
                     uint32_t steps[4];

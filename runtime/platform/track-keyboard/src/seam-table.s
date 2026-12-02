@@ -6,8 +6,8 @@
     .globl tk_image
 tk_image:
     .long 0x544b5331
-    .long 12
-    .long 71
+    .long 13
+    .long 77
     .long tk_defaults
     .long tk_track_defaults
     .long tk_rate_division
@@ -62,6 +62,12 @@ tk_image:
     .long pp_transport_running
     .long tk_timeline_open
     .long tk_timeline_close
+    .long tk_step_keys_init
+    .long tk_step_keys_open
+    .long tk_step_keys_close
+    .long tk_step_keys_active
+    .long tk_step_keys_note
+    .long tk_step_keys_led
     .long cp_valid
     .long ilp_event_pair
     .long instrument_lock_source

@@ -10,6 +10,7 @@ use dkrt_svc_track_keyboard::seam::{usable, INFO};
 #[cfg(target_arch = "m68k")]
 extern "C" {
     pub fn tk_vec_table();
+    fn tk_step_keys_init(ctx: *mut u8);
     /// The copy of the image table (`seam.s`, bss).
     static mut tk_img: [u32; dkrt_svc_track_keyboard::seam::WORDS];
 }
@@ -41,6 +42,11 @@ impl<C: CoreApi> Provider<C> for TrackKeyboardFile {
         // SAFETY: `start_in` runs once, in the file's `init`
         match unsafe { setup(core) } {
             dkrt_sdk::OK => {
+                #[cfg(target_arch = "m68k")]
+                // SAFETY: the service's init context is still active, so the UI can record its owner.
+                unsafe {
+                    tk_step_keys_init(dkrt_svc_rt::init_ctx());
+                }
                 slot.write(TrackKeyboardFile);
                 Ok(())
             }

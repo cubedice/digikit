@@ -393,3 +393,13 @@ tk_trig_pitch_name:
 1:
     moveq #0,%d0
     rts
+    .globl tk_notes_commit
+tk_notes_commit:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 164(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
