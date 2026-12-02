@@ -891,14 +891,15 @@ static bool open_step_keys(void)
     bool opened = false;
     if (params.chord == TK_CHORD_PLAY && !notes->change_count) {
         if (saved || notes->count > 1 || params.arp || params.poly) {
-            opened =
-                tk_step_keys_open(&draft, &notes->notes[0], &draft.recipe, notes, saved != NULL);
+            opened = tk_step_keys_open(&draft, &notes->notes[0], &draft.recipe, notes,
+                                       saved != NULL, NULL);
         } else if (notes->count == 1) {
             TkRecipe opening = {.count = 1};
-            opened = tk_step_keys_open(&draft, &notes->notes[0], &opening, NULL, false);
+            opened = tk_step_keys_open(&draft, &notes->notes[0], &opening, NULL, false, NULL);
         }
-    } else if (params.chord == TK_CHORD_USER) {
-        opened = tk_step_keys_open(&draft, &notes->notes[0], &draft.recipe, NULL, false);
+    } else if (params.chord != TK_CHORD_BUILD) {
+        const TkParams *fixed = params.chord == TK_CHORD_USER ? NULL : &params;
+        opened = tk_step_keys_open(&draft, &notes->notes[0], &draft.recipe, NULL, false, fixed);
     }
     if (opened) {
         draft.open = false;

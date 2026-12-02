@@ -144,8 +144,9 @@ UP and DOWN change the octave. LEFT and RIGHT select the opening chord or a
 timed change. Press B for MORE, then use UP/DOWN to select a note and
 LEFT/RIGHT to edit it. The panel or MIDI keyboard replaces the selected
 pitch in MORE. Press C to select velocity or change timing when available.
-Press B again to return to KEYS. In PLAY recordings, moving a pitch preserves
-its attack time, velocity and release. Press A to hear the selected voicing
+Press B again to return to KEYS. A named chord opens with its actual inversion.
+Saving pitch edits makes it a USER recipe on that step. In PLAY recordings,
+moving a pitch preserves its attack time, velocity and release. Press A to hear the selected voicing
 while transport is stopped. YES saves from either view, and NO discards the
 draft. Starting and stopping transport leaves the draft open on the same step.
 

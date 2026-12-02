@@ -107,6 +107,9 @@ typedef struct {
     TkRecipeNote notes[TK_NOTES];
 } TkRecipe;
 
+/* Resolve a named chord exactly as a native trig would voice it. */
+bool tk_fixed_chord_recipe(const TkParams *params, uint8_t root, TkRecipe *out);
+
 typedef struct {
     uint8_t pitch, velocity;
     uint32_t delay_us;

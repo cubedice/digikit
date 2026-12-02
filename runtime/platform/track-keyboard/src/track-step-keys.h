@@ -6,7 +6,7 @@
 
 void tk_step_keys_init(dk_module_ctx *ctx);
 bool tk_step_keys_open(const TkNotesDraft *notes, const TkSeedNote *root, const TkRecipe *opening,
-                       const TkSeed *play, bool recorded);
+                       const TkSeed *play, bool recorded, const TkParams *fixed);
 void tk_step_keys_close(void);
 bool tk_step_keys_active(uint8_t track);
 /* True when the editor owns the note. Only note-on changes membership. */

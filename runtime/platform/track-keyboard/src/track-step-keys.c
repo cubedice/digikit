@@ -555,8 +555,14 @@ static int32_t key(void *arg, dk_key key, uint32_t flags)
 }
 
 bool tk_step_keys_open(const TkNotesDraft *notes, const TkSeedNote *root, const TkRecipe *opening,
-                       const TkSeed *play, bool recorded)
+                       const TkSeed *play, bool recorded, const TkParams *fixed)
 {
+    TkRecipe named;
+    if (fixed) {
+        if (!root || !tk_fixed_chord_recipe(fixed, root->pitch, &named))
+            return false;
+        opening = &named;
+    }
     if (!ui || editor.view || !notes || !notes->open || !notes->step_scope || !root ||
         (play ? !tk_seed_valid(play) || play->change_count
               : !opening_valid(opening, root->pitch)) ||

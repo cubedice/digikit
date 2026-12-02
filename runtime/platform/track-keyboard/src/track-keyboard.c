@@ -369,7 +369,7 @@ void tk_set_memory(TkState *s, const TkChordMemory *memory)
         s->memory = (TkChordMemory){0};
 }
 
-static uint8_t chord(const TkState *s, TkKey root, bool direct, TkPitch *notes)
+static uint8_t fixed_chord(const TkParams *params, TkKey root, TkPitch *notes)
 {
     static const int8_t shape[TK_CHORD_COUNT][4] = {
         [TK_CHORD_MAJ] = {0, 4, 7, -1},  [TK_CHORD_MAJ6] = {0, 4, 7, 9},
@@ -379,6 +379,36 @@ static uint8_t chord(const TkState *s, TkKey root, bool direct, TkPitch *notes)
         [TK_CHORD_DIM] = {0, 3, 6, -1},  [TK_CHORD_MIN7] = {0, 3, 7, 10},
         [TK_CHORD_MAJ7] = {0, 4, 7, 11}, [TK_CHORD_AUG] = {0, 4, 8, -1},
     };
+    uint8_t n = 0;
+    const int8_t *intervals = shape[params->chord];
+    uint8_t size = intervals[3] < 0 ? 3 : 4;
+    uint8_t inv =
+        params->voicing >= TK_VOICE_INV1 ? (uint8_t)(params->voicing - TK_VOICE_INV1 + 1) : 0;
+    for (uint8_t i = 0; i < size; ++i) {
+        uint8_t j = params->voicing == TK_VOICE_OPEN
+                        ? (i == 0 ? 0 : (i == size - 1 ? 1 : (uint8_t)(i + 1)))
+                        : (uint8_t)((i + inv) % size);
+        int offset =
+            intervals[j] + (j < inv || (params->voicing == TK_VOICE_OPEN && j == 1) ? 12 : 0);
+        append(notes, &n, TK_NOTES, root.pitch + offset, root.velocity, root.glide_ticket);
+    }
+    return n;
+}
+
+bool tk_fixed_chord_recipe(const TkParams *params, uint8_t root, TkRecipe *out)
+{
+    if (!tk_valid(params) || root > 127 || params->chord == TK_CHORD_PLAY ||
+        params->chord == TK_CHORD_USER || params->chord == TK_CHORD_BUILD)
+        return false;
+    TkPitch pitches[TK_BUILD_NOTES];
+    *out = (TkRecipe){.count = fixed_chord(params, (TkKey){.pitch = root}, pitches)};
+    for (uint8_t i = 0; i < out->count; ++i)
+        out->notes[i].interval = (int8_t)(pitches[i].pitch - root);
+    return out->count != 0;
+}
+
+static uint8_t chord(const TkState *s, TkKey root, bool direct, TkPitch *notes)
+{
     uint8_t n = 0;
     TkRecipe built;
     const TkRecipe *recipe = &s->user;
@@ -397,19 +427,7 @@ static uint8_t chord(const TkState *s, TkKey root, bool direct, TkPitch *notes)
         }
         return n;
     }
-    const int8_t *intervals = shape[s->params.chord];
-    uint8_t size = intervals[3] < 0 ? 3 : 4;
-    uint8_t inv =
-        s->params.voicing >= TK_VOICE_INV1 ? (uint8_t)(s->params.voicing - TK_VOICE_INV1 + 1) : 0;
-    for (uint8_t i = 0; i < size; ++i) {
-        uint8_t j = s->params.voicing == TK_VOICE_OPEN
-                        ? (i == 0 ? 0 : (i == size - 1 ? 1 : (uint8_t)(i + 1)))
-                        : (uint8_t)((i + inv) % size);
-        int offset =
-            intervals[j] + (j < inv || (s->params.voicing == TK_VOICE_OPEN && j == 1) ? 12 : 0);
-        append(notes, &n, TK_NOTES, root.pitch + offset, root.velocity, root.glide_ticket);
-    }
-    return n;
+    return fixed_chord(&s->params, root, notes);
 }
 
 static uint8_t input(TkState *s, bool live, bool direct, TkPitch *notes)

@@ -1607,10 +1607,25 @@ static void edit_play_preserves_recorded_notes(void)
     assert(tk_service_set_backend(0, NULL));
 }
 
+static void named_step_recipe_matches_fixed_voicing(void)
+{
+    TkParams params = tk_defaults();
+    params.chord = TK_CHORD_DOM7;
+    params.voicing = TK_VOICE_OPEN;
+    TkRecipe recipe;
+    assert(tk_fixed_chord_recipe(&params, 62, &recipe));
+    expect_build(recipe, (const int8_t[]){0, 7, 10, 16}, 4);
+    assert(tk_fixed_chord_recipe(&params, 125, &recipe));
+    expect_build(recipe, (const int8_t[]){0}, 1);
+    params.chord = TK_CHORD_PLAY;
+    assert(!tk_fixed_chord_recipe(&params, 62, &recipe));
+}
+
 int main(void)
 {
     notes_timeline_edits_and_audition();
     edit_play_preserves_recorded_notes();
+    named_step_recipe_matches_fixed_voicing();
     direct_notes();
     live_retrigs_keep_owned_pitches();
     full_pitch_pool_from_two_ports();
