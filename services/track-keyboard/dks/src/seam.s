@@ -290,55 +290,175 @@ tk_step_keys_note:
 tk_step_keys_led:
     movea.l tk_img+248,%a1
     jmp (%a1)
+    .globl tk_build_chord
+tk_build_chord:
+    movea.l tk_img+252,%a1
+    jmp (%a1)
+    .globl tk_memory_chord
+tk_memory_chord:
+    movea.l tk_img+256,%a1
+    jmp (%a1)
+    .globl tk_resolve_build
+tk_resolve_build:
+    movea.l tk_img+260,%a1
+    jmp (%a1)
+    .globl tk_build_scale
+tk_build_scale:
+    movea.l tk_img+264,%a1
+    jmp (%a1)
+    .globl tk_build_limit
+tk_build_limit:
+    movea.l tk_img+268,%a1
+    jmp (%a1)
+    .globl tk_held_build
+tk_held_build:
+    movea.l tk_img+272,%a1
+    jmp (%a1)
+    .globl tk_set_build
+tk_set_build:
+    movea.l tk_img+276,%a1
+    jmp (%a1)
+    .globl tk_set_memory
+tk_set_memory:
+    movea.l tk_img+280,%a1
+    jmp (%a1)
+    .globl tk_revoice_build
+tk_revoice_build:
+    movea.l tk_img+284,%a1
+    jmp (%a1)
+    .globl tk_init
+tk_init:
+    movea.l tk_img+288,%a1
+    jmp (%a1)
+    .globl tk_set_backend
+tk_set_backend:
+    movea.l tk_img+292,%a1
+    jmp (%a1)
+    .globl tk_set_copies
+tk_set_copies:
+    movea.l tk_img+296,%a1
+    jmp (%a1)
+    .globl tk_configure
+tk_configure:
+    movea.l tk_img+300,%a1
+    jmp (%a1)
+    .globl tk_arp_traversal
+tk_arp_traversal:
+    movea.l tk_img+304,%a1
+    jmp (%a1)
+    .globl tk_press
+tk_press:
+    movea.l tk_img+308,%a1
+    jmp (%a1)
+    .globl tk_press_gesture
+tk_press_gesture:
+    movea.l tk_img+312,%a1
+    jmp (%a1)
+    .globl tk_release
+tk_release:
+    movea.l tk_img+316,%a1
+    jmp (%a1)
+    .globl tk_pedal
+tk_pedal:
+    movea.l tk_img+320,%a1
+    jmp (%a1)
+    .globl tk_clear_source
+tk_clear_source:
+    movea.l tk_img+324,%a1
+    jmp (%a1)
+    .globl tk_panic
+tk_panic:
+    movea.l tk_img+328,%a1
+    jmp (%a1)
+    .globl tk_mute_output
+tk_mute_output:
+    movea.l tk_img+332,%a1
+    jmp (%a1)
+    .globl tk_retire_arp
+tk_retire_arp:
+    movea.l tk_img+336,%a1
+    jmp (%a1)
+    .globl tk_manual_retrig_voice
+tk_manual_retrig_voice:
+    movea.l tk_img+340,%a1
+    jmp (%a1)
+    .globl tk_retrig_live
+tk_retrig_live:
+    movea.l tk_img+344,%a1
+    jmp (%a1)
+    .globl tk_seed
+tk_seed:
+    movea.l tk_img+348,%a1
+    jmp (%a1)
+    .globl tk_stop_seed
+tk_stop_seed:
+    movea.l tk_img+352,%a1
+    jmp (%a1)
+    .globl tk_stop_transport
+tk_stop_transport:
+    movea.l tk_img+356,%a1
+    jmp (%a1)
+    .globl tk_pattern_boundary
+tk_pattern_boundary:
+    movea.l tk_img+360,%a1
+    jmp (%a1)
+    .globl tk_valid_tempo
+tk_valid_tempo:
+    movea.l tk_img+364,%a1
+    jmp (%a1)
+    .globl tk_tick
+tk_tick:
+    movea.l tk_img+368,%a1
+    jmp (%a1)
     .globl cp_valid
 cp_valid:
-    movea.l tk_img+252,%a1
+    movea.l tk_img+372,%a1
     jmp (%a1)
     .globl ilp_event_pair
 ilp_event_pair:
-    movea.l tk_img+256,%a1
+    movea.l tk_img+376,%a1
     jmp (%a1)
     .globl instrument_lock_source
 instrument_lock_source:
-    movea.l tk_img+260,%a1
+    movea.l tk_img+380,%a1
     jmp (%a1)
     .globl instrument_locked_sound
 instrument_locked_sound:
-    movea.l tk_img+264,%a1
+    movea.l tk_img+384,%a1
     jmp (%a1)
     .globl instrument_src_track_keyboard
 instrument_src_track_keyboard:
-    movea.l tk_img+268,%a1
+    movea.l tk_img+388,%a1
     jmp (%a1)
     .globl instrument_track_keyboard_lanes
 instrument_track_keyboard_lanes:
-    movea.l tk_img+272,%a1
+    movea.l tk_img+392,%a1
     jmp (%a1)
     .globl instrument_track_keyboard_legacy
 instrument_track_keyboard_legacy:
-    movea.l tk_img+276,%a1
+    movea.l tk_img+396,%a1
     jmp (%a1)
     .globl instrument_track_keyboard_locked_note
 instrument_track_keyboard_locked_note:
-    movea.l tk_img+280,%a1
+    movea.l tk_img+400,%a1
     jmp (%a1)
     .globl instrument_track_keyboard_controller
 instrument_track_keyboard_controller:
-    movea.l tk_img+284,%a1
+    movea.l tk_img+404,%a1
     jmp (%a1)
     .globl instrument_track_owned
 instrument_track_owned:
-    movea.l tk_img+288,%a1
+    movea.l tk_img+408,%a1
     jmp (%a1)
     .globl rtm_is_type
 rtm_is_type:
-    movea.l tk_img+292,%a1
+    movea.l tk_img+412,%a1
     jmp (%a1)
     .globl ip_glide_live_event
 ip_glide_live_event:
-    movea.l tk_img+296,%a1
+    movea.l tk_img+416,%a1
     jmp (%a1)
     .bss
     .balign 4
     .globl tk_img
-tk_img: .space 308
+tk_img: .space 428

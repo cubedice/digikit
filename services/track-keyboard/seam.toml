@@ -8,7 +8,7 @@
 # firmware runs stock: no ARP or KEYS page, no track keyboard, the stock step edits, MIDI routes and sequencer records.
 # Changing the order or the count changes the layout: bump `version`.
 # Match the shared CpPreset Sound and track-keyboard layout.
-version = 13
+version = 14
 
 [output]
 service_file = "services/track-keyboard.dks"
@@ -86,7 +86,9 @@ info = "tk_image"
 symbol = "tk_image"
 magic = 0x544b5331 # "TKS1"
 # the pattern storage, the parameter and seed validators, the pool frame writer and the stock step prologues that stay in the
-# image (the boot's project load runs them before a card service is bound), and the runtime and UI functions of the image
+# image (the boot's project load runs them before a card service is bound), the runtime and UI functions of the image, and the
+# chord and arpeggiator engine (track-keyboard.c: it calls nothing of the service, and in the image its code and relocations stay
+# out of the service file, which the runtime's staging buffer limits)
 functions = [
     "tk_defaults", "tk_track_defaults", "tk_rate_division", "tk_valid", "tk_valid_recipe", "tk_seed_valid", "tk_pattern_seed",
     "tk_get_control", "tk_set_control", "tk_assign_helpers", "tk_set_lock", "tk_clear_lock", "tk_resolve_step",
@@ -103,6 +105,11 @@ functions = [
     "tk_timeline_open", "tk_timeline_close",
     "tk_step_keys_init", "tk_step_keys_open", "tk_step_keys_close",
     "tk_step_keys_active", "tk_step_keys_note", "tk_step_keys_led",
+    "tk_build_chord", "tk_memory_chord", "tk_resolve_build", "tk_build_scale", "tk_build_limit", "tk_held_build",
+    "tk_set_build", "tk_set_memory", "tk_revoice_build", "tk_init", "tk_set_backend", "tk_set_copies", "tk_configure",
+    "tk_arp_traversal", "tk_press", "tk_press_gesture", "tk_release", "tk_pedal", "tk_clear_source", "tk_panic",
+    "tk_mute_output", "tk_retire_arp", "tk_manual_retrig_voice", "tk_retrig_live", "tk_seed", "tk_stop_seed",
+    "tk_stop_transport", "tk_pattern_boundary", "tk_valid_tempo", "tk_tick",
 ]
 # functions of other adapters that may be missing from the image (0 then): the moved code tests TK_HAVE(name) before a call.
 # CANOPY's host (core/instrument-play, its forwarders into services/instrument.dks) and RELAY's type check (core/relay-track).

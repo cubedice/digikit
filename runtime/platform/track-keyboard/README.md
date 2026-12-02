@@ -3,7 +3,9 @@
 The DTII OS 1.17 adapter adds ARP and KEYS after the original TRIG pages of
 every audio and MIDI track. It is part of the fork's hardware image
 (`canopy-overloop-prism`) and of any image built with `core/track-keyboard`.
-The image keeps the pattern storage and the hook sites; the player runs from
+The image keeps the pattern storage, the hook sites and the chord and
+arpeggiator engine (`track-keyboard.c`, so that the service file fits the
+runtime's staging buffer); the player runs from
 `services/track-keyboard.dks`, which the image asks the boot for itself, so
 it needs no module: it starts through its image tick once the file is
 loaded and plays through `core/keyboard-panel`, the KEYBOARD view handler.

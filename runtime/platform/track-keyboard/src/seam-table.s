@@ -6,8 +6,8 @@
     .globl tk_image
 tk_image:
     .long 0x544b5331
-    .long 13
-    .long 77
+    .long 14
+    .long 107
     .long tk_defaults
     .long tk_track_defaults
     .long tk_rate_division
@@ -68,6 +68,36 @@ tk_image:
     .long tk_step_keys_active
     .long tk_step_keys_note
     .long tk_step_keys_led
+    .long tk_build_chord
+    .long tk_memory_chord
+    .long tk_resolve_build
+    .long tk_build_scale
+    .long tk_build_limit
+    .long tk_held_build
+    .long tk_set_build
+    .long tk_set_memory
+    .long tk_revoice_build
+    .long tk_init
+    .long tk_set_backend
+    .long tk_set_copies
+    .long tk_configure
+    .long tk_arp_traversal
+    .long tk_press
+    .long tk_press_gesture
+    .long tk_release
+    .long tk_pedal
+    .long tk_clear_source
+    .long tk_panic
+    .long tk_mute_output
+    .long tk_retire_arp
+    .long tk_manual_retrig_voice
+    .long tk_retrig_live
+    .long tk_seed
+    .long tk_stop_seed
+    .long tk_stop_transport
+    .long tk_pattern_boundary
+    .long tk_valid_tempo
+    .long tk_tick
     .long cp_valid
     .long ilp_event_pair
     .long instrument_lock_source
