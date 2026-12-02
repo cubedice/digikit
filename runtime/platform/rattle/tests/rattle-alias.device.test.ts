@@ -14,7 +14,7 @@ import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { withSession } from '@digi/regression/session-handle.ts';
-import { record, type Settings } from './record.ts';
+import { driveCurve, record, type Settings } from './record.ts';
 import { aliasing, blackmanHarris, power } from './spectrum.ts';
 
 // The aliasing of RATTLE against the stock overdrive at its maximum (finding 383), in the emulated DTII with the SHARC core. Two cards
@@ -25,7 +25,7 @@ import { aliasing, blackmanHarris, power } from './spectrum.ts';
 // Results go to out/rattle-alias.json.
 
 const RATE = 48_000;
-const DRIVES = [4, 16, 64, 256];
+const DRIVES = [32, 64, 95, 127]; // cooked as src/cf/cook.c does (option 1, finding 383)
 const SIZE = 8192;
 const hex8 = (value: number) => (value >>> 0).toString(16).padStart(8, '0');
 
@@ -174,7 +174,7 @@ function suite(name: string, tones: [number, number]) {
           frequency, dry: { rms: dry.rms, ...measure(dry.left, frequency) }, over: { rms: over.rms, ...measure(over.left, frequency) },
         };
         for (const drive of DRIVES) {
-          await send(track - 1, { drive, sag: 0 });
+          await send(track - 1, { ...driveCurve(drive), sag: 0 });
           const wet = await render(`${name}-${track}-rattle-${drive}`, track, true);
           row[`rattle${drive}`] = { rms: wet.rms, ...measure(wet.left, frequency) };
           if (wet.words) {

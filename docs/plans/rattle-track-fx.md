@@ -237,9 +237,11 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
      the listening review. Aliasing (finding 383): from DRIVE 64 up RATTLE
      aliases 9 to 49 dB more than stock OVER at its maximum, which also
      saturates far less; first-order ADAA would take 14 to 19 dB off for about
-     +350 instructions a voice block, 2x oversampling less for more. Choose
-     between a lower DRIVE top, less pre-emphasis at high drive, ADAA, or
-     accepting it after a listening review.
+     +350 instructions a voice block, 2x oversampling less for more. The
+     owner chose option 1: the DRIVE top eased to x32 and pre-emphasis
+     falling with DRIVE (done). DRIVE 64 is now at stock's level on a quiet
+     tone; DRIVE 127 stays 26 to 43 dB over: ADAA, or accepting it, after
+     the listening review.
    - **Done, the cost (finding 383).** A track's two blocks run as the SIMD
      lanes and the passes are pipelined: 582 instructions a voice block at
      full mix, 859 at worst (a cabinet crossfade), against 1,737 before and

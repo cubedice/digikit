@@ -5,10 +5,13 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect } from 'vitest';
-import { RawRig } from '@digi/sharc-rig-kit';
+import { applyConditionals, RawRig } from '@digi/sharc-rig-kit';
 import { record, w2f, f2w, type Settings } from './record.ts';
 
-export const source = readFileSync(path.resolve(import.meta.dirname, '../src/dsp/rattle.s'), 'utf8').replaceAll('\r\n', '\n');
+const raw = readFileSync(path.resolve(import.meta.dirname, '../src/dsp/rattle.s'), 'utf8').replaceAll('\r\n', '\n');
+/** The production kernel, and the source with the build options `defines` (RATTLE_BENCH, RATTLE_BENCH_POST). */
+export const source = applyConditionals(raw, []);
+export const variant = (defines: string[]) => applyConditionals(raw, defines);
 const PRE_NEXT = 0xb9f100;
 const POST_NEXT = 0xb9f200;
 const TABLE = 0x200c0000; // byte address of the 32 block pointers (free L2 above the module data)
@@ -21,10 +24,11 @@ export class Kernel {
   private constructor(rig: RawRig) {
     this.rig = rig;
   }
-  static async open(): Promise<Kernel> {
+  /** The kernel of `text` (the production source by default); `externs` adds stand-ins for its other imports. */
+  static async open(text = source, externs: Record<string, number> = {}): Promise<Kernel> {
     const rig = await RawRig.open({
-      objects: [{ text: source, base: 0xb90000 }],
-      externs: { _rt_pre_next: PRE_NEXT, _rt_post_next: POST_NEXT },
+      objects: [{ text, base: 0xb90000 }],
+      externs: { _rt_pre_next: PRE_NEXT, _rt_post_next: POST_NEXT, ...externs },
       returnSw: PRE_NEXT,
       breaks: [PRE_NEXT, POST_NEXT],
     });
@@ -39,7 +43,7 @@ export class Kernel {
     words.forEach((w, i) => this.rig.poke(this.rig.data._rt_stage! / 4 + 16 * slot + i, w));
   }
   async published(track: number): Promise<number[]> {
-    return (await this.rig.peek(this.rig.data._rt_rec! / 4 + 16 * track, 9)).map((w) => w ?? 0);
+    return (await this.rig.peek(this.rig.data._rt_rec! / 4 + 16 * track, 10)).map((w) => w ?? 0);
   }
   async state(track: number): Promise<number[]> {
     return (await this.rig.peek(this.rig.data._rt_state! / 4 + 32 * track, 32)).map((w) => w ?? 0);

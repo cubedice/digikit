@@ -10,8 +10,8 @@ const harness = buildCHarness({
   optimize: '-O2',
 });
 
-/** The makeup gain at DRIVE 0, 16, ..., 128 in dB (cook.c's rt_makeup, finding 382). */
-const MAKEUP = [-5.6, -10.6, -13.5, -14.3, -14.6, -14.7, -14.8, -14.8, -14.9];
+/** The makeup gain at DRIVE 0, 16, ..., 128 in dB (cook.c's rt_makeup, findings 382 and 383). */
+const MAKEUP = [-5.6, -10.4, -13.1, -14.1, -14.4, -14.6, -14.7, -14.7, -14.7];
 
 function makeupDb(drive: number): number {
   const d = Math.min(drive, 127);
@@ -42,6 +42,7 @@ function cook(c: Case): number[] {
 /** The record the header of cook.c describes, as floats where the record has floats. */
 function expected(c: Case) {
   const drive = Math.min(c.drive, 127);
+  const x = drive / 127;
   const t = Math.max(-1, Math.min(1, (Math.min(c.tone, 127) - 64) / 63));
   const high = 2 ** (1.5 * t);
   const low = 2 ** -t;
@@ -50,7 +51,8 @@ function expected(c: Case) {
   return {
     flags: (c.rout & 1) | ((c.cab > 2 ? 1 : c.cab) << 1),
     mix: Math.min(c.rat, 127) / 127,
-    drive: 2 ** ((8 * drive) / 127),
+    drive: 2 ** (x * (8 - 3 * x)),
+    pre: 0.5 - 0.38 * x * x,
     bias: 0.12,
     sag: (8 * Math.min(c.sag, 127)) / 127,
     lowMinusHigh: (low - high) * gain,
@@ -83,7 +85,8 @@ describe('cooking', () => {
     close(w2f(rec[6]!), want.lowMinusHigh);
     close(w2f(rec[7]!), want.high);
     expect(rec[8]).toBe(((c.pattern << 8) | c.track) >>> 0);
-    expect(rec.slice(9, 15)).toEqual([0, 0, 0, 0, 0, 0]);
+    close(w2f(rec[9]!), want.pre);
+    expect(rec.slice(10, 15)).toEqual([0, 0, 0, 0, 0]);
   });
 
   test('a cleared track is version 0 with its owner and nothing else', () => {

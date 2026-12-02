@@ -9,7 +9,8 @@
 //   0 version << 24 | sequence (the head); version 1, any other is an absent record (zero mix)
 //   1 flags: bit 0 the route (0 PRE, 1 POST), bits 1-2 the cabinet (0 OPEN, 1 BOX, 2 RADIO)
 //   2 mix 0..1, 3 drive gain, 4 bias, 5 sag depth, 6 (low gain - high gain) * out, 7 high gain * out (floats)
-//   8 owner: pattern << 8 | track (the DSP checks the track; the sender checks the pattern); 15 the tail, equal to word 0
+//   8 owner: pattern << 8 | track (the DSP checks the track; the sender checks the pattern)
+//   9 pre-emphasis k (float; the cooking lowers it as DRIVE rises, finding 383); 15 the tail, equal to word 0
 // State, _rt_state, 32 words a track:
 //   0 mix now, 1 sag envelope, 2 drive gain now, 3 route now, 4 cabinet now, 5 next cabinet, 6 crossfade 0..1,
 //   7 live (0: the next engaged block clears the filters); 8-23 the filters as pairs, block 2t then block 2t + 1:
@@ -21,7 +22,7 @@
 // at mix 0 with target 0 costs a few tests and no sample loop. A cabinet change runs both cabinets and crossfades them
 // over 8 blocks. The drive gain is the record's divided by (1 + sag depth * envelope), smoothed per block; the envelope is
 // the previous block's input peak with a 0.97-a-block release.
-// Per sample: e = x + 0.5 (x - x1); u = clip(g e + b, 1); y = u (1.5 - 0.5 u^2); the same on y + b; d = y - dcx +
+// Per sample: e = x + k (x - x1); u = clip(g e + b, 1); y = u (1.5 - 0.5 u^2); the same on y + b; d = y - dcx +
 // 0.995 dcy; tilt lp += a (d - lp), v = th d + (tl - th) lp; cabinet biquad (transposed direct form II); out = x + m (w - x).
 //
 // Cost (finding 383). The two blocks of a track run as the two lanes of SIMD (PEx block 2t, PEy block 2t + 1): the input is
@@ -35,6 +36,9 @@
 .GLOBAL _rt_post;
 .EXTERN _rt_pre_next;
 .EXTERN _rt_post_next;
+#ifdef RATTLE_BENCH
+.EXTERN _dl_stctl;               // core/dsp-link's stats control words (on, clear generation, period)
+#endif
 
 _rt_pre:
     DM(_rt_sv_r0) = R0;
@@ -117,8 +121,16 @@ _rt_scan:
     R4 = DM(_rt_sv_r4);
     RTS;
 
-// Publish the staged records (the header): words 0..8 of each that is whole, new and its own track's.
+// Publish the staged records (the header): words 0..9 of each that is whole, new and its own track's.
 _rt_publish:
+#ifdef RATTLE_BENCH
+    R1 = DM(_dl_stctl + 4);     // core/dsp-link's stats clear generation (window 3, word 1)
+    R2 = 1;
+    R1 = R1 AND R2;             // its parity: odd engages every track, even leaves every one absent
+    R2 = DM(_rt_bench_par);
+    COMP(R1, R2);
+    IF NE CALL _rt_bench;
+#endif
     I0 = _rt_stage;
     I3 = _rt_rec;
     R4 = 0;                     // the track
@@ -151,6 +163,8 @@ _rt_pub_t:
     DM(7, I3) = R2;
     R2 = DM(8, I0);
     DM(8, I3) = R2;
+    R2 = DM(9, I0);
+    DM(9, I3) = R2;
     DM(0, I3) = R1;
 _rt_pub_next:
     MODIFY(I0, 64);
@@ -161,6 +175,55 @@ _rt_pub_next:
     COMP(R4, R3);
     IF LT JUMP _rt_pub_t;
     RTS;
+
+#ifdef RATTLE_BENCH
+// The bench build (finding 383; not the production object): the parity R1 of the stats clear generation changed. Stage a record
+// for each of the 16 tracks, which the publish below takes in this same call: odd, the bench record (version 1, a new sequence);
+// even, an all-zero record, absent as at boot. The ramps, the clears and the route switch then run as for any record.
+_rt_bench:
+    DM(_rt_bench_par) = R1;
+    I3 = _rt_bench_zero;
+    R2 = 0;                     // the head of an absent record
+    R1 = PASS R1;
+    IF EQ JUMP _rt_bench_h;
+    I3 = _rt_bench_rec;
+    R2 = DM(_rt_bench_seq);
+    R3 = 1;
+    R2 = R2 + R3;
+    DM(_rt_bench_seq) = R2;
+    R3 = 0x1000000;             // version 1
+    R2 = R2 OR R3;
+_rt_bench_h:
+    I0 = _rt_stage;
+    R4 = 0;                     // the track
+_rt_bench_t:
+    DM(0, I0) = R2;
+    R3 = DM(0, I3);
+    DM(1, I0) = R3;
+    R3 = DM(1, I3);
+    DM(2, I0) = R3;
+    R3 = DM(2, I3);
+    DM(3, I0) = R3;
+    R3 = DM(3, I3);
+    DM(4, I0) = R3;
+    R3 = DM(4, I3);
+    DM(5, I0) = R3;
+    R3 = DM(5, I3);
+    DM(6, I0) = R3;
+    R3 = DM(6, I3);
+    DM(7, I0) = R3;
+    DM(8, I0) = R4;             // the owner: pattern 0, this track
+    R3 = DM(7, I3);
+    DM(9, I0) = R3;
+    DM(15, I0) = R2;
+    MODIFY(I0, 64);
+    R3 = 1;
+    R4 = R4 + R3;
+    R3 = 16;
+    COMP(R4, R3);
+    IF LT JUMP _rt_bench_t;
+    RTS;
+#endif
 
 // A track with a record, a mix, the POST route or live filters (I1 = its state, I3 = its record, I0 = its block pointers):
 // the target mix, the route switch, the site; the work when it is this site's and not dry and settled. Uses R1-R4.
@@ -539,10 +602,12 @@ _rt_quiet:
 // passes write dummy pairs ahead of the output; the last two read the zero pairs after the input.
 _rt_shape:
     F0 = DM(_rt_k_g);
-    F1 = 1.06066017;            // 1.5 sqrt(0.5)
-    F4 = F0 * F1;               // G1
-    F1 = -0.35355339;           // -0.5 sqrt(0.5)
-    F5 = F0 * F1;               // G2
+    F1 = 0.70710677;            // sqrt(0.5)
+    F0 = F0 * F1;               // sqrt(0.5) g
+    F1 = DM(9, I3);             // k, the record's pre-emphasis: e = (1 + k) x - k x1
+    F5 = F0 * F1;               // k sqrt(0.5) g
+    F4 = F0 + F5;               // G1 = (1 + k) sqrt(0.5) g
+    F5 = -F5;                   // G2 = -k sqrt(0.5) g
     F1 = DM(4, I3);
     F2 = 0.70710677;
     F12 = F1 * F2;              // B
@@ -791,3 +856,15 @@ _rt_mx:
 .PKDATA _rt_sv_stkyx, 8;
 .PKDATA _rt_sv_stkyy, 8;
 .PKDATA _rt_sv_lcntr, 8;
+#ifdef RATTLE_BENCH
+// The bench record: words 1-7 and 9 of what src/cf/cook.c makes of DRIVE 64, TONE 64, SAG 20, CAB BOX, OUT 0, RAT 127 and ROUT PRE
+// (RATTLE_BENCH_POST: ROUT POST), from tests/cf_harness.c's cook mode: flags, mix, drive, bias, sag, the two tone gains, k.
+#ifdef RATTLE_BENCH_POST
+.PKHEX _rt_bench_rec, 030000000000803f014e1a418fc2f53d8542a13f000000003d1e433e4c97ce3e;
+#else
+.PKHEX _rt_bench_rec, 020000000000803f014e1a418fc2f53d8542a13f000000003d1e433e4c97ce3e;
+#endif
+.VAR _rt_bench_zero[8];
+.VAR _rt_bench_par;
+.VAR _rt_bench_seq;
+#endif

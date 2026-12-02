@@ -13,7 +13,7 @@ import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { withSession } from '@digi/regression/session-handle.ts';
 import { expect, test } from 'vitest';
-import { w2f } from './record.ts';
+import { driveCurve, w2f } from './record.ts';
 
 // core/rattle's control link in the emulated DTII (docs/plans/rattle-track-fx.md step 2, finding 382): settings written into the
 // ColdFire's rattle_settings, with the track's change count moved, are cooked by the image tick, sent through core/dsp-link's window 5
@@ -117,15 +117,16 @@ describeOn('dt2', 'core/rattle control link', () => {
     const initial: View = { drive: 40, tone: 64, sag: 20, cab: 1, out: 0, rout: 0, rat: 127, on: true };
     await set(initial);
     const staged = await dspWords(session, stage, 16);
-    const published = await dspWords(session, rec, 9); // the publish copies words 0 to 8 (src/dsp/rattle.s)
+    const published = await dspWords(session, rec, 10); // the publish copies words 0 to 9 (src/dsp/rattle.s)
     report.staged = staged.map((w) => w!.toString(16));
     report.afterFirst = await counters();
     expect(staged[15], 'the tail of the staged record').toBe(staged[0]);
-    expect(published, 'the published record is the staged one').toEqual(staged.slice(0, 9));
+    expect(published, 'the published record is the staged one').toEqual(staged.slice(0, 10));
     expect(published[0], 'version 1, sequence 1').toBe((1 << 24) | 1);
     expect(published[1], 'PRE, BOX').toBe(2);
     expect(w2f(published[2]!), 'RAT 127 is full mix').toBeCloseTo(1, 6);
-    expect(w2f(published[3]!) / 2 ** (320 / 127) - 1, 'DRIVE 40').toBeLessThan(3e-4);
+    expect(Math.abs(w2f(published[3]!) / driveCurve(40).drive - 1), 'DRIVE 40').toBeLessThan(3e-4);
+    expect(Math.abs(w2f(published[9]!) / driveCurve(40).pre - 1), 'its pre-emphasis').toBeLessThan(3e-4);
     expect(published[8], 'pattern 0, track 0').toBe(0);
     const wet = await render('wet');
     report.wet = wet;
@@ -138,7 +139,7 @@ describeOn('dt2', 'core/rattle control link', () => {
 
     // cleared: version 0
     await set({ ...initial, on: false });
-    const cleared = await dspWords(session, rec, 9);
+    const cleared = await dspWords(session, rec, 10);
     report.cleared = cleared.map((w) => w!.toString(16));
     report.counters = await counters();
     save();

@@ -17,6 +17,8 @@ export interface ModelRecord {
   sag: number;
   w6: number;
   w7: number;
+  /** the pre-emphasis k (word 9) */
+  pre: number;
 }
 
 /** The cabinet coefficients (b0 b1 b2 a1 a2 each) from the `.PKHEX _rt_cabs` line of the source, where every word is twice. */
@@ -91,8 +93,10 @@ export class TrackModel {
     let out: [number[], number[]] = [a.slice(), b.slice()];
     this.skipped = silent && quiet;
     if (!this.skipped) {
-      const G1 = f(g * f(1.06066017));
-      const G2 = f(g * f(-0.35355339));
+      const sg = f(g * f(0.70710677));
+      const kg = f(sg * f(r.pre));
+      const G1 = f(sg + kg);
+      const G2 = -kg;
       const B = f(f(r.bias) * f(0.70710677));
       const C = f(0.70710677);
       const th = f(f(r.w7) * f(1.41421356));

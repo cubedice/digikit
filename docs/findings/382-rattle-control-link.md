@@ -53,12 +53,13 @@ Tests: `runtime/platform/dsp-link/tests/test_dsplink.py`, 116 pass.
   | --- | --- |
   | flags | ROUT in bit 0, CAB in bits 1-2 (past 2: BOX) |
   | mix | RAT / 127 |
-  | drive | 2^(8 DRIVE / 127): 0 to +48 dB |
+  | drive | 2^(8 x - 3 x^2), x = DRIVE / 127: 0 to +30 dB, the slope easing toward the top ([finding 383](383-rattle-kernel-cost-aliasing.md), option 1; first 2^(8 x), 0 to +48 dB) |
   | bias | 0.12 |
   | sag | 8 SAG / 127 |
   | tone | t = (TONE - 64) / 63, limited to -1..1. High band 2^(1.5 t) (+-9 dB), low band 2^(-t) (+-6 dB) |
   | out | OUT (-18..+6 dB) plus the makeup of the DRIVE, applied to both tone gains |
   | owner | pattern << 8 \| track |
+  | pre-emphasis k (word 9) | 0.5 - 0.38 x^2: 0.5 down to 0.12 at DRIVE 127 (finding 383, option 1) |
 
   A track without RATTLE_ON gets a version 0 record: zero mix, its owner, nothing else.
 - **Arithmetic.** Plain `float` through the ColdFire libgcc's soft float, with a 5-term series for 2^x (within 2e-4).
@@ -70,14 +71,18 @@ Tests: `runtime/platform/dsp-link/tests/test_dsplink.py`, 116 pass.
 ## Makeup gain
 
 The wet level against DRIVE, from a host model of the shaper path (pre-emphasis, both stages with the bias, the DC
-blocker; tone flat, no cabinet). It uses a 220 Hz sine, and the level is wet over dry in dB:
+blocker; tone flat, no cabinet), with the drive curve and the pre-emphasis k of option 1 (finding 383). It uses a 220 Hz
+sine, and the level is wet over dry in dB:
 
 | Input peak | DRIVE 0 | 16 | 32 | 48 | 64 | 96 | 127 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0.05 | +6.0 | +12.0 | +17.9 | +23.2 | +26.9 | +28.5 | +28.8 |
-| 0.125 | +5.9 | +11.7 | +16.6 | +19.5 | +20.3 | +20.8 | +20.9 |
-| 0.25 | +5.6 | +10.6 | +13.5 | +14.3 | +14.6 | +14.8 | +14.9 |
-| 0.5 | +4.5 | +7.4 | +8.3 | +8.6 | +8.7 | +8.8 | +8.8 |
+| 0.05 | +6.0 | +11.7 | +16.8 | +21.1 | +24.3 | +27.5 | +28.1 |
+| 0.125 | +5.9 | +11.4 | +15.8 | +18.6 | +19.8 | +20.5 | +20.6 |
+| 0.25 | +5.6 | +10.4 | +13.1 | +14.1 | +14.4 | +14.7 | +14.7 |
+| 0.5 | +4.5 | +7.4 | +8.2 | +8.5 | +8.6 | +8.8 | +8.8 |
+
+The makeup table in `src/cf/cook.c`, at DRIVE 0, 16, ..., 128, is therefore -5.6, -10.4, -13.1, -14.1, -14.4, -14.6, -14.7,
+-14.7 and -14.7 dB. With the first drive curve it was -5.6, -10.6, -13.5, -14.3, -14.6, -14.7, -14.8, -14.8 and -14.9.
 
 Past DRIVE 48 the wet level no longer follows the input. A gain linked to DRIVE alone can therefore match the dry level
 at one input level only. The makeup is set for a block peak of 0.25 (-12 dBFS): minus the 0.25 row, interpolated
@@ -106,10 +111,11 @@ change count moved; everything after that is the image's own code.
   | | RMS | Third harmonic / fundamental |
   | --- | --- | --- |
   | dry | 0.02555 | 1.08e-5 |
-  | DRIVE 40, BOX, RAT 127 | 0.04606 (+5.1 dB) | 0.0586 |
+  | DRIVE 40, BOX, RAT 127 | 0.04076 (+4.1 dB) | 0.0393 |
   | RAT 0 | 0.02555 (0.02 % from dry) | 1.08e-5 |
 
-  Without the makeup, finding 381 measured +22 dB at drive gain 12.
+  This is with option 1's drive curve, pre-emphasis and makeup (finding 383). The first cooking gave 0.04606 (+5.1 dB)
+  with a third harmonic of 0.0586. Without the makeup, finding 381 measured +22 dB at drive gain 12.
 - Clearing the track publishes version 0, sequence 3.
 - The counters: 3 records cooked, 3 transfers sent, 3 confirmed, none again, refused or busy.
 

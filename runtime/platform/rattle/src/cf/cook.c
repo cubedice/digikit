@@ -1,7 +1,9 @@
 /* core/rattle, ColdFire: the seven settings of a track into its record (the layout: the header of src/dsp/rattle.s).
  *
  *   mix   RAT / 127
- *   drive 2^(8 DRIVE / 127): 0 dB to +48 dB into the first stage
+ *   drive 2^(8 x - 3 x^2) with x = DRIVE / 127: 0 dB to +30 dB into the first stage, the slope easing toward the top (finding 383:
+ *         the first curve, 2^(8 x), reached +48 dB and aliased far more than the stock overdrive)
+ *   pre   the pre-emphasis k = 0.5 - 0.38 x^2: e = x + k (x - x1), from 0.5 down to 0.12 at the top (less treble into the stages)
  *   bias  0.12, the stages' asymmetry
  *   sag   8 SAG / 127: the drive is divided by 1 + sag x the envelope (the previous block's peak)
  *   tone  t = (TONE - 64) / 63 in -1..1; the high band 2^(1.5 t) (+-9 dB), the low band 2^(-t) (+-6 dB), split at the kernel's 700 Hz
@@ -15,10 +17,11 @@
 #define RT_DB_TO_OCT 0.16609640f /* 1 / (20 log10 2) */
 
 /* The makeup gain at DRIVE 0, 16, ..., 128 in dB: minus the wet/dry level of a 220 Hz sine at a block level of 0.25 (-12 dBFS) through the
- * pre-emphasis, both stages and the DC blocker, with the bias above (the host model of finding 382). Louder input gets louder than dry,
- * quieter input quieter: past DRIVE 48 the wet level no longer follows the input. */
-static const float rt_makeup[9] = {-5.6f,  -10.6f, -13.5f, -14.3f, -14.6f,
-                                   -14.7f, -14.8f, -14.8f, -14.9f};
+ * pre-emphasis, both stages and the DC blocker, with the bias above and the drive and pre-emphasis curves above (the host model of
+ * findings 382 and 383). Louder input gets quieter than dry, quieter input louder: past DRIVE 48 the wet level no longer follows the
+ * input. */
+static const float rt_makeup[9] = {-5.6f,  -10.4f, -13.1f, -14.1f, -14.4f,
+                                   -14.6f, -14.7f, -14.7f, -14.7f};
 
 float rattle_exp2(float x)
 {
@@ -59,13 +62,14 @@ static u32 fw(float x)
 void rattle_cook(u32 *rec, const RattleSettings *s, u32 track, u32 seq)
 {
     u32 head = seq & 0xffffffu; /* version 0: a cleared record, words 1 to 7 zero */
-    u32 flags = 0, mix = 0, drv = 0, bias = 0, sag = 0, tl = 0, th = 0;
+    u32 flags = 0, mix = 0, drv = 0, bias = 0, sag = 0, tl = 0, th = 0, pre = 0;
     if (s->flags & RATTLE_ON) {
         u32 drive = s->drive > 127u ? 127u : s->drive;
         u32 cab = s->cab > 2u ? 1u : s->cab;
         int tone = s->tone > 127u ? 127 : (int)s->tone;
         int out = s->out < -18 ? -18 : s->out > 6 ? 6 : s->out;
         float t = (float)(tone - 64) * (1.0f / 63.0f);
+        float x = (float)drive * (1.0f / 127.0f);
         float high, low, gain;
         if (t < -1.0f)
             t = -1.0f;
@@ -75,7 +79,8 @@ void rattle_cook(u32 *rec, const RattleSettings *s, u32 track, u32 seq)
         head |= RATTLE_VERSION << 24;
         flags = (s->rout & 1u) | cab << 1;
         mix = fw((float)(s->rat > 127u ? 127u : s->rat) * (1.0f / 127.0f));
-        drv = fw(rattle_exp2((float)drive * (8.0f / 127.0f)));
+        drv = fw(rattle_exp2(x * (8.0f - 3.0f * x)));
+        pre = fw(0.5f - 0.38f * x * x);
         bias = fw(RT_BIAS);
         sag = fw((float)(s->sag > 127u ? 127u : s->sag) * (RT_SAG_MAX / 127.0f));
         tl = fw((low - high) * gain);
@@ -91,7 +96,7 @@ void rattle_cook(u32 *rec, const RattleSettings *s, u32 track, u32 seq)
     rec[6] = tl;
     rec[7] = th;
     rec[8] = (u32)s->pattern << 8 | (track & 0xffu);
-    rec[9] = 0;
+    rec[9] = pre;
     rec[10] = 0;
     rec[11] = 0;
     rec[12] = 0;

@@ -178,13 +178,117 @@ What they would cost, estimated from the operations, not built **[O]**:
 
 Neither is implemented: neither fits the worst case.
 
+## Option 1: a lower DRIVE top and less pre-emphasis at high drive
+
+The owner chose option 1, with no increase of the cycle budget. Both parts are in the cooking (`src/cf/cook.c`), plus one
+record word for the kernel.
+
+- **Drive.** The gain is 2^(8 x - 3 x^2) with x = DRIVE / 127. At the low end the slope is the first curve's (2^(8 x)), and
+  it eases toward the top, which is now x32 (+30 dB) instead of x256 (+48 dB).
+- **Pre-emphasis.** The kernel's fixed e = x + 0.5 (x - x1) is now e = x + k (x - x1), where k is record word 9:
+  k = 0.5 - 0.38 x^2. A version 1 record with word 9 = 0 has no pre-emphasis; the cooking always writes it. In pass 1,
+  G1 = (1 + k) sqrt(0.5) g and G2 = -k sqrt(0.5) g. The publish copies words 0 to 9.
+
+| DRIVE | 0 | 32 | 64 | 95 | 127 |
+| --- | --- | --- | --- | --- | --- |
+| gain, first | x1 | x4 | x16 | x64 | x256 |
+| gain, option 1 | x1 | x3.5 | x9.6 | x19.8 | x32 |
+| k, option 1 | 0.5 | 0.476 | 0.403 | 0.287 | 0.12 |
+
+**Why x32** **[D]** (the float32 model of the kernel, `tests/kernel-model.ts`, the rig test's measurement):
+- The drive top does most of the work; k does little. At a peak of 0.05, k at 0.12 instead of 0.5 takes off at most 3 dB,
+  at 5 to 8 kHz. At 0.25 it takes off under 1 dB.
+- x32 still breaks up a quiet input. At 220 Hz and a peak of 0.035 (the card's sine), the harmonics against the
+  fundamental are -11.2 dB at x32, against -15.2 at x16 and -8.7 at x64.
+
+**Aliasing before and after**, in the rig (as above: a sine of 0.25, OPEN cabinet; the first cooking on the current kernel):
+
+| Tone | DRIVE 32 | 64 | 95 | 127 |
+| --- | --- | --- | --- | --- |
+| 3012 Hz | -68.1 -> -72.0 | -25.8 -> -38.6 | -19.1 -> -24.1 | -18.0 -> -21.1 |
+| 5004 Hz | -46.5 -> -53.7 | -18.5 -> -22.7 | -15.6 -> -18.0 | -15.0 -> -16.7 |
+| 8004 Hz | -22.0 -> -24.9 | -12.0 -> -13.9 | -10.6 -> -11.9 | -10.2 -> -11.3 |
+| 11988 Hz | -8.5 -> -9.2 | -6.6 -> -6.9 | -6.4 -> -6.6 | -6.3 -> -6.5 |
+
+In the emulator (the cards and measurement above; before is the table above). Stock OVER at its maximum, in the two runs
+before and the one after: -66.6 dB at 3012 Hz in all three, -42.6 and -46.1 at 5004, -66.0 and -72.1 at 8004, and -26.0 and
+-27.3 at 11988.
+
+| Tone (track) | DRIVE 32 | 64 | 95 | 127 |
+| --- | --- | --- | --- | --- |
+| 3012 Hz (1) | -90.4 -> -90.3 | -57.4 -> -71.4 | -22.5 -> -49.9 | -18.6 -> -31.6 |
+| 5004 Hz (2) | -29.8 -> -50.2 | -17.0 -> -21.7 | -15.3 -> -17.5 | -15.0 -> -16.4 |
+| 8004 Hz (1) | -66.7 -> -89.8 | -27.6 -> -60.7 | -18.6 -> -36.5 | -16.8 -> -28.8 |
+| 11988 Hz (2) | -11.8 -> -13.0 | -9.8 -> -10.2 | -9.7 -> -9.8 | -9.6 -> -9.7 |
+
+Reading **[D]**:
+- On the quieter track 1, DRIVE 127 now aliases 12 to 13 dB less at 3 and 8 kHz. DRIVE 64 is at or near stock OVER at its
+  maximum: -71 against -67 at 3 kHz, and -61 against -66 and -72 at 8 kHz.
+- On the louder track 2, from DRIVE 64 up, the gain is 0 to 5 dB: at its level the stages clip at any of these drives.
+- At DRIVE 127, 3 to 8 kHz still aliases 26 to 43 dB more than stock. Closing that needs ADAA1 or oversampling, above.
+- DRIVE 127 still breaks up hard. On track 1 at 3012 Hz the harmonics are -15.0 dB against the fundamental (-32.6 for OVER
+  at its maximum).
+- At DRIVE 32 the run-to-run spread above applies (up to 10 dB in the two earlier runs).
+
+**Makeup.** Recalibrated with the host model of finding 382 for the new drive curve and k (the table there). At DRIVE
+0, 16, ..., 128 it is -5.6, -10.4, -13.1, -14.1, -14.4, -14.6, -14.7, -14.7 and -14.7 dB. The card's 220 Hz sine at
+DRIVE 40, BOX, RAT 127 (`tests/rattle-link.device.test.ts`) comes out +4.1 dB over dry, against +5.1 dB with the first
+cooking.
+
+**Cost.** The kernel loads k and computes G1 and G2 with a multiply, an add and a negation, where it had two multiplies;
+the publish copies one word more. That is 4 instructions in the object. In the rig, a voice block costs:
+
+| Case | Before | Option 1 |
+| --- | --- | --- |
+| full mix | 581.8 | 582.8 |
+| mix at 0.5 | 630.3 | 631.3 |
+| crossfade (the worst case) | 858.8 | 860.8 |
+
+Pass 1 costs 419 a track, against 417.
+
+## The bench build
+
+For the hardware measurement of the DSP budget, `rattle.s` has a build option, RATTLE_BENCH. The production object does not
+have it.
+
+- **The switch.** It is the parity of core/dsp-link's stats clear generation: `_dl_stctl` word 1, which the runtime writes
+  through window 3 when the debug module's PROFILE_DSP op 3 (clear) runs. `_dl_stctl` is an extern of the bench object
+  only. It is a `.PKDATA` symbol of dsp-link, and those are global already, so dsp-link needs no change. Adding
+  `.GLOBAL _dl_stctl` made the assembler emit a second `_dl_stctl` at the start of the code section; that change was
+  reverted.
+- **What it does.** At each PRE publish the kernel reads the parity. When it changes, it stages a record for each of the 16
+  tracks, and the same publish takes them:
+  - **odd:** the bench record, version 1 with a new sequence each time, and the track as its owner;
+  - **even:** an all-zero record, absent as at boot.
+  The ramps, the clears and the route switch then run as for any record. Going back to even ends in the boot state, so an
+  idle call costs what it did before the first switch.
+- **The bench record** is what the cooking makes of DRIVE 64, TONE 64, SAG 20, CAB BOX, OUT 0, RAT 127 and ROUT PRE, from
+  `tests/cf_harness.c`'s cook mode (`64 64 20 1 0 0 127 1 0 0 1`):
+  - flags 2 (PRE, BOX), mix 1, drive 9.64, bias 0.12, sag 1.26
+  - the tone flat with the makeup: the high gain 0.1906 (-14.4 dB), the low-minus-high 0
+  - k 0.403
+  RATTLE_BENCH_POST makes the flags 3 (ROUT POST).
+- **Cost** (rig). Reading the parity adds 6 instructions to every PRE call: an idle PRE call is 477, against 471. A parity
+  change stages the 16 records, about 400 instructions, once. Engaged, a voice block costs 582.8, the same as production
+  at full mix.
+- **Proof** (`tests/bench.rig.test.ts`, 2 tests, pass):
+  - **even:** every block bit-exact at PRE and at POST;
+  - **odd:** every track publishes the bench record with its own owner, all 32 blocks break up once the 15-block ramp is
+    done, and POST leaves them alone;
+  - **even again:** the mix ramps down block by block, the blocks are bit-exact dry within 16 blocks, the published
+    record is absent (head 0), and an idle call costs what it did before the first switch;
+  - **RATTLE_BENCH_POST:** every block breaks up at POST, and PRE leaves them alone.
+- **Build.** `patchkit build core/rattle --define RATTLE_BENCH --out out/rattle-bench` builds the DSP object only, and says
+  that a define applies to DSP sources only. The result is `out/rattle-bench/build/rattle-dsp.dko.json`; with
+  `--define RATTLE_BENCH_POST` as well, `out/rattle-bench-post/`.
+  - The bench object's source hash differs from the production object's.
+  - With the bench object in `build/`, `patchkit apply` of core/rattle and core/health on DT2 1.17 links: the extern
+    resolves. The committed object stays the production one.
+
 ## Open **[O]**
 
-- **Aliasing.** The choice is the owner's:
-  - ADAA1, if the budget can take about +350 a voice block, for example with a cap on engaged tracks;
-  - a lower top for DRIVE: on track 1, DRIVE 64 aliases 11 to 39 dB less than DRIVE 127;
-  - less pre-emphasis at high drive: it lifts 12 kHz by 4 dB, and Nyquist by 6 dB, into the stages;
-  - or accept it, with the listening review.
+- **Aliasing.** Option 1 is done (above). At the top of DRIVE, reaching stock still needs ADAA1 (about +350 a voice block)
+  or oversampling, and the listening review.
 - **Two mono tracks in one pass.** Since a mono sample's two blocks are equal, two mono tracks could share one SIMD pass,
   one track a lane. That would halve their cost, but it needs per-lane coefficients and a pairing of tracks.
 - **Cycles on the device.** The stall estimate above, and the 11-cycle loop exit of each short hardware loop, are not

@@ -16,7 +16,7 @@ const SITE_MODE1 = 0x39011cf8;
 const modelRecord = (s: Settings): ModelRecord => {
   const w = record(0, s).map(w2f);
   const words = record(0, s);
-  return { flags: words[1]!, mix: w[2]!, drive: w[3]!, bias: w[4]!, sag: w[5]!, w6: w[6]!, w7: w[7]! };
+  return { flags: words[1]!, mix: w[2]!, drive: w[3]!, bias: w[4]!, sag: w[5]!, w6: w[6]!, w7: w[7]!, pre: w[9]! };
 };
 
 let kernel: Kernel | undefined;
@@ -242,7 +242,7 @@ describe('RATTLE kernel', () => {
     expect((await kernel.published(2))[0], 'a torn record waits').toBe(0);
     kernel.stage(2, record(2, { drive: 3 }, 7));
     await kernel.block('pre', quiet);
-    expect(await kernel.published(2), 'a whole record is taken').toEqual(record(2, { drive: 3 }, 7).slice(0, 9));
+    expect(await kernel.published(2), 'a whole record is taken').toEqual(record(2, { drive: 3 }, 7).slice(0, 10));
     kernel.stage(2, record(2, { drive: 5 }, 7));
     await kernel.block('pre', quiet);
     expect(w2f((await kernel.published(2))[3]!), 'the same sequence is not taken again').toBe(3);
