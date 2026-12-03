@@ -106,6 +106,11 @@ function rig(session: Session, sym: (name: string) => number, tag: string) {
     await session.client.call('mem.cf.poke', { addr: sym('rattle_store') + 8 * index, value: ((drive << 24) | (64 << 16) | (20 << 8) | 1) >>> 0 });
     await session.client.call('mem.cf.poke', { addr: sym('rattle_store') + 8 * index + 4, value: ((rat << 8) | 1) >>> 0 });
   };
+  /** A slot back to the initial values (no values), as the views leave a Sound whose seven values are the initial ones. */
+  const unplant = async (index: number) => {
+    await session.client.call('mem.cf.poke', { addr: sym('rattle_store') + 8 * index, value: 0 });
+    await session.client.call('mem.cf.poke', { addr: sym('rattle_store') + 8 * index + 4, value: 0 });
+  };
   const kitSlot = (kit: number, track: number) => slot(16 * kit + (track - 1));
   const liveKit = async () => ((await mem.cf(LIVE_KIT)) - KITS) / KIT_BYTES;
   const info = async () => {
@@ -226,7 +231,7 @@ function rig(session: Session, sym: (name: string) => number, tag: string) {
     await waitEmulated(session, 800);
   };
   return {
-    edge, tap, turn, mem, shot, hold, keys, slot, plant, kitSlot, liveKit, info, soundLoads, at, payloadOf, selectTrack, extensionPage,
+    edge, tap, turn, mem, shot, hold, keys, slot, plant, unplant, kitSlot, liveKit, info, soundLoads, at, payloadOf, selectTrack, extensionPage,
     turnTo, driveSave, driveLoad, poolSave, projectSave, projectLoad, patternReload, soundReload,
   };
 }
@@ -504,6 +509,21 @@ describeOn('dt2', 'core/rattle values on the card: CANOPY tracks', () => {
       report.presetLoad = { info: await r.info(), t2: await r.kitSlot(0, 2), tracks: await admitted() };
       save();
       expect((await r.info()).trailerLoads, 'through the trailer').toBeGreaterThan(0);
+
+      // ---- 3b. the trailer belongs to the load of its own read: track 2 back to the initial values (no values, so no kit entry for
+      // it), a project save and a kit reload. Track 2's record is the preset's (same seal), and its load must not take the preset's
+      // values again; track 1 keeps its values through the kit entry.
+      await r.unplant(1);
+      expect(await r.kitSlot(0, 2), 'track 2 without values').toMatchObject({ set: 0 });
+      await r.projectSave();
+      const beforeReload = await r.info();
+      await r.patternReload();
+      await pollEmulated(session, () => r.kitSlot(0, 1), (v) => v.rat === 100, { emulatedMs: 8000, message: 'the kit reload kept track 1' });
+      const afterReload = await r.info();
+      report.trailerOnce = { before: beforeReload, after: afterReload, t1: await r.kitSlot(0, 1), t2: await r.kitSlot(0, 2) };
+      save();
+      expect(await r.kitSlot(0, 2), "the kit reload did not take the preset's values for track 2").toMatchObject({ set: 0, rat: 0 });
+      expect(afterReload.trailerLoads, 'no trailer applied by the kit reload').toBe(beforeReload.trailerLoads);
       await session.expectNoFault('RATTLE values of CANOPY tracks');
 
       // ---- 4. a fresh emulator on the written card and the stock project load: the entry restores the CANOPY track

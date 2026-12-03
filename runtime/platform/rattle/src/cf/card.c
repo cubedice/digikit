@@ -185,12 +185,18 @@ int rattle_payload_decode(u8 *v, const u8 *p)
            values_in(v, p + 5);
 }
 
-/* The candidates of a preset's trailer: the last Sound the writer saved into a taken record, and the trailer of the last preset read. */
+/* The last Sound the writer saved into a taken record (a preset save writes its trailer), and the trailer of the last preset read
+ * with the record address of the one Sound load it belongs to. The stock +Drive load (MmcFs::vfunc_12 0x40130f4e) reads the slot
+ * into a heap block and at once loads the Sound from block + 5 (0x400db3b2), under the MmcFs lock: one read, one load. The LOAD
+ * menu repeats that pair (preview, load), never two loads of one read. So the trailer applies only to a load from its own read's
+ * buffer, and that load consumes it: a later load of the same record (a kit reload of a track that took the preset, after its values
+ * were set back) takes nothing from it (finding 387). */
 typedef struct {
     u32 seal;
     u8 v[RATTLE_VALUES];
 } RcSealed;
 static RcSealed rc_saved, rc_read;
+static u32 rc_read_record;
 
 /* core/sound-watch, after the stock writer and CANOPY's client: a free record takes the Sound's payload. */
 u32 rattle_sound_saved(u32 record, u32 sound, u32 result)
@@ -219,15 +225,20 @@ u32 rattle_sound_saved(u32 record, u32 sound, u32 result)
     return result;
 }
 
-/* core/sound-watch, before the stock loader: the record's values, or a preset trailer's for a taken record it seals. */
+/* core/sound-watch, before the stock loader: the record's values, or for a taken record the trailer of the preset read whose buffer
+ * it is loaded from, where the trailer's seal holds. Any load from that buffer consumes the trailer. */
 void rattle_sound_load_begin(u32 destination, u32 record, u8 *keep)
 {
     u8 p[RC_PAYLOAD];
     u32 i;
+    int own_read;
     for (i = 0; i < 16; i++)
         keep[i] = 0;
     if (!destination || !record || !rattle_store_ready())
         return;
+    own_read = rc_read.v[7] && record == rc_read_record;
+    if (own_read)
+        rc_read.v[7] = 0;
     gather(record, p);
     switch (kind_of(p)) {
     case RC_OURS:
@@ -237,9 +248,10 @@ void rattle_sound_load_begin(u32 destination, u32 record, u8 *keep)
             keep[7] = 0;
         break;
     case RC_TAKEN:
-        if (rc_read.v[7] && rc_read.seal == seal16(record)) {
-            for (i = 0; i < RATTLE_VALUES; i++)
+        if (own_read && rc_read.seal == seal16(record)) {
+            for (i = 0; i < RATTLE_VALUES - 1; i++)
                 keep[i] = rc_read.v[i];
+            keep[7] = 1;
             ++rattle_card_info[9];
         }
         break;
@@ -400,12 +412,12 @@ void rattle_project_loaded(u32 project, u32 image, u32 result)
 /* The slot's 0x45a bytes and the trailer, for the sector write and read (both hold the MmcFs lock, so one buffer serves). */
 static u8 rc_preset[RC_PRESET + RC_TRAILER + 6] __attribute__((aligned(16)));
 
-/* The preset writer (card.s): a taken record that the Sound writer saved last, or that the last preset read sealed, goes out with the
- * trailer of its values from RATTLE's buffer; any other with its 0x45a bytes from the stock buffer. */
+/* The preset writer (card.s): a taken record that the Sound writer saved last goes out with the trailer of its values from RATTLE's
+ * buffer; any other with its 0x45a bytes from the stock buffer. Every stock save of a Sound record into a slot runs the Sound writer
+ * first (MmcFs::vfunc_13); a preset copy loads the Sound (the read's trailer) and saves it again. */
 u32 rattle_preset_out(u32 buffer, u32 *length)
 {
     u8 p[RC_PAYLOAD], *e = rc_preset + RC_PRESET;
-    const RcSealed *c = 0;
     const u8 *b;
     u32 seal, i;
     *length = RC_PRESET;
@@ -415,17 +427,13 @@ u32 rattle_preset_out(u32 buffer, u32 *length)
     if (kind_of(p) != RC_TAKEN)
         return buffer;
     seal = seal16(buffer + 5);
-    if (rc_saved.v[7] && rc_saved.seal == seal)
-        c = &rc_saved;
-    else if (rc_read.v[7] && rc_read.seal == seal)
-        c = &rc_read;
-    if (!c)
+    if (!rc_saved.v[7] || rc_saved.seal != seal)
         return buffer;
     b = rt_native(buffer);
     for (i = 0; i < RC_PRESET; i++)
         rc_preset[i] = b[i];
     e[6] = RC_VERSION;
-    values_out(e + 7, c->v, seal);
+    values_out(e + 7, rc_saved.v, seal);
     entry_close(e, "RTPR", 10);
     ++rattle_card_info[7];
     *length = RC_PRESET + RC_TRAILER;
@@ -439,7 +447,8 @@ u32 rattle_preset_in(u32 buffer, u32 *length)
     return buffer ? (u32)(uintptr_t)rc_preset : buffer;
 }
 
-/* After the read: the record into the caller's buffer, and the trailer kept for the Sound load that follows (its seal decides). */
+/* After the read: the record into the caller's buffer, and the trailer kept for the one Sound load from that buffer (+5, the record)
+ * that follows (its seal decides). */
 void rattle_preset_read(u32 buffer, u32 result)
 {
     u8 *b, v[RATTLE_VALUES];
@@ -453,9 +462,10 @@ void rattle_preset_read(u32 buffer, u32 result)
     rc_read.v[7] = 0;
     if (result || entry_body(e, "RTPR", RC_TRAILER) != 10 || !values_in(v, e + 7))
         return;
+    rc_read.seal = rd16(e + 14);
+    rc_read_record = buffer + 5;
     for (i = 0; i < RATTLE_VALUES; i++)
         rc_read.v[i] = v[i];
-    rc_read.seal = rd16(e + 14);
     ++rattle_card_info[8];
 }
 

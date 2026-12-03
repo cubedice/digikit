@@ -623,8 +623,26 @@ static void card_cases(void)
     stock_load_from(sound(1, 0), CPRESET2 + 5, 1);
     s = values_of(sound(1, 0));
     CHECK(s.drive == 33 && s.rat == 44 && s.out == 3 && rattle_card_info[9] == 1);
-    /* a copy of the preset to another slot (a read, then a write of the same bytes) keeps the trailer */
-    CHECK(rattle_preset_out(CPRESET2, &len) == (u32)(uintptr_t)rc_preset && len == 0x45a + 18);
+    /* the trailer belongs to the one load from its read's buffer: another load of the same record (the kit reload of a track that
+     * took the preset, its values set back since) takes nothing, and neither does a second load from the buffer */
+    memcpy(at(CPRESET), at(CPRESET2), 0x45a);
+    stock_load_from(sound(2, 0), CPRESET + 5, 1);
+    CHECK(!values_of(sound(2, 0)).flags && rattle_card_info[9] == 1);
+    stock_load_from(sound(2, 1), CPRESET2 + 5, 1);
+    CHECK(!values_of(sound(2, 1)).flags && rattle_card_info[9] == 1);
+    /* a copy of the preset to another slot (the read's load, then the Sound writer of that Sound) keeps the values */
+    stock_save(CPRESET + 5, sound(1, 0), 1);
+    CHECK(rattle_preset_out(CPRESET, &len) == (u32)(uintptr_t)rc_preset && len == 0x45a + 18);
+    CHECK(rc_preset[0x45a + 7] == 33 && rc_preset[0x45a + 13] == 44);
+    /* the same Sound set back to the initial values and saved again: no trailer */
+    rattle_values_replace(sound(1, 0), 0); /* as a view's edit would, without marking kit 1 for the working copy below */
+    stock_save(CPRESET + 5, sound(1, 0), 1);
+    CHECK(rattle_preset_out(CPRESET, &len) == CPRESET && len == 0x45a);
+    /* a read again: its load takes the trailer */
+    memcpy(rc_preset, at(CSLOT), 0x45a + 18);
+    rattle_preset_read(CPRESET2, 0);
+    stock_load_from(sound(1, 0), CPRESET2 + 5, 1);
+    CHECK(values_of(sound(1, 0)).rat == 44 && rattle_card_info[9] == 2);
     /* a stock save over the slot left garbage after its 0x45a bytes: no trailer, the load takes none */
     memcpy(rc_preset, at(CSLOT), 0x45a);
     memset(rc_preset + 0x45a, 0x99, 18);
