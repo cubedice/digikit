@@ -7,7 +7,7 @@ role = "adapter"
 type = "framework"
 author = "digikit"
 status = "experimental"
-summary = "Track-owned stereo tapes with compact and expanded waveform views."
+summary = "Track-owned stereo tapes with a waveform timeline, independent head controls and input setup."
 ports = ["dt2-1.17"]
 requires = ["core/relay-input", "core/relay-storage", "core/instrument-play", "core/loop-control", "core/fxview", "core/plusdrive-write"]
 # RELAY's ColdFire code is services/relay.dks: a module that requires this adapter (RELAY's machine) needs the file

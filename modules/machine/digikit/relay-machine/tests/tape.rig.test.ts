@@ -326,6 +326,35 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     await block();
     expect(await effective()).toEqual(neutral);
 
+    // The dB trim takes precedence over the legacy 50% field, including with neutral MOD.
+    const trimSettings = (db: number, feedback = 0, mix = 0) =>
+      block(11, (21 << 26) | (50 << 5) | (feedback << 12) | (mix << 19), 65536, ((db + 19) << 25) | 65536);
+    for (let db = -18; db <= 6; ++db) {
+      const gain = Math.fround(10 ** (db / 20));
+      b = await trimSettings(db);
+      expect(b.audio[0], `left monitor at ${db} dB`).toBe(0.5 * gain);
+      expect(b.audio[32], `right monitor at ${db} dB`).toBe(-0.25 * gain);
+    }
+    const boost = Math.fround(10 ** (6 / 20));
+    setLanes([0x4000, 0x4000, 0x7f00, 0x7f00, 0x7f00, 0x4000]);
+    await trimSettings(6, 100, 100);
+    expect((await effective()).slice(2, 5)).toEqual([f2w(1), f2w(1), f2w(boost)]);
+    setLanes(Array(6).fill(0x4000));
+    rig.poke(clock + 5, 0);
+    await block(14);
+    await block(9);
+    rig.poke(timing / 4 + 1, 64);
+    await trimSettings(6);
+    rig.poke(ext / 4 + 1, f2w(0.75));
+    rig.poke(ext / 4 + 33, f2w(-0.75));
+    await block(15, 0, 0, 64, 16);
+    b = await block();
+    expect(b.status[5]).toBe(64);
+    const printed = await sample(0);
+    expect((printed >> 16) / 32768).toBeCloseTo(0.5 * boost, 4);
+    expect(((printed << 16) >> 16) / 32768).toBeCloseTo(-0.25 * boost, 4);
+    expect(await sample(1), 'stereo PCM saturates at full scale under boost').toBe(0x7fff8000);
+
     // A half-speed first pass keeps its exact duration, downsampling each
     // pair of arrivals instead of overwriting the first with the second.
     rig.poke(clock + 5, 0);

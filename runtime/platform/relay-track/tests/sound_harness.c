@@ -4,6 +4,13 @@
 const u32 rows_info[19];
 struct RelayFiles relay_files;
 static unsigned rotary_cells, text_count, rotary_value[8];
+static unsigned native_focus_bits;
+u8 ip_src_focus_active(u8 *cells, u32 index)
+{
+    (void)cells;
+    assert(index < 8);
+    return (native_focus_bits >> index) & 1;
+}
 static struct {
     int x, y;
     char text[24];
@@ -202,7 +209,7 @@ int main(void)
     struct TapeRecord legacy;
     assert(decode_tape(old_caller.payload, &legacy) && legacy.source == 2 && legacy.take == 37 &&
            legacy.grid == 32 && legacy.rate == -730 && legacy.loop_q16 == 32768 &&
-           legacy.tone == 100 && !legacy.throw_mode);
+           legacy.tone == 100 && !legacy.throw_mode && !legacy.gain_db_code && legacy.gain == 88);
     binding[0].sequence = serial;
     settings[0].rate = -731;
     settings[0].tone = 33;
@@ -212,11 +219,12 @@ int main(void)
     settings[0].mix = 29;
     settings[0].input = RT_INPUT_MAIN;
     settings[0].loop_q16 = 32768;
-    publish_sound(0);
+    page = SRC_SETUP;
+    turn(1, 12); /* unity to +6 dB */
     struct TapeRecord value;
     assert(decode_tape(record, &value) && value.rate == -731 && value.tone == 33 &&
            value.throw_mode && value.take == 0 && value.input == RT_INPUT_MAIN &&
-           value.loop_q16 == 32768);
+           value.loop_q16 == 32768 && value.gain_db_code == RT_GAIN_DB_STEPS && value.gain == 100);
     for (unsigned i = SR_LEGACY_BYTES; i < SR_BYTES; ++i)
         assert(record[i] == 0);
     latest[8] = latest[10] = 1u << 16;
@@ -244,15 +252,30 @@ int main(void)
     tick();
     assert(settings[0].rate == -731 && settings[0].tone == 33 && settings[0].throw_mode &&
            settings[0].mix == 29 && settings[0].spacing == 12288 && binding[0].grid == 32 &&
-           settings[0].loop_q16 == 32768 && settings[0].input == RT_INPUT_MAIN);
+           settings[0].loop_q16 == 32768 && settings[0].input == RT_INPUT_MAIN &&
+           settings[0].gain_db_code == RT_GAIN_DB_STEPS);
     head = count = 0;
-    press(44);
     turn(4, 2);
     assert(settings[0].tone == 34 && settings[0].feedback == 33);
-    assert(queue[0].arg == (12288u | 66u << 17 | 1u << RT_THROW_SHIFT));
-    press(43);
-    assert(!settings[0].throw_mode && queue[1].arg == (12288u | 66u << 17));
-    press(44);
+    unsigned gain_arg = RT_GAIN_DB_STEPS << RT_GAIN_DB_SHIFT;
+    assert(queue[0].arg == (12288u | 66u << 17 | 1u << RT_THROW_SHIFT | gain_arg));
+    turn(2, -2);
+    assert(!settings[0].throw_mode && queue[1].arg == (12288u | 66u << 17 | gain_arg));
+    status[2] = 17; /* The selected trigger role cannot change mid-arm. */
+    turn(2, 2);
+    assert(!settings[0].throw_mode);
+    status[2] = 0;
+    turn(1, -100);
+    assert(decode_tape(record, &value) && !value.gain_db_code && !value.gain);
+    turn(1, 2);
+    assert(decode_tape(record, &value) && value.gain_db_code == 1 && value.gain == 13);
+    binding[0].incoming = legacy;
+    assert(restore_controls(0));
+    assert(settings[0].gain == 88 && !settings[0].gain_db_code);
+    const struct Command *restored = &queue[(head + count - 1) & 7];
+    assert((restored->arg >> RT_GAIN_DB_SHIFT) == 0 && ((restored->source >> 5) & 127) == 88);
+    settings[0].tone = 34;
+    page = SRC_WAVE;
     turn(4, 2);
     assert(settings[0].tone == 34 && settings[0].feedback == 34);
     // A run of encoder events keeps the in-flight value stable and replaces the waiting value.
@@ -314,15 +337,24 @@ int main(void)
     assert(count == 2 && queue[0].operation == RT_SEEK_WRITE && (int)queue[0].arg == -32);
     assert(queue[1].operation == RT_SEEK_READ && queue[1].arg == 96);
     assert(settings[track].write_offset == 480 && settings[track].play_offset == 96);
-    play_click(0xfffffff0u);
-    play_click(17);
-    assert(count == 3 && queue[2].operation == RT_HOME_READ);
+    press(43);
+    assert(count == 3 && queue[2].operation == RT_PLAY);
+    press(46);
+    assert(count == 4 && queue[3].operation == RT_HOME_READ && queue[3].end == 512);
     assert(settings[track].write_offset == 480 && settings[track].play_offset == 0);
-    play_click(300);
-    finish_play_click();
-    assert(count == 4 && queue[3].operation == RT_PLAY);
+    press(43);
+    assert(count == 5 && queue[4].operation == RT_PLAY);
+    status[2] = 1;
+    press(43);
+    assert(count == 5);
+    status[2] = 0;
+    status[5] = 0;
+    press(43);
+    press(46);
+    assert(count == 5);
+    status[5] = 512;
     count = head = 0;
-    page = 1;
+    page = SRC_WAVE;
     turn(7, -16);
     assert(settings[0].loop_q16 == 32768 && loop_frames(512, settings[0].loop_q16) == 256);
     assert(count == 1 && queue[0].operation == RT_SETTINGS && queue[0].end == (32768u << 16));
@@ -397,10 +429,10 @@ int main(void)
         wave.peaks[i] = RELAY_WAVE_SILENT;
     wave.peaks[0] = 0xff00;
     status[5] = 0;
-    page = 1;
+    page = SRC_WAVE;
     /* The waveform page: the stock waveform's place (columns from x 26 between the end markers at 25 and 121, rows 26 to
      * 54, the centre line on row 39), its first column at full scale, 12 rows up and down. */
-    draw_waveform(pixels[0], &wave, 0, 0, 0, 0, 0);
+    draw_waveform(pixels[0], &wave, 0, 0, 0, 0);
     for (unsigned y = 26; y <= 54; ++y) {
         assert(pixels[y][26] == (y >= 27 && y <= 51));
         assert(pixels[y][27] == (y == 39));
@@ -410,7 +442,7 @@ int main(void)
     memset(pixels, 0, sizeof(pixels));
     wave.peaks[0] = 0x837d;
     wave.peaks[1] = 0x827e;
-    draw_waveform(pixels[0], &wave, 0, 0, 0, 0, 0);
+    draw_waveform(pixels[0], &wave, 0, 0, 0, 0);
     for (unsigned y = 26; y <= 54; ++y) {
         assert(pixels[y][26] ==
                ((y >= 30 && y <= 48) || y == 27)); /* and the start marker's flag */
@@ -418,17 +450,15 @@ int main(void)
     }
     memset(pixels, 0, sizeof(pixels));
     status[5] = 1200;
-    draw_waveform(pixels[0], &wave, 0, 1, 600, 120, 300);
-    assert(!pixels[26][33] && pixels[26][35] && !pixels[26][37]);                   // write head
-    assert(!pixels[54][47] && pixels[54][49] && !pixels[54][51]);                   // play head
+    draw_waveform(pixels[0], &wave, 0, 600, 120, 300);
+    assert(pixels[24][33] && pixels[24][37] && !pixels[26][34] && pixels[26][35]);  // writer
+    assert(pixels[55][47] && pixels[55][51] && !pixels[53][48] && pixels[53][49]);  // reader
     assert(pixels[26][73] && !pixels[27][73] && pixels[28][73] && !pixels[28][74]); // trim boundary
-    page = 0;
     memset(pixels, 0, sizeof(pixels));
     wave.peaks[0] = 0xff00;
-    draw_waveform(pixels[0], &wave, 0, 0, 0, 0, 0);
-    for (unsigned y = 0; y < 64; ++y)
-        assert(pixels[y][17] == (y >= 36 && y <= 40));
-    assert(!pixels[38][124]);
+    draw_waveform(pixels[0], &wave, 0, 1200, 0, 0);
+    assert(pixels[24][26] && pixels[26][26] && pixels[53][26] && pixels[55][26]);
+    assert(!pixels[26][25] && !pixels[53][25]); // both tips readable over a full-scale start
 
     // Capture one telemetry window across the loop boundary without losing its
     // previously measured column or coloring the unwritten middle of the tape.
@@ -451,9 +481,10 @@ int main(void)
            live_peaks[59] == wave.peaks[0] && live_peaks[60] == RELAY_WAVE_EMPTY &&
            live_peaks[119] == RELAY_WAVE_EMPTY);
 
-    // The controls page keeps the native dials and shows the set offsets.
+    // WAVE opens on the timeline. The moving pointers and the user-set offsets are independent.
     settings[track].rate = -500;
     settings[track].gain = 64;
+    settings[track].gain_db_code = 0;
     settings[track].feedback = 42;
     settings[track].mix = 37;
     settings[track].input = RT_INPUT_MAIN;
@@ -467,30 +498,28 @@ int main(void)
     relay_files.state = RF_IDLE;
     memset(pixels, 0, sizeof(pixels));
     draw(0, pixels[0], 0);
-    assert(rotary_cells == 0xfa && rotary_value[4] == 31 && rotary_value[5] == 95);
-    /* A's value stands in its graphic (one word: one line; "EXT LR" is stacked), C's caption shows the trig mode */
-    assert(has_text(33, 18, "MAIN") && has_text(33, 30, "INPT") && has_text(85, 30, "RESET"));
-    assert(has_text(59, 30, "RATE") && has_text(111, 30, "FDBK"));
-    assert(has_text(33, 58, "WRITE") && has_text(59, 58, "PLAY"));
-    assert(has_text(85, 58, "LEN") && has_text(111, 58, "MIX") && text_count == 9);
-    assert(pixels[38][64] && !pixels[35][64] && !pixels[18][64]);
-    assert(pixels[20][83] && !pixels[20][85] && pixels[20][87]); // paused in C
+    assert(!rotary_cells && has_text(33, 15, "MAIN") && has_text(85, 15, "PLAY"));
+    assert(has_text(33, 58, "WRITE") && has_text(59, 58, "HOME"));
+    assert(has_text(85, 58, "LEN") && has_text(111, 58, "MIX") && text_count == 6);
+    assert(pixels[24][35] && pixels[55][49]); // writer closed, motor stopped
     rtm_help_draw(help_bubble(10), pixels[0]);
     assert(!pixels[14][16] && !drawn_header[0]);
     text_count = 0;
     settings[track].input = 0; /* EXT LR */
     draw(0, pixels[0], 0);
-    assert(has_text(33, 15, "EXT") && has_text(33, 22, "LR") && !has_text(33, 18, "EXT LR"));
+    assert(has_text(33, 15, "LR"));
+    text_count = 0;
+    draw(0, pixels[0], 1);
+    assert(has_text(33, 15, "EXT LR"));
     settings[track].input = RT_INPUT_MAIN;
     text_count = 0;
     status[7] = 1;
     status[6] = 37000;
     draw(0, pixels[0], 255);
-    assert(rotary_value[4] == 31 && rotary_value[5] == 95);
-    assert(has_text(33, 30, "MAIN") && has_text(59, 30, "-0.50") && has_text(111, 58, "37"));
+    assert(has_text(33, 15, "MAIN") && has_text(59, 15, "-0.50") && has_text(111, 58, "37"));
     assert(has_text(33, 58, "0.3") && has_text(59, 58, "0.9"));
-    assert(has_text(85, 58, "8") && has_text(85, 30, "RESET") && text_count == 8);
-    assert(pixels[20][83] && pixels[20][86] && !pixels[20][87]); // playing in C
+    assert(has_text(85, 58, "8") && has_text(85, 15, "PAUSE") && text_count == 8);
+    assert(pixels[24][55] && pixels[55][69]); // both pointers follow the running motor
     /* SRC held: the tape in the header where the sample's name would stand, painted after the help view's draw, once */
     assert(!drawn_header[0]);
     /* while the bubble has not slid in yet, nothing */
@@ -506,15 +535,15 @@ int main(void)
     rtm_help_draw(help_bubble(10), pixels[0]);
     assert(!drawn_header[0]);
 
-    // The waveform page keeps the encoder assignments and leaves room for taller peaks.
+    // The compact widgets leave the middle of the timeline clear during recording.
     text_count = rotary_cells = 0;
-    page = 1;
+    page = SRC_WAVE;
     status[2] = 2;
     draw(0, pixels[0], 0);
     /* its top row: small graphics, no captions (A: the input in a small frame) */
     assert(!rotary_cells && has_text(33, 15, "MAIN") && !has_text(59, 13, "RATE"));
-    assert(!has_text(111, 13, "FDBK") && has_text(33, 58, "WRITE") && has_text(59, 58, "PLAY"));
-    assert(has_text(85, 58, "LEN") && has_text(111, 58, "MIX") && text_count == 5);
+    assert(!has_text(111, 13, "FDBK") && has_text(33, 58, "WRITE") && has_text(59, 58, "HOME"));
+    assert(has_text(85, 58, "LEN") && has_text(111, 58, "MIX") && text_count == 6);
     assert(pixels[13][24] && pixels[21][42] && pixels[14][23] && pixels[20][43]); // A's frame
     assert(pixels[17][49] && pixels[17][69] && pixels[15][59] && pixels[14][55]); // RATE at -0.50
     assert(pixels[16][103] && pixels[18][108] && !pixels[16][109]);               // FDBK at 42
@@ -523,7 +552,7 @@ int main(void)
     assert(pixels[26][25] && pixels[27][26] && !pixels[29][25] && pixels[54][25]);
     assert(pixels[26][121] && pixels[27][120] && !pixels[29][121] && pixels[54][121]);
     assert(!pixels[11][57] && !pixels[55][31] && !pixels[55][57]); // no mini dials
-    assert(pixels[15][83] && pixels[15][85] && pixels[15][87]);    // recording in C
+    assert(has_text(85, 15, "REC"));
     rtm_help_draw(help_bubble(10), pixels[0]);
     assert(!pixels[12][16] && !drawn_header[0]);
 
@@ -531,21 +560,21 @@ int main(void)
     text_count = 0;
     status[2] |= 16;
     draw(0, pixels[0], 255);
-    assert(!rotary_cells && has_text(33, 15, "MAIN") && !has_text(59, 13, "-0.50"));
+    assert(!rotary_cells && has_text(33, 15, "MAIN") && has_text(59, 15, "-0.50"));
     assert(has_text(33, 58, "0.3") && has_text(59, 58, "0.9"));
-    assert(has_text(85, 58, "8") && has_text(111, 58, "37") && text_count == 5);
+    assert(has_text(85, 58, "8") && has_text(111, 58, "37") && text_count == 8);
     assert(pixels[39][25] && pixels[54][25] && !pixels[22][17]);
-    assert(pixels[17][83] && !pixels[17][85] && pixels[17][87]); // armed in C
+    assert(has_text(85, 15, "ARMED"));
     rtm_help_draw(help_bubble(10), pixels[0]);
     assert(!strncmp(drawn_header, "T01 ", 4));
-    /* A edits GAIN: its small frame has GAIN's value, also with SRC held */
-    edit_gain = 1;
-    text_count = 0;
-    draw(0, pixels[0], 0);
-    assert(has_text(33, 15, "64"));
-    text_count = 0;
-    draw(0, pixels[0], 255);
-    assert(has_text(33, 15, "64"));
+    const char *captions[] = {"WRITE", "HOME", "LEN", "MIX"};
+    const char *values[] = {"0.3", "0.9", "8", "37"};
+    for (unsigned edited = 0; edited < 4; ++edited) {
+        text_count = 0;
+        draw(0, pixels[0], 1u << (4 + edited));
+        for (unsigned i = 0; i < 4; ++i)
+            assert(has_text(33 + i * 26, 58, i == edited ? values[i] : captions[i]));
+    }
     settings[track].rate = RATE_ONE + 1;
     text_count = 0;
     draw(0, pixels[0], 1u << 1);
@@ -555,8 +584,45 @@ int main(void)
     settings[track].tone = 100;
     status[2] = 2;
     status[11] |= 2;
-    edit_tone = 1;
     draw(0, pixels[0], 8);
-    assert(has_text(85, 15, "IN") && has_text(111, 15, "OPEN"));
+    assert(has_text(85, 15, "IN") && has_text(111, 15, "42"));
+    page = SRC_SETUP;
+    status[2] = status[7] = 0;
+    text_count = rotary_cells = 0;
+    draw(0, pixels[0], 0);
+    assert(rotary_cells == 0xb9 && !has_text(70, 35, "SETUP"));
+    assert(rotary_value[4] == 31 && rotary_value[5] == 95);
+    assert(pixels[20][83] && pixels[20][86] && !pixels[20][87]);
+    assert(has_text(33, 30, "GAIN") && has_text(59, 30, "TRIG") && has_text(59, 18, "THROW"));
+    assert(has_text(85, 30, "PLAY") && has_text(111, 30, "TONE"));
+    assert(has_text(33, 58, "WRITE") && has_text(59, 58, "HOME") && has_text(85, 58, "UNDO"));
+    turn(7, -8);
+    assert(settings[track].loop_q16 == 32768);
+    status[10] = 1;
+    text_count = 0;
+    draw(0, pixels[0], 255);
+    assert(has_text(33, 30, "-4dB") && has_text(111, 30, "OPEN") && has_text(85, 58, "REDO"));
+    turn(1, 100);
+    text_count = 0;
+    draw(0, pixels[0], 1);
+    assert(has_text(33, 30, "+6dB"));
+    turn(1, -100);
+    text_count = 0;
+    draw(0, pixels[0], 1);
+    assert(has_text(33, 30, "MUTE"));
+    u8 src_view[0x194] = {0};
+    focused_encoders = native_focus_bits = 0xf0;
+    assert(visible_values(src_view) == 0xf0);
+    native_focus_bits = 0x90;
+    assert(visible_values(src_view) == 0x90);
+    src_view[0x190] = 1;
+    assert(visible_values(src_view) == 255);
+    src_view[0x190] = native_focus_bits = 0;
+    assert(visible_values(src_view) == 0);
+    confirm = 4;
+    leave(0);
+    assert(confirm == 4); /* Cycling pages keeps the selected recall choice. */
+    leave(1);
+    assert(!confirm);
     return 0;
 }

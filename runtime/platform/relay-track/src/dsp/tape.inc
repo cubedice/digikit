@@ -11,6 +11,8 @@
 #define T_TONE_ALPHA 98
 #define T_TONE_L 99
 #define T_TONE_R 100
+// Float32 amplitude at +6 dB.
+#define T_GAIN_MAX 0x3fff64c1
 _tape_row:
     R2 = LSHIFT R8 BY T_STRIDE_SHIFT; R3 = _rtm_tapes; R2 = R2 + R3; I5 = R2; RTS;
 _tape_settings:
@@ -28,8 +30,17 @@ _tape_spacing_ready:
     DM(T_SPACING,I5) = R3;
     R2 = DM(6,I0); R2 = FEXT R2 BY RT_THROW_SHIFT:1;
     DM(T_THROW,I5) = R2;
-    R1 = 127; R2 = LSHIFT R0 BY -5; R2 = R2 AND R1; F2 = FLOAT R2;
-    R3 = 0x3c23d70a; F2 = F2 * F3; DM(T_GAIN,I5) = R2; DM(T_EFF_GAIN,I5) = R2;
+    R3 = 0x3c23d70a;
+    R2 = DM(6,I0); R2 = FEXT R2 BY RT_GAIN_DB_SHIFT:5; R2 = PASS R2;
+    IF EQ JUMP _tape_legacy_gain;
+    R1 = RT_GAIN_DB_STEPS; R2 = MIN(R2,R1); R2 = R2 - 1; R2 = LSHIFT R2 BY 2;
+    R1 = _t_gain_db; R2 = R1 + R2; I1 = R2; R2 = DM(0,I1);
+    JUMP _tape_gain_ready;
+_tape_legacy_gain:
+    R2 = FEXT R0 BY 5:7; F2 = FLOAT R2; F2 = F2 * F3;
+_tape_gain_ready:
+    DM(T_GAIN,I5) = R2; DM(T_EFF_GAIN,I5) = R2;
+    R1 = 127;
     R2 = LSHIFT R0 BY -12; R2 = R2 AND R1; F2 = FLOAT R2; F2 = F2 * F3; DM(T_FEEDBACK,I5) = R2;
     R2 = LSHIFT R0 BY -19; R2 = R2 AND R1;
     F2 = FLOAT R2; F2 = F2 * F3; DM(T_MIX,I5) = R2;
@@ -213,9 +224,10 @@ _tape_mod_delta:
     R1 = 65535; R0 = R0 AND R1; R1 = 32512; COMP(R0,R1);
     R1 = 16384; IF GT R0 = R1; R0 = R0 - R1;
     F0 = FLOAT R0; R1 = 0x38800000; F0 = F0 * F1; RTS;
-_tape_mod_percent:
+// Add the bipolar lane to its linear base (F4), bounded by the control's maximum (F3).
+_tape_mod_level:
     CALL _tape_mod_delta; F0 = F0 + F4;
-    R1 = 0; F0 = MAX(F0,F1); R1 = 0x3f800000; F0 = MIN(F0,F1); RTS;
+    R1 = 0; F0 = MAX(F0,F1); F0 = MIN(F0,F3); RTS;
 _tape_modulate:
     R0 = DM(T_RATE,I5); DM(T_EFF_RATE,I5) = R0;
     R0 = DM(T_SPACING,I5); DM(T_EFF_SPACING,I5) = R0;
@@ -240,10 +252,12 @@ _tape_mod_current:
     R0 = DM(55,I0); R0 = LSHIFT R0 BY -16; CALL _tape_mod_delta;
     R1 = 0x47800000; F0 = F0 * F1; R0 = FIX F0; R1 = DM(T_SPACING,I5); R0 = R0 + R1;
     R1 = 0; R0 = MAX(R0,R1); R1 = 65536; R0 = MIN(R0,R1); DM(T_EFF_SPACING,I5) = R0;
-    R0 = DM(56,I0); F4 = DM(T_FEEDBACK,I5); CALL _tape_mod_percent; DM(T_EFF_FEEDBACK,I5) = R0;
+    R3 = 0x3f800000;
+    R0 = DM(56,I0); F4 = DM(T_FEEDBACK,I5); CALL _tape_mod_level; DM(T_EFF_FEEDBACK,I5) = R0;
     R0 = DM(57,I0); R0 = LSHIFT R0 BY -16;
-    F4 = DM(T_MIX,I5); CALL _tape_mod_percent; DM(T_EFF_MIX,I5) = R0;
-    R0 = DM(58,I0); F4 = DM(T_GAIN,I5); CALL _tape_mod_percent; DM(T_EFF_GAIN,I5) = R0;
+    F4 = DM(T_MIX,I5); CALL _tape_mod_level; DM(T_EFF_MIX,I5) = R0;
+    R3 = T_GAIN_MAX;
+    R0 = DM(58,I0); F4 = DM(T_GAIN,I5); CALL _tape_mod_level; DM(T_EFF_GAIN,I5) = R0;
     R0 = DM(58,I0); R0 = LSHIFT R0 BY -16; CALL _tape_mod_delta; DM(T_EFF_POSITION,I5) = R0; RTS;
 _tape_track:
     DM(_t_track) = R8;
@@ -531,4 +545,11 @@ _tape_tone_sample:
 .VAR _t_word;
 .VAR _t_read;
 .VAR _t_resume_pos;
+// Linear amplitude 10^(dB/20), rounded to float32, from -18 through +6 dB.
+.VAR _t_gain_db[RT_GAIN_DB_STEPS] =
+    0x3e00e9f9, 0x3e10a4d3, 0x3e224b06, 0x3e361887, 0x3e4c509b,
+    0x3e653ebb, 0x3e809bcc, 0x3e904d1c, 0x3ea1e89b, 0x3eb5aa1a,
+    0x3ecbd4b4, 0x3ee4b3b6, 0x3f004dce, 0x3f0ff59a, 0x3f21866c,
+    0x3f353bef, 0x3f4b5918, 0x3f642905, 0x3f800000, 0x3f8f9e4d,
+    0x3fa12478, 0x3fb4ce08, 0x3fcaddc8, 0x3fe39ea9, T_GAIN_MAX;
 .SECTION/PM seg_pmco;
