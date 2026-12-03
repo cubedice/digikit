@@ -213,9 +213,10 @@ void rattle_step_locks(u32 lanes, u32 track, u32 step, RattleLocks *l);
  * out as unused entries; the rest as stock writes them. */
 u32 rattle_lanes_write_one(u32 dest, u32 src, u32 index, u32 track);
 u32 rattle_lanes_write(u32 dest, u32 src);
-/* core/track-keyboard: the RTLK entry of a pattern's RATTLE lanes (tag, length and payload) in RATTLE's buffer, 0 bytes for none;
- * called with interrupts masked, written at once. And the rebuild of the lanes from a loaded record. */
-u32 rattle_lock_entry(u32 pattern, const u8 **bytes);
+/* core/track-keyboard: the RTLK entry of a pattern's RATTLE lanes (tag, length and payload), 0 bytes for none, built with interrupts
+ * enabled in the buffer of writer 0 (the save hook) or 1 (the working-copy writer), which writes it with them masked. And the rebuild of
+ * the lanes from a loaded record. */
+u32 rattle_lock_entry(u32 pattern, u32 writer, const u8 **bytes);
 void rattle_lock_load(u32 pattern, u32 record, u32 result);
 /* The RTLK payload of `lanes` into `out` (at most `room` bytes): its length, 0 for none or no room; and its rebuild into `lanes` of a
  * pattern whose record is `record` (its unused entries); the lanes rebuilt. Exposed for the host tests. */

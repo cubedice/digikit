@@ -4269,7 +4269,7 @@
    "addend": 0,
    "offset": 12,
    "section": ".text.rattle_lane_cells",
-   "symbol": ".sec..rodata.CSWTCH.52",
+   "symbol": ".sec..rodata.CSWTCH.53",
    "type": "cf.32"
   },
   {
@@ -4435,56 +4435,28 @@
   },
   {
    "addend": 0,
-   "offset": 10,
-   "section": ".text.rattle_lock_entry",
-   "symbol": ".sec..bss.rl_bytes",
-   "type": "cf.32"
-  },
-  {
-   "addend": 6,
-   "offset": 24,
+   "offset": 32,
    "section": ".text.rattle_lock_entry",
    "symbol": ".sec..bss.rl_bytes",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 38,
+   "offset": 60,
    "section": ".text.rattle_lock_entry",
    "symbol": ".sec..text.rattle_lock_encode.part.0",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 58,
-   "section": ".text.rattle_lock_entry",
-   "symbol": ".sec..bss.rl_bytes",
-   "type": "cf.32"
-  },
-  {
-   "addend": 7,
-   "offset": 64,
-   "section": ".text.rattle_lock_entry",
-   "symbol": ".sec..bss.rl_bytes",
-   "type": "cf.32"
-  },
-  {
-   "addend": 4,
-   "offset": 70,
-   "section": ".text.rattle_lock_entry",
-   "symbol": ".sec..bss.rl_bytes",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 76,
+   "offset": 88,
    "section": ".text.rattle_lock_entry",
    "symbol": ".sec..bss.rattle_lock_info",
    "type": "cf.32"
   },
   {
    "addend": 4,
-   "offset": 84,
+   "offset": 96,
    "section": ".text.rattle_lock_entry",
    "symbol": ".sec..bss.rattle_lock_info",
    "type": "cf.32"
@@ -4553,7 +4525,7 @@
    "type": "cf.32"
   },
   {
-   "addend": 0,
+   "addend": 23252,
    "offset": 44,
    "section": ".text.rattle_lock_load",
    "symbol": ".sec..bss.rl_bytes",
@@ -4574,7 +4546,7 @@
    "type": "cf.32"
   },
   {
-   "addend": 0,
+   "addend": 23252,
    "offset": 74,
    "section": ".text.rattle_lock_load",
    "symbol": ".sec..bss.rl_bytes",
@@ -5956,10 +5928,10 @@
   },
   {
    "align": 2,
-   "hex": "206f0008202f000420bc000000004a80674648782d64487900000000068000017e502f004eb9000000004fef000c4a806726223c52544c4b23c10000000073b90000000033c00000000052b9000000005c80d3b9000000004e75",
+   "hex": "2f0a2f027401b4af001057c1202f000c44814a016754347c2d6a206f0014d5fc00000000208a4a80673a48782d64486a0006068000017e502f004eb9000000004fef000c4a80671c3540000473aa000724bc52544c4b52b9000000005c80d3b900000000241f245f4e7595ca60ac",
    "kind": "text",
    "name": ".text.rattle_lock_entry",
-   "size": 90
+   "size": 110
   },
   {
    "align": 2,
@@ -6007,7 +5979,7 @@
    "align": 1,
    "hex": "810638",
    "kind": "data",
-   "name": ".rodata.CSWTCH.52",
+   "name": ".rodata.CSWTCH.53",
    "size": 3
   },
   {
@@ -6050,7 +6022,7 @@
    "hex": "",
    "kind": "bss",
    "name": ".bss.rl_bytes",
-   "size": 11626
+   "size": 34878
   },
   {
    "align": 2,
@@ -6060,7 +6032,7 @@
    "size": 56
   }
  ],
- "source_sha256": "bfba2488f17a18755aaadb30664e61e15735dc2e3c59ad64547ae8a3e3288ac4",
+ "source_sha256": "cafb692f3151adbed86f0ba66827813a8fe4e6ef685830a277de78f306a95efe",
  "symbols": [
   {
    "global": false,
@@ -6304,8 +6276,8 @@
   },
   {
    "global": false,
-   "name": ".sec..rodata.CSWTCH.52",
-   "section": ".rodata.CSWTCH.52",
+   "name": ".sec..rodata.CSWTCH.53",
+   "section": ".rodata.CSWTCH.53",
    "value": 0
   },
   {
@@ -6826,8 +6798,8 @@
   },
   {
    "global": false,
-   "name": "CSWTCH.52",
-   "section": ".rodata.CSWTCH.52",
+   "name": "CSWTCH.53",
+   "section": ".rodata.CSWTCH.53",
    "value": 0
   },
   {
@@ -8215,8 +8187,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "5970",
-  "isa_check": "a530e07de59b6d3d8209ffd306a48505cb8e8b6d585283769b7a978efc68074e",
+  "instructions_redecoded": "5983",
+  "isa_check": "2ee60e84cc7e7dcf33c7cbbc5b017c57bec0c00b61557779435a03b89825e8f5",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

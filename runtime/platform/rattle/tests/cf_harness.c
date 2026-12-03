@@ -1061,7 +1061,7 @@ static void lock_cases(void)
     /* the entry for the track keyboard: its tag and length */
     {
         const u8 *e;
-        u32 m = rattle_lock_entry(LANES_A - 0x17e50, &e);
+        u32 m = rattle_lock_entry(LANES_A - 0x17e50, 1, &e);
         CHECK(m == n + 6 && !memcmp(e, "RTLK", 4) && (u32)(e[4] << 8 | e[5]) == n &&
               !memcmp(e + 6, payload, n));
         CHECK(rattle_lock_info[0] == 1 && rattle_lock_info[1] == 3);
@@ -1127,7 +1127,7 @@ static void lock_cases(void)
             }
     {
         const u8 *e;
-        u32 m = rattle_lock_entry(LANES_A - 0x17e50, &e);
+        u32 m = rattle_lock_entry(LANES_A - 0x17e50, 1, &e);
         CHECK(m == 6 + 2 + 48 * 242 + 2 && m <= 6 + 48 * 256u);
         CHECK(rattle_lock_encode(LANES_A, payload, m - 7) == 0); /* no room: no entry */
         n = rattle_lock_encode(LANES_A, payload, sizeof payload);

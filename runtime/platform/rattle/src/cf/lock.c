@@ -73,8 +73,12 @@ void rattle_values_replace(u32 sound, const u8 *v);
 
 volatile u32 rattle_lock_info[14];
 
-/* RTLK's buffer: the entry built for the track keyboard's writers (with interrupts masked) and read back by the loader. */
-static u8 rl_bytes[RL_ENTRY_MAX];
+/* RTLK's buffers. The track keyboard's two writers build their entries with interrupts enabled, each in a buffer of its own (the
+ * save hook runs in the firmware's save task, the working-copy writer in the UI task, and the one can preempt the other), and write
+ * them with interrupts masked; the loader reads into the third with interrupts masked. A dense pattern's entry takes about a million
+ * instructions to build (finding 391), far more than a block. */
+enum { RL_WRITERS = 2, RL_LOAD = RL_WRITERS };
+static u8 rl_bytes[RL_WRITERS + 1][RL_ENTRY_MAX];
 
 /* ---- the codes ---------------------------------------------------------------------------------------------------------------- */
 
@@ -433,23 +437,24 @@ u32 rattle_lock_encode(u32 lanes, u8 *out, u32 room)
     return n + 2;
 }
 
-u32 rattle_lock_entry(u32 pattern, const u8 **bytes)
+u32 rattle_lock_entry(u32 pattern, u32 writer, const u8 **bytes)
 {
+    u8 *b = rl_bytes[writer < RL_WRITERS ? writer : 0];
     u32 n;
-    *bytes = rl_bytes;
+    *bytes = b;
     if (!pattern)
         return 0;
-    n = rattle_lock_encode(pattern + RL_PATTERN_LOCKS, rl_bytes + RL_ENTRY_HEAD,
-                           sizeof rl_bytes - RL_ENTRY_HEAD);
+    n = rattle_lock_encode(pattern + RL_PATTERN_LOCKS, b + RL_ENTRY_HEAD,
+                           RL_ENTRY_MAX - RL_ENTRY_HEAD);
     if (!n)
         return 0;
-    rl_bytes[0] = 'R';
-    rl_bytes[1] = 'T';
-    rl_bytes[2] = 'L';
-    rl_bytes[3] = 'K';
-    rl_wr16(rl_bytes + 4, n);
+    b[0] = 'R';
+    b[1] = 'T';
+    b[2] = 'L';
+    b[3] = 'K';
+    rl_wr16(b + 4, n);
     ++rattle_lock_info[0];
-    rattle_lock_info[1] += rl_bytes[RL_ENTRY_HEAD + 1];
+    rattle_lock_info[1] += b[RL_ENTRY_HEAD + 1];
     return n + RL_ENTRY_HEAD;
 }
 
@@ -561,10 +566,10 @@ void rattle_lock_load(u32 pattern, u32 record, u32 result)
     if (!(result & 0xffu) || !pattern || !record)
         return;
     sr = dkrt_irq_mask();
-    n = tk_record_entry(RL_AT(record), "RTLK", rl_bytes, sizeof rl_bytes);
+    n = tk_record_entry(RL_AT(record), "RTLK", rl_bytes[RL_LOAD], RL_ENTRY_MAX);
     if (n) {
         ++rattle_lock_info[2];
-        (void)rattle_lock_rebuild(pattern + RL_PATTERN_LOCKS, record, rl_bytes, n);
+        (void)rattle_lock_rebuild(pattern + RL_PATTERN_LOCKS, record, rl_bytes[RL_LOAD], n);
     }
     dkrt_irq_restore(sr);
 }

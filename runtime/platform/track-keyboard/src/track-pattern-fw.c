@@ -79,18 +79,22 @@ static uint32_t seal(uint32_t address, uint32_t bytes)
     return h;
 }
 
-/* core/rattle (docs/plans/rattle-track-fx.md, step 4f; finding 389): its lock entry RTLK after the TKPT record, built in RATTLE's
- * buffer while interrupts are masked and written at once, and the rebuild of its lock lanes from a loaded record. Optional: none
- * without core/rattle. (Its pattern entry RTTL of finding 384 went with step 4c.) */
-extern uint32_t rattle_lock_entry(uint32_t pattern, const uint8_t **bytes) __attribute__((weak));
+/* core/rattle (docs/plans/rattle-track-fx.md, step 4f; findings 389 and 391): its lock entry RTLK after the TKPT record, built with
+ * interrupts enabled in a buffer of the writer's own and written with them masked, and the rebuild of its lock lanes from a loaded
+ * record. Optional: none without core/rattle. (Its pattern entry RTTL of finding 384 went with step 4c.) */
+extern uint32_t rattle_lock_entry(uint32_t pattern, uint32_t writer, const uint8_t **bytes)
+    __attribute__((weak));
 extern void rattle_lock_load(uint32_t pattern, uint32_t record, uint32_t result)
     __attribute__((weak));
 
-/* The entries after the TKPT record of the pattern at `address`; call with interrupts masked. */
-static size_t extra_entries(uint32_t address, const uint8_t **bytes)
+/* The entries after the TKPT record of the pattern at `address`, for the save hook (EXTRA_SAVE, the firmware's save task) or the
+ * working-copy writer (EXTRA_WORK, the UI task): built with interrupts enabled, each writer in a buffer of its own, as a dense pattern's
+ * RTLK takes far longer than a block (finding 391). */
+enum { EXTRA_SAVE, EXTRA_WORK };
+static size_t extra_entries(uint32_t address, unsigned writer, const uint8_t **bytes)
 {
     *bytes = NULL;
-    return rattle_lock_entry ? rattle_lock_entry(address, bytes) : 0;
+    return rattle_lock_entry ? rattle_lock_entry(address, writer, bytes) : 0;
 }
 
 /* The keyboard's record and the entries after it; the keyboard's alone when both do not fit. */
@@ -476,12 +480,12 @@ uint32_t tk_pattern_fw_save(uint8_t *record, uint32_t address, uint32_t result)
     const TkPattern *p = lookup(address, PATTERN_BYTES);
     if (p && !ensure_record())
         return 0;
+    const uint8_t *extra;
+    size_t extra_size = extra_entries(address, EXTRA_SAVE, &extra);
     uint32_t sr = dkrt_irq_mask();
     size_t size = p ? tk_pattern_encoded_size(p) : 0;
     if (size == TK_PATTERN_HEADER)
         size = 0;
-    const uint8_t *extra;
-    size_t extra_size = extra_entries(address, &extra);
     bool valid = (!size || tk_pattern_encode(p, record_bytes, size)) &&
                  write_record(record, record_bytes, size, extra, extra_size);
     if (!valid)
@@ -519,13 +523,13 @@ static enum WorkResult work_write(uint32_t address, unsigned index, uint32_t gen
         size = 0;
     bool valid = !size || tk_pattern_encode(p, work_bytes, size);
     if (valid) {
+        const uint8_t *extra;
+        size_t extra_size = extra_entries(address, EXTRA_WORK, &extra);
         uint32_t sr = dkrt_irq_mask();
         if (edits[index].generation != generation) {
             dkrt_irq_restore(sr);
             return WORK_RETRY;
         }
-        const uint8_t *extra;
-        size_t extra_size = extra_entries(address, &extra);
         valid = write_record((uint8_t *)(uintptr_t)at, work_bytes, size, extra, extra_size);
         dkrt_irq_restore(sr);
     }
