@@ -226,6 +226,7 @@ def built():
         "relay_write_frame": 0,
         "tk_pool_link_write": 0,
         "tk_pool_link_reply": 0,
+        "rattle_write_frame": 0,
     }
     return front_end.cf_link(
         [MOD / "src/cf/dsp-link.c"], BASE, syms, [MOD / "build/gen"]
@@ -267,6 +268,7 @@ pp_write_frame:
         "relay_write_frame": 0,
         "tk_pool_link_write": 0,
         "tk_pool_link_reply": 0,
+        "rattle_write_frame": 0,
     }
     return front_end.cf_link(
         [MOD / "src/cf/dsp-link.c", stub], BASE, syms, [MOD / "build/gen"]
@@ -306,6 +308,7 @@ void instrument_write_frame(uint32_t tx, uint32_t entry, const volatile uint16_t
         "relay_write_frame": 0,
         "tk_pool_link_write": 0,
         "tk_pool_link_reply": 0,
+        "rattle_write_frame": 0,
     }
     if not locks:
         syms["instrument_write_lock_frame"] = 0
@@ -318,6 +321,42 @@ void instrument_write_frame(uint32_t tx, uint32_t entry, const volatile uint16_t
         position,
         locks,
     )
+
+
+@pytest.fixture(scope="module")
+def built_rattle(tmp_path_factory):
+    """Every provider of the owner's image set as a stub that marks its words: the position suffix, the track keyboard's 5 words,
+    CANOPY's glide frame (18 words at the start of the chunk area while idle) and RATTLE's word and pad (finding 388)."""
+    if pk_toolchains.m68k_bin("gcc") is None:
+        pytest.skip("m68k toolchain not installed")
+    stub = tmp_path_factory.mktemp("rattle-writer") / "writer.c"
+    stub.write_text("""#include <stdint.h>
+static void mark(uint32_t tx, uint32_t entry, uint32_t count, uint16_t value) {
+    for (uint32_t i=0; i<count; ++i)
+        *(volatile uint16_t *)(tx + 4*(entry+i) + 2) = value;
+}
+void pp_write_frame(uint32_t tx, uint32_t entry) { mark(tx, entry, 32, 0xa55a); }
+void tk_pool_link_write(uint32_t tx, uint32_t entry) { mark(tx, entry, 10, 0xd11d); }
+void ip_write_glide_frame(uint32_t tx, uint32_t entry) { mark(tx, entry, 36, 0xe11e); }
+void rattle_write_frame(uint32_t tx, uint32_t pad, uint32_t word) {
+    mark(tx, pad, 1, 0x7e57);
+    mark(tx, word, 2, 0x9aa9);
+}
+""")
+    syms = {
+        "_dl_area": AREA,
+        "dl_tx_lit": TXLIT,
+        "dl_rec_lit": RECLIT,
+        "dl_stock_send": BASE + 0x100,
+        "instrument_write_frame": 0,
+        "instrument_write_lock_frame": 0,
+        "phrase_write_frame": 0,
+        "loop_reply_frame": 0,
+        "relay_reply_frame": 0,
+        "relay_write_frame": 0,
+        "tk_pool_link_reply": 0,
+    }
+    return front_end.cf_link([MOD / "src/cf/dsp-link.c", stub], BASE, syms, [MOD / "build/gen"])
 
 
 @pytest.fixture(scope="module")
@@ -1678,3 +1717,59 @@ def test_windows_past_the_module_buffers_refuse_every_write(dsp_tail, win):
     assert r["status"] == [3] and r["cum"] == [0]
     assert r["rows"] == [SENTINEL] * 18
     assert r["stctl"] == [0, 0, 0] and r["stptr"] == [0]
+
+
+# ---- RATTLE's word and the pad (finding 388) ------------------------------------------------------------------------------------
+
+
+@pytest.mark.integration
+@needs_gcc
+def test_rattle_word_and_pad_leave_the_glide_frame_its_18_words(machine, built_rattle):
+    """Idle: the glide frame takes tail words 0-17, RATTLE word 18 and the pad before the tail (entry 0x401); the track keyboard's
+    5 words follow at ring byte 0x850 and nothing else is written."""
+    built = built_rattle
+    original = bytes([0xCC]) * (0x55E * 4)
+    tick = call(built, "dl_tick", [0x802, 0, 0xABC, 0], [(TXQ, len(original))])
+    result = run(machine, built, {TXQ: original}, [tick])[0].reads[0]
+    expected = bytearray(original)
+    marks = [(0x401, 1, bytes.fromhex("7e57")), (0x402, 36, bytes.fromhex("e11e")), (0x402 + 36, 2, bytes.fromhex("9aa9")),
+             (0x850 // 2, 10, bytes.fromhex("d11d")), (0xA7C // 2, 32, bytes.fromhex("a55a"))]
+    for first, count, value in marks:
+        for entry in range(first, first + count):
+            expected[entry * 4 + 2 : entry * 4 + 4] = value
+    assert result == expected
+
+
+@pytest.mark.integration
+@needs_gcc
+def test_rattle_leaves_a_chunk_of_15_payload_words(machine, built_rattle):
+    """A transfer: chunks of 15 payload words in tail words 0-17; RATTLE's word 18 and the pad stay RATTLE's."""
+    built = built_rattle
+    ln, src = built.symbols["dl_link"], DATA + 0x4000
+    data = bytes((i * 7 + 3) & 255 for i in range(1024))
+    tick = call(built, "dl_tick", [0x802, 0, 0xABC, 0], [(ln, 72), (TXQ, 0x55E * 4)])
+    result = run(machine, built, {src: data, TXQ: bytes(0x55E * 4)}, [call(built, "dl_send", [AREA, src, len(data)]), tick])[1]
+    status = link_of(built, result)
+    assert status["state"] == 1 and status["cap"] == 15 and status["nchunks"] == (256 + 14) // 15
+    words = tail_words(result.reads[1], 0x402, 174)
+    assert (words[1] >> 17) & 255 == 15
+    assert words[2:17] == list(struct.unpack("<15I", data[:60]))
+    assert words[17] == check_word(words[:17])
+    assert words[18] == 0x9AA99AA9
+    queue = result.reads[1]
+    assert queue[0x401 * 4 + 2 : 0x401 * 4 + 4] == bytes.fromhex("7e57")
+
+
+@pytest.mark.integration
+@needs_gcc
+def test_rattle_largest_transfer_is_8192_chunks_of_15_words(machine, built_rattle):
+    """The chunk number has 13 bits: 8192 chunks of 15 words (122,880 words) start, one word more is refused before a chunk."""
+    built = built_rattle
+    ln, src = built.symbols["dl_link"], DATA + 0x4000
+    data = bytes(64)
+    results = []
+    for words in (8192 * 15, 8192 * 15 + 1):
+        tick = call(built, "dl_tick", [0x802, 0, 0xABC, 0], [(ln, 72)])
+        results.append(link_of(built, run(machine, built, {src: data, TXQ: bytes(0x55E * 4)}, [call(built, "dl_send", [AREA, src, 4 * words]), tick])[1]))
+    assert results[0]["state"] == 1 and results[0]["cap"] == 15 and results[0]["nchunks"] == 8192
+    assert results[1]["state"] == 3 and results[1]["err"] == 101
