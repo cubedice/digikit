@@ -637,6 +637,7 @@
   "runtime/platform/rattle/tests/rattle-alias.device.test.ts": 3,
   "runtime/platform/rattle/tests/rattle-card.device.test.ts": 10,
   "runtime/platform/rattle/tests/rattle-facts.device.test.ts": 5,
+  "runtime/platform/rattle/tests/rattle-follow.device.test.ts": 5,
   "runtime/platform/rattle/tests/rattle-stats.device.test.ts": 2,
   "runtime/platform/rattle/tests/rattle-ui-sends.device.test.ts": 2,
   "runtime/platform/rattle/tests/rattle-ui.device.test.ts": 5,
