@@ -400,6 +400,140 @@ static void mixed_replies(void)
     assert(dkrt_phrase_snapshot(out, 32) && out[PH_S_HEARTBEAT / 4] == 520 &&
            out[PH_S_TIME_L / 4] == 7059);
 }
+
+/* The reply of DSP block N as core/phrase-control's DSP side sends it (control.s): blocks 4k + 1 to 4k + 3 carry the three
+ * packets of snapshot FIRST + k, latched in block 4k + 1 (its heartbeat), and block 4k leaves Overloop's carrier. */
+static void dsp_block(u16 *wire, u32 n, u32 first)
+{
+    static const u32 carrier[14] = {0x4f564c33, 9001, 3,  96000,   0,      123, 0x3f000000,
+                                    0x1234abcd, 120,  16, 1118464, 0x3366, 7,   0};
+    if (n % 4 == 0) {
+        for (u32 i = 0; i < 14; ++i) {
+            wire[cell_at(i)] = (u16)carrier[i];
+            wire[cell_at(i) + 1] = (u16)(carrier[i] >> 16);
+        }
+        return;
+    }
+    u32 s[32] = {0};
+    s[0] = PH_STATUS_MAGIC;
+    s[1] = PH_VERSION;
+    s[PH_S_STATE / 4] = PH_READY;
+    s[PH_S_OWNER_GENERATION / 4] = generation;
+    s[PH_S_TIME_L / 4] = s[PH_S_TIME_R / 4] = 7059;
+    s[PH_S_HEARTBEAT / 4] = s[PH_S_SEQ_END / 4] = 4 * (n / 4) + 1;
+    packet(wire, n % 4 - 1, first + n / 4, s);
+}
+/* The ColdFire reads the replies of the blocks in ORDER[0 .. COUNT): one a block (phrase_write_frame). The page shows NO
+ * LINK while dkrt_phrase_snapshot says the status is not fresh. Returns the most blocks in a row it said so. */
+static u32 read_blocks(const u32 *order, u32 count, u32 first)
+{
+    u16 wire[0xabc / 2] = {0};
+    u32 out[32], stale = 0, longest = 0;
+    for (u32 i = 0; i < count; ++i) {
+        ++frame;
+        dsp_block(wire, order[i], first);
+        reply(wire);
+        stale = dkrt_phrase_snapshot(out, 32) ? 0 : stale + 1;
+        if (stale > longest)
+            longest = stale;
+    }
+    return longest;
+}
+/* Replies read late, twice or swapped, as the device reads them at times while the transport plays (findings 363, 367 and
+ * 376). The owner saw NO LINK in RATE's graphic, on and off, while the transport played (2026-12-03): the assembly before
+ * took a snapshot only when its first packet was read before the other two and no first packet came between them. */
+static u32 order[4096];
+static void reordered_replies(void)
+{
+    u32 out[32];
+    enum { BLOCKS = 4000 };
+    /* in order: a snapshot every four blocks, none late, none early */
+    for (u32 i = 0; i < 8; ++i)
+        phrase_control_link[i] = 0;
+    frame = 100000;
+    reply_frame = 0; /* no gap counted before the first snapshot */
+    for (u32 i = 0; i < BLOCKS; ++i)
+        order[i] = i;
+    assert(read_blocks(order, BLOCKS, 1000) <= 4);
+    assert(phrase_control_link[1] == BLOCKS / 4 && phrase_control_link[2] == 0);
+    assert(phrase_control_link[4] == 0 && phrase_control_link[5] == 0 &&
+           phrase_control_link[6] == 4);
+    /* each two replies in turn swapped, both ways the pairs can fall on the four blocks: 1 0 3 2 ... (the first packet,
+     * Overloop's reply, the third, the second) and 2 1 4 3 ... (the second packet, the first, Overloop's reply, the third:
+     * before, no snapshot ever) */
+    for (u32 shift = 0; shift < 2; ++shift) {
+        for (u32 i = 0; i < 8; ++i)
+            phrase_control_link[i] = 0;
+        reply_frame = 0;
+        for (u32 i = 0; i < BLOCKS; ++i)
+            order[i] = (i ^ 1) + shift;
+        u32 stale = read_blocks(order, BLOCKS, 3000 + 2000 * shift);
+        assert(stale < 16);
+        assert(phrase_control_link[1] >= BLOCKS / 4 - 1 && phrase_control_link[7] == 0);
+        assert(dkrt_phrase_snapshot(out, 32) && out[PH_S_HEARTBEAT / 4] >= BLOCKS - 8);
+        if (shift)
+            assert(phrase_control_link[4] >= BLOCKS / 4 - 1);
+    }
+    /* the reply of the block before read again in place of this one, now and then (a reader late by a block, then on
+     * time again): every reply comes, some twice, some after the next */
+    for (u32 i = 0, x = 12345; i < BLOCKS; ++i) {
+        x = x * 1103515245u + 12345u;
+        order[i] = i && (x >> 16) % 3 == 0 ? i - 1 : i;
+    }
+    for (u32 i = 0; i < 8; ++i)
+        phrase_control_link[i] = 0;
+    reply_frame = 0;
+    assert(read_blocks(order, BLOCKS, 9000) < 64);
+    assert(phrase_control_link[5] > 0 && phrase_control_link[7] == 0);
+    /* the first packet read again between the second and the third: before, it started the snapshot anew and lost it */
+    u16 wire[0xabc / 2] = {0};
+    u32 s[32] = {0};
+    s[0] = PH_STATUS_MAGIC;
+    s[1] = PH_VERSION;
+    s[PH_S_OWNER_GENERATION / 4] = generation;
+    s[PH_S_TIME_L / 4] = s[PH_S_TIME_R / 4] = 4800;
+    s[PH_S_HEARTBEAT / 4] = s[PH_S_SEQ_END / 4] = 900001;
+    static const u32 again[4] = {0, 1, 0, 2};
+    for (u32 i = 0; i < 4; ++i) {
+        packet(wire, again[i], 20000, s);
+        reply(wire);
+    }
+    assert(dkrt_phrase_snapshot(out, 32) && out[PH_S_HEARTBEAT / 4] == 900001);
+    /* a whole snapshot read late, after a newer one: not taken (the status does not go back) */
+    u32 old[32];
+    memcpy(old, s, sizeof(old));
+    old[PH_S_HEARTBEAT / 4] = old[PH_S_SEQ_END / 4] = 899997;
+    old[PH_S_TIME_L / 4] = old[PH_S_TIME_R / 4] = 1;
+    for (u32 i = 0; i < 3; ++i) {
+        packet(wire, i, 19999, old);
+        reply(wire);
+    }
+    assert(dkrt_phrase_snapshot(out, 32) && out[PH_S_HEARTBEAT / 4] == 900001 &&
+           out[PH_S_TIME_L / 4] == 4800);
+    /* two snapshots read interleaved: both are taken, the newer last */
+    u32 next[32];
+    memcpy(next, s, sizeof(next));
+    next[PH_S_HEARTBEAT / 4] = next[PH_S_SEQ_END / 4] = 900005;
+    next[PH_S_TIME_L / 4] = next[PH_S_TIME_R / 4] = 9600;
+    s[PH_S_HEARTBEAT / 4] = s[PH_S_SEQ_END / 4] = 900003;
+    u32 taken = phrase_control_link[1];
+    for (u32 i = 0; i < 3; ++i) {
+        packet(wire, i, 20001, s);
+        reply(wire);
+        packet(wire, i, 20002, next);
+        reply(wire);
+    }
+    assert(phrase_control_link[1] == taken + 2);
+    assert(dkrt_phrase_snapshot(out, 32) && out[PH_S_HEARTBEAT / 4] == 900005 &&
+           out[PH_S_TIME_L / 4] == 9600);
+    /* a DSP side that started again (its serial from 1): taken */
+    s[PH_S_HEARTBEAT / 4] = s[PH_S_SEQ_END / 4] = 5;
+    for (u32 i = 0; i < 3; ++i) {
+        packet(wire, i, 1, s);
+        reply(wire);
+    }
+    assert(dkrt_phrase_snapshot(out, 32) && out[PH_S_HEARTBEAT / 4] == 5);
+}
 /* A saved record of format 3 with COUNT values: value i is i + 1 (in range for each), the tracks (if counted) TRACKS. */
 static void store(u32 count, u32 tracks)
 {
@@ -548,6 +682,7 @@ int main(void)
     sync_times();
     status_assembly();
     mixed_replies();
+    reordered_replies();
     /* The settings are global and survive the owner: every value but HOLD. */
     assert(writes && saved_bytes == 4 + PH_PARAM_COUNT * 4 && saved[2] == 5);
     u32 before[PH_PARAM_COUNT];
