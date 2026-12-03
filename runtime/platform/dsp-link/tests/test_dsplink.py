@@ -356,7 +356,9 @@ void rattle_write_frame(uint32_t tx, uint32_t pad, uint32_t word) {
         "relay_write_frame": 0,
         "tk_pool_link_reply": 0,
     }
-    return front_end.cf_link([MOD / "src/cf/dsp-link.c", stub], BASE, syms, [MOD / "build/gen"])
+    return front_end.cf_link(
+        [MOD / "src/cf/dsp-link.c", stub], BASE, syms, [MOD / "build/gen"]
+    )
 
 
 @pytest.fixture(scope="module")
@@ -1664,8 +1666,13 @@ def test_rattle_word_and_pad_leave_the_glide_frame_its_18_words(machine, built_r
     tick = call(built, "dl_tick", [0x802, 0, 0xABC, 0], [(TXQ, len(original))])
     result = run(machine, built, {TXQ: original}, [tick])[0].reads[0]
     expected = bytearray(original)
-    marks = [(0x401, 1, bytes.fromhex("7e57")), (0x402, 36, bytes.fromhex("e11e")), (0x402 + 36, 2, bytes.fromhex("9aa9")),
-             (0x850 // 2, 10, bytes.fromhex("d11d")), (0xA7C // 2, 32, bytes.fromhex("a55a"))]
+    marks = [
+        (0x401, 1, bytes.fromhex("7e57")),
+        (0x402, 36, bytes.fromhex("e11e")),
+        (0x402 + 36, 2, bytes.fromhex("9aa9")),
+        (0x850 // 2, 10, bytes.fromhex("d11d")),
+        (0xA7C // 2, 32, bytes.fromhex("a55a")),
+    ]
     for first, count, value in marks:
         for entry in range(first, first + count):
             expected[entry * 4 + 2 : entry * 4 + 4] = value
@@ -1680,9 +1687,18 @@ def test_rattle_leaves_a_chunk_of_15_payload_words(machine, built_rattle):
     ln, src = built.symbols["dl_link"], DATA + 0x4000
     data = bytes((i * 7 + 3) & 255 for i in range(1024))
     tick = call(built, "dl_tick", [0x802, 0, 0xABC, 0], [(ln, 72), (TXQ, 0x55E * 4)])
-    result = run(machine, built, {src: data, TXQ: bytes(0x55E * 4)}, [call(built, "dl_send", [AREA, src, len(data)]), tick])[1]
+    result = run(
+        machine,
+        built,
+        {src: data, TXQ: bytes(0x55E * 4)},
+        [call(built, "dl_send", [AREA, src, len(data)]), tick],
+    )[1]
     status = link_of(built, result)
-    assert status["state"] == 1 and status["cap"] == 15 and status["nchunks"] == (256 + 14) // 15
+    assert (
+        status["state"] == 1
+        and status["cap"] == 15
+        and status["nchunks"] == (256 + 14) // 15
+    )
     words = tail_words(result.reads[1], 0x402, 174)
     assert (words[1] >> 17) & 255 == 15
     assert words[2:17] == list(struct.unpack("<15I", data[:60]))
@@ -1702,6 +1718,20 @@ def test_rattle_largest_transfer_is_8192_chunks_of_15_words(machine, built_rattl
     results = []
     for words in (8192 * 15, 8192 * 15 + 1):
         tick = call(built, "dl_tick", [0x802, 0, 0xABC, 0], [(ln, 72)])
-        results.append(link_of(built, run(machine, built, {src: data, TXQ: bytes(0x55E * 4)}, [call(built, "dl_send", [AREA, src, 4 * words]), tick])[1]))
-    assert results[0]["state"] == 1 and results[0]["cap"] == 15 and results[0]["nchunks"] == 8192
+        results.append(
+            link_of(
+                built,
+                run(
+                    machine,
+                    built,
+                    {src: data, TXQ: bytes(0x55E * 4)},
+                    [call(built, "dl_send", [AREA, src, 4 * words]), tick],
+                )[1],
+            )
+        )
+    assert (
+        results[0]["state"] == 1
+        and results[0]["cap"] == 15
+        and results[0]["nchunks"] == 8192
+    )
     assert results[1]["state"] == 3 and results[1]["err"] == 101
