@@ -76,6 +76,11 @@ typedef unsigned char u8;
 #define DL_RELAY_WORDS 20u
 /* the track keyboard's stock-chord shape word, then its pool map (4) */
 #define DL_TRACK_POOL_WORDS 5u
+/* core/rattle's update (docs/findings/388-rattle-frame-region.md): tail word 18 (ring byte 0x84c), the last word of the chunk area
+ * that the track keyboard's geometry leaves, and the pad halfword before the tail (frame entry e0 - 1, wire halfword 0x401), which
+ * no stock code writes. The chunk area keeps 18 words: CANOPY's glide frame while the link is idle, a chunk of 15 payload words
+ * while a transfer runs. */
+#define DL_RATTLE_WORD 18u
 
 #define DL_IDLE 0u
 #define DL_BUSY 1u
@@ -167,6 +172,9 @@ extern void relay_reply_frame(const volatile u16 *rec) __attribute__((weak));
 extern void relay_write_frame(u32 queue, u32 entry) __attribute__((weak));
 extern void tk_pool_link_write(u32 queue, u32 entry) __attribute__((weak));
 extern void tk_pool_link_reply(const volatile u16 *rec) __attribute__((weak));
+/* core/rattle: one track's update a block, in the pad halfword (entry `pad`) and tail word 18 (entries `word`, `word` + 1). It
+ * writes those three data halfwords every block and nothing else. */
+extern void rattle_write_frame(u32 queue, u32 pad, u32 word) __attribute__((weak));
 
 static u32 word_at(const u8 *p)
 {
@@ -548,6 +556,12 @@ void dl_tick(int len, const u16 *src, int reclen, const volatile u16 *rec)
                                  DL_PHRASE_WORDS + DL_RELAY_WORDS + DL_TRACK_POOL_WORDS;
             words = 174u - reserved;
             tk_pool_link_write(tx, total - 2u * reserved);
+        }
+        if (rattle_write_frame) {
+            /* the chunk area ends before RATTLE's word in every geometry, so the DSP finds it at one place */
+            if (words > DL_RATTLE_WORD)
+                words = DL_RATTLE_WORD;
+            rattle_write_frame(tx, e0 - 1u, e0 + 2u * DL_RATTLE_WORD);
         }
         /* One idle link header and seventeen words of portamento telemetry.
          * A pending upload retains the complete original transfer capacity. */

@@ -584,3 +584,66 @@ mark = "D"
 users = ["tests/regression"]
 codegen = false
 doc = "The second filesystem word of the superblock copy in RAM (u32; set by 0x4015a928): 0 asks for the filesystem check at the next main screen, the check sets 1. The operand of the load in 0x4015a8e6. A device test reads it (the [ui.boot_window] fs_checked_ptr fact)."
+
+# The +Drive preset slot's writer and reader (finding 385): 0x45a bytes at the start of a 4 KiB slot. RATTLE carries the values of a
+# Sound whose record positions CANOPY or RELAY took in a trailer after them, inside the slot's third sector (docs/plans/rattle-track-fx.md,
+# step 4d; finding 387). A hook at either site displaces its first two instructions, the push of the length and of the sector (six
+# bytes), and returns to site+6, where the stock pushes the MmcFs and calls the sector write or read.
+[[fn]]
+name = "cf.storage.fn.mmcfs.read"
+cpu = "cf"
+codegen = false
+sig = "i32 (void *fs, u32 sector, u32 bytes, u8 *buf)"
+rule = { kind = "cf_func", hash = "21e29afd09803a9bb31de04a6d0e6431", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/rattle"]
+doc = "DT2 1.17 MmcFs sector read 0x4012ecd0: `bytes` into `buf` from `sector` in 64 KiB pieces through the block read (whole sectors into the block layer's bounce buffer when `bytes` is no multiple of 512 or `buf` is unaligned, then `bytes` copied out); 0 ok, 1 failed."
+
+[[site]]
+name = "cf.storage.site.preset_write"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "5789c30f37947ba2573299619eb9e42f", offset = 0x78, len = 12 }
+mark = "D"
+users = ["core/rattle"]
+doc = "DT2 1.17 preset slot writer 0x401309a6: `pea (0x45a).w; move.l d0,-(sp); move.l a2,-(sp); jsr 0x4012ff92` with the buffer (d3) at 0(sp), d0 the slot's sector and a2 the MmcFs. The MmcFs sector write 0x4012ff92 sends whole sectors (block write 0x4012e39c): the rest of the last one is memory after a 16-byte aligned buffer, or the bounce buffer 0x4fe69300's earlier content."
+
+[[hook]]
+name = "cf.storage.hook.preset_write"
+site = "cf.storage.site.preset_write"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = ["d0", "d3"], clobbers = ["d1", "a0-a1", "ccr"] }
+mark = "D"
+users = ["core/rattle"]
+doc = "Push the length and the sector, and put the buffer RATTLE gives in place of the stock one (0x45a and the stock buffer, or 0x46c and its own buffer with the record and a trailer); resume at site+6, d0 still the sector."
+
+[[site]]
+name = "cf.storage.site.preset_read"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "612d594789235b9568a1b9e19d53374e", offset = 0x5c, len = 12 }
+mark = "D"
+users = ["core/rattle"]
+doc = "DT2 1.17 preset slot reader 0x4012f8c0: `pea (0x45a).w; move.l d0,-(sp); move.l d2,-(sp); jsr 0x4012ecd0` with the buffer (d3, the caller's 0x45a bytes) at 0(sp), d0 the slot's sector and d2 the MmcFs."
+
+[[hook]]
+name = "cf.storage.hook.preset_read"
+site = "cf.storage.site.preset_read"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = ["d0", "d2", "d3"], clobbers = ["d0-d1", "a0-a1", "ccr"] }
+mark = "D"
+users = ["core/rattle"]
+doc = "Read 0x46c bytes into RATTLE's buffer with the sector read, copy the 0x45a into the caller's and keep the trailer, then leave at cf.storage.site.preset_read_done with the read's result in d0 and the stock call's five arguments on the stack."
+
+[[site]]
+name = "cf.storage.site.preset_read_done"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "612d594789235b9568a1b9e19d53374e", offset = 0x68, len = 4 }
+mark = "D"
+users = ["core/rattle"]
+doc = "DT2 1.17 preset slot reader 0x4012f8c0: the instruction after the sector read's call (`move.l d4,-(sp); move.l d0,d6`), where cf.storage.hook.preset_read leaves. The address, not code to patch."

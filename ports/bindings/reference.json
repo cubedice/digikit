@@ -4452,7 +4452,8 @@
       "site": "cf.machine.site.sound_deserialize",
       "subsystem": "machine",
       "users": [
-        "test/canopy-carrier"
+        "test/canopy-carrier",
+        "core/sound-watch"
       ],
       "was": []
     },
@@ -4483,7 +4484,7 @@
       "site": "cf.machine.site.sound_init_slices",
       "subsystem": "machine",
       "users": [
-        "core/instrument-play"
+        "core/sound-watch"
       ],
       "was": []
     },
@@ -4516,7 +4517,7 @@
       "site": "cf.machine.site.sound_serialize",
       "subsystem": "machine",
       "users": [
-        "core/instrument-play"
+        "core/sound-watch"
       ],
       "was": []
     },
@@ -4549,7 +4550,7 @@
       "site": "cf.machine.site.sound_type_write",
       "subsystem": "machine",
       "users": [
-        "core/instrument-play"
+        "core/sound-watch"
       ],
       "was": []
     },
@@ -6812,7 +6813,8 @@
       },
       "subsystem": "machine",
       "users": [
-        "test/canopy-carrier"
+        "test/canopy-carrier",
+        "core/sound-watch"
       ],
       "was": []
     },
@@ -6843,7 +6845,7 @@
       },
       "subsystem": "machine",
       "users": [
-        "core/instrument-play"
+        "core/sound-watch"
       ],
       "was": []
     },
@@ -6922,7 +6924,7 @@
       },
       "subsystem": "machine",
       "users": [
-        "core/instrument-play"
+        "core/sound-watch"
       ],
       "was": []
     },
@@ -6953,7 +6955,7 @@
       },
       "subsystem": "machine",
       "users": [
-        "core/instrument-play"
+        "core/sound-watch"
       ],
       "was": []
     },
@@ -11480,7 +11482,7 @@
       "site": "cf.page.site.instrument_lock_due_1",
       "subsystem": "page",
       "users": [
-        "core/instrument-play"
+        "core/lock-watch"
       ],
       "was": []
     },
@@ -11515,7 +11517,7 @@
       "site": "cf.page.site.instrument_lock_due_2",
       "subsystem": "page",
       "users": [
-        "core/instrument-play"
+        "core/lock-watch"
       ],
       "was": []
     },
@@ -12002,6 +12004,36 @@
       "subsystem": "page",
       "users": [
         "core/services/fx"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40111cda",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DTII 1.17 `i32 f(u8 *tracker, u32 encoder, i32 ticks, const u8 *steps, u32 pressed)` (0x40111cda): the encoder filter of the parameter pages (the lead-in after idle, the acceleration, the coarse step of a pressed turn), with its state per encoder in the view's tracker (view + 0x94). ticks is the event's count times the class's multiplier; the result is the value change, in 1/256 units for a plain value (byte 1 of the steps), or 0.",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.encoder_delta",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 8
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/rattle"
       ],
       "was": []
     },
@@ -12597,7 +12629,7 @@
       },
       "subsystem": "page",
       "users": [
-        "core/instrument-play"
+        "core/lock-watch"
       ],
       "was": []
     },
@@ -12628,7 +12660,7 @@
       },
       "subsystem": "page",
       "users": [
-        "core/instrument-play"
+        "core/lock-watch"
       ],
       "was": []
     },
@@ -12756,7 +12788,7 @@
       },
       "subsystem": "page",
       "users": [
-        "core/instrument-play"
+        "core/lock-watch"
       ],
       "was": []
     },
@@ -12787,7 +12819,7 @@
       },
       "subsystem": "page",
       "users": [
-        "core/instrument-play"
+        "core/lock-watch"
       ],
       "was": []
     },
@@ -14094,6 +14126,190 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x400c892e",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DTII 1.17 `u8 *f(u32 code)` (0x400c892e): the value class of a parameter code, a 0x44-byte RAM row (0x4293c040 + 0x44 code; code 0 past 0x112). +4 and +8: the tick multipliers of a plain and a pressed turn; +0x10: the step table the encoder filter reads (0x1c bytes). The turn handler reads them for the turned parameter.",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.param_class",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 6
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4006b0b0",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DTII 1.17 stock ParameterPageView::vfunc_4 draw entry (0x4006b0b0): the header, the track rail, the page dots and the grid of A to H. Local ABI void(u8 *view, u8 *bitmap).",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.param_page_draw",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 6
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/fxview"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x401f87ac",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DTII 1.17 ParameterPageView (the Track FX key's view) draw vtable slot 4. Stock target 0x4006b0b0 (cf.page.site.param_page_draw).",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.param_page_draw_slot",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 4,
+          "offset": 16
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/fxview"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x401f889c",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DTII 1.17 ParameterPageView (the Track FX key's view) encoder interface slot 64. Stock target 0x4006cf18: `subq.l #4,4(sp)`, then the turn handler 0x4006cb14.",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.param_page_encoder_slot",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 4,
+          "offset": 256
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/fxview"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x401f87a4",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DTII 1.17 ParameterPageView (the Track FX key's view) key vtable slot 2. Stock target 0x4006cf20, the shared ParameterPageView key handler.",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.param_page_key_slot",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 4,
+          "offset": 8
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/fxview"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x401f87e0",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DTII 1.17 ParameterPageView (the Track FX key's view) turn vtable slot 17. Stock target 0x4006cb14, the shared ParameterPageView turn handler.",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.param_page_turn_slot",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 4,
+          "offset": 68
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/fxview"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x40074ec4",
             "len": 6
           }
@@ -15177,6 +15393,42 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4002d46c"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "RATTLE queues the Sound's values for the track as a step (they go out in the frame of the trig's stock values), then the hook replays the lea and resumes at its end.",
+      "file": "devices/fw/param.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.param.hook.mirror_copy",
+      "regs": {
+        "clobbers": [
+          "d0-d1",
+          "a0-a1",
+          "ccr"
+        ],
+        "in": [
+          "a2",
+          "d2"
+        ]
+      },
+      "site": "cf.param.site.mirror_copy",
+      "subsystem": "param",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x400c241c"
@@ -15367,6 +15619,37 @@
       "subsystem": "param",
       "users": [
         "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4002d46c",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 the frame handler's mirror copy FUN_4002d438 (sound, track), 0x4002d46c, after both checks: `lea 0x80003340,a0` before the Sound goes into the track's table (0x8000470c + 4 t) and its parameters into the track's mirror (0x80003362 + 0x8e t; finding 384). a2 is the Sound, d2 the track; d0, d1, a0 and a1 are dead or set next.",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.mirror_copy",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 52
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/rattle"
       ],
       "was": []
     },
@@ -20223,6 +20506,75 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400db898"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Replay the displaced prologue, run the stock loader, then let RATTLE read its kit entry; the stock result is returned unchanged.",
+      "file": "devices/fw/project.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.project.hook.kit_load",
+      "regs": {
+        "clobbers": [
+          "d0-d1",
+          "a0-a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "site": "cf.project.site.kit_load",
+      "subsystem": "project",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400dbee4"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "RATTLE writes its kit entry (RTKT) into the record's tail, then the hook replays the immediate load and resumes at the magic's store; d0, a0 and a1 are dead there.",
+      "file": "devices/fw/project.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.project.hook.kit_save_tail",
+      "regs": {
+        "clobbers": [
+          "d0-d1",
+          "a0-a1",
+          "ccr"
+        ],
+        "in": [
+          "a2",
+          "a3"
+        ]
+      },
+      "site": "cf.project.site.kit_save_tail",
+      "subsystem": "project",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x400f6dba"
@@ -20360,6 +20712,72 @@
       "subsystem": "project",
       "users": [
         "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400dbd7c"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Replay the displaced prologue, run the stock serializer, then let RATTLE write its pool entry (RTPL) after the records; the stock result is returned unchanged.",
+      "file": "devices/fw/project.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.project.hook.pool_save",
+      "regs": {
+        "clobbers": [
+          "d0-d1",
+          "a0-a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "site": "cf.project.site.pool_save",
+      "subsystem": "project",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400df95a"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Replay the displaced prologue, run the stock loader, then let RATTLE read its pool entry; the stock result is returned unchanged.",
+      "file": "devices/fw/project.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.project.hook.project_load",
+      "regs": {
+        "clobbers": [
+          "d0-d1",
+          "a0-a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "site": "cf.project.site.project_load",
+      "subsystem": "project",
+      "users": [
+        "core/rattle"
       ],
       "was": []
     },
@@ -20598,6 +21016,68 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x400db898",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 kit loader 0x400db898 (kit, record), boolean result: the project load, the kit reload, the reloads' temporary kit.",
+      "file": "devices/fw/project.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.project.site.kit_load",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 0
+        }
+      },
+      "subsystem": "project",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400dbee4",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 kit serializer 0x400dbdca (record a2, kit a3; every caller's record is 0x5800 bytes): `move.l #0xbacef00c,d1` before the tail magic's store at +0x573a, after the 16 Sound records. The 194 bytes +0x573e..+0x5800 are neither written nor read by stock.",
+      "file": "devices/fw/project.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.project.site.kit_save_tail",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 282
+        }
+      },
+      "subsystem": "project",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x4003407c",
             "len": 4
           }
@@ -20621,7 +21101,8 @@
       },
       "subsystem": "project",
       "users": [
-        "core/instrument-play"
+        "core/instrument-play",
+        "core/rattle"
       ],
       "was": []
     },
@@ -20777,6 +21258,68 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400dbd7c",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 pool serializer 0x400dbd7c (block, pool, flag): a version word and 128 Sound records; called by the project serializer (image + 0xda5a00) and the pool's mirror job (the working copy). The 380 bytes after the records, up to the next block at +0x22c00, are neither written nor read by stock.",
+      "file": "devices/fw/project.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.project.site.pool_save",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 0
+        }
+      },
+      "subsystem": "project",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400df95a",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 project loader 0x400df95a (project, image, progress): patterns, 129 kits through the kit loader, the pool records at image + 0xda5a04 into project + 0x119cade.",
+      "file": "devices/fw/project.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.project.site.project_load",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 0
+        }
+      },
+      "subsystem": "project",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x4004027e",
@@ -20916,7 +21459,8 @@
       },
       "subsystem": "project",
       "users": [
-        "core/instrument-play"
+        "core/instrument-play",
+        "core/rattle"
       ],
       "was": []
     },
@@ -24200,6 +24744,79 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4012f91c"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Read 0x46c bytes into RATTLE's buffer with the sector read, copy the 0x45a into the caller's and keep the trailer, then leave at cf.storage.site.preset_read_done with the read's result in d0 and the stock call's five arguments on the stack.",
+      "file": "devices/fw/storage.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.storage.hook.preset_read",
+      "regs": {
+        "clobbers": [
+          "d0-d1",
+          "a0-a1",
+          "ccr"
+        ],
+        "in": [
+          "d0",
+          "d2",
+          "d3"
+        ]
+      },
+      "site": "cf.storage.site.preset_read",
+      "subsystem": "storage",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40130a1e"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Push the length and the sector, and put the buffer RATTLE gives in place of the stock one (0x45a and the stock buffer, or 0x46c and its own buffer with the record and a trailer); resume at site+6, d0 still the sector.",
+      "file": "devices/fw/storage.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.storage.hook.preset_write",
+      "regs": {
+        "clobbers": [
+          "d1",
+          "a0-a1",
+          "ccr"
+        ],
+        "in": [
+          "d0",
+          "d3"
+        ]
+      },
+      "site": "cf.storage.site.preset_write",
+      "subsystem": "storage",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x4012c4b2",
@@ -24896,6 +25513,99 @@
       "subsystem": "storage",
       "users": [
         "core/plusdrive-write"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4012f91c",
+            "len": 12
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 preset slot reader 0x4012f8c0: `pea (0x45a).w; move.l d0,-(sp); move.l d2,-(sp); jsr 0x4012ecd0` with the buffer (d3, the caller's 0x45a bytes) at 0(sp), d0 the slot's sector and d2 the MmcFs.",
+      "file": "devices/fw/storage.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.storage.site.preset_read",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 12,
+          "offset": 92
+        }
+      },
+      "subsystem": "storage",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4012f928",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 preset slot reader 0x4012f8c0: the instruction after the sector read's call (`move.l d4,-(sp); move.l d0,d6`), where cf.storage.hook.preset_read leaves. The address, not code to patch.",
+      "file": "devices/fw/storage.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.storage.site.preset_read_done",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 104
+        }
+      },
+      "subsystem": "storage",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40130a1e",
+            "len": 12
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 preset slot writer 0x401309a6: `pea (0x45a).w; move.l d0,-(sp); move.l a2,-(sp); jsr 0x4012ff92` with the buffer (d3) at 0(sp), d0 the slot's sector and a2 the MmcFs. The MmcFs sector write 0x4012ff92 sends whole sectors (block write 0x4012e39c): the rest of the last one is memory after a 16-byte aligned buffer, or the bounce buffer 0x4fe69300's earlier content.",
+      "file": "devices/fw/storage.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.storage.site.preset_write",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 12,
+          "offset": 120
+        }
+      },
+      "subsystem": "storage",
+      "users": [
+        "core/rattle"
       ],
       "was": []
     },
@@ -34712,6 +35422,89 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x2838ddd0",
+            "pm": true
+          }
+        ]
+      },
+      "cpu": "sharc",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "A per-block insert on all 32 voice blocks after the post-filter overdrive, before AMP (RATTLE POST); resume at dsp.voice.site.chain.after_post_overdrive.next.",
+      "file": "devices/fw/dsp/voice.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "dsp.voice.hook.chain.after_post_overdrive",
+      "regs": {
+        "clobbers": [],
+        "in": [
+          "i5",
+          "m5"
+        ],
+        "modes": {
+          "l3": 0,
+          "l4": 0,
+          "l5": 0,
+          "m6": 1,
+          "simd": false
+        }
+      },
+      "site": "dsp.voice.site.chain.after_post_overdrive",
+      "subsystem": "voice",
+      "users": [
+        "test/rattle-probe",
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x2838d756",
+            "pm": true
+          }
+        ]
+      },
+      "cpu": "sharc",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "A per-block insert on all 32 voice blocks after the pre-filter overdrive (RATTLE PRE); resume at dsp.voice.site.chain.after_pre_overdrive.next.",
+      "file": "devices/fw/dsp/voice.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "dsp.voice.hook.chain.after_pre_overdrive",
+      "regs": {
+        "clobbers": [],
+        "in": [
+          "r5",
+          "i5",
+          "m5"
+        ],
+        "modes": {
+          "l3": 0,
+          "l4": 0,
+          "l5": 0,
+          "m6": 1,
+          "simd": false
+        }
+      },
+      "site": "dsp.voice.site.chain.after_pre_overdrive",
+      "subsystem": "voice",
+      "users": [
+        "test/rattle-probe",
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x2838d8b2",
             "pm": true
           }
@@ -36381,6 +37174,138 @@
       "subsystem": "voice",
       "users": [
         "core/dsp-voice"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x2838ddd0",
+            "len": 6,
+            "pm": true
+          }
+        ]
+      },
+      "cpu": "sharc",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 PC 0x1c6ee8, `I3 = MODIFY(I5, M5)`: the first 48-bit instruction after the chain driver's post-filter overdrive scan of the 32 voices, reached only by falling through, before the post-filter SRR scan and AMP. Runs once a block; I5 as at dsp.voice.site.chain.after_pre_overdrive (docs/plans/rattle-track-fx.md, POST).",
+      "file": "devices/fw/dsp/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "dsp.voice.site.chain.after_post_overdrive",
+      "rule": {
+        "dt2": {
+          "kind": "sharc_func",
+          "len": 6,
+          "offset": 2750
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "test/rattle-probe",
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x2838ddd6",
+            "len": 4,
+            "pm": true
+          }
+        ]
+      },
+      "cpu": "sharc",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 PC 0x1c6eeb, the head of the post-filter SRR scan loop (its back branch's target).",
+      "file": "devices/fw/dsp/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "dsp.voice.site.chain.after_post_overdrive.next",
+      "rule": {
+        "dt2": {
+          "kind": "sharc_func",
+          "len": 4,
+          "offset": 2753
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "test/rattle-probe",
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x2838d756",
+            "len": 6,
+            "pm": true
+          }
+        ]
+      },
+      "cpu": "sharc",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 PC 0x1c6bab, `R7 = PASS R5, I2 = MODIFY(I5, M5)`: the first instruction after the chain driver's pre-filter overdrive scan of the 32 voices, reached only by falling through, before the pre-filter SRR scan and the filter loop. Runs once a block; I5 is the table of the 32 voice block pointers (docs/plans/rattle-track-fx.md, PRE).",
+      "file": "devices/fw/dsp/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "dsp.voice.site.chain.after_pre_overdrive",
+      "rule": {
+        "dt2": {
+          "kind": "sharc_func",
+          "len": 6,
+          "offset": 1921
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "test/rattle-probe",
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x2838d75c",
+            "len": 4,
+            "pm": true
+          }
+        ]
+      },
+      "cpu": "sharc",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 PC 0x1c6bae, the head of the pre-filter SRR scan loop (its back branch's target).",
+      "file": "devices/fw/dsp/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "dsp.voice.site.chain.after_pre_overdrive.next",
+      "rule": {
+        "dt2": {
+          "kind": "sharc_func",
+          "len": 4,
+          "offset": 1924
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "test/rattle-probe",
+        "core/rattle"
       ],
       "was": []
     },
@@ -38256,14 +39181,14 @@
       "name": "midi"
     },
     {
-      "count": 119,
+      "count": 126,
       "cpu": "cf",
       "file": "devices/fw/instrument-src.toml",
       "meaning": "parameter and FX pages",
       "name": "page"
     },
     {
-      "count": 22,
+      "count": 24,
       "cpu": "cf",
       "file": "devices/fw/param.toml",
       "meaning": "parameter tables, references and bounds",
@@ -38284,7 +39209,7 @@
       "name": "peer"
     },
     {
-      "count": 27,
+      "count": 35,
       "cpu": "cf",
       "file": "devices/fw/project.toml",
       "meaning": "the project object, kits, tracks, serialisation",
@@ -38305,7 +39230,7 @@
       "name": "samples"
     },
     {
-      "count": 55,
+      "count": 60,
       "cpu": "cf",
       "file": "devices/fw/storage.toml",
       "meaning": "block device reads and writes, the boot record",
@@ -38438,7 +39363,7 @@
       "name": "pattern"
     },
     {
-      "count": 108,
+      "count": 114,
       "cpu": "sharc",
       "file": "devices/fw/dsp/voice.toml",
       "meaning": "voice rendering",

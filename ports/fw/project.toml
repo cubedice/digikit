@@ -215,7 +215,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_window_hash", search_len = 16, offset = 2, sha256 = "346d2a18b355a54b4a8d12076760814b27366bfa723b6ad12b37267606a8b4a6", len = 4 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/instrument-play", "core/rattle"]
 doc = "DT2 1.17 literal of `addi.l #kits,d0` after `muls.l #0x5574`: the live kit table (pattern k's kit at kits + k*0x5574, its track t Sound at +0x34 + t*0x450)."
 
 [[site]]
@@ -224,7 +224,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_window_hash", search_len = 16, offset = 2, sha256 = "2882d82ea09a35be688cc99220413e2118c2fd46fc9d62599979fbdb339dcdab", len = 4 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/instrument-play", "core/rattle"]
 doc = "DT2 1.17 literal of `addi.l #pool,d0` after `muls.l #0x450` with the index bounded to 127: the 128-entry Sound pool."
 
 [[site]]
@@ -317,3 +317,86 @@ rule = { kind = "cf_window_hash", search_len = 24, offset = 2, len = 8, sha256 =
 mark = "D"
 users = ["core/platform"]
 doc = "DT2 1.17 ProjectSettings constructor. A2 points to the new settings. Stock clears the two flags at +0xa8/+0xa9 but can leave the transient recorder mode at +0xa4 uninitialized. The recorder draws no page for an out-of-range mode."
+
+# RATTLE's values on the card (docs/plans/rattle-track-fx.md, step 4d; finding 387): the kit record's tail, the gap after the pool, the
+# kit and project loaders' returns. Each loader and the pool serializer starts `lea (-N,SP),SP; movem.l {...},(SP)` (eight bytes, no
+# PC-relative operand): the hook replays them and calls the stock body, as cf.project.hook.pattern_save does.
+[[site]]
+name = "cf.project.site.kit_save_tail"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "520c24f8102fd997200e775a38ffad93", offset = 0x11a, len = 6 }
+mark = "D"
+users = ["core/rattle"]
+doc = "DT2 1.17 kit serializer 0x400dbdca (record a2, kit a3; every caller's record is 0x5800 bytes): `move.l #0xbacef00c,d1` before the tail magic's store at +0x573a, after the 16 Sound records. The 194 bytes +0x573e..+0x5800 are neither written nor read by stock."
+
+[[hook]]
+name = "cf.project.hook.kit_save_tail"
+site = "cf.project.site.kit_save_tail"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = ["a2", "a3"], clobbers = ["d0-d1", "a0-a1", "ccr"] }
+mark = "D"
+users = ["core/rattle"]
+doc = "RATTLE writes its kit entry (RTKT) into the record's tail, then the hook replays the immediate load and resumes at the magic's store; d0, a0 and a1 are dead there."
+
+[[site]]
+name = "cf.project.site.kit_load"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "d8e4b3f800b49712a559943571b27764", offset = 0x0, len = 8 }
+mark = "D"
+users = ["core/rattle"]
+doc = "DT2 1.17 kit loader 0x400db898 (kit, record), boolean result: the project load, the kit reload, the reloads' temporary kit."
+
+[[hook]]
+name = "cf.project.hook.kit_load"
+site = "cf.project.site.kit_load"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = [], clobbers = ["d0-d1", "a0-a1", "ccr"] }
+mark = "D"
+users = ["core/rattle"]
+doc = "Replay the displaced prologue, run the stock loader, then let RATTLE read its kit entry; the stock result is returned unchanged."
+
+[[site]]
+name = "cf.project.site.pool_save"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "b23e7d8c13112672d5f2f28ec72c7e31", offset = 0x0, len = 8 }
+mark = "D"
+users = ["core/rattle"]
+doc = "DT2 1.17 pool serializer 0x400dbd7c (block, pool, flag): a version word and 128 Sound records; called by the project serializer (image + 0xda5a00) and the pool's mirror job (the working copy). The 380 bytes after the records, up to the next block at +0x22c00, are neither written nor read by stock."
+
+[[hook]]
+name = "cf.project.hook.pool_save"
+site = "cf.project.site.pool_save"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = [], clobbers = ["d0-d1", "a0-a1", "ccr"] }
+mark = "D"
+users = ["core/rattle"]
+doc = "Replay the displaced prologue, run the stock serializer, then let RATTLE write its pool entry (RTPL) after the records; the stock result is returned unchanged."
+
+[[site]]
+name = "cf.project.site.project_load"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "6ab38ebd56476aeb1ce84e990cb02c09", offset = 0x0, len = 8 }
+mark = "D"
+users = ["core/rattle"]
+doc = "DT2 1.17 project loader 0x400df95a (project, image, progress): patterns, 129 kits through the kit loader, the pool records at image + 0xda5a04 into project + 0x119cade."
+
+[[hook]]
+name = "cf.project.hook.project_load"
+site = "cf.project.site.project_load"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = [], clobbers = ["d0-d1", "a0-a1", "ccr"] }
+mark = "D"
+users = ["core/rattle"]
+doc = "Replay the displaced prologue, run the stock loader, then let RATTLE read its pool entry; the stock result is returned unchanged."

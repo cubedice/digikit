@@ -18,6 +18,8 @@ export interface RawObject {
   includes?: string[];
   /** short-word address of the code */
   base: number;
+  /** byte address of this object's data (as a module's object placed in another region, such as L1); default: the shared data runs */
+  dataBase?: number;
 }
 
 export interface RawOptions {
@@ -37,15 +39,21 @@ export interface RawCall {
   readRegs?: string[];
 }
 
-/** Data runs in order, each section at its alignment (`align` of the assembler, else 4 bytes); a data symbol is its run plus its offset. */
+/**
+ * Data runs in order, each section at its alignment (`align` of the assembler, else 4 bytes); a data symbol is its run plus its offset.
+ * An object with an entry in `bases` has its runs from that address instead, and the shared runs go on after the object before it.
+ */
 export function placeAligned(
   objects: SharcObject[],
   start: number,
+  bases: (number | undefined)[] = [],
 ): { data: Record<string, number>; inits: { address: number; bytes: Uint8Array }[] } {
-  let address = start;
+  let shared = start;
   const data: Record<string, number> = {};
   const inits: { address: number; bytes: Uint8Array }[] = [];
-  for (const o of objects) {
+  for (const [i, o] of objects.entries()) {
+    const own = bases[i];
+    let address = own ?? shared;
     const where: Record<string, number> = {};
     for (const [section, { bytes, align }] of Object.entries(o.data)) {
       const a = Math.max(align ?? 4, 1);
@@ -54,6 +62,7 @@ export function placeAligned(
       inits.push({ address, bytes });
       address += bytes.length;
     }
+    if (own === undefined) shared = address;
     for (const [name, { section, offset }] of Object.entries(o.dataSymbols)) data[name] = where[section]! + offset;
   }
   return { data, inits };
@@ -75,7 +84,11 @@ export class RawRig {
 
   static async open(o: RawOptions): Promise<RawRig> {
     const objs = o.objects.map((x) => assemble(expandIncludes(x.text, x.includes ?? [])));
-    const { data, inits } = placeAligned(objs, o.dataBase ?? DATA_BASE);
+    const { data, inits } = placeAligned(
+      objs,
+      o.dataBase ?? DATA_BASE,
+      o.objects.map((x) => x.dataBase),
+    );
     const symbols: Record<string, number> = {};
     objs.forEach((obj, i) => {
       for (const [name, offset] of Object.entries(obj.symbols))

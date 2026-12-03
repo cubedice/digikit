@@ -1,9 +1,10 @@
 /* core/copy-watch: who hears of a long copy or fill (copy-watch.s). The track keyboard follows pattern and track copies and pattern
- * clears; CANOPY's Sound persistence (core/instrument-play) follows every copy or fill of at least one Sound once its store exists.
- * Either may be missing from the image. */
+ * clears. CANOPY's Sound persistence (core/instrument-play) and RATTLE's values (core/rattle) follow every copy or fill of at least
+ * one Sound once their stores exist; each filters out what touches none of its Sounds. Any of them may be missing from the image. */
 #include <stdint.h>
 
-/* Set by a client that wants every long copy and fill (sound-persist.c once its association store exists). */
+/* Set by a client that wants every long copy and fill (sound-persist.c once its association store exists, store.c of core/rattle
+ * once it knows the kit table and the pool). */
 volatile uint32_t cw_long_watch;
 
 extern void ip_sa_copy_before(uint32_t destination, uint32_t source, uint32_t length)
@@ -14,6 +15,9 @@ extern void ip_sa_cleared(uint32_t destination, uint32_t length) __attribute__((
 extern void tk_pattern_copied(uint32_t destination, uint32_t source, uint32_t length)
     __attribute__((weak));
 extern void tk_pattern_cleared(uint32_t destination, uint32_t length) __attribute__((weak));
+extern void rattle_copied(uint32_t destination, uint32_t source, uint32_t length)
+    __attribute__((weak));
+extern void rattle_cleared(uint32_t destination, uint32_t length) __attribute__((weak));
 
 void cw_copy_before(uint32_t destination, uint32_t source, uint32_t length)
 {
@@ -27,6 +31,8 @@ void cw_copy_after(uint32_t destination, uint32_t source, uint32_t length)
         tk_pattern_copied(destination, source, length);
     if (ip_sa_copy_after)
         ip_sa_copy_after(destination, source, length);
+    if (rattle_copied)
+        rattle_copied(destination, source, length);
 }
 
 void cw_cleared(uint32_t destination, uint32_t length)
@@ -35,4 +41,6 @@ void cw_cleared(uint32_t destination, uint32_t length)
         tk_pattern_cleared(destination, length);
     if (ip_sa_cleared)
         ip_sa_cleared(destination, length);
+    if (rattle_cleared)
+        rattle_cleared(destination, length);
 }

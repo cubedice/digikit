@@ -73,6 +73,7 @@ const FORK_ADAPTERS = [
   'runtime/platform/instrument-play/',
   'runtime/platform/instrument-registry/',
   'runtime/platform/keyboard-panel/',
+  'runtime/platform/lock-watch/',
   'runtime/platform/loop-control/',
   'runtime/platform/loop-display/',
   'runtime/platform/loop-storage/',
@@ -80,9 +81,11 @@ const FORK_ADAPTERS = [
   'runtime/platform/pattern-position/',
   'runtime/platform/phrase-control/',
   'runtime/platform/phrase-ui/',
+  'runtime/platform/rattle/',
   'runtime/platform/relay-input/',
   'runtime/platform/relay-storage/',
   'runtime/platform/relay-track/',
+  'runtime/platform/sound-watch/',
   'runtime/platform/track-keyboard/',
 ];
 const shared = (file) => file.startsWith('runtime/') && !FORK_ADAPTERS.some((prefix) => file.startsWith(prefix));

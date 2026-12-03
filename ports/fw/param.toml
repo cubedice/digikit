@@ -226,3 +226,25 @@ rule = { kind = "cf_params_bounds", table = "cf.param.data.descriptor_table", ro
 mark = "D"
 users = ["core/rows"]
 doc = "Every clamp bound of the descriptor table's readers (a 7-byte `cmpi.l`/`cmpa.l #count` or `#count - 1`, followed by scs, scc, bhi or bls), except those inside the sites above. The compares that end a loop over the stock rows (bne) are no clamp and stay."
+
+# core/rattle (docs/plans/rattle-track-fx.md, step 4e; findings 384 and 388): the stock mirror copy of a trig's Sound, where a track
+# takes the Sound's Track FX values.
+[[site]]
+name = "cf.param.site.mirror_copy"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "f9cdb117bc037dd0ae3cca8f656a67d2", offset = 0x34, len = 6 }
+mark = "D"
+users = ["core/rattle"]
+doc = "DT2 1.17 the frame handler's mirror copy FUN_4002d438 (sound, track), 0x4002d46c, after both checks: `lea 0x80003340,a0` before the Sound goes into the track's table (0x8000470c + 4 t) and its parameters into the track's mirror (0x80003362 + 0x8e t; finding 384). a2 is the Sound, d2 the track; d0, d1, a0 and a1 are dead or set next."
+
+[[hook]]
+name = "cf.param.hook.mirror_copy"
+site = "cf.param.site.mirror_copy"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = ["a2", "d2"], clobbers = ["d0-d1", "a0-a1", "ccr"] }
+mark = "D"
+users = ["core/rattle"]
+doc = "RATTLE queues the Sound's values for the track as a step (they go out in the frame of the trig's stock values), then the hook replays the lea and resumes at its end."

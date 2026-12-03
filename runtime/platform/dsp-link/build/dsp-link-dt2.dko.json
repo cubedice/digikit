@@ -228,266 +228,266 @@
   },
   {
    "addend": 0,
-   "offset": 197,
+   "offset": 196,
+   "section": "seg_pmco",
+   "symbol": "_rattle_receive",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 205,
    "section": "seg_pmco",
    "symbol": "_dl_range",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 210,
+   "offset": 218,
    "section": "seg_pmco",
    "symbol": "_dl_win1",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 216,
+   "offset": 224,
    "section": "seg_pmco",
    "symbol": "_dl_w0slots",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 222,
+   "offset": 230,
    "section": "seg_pmco",
    "symbol": "_dl_area",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 228,
+   "offset": 236,
    "section": "seg_pmco",
    "symbol": "_dl_wdone",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 231,
+   "offset": 239,
    "section": "seg_pmco",
    "symbol": "_dl_slots",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 234,
+   "offset": 242,
    "section": "seg_pmco",
    "symbol": "_dl_wdone",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 240,
+   "offset": 248,
    "section": "seg_pmco",
    "symbol": "_dl_win2",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 243,
+   "offset": 251,
    "section": "seg_pmco",
    "symbol": "_dl_win1_rows",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 253,
+   "offset": 261,
    "section": "seg_pmco",
    "symbol": "_dl_win1_base",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 256,
+   "offset": 264,
    "section": "seg_pmco",
    "symbol": "_dl_wdone",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 262,
+   "offset": 270,
    "section": "seg_pmco",
    "symbol": "_dl_win3",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 265,
+   "offset": 273,
    "section": "seg_pmco",
    "symbol": "_dl_win2_rows",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 275,
+   "offset": 283,
    "section": "seg_pmco",
    "symbol": "_dl_win2_base",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 278,
+   "offset": 286,
    "section": "seg_pmco",
    "symbol": "_dl_wdone",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 284,
+   "offset": 292,
    "section": "seg_pmco",
    "symbol": "_dl_win4",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 289,
+   "offset": 297,
    "section": "seg_pmco",
    "symbol": "_dl_stctl",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 292,
+   "offset": 300,
    "section": "seg_pmco",
    "symbol": "_dl_wdone",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 298,
+   "offset": 306,
    "section": "seg_pmco",
    "symbol": "_dl_range",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 301,
+   "offset": 309,
    "section": "seg_pmco",
    "symbol": "_dl_iwords",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 305,
+   "offset": 313,
    "section": "seg_pmco",
    "symbol": "_dl_range",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 312,
+   "offset": 320,
    "section": "seg_pmco",
    "symbol": "_dl_range",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 319,
+   "offset": 327,
    "section": "seg_pmco",
    "symbol": "_dl_range",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 322,
+   "offset": 330,
    "section": "seg_pmco",
    "symbol": "_dl_irows",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 326,
+   "offset": 334,
    "section": "seg_pmco",
    "symbol": "_dl_range",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 333,
+   "offset": 341,
    "section": "seg_pmco",
    "symbol": "_dl_range",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 336,
+   "offset": 344,
    "section": "seg_pmco",
    "symbol": "_dl_wbase",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 342,
+   "offset": 350,
    "section": "seg_pmco",
    "symbol": "_dl_range",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 354,
+   "offset": 362,
    "section": "seg_pmco",
    "symbol": "_dl_sumdone",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 384,
+   "offset": 392,
    "section": "seg_pmco",
    "symbol": "_dl_good",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 387,
+   "offset": 395,
    "section": "seg_pmco",
    "symbol": "_dl_nerr",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 391,
+   "offset": 399,
    "section": "seg_pmco",
    "symbol": "_dl_nerr",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 394,
+   "offset": 402,
    "section": "seg_pmco",
    "symbol": "_dl_ack",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 400,
+   "offset": 408,
    "section": "seg_pmco",
    "symbol": "_dl_wbase",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 408,
+   "offset": 416,
    "section": "seg_pmco",
    "symbol": "_dl_copied",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 426,
+   "offset": 434,
    "section": "seg_pmco",
    "symbol": "_dl_stw",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 429,
-   "section": "seg_pmco",
-   "symbol": "_dl_cum",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 433,
+   "offset": 437,
    "section": "seg_pmco",
    "symbol": "_dl_cum",
    "type": "sharc.abs32"
@@ -496,19 +496,12 @@
    "addend": 0,
    "offset": 441,
    "section": "seg_pmco",
-   "symbol": "_dl_ack",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 596,
-   "section": "seg_pmco",
-   "symbol": "_dl_status",
+   "symbol": "_dl_cum",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 599,
+   "offset": 449,
    "section": "seg_pmco",
    "symbol": "_dl_ack",
    "type": "sharc.abs24"
@@ -528,29 +521,29 @@
    "type": "sharc.abs24"
   },
   {
+   "addend": 0,
+   "offset": 612,
+   "section": "seg_pmco",
+   "symbol": "_dl_status",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 615,
+   "section": "seg_pmco",
+   "symbol": "_dl_ack",
+   "type": "sharc.abs24"
+  },
+  {
    "addend": 4,
-   "offset": 610,
+   "offset": 618,
    "section": "seg_pmco",
    "symbol": "_dl_stctl",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 613,
-   "section": "seg_pmco",
-   "symbol": "_dl_stgen",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 617,
-   "section": "seg_pmco",
-   "symbol": "_dl_stw1",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 620,
+   "offset": 621,
    "section": "seg_pmco",
    "symbol": "_dl_stgen",
    "type": "sharc.abs32"
@@ -559,292 +552,299 @@
    "addend": 0,
    "offset": 625,
    "section": "seg_pmco",
+   "symbol": "_dl_stw1",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 628,
+   "section": "seg_pmco",
+   "symbol": "_dl_stgen",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 633,
+   "section": "seg_pmco",
    "symbol": "_dl_stpage",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 628,
+   "offset": 636,
    "section": "seg_pmco",
    "symbol": "_dk_stats",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 640,
+   "offset": 648,
    "section": "seg_pmco",
    "symbol": "_dl_stctl",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 646,
+   "offset": 654,
    "section": "seg_pmco",
    "symbol": "_dl_stw2",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 649,
+   "offset": 657,
    "section": "seg_pmco",
    "symbol": "_dk_stats",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 652,
+   "offset": 660,
    "section": "seg_pmco",
    "symbol": "_dl_stptr",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 655,
+   "offset": 663,
    "section": "seg_pmco",
    "symbol": "_dv_diag",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 659,
+   "offset": 667,
    "section": "seg_pmco",
    "symbol": "_dl_stw3",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 666,
+   "offset": 674,
    "section": "seg_pmco",
    "symbol": "_fx_diag",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 670,
+   "offset": 678,
    "section": "seg_pmco",
    "symbol": "_dl_cdone",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 677,
+   "offset": 685,
    "section": "seg_pmco",
    "symbol": "_dl_cdone",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 680,
+   "offset": 688,
    "section": "seg_pmco",
    "symbol": "_dl_xid",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 684,
+   "offset": 692,
    "section": "seg_pmco",
    "symbol": "_dl_have_ack",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 687,
+   "offset": 695,
    "section": "seg_pmco",
    "symbol": "_tk_pool_quiet_reply",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 691,
+   "offset": 699,
    "section": "seg_pmco",
    "symbol": "_tk_pool_quiet_reply",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 694,
+   "offset": 702,
    "section": "seg_pmco",
    "symbol": "_dl_out",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 705,
+   "offset": 713,
    "section": "seg_pmco",
    "symbol": "_dl_cum",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 717,
+   "offset": 725,
    "section": "seg_pmco",
    "symbol": "_dl_status",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 725,
+   "offset": 733,
    "section": "seg_pmco",
    "symbol": "_dl_nerr",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 734,
+   "offset": 742,
    "section": "seg_pmco",
    "symbol": "_dl_stptr",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 738,
+   "offset": 746,
    "section": "seg_pmco",
    "symbol": "_dl_nost",
    "type": "sharc.abs24"
   },
   {
    "addend": 8,
-   "offset": 761,
+   "offset": 769,
    "section": "seg_pmco",
    "symbol": "_dl_stctl",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 765,
+   "offset": 773,
    "section": "seg_pmco",
    "symbol": "_dl_stnov",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 769,
+   "offset": 777,
    "section": "seg_pmco",
    "symbol": "_dl_stnov",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 803,
+   "offset": 811,
    "section": "seg_pmco",
    "symbol": "_dl_xid",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 807,
+   "offset": 815,
    "section": "seg_pmco",
    "symbol": "_dl_stadv",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 810,
+   "offset": 818,
    "section": "seg_pmco",
    "symbol": "_dl_stpage",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 816,
+   "offset": 824,
    "section": "seg_pmco",
    "symbol": "_dl_stptr",
    "type": "sharc.abs32"
   },
   {
    "addend": 4,
-   "offset": 827,
+   "offset": 835,
    "section": "seg_pmco",
    "symbol": "_dl_stctl",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 847,
+   "offset": 855,
    "section": "seg_pmco",
    "symbol": "_dl_stpage",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 859,
+   "offset": 867,
    "section": "seg_pmco",
    "symbol": "_dl_stpage",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 866,
+   "offset": 874,
    "section": "seg_pmco",
    "symbol": "_dl_beat",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 870,
+   "offset": 878,
    "section": "seg_pmco",
    "symbol": "_dl_beat",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 880,
+   "offset": 888,
    "section": "seg_pmco",
    "symbol": "_dv_diag",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 884,
+   "offset": 892,
    "section": "seg_pmco",
    "symbol": "_dl_novd",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 999,
+   "offset": 1007,
    "section": "seg_pmco",
    "symbol": "_dv_rec",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1012,
+   "offset": 1020,
    "section": "seg_pmco",
    "symbol": "_dk_step",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1017,
+   "offset": 1025,
    "section": "seg_pmco",
    "symbol": "_fx_diag",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1021,
+   "offset": 1029,
    "section": "seg_pmco",
    "symbol": "_dl_nofx",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1061,
+   "offset": 1069,
    "section": "seg_pmco",
    "symbol": "_fx_rec",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1074,
-   "section": "seg_pmco",
-   "symbol": "_dk_step",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 1079,
+   "offset": 1082,
    "section": "seg_pmco",
    "symbol": "_dk_step",
    "type": "sharc.abs32"
@@ -858,301 +858,308 @@
   },
   {
    "addend": 0,
-   "offset": 1090,
+   "offset": 1095,
+   "section": "seg_pmco",
+   "symbol": "_dk_step",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 1098,
    "section": "seg_pmco",
    "symbol": "_dk_rec",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1101,
+   "offset": 1109,
    "section": "seg_pmco",
    "symbol": "_dk_rec",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1104,
+   "offset": 1112,
    "section": "seg_pmco",
    "symbol": "_dl_loop_status",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1107,
+   "offset": 1115,
    "section": "seg_pmco",
    "symbol": "_dl_instrument_status",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1110,
+   "offset": 1118,
    "section": "seg_pmco",
    "symbol": "_phrase_reply",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1114,
+   "offset": 1122,
    "section": "seg_pmco",
    "symbol": "_dl_no_phrase_reply",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1117,
+   "offset": 1125,
    "section": "seg_pmco",
    "symbol": "_phrase_reply",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1120,
+   "offset": 1128,
    "section": "seg_pmco",
    "symbol": "_dl_relay_status",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1123,
+   "offset": 1131,
    "section": "seg_pmco",
    "symbol": "_dl_svm5",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1128,
+   "offset": 1136,
    "section": "seg_pmco",
    "symbol": "_dl_svm6",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1133,
+   "offset": 1141,
    "section": "seg_pmco",
    "symbol": "_dl_svl2",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1138,
+   "offset": 1146,
    "section": "seg_pmco",
    "symbol": "_dl_svl3",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1143,
+   "offset": 1151,
    "section": "seg_pmco",
    "symbol": "_dl_sv0",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1146,
+   "offset": 1154,
    "section": "seg_pmco",
    "symbol": "_dl_sv3",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1149,
+   "offset": 1157,
    "section": "seg_pmco",
    "symbol": "_dl_sv4",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1152,
+   "offset": 1160,
    "section": "seg_pmco",
    "symbol": "_dl_sv5",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1155,
+   "offset": 1163,
    "section": "seg_pmco",
    "symbol": "_dl_sv6",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1158,
+   "offset": 1166,
    "section": "seg_pmco",
    "symbol": "_dl_back",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1161,
+   "offset": 1169,
    "section": "seg_pmco",
    "symbol": "_loop_ui_status",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1165,
+   "offset": 1173,
    "section": "seg_pmco",
    "symbol": "_dl_loop_status_return",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1176,
+   "offset": 1184,
    "section": "seg_pmco",
    "symbol": "_dl_loop_status_return",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1351,
+   "offset": 1359,
    "section": "seg_pmco",
    "symbol": "_dl_loop_status_return",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1354,
+   "offset": 1362,
    "section": "seg_pmco",
    "symbol": "_relay_status",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1358,
+   "offset": 1366,
    "section": "seg_pmco",
    "symbol": "_dl_relay_status_return",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1363,
+   "offset": 1371,
    "section": "seg_pmco",
    "symbol": "_dl_beat",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1369,
+   "offset": 1377,
    "section": "seg_pmco",
    "symbol": "_dl_relay_control_reply",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1374,
+   "offset": 1382,
    "section": "seg_pmco",
    "symbol": "_relay_request",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1383,
+   "offset": 1391,
    "section": "seg_pmco",
    "symbol": "_dl_relay_status_return",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1389,
+   "offset": 1397,
    "section": "seg_pmco",
    "symbol": "_dl_relay_transfer_reply",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1392,
+   "offset": 1400,
    "section": "seg_pmco",
    "symbol": "_phrase_control_info",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1396,
+   "offset": 1404,
    "section": "seg_pmco",
    "symbol": "_dl_relay_keep_loop",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1404,
+   "offset": 1412,
    "section": "seg_pmco",
    "symbol": "_dl_relay_status_return",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1410,
+   "offset": 1418,
    "section": "seg_pmco",
    "symbol": "_dl_relay_transfer_reply",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1413,
+   "offset": 1421,
    "section": "seg_pmco",
    "symbol": "_loop_ui_status",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1417,
+   "offset": 1425,
    "section": "seg_pmco",
    "symbol": "_dl_relay_status_return",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1420,
+   "offset": 1428,
    "section": "seg_pmco",
    "symbol": "_relay_response",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1429,
+   "offset": 1437,
    "section": "seg_pmco",
    "symbol": "_dl_relay_status_return",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1432,
+   "offset": 1440,
    "section": "seg_pmco",
    "symbol": "_dl_relay_copy",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1441,
+   "offset": 1449,
    "section": "seg_pmco",
    "symbol": "_dl_relay_status_return",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1528,
+   "offset": 1536,
    "section": "seg_pmco",
    "symbol": "_dl_relay_status_return",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1531,
+   "offset": 1539,
    "section": "seg_pmco",
    "symbol": "_instrument_reply",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 1535,
+   "offset": 1543,
    "section": "seg_pmco",
    "symbol": "_dl_instrument_status_return",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 1624,
+   "offset": 1632,
    "section": "seg_pmco",
    "symbol": "_dl_instrument_status_return",
    "type": "sharc.abs24"
@@ -1161,10 +1168,10 @@
  "sections": [
   {
    "align": 8,
-   "hex": "0011000000000311000000000411000000000511000000000611000000007e723f800011000000007f723f000011000000003f733f000011000000003f733f80001100000000a50f0000a60f0100b20f0000b30f0000089c7d00830f0408800130103e70bf099a97030f0000ffff8401a304030f00005cd143c32006000000003e021018da509e973e0210084e5b44c200060000000003100000000043c3000600000000050f000400008401e505200600000000ddc2200600000000041100000000830f0000031100000000031100000000031100000000050f000400008401e505000600000000830f00000311000000003e0600000000031000000000850f020035c3220600000000031000000000d3c32006000000003e0210105e113e0210206e40830fab00000f00000000840f9b0000c26070bf01000f00000000840f7b0000c26070bf01000f00000000840f690000c26070bf01000f00000000840f290000c26070bf01000f00000000840f150000c26070bf01000f00000000840f100000c26070bf0153c32406000000003e0210000a9e3e0210003a5d3e020000330203cd200600000000830f100063c3020600000000030f02000000040f00000000800f400040c13e0600000000040f000000003e0600000000830f010003c3200600000000030f000000003e02000043043e020000330334c0040f000000003e0600000000830f020003c3200600000000030f000000003e02000043043e020000330334c0040f000000003e0600000000830f030003c3200600000000830f0300040f000000003e0600000000830f040003c3200600000000030f0000000033c20006000000003f703f89539533c2040600000000000f0200000030c3240600000000040f0000000044c2000600000000800f0300840140002006000000000411000000008001561443c3240600000000bf70bf01bf703f028001e3138001341455c20006000000003f71bf87050d00000900be57000000003e01000003133e0100003414ff70bf89840143233e02000005028001f0103e703f09509503c300060000000003100000000033c50311000000003e06000000003e0200000602031000000000800130103e703f0955c2000600000000050d00000600be5700000000be55008000003e0210000a9e830f030003c300060000000003100000000033c5031100000000050f000200008401e5050006000000000217000000000010030000e0030f3fffbf3f3e0104000300030fc00000c03e01040003130311030000e00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000011030000e00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003e02300030060311030000e0000c002806000000000000000000000000000011030000e0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000830f01000311000000003e0600000000830f03000311000000003e060000000003100000000000100000000030c3000600000000031100000000800f0000001100000000130f00000000000c00340600be5700800000be5700800000031000000000800f010030cc000600000000030f00000000031100000000040f0000000044c20006000000007e70bf0908979f01040f0000000044c20006000000007e70bf09089787013e060000000003100000000033c2200600000000000f0000000000c2a006000000003e06000000007e713f02850f6000800154147e703f090410000000003e0200004410050f0000d1a584015414b4950410000000003e0200004408840134140510000000003e020000551084015414b49500100000000000c20006000000003e70bf090896800133c5089780013e02007832f03e020000421034cd08960102860134240897010204100000000044c200060000000034c30206000000000896020244c508970202831500000400850f0000000c0010120003a60000050004a6000004003e010600342404a70000040005a70000050083150000060003100000000033c22006000000000510000000003e020000650300100000000006c03e70bf099a979b973e02000035100410000000003e020000441834cd840fa75734cd7e713f02860f600046c07e703f09b395ba95bb9505100000000055c5830f3200840f000053c32201020040150511000000007e71bf013f703f8900100000000000c500110000000008952e00000f2000a6d108952d00030f0000000033c20006000000003f70bf890896000000a5000042000896010000a5000043000896020000a5000057000896030000a5000058000896040000a500006c000896050000a500006d000896060000a5000081000896070000a5000082000896080000a5000096000896090000a50000970008960a0000a50000ab0008960b0000a50000ac0008960c0000a50000c00008960d0000a50000c10008960e0000a50000d50008960f0000a50000d6000896100000a50000ea000896110000a50000eb000896120000a50000ff000896130000a5000000010896140000a5000014010896150000a500001501030f000000003f70bf8908960000089701007e713f0008970000000f0000000008970200030f0000000033c20006000000003f70bf890896000000a5000029010896040000a500003e010896050000a500003f0108960100040f0000ffff04cc089682023e020000551005cd00a5000053010896030000a500006901030f000000003f70bf8908960000089701007e713f0008970000000f000000000897020000100000000000a500002a01830f000003110000000000100000000000a5000068017e713f0000a5000054010011000000003e06000000003e0600000000000f0000000000c2000600000000be06000000003e06000000000010000000003e70bf120010000000003e703f130010000000003e703f190010000000003e70bf190010000000000310000000000410000000000510000000000610000000003e0600000000000f0000000000c20006000000003e70bf0908960000030f564f314c03c32006000000007e71bf013f703f89050f564f334c0896010000a500007e013e021008355b3e020000550553cd50ce0896020000a5000092013e021008355b3e020000550553cd50ce0896030000a5000093013e021008355b3e020000550553cd50ce0896040000a50000a7013e021008355b3e020000550553cd50ce0896050000a50000a8013e021008355b3e020000550553cd50ce0896060000a50000bc013e021008355b3e020000550553cd50ce0896080000a5000079023e021008355b3e020000550553cd50ce0896090000a500007a023e021008355b3e020000550553cd50ce08960a0000a500008e023e021008355b3e020000550553cd50ce08960b0000a500008f023e021008355b3e020000550553cd50ce08960c0000a50000a3023e021008355b3e020000550553cd50ce08960d0000a50000a4023e021008355b3e020000550553cd50ce05a50000bd01000f564f334c00a500007d013e0600000000000f0000000000c20006000000003e70bf09001000000000830f0f0003cc0006000000003e70bf02130f0000000008960000030f4c52315803c3200600000000830f080053c3220600000000000f0000000000c20006000000003e70bf090896840133c2200600000000830f040053c3200600000000000f0000000000c2200600000000130f0000000008960000030f4c52325803c32006000000003e060000000008960000030f4c52325903c32006000000007e713f003e703f090896000000a500007d010896010000a500007e010896020000a5000092010896030000a5000093010896040000a50000a7010896050000a50000a8010896060000a50000bc010896070000a50000bd010896080000a5000079020896090000a500007a0208960a0000a500008e0208960b0000a500008f0208960c0000a50000a30208960d0000a50000a40208960000030f4c52325903c3800f000080663f003e0600000000000f0000000000c20006000000003e70bf097e71bf013f703f890896000000a50000d1010896010000a50000d2010896020000a50000e6010896030000a50000e7010896040000a50000fb010896050000a50000fc010896060000a5000010020896070000a5000011020896080000a5000025020896090000a50000260208960a0000a500003a0208960b0000a500003b0208960c0000a500004f0208960d0000a50000500208960e0000a50000640208960f0000a5000065023e0600000000",
+   "hex": "0011000000000311000000000411000000000511000000000611000000007e723f800011000000007f723f000011000000003f733f000011000000003f733f80001100000000a50f0000a60f0100b20f0000b30f0000089c7d00830f0408800130103e70bf099a97030f0000ffff8401a304030f00005cd143c32006000000003e021018da509e973e0210084e5b44c200060000000003100000000043c3000600000000050f000400008401e505200600000000ddc2200600000000041100000000830f0000031100000000031100000000031100000000050f000400008401e505000600000000830f00000311000000003e0600000000031000000000850f020035c3220600000000031000000000d3c32006000000003e0210105e113e0210206e40830fab00000f00000000840f9b0000c26070bf01000f00000000840f7b0000c26070bf01000f00000000840f690000c26070bf01000f00000000840f290000c26070bf01000f00000000840f150000c26070bf01000f00000000840f100000c26070bf01000f00000000840f0f0000c26070bf0153c32406000000003e0210000a9e3e0210003a5d3e020000330203cd200600000000830f100063c3020600000000030f02000000040f00000000800f400040c13e0600000000040f000000003e0600000000830f010003c3200600000000030f000000003e02000043043e020000330334c0040f000000003e0600000000830f020003c3200600000000030f000000003e02000043043e020000330334c0040f000000003e0600000000830f030003c3200600000000830f0300040f000000003e0600000000830f040003c3200600000000030f0000000033c20006000000003f703f89539533c2040600000000000f0200000030c3240600000000040f0000000044c2000600000000800f0300840140002006000000000411000000008001561443c3240600000000bf70bf01bf703f028001e3138001341455c20006000000003f71bf87050d00000900be57000000003e01000003133e0100003414ff70bf89840143233e02000005028001f0103e703f09509503c300060000000003100000000033c50311000000003e06000000003e0200000602031000000000800130103e703f0955c2000600000000050d00000600be5700000000be55008000003e0210000a9e830f030003c300060000000003100000000033c5031100000000050f000200008401e5050006000000000217000000000010030000e0030f3fffbf3f3e0104000300030fc00000c03e01040003130311030000e00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000011030000e00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003e02300030060311030000e0000c002806000000000000000000000000000011030000e0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000830f01000311000000003e0600000000830f03000311000000003e060000000003100000000000100000000030c3000600000000031100000000800f0000001100000000130f00000000000c00340600be5700800000be5700800000031000000000800f010030cc000600000000030f00000000031100000000040f0000000044c20006000000007e70bf0908979f01040f0000000044c20006000000007e70bf09089787013e060000000003100000000033c2200600000000000f0000000000c2a006000000003e06000000007e713f02850f6000800154147e703f090410000000003e0200004410050f0000d1a584015414b4950410000000003e0200004408840134140510000000003e020000551084015414b49500100000000000c20006000000003e70bf090896800133c5089780013e02007832f03e020000421034cd08960102860134240897010204100000000044c200060000000034c30206000000000896020244c508970202831500000400850f0000000c0010120003a60000050004a6000004003e010600342404a70000040005a70000050083150000060003100000000033c22006000000000510000000003e020000650300100000000006c03e70bf099a979b973e02000035100410000000003e020000441834cd840fa75734cd7e713f02860f600046c07e703f09b395ba95bb9505100000000055c5830f3200840f000053c32201020040150511000000007e71bf013f703f8900100000000000c500110000000008952e00000f2000a6d108952d00030f0000000033c20006000000003f70bf890896000000a5000042000896010000a5000043000896020000a5000057000896030000a5000058000896040000a500006c000896050000a500006d000896060000a5000081000896070000a5000082000896080000a5000096000896090000a50000970008960a0000a50000ab0008960b0000a50000ac0008960c0000a50000c00008960d0000a50000c10008960e0000a50000d50008960f0000a50000d6000896100000a50000ea000896110000a50000eb000896120000a50000ff000896130000a5000000010896140000a5000014010896150000a500001501030f000000003f70bf8908960000089701007e713f0008970000000f0000000008970200030f0000000033c20006000000003f70bf890896000000a5000029010896040000a500003e010896050000a500003f0108960100040f0000ffff04cc089682023e020000551005cd00a5000053010896030000a500006901030f000000003f70bf8908960000089701007e713f0008970000000f000000000897020000100000000000a500002a01830f000003110000000000100000000000a5000068017e713f0000a5000054010011000000003e06000000003e0600000000000f0000000000c2000600000000be06000000003e06000000000010000000003e70bf120010000000003e703f130010000000003e703f190010000000003e70bf190010000000000310000000000410000000000510000000000610000000003e0600000000000f0000000000c20006000000003e70bf0908960000030f564f314c03c32006000000007e71bf013f703f89050f564f334c0896010000a500007e013e021008355b3e020000550553cd50ce0896020000a5000092013e021008355b3e020000550553cd50ce0896030000a5000093013e021008355b3e020000550553cd50ce0896040000a50000a7013e021008355b3e020000550553cd50ce0896050000a50000a8013e021008355b3e020000550553cd50ce0896060000a50000bc013e021008355b3e020000550553cd50ce0896080000a5000079023e021008355b3e020000550553cd50ce0896090000a500007a023e021008355b3e020000550553cd50ce08960a0000a500008e023e021008355b3e020000550553cd50ce08960b0000a500008f023e021008355b3e020000550553cd50ce08960c0000a50000a3023e021008355b3e020000550553cd50ce08960d0000a50000a4023e021008355b3e020000550553cd50ce05a50000bd01000f564f334c00a500007d013e0600000000000f0000000000c20006000000003e70bf09001000000000830f0f0003cc0006000000003e70bf02130f0000000008960000030f4c52315803c3200600000000830f080053c3220600000000000f0000000000c20006000000003e70bf090896840133c2200600000000830f040053c3200600000000000f0000000000c2200600000000130f0000000008960000030f4c52325803c32006000000003e060000000008960000030f4c52325903c32006000000007e713f003e703f090896000000a500007d010896010000a500007e010896020000a5000092010896030000a5000093010896040000a50000a7010896050000a50000a8010896060000a50000bc010896070000a50000bd010896080000a5000079020896090000a500007a0208960a0000a500008e0208960b0000a500008f0208960c0000a50000a30208960d0000a50000a40208960000030f4c52325903c3800f000080663f003e0600000000000f0000000000c20006000000003e70bf097e71bf013f703f890896000000a50000d1010896010000a50000d2010896020000a50000e6010896030000a50000e7010896040000a50000fb010896050000a50000fc010896060000a5000010020896070000a5000011020896080000a5000025020896090000a50000260208960a0000a500003a0208960b0000a500003b0208960c0000a500004f0208960d0000a50000500208960e0000a50000640208960f0000a5000065023e0600000000",
    "kind": "text",
    "name": "seg_pmco",
-   "size": 3254
+   "size": 3270
   },
   {
    "align": 8,
@@ -1202,37 +1209,37 @@
    "size": 524288
   }
  ],
- "source_sha256": "d44c23aecc6b90cf6e76c33c469e1de6d2f0381dad292d8c6c57fd3b08fe1f3c",
+ "source_sha256": "96778d3ccef162103b91ed723b85e959f92d7983c480558f39ee390580170d5a",
  "symbols": [
   {
    "global": false,
    "name": "_dl_ack",
    "section": "seg_pmco",
-   "value": 680
+   "value": 688
   },
   {
    "global": false,
    "name": "_dl_cdone",
    "section": "seg_pmco",
-   "value": 429
+   "value": 437
   },
   {
    "global": false,
    "name": "_dl_copied",
    "section": "seg_pmco",
-   "value": 420
+   "value": 428
   },
   {
    "global": false,
    "name": "_dl_good",
    "section": "seg_pmco",
-   "value": 397
+   "value": 405
   },
   {
    "global": false,
    "name": "_dl_have_ack",
    "section": "seg_pmco",
-   "value": 697
+   "value": 705
   },
   {
    "global": true,
@@ -1244,43 +1251,43 @@
    "global": false,
    "name": "_dl_instrument_status",
    "section": "seg_pmco",
-   "value": 1531
+   "value": 1539
   },
   {
    "global": false,
    "name": "_dl_instrument_status_return",
    "section": "seg_pmco",
-   "value": 1110
+   "value": 1118
   },
   {
    "global": false,
    "name": "_dl_loop_status",
    "section": "seg_pmco",
-   "value": 1161
+   "value": 1169
   },
   {
    "global": false,
    "name": "_dl_loop_status_return",
    "section": "seg_pmco",
-   "value": 1107
+   "value": 1115
   },
   {
    "global": false,
    "name": "_dl_no_phrase_reply",
    "section": "seg_pmco",
-   "value": 1120
+   "value": 1128
   },
   {
    "global": false,
    "name": "_dl_nofx",
    "section": "seg_pmco",
-   "value": 1079
+   "value": 1087
   },
   {
    "global": false,
    "name": "_dl_nost",
    "section": "seg_pmco",
-   "value": 862
+   "value": 870
   },
   {
    "global": false,
@@ -1292,55 +1299,55 @@
    "global": false,
    "name": "_dl_novd",
    "section": "seg_pmco",
-   "value": 1017
+   "value": 1025
   },
   {
    "global": false,
    "name": "_dl_out",
    "section": "seg_pmco",
-   "value": 734
+   "value": 742
   },
   {
    "global": false,
    "name": "_dl_range",
    "section": "seg_pmco",
-   "value": 602
+   "value": 610
   },
   {
    "global": false,
    "name": "_dl_relay_control_reply",
    "section": "seg_pmco",
-   "value": 1435
+   "value": 1443
   },
   {
    "global": false,
    "name": "_dl_relay_copy",
    "section": "seg_pmco",
-   "value": 1444
+   "value": 1452
   },
   {
    "global": false,
    "name": "_dl_relay_keep_loop",
    "section": "seg_pmco",
-   "value": 1407
+   "value": 1415
   },
   {
    "global": false,
    "name": "_dl_relay_status",
    "section": "seg_pmco",
-   "value": 1354
+   "value": 1362
   },
   {
    "global": false,
    "name": "_dl_relay_status_return",
    "section": "seg_pmco",
-   "value": 1123
+   "value": 1131
   },
   {
    "global": false,
    "name": "_dl_relay_transfer_reply",
    "section": "seg_pmco",
-   "value": 1420
+   "value": 1428
   },
   {
    "global": false,
@@ -1352,79 +1359,79 @@
    "global": false,
    "name": "_dl_stadv",
    "section": "seg_pmco",
-   "value": 847
+   "value": 855
   },
   {
    "global": false,
    "name": "_dl_stnov",
    "section": "seg_pmco",
-   "value": 777
+   "value": 785
   },
   {
    "global": false,
    "name": "_dl_stw",
    "section": "seg_pmco",
-   "value": 610
+   "value": 618
   },
   {
    "global": false,
    "name": "_dl_stw1",
    "section": "seg_pmco",
-   "value": 640
+   "value": 648
   },
   {
    "global": false,
    "name": "_dl_stw2",
    "section": "seg_pmco",
-   "value": 652
+   "value": 660
   },
   {
    "global": false,
    "name": "_dl_stw3",
    "section": "seg_pmco",
-   "value": 666
+   "value": 674
   },
   {
    "global": false,
    "name": "_dl_sumdone",
    "section": "seg_pmco",
-   "value": 373
+   "value": 381
   },
   {
    "global": false,
    "name": "_dl_w0slots",
    "section": "seg_pmco",
-   "value": 231
+   "value": 239
   },
   {
    "global": false,
    "name": "_dl_wdone",
    "section": "seg_pmco",
-   "value": 336
+   "value": 344
   },
   {
    "global": false,
    "name": "_dl_win1",
    "section": "seg_pmco",
-   "value": 237
+   "value": 245
   },
   {
    "global": false,
    "name": "_dl_win2",
    "section": "seg_pmco",
-   "value": 259
+   "value": 267
   },
   {
    "global": false,
    "name": "_dl_win3",
    "section": "seg_pmco",
-   "value": 281
+   "value": 289
   },
   {
    "global": false,
    "name": "_dl_win4",
    "section": "seg_pmco",
-   "value": 295
+   "value": 303
   },
   {
    "global": false,
@@ -1674,6 +1681,12 @@
   },
   {
    "global": true,
+   "name": "_rattle_receive",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "_relay_request",
    "section": null,
    "value": 0
@@ -1704,7 +1717,7 @@
   }
  ],
  "toolchain": {
-  "instructions_redecoded": "681",
+  "instructions_redecoded": "685",
   "selache_rev": "967c1d1e4d02e41f483181964f0ba333558a1fa7"
  }
 }

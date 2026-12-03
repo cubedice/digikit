@@ -26,6 +26,7 @@ const ALLOWED = [
   ],
   ['runtime/platform/dynfx/project.json', 'runtimeAcceptance modules: the services its device tests load'],
   ['runtime/platform/introblank/project.json', 'runtimeAcceptance modules: the services its device test loads'],
+  ['runtime/platform/rattle/project.json', 'runtimeAcceptance modules: the services its device tests load'],
 ];
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

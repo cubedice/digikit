@@ -58,7 +58,8 @@ impl<C: CoreApi> Provider<C> for Fx {
     /// The file's `init`, before its hooks are installed: the table of the effect pages is bound (the device facts, the parameter blocks of `rows_info` and the firmware words of the
     /// hooks), or the file is refused (`E_NO_REGISTRY`: no `rows_info` with the blocks, or no effect pages on this device). Then the
     /// optional functions of the image are found by name (`[[info]]` entries; 0 for each the image lacks): the page painter that the hook `fxp_graph` calls (`DKRT_FXP_PAINT`), the
-    /// holder of an effect's values (`fxpage::held_setup`) and the functions of the phrase adapters (`phrase::setup`).
+    /// holder of an effect's values (`fxpage::held_setup`), the functions of the phrase adapters (`phrase::setup`) and RATTLE's table (`fxsend::rattle::setup`: its cell
+    /// on the send page, which the FX key then offers also without a send effect).
     fn start_in(core: &C, slot: &mut core::mem::MaybeUninit<Fx>) -> Result<(), Status> {
         // SAFETY: the table is this crate's static; the words are the file's own data (none on a host)
         let r = unsafe { fxpage::bind(core, fxpage::firmware()) };
@@ -70,6 +71,7 @@ impl<C: CoreApi> Provider<C> for Fx {
             fxpage::painter_setup(core);
             fxpage::held_setup(core);
             crate::phrase::setup(core);
+            crate::fxsend::rattle::setup(core);
         }
         let mut fx = Fx::new();
         fx.ui = routing::attach();

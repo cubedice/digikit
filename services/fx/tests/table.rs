@@ -356,3 +356,55 @@ fn a_second_start_keeps_the_live_table() {
         fxpage::unbind();
     }
 }
+
+/// RATTLE's seam (core/rattle's image table `rattle_fx`, version 1): the file writes the send page's code into it and the FX key offers that page without a send
+/// effect (the count cell 2). A table of another version, one whose cell a send effect could take, an image without it, or a device without a send page: no RATTLE page.
+#[test]
+fn rattle_s_table_gets_the_send_page_and_the_key_list_offers_it_without_a_send_effect() {
+    use dkrt_svc_fx::fxsend::rattle;
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _rows = dkrt_test_support::contract::locked();
+    // the count cell of the key list, as the table names it (word 41) and the fake core keeps the writes
+    let count = |core: &FakeCore| unsafe {
+        let tab = std::ptr::addr_of!(fxpage::DKRT_FXP_TAB) as *const u32;
+        core.mem.borrow().get(&*tab.add(41)).copied()
+    };
+    let start = |words: Option<[u32; 4]>, cells: u32| unsafe {
+        dkrt_svc_fx::rows::reset();
+        fxpage::unbind();
+        let mut core = core_with_blocks(1);
+        if let Some(w) = words {
+            core.info_tables
+                .push((dkneeds::keys::name_hash("rattle_fx"), w.to_vec()));
+        }
+        assert_eq!(fxpage::bind_facts(&core, &facts(cells), [0, 0]), OK);
+        rattle::setup(&core);
+        core
+    };
+    let page = |core: &FakeCore| core.info_tables.last().map(|(_, w)| w[3]);
+    let magic = rattle::RATTLE_FX_MAGIC;
+
+    // version 1, cell H: the page of the facts (first 14 + 3 effect rows) and the count 2 with no send effect
+    let core = start(Some([magic, 1, 7, 0]), 2);
+    assert!(rattle::admitted());
+    assert_eq!(page(&core), Some(17), "the send page's code");
+    assert_eq!(count(&core), Some(2), "the key list offers the send page");
+
+    for (words, cells, why) in [
+        ([magic, 2, 7, 0], 2, "another version"),
+        ([0x5254_4630, 1, 7, 0], 2, "another magic"),
+        ([magic, 1, 1, 0], 2, "a cell the second send effect takes"),
+        ([magic, 1, 8, 0], 2, "no such cell"),
+        ([magic, 1, 7, 0], 0, "a device without a send page"),
+    ] {
+        let core = start(Some(words), cells);
+        assert!(!rattle::admitted(), "{why}");
+        assert_eq!(page(&core), Some(0), "{why}: the page's code stays 0");
+        assert_eq!(count(&core), None, "{why}: the count cell is not written");
+    }
+    let core = start(None, 2);
+    assert!(!rattle::admitted(), "no RATTLE in the image");
+    assert_eq!(count(&core), None);
+    dkrt_svc_fx::rows::reset();
+    unsafe { fxpage::unbind() };
+}

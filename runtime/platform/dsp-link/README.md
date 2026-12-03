@@ -26,6 +26,17 @@ on DTII. It is not enabled by default. Publication, reset completion, detachment
 and matching loader tickets still require the V2 lifecycle implementation. Do not publish an instrument
 on a data-transfer ACK alone.
 
+Window 5, the module buffers of finding 382 (`link_buffers`, `dl_send_buf`), is gone: core/rattle stopped using it with its
+step 4e (finding 388) and no other module used it, so windows 5 to 7 are refused again.
+
+## RATTLE's frame word and the pad (finding 388)
+
+With `rattle_write_frame` in the image (core/rattle), `dl_tick` keeps the chunk area to 18 words in every geometry and calls it with
+tail word 18 (ring byte 0x84c) and the pad halfword before the tail (frame entry 0x401, the high half of ring word 0x200), which no
+stock code writes or reads. The chunk area's 18 words are CANOPY's glide frame while the link is idle and a chunk of 15 payload
+words while a transfer runs (the DSP caps a chunk at 15 when `_rattle_receive` is in the image); the largest transfer is 8192
+chunks of 15 words, 122,880 words. Every region from the track keyboard's onward stays where it was.
+
 ## Transfer identity and drainage
 
 The optional V2 loader can use `dl_send_tagged(win, dst, buf, len, ticket_out)`.

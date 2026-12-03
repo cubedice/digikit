@@ -1,0 +1,45 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "test/rattle-probe",
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "firmwareOnly": "the stock DSP voice chain at the two insert sites of the patched image: the voice blocks, the filter types, the sample machines and the stereo layout as the stock firmware renders them",
+        "files": ["tests/rattle-sites.device.test.ts", "tests/rattle-matrix.device.test.ts"],
+        "devices": ["dt2"],
+        "dsp": "sharc",
+        "modules": [
+          "digikit/canopy",
+          "core/services/track-keyboard",
+          "core/services/instrument",
+          "core/services/machines"
+        ],
+        "patchModules": [
+          "test/rattle-probe",
+          "core/health",
+          "core/track-keyboard",
+          "core/dsp-voice",
+          "core/instrument-play"
+        ],
+        "incidental": [
+          {
+            "module": "digikit/canopy",
+            "reason": "a source of a CANOPY note on track 1 for the insert sites (rattle-matrix, the CANOPY describe); CANOPY itself is not asserted"
+          },
+          {
+            "module": "core/services/track-keyboard",
+            "reason": "plays the chord copies, hidden voices and helper tracks whose voice blocks the probe locates; the keyboard is not asserted"
+          },
+          {
+            "module": "core/services/instrument",
+            "reason": "CANOPY's host for the CANOPY describe; not asserted"
+          },
+          {
+            "module": "core/services/machines",
+            "reason": "the machine host CANOPY needs; not asserted"
+          }
+        ]
+      }
+    ]
+  }
+}

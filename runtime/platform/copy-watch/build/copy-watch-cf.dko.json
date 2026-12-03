@@ -102,9 +102,16 @@
   },
   {
    "addend": 0,
-   "offset": 90,
+   "offset": 82,
    "section": ".text.cw_copy_after",
-   "symbol": "ip_sa_copy_after",
+   "symbol": "rattle_copied",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 112,
+   "section": ".text.cw_copy_after",
+   "symbol": "rattle_copied",
    "type": "cf.32"
   },
   {
@@ -123,9 +130,16 @@
   },
   {
    "addend": 0,
-   "offset": 62,
+   "offset": 58,
    "section": ".text.cw_cleared",
-   "symbol": "ip_sa_cleared",
+   "symbol": "rattle_cleared",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 80,
+   "section": ".text.cw_cleared",
+   "symbol": "rattle_cleared",
    "type": "cf.32"
   }
  ],
@@ -146,17 +160,17 @@
   },
   {
    "align": 2,
-   "hex": "4feffff448d7001c262f0010282f0014242f001841f9000000004a88671c0c820001db8c67080c82000006a5660c2f022f042f034e904fef000c203c000000004a80671a2f4200182f4400142f4300104cd7001c4fef000c4ef9000000004cd7001c4fef000c4e75",
+   "hex": "4feffff448d7001c262f0010282f0014242f001841f9000000004a88671c0c820001db8c67080c82000006a5660c2f022f042f034e904fef000c41f9000000004a88670c2f022f042f034e904fef000c203c000000004a80671a2f4200182f4400142f4300104cd7001c4fef000c4ef9000000004cd7001c4fef000c4e75",
    "kind": "text",
    "name": ".text.cw_copy_after",
-   "size": 104
+   "size": 126
   },
   {
    "align": 2,
-   "hex": "2f032f02262f000c242f001041f9000000004a8867100c820001db8c66082f022f034e90508f203c000000004a8067122f4200102f43000c241f261f4ef900000000241f261f4e75",
+   "hex": "2f032f02262f000c242f001041f9000000004a8867100c820001db8c66082f022f034e90508f41f9000000004a8867082f022f034e90508f203c000000004a8067122f4200102f43000c241f261f4ef900000000241f261f4e75",
    "kind": "text",
    "name": ".text.cw_cleared",
-   "size": 72
+   "size": 90
   },
   {
    "align": 2,
@@ -166,7 +180,7 @@
    "size": 4
   }
  ],
- "source_sha256": "98b451d5c15080dbb4bc4b964371fafbfecd1c9ad4f60088aeb656cde1b989e3",
+ "source_sha256": "2b141a8306bc6a08297185613a7d5534282c74a17ee2c43f59dd35d332ce3f12",
  "symbols": [
   {
    "global": true,
@@ -248,6 +262,18 @@
   },
   {
    "global": true,
+   "name": "rattle_cleared",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "rattle_copied",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "tk_pattern_cleared",
    "section": null,
    "value": 0
@@ -263,8 +289,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "149",
-  "isa_check": "db2f25aecf15af9e51fb49fbcf290e2c80bb0d606f1bfefb0988ac7109366983",
+  "instructions_redecoded": "164",
+  "isa_check": "e2445652e1c80cf726c7baf5fc7b03f94982805e30fb8e4466419b7f98e7bdfc",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

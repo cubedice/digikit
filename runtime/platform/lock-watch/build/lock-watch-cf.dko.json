@@ -1,0 +1,176 @@
+{
+ "arch": "cf",
+ "format": 1,
+ "relocs": [
+  {
+   "addend": 0,
+   "offset": 22,
+   "section": ".text",
+   "symbol": "lw_due",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 46,
+   "section": ".text",
+   "symbol": "lw_due_1_next",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 52,
+   "section": ".text",
+   "symbol": "lw_due_1_skip",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 78,
+   "section": ".text",
+   "symbol": "lw_due",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 102,
+   "section": ".text",
+   "symbol": "lw_due_2_next",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 108,
+   "section": ".text",
+   "symbol": "lw_due_2_skip",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 16,
+   "section": ".text.lw_due",
+   "symbol": ".sec..bss.lw_info",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 48,
+   "section": ".text.lw_due",
+   "symbol": "ip_lock_capture",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 66,
+   "section": ".text.lw_due",
+   "symbol": "rattle_due",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 98,
+   "section": ".text.lw_due",
+   "symbol": "rattle_due",
+   "type": "cf.32"
+  }
+ ],
+ "sections": [
+  {
+   "align": 4,
+   "hex": "4feffff048d7030370012f002f082f2800542f024eb9000000004fef00104cd703034fef00102028005467064ef9000000004ef9000000004feffff048d7030370022f002f082f2800542f024eb9000000004fef00104cd703034fef00102028005467064ef9000000004ef900000000",
+   "kind": "text",
+   "name": ".text",
+   "size": 112
+  },
+  {
+   "align": 2,
+   "hex": "4feffff048d7001c262f0020780141f900000000242f0014b88356c0222f00182f6f001c000c7100448052b00c0041f9000000004a8867082f012f024e90508f203c000000004a80671c2f43001c2f4200144cd7001c2f6f000c00184fef00104ef9000000004cd7001c4fef00104e75",
+   "kind": "text",
+   "name": ".text.lw_due",
+   "size": 112
+  },
+  {
+   "align": 2,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss.lw_info",
+   "size": 8
+  }
+ ],
+ "source_sha256": "ff0f84cd8e67a04bce07dcca63bd83bae61ff3f38e927d62a7ab7e5444570395",
+ "symbols": [
+  {
+   "global": false,
+   "name": ".sec..bss.lw_info",
+   "section": ".bss.lw_info",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_lock_capture",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "lw_due",
+   "section": ".text.lw_due",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "lw_due_1",
+   "section": ".text",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "lw_due_1_next",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "lw_due_1_skip",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "lw_due_2",
+   "section": ".text",
+   "value": 56
+  },
+  {
+   "global": true,
+   "name": "lw_due_2_next",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "lw_due_2_skip",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "lw_info",
+   "section": ".bss.lw_info",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "rattle_due",
+   "section": null,
+   "value": 0
+  }
+ ],
+ "toolchain": {
+  "as": "GNU assembler (GNU Binutils) 2.47.20260726",
+  "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+  "gcc": "m68k-elf-gcc (GCC) 16.2.0",
+  "instructions_redecoded": "62",
+  "isa_check": "9f4e87965dbaa76f2be657abae49bf2890cde87c5a7e23197318fc8baf25d90a",
+  "ld": "GNU ld (GNU Binutils) 2.47.20260726"
+ }
+}

@@ -55,6 +55,8 @@ static volatile uint32_t revision;
 static uint32_t age;
 
 volatile uint32_t tk_storage_info[5]; /* loads, saves, copies, full records, allocation failures */
+/* The typed entries after the TKPT record (track-record.h): written, left out because they did not fit beside it, loaded. */
+volatile uint32_t tk_entry_info[3];
 volatile uint32_t
     tk_work_info[3]; /* working-copy writes, no record there, settings that did not fit */
 
@@ -75,6 +77,22 @@ static uint32_t seal(uint32_t address, uint32_t bytes)
     for (unsigned i = bytes - 44; i < bytes - 4; ++i)
         h = (h ^ native[i]) * 16777619u;
     return h;
+}
+
+/* The keyboard's record and the entries after it; the keyboard's alone when both do not fit. No other owner writes an entry
+ * now: core/rattle's pattern entry (RTTL, finding 384) went with step 4c of docs/plans/rattle-track-fx.md. */
+static bool write_record(uint8_t *record, const uint8_t *data, size_t size, const uint8_t *extra,
+                         size_t extra_size)
+{
+    if (tk_record_write_parts(record, data, size, extra, extra_size)) {
+        if (extra_size)
+            ++tk_entry_info[0];
+        return true;
+    }
+    if (!extra_size || !tk_record_write_parts(record, data, size, NULL, 0))
+        return false;
+    ++tk_entry_info[1];
+    return true;
 }
 
 static bool temporary_address(uint32_t address, uint32_t bytes)
@@ -450,7 +468,7 @@ uint32_t tk_pattern_fw_save(uint8_t *record, uint32_t address, uint32_t result)
     if (size == TK_PATTERN_HEADER)
         size = 0;
     bool valid = (!size || tk_pattern_encode(p, record_bytes, size)) &&
-                 tk_record_write(record, record_bytes, size);
+                 write_record(record, record_bytes, size, NULL, 0);
     if (!valid)
         ++tk_storage_info[3];
     else if (size)
@@ -491,7 +509,7 @@ static enum WorkResult work_write(uint32_t address, unsigned index, uint32_t gen
             dkrt_irq_restore(sr);
             return WORK_RETRY;
         }
-        valid = tk_record_write((uint8_t *)(uintptr_t)at, work_bytes, size);
+        valid = write_record((uint8_t *)(uintptr_t)at, work_bytes, size, NULL, 0);
         dkrt_irq_restore(sr);
     }
     ++tk_work_info[valid ? 0 : 2];

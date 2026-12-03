@@ -1,0 +1,35 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "test/frame-pad-probe",
+  "implicitDependencies": ["core/dsp-link", "core/pattern-position"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "firmwareOnly": "the stock frame link and the stock DSP's handling of the frame word 0x200 (render_frame's working copy), with stock tracks playing and with a CANOPY track whose glide frame shares the chunk area; the probe only writes the pad",
+        "files": ["tests/pad.device.test.ts"],
+        "devices": ["dt2"],
+        "dsp": "sharc",
+        "modules": ["digikit/canopy", "core/services/instrument", "core/services/machines", "core/services/track-keyboard"],
+        "patchModules": ["test/frame-pad-probe", "core/pattern-position", "core/health", "core/instrument-play", "core/track-keyboard"],
+        "incidental": [
+          {
+            "module": "digikit/canopy",
+            "reason": "a CANOPY track, so the glide frame runs beside the pad; CANOPY itself is not asserted beyond its glide frame arriving"
+          },
+          {
+            "module": "core/services/instrument",
+            "reason": "CANOPY's host for the CANOPY describe; not asserted"
+          },
+          {
+            "module": "core/services/machines",
+            "reason": "the machine host CANOPY needs; not asserted"
+          },
+          {
+            "module": "core/services/track-keyboard",
+            "reason": "loaded because CANOPY needs it; not asserted"
+          }
+        ]
+      }
+    ]
+  }
+}

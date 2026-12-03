@@ -1,0 +1,22 @@
+[module]
+id = "test/frame-pad-probe"
+version = "0.1.0"
+name = "Frame pad probe"
+category = "test"
+type = "framework"
+author = "digikit"
+status = "experimental"
+summary = "Emulator-only probe of the pad halfword before core/dsp-link's frame tail (finding 388): a value written there on every block, which the stock DSP must not use."
+# core/dsp-link calls the frame providers only with core/pattern-position's frame in the image
+requires = ["core/dsp-link", "core/pattern-position"]
+conflicts = ["core/rattle"]
+ports = ["dt2-1.17"]
+
+[targets]
+"dt2-1.17" = "experimental"
+
+[[object]]
+path = "build/frame-pad-probe-cf.dko.json"
+sources = ["src/cf/probe.c"]
+place = "cf.expansion"
+devices = ["dt2"]

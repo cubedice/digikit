@@ -8,7 +8,7 @@ type = "framework"
 author = "digikit"
 status = "experimental"
 summary = "Single-instance V2 transport, development admission policy and shared carrier."
-requires = ["core/keyboard-panel", "core/copy-watch", "core/instrument-registry", "core/dsp-voice", "core/rows", "core/dyndsp", "core/ui"]
+requires = ["core/keyboard-panel", "core/copy-watch", "core/sound-watch", "core/lock-watch", "core/instrument-registry", "core/dsp-voice", "core/rows", "core/dyndsp", "core/ui"]
 # Its C runs from services/instrument.dks (docs/plans/fork-image-diet.md): a module that requires it needs the file.
 served_by = "instrument"
 conflicts = ["test/canopy-carrier", "test/canopy-transport", "test/instrument-load"]
@@ -58,7 +58,7 @@ to = "_mi_velocity_entry"
 path = "build/play-cf.dko.json"
 optional = ["tk_capture_note_list_commit", "tk_capture_panel_press", "tk_capture_panel_release", "tk_panel_cancel", "tk_panel_focus", "tk_panel_native_record_on", "tk_panel_off", "tk_panel_on", "tk_panel_record_audition", "tk_panel_retrig", "tk_pattern_cleared", "tk_pattern_copied", "tk_runtime_init", "tk_midi_channel_message", "rtm_can_save", "rtm_mod_carrier", "rtm_mod_param", "rtm_src", "dl_reset_begin", "dl_reset_quiesce"]
 # The image part (docs/plans/fork-image-diet.md): the Sound persistence path, the hook entries that stay, the pure codecs, and the generated forwarders (seam.s) and image table (seam-table.s). Everything else runs from services/instrument.dks.
-sources = ["src/cf/image.c", "src/cf/glide.c", "src/cf/preset.c", "src/cf/sound-record.c", "src/cf/sound-assoc.c", "src/cf/sound-persist.c", "src/cf/sound-persist.s", "src/cf/sound-load.s", "src/cf/src-lock-capture.s", "src/cf/src-mod.s", "src/cf/src-pages.c", "src/cf/src-ext.s", "src/cf/seam.s", "src/cf/seam-table.s"]
+sources = ["src/cf/image.c", "src/cf/glide.c", "src/cf/preset.c", "src/cf/sound-record.c", "src/cf/sound-assoc.c", "src/cf/sound-persist.c", "src/cf/src-mod.s", "src/cf/src-pages.c", "src/cf/src-ext.s", "src/cf/seam.s", "src/cf/seam-table.s"]
 include_dirs = ["build/gen", "src", "../keyboard-panel/src/cf"]
 place = "cf.expansion"
 devices = ["dt2"]
@@ -97,10 +97,6 @@ ip_view_build = "cf.machine.fn.view.build"
 ip_project = "cf.project.fn.singleton"
 ip_kit = "cf.project.fn.active_kit"
 ip_refresh = "cf.machine.fn.refresh_track"
-ip_sound_resume = "hook.cf.machine.site.sound_deserialize.return"
-ip_save_resume = "hook.cf.machine.site.sound_serialize.return"
-ip_init_resume = "hook.cf.machine.site.sound_init_slices.return"
-ip_type_resume = "hook.cf.machine.site.sound_type_write.return"
 ip_kit_table_lit = "cf.project.site.kit_table_lit"
 ip_sound_pool_lit = "cf.project.site.sound_pool_lit"
 fw_alloc = "cf.mem.fn.new"
@@ -148,10 +144,6 @@ ip_lock_get = "cf.page.site.instrument_lock_get"
 ip_lock_set = "cf.page.site.instrument_lock_set"
 ip_lock_clear = "cf.page.site.instrument_lock_clear"
 ip_seq_step = "cf.page.site.instrument_seq_step"
-ip_lock_due_1_next = "hook.cf.page.site.instrument_lock_due_1.return"
-ip_lock_due_1_skip = "cf.page.site.instrument_lock_skip_1"
-ip_lock_due_2_next = "hook.cf.page.site.instrument_lock_due_2.return"
-ip_lock_due_2_skip = "cf.page.site.instrument_lock_skip_2"
 # services/instrument.dks fills the slot word with its vector table (`instrument_vec_table`); the forwarders of seam.s read it, and
 # take the stock path while it is 0. The service reads the image table `instrument_image` (seam-table.s) at setup.
 [[slot]]
@@ -175,14 +167,9 @@ tick = true
 [[info]]
 name = "instrument_image"
 
-[[op]]
-op = "hook"
-hook = "cf.page.hook.instrument_lock_due_1"
-to = "ip_lock_due_1"
-[[op]]
-op = "hook"
-hook = "cf.page.hook.instrument_lock_due_2"
-to = "ip_lock_due_2"
+# The due-event hooks are core/lock-watch's, which calls ip_lock_capture (src-lock-capture.c, through seam.s); the Sound loader, writer,
+# initializer and machine-type write are core/sound-watch's, which calls sound-persist.c and ip_sound_begin/ip_sound_end (seam.s).
+# Both were this adapter's own entries until RATTLE needed them too (docs/plans/rattle-track-fx.md step 4b).
 [[op]]
 op = "hook"
 hook = "cf.machine.hook.instrument_mod_split"
@@ -191,25 +178,6 @@ to = "ip_mod_split"
 op = "hook"
 hook = "cf.machine.hook.instrument_mod_recombine"
 to = "ip_mod_recombine"
-[[op]]
-op = "hook"
-hook = "cf.machine.hook.sound_deserialize"
-to = "ip_sound_entry"
-
-# CANOPY Sound persistence (sound-persist.c): the record extension in the
-# Sound writer, initialization and type changes; whole-Sound copies and fills come through core/copy-watch.
-[[op]]
-op = "hook"
-hook = "cf.machine.hook.sound_serialize"
-to = "ip_save_entry"
-[[op]]
-op = "hook"
-hook = "cf.machine.hook.sound_init_slices"
-to = "ip_init_site"
-[[op]]
-op = "hook"
-hook = "cf.machine.hook.sound_type_write"
-to = "ip_type_site"
 
 # Replace only the relevant primary/interface entries, preserving RTTI and all
 # other SourcePageView virtual methods. Stock handlers remain callable.

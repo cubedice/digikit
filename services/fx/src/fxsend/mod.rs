@@ -24,11 +24,14 @@
 //! in the send slots (CAPACITY `SEND_SLOTS`, and the routes FX ROUTING offers the other effects), and its amounts are what the phrase adapters give (`phrase::sends`, the
 //! tracks the page selects), read every pass and sent like any effect's; they are not kept in `fx/send/<module id>`. An image without `phrase_sends` gives it a cell like
 //! any send effect.
+//!
+//! RATTLE (core/rattle) has a cell of its own on the send page, H, and its page is offered also without a send effect while the image has it (`rattle`).
 mod apply;
 mod choices;
 mod effect;
 mod layout;
 mod naming;
+pub mod rattle;
 mod route;
 mod state;
 mod table;

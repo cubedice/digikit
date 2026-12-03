@@ -132,6 +132,7 @@ def receiver():
             "_phrase_receive": 0,
             "_relay_receive": 0,
             "_tk_pool_receive": 0,
+            "_rattle_receive": 0,
             **syms,
         },
     )

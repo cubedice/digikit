@@ -77,7 +77,7 @@ mise run patch:mem -- core/rows core/rows --device dt2 --firmware 1.17    # byte
 
 - `check` prints `ok` or `refused` plus the reason for every module (for example "built for dn2-1.12").
 - `patch:mem` (`tools/patchkit/pk_mem.py`, `--json` for scripts) applies the modules with the placement's own first-fit
-  allocator and prints, per region of the port (`cf.flash_cave`, `cf.expansion`, `dsp.l2`), the size, the bytes each
+  allocator and prints, per region of the port (`cf.flash_cave`, `cf.expansion`, `dsp.l2`, `dsp.l1`), the size, the bytes each
   module uses (modules pulled in by `requires` included), the free bytes and the percent used. It exits 1 with the
   placement's message when the set does not fit. Without modules it lists the port's free regions and needs no firmware.
   `pk_harness run` writes the same readout as `memory` into `out/runs/patchkit/dsp/CELL.json`.
@@ -607,6 +607,7 @@ The manifest has `[module]`, `[targets]`, `[[object]]`, `[[op]]`, `[[claim]]`, `
 | `cf.flash_cave` | zero padding at the end of the MAIN OS image | about 2 KB | the 54-byte expansion loader only |
 | `cf.expansion` | RAM above the DMA arena: DT2 `0x47e8b000-0x47fe0000`, DN2 1.12 `0x4671a000-0x47fe0000` | 1.33 MiB (DT2), 24.8 MiB (DN2) | module ColdFire code, data, bss, registry tables |
 | `dsp.l2` | free SHARC+ L2 behind the loaded stream | 914,564 B (DT2), 466,372 B (DN2), below the cache range at 0x200fa000 (finding 100) | module DSP code and data |
+| `dsp.l1` | DT2 only: L1 block 2 below its cache, `0x300000-0x31c000` (`devices/digitakt-ii.toml` `dsp_l1_lo`, `dsp_l1_hi`; the port resolver checks that no stock block loads it) | 114,688 B | DSP data of image modules only, no code and no `.dkm`; the boot stream loads it through the L1 alias `0x28000000 + address`, an all-zero object as one FILL block (finding 383) |
 
 **Expansion segment and loader.** ColdFire code does not fit in the image, so patchkit appends the module payloads
 to the MAIN OS image as a chain `[len][dest][bss][payload] ... [0xffffffff]` and adds the built-in `core/expansion`

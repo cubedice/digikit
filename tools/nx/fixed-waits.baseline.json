@@ -75,6 +75,7 @@
     "runtime/platform/plusdrive-write/tests/plusdrive-write-hash.device.test.ts": 4,
     "runtime/platform/plusdrive-write/tests/plusdrive-write-levers.device.test.ts": 3,
     "runtime/platform/plusdrive-write/tests/plusdrive-write-support.ts": 2,
+    "runtime/platform/rattle/tests/rattle-ui-sends.device.test.ts": 8,
     "runtime/platform/sdhc-large/tests/sdhc-large.device.test.ts": 2,
     "runtime/platform/track-keyboard/tests/auto-pool.manual.device.test.ts": 2,
     "runtime/platform/track-keyboard/tests/sequence-transition.device.test.ts": 2,

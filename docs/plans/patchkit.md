@@ -267,7 +267,7 @@ Spec (decided 2026-10-13):
 - **Port lockfile** `devices/ports/<short>-<version>.toml`:
   - `[port]`: device, version, `syx_sha256`, `main_sha256`, `dsp_sha256`, `resolved_by` (tool + version).
   - `[limits]`: container and section limits above.
-  - `[[region]]`: name (`cf.flash_cave`, `cf.expansion`, `dsp.l2`), cpu, start, end, excludes, mark.
+  - `[[region]]`: name (`cf.flash_cave`, `cf.expansion`, `dsp.l2`, `dsp.l1`), cpu, start, end, excludes, mark.
   - `[[anchor]]`: name (`cf.reset.init_calls`, `dsp.master.q31_call`, ...), cpu, addr (byte address; SHARC also
     gives the PM word address), len, `sha256` of the bytes, mark, source rule.
   Anchors are declared with resolution rules by the modules and frameworks that need them
@@ -289,6 +289,16 @@ Spec (decided 2026-10-13):
   `[len][dest][payload]` to MAIN OS, writes the loader (its own `.dko`, `modules/core/expansion/`) into
   `cf.flash_cave`, and redirects `cf.reset.init_calls`; the loader also zeroes module bss. `dsp.l2` placement uses
   boot-stream `APPEND` blocks.
+- **`dsp.l1`** (DT2): free L1 for a module's hot DSP data, L1 block 2 below its 16 KiB cache, `0x300000-0x31c000`
+  (finding 100). The device names the range (`devices/digitakt-ii.toml` `[patch] dsp_l1_lo`, `dsp_l1_hi`) and
+  `port_resolve.py` emits the region only when no stock stream block loads any of it. An object placed there is data
+  only (an object with code, or a hook tail, is refused) and goes into an image only (`pack` refuses it: a `.dkm` has
+  no stream to load it). The boot stream loads it through the L1 alias, `0x28000000 + address`, as the stock blocks of
+  L1 are: an all-zero object (`.VAR`s) as one FILL block of 16 bytes, anything else as a plain block
+  (`dsp::Stream::append_l1_block`). So L1 data starts as L2 data does, at every DSP boot, with no zeroing of its own. A
+  port without the region refuses the module like any missing region (DN2). The rigs place such an object at its L1
+  address too (`RawObject.dataBase`). First user: core/rattle (finding 383, about 30 % fewer cycles a track than from L2). On the DTII the boot ROM takes
+  the FILL block into block 2, and RATTLE runs from it (finding 383, "L1 placement", 2026-12-02).
 - **Apply order and conflicts**: dependency topology then id; refuse overlapping bytes after linking, colliding
   claims, unmet requires/conflicts, a region over capacity, or an anchor hash mismatch.
 - **Patch record** `DKPR` (format version, base `syx_sha256`, `id@version` list) in `cf.expansion` when the patch

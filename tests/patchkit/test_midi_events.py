@@ -858,6 +858,7 @@ def test_dsp_loader_enforces_each_optional_tail_boundary(
         "_relay_request": mailbox if relay else 0,
         "_relay_response": mailbox if relay else 0,
         "_tk_pool_receive": 0,
+        "_rattle_receive": 0,
         "_tk_pool_quiet_reply": 0,
         **syms,
     }
@@ -1367,6 +1368,7 @@ def test_v2_registration_window_is_bounded(
         "_relay_request": 0,
         "_relay_response": 0,
         "_tk_pool_receive": 0,
+        "_rattle_receive": 0,
         "_tk_pool_quiet_reply": 0,
         **syms,
     }

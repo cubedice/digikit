@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/sound-watch",
+  "implicitDependencies": ["core/lock-watch", "core/instrument-play", "core/copy-watch"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "firmwareOnly": "the stock Sound loader, writer, initializer and machine-type write and the two due sites, driven by the stock panel (trigs, a track Sound paste, a machine change, +Drive and pool saves and loads, a project save) under CANOPY's image part; the dispatch is host-tested (tests/dispatch.test.ts) and the entries around the real stock code in the ColdFire emulator (tests/patchkit/test_sound_watch_cf.py)",
+        "files": ["tests/watch.device.test.ts"],
+        "devices": ["dt2"],
+        "dsp": "sharc",
+        "patchModules": ["core/instrument-play", "core/health"],
+        "plusdrive": true
+      }
+    ]
+  }
+}

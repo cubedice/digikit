@@ -1,7 +1,7 @@
 /* DT2 1.17 stock memcpy, memset and bzero hooks (core/copy-watch, docs/plans/fork-image-diet.md section 9).
  *
  * The stock path is unchanged for lengths below one Sound (0x450). A longer copy or fill calls C (copy-watch.c) around a call of the
- * stock body when a client watches every long one (cw_long_watch: CANOPY's Sound association store exists) or when its length is a
+ * stock body when a client watches every long one (cw_long_watch: CANOPY's or RATTLE's Sound store exists) or when its length is a
  * pattern's (0x1db8c) or, for memcpy, a track's (0x6a5), which the track keyboard follows. The C ABI is kept: d0-d1/a0-a1 and CCR
  * are scratch, memcpy and memset return the destination. Arguments are pushed again for every call because a C callee owns its
  * argument slots. */

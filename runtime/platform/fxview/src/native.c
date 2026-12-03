@@ -2,12 +2,17 @@
  * current callback only; no firmware View survives in our state.
  *
  * Every callback runs the stock function and the page adapters of the image (<dk/fxview.h>). An adapter is an optional
- * symbol: without it the call is skipped, and without any adapter the view behaves as the firmware's. */
+ * symbol: without it the call is skipped, and without any adapter the view behaves as the firmware's.
+ *
+ * The Track FX key's view is not an FxPageView: it is a plain ParameterPageView (pages 12 and 36: the Track FX page and its
+ * extension page). Its draw, key, turn and encoder slots are this module's too (fxv_param_*) and go to the adapters of that view:
+ * core/rattle's (RAT on cell H of the extension page and the RATTLE detail view). */
 #include <stdint.h>
 #include <dk/fxview.h>
 #include "dk_fw_draw.h"
 #include "dk_fw_text.h"
 #include "dk_fw_view.h"
+extern void fxv_stock_param_draw(uint8_t *, uint8_t *);
 extern void fxv_stock_draw(uint8_t *, uint8_t *);
 extern void fxv_stock_help_draw(uint8_t *, uint8_t *);
 extern uint32_t fxv_stock_key(uint8_t *, uint8_t *);
@@ -22,7 +27,11 @@ extern int phrase_fxv_turn(uint8_t *, uint8_t *) OPTIONAL;
 extern int loop_fxv_draw(uint8_t *, uint8_t *, int) OPTIONAL;
 extern int loop_fxv_key(uint8_t *, uint8_t *) OPTIONAL;
 extern int loop_fxv_turn(uint8_t *, uint8_t *) OPTIONAL;
+extern int rattle_fxv_draw(uint8_t *, uint8_t *, int) OPTIONAL;
+extern int rattle_fxv_key(uint8_t *, uint8_t *) OPTIONAL;
+extern int rattle_fxv_turn(uint8_t *, uint8_t *) OPTIONAL;
 void fxv_view_draw(uint8_t *, uint8_t *);
+void fxv_param_draw(uint8_t *, uint8_t *);
 extern int phrase_dispatch_trig(uint8_t *) OPTIONAL;
 extern int relay_trig(uint8_t *) OPTIONAL;
 extern int tk_picker_key(uint32_t, uint32_t) OPTIONAL;
@@ -32,6 +41,7 @@ extern void fxv_stock_led(uint8_t *, uint32_t, uint32_t, uint32_t);
 extern void rtm_stop_key(uint32_t) OPTIONAL;
 extern void rtm_help_draw(uint8_t *, uint8_t *) OPTIONAL;
 extern void ip_help_draw(uint8_t *, uint8_t *) OPTIONAL;
+extern void rattle_help_draw(uint8_t *, uint8_t *) OPTIONAL;
 
 /* TRIG keys reach the stock sequencer before they reach the FX view. Called by fxv_walk_hook (walk.s) for every key event the key walker
  * gets (cf.page.hook.phrase_key_walk): 1 consumes the event (the walker returns true at once), 0 lets the walker go on. */
@@ -78,7 +88,8 @@ uint32_t fxv_page(uint8_t *v)
     uint32_t *vt = *(uint32_t **)v;
     return ((uint32_t (*)(uint8_t *))(uintptr_t)vt[34])(v);
 }
-uint8_t *fxv_visible_view(void)
+/* The last drawable view whose draw slot is `draw`: one of this module's views. */
+static uint8_t *visible(uint32_t draw)
 {
     uint8_t *brain = dk_fw_view_brain_instance();
     uint8_t *manager = brain ? dk_fw_view_brain_view_manager(brain) : 0;
@@ -94,10 +105,18 @@ uint8_t *fxv_visible_view(void)
         if (!view || view[0x30])
             continue;
         uint8_t *vt = pointer(view, 0);
-        if (vt && word(vt, 16) == (uint32_t)(uintptr_t)fxv_view_draw)
+        if (vt && word(vt, 16) == draw)
             found = view;
     }
     return found;
+}
+uint8_t *fxv_visible_view(void)
+{
+    return visible((uint32_t)(uintptr_t)fxv_view_draw);
+}
+uint8_t *fxv_visible_param_view(void)
+{
+    return visible((uint32_t)(uintptr_t)fxv_param_draw);
 }
 uint32_t fxv_key_flags(uint32_t flags)
 {
@@ -170,6 +189,9 @@ void fxv_help_draw(uint8_t *help, uint8_t *bitmap)
         rtm_help_draw(help, bitmap);
     if (ip_help_draw)
         ip_help_draw(help, bitmap);
+    /* the Track FX key's view: RATTLE's header (the detail view's title, or RAT's value while it turns) */
+    if (rattle_help_draw)
+        rattle_help_draw(help, bitmap);
     uint8_t *view = fxv_visible_view();
     if (!view)
         return;
@@ -200,4 +222,28 @@ uint32_t fxv_view_turn(uint8_t *view, uint8_t *event)
 uint32_t fxv_encoder_interface(uint8_t *receiver, uint8_t *event)
 {
     return fxv_view_turn(receiver - 4, event);
+}
+/* The Track FX key's view (a plain ParameterPageView): the stock draw, key and turn, and the adapter of its extension page. Its key
+ * and turn handlers are the ones FxPageView inherits, so the stock calls are the same. */
+void fxv_param_draw(uint8_t *view, uint8_t *bitmap)
+{
+    fxv_stock_param_draw(view, bitmap);
+    if (rattle_fxv_draw)
+        rattle_fxv_draw(view, bitmap, 0);
+}
+uint32_t fxv_param_key(uint8_t *view, uint8_t *event)
+{
+    if (rattle_fxv_key && rattle_fxv_key(view, event))
+        return 1;
+    return fxv_stock_key(view, event);
+}
+uint32_t fxv_param_turn(uint8_t *view, uint8_t *event)
+{
+    if (rattle_fxv_turn && rattle_fxv_turn(view, event))
+        return 1;
+    return fxv_stock_turn(view, event);
+}
+uint32_t fxv_param_encoder(uint8_t *receiver, uint8_t *event)
+{
+    return fxv_param_turn(receiver - 4, event);
 }

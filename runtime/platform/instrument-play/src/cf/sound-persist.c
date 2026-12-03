@@ -1,5 +1,5 @@
-/* DT2 1.17 CANOPY Sound persistence: the C side of the stock hooks in
- * sound-persist.s and sound-load.s.
+/* DT2 1.17 CANOPY Sound persistence: the C side of the stock Sound hooks of
+ * core/sound-watch (sound-watch.s and sound-watch.c of runtime/platform/sound-watch).
  *
  * The record extension travels in the Sound record (sound-record.h); in RAM
  * it lives in the association store (sound-assoc.h), never in Sound memory.
@@ -130,7 +130,7 @@ void ip_sa_tick(void)
     dkrt_irq_restore(sr);
 }
 
-/* sound-load.s reserves 48 bytes at sp+16 for this payload. */
+/* core/sound-watch's loader entry reserves 48 bytes for this payload (sound-watch.s). */
 _Static_assert(SR_BYTES <= 48, "Sound payload must fit the assembly loader frame");
 
 /* Sound loader: before the stock body, keep the record's extension. */
@@ -177,7 +177,8 @@ uint32_t ip_sa_saved(uint32_t record, uint32_t sound, uint32_t result)
     return result;
 }
 
-/* core/copy-watch calls the three below (copy-watch.c) and tells the track keyboard of pattern copies itself. */
+/* core/copy-watch calls the three below (copy-watch.c) and tells the track keyboard of pattern copies itself; core/sound-watch
+ * calls ip_sa_load_begin, ip_sa_load_end, ip_sa_saved and ip_sa_reset (sound-watch.c). */
 
 /* memcpy of at least one Sound's length, before and after the stock copy. */
 void ip_sa_copy_before(uint32_t destination, uint32_t source, uint32_t length)

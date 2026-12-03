@@ -812,6 +812,80 @@ static void native_record_roundtrip(void)
     assert(record[TK_NATIVE_TAIL_OFFSET] == 0x55);
 }
 
+/* The entries after the TKPT record (track-record.h, finding 384): RATTLE's "RTTL" beside the keyboard's record in a dense
+ * pattern (every native lock in use: the tail's payload alone), what a reader that knows only the TKPT record sees, and the end. */
+static void native_record_entries(void)
+{
+    static uint8_t record[TK_NATIVE_RECORD_BYTES];
+    uint8_t tkpt[200], entry[6 + 117], other[6 + 20], decoded[256];
+    for (unsigned i = 0; i < sizeof tkpt; ++i)
+        tkpt[i] = (uint8_t)(i * 7u + 1u);
+    memcpy(entry, "RTTL", 4);
+    entry[4] = 0;
+    entry[5] = 117;
+    for (unsigned i = 0; i < 117; ++i)
+        entry[6 + i] = (uint8_t)(0x80u + i);
+    uint8_t *locks = record + TK_NATIVE_LOCKS_OFFSET;
+    for (unsigned slot = 0; slot < TK_NATIVE_LOCKS; ++slot)
+        memset(locks + slot * TK_NATIVE_LOCK_STRIDE, 0x22, TK_NATIVE_LOCK_STRIDE);
+    /* dense: 302 bytes. A record of 179 bytes and the largest entry fit; one of 200 does not, and alone it does */
+    assert(TK_NATIVE_TAIL_PAYLOAD == 302);
+    assert(tk_record_write_parts(record, tkpt, 179, entry, sizeof entry));
+    assert(tk_record_read(record, decoded, sizeof decoded) == 179 && !memcmp(decoded, tkpt, 179));
+    assert(tk_record_entry(record, "RTTL", decoded, sizeof decoded) == 117 &&
+           !memcmp(decoded, entry + 6, 117));
+    assert(tk_record_entry(record, "RTTL", decoded, 116) == 0);
+    assert(tk_record_entry(record, "XXXX", decoded, sizeof decoded) == 0);
+    assert(!tk_record_write_parts(record, tkpt, 200, entry, sizeof entry));
+    assert(tk_record_write_parts(record, tkpt, 200, NULL, 0));
+    assert(tk_record_read(record, decoded, sizeof decoded) == 200);
+    assert(tk_record_entry(record, "RTTL", decoded, sizeof decoded) == 0);
+    /* the native locks are untouched */
+    for (unsigned i = 0; i < TK_NATIVE_LOCKS * TK_NATIVE_LOCK_STRIDE; ++i)
+        assert(locks[i] == 0x22);
+    /* no keyboard record: length 0, which a TKPT-only reader takes as none; the entry is there */
+    assert(tk_record_write_parts(record, NULL, 0, entry, sizeof entry));
+    assert(record[TK_NATIVE_TAIL_OFFSET + 4] == 0 && record[TK_NATIVE_TAIL_OFFSET + 5] == 0);
+    assert(tk_record_read(record, decoded, sizeof decoded) == 0);
+    assert(tk_record_entry(record, "RTTL", decoded, sizeof decoded) == 117);
+    /* another owner's entry first: skipped */
+    memcpy(other, "OTHR", 4);
+    other[4] = 0;
+    other[5] = 20;
+    memset(other + 6, 0x33, 20);
+    {
+        uint8_t both[sizeof other + sizeof entry];
+        memcpy(both, other, sizeof other);
+        memcpy(both + sizeof other, entry, sizeof entry);
+        assert(tk_record_write_parts(record, tkpt, 16, both, sizeof both));
+        assert(tk_record_entry(record, "RTTL", decoded, sizeof decoded) == 117 &&
+               !memcmp(decoded, entry + 6, 117));
+        assert(tk_record_entry(record, "OTHR", decoded, sizeof decoded) == 20);
+    }
+    /* through the free locks: a long keyboard record moves the entry into a lock's payload; every write ends the entries, so the
+     * older bytes there are not read as an entry */
+    memset(locks + 3 * TK_NATIVE_LOCK_STRIDE, 0xff, 2);
+    memset(locks + 40 * TK_NATIVE_LOCK_STRIDE, 0xff, 2);
+    {
+        static uint8_t big[600];
+        for (unsigned i = 0; i < sizeof big; ++i)
+            big[i] = (uint8_t)(i * 13u);
+        assert(tk_record_write_parts(record, big, 400, entry, sizeof entry));
+        assert(tk_record_entry(record, "RTTL", decoded, sizeof decoded) == 117 &&
+               !memcmp(decoded, entry + 6, 117));
+        assert(tk_record_write_parts(record, big, 400, NULL, 0));
+        assert(tk_record_entry(record, "RTTL", decoded, sizeof decoded) == 0);
+        assert(tk_record_read(record, decoded, sizeof decoded) == 0); /* 400 > the 256 given */
+        assert(tk_record_write_parts(record, big, 400, entry, sizeof entry));
+        assert(tk_record_write_parts(record, big, 400, other, sizeof other));
+        assert(tk_record_entry(record, "RTTL", decoded, sizeof decoded) == 0);
+        assert(tk_record_entry(record, "OTHR", decoded, sizeof decoded) == 20);
+    }
+    /* the keyboard's old writer with nothing to keep clears the tail: no entry */
+    assert(tk_record_write(record, NULL, 0));
+    assert(tk_record_entry(record, "RTTL", decoded, sizeof decoded) == 0);
+}
+
 extern void track_native_checks(void);
 extern void track_pool_checks(void);
 
@@ -1676,6 +1750,7 @@ int main(void)
     copy_track_attachment();
     copy_step_attachment();
     native_record_roundtrip();
+    native_record_entries();
     track_native_checks();
     track_pool_checks();
     chord_copies();

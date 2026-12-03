@@ -194,7 +194,9 @@ sections 3 and 4, and why:
 - **What stays in the image** (`core/instrument-play` and `core/midi-events` keep their ids and every hook site):
   the Sound persistence path (`sound-record.c`, `sound-assoc.c`, `sound-persist.c` and `.s`, `sound-load.s`), the pure
   codec `preset.c`, the clock `src-clock.c`, the small hook entries in assembler (`src-lock-capture.s`, `src-mod.s`,
-  `panel.s`, `view.s`, `din.s`, `reset.s`), `mi_dsp_reset_release`, `instrument_runtime_policy` and two "absent" paths
+  `panel.s`, `view.s`, `din.s`, `reset.s`; since step 4b of [the RATTLE plan](rattle-track-fx.md) the entries of
+  `sound-persist.s`, `sound-load.s` and `src-lock-capture.s` are the image modules core/sound-watch and core/lock-watch,
+  which call the same C), `mi_dsp_reset_release`, `instrument_runtime_policy` and two "absent" paths
   for RELAY (`image.c` of each adapter). Reasons: a card service binds after the firmware's boot project load, so the
   record extensions of a project loaded at power-up are only caught by image code; the runtime binds the policy on its
   first tick and the boot plan counts the instrument capacity with it, both before any service loads; RELAY's MOD

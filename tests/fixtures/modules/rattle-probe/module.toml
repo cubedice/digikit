@@ -1,0 +1,41 @@
+[module]
+id = "test/rattle-probe"
+version = "0.1.0"
+name = "RATTLE insert-site probe"
+category = "test"
+type = "framework"
+author = "digikit"
+status = "experimental"
+summary = "Emulator-only probe of the RATTLE PRE and POST insert sites (docs/plans/rattle-track-fx.md, step 1a): a per-voice gain at each site, a call counter and the voice block pointers."
+requires = []
+conflicts = []
+ports = ["dt2-1.17"]
+
+[targets]
+"dt2-1.17" = "experimental"
+
+[[object]]
+path = "build/rattle-probe-dsp.dko.json"
+sources = ["src/dsp/rattle-probe.s"]
+place = "dsp.l2"
+devices = ["dt2"]
+
+[object.externs]
+_rp_pre_next = "dsp.voice.site.chain.after_pre_overdrive.next"
+_rp_post_next = "dsp.voice.site.chain.after_post_overdrive.next"
+
+[[op]]
+op = "hook"
+hook = "dsp.voice.hook.chain.after_pre_overdrive"
+to = "_rp_pre"
+
+[[claim]]
+resource = "dsp.voice.site.chain.after_pre_overdrive"
+
+[[op]]
+op = "hook"
+hook = "dsp.voice.hook.chain.after_post_overdrive"
+to = "_rp_post"
+
+[[claim]]
+resource = "dsp.voice.site.chain.after_post_overdrive"

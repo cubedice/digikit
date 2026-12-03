@@ -31,7 +31,7 @@ path = "build/gen/dl-limits.h"
 [[object]]
 path = "build/dsp-link-cf.dko.json"
 sources = ["src/cf/dsp-link.c", "src/cf/tramp.s", "src/cf/forward.c"]
-optional = ["pp_write_frame", "instrument_write_frame", "instrument_write_lock_frame", "ip_write_glide_frame", "phrase_write_frame", "loop_reply_frame", "relay_reply_frame", "relay_write_frame", "rtm_gate_frame", "tk_pool_link_project", "tk_pool_link_write", "tk_pool_link_reply"]
+optional = ["pp_write_frame", "instrument_write_frame", "instrument_write_lock_frame", "ip_write_glide_frame", "phrase_write_frame", "loop_reply_frame", "relay_reply_frame", "relay_write_frame", "rtm_gate_frame", "tk_pool_link_project", "tk_pool_link_write", "tk_pool_link_reply", "rattle_write_frame"]
 place = "cf.expansion"
 
 [object.externs]
@@ -45,7 +45,7 @@ sources = ["src/dsp/dt2.s"]
 place = "dsp.l2"
 devices = ["dt2"]
 # window 1 and window 2 (row registries a module of the image binds to a window with `window = N` in its `[[registry]]`; base and row count); 0 when no registry is registered
-optional = ["_dl_win1_base", "_dl_win1_rows", "_dl_win2_base", "_dl_win2_rows", "_dv_diag", "_dv_rec", "_fx_diag", "_fx_rec", "_dl_irows", "_dl_iwords", "_pattern_position_info", "_loop_ui_status", "_instrument_reply", "_iv_lock_stage", "_phrase_control_info", "_phrase_reply", "_relay_status", "_relay_request", "_relay_response", "_tk_pool_receive", "_tk_pool_quiet_reply"]
+optional = ["_dl_win1_base", "_dl_win1_rows", "_dl_win2_base", "_dl_win2_rows", "_dv_diag", "_dv_rec", "_fx_diag", "_fx_rec", "_dl_irows", "_dl_iwords", "_pattern_position_info", "_loop_ui_status", "_instrument_reply", "_iv_lock_stage", "_phrase_control_info", "_phrase_reply", "_relay_status", "_relay_request", "_relay_response", "_tk_pool_receive", "_tk_pool_quiet_reply", "_rattle_receive"]
 # the fork: window 4 (the instrument rows of core/instrument-play, `_dl_irows`/`_dl_iwords`) and the optional words the fork's adapters export
 
 [object.externs]

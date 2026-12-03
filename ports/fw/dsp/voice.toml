@@ -242,6 +242,42 @@ users = ["core/overdrive"]
 doc = "The other per-track CALL of the overdrive stage, in the chain driver's out-of-line code (FUN_1c71ec, finding 06); R14 as at dsp.voice.site.chain.overdrive_call."
 
 [[site]]
+name = "dsp.voice.site.chain.after_pre_overdrive"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "47f65f5034040ec69829448cd833243cef4ad84cecabddae61f8849d3f70f7be", offset = 0x781, len = 6 }
+mark = "D"
+users = ["test/rattle-probe", "core/rattle"]
+doc = "DT2 1.17 PC 0x1c6bab, `R7 = PASS R5, I2 = MODIFY(I5, M5)`: the first instruction after the chain driver's pre-filter overdrive scan of the 32 voices, reached only by falling through, before the pre-filter SRR scan and the filter loop. Runs once a block; I5 is the table of the 32 voice block pointers (docs/plans/rattle-track-fx.md, PRE)."
+
+[[site]]
+name = "dsp.voice.site.chain.after_pre_overdrive.next"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "47f65f5034040ec69829448cd833243cef4ad84cecabddae61f8849d3f70f7be", offset = 0x784, len = 4 }
+mark = "D"
+users = ["test/rattle-probe", "core/rattle"]
+doc = "DT2 1.17 PC 0x1c6bae, the head of the pre-filter SRR scan loop (its back branch's target)."
+
+[[site]]
+name = "dsp.voice.site.chain.after_post_overdrive"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "47f65f5034040ec69829448cd833243cef4ad84cecabddae61f8849d3f70f7be", offset = 0xabe, len = 6 }
+mark = "D"
+users = ["test/rattle-probe", "core/rattle"]
+doc = "DT2 1.17 PC 0x1c6ee8, `I3 = MODIFY(I5, M5)`: the first 48-bit instruction after the chain driver's post-filter overdrive scan of the 32 voices, reached only by falling through, before the post-filter SRR scan and AMP. Runs once a block; I5 as at dsp.voice.site.chain.after_pre_overdrive (docs/plans/rattle-track-fx.md, POST)."
+
+[[site]]
+name = "dsp.voice.site.chain.after_post_overdrive.next"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "47f65f5034040ec69829448cd833243cef4ad84cecabddae61f8849d3f70f7be", offset = 0xac1, len = 4 }
+mark = "D"
+users = ["test/rattle-probe", "core/rattle"]
+doc = "DT2 1.17 PC 0x1c6eeb, the head of the post-filter SRR scan loop (its back branch's target)."
+
+[[site]]
 name = "dsp.voice.site.render_entry.next"
 was = ["dsp.voice.render_next", "dsp.voice.site.render_next"]
 cpu = "sharc"
@@ -319,6 +355,28 @@ devices = ["dt2"]
 mark = "D"
 users = ["core/overdrive"]
 doc = "The other per-track CALL of the overdrive stage (out-of-line code of the chain driver); hooked together with dsp.voice.hook.chain.overdrive_call."
+
+[[hook]]
+name = "dsp.voice.hook.chain.after_pre_overdrive"
+site = "dsp.voice.site.chain.after_pre_overdrive"
+cpu = "sharc"
+mode = "replace"
+regs = { in = ["r5", "i5", "m5"], clobbers = [], modes = { m6 = 1, l3 = 0, l4 = 0, l5 = 0, simd = false } }   # the stub saves what it uses and runs the displaced instruction
+devices = ["dt2"]
+mark = "D"
+users = ["test/rattle-probe", "core/rattle"]
+doc = "A per-block insert on all 32 voice blocks after the pre-filter overdrive (RATTLE PRE); resume at dsp.voice.site.chain.after_pre_overdrive.next."
+
+[[hook]]
+name = "dsp.voice.hook.chain.after_post_overdrive"
+site = "dsp.voice.site.chain.after_post_overdrive"
+cpu = "sharc"
+mode = "replace"
+regs = { in = ["i5", "m5"], clobbers = [], modes = { m6 = 1, l3 = 0, l4 = 0, l5 = 0, simd = false } }
+devices = ["dt2"]
+mark = "D"
+users = ["test/rattle-probe", "core/rattle"]
+doc = "A per-block insert on all 32 voice blocks after the post-filter overdrive, before AMP (RATTLE POST); resume at dsp.voice.site.chain.after_post_overdrive.next."
 
 [[hook]]
 name = "dsp.voice.hook.render_entry"

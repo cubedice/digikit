@@ -36,8 +36,10 @@ unsafe fn cells(inf: *const u32) -> u32 {
     iw(inf, w::CELLS).min(SEND_MAX as u32)
 }
 
-/// The count cell of the track FX key's list: 2 (the send page follows the stock page) while a cell is in use, else 0 (the stock list).
+/// The count cell of the track FX key's list: 2 (the send page follows the stock page) while a cell is in use or RATTLE has its cell there (`rattle`), else 0 (the
+/// stock list).
 #[inline]
 pub(super) unsafe fn publish_count<C: CoreApi>(core: &C, inf: *const u32) {
-    core.wr(iw(inf, w::COUNT), if ss().used != 0 { 2 } else { 0 });
+    let page = ss().used != 0 || super::rattle::admitted();
+    core.wr(iw(inf, w::COUNT), if page { 2 } else { 0 });
 }

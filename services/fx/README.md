@@ -17,7 +17,8 @@ src/dsp/          the effect rows of the DSP loader (`mod.rs`) and the `DspPart`
 src/routing.rs    FX ROUTING: the SETTINGS list of the effects, the routes offered and what a pick does, over `CoreApi` and the `Ui` trait (`routing/tests.rs`: FakeCore and a fake UI)
 src/fxpage/       the effect pages: page rows, parameter rows, the kit's values, the page list and the tick that sends changed values (`DKRT_FXP`, `DKRT_FXP_*`); `image.rs`: the
                   optional image functions the pages use (the page painter `loop_ui_paint` into `DKRT_FXP_PAINT`, the holder of an effect's values `fx_held_values`)
-src/fxsend/       the send route and send amounts: cells, settings, the tick over the 16 Sound objects (`DKRT_FXS`), and `describe`: the MODULES words of an effect module
+src/fxsend/       the send route and send amounts: cells, settings, the tick over the 16 Sound objects (`DKRT_FXS`), and `describe`: the MODULES words of an effect module;
+                  `rattle.rs`: RATTLE's cell H on the send page (core/rattle's seam table `rattle_fx`, `DKRT_FXS_RATTLE`)
 src/phrase.rs     the phrase effect (PRISM): the one effect a module that imports `_phrase_control_info` has; its claim (exclusive), its row and the three image functions of the
                   phrase adapters (`phrase_bind`, `phrase_sends`, `phrase_ui_tick`)
 src/rows.rs       the effect rows of the chain (`DKRT_FROWS`)
@@ -56,8 +57,14 @@ How it works:
   starts has a table, so the resident query reads it without a core (`fxsend::bound_slots`). Then it finds the optional functions of the image, each an
   `[[info]]` entry found by the hash of its name (0 when the image lacks it): the page painter `loop_ui_paint` into `DKRT_FXP_PAINT` (`fxpage::painter_setup`; no module of the
   image has it since Overloop's page moved to `core/fxview`, finding 360, so the word stays 0 and `fxp_graph` takes the stock path), the holder of an effect's values `fx_held_values`
-  of core/loop-control (`fxpage::held_setup`: the tick reads that effect's knobs from it, never from the kit, and keeps its MIX at the record's default), and `phrase_bind`,
-  `phrase_sends`, `phrase_ui_tick` of the phrase adapters (`phrase::setup`).
+  of core/loop-control (`fxpage::held_setup`: the tick reads that effect's knobs from it, never from the kit, and keeps its MIX at the record's default), `phrase_bind`,
+  `phrase_sends`, `phrase_ui_tick` of the phrase adapters (`phrase::setup`), and core/rattle's table `rattle_fx` (`fxsend::rattle::setup`).
+- RATTLE (`src/fxsend/rattle.rs`, docs/plans/rattle-track-fx.md step 3): core/rattle puts `RAT` on cell H of the send page (the Track FX key's second page) and opens its detail view
+  from there; its views are core/rattle's, through core/fxview. The seam is core/rattle's image table `rattle_fx`, **version 1**: "RTF1", the version, the cell RATTLE owns (7: H,
+  past the send cells) and a word this file writes when it starts, the send page's code (`page_first + slots`, 36 on the Digitakt II). With the table, the count cell of the FX
+  key's list says 2 also without a send effect (`publish_count`), set at the start, before the main screen view is built, so the page is there from the boot on. A table of
+  another magic or version, a cell a send effect could take, or a device without a send page: no RATTLE page. A change of the table changes its version: the image and fx.dks
+  are installed together. The image asks the boot for this file itself (`boot_need_fx` of core/rattle), so RATTLE has its page also on a card with no effect module.
 - The phrase effect (PRISM, `src/phrase.rs`): a module whose DSP section imports `_phrase_control_info` (the import, never a module name). `DspPart::check_sections` refuses it unless it is
   one effect and no voice in an image with `phrase_bind`; `DspPart::admit` refuses a second one before anything is reserved (`E_BUSY`); `claim` reserves its row, whose MIX stays at unity
   (`dsp::fx_set_mix`); `fxpage::apply` binds the adapters' page to its row (`phrase_bind`: owner, physical row, native page, module id, title) and the tick does not read its kit values;
