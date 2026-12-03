@@ -4,7 +4,6 @@ import { repoRoot } from '@digi/test-support';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { dspWords } from '@digi/regression/runtime/dsp-state.ts';
-import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { seededCard } from '@digi/regression/runtime/live-card.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { acknowledgedPanel } from '@digi/regression/runtime/panel-ack.ts';
@@ -28,7 +27,6 @@ import { aliasing, blackmanHarris, power } from './spectrum.ts';
 const RATE = 48_000;
 const DRIVES = [32, 64, 95, 127]; // cooked as src/cf/cook.c does (option 1, finding 383)
 const SIZE = 8192;
-const hex8 = (value: number) => (value >>> 0).toString(16).padStart(8, '0');
 
 /** A card folder under out/ made before the session starts and removed after it. */
 function cardSeed(prefix: string, fill: (dir: string) => void): () => string {
