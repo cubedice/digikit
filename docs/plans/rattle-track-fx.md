@@ -645,18 +645,45 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
      recovery after a DSP reset; RATTLE's stats rows idle and per update.
      Risks: the link's chunk area and largest transfer; the skew of k
      simultaneous changes.
-     - **Stopped for the owner's decision** ([finding 388](../findings/388-rattle-frame-region.md)).
-       The 2-word region does not fit beside CANOPY. With core/track-keyboard
-       linked, core/dsp-link reserves 155 of the tail's 174 words for six
-       providers, each used to its end, and leaves a chunk area of 19 words;
-       while the link is idle, CANOPY's glide frame (core/instrument-play,
-       `ip_write_glide_frame` and `_iv_portamento_frame`) takes 18 of them.
-       Two words for RATTLE leave 17 and stop the glide frame. The options:
-       the glide in 17 words (a CANOPY change); one word for RATTLE plus the
-       unused pad halfword before the tail (48 bits: 36 of values, track, step
-       flag, a 7-bit check; chunk payload 15 words); one word over two blocks
-       (one block after OVER); or window 5 as now (not frame-exact). Nothing
-       else of 4e depends on the choice; nothing of it is built yet.
+     - **The frame region** ([finding 388](../findings/388-rattle-frame-region.md)).
+       The 2-word region does not fit beside CANOPY: with core/track-keyboard
+       linked, core/dsp-link leaves a chunk area of 19 words, of which
+       CANOPY's glide frame takes 18 while the link is idle. RATTLE takes
+       tail word 18 and the pad halfword before the tail instead (48 bits:
+       DRIVE, TONE, SAG, RAT, CAB x OUT x ROUT in 8 bits, the track, the step
+       flag, a 7-bit check). No stock code reads the pad (the DSP database;
+       test/frame-pad-probe writes it every block and no sample, mirror or
+       frame byte changes); the link's chunk payload is 15 words.
+     - **Done in the emulator** (finding 388). ColdFire (`src/cf/follow.c`,
+       `follow.s`): the copy client at `FUN_4002d438` (hook
+       `cf.param.hook.mirror_copy`) queues a trig's Sound as a step;
+       `rattle_due` steps a glided track at its next note; the UI pass and
+       the views' edits queue glides; a track follows the Sound its last trig
+       copied or its edit changed; the tail writer sends steps first, then
+       glides, else a round-robin refresh (16 blocks). SHARC: `_rattle_receive`
+       in core/pattern-position's early hook keeps an update whose check and
+       range hold and that is new for its track; the PRE call cooks it
+       (cook.c's arithmetic, bit for bit on the rig); a step takes the targets
+       at the block (the mix linearly across it), a glide moves 3 % a block
+       (22 ms). Window 5's buffer `_rt_stage`, link.c and the ColdFire cook
+       went (cook.c stays as the host model).
+     - Tests: host (`tests/cf.test.ts`); rig (`tests/follow.rig.test.ts`: the
+       cook on 224 value sets, the receiver, a step, the glide's time
+       constant, the costs); emulator (`tests/rattle-follow.device.test.ts`:
+       a queued switch frame by frame, where RATTLE's step for track 1 is in
+       the same frame as stock OVER's change, 592 frames after the boundary,
+       and track 2 without trigs keeps both; stopped selections, a trig and a
+       turn; the DSP's state wiped and brought back by the refresh; the stats
+       rows). The kernel's device tests write records directly
+       (`tests/dsp-record.ts`).
+     - Cost: an idle block 159 rig instructions (122 before: the receiver's
+       repeat is 41), a block with an update +611 (the publish was +482), the
+       cook 214; cf.expansion 541,220 of 1,396,736 (546,740).
+     - **Differs from the plan:** 48 bits instead of two words; only the
+       mix ramps inside a step block; an edit makes the track follow the
+       edited live-kit Sound; the DSP reset tested as RATTLE's DSP state
+       wiped (core/dsp-link stops sending after a real one); window 5 stays
+       in core/dsp-link without a user.
    - **4f. Parameter locks.** The lane codes; a turn with trigs held writes
      them through `0x40054ad4` for every held step (validated first, rolled
      back on a full pattern) and marks the step edited; live recording on the
@@ -759,9 +786,8 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
   the trailer sits in the rest of the slot's third sector, which a stock save
   fills with leftover memory, so the fallback is not needed.
 - **Frame region.** Two words (one track a block) against three or four
-  (two or three tracks a block, a smaller link chunk). Step 4e found that
-  two words do not fit beside CANOPY's glide frame (finding 388): choose
-  between the glide in 17 words, one word and the pad halfword, one word over
-  two blocks, or window 5.
+  (two or three tracks a block, a smaller link chunk). Decided in step 4e
+  (finding 388): two words do not fit beside CANOPY's glide frame, so one
+  word and the pad halfword before the tail, 48 bits.
 - **Lockable controls.** Whether CAB and ROUT take locks: a ROUT lock passes
   through dry at each locked trig.

@@ -56,7 +56,16 @@ must change nothing, as with a record whose head and tail carry its sequence. On
 transfer starts after a runtime transfer has drained but before the runtime's next poll, the runtime reads the module's
 state for its own. A module transfer that ends in an error then fails the runtime's request. That needs a link that has
 stopped anyway (a timeout, or a reset).
-`core/rattle` is the first user (finding 382).
+`core/rattle` used it from finding 382 until its step 4e (finding 388), which sends its values in the frame instead; no module
+uses it now.
+
+## RATTLE's frame word and the pad (finding 388)
+
+With `rattle_write_frame` in the image (core/rattle), `dl_tick` keeps the chunk area to 18 words in every geometry and calls it with
+tail word 18 (ring byte 0x84c) and the pad halfword before the tail (frame entry 0x401, the high half of ring word 0x200), which no
+stock code writes or reads. The chunk area's 18 words are CANOPY's glide frame while the link is idle and a chunk of 15 payload
+words while a transfer runs (the DSP caps a chunk at 15 when `_rattle_receive` is in the image); the largest transfer is 8192
+chunks of 15 words, 122,880 words. Every region from the track keyboard's onward stays where it was.
 
 ## Transfer identity and drainage
 

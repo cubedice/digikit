@@ -1,11 +1,12 @@
-# 388. RATTLE step 4e: no two free frame words beside CANOPY's glide
+# 388. RATTLE step 4e: the DSP follows the Sound in the block frame
 
-Step 4e of the [RATTLE plan](../plans/rattle-track-fx.md) wants RATTLE's per-block update in a 2-word region of the ColdFire's block
-frame, taken from core/dsp-link's chunk area (16 payload words a chunk down to 14). In an image with core/instrument-play (CANOPY) and
-core/track-keyboard, which RATTLE requires from step 4f, those two words are taken: CANOPY's glide frame needs 18 of the chunk area's
-19 words whenever the link is idle. Work on 4e stopped there; option 2 below was chosen after a proof that the pad halfword before
-the tail is free. Digitakt II OS 1.17, 2026-12-02. Marks as in `docs/FINDINGS.md`: **[D]** read in this branch's sources, the DSP
-firmware database, or measured once in the emulator.
+Step 4e of the [RATTLE plan](../plans/rattle-track-fx.md): the DSP takes a track's RATTLE values where and when it takes OVER's. The
+plan wanted RATTLE's per-block update in a 2-word region of the ColdFire's block frame, taken from core/dsp-link's chunk area (16
+payload words a chunk down to 14). In an image with core/instrument-play (CANOPY) and core/track-keyboard, which RATTLE requires from
+step 4f, those two words are taken: CANOPY's glide frame needs 18 of the chunk area's 19 words whenever the link is idle. Option 2
+below was chosen after a proof that the pad halfword before the tail is free, and step 4e was built on it. Digitakt II OS 1.17,
+2026-12-02. Marks as in `docs/FINDINGS.md`: **[D]** read in this branch's sources or the DSP firmware database, or measured once on the
+host, the SHARC rig or in the emulator; nothing here ran on hardware.
 
 ## The frame tail with every provider [D]
 
@@ -83,7 +84,107 @@ constant (0xa5c3), then a 16-bit LFSR (another value every block); the runs with
   the TX frame are the same, and the pad reaches the receive buffers but not the working copy. CANOPY's PCM differs from run to run by
   itself (0.23 between the two runs without the probe; 0.16 and 0.29 with it), so its PCM is recorded, not compared. 521 s.
 
-## Not done
+## Step 4e as built [D]
 
-The rest of step 4e: the copy client at `FUN_4002d438`, `rattle_due`, the UI pass, the queue and tail writer, the SHARC receiver, cook,
-step and glide, the removal of window 5, its tests and measurements.
+**The update.** 48 bits a block in tail word 18 (W) and the pad (P), written by core/rattle's tail writer `rattle_write_frame` (core/dsp-link
+calls it in the block interrupt, after the providers and before the stock driver sends):
+
+| Bits | Field |
+| --- | --- |
+| W 25..31, 18..24, 11..17, 4..10 | DRIVE, TONE, SAG, RAT |
+| W 0..3 | the track |
+| P 8..15 | CORS = (CAB x 25 + OUT + 18) x 2 + ROUT, 0..149 |
+| P 7 | the step flag |
+| P 0..6 | the check: the top 7 bits of (W ^ (P >> 7) << 23 ^ 0x2c1b3c6d) x 0x9e3779b1 |
+
+Settings without values go as the initial values with RAT 0. An all-zero W and P carry check 0 against a computed 79, so a frame without
+RATTLE's update is refused; a CORS past 149 is refused too.
+
+**ColdFire** (`src/cf/follow.c`, `follow.s`):
+- *The copy client.* A hook at the stock mirror copy `FUN_4002d438` (sound, track), after both of its checks and before the Sound goes into
+  the track's table (`cf.param.hook.mirror_copy`, site `0x4002d46c`, `ports/fw/param.toml`): the track takes that Sound's values and an
+  update with the step flag is queued. It runs in the frame handler's due events, so the update goes out in the frame that carries the
+  stock values of the same event (finding 385).
+- *The due client* `rattle_due` (core/lock-watch): a note trig of a track whose last update was a glide steps it to its values, as a stock
+  trig steps the parameters an edit marked. Trigless locks wait for 4f.
+- *The UI pass* (the image tick `rattle_tick`): a track whose followed Sound's values changed (a load, a paste, a reload, a stock copy into
+  it) glides to them. A track follows the Sound its last trig copied, or the live kit's Sound it was edited in; until either happens
+  after a boot it follows the live kit's Sound it found.
+- *The edits* (`rattle_edit`, the views): the edited Sound is the live kit's; the track follows it from then on and glides at once.
+- *The tail writer*: a pending step first, then a pending glide (round robin among the tracks), else the next track in turn: every track
+  is refreshed every 16 blocks. k tracks queued in one block reach the DSP over k blocks.
+
+**SHARC** (`src/dsp/rattle.s`):
+- *The receiver* `_rattle_receive`, called from core/pattern-position's early block hook (beside `_tk_pool_receive`, inside its saved
+  registers), keeps an update whose check and CORS hold and that differs from its track's last (W and P); a repeat (the refresh, or a frame
+  that came twice) and a refusal change nothing. Counts in `_rt_rx`: kept, repeated, refused.
+- *The cook* `_rt_cook`, in the PRE call of the same block (one update at most): cook.c's arithmetic operation for operation (four
+  exp2 series, the makeup table), into the track's record. cook.c stays as the host model and leaves the image.
+- *Step and glide.* A step takes the targets at that block: the mix moves linearly across the block (as the stock OVER stage takes a new
+  value), the drive, tone gains, pre-emphasis and sag at the block boundary. A glide moves the mix and those parameters 3 % of the way a
+  block (a one-pole of 0.97, about 22 ms) and settles them within 0.02 % (the mix within 1/2048). CAB keeps its 8-block crossfade; a ROUT
+  change passes a wet track through dry at RT_STEP a block, both ways. State words 25..31 hold the parameters now, their motion and the
+  pass through dry.
+- *Removed:* RATTLE's window-5 buffer `_rt_stage` and its `link_buffers` entry, the publish (`_rt_ready`, `_rt_publish`), `src/cf/link.c` and
+  the ColdFire cook in the image. Window 5 stays in core/dsp-link, now without a user.
+
+## Step 4e: proof [D]
+
+- **Host** (`tests/cf.test.ts`, 16): the follow cases (`tests/cf_harness.c` through the real store: the boot, a queued switch that a
+  track without a trig ignores, a copy as a step, two copies in one block over two frames, steps before glides, the due client, an edit,
+  a load over the followed Sound, the refresh in turn) and the encoding against the rig's (`record.ts` frameUpdate) at every control's
+  edges.
+- **Rig** (`tests/follow.rig.test.ts` and the updated kernel, bench and L1 tests, 18 pass, 8 s): the SHARC cook equals cook.c on 224
+  value sets with no difference at all (the 1e-6 bound is not needed); the receiver refuses an empty frame, a flipped bit in W, the check
+  or the step flag and a CORS of 150, keeps an update, repeats it as a repeat, keeps the same values as a step, and after the DSP's
+  state is wiped the next refresh brings the record back; a step puts the targets in place at the end of the block that takes it; a glide
+  of DRIVE 40 to 100 is 3 % of the way after one block and 63 % after 33 blocks (22 ms), and settles after 271 blocks.
+- **Emulator** (`tests/rattle-follow.device.test.ts`, image core/rattle, core/pattern-position and core/health with `fx.dks`; 221 s;
+  `out/rattle-follow/follow.json`). A01: track 1 with trigs, OVER and RAT up; track 2 OVER and RAT up, no trigs. A02: track 1 with trigs,
+  OVER 0, no RAT; track 2 OVER 0.
+  - *A queued switch*, a PC probe at `dl_forward_frame` on every frame from the boundary: track 1's OVER in the TX frame went from 18432
+    to 0 in frame 592 after the boundary (finding 384: 588), and RATTLE's update in that same frame was track 1's step to A02's values.
+    Track 2's OVER stayed 18432 and its updates stayed A01's RAT, without a step, through the 3,759 frames.
+  - *Stopped*: selecting A02 left the stock mirror's OVER, RATTLE's values and the DSP's record; a TRIG key copied A02's Sound into both
+    (one copy, one step); a turn of RAT reached the DSP's record within 100 ms, as a glide.
+  - *The DSP's state lost* (records, state and the receiver's last updates zeroed with the emulator stopped): both tracks' records were
+    back 100 ms later.
+  - *Stats rows* (stats on, rows 12 and 13): with track 2 engaged and nothing changing, 762 blocks gave 762 repeats, no update kept and
+    none refused (PRE 859, POST 604 instructions a call in the emulator); twelve turns gave 9 updates kept over 3,298 blocks.
+
+## Step 4e: cost [D]
+
+| | Before (window 5) | Step 4e |
+| --- | --- | --- |
+| An idle block (rig instructions) | PRE 65 + POST 57 = 122 | PRE 61 + POST 57 + the receiver's repeat 41 = 159 |
+| A block with one update | the publish and a scan: +482 over idle | the receiver 44 and the cook and a scan: +611 over idle |
+| The cook | on the ColdFire, soft float | 214 instructions on the SHARC |
+| A voice block, all 16 tracks engaged | full 582, crossfade 859 | full 592, crossfade 871, silent 64 |
+| cf.expansion, the owner's image set | 546,740 | 541,220 of 1,396,736 |
+
+The window-5 transfer also cost core/dsp-link's chunk handling and a UI-task transfer per change; the frame update costs the tail writer
+in the block interrupt every block (not measured on the ColdFire).
+
+## Step 4e: where it differs from the plan
+
+- **The update is 48 bits, not two words** (option 2 above): a 7-bit check instead of about 23 bits of tag and check, and the link's chunk
+  payload goes from 16 to 15 words (largest transfer 122,880 words), not to 14.
+- **The step's in-block ramp is the mix's only.** The drive, the tone gains, the pre-emphasis and the sag take a step at the block
+  boundary; the plan's optional linear ramp across that block (about 160 instructions a track) is not built for them.
+- **The glide** is 3 % a block for the mix and the five parameters alike, and settles at 0.02 % of the target (the mix at 1/2048), so the
+  idle early-out comes back once a glide ends.
+- **An edit makes the track follow the edited Sound.** The views edit the live kit's Sound; the stock writes only the turned parameter
+  into the mirror, RATTLE takes all seven values of that Sound. They differ only after a pattern selection, before the track's next trig.
+- **`rattle_due`** steps a glided track at its next note and does nothing else until the locks of step 4f.
+- **The DSP reset** is tested as RATTLE's DSP state wiped: the emulator has no DSP reset of its own, and after a real one core/dsp-link
+  revokes its sender for the rest of the ColdFire's boot (its README, "DSP reset revocation"), so no frame comes until a restart.
+- **The cook** is 214 instructions, not about 150.
+- **Window 5 stays** in core/dsp-link, now without a user; only RATTLE's buffer, its entry and link.c went.
+
+## Step 4e: open [O]
+
+- Hardware.
+- The tail writer's ColdFire cost in the block interrupt (every block), and the copy client's at a trig.
+- Locks (4f): the due client applies a trig's RATTLE lanes on top, and a trigless lock at the first due site.
+- k tracks changing in one block reach the DSP over k blocks: 16 tracks switching Sound at one trig take 16 blocks (11 ms) to all arrive,
+  steps first.
