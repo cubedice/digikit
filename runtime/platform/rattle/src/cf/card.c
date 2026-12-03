@@ -26,27 +26,28 @@
 #include "rattle.h"
 
 enum {
-    RC_SOUND = 0x450,      /* a Sound in RAM */
-    RC_REC = 0x455,        /* a Sound record */
-    RC_PAYLOAD = 14,       /* positions 4..28 step 4: seven halfwords */
+    RC_SOUND = 0x450, /* a Sound in RAM */
+    RC_REC = 0x455,   /* a Sound record */
+    RC_PAYLOAD = 14,  /* positions 4..28 step 4: seven halfwords */
     RC_VERSION = 1,
     RC_KIT = 0x5574,
-    RC_KIT_FIRST = 0x34,   /* the kit's first Sound */
-    RC_KIT_SOUNDS = 0x3c,  /* the kit record's first Sound record */
-    RC_KIT_TAIL = 0x573e,  /* after the tail magic */
+    RC_KIT_FIRST = 0x34,  /* the kit's first Sound */
+    RC_KIT_SOUNDS = 0x3c, /* the kit record's first Sound record */
+    RC_KIT_TAIL = 0x573e, /* after the tail magic */
     RC_KIT_RECORD = 0x5800,
     RC_KIT_ROOM = RC_KIT_RECORD - RC_KIT_TAIL, /* 194 */
     RC_KITS = 129,
     RC_POOL = 128,
-    RC_POOL_GAP = 4 + RC_POOL * RC_REC,        /* 0x22a84: after the pool block's version word and records */
-    RC_POOL_ROOM = 0x22c00 - RC_POOL_GAP,      /* 380: up to the next block */
+    RC_POOL_GAP =
+        4 + RC_POOL * RC_REC, /* 0x22a84: after the pool block's version word and records */
+    RC_POOL_ROOM = 0x22c00 - RC_POOL_GAP, /* 380: up to the next block */
     RC_POOL_ENTRIES = 37,
-    RC_PRESET = 0x45a,                         /* a +Drive preset: a header word and byte, then the Sound record at +5 */
-    RC_TRAILER = 18,                           /* tag, length, version, values, seal, CRC */
-    RC_IMAGE_KITS = 0xae0200,                  /* the project file: kit k at 0xae0200 + k * 0x5800 */
-    RC_IMAGE_POOL = 0xda5a00,                  /* the pool block */
-    RC_PROJECT_POOL = 0x119cade,               /* the project's pool Sounds */
-    RC_QUIET = 3000,                           /* blocks (1500 a second): two seconds after the last edit */
+    RC_PRESET = 0x45a, /* a +Drive preset: a header word and byte, then the Sound record at +5 */
+    RC_TRAILER = 18,   /* tag, length, version, values, seal, CRC */
+    RC_IMAGE_KITS = 0xae0200,    /* the project file: kit k at 0xae0200 + k * 0x5800 */
+    RC_IMAGE_POOL = 0xda5a00,    /* the pool block */
+    RC_PROJECT_POOL = 0x119cade, /* the project's pool Sounds */
+    RC_QUIET = 3000,             /* blocks (1500 a second): two seconds after the last edit */
 };
 
 /* The firmware's working copy of the project file (finding 374): the arena's file starts at +0x110 (pattern k's record at
@@ -119,8 +120,8 @@ static int values_in(u8 *v, const u8 *in)
 {
     u32 j, initial = 1;
     s8 out = (s8)in[4];
-    if (in[0] > 127 || in[1] > 127 || in[2] > 127 || in[3] > 2 || out < -18 || out > 6 || in[5] > 1 ||
-        in[6] > 127)
+    if (in[0] > 127 || in[1] > 127 || in[2] > 127 || in[3] > 2 || out < -18 || out > 6 ||
+        in[5] > 1 || in[6] > 127)
         return 0;
     for (j = 0; j < 7; j++) {
         v[j] = in[j];
@@ -472,7 +473,7 @@ void rattle_preset_read(u32 buffer, u32 result)
 /* ---- the working copy ---------------------------------------------------------------------------------------------------------- */
 
 static u32 rc_dirty[(RC_KITS + 1 + 31) / 32]; /* kits 0..128, bit 129 the pool */
-static u32 rc_changed;                         /* dkrt_blocks() of the last edit | 1, 0: nothing to write */
+static u32 rc_changed; /* dkrt_blocks() of the last edit | 1, 0: nothing to write */
 
 /* store.c: a view's edit changed the values of slot `index`. */
 void rattle_card_mark(int index)
@@ -509,10 +510,11 @@ static void work_sound(u32 record, u32 sound)
 
 static void work_kit(u32 k)
 {
-    u32 record = RC_WORK_FILE + RC_IMAGE_KITS + k * RC_KIT_RECORD, kit = rattle_store_kits() + k * RC_KIT;
+    u32 record = RC_WORK_FILE + RC_IMAGE_KITS + k * RC_KIT_RECORD,
+        kit = rattle_store_kits() + k * RC_KIT;
     u32 t, sr;
-    if (record + RC_KIT_RECORD > RC_WORK_END || rd32(record) != 0xbeefbaceu || rd32(record + 4) != 4 ||
-        rd32(record + 0x573a) != 0xbacef00cu) {
+    if (record + RC_KIT_RECORD > RC_WORK_END || rd32(record) != 0xbeefbaceu ||
+        rd32(record + 4) != 4 || rd32(record + 0x573a) != 0xbacef00cu) {
         ++rattle_card_info[11];
         return;
     }

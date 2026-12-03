@@ -288,7 +288,8 @@ static void store_cases(void)
 
 /* ---- card.c (step 4d): the payload, the kit, pool and preset entries, the working copy ----------------------------------------- */
 
-static const u32 PAYLOAD_AT[7] = {0x24, 0x2c, 0x34, 0x3c, 0x44, 0x4c, 0x54}; /* positions 4..28 step 4 */
+static const u32 PAYLOAD_AT[7] = {0x24, 0x2c, 0x34, 0x3c,
+                                  0x44, 0x4c, 0x54}; /* positions 4..28 step 4 */
 
 /* The stock Sound writer as core/sound-watch brackets it: record bytes from the Sound, positions 0..89 zero-filled, a few stock
  * parameters written (never at RATTLE's or CANOPY's positions); `taken` stands for CANOPY's client writing its payload first. */
@@ -369,7 +370,8 @@ static void card_cases(void)
     stock_save(CREC, sound(3, 1), 0);
     CHECK(payload_at(CREC, p) && rattle_payload_decode(v, p) && v[0] == 90 && v[6] == 100 &&
           (s8)v[4] == -6);
-    CHECK(at(CREC)[0x1c + 2 * 32] == 0 && at(CREC)[0x1c + 2 * 32 + 1] == 0); /* position 32 stays zero */
+    CHECK(at(CREC)[0x1c + 2 * 32] == 0 &&
+          at(CREC)[0x1c + 2 * 32 + 1] == 0); /* position 32 stays zero */
     CHECK(rattle_card_info[0] == 1);
     stock_save(CREC + 0x800, sound(3, 2), 0); /* no values */
     CHECK(!payload_at(CREC + 0x800, p) && !p[0] && !p[13]);
@@ -407,9 +409,11 @@ static void card_cases(void)
         const u8 *e = at(CKIT + 0x573e);
         u32 n = (u32)e[4] << 8 | e[5];
         CHECK(!memcmp(e, "RTKT", 4) && e[6] == 1 && (e[7] << 8 | e[8]) == (1u << 2 | 1u << 5));
-        CHECK(n == 1 + 2 + 2 * 9 + 2 && rattle_card_info[2] == before + 2); /* track 11 is taken but has no values */
+        CHECK(n == 1 + 2 + 2 * 9 + 2 &&
+              rattle_card_info[2] == before + 2); /* track 11 is taken but has no values */
         CHECK((u32)(e[4 + n] << 8 | e[5 + n]) == crc_of(e, 4 + n));
-        CHECK(e[9] == 12 && e[9 + 6] == 22 && e[18] == 15); /* track 2: DRIVE 12 ... RAT 22; track 5: DRIVE 15 */
+        CHECK(e[9] == 12 && e[9 + 6] == 22 &&
+              e[18] == 15); /* track 2: DRIVE 12 ... RAT 22; track 5: DRIVE 15 */
         for (i = 6 + n; i < 0x5800 - 0x573e; i++)
             CHECK(e[i] == 0); /* the rest of the tail is cleared */
     }
@@ -462,7 +466,8 @@ static void card_cases(void)
         stock_load_from(pool(i), CPOOL + 4 + i * 0x455, 1);
     CHECK(values_of(pool(3)).rat == 4 && !values_of(pool(12)).flags);
     rattle_project_loaded(POOL - 0x119cade, CPOOL - 0xda5a00, 1);
-    CHECK(values_of(pool(12)).drive == 12 && values_of(pool(46)).rat == 47 && rattle_card_info[5] == 37);
+    CHECK(values_of(pool(12)).drive == 12 && values_of(pool(46)).rat == 47 &&
+          rattle_card_info[5] == 37);
     CHECK(!values_of(pool(47)).flags); /* the 38th taken Sound was left out */
 
     /* the +Drive preset: a taken record goes out with the trailer RTPR after its 0x45a bytes (from RATTLE's buffer); a plain one as
@@ -472,8 +477,10 @@ static void card_cases(void)
     rattle_sound_put(sound(0, 7), &s);
     stock_save(CPRESET + 5, sound(0, 7), 1);
     buf = rattle_preset_out(CPRESET, &len);
-    CHECK(buf == (u32)(uintptr_t)rc_preset && len == 0x45a + 18 && !memcmp(rc_preset, at(CPRESET), 0x45a));
-    CHECK(!memcmp(rc_preset + 0x45a, "RTPR", 4) && rc_preset[0x45a + 7] == 33 && rattle_card_info[7] == 1);
+    CHECK(buf == (u32)(uintptr_t)rc_preset && len == 0x45a + 18 &&
+          !memcmp(rc_preset, at(CPRESET), 0x45a));
+    CHECK(!memcmp(rc_preset + 0x45a, "RTPR", 4) && rc_preset[0x45a + 7] == 33 &&
+          rattle_card_info[7] == 1);
     memset(at(CSLOT), 0x99, 0x600); /* the slot's three sectors: what was there, then the write */
     memcpy(at(CSLOT), rc_preset, len);
     stock_save(CPRESET2 + 5, sound(0, 1), 0); /* a plain Sound */
@@ -499,7 +506,9 @@ static void card_cases(void)
     CHECK(rattle_preset_out(CPRESET, &len) == (u32)(uintptr_t)rc_preset && len == 0x45a + 18);
     CHECK(rc_preset[0x45a + 7] == 33 && rc_preset[0x45a + 13] == 44);
     /* the same Sound set back to the initial values and saved again: no trailer */
-    rattle_values_replace(sound(1, 0), 0); /* as a view's edit would, without marking kit 1 for the working copy below */
+    rattle_values_replace(
+        sound(1, 0),
+        0); /* as a view's edit would, without marking kit 1 for the working copy below */
     stock_save(CPRESET + 5, sound(1, 0), 1);
     CHECK(rattle_preset_out(CPRESET, &len) == CPRESET && len == 0x45a);
     /* a read again: its load takes the trailer */
@@ -553,7 +562,8 @@ static void card_cases(void)
         CHECK(rattle_card_info[10] == writes + 2 && rattle_card_info[11] == refusals);
         CHECK(payload_at(rec + 0x3c + 4 * 0x455, p) && rattle_payload_decode(w, p) && w[0] == 70);
         CHECK(payload_at(rec + 0x3c, p) && rattle_payload_decode(w, p) && w[6] == 71);
-        CHECK(!payload_at(rec + 0x3c + 1 * 0x455, p) && !p[0] && !p[13]); /* the payload went with the values */
+        CHECK(!payload_at(rec + 0x3c + 1 * 0x455, p) && !p[0] &&
+              !p[13]); /* the payload went with the values */
         CHECK(!memcmp(r + 0x573e, "RTKT", 4) && (r[0x573e + 7] << 8 | r[0x573e + 8]) == 1u << 5);
         CHECK(payload_at(block + 4 + 2 * 0x455, p) && rattle_payload_decode(w, p) && w[0] == 74);
         rattle_card_tick(); /* written once */
@@ -624,7 +634,8 @@ static void follow_cases(void)
     s.rout = 1;
     rattle_frame_encode(&w, &p, 9, 1, &s);
     CHECK(w == (90u << 25 | 20u << 18 | 127u << 11 | 100u << 4 | 9u));
-    CHECK(p >> 8 == (2u * 25u + 11u) * 2u + 1u && (p >> 7 & 1u) == 1u && (p & 127u) == rattle_frame_check(w, p >> 7));
+    CHECK(p >> 8 == (2u * 25u + 11u) * 2u + 1u && (p >> 7 & 1u) == 1u &&
+          (p & 127u) == rattle_frame_check(w, p >> 7));
     s.flags = 0;
     rattle_frame_encode(&w, &p, 3, 0, &s);
     CHECK(w == (40u << 25 | 64u << 18 | 20u << 11 | 0u << 4 | 3u) && p >> 8 == (25u + 18u) * 2u);
@@ -640,7 +651,8 @@ static void follow_cases(void)
     rattle_sound_put(sound(5, 1), &s); /* the next pattern's kit */
     live_kit = 3;
     rattle_tick();
-    CHECK(rattle_stats.glides == 2 && rattle_settings[1].rat == 50 && rattle_settings[6].drive == 30);
+    CHECK(rattle_stats.glides == 2 && rattle_settings[1].rat == 50 &&
+          rattle_settings[6].drive == 30);
     CHECK(!(rattle_settings[0].flags & RATTLE_ON));
     f = frame();
     CHECK(f.track == 1 && !f.step && f.rat == 50 && f.drive == 70);
@@ -664,10 +676,12 @@ static void follow_cases(void)
     f = frame();
     CHECK(f.track == 1 && f.step && f.drive == 110 && f.rat == 127 && f.cors == (25u + 15u) * 2u);
     rattle_tick();
-    CHECK(rattle_settings[1].rat == 127 && rattle_stats.glides == 2); /* the track follows kit 5's Sound now */
+    CHECK(rattle_settings[1].rat == 127 &&
+          rattle_stats.glides == 2); /* the track follows kit 5's Sound now */
     /* two copies in one block reach the frame over two blocks, steps before a pending glide */
     s = custom(12, 34, 0);
-    rattle_sound_put(sound(3, 6), &s); /* the Sound track 6 follows (kit 3) changes: a glide at the next pass */
+    rattle_sound_put(sound(3, 6),
+                     &s); /* the Sound track 6 follows (kit 3) changes: a glide at the next pass */
     rattle_tick();
     rattle_mirror_copy(sound(5, 2), 2);
     rattle_mirror_copy(sound(5, 3), 3);
@@ -756,7 +770,8 @@ static void encode_lines(void)
     while (fgets(line, sizeof line, stdin)) {
         RattleSettings s;
         u32 w, p;
-        if (sscanf(line, "%d %d %d %d %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9]) != 10)
+        if (sscanf(line, "%d %d %d %d %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5],
+                   &v[6], &v[7], &v[8], &v[9]) != 10)
             exit(3);
         memset(&s, 0, sizeof s);
         s.drive = (u8)v[2];

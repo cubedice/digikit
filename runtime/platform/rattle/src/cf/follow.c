@@ -51,11 +51,12 @@ static u32 rt_sound[RATTLE_TRACKS];
 /* that Sound's values as the track last took them: the UI pass glides when they change, not when an edit of another Sound (after a
  * pattern selection) made the track's values differ from them */
 static RattleSettings rt_seen[RATTLE_TRACKS];
-static volatile u32 rt_pend;        /* tracks with an update to send */
-static volatile u32 rt_steps;       /* of those, the steps */
-static volatile u32 rt_glided;      /* tracks whose last update was a glide: their next note trig steps them */
-static u32 rt_next;                 /* where the search for a pending track starts (round robin among them) */
-static u32 rt_rr;                   /* the next track of the refresh */
+static volatile u32 rt_pend;  /* tracks with an update to send */
+static volatile u32 rt_steps; /* of those, the steps */
+static volatile u32
+    rt_glided;      /* tracks whose last update was a glide: their next note trig steps them */
+static u32 rt_next; /* where the search for a pending track starts (round robin among them) */
+static u32 rt_rr;   /* the next track of the refresh */
 
 u32 rattle_frame_check(u32 w, u32 body)
 {
@@ -77,8 +78,9 @@ void rattle_frame_encode(u32 *w, u32 *p, u32 track, u32 step, const RattleSettin
     out = s->out < -18 ? -18 : s->out > 6 ? 6 : s->out;
     cors = (cab * 25u + (u32)(out + 18)) * 2u + rout;
     body = cors << 1 | (step & 1u);
-    *w = (u32)(s->drive > 127u ? 127u : s->drive) << 25 | (u32)(s->tone > 127u ? 127u : s->tone) << 18 |
-         (u32)(s->sag > 127u ? 127u : s->sag) << 11 | (u32)(s->rat > 127u ? 127u : s->rat) << 4 | (track & 15u);
+    *w = (u32)(s->drive > 127u ? 127u : s->drive) << 25 |
+         (u32)(s->tone > 127u ? 127u : s->tone) << 18 | (u32)(s->sag > 127u ? 127u : s->sag) << 11 |
+         (u32)(s->rat > 127u ? 127u : s->rat) << 4 | (track & 15u);
     *p = body << 7 | rattle_frame_check(*w, body);
 }
 
