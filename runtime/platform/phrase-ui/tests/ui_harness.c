@@ -1223,6 +1223,49 @@ static void loop_gap(void)
     assert(home_arms == 1);
 }
 
+/* INPT's loop glyph (G, at LOOP): a path round 19 x 11 with its corners cut, solid with a loop and dotted without one, and a
+ * solid arrowhead to the right on its top line. Before, a 13 x 11 box (its left side missing without a loop) with a single
+ * pixel for the arrow: the owner saw it clipped, and no arrow (2026-12-03). */
+static void loop_icon(void)
+{
+    PhrasePage p;
+    Drawn d;
+    const int x = cell_x(6), y = 41;
+    for (int ready = 0; ready < 2; ++ready) {
+        memset(&p, 0, sizeof(p));
+        p.loop_input = 1;
+        p.loop_ready = (uint8_t)ready;
+        draw_page(&p, &d, 0);
+        /* the arrowhead: five rows, then three, then its tip on the line; nothing before it or above its tip */
+        for (int row = 0; row < 5; ++row)
+            assert(d.pixels[y + row][x - 1]);
+        assert(!d.pixels[y][x] && d.pixels[y + 1][x] && d.pixels[y + 3][x] && !d.pixels[y + 4][x]);
+        assert(!d.pixels[y + 1][x + 1] && d.pixels[y + 2][x + 1] && !d.pixels[y + 3][x + 1]);
+        assert(!d.pixels[y][x - 2] && !d.pixels[y + 1][x - 2] && !d.pixels[y + 3][x - 2]);
+        /* the corners cut; nothing outside the path */
+        assert(!d.pixels[y + 2][x - 9] && !d.pixels[y + 2][x + 9] && !d.pixels[y + 12][x - 9] &&
+               !d.pixels[y + 12][x + 9]);
+        for (int row = y; row < y + 15; ++row)
+            assert(!d.pixels[row][x - 10] && !d.pixels[row][x + 10]);
+        assert(!d.pixels[y + 13][x] && !d.pixels[y + 7][x]);
+        /* both sides of the path, top and bottom: whole with a loop, every other pixel without one */
+        int lit = 0, side = 0;
+        for (int i = -8; i <= 8; ++i)
+            if (i < -1 || i > 1)
+                lit += d.pixels[y + 2][x + i] + d.pixels[y + 12][x + i];
+        for (int j = 3; j <= 11; ++j)
+            side += d.pixels[y + j][x - 9] + d.pixels[y + j][x + 9];
+        if (ready) {
+            assert(lit == 2 * 14 && side == 2 * 9);
+            assert(d.pixels[y + 12][x] && d.pixels[y + 12][x - 1]);
+        } else {
+            assert(lit == 2 * 6 && side == 2 * 4);
+            assert(d.pixels[y + 12][x - 1] && !d.pixels[y + 12][x] && d.pixels[y + 12][x + 1]);
+            assert(d.pixels[y + 4][x - 9] && !d.pixels[y + 5][x - 9] && d.pixels[y + 6][x - 9]);
+            assert(!d.pixels[y + 2][x - 2] && !d.pixels[y + 2][x + 2]);
+        }
+    }
+}
 int main(void)
 {
     encoders();
@@ -1241,6 +1284,7 @@ int main(void)
     colour_icon();
     halo_icon();
     loop_gap();
+    loop_icon();
     puts("phrase ui: ok");
     return 0;
 }

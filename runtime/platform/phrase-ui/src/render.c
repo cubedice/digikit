@@ -192,6 +192,34 @@ static void glyph(const PhraseCanvas *c, int x, int y, const uint16_t rows[7])
                 box(c, px, y + row, 1, 1, 1);
 }
 
+/* INPT at LOOP: the loop as a path round, 19 x 11 with its corners cut (as the stock frames have them), solid while the loop
+ * holds material and dotted while it is empty (the glyph set's rule for an empty slot), and on its top line the way it runs:
+ * a solid arrowhead to the right, five rows high, its tip on the line. Before, the path was a 13 x 11 box whose left side
+ * was missing while it was empty (it looked cut off), and the arrow was one pixel under the top line (finding 392). */
+static void loop_glyph(const PhraseCanvas *c, int x, int y, int ready)
+{
+    if (ready) {
+        box(c, x - 8, y + 2, 17, 1, 1);
+        box(c, x - 8, y + 12, 17, 1, 1);
+        box(c, x - 9, y + 3, 1, 9, 1);
+        box(c, x + 9, y + 3, 1, 9, 1);
+    } else {
+        /* every other pixel of the same path, none beside the arrowhead */
+        for (int i = 1; i <= 7; i += 2)
+            for (int side = -1; side <= 1; side += 2) {
+                box(c, x + side * i, y + 2, 1, 1, 1);
+                box(c, x + side * i, y + 12, 1, 1, 1);
+            }
+        for (int j = 4; j <= 10; j += 2) {
+            box(c, x - 9, y + j, 1, 1, 1);
+            box(c, x + 9, y + j, 1, 1, 1);
+        }
+    }
+    box(c, x - 1, y, 1, 5, 1);
+    box(c, x, y + 1, 1, 3, 1);
+    box(c, x + 1, y + 2, 1, 1, 1);
+}
+
 /* Fifteen scanlines for the graphic, with the caption below. */
 static void icon(const PhrasePage *p, const PhraseCanvas *c, int i, int x, int y)
 {
@@ -248,15 +276,9 @@ static void icon(const PhrasePage *p, const PhraseCanvas *c, int i, int x, int y
         break;
     }
     case 6:
-        if (p->loop_input) {
-            /* Loop route: a closed path when it has material, open otherwise. */
-            box(c, x - 6, y + 2, 13, 1, 1);
-            box(c, x + 6, y + 2, 1, 11, 1);
-            box(c, x - 6, y + 12, 13, 1, 1);
-            if (p->loop_ready)
-                box(c, x - 6, y + 2, 1, 11, 1);
-            box(c, x - 3, y + 3, 1, 1, 1);
-        } else {
+        if (p->loop_input)
+            loop_glyph(c, x, y, p->loop_ready);
+        else {
             /* TRIG 1–8 above 9–16, filled cells are routed. */
             for (int t = 0; t < 16; ++t) {
                 int selected = (p->tracks >> t) & 1;
