@@ -35,7 +35,8 @@ struct Settings {
     int rate;
     unsigned gain, feedback, mix, spacing; // 65536 is one complete lap.
     unsigned loop_q16, tone, throw_mode, gain_db_code;
-    unsigned write_offset, play_offset; // Frames from the start, or UINT32_MAX for a blank-tape cue.
+    // Manual offsets in frames. UINT32_MAX keeps the blank-tape cue until length is known.
+    unsigned write_offset, play_offset;
     uint16_t cue[2]; // WRITE as a fraction of the full pattern, PLAY as a fraction of LEN.
 };
 static struct Settings settings[16];
@@ -738,8 +739,8 @@ static void head_marker(u8 *b, int x, int y, int direction)
         fxv_box(b, x - half, y, 2 * half + 1, 1, 1);
     }
 }
-static void draw_waveform(u8 *b, const struct RelayOverview *overview, unsigned live, unsigned total,
-                          unsigned span, unsigned write, unsigned read)
+static void draw_waveform(u8 *b, const struct RelayOverview *overview, unsigned live,
+                          unsigned total, unsigned span, unsigned write, unsigned read)
 {
     /* Stock waveform boundaries and centre line. The pointers sit between the controls and tape. */
     enum { left = 26, cols = 95, top = 26, bottom = 54, middle = 39 };
@@ -955,7 +956,8 @@ static void draw(u8 *view, u8 *b, unsigned values)
             o = rtm_wave_pending(track, status[9], total);
         if (planned) {
             unsigned fraction = s->loop_q16 ? s->loop_q16 : 65536;
-            draw_waveform(b, 0, 0, 65536, fraction, s->cue[0], fraction_frames(fraction, s->cue[1]));
+            draw_waveform(b, 0, 0, 65536, fraction, s->cue[0],
+                          fraction_frames(fraction, s->cue[1]));
         } else
             draw_waveform(b, o, live, total, loop_end, write, read);
     }
