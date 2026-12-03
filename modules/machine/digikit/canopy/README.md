@@ -98,10 +98,16 @@ ATK/REL graph, with PENV on D and FENV on H in the rightmost column. Its FM rati
 is on F. For Velvet and Reed, FM ENV points to AMP.
 **DETAIL** has native TUNE on A and source LEV on H, with pad/arp **MIX**
 on G. LEVEL/DATA sets track level. On Wavetable, FM and Sync, **B / FOLD**
-adds wavefolding before the notes are mixed. FOLD ranges from 0 to 127
-and is shared when you switch among those three voices. At zero the
-oscillator output passes through unchanged. Hold SRC to show the value.
-You can save FOLD with the Sound or set it on a trig.
+drives three serial wavefolders before the notes are mixed. Inspired by the
+[Toppobrillo Triple Wavefolder](https://imagescdn.juno.co.uk/manual/581146-01U.pdf),
+the first stage adds a slight input bias for even harmonics, and the later
+stages respond less to the shared drive. The top of the range brings out
+more upper harmonics, especially in the bass and midrange. The DSP reduces
+the fold on higher notes and wider-band sounds to control aliasing.
+
+FOLD ranges from 0 to 127 and is shared when you switch among those three
+voices. At zero the oscillator output passes through unchanged. Hold SRC
+to show the value. You can save FOLD with the Sound or set it on a trig.
 [Full encoder map](../../../../docs/design/dt2-track-arpeggiator.md#canopy-src-after-moving-keyboard-controls)
 
 ### Hard sync
