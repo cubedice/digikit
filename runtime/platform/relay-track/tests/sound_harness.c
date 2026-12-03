@@ -116,6 +116,11 @@ int ip_refresh_machine_track(u32 t, u32 type)
 {
     return ip_current_machine_sound(t, type) != 0;
 }
+u32 pp_record_frames(u32 bars)
+{
+    assert(!bars);
+    return 96000;
+}
 u32 pp_record_steps(void)
 {
     return 16;
@@ -374,6 +379,44 @@ int main(void)
     assert(count == 2 && queue[1].operation == RT_SEEK_READ && queue[1].end == 512);
     status[2] = 0;
     assert(current_loop_q16() == 32768);
+    // Cue blank tape even if the last reply still describes a different track.
+    head = count = redraw = 0;
+    status[4] = 16;
+    status[11] = 32u << 8;
+    settings[0].loop_q16 = 0;
+    turn(7, -16);
+    assert(settings[0].loop_q16 == 32768 && redraw);
+    assert(count == 1 && queue[0].operation == RT_SETTINGS && queue[0].end == (32768u << 16));
+    turn(5, -2);
+    turn(5, -2);
+    turn(6, 8);
+    assert(count == 3 && queue[1].operation == RT_SEEK_WRITE && !queue[1].end &&
+           queue[1].arg == 57344);
+    assert(queue[2].operation == RT_SEEK_READ && !queue[2].end && queue[2].arg == 32768);
+    uint8_t blank[64][128] = {0};
+    draw(0, blank[0], 255);
+    assert(has_text(33, 58, "1.7") && has_text(59, 58, "0.5") && has_text(85, 58, "8"));
+    assert(blank[24][109] && blank[55][49] && !strcmp(header_text, "T01 EMPTY"));
+    page = SRC_SETUP;
+    turn(7, -2);
+    assert(settings[0].loop_q16 == 32768); // G is UNDO on this page.
+    text_count = 0;
+    draw(0, blank[0], 255);
+    assert(rotary_value[4] == 111 && rotary_value[5] == 63);
+    status[4] = track;
+    status[5] = 96000;
+    status[2] = 1;
+    for (unsigned position = 1000; position < 50000; position += 24000) {
+        status[6] = position;
+        text_count = 0;
+        draw(0, blank[0], 255);
+        assert(has_text(33, 58, "1.7") && has_text(59, 58, "0.5"));
+    }
+    status[5] = status[2] = 0;
+    press(46);
+    assert(count == 3 && !settings[0].cue[1] && !queue[2].arg && !queue[2].end);
+    text_count = rotary_cells = header_frame = 0;
+    page = SRC_WAVE;
     // An armed first pass has no published tape yet. Use the selected grid.
     head = count = 0;
     status[2] = 17;
@@ -432,7 +475,7 @@ int main(void)
     page = SRC_WAVE;
     /* The waveform page: the stock waveform's place (columns from x 26 between the end markers at 25 and 121, rows 26 to
      * 54, the centre line on row 39), its first column at full scale, 12 rows up and down. */
-    draw_waveform(pixels[0], &wave, 0, 0, 0, 0);
+    draw_waveform(pixels[0], &wave, 0, 0, 0, 0, 0);
     for (unsigned y = 26; y <= 54; ++y) {
         assert(pixels[y][26] == (y >= 27 && y <= 51));
         assert(pixels[y][27] == (y == 39));
@@ -442,7 +485,7 @@ int main(void)
     memset(pixels, 0, sizeof(pixels));
     wave.peaks[0] = 0x837d;
     wave.peaks[1] = 0x827e;
-    draw_waveform(pixels[0], &wave, 0, 0, 0, 0);
+    draw_waveform(pixels[0], &wave, 0, 0, 0, 0, 0);
     for (unsigned y = 26; y <= 54; ++y) {
         assert(pixels[y][26] ==
                ((y >= 30 && y <= 48) || y == 27)); /* and the start marker's flag */
@@ -450,13 +493,13 @@ int main(void)
     }
     memset(pixels, 0, sizeof(pixels));
     status[5] = 1200;
-    draw_waveform(pixels[0], &wave, 0, 600, 120, 300);
+    draw_waveform(pixels[0], &wave, 0, 1200, 600, 120, 300);
     assert(pixels[24][33] && pixels[24][37] && !pixels[26][34] && pixels[26][35]);  // writer
     assert(pixels[55][47] && pixels[55][51] && !pixels[53][48] && pixels[53][49]);  // reader
     assert(pixels[26][73] && !pixels[27][73] && pixels[28][73] && !pixels[28][74]); // trim boundary
     memset(pixels, 0, sizeof(pixels));
     wave.peaks[0] = 0xff00;
-    draw_waveform(pixels[0], &wave, 0, 1200, 0, 0);
+    draw_waveform(pixels[0], &wave, 0, 1200, 1200, 0, 0);
     assert(pixels[24][26] && pixels[26][26] && pixels[53][26] && pixels[55][26]);
     assert(!pixels[26][25] && !pixels[53][25]); // both tips readable over a full-scale start
 

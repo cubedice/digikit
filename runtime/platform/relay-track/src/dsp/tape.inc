@@ -11,6 +11,8 @@
 #define T_TONE_ALPHA 98
 #define T_TONE_L 99
 #define T_TONE_R 100
+#define T_CUE_WRITE 102
+#define T_CUE_READ 103
 // Float32 amplitude at +6 dB.
 #define T_GAIN_MAX 0x3fff64c1
 _tape_row:
@@ -92,6 +94,12 @@ _tape_prepare:
     R0 = 0; DM(_rt_armed) = R0; DM(RT_PREVIEW_END,I4) = R0;
     R1 = DM(RT_PLAYING,I4); R0 = 1; R1 = R1 XOR R0;
     DM(RT_LAUNCH,I4) = R1; DM(RT_PLAYING,I4) = R0;
+    R0 = DM(_rt_mode); R1 = 1; COMP(R0,R1); IF NE JUMP _rt_advance;
+    R1 = DM(T_CUE_WRITE,I5); R0 = DM(T_CUE_READ,I5); R0 = R0 OR R1; IF EQ JUMP _rt_advance;
+    // Capture still runs for the full latched duration. Only its write origin moves.
+    R3 = DM(RT_LENGTH,I4); CALL _tape_cue_frames; DM(RT_POS,I4) = R2;
+    CALL _tape_length; R1 = DM(T_CUE_READ,I5); CALL _tape_cue_frames;
+    R3 = DM(RT_LENGTH,I4); CALL _tape_place_read;
     JUMP _rt_advance;
 _tape_finish_write:
     // An arm with no throw leaves the previous tape revision intact.
@@ -101,11 +109,14 @@ _tape_close:
     // Publish the complete private tape even for a punch lasting one frame.
     R8 = DM(_rt_writer); CALL _rt_row; CALL _tape_row;
     CALL _tape_slow_close;
-    // The first wrap at shortened playback length must not inherit a full-tape seek.
+    // A shortened playback region cannot inherit an offset in full-tape coordinates.
     R0 = DM(_rt_mode); R1 = 1; COMP(R0,R1); IF NE JUMP _tape_publish;
     R0 = DM(T_LOOP_Q16,I5); R0 = PASS R0; IF EQ JUMP _tape_publish;
     CALL _tape_transition;
     R0 = 0; DM(T_SLIP,I5) = R0;
+    R1 = DM(T_CUE_WRITE,I5); R0 = DM(T_CUE_READ,I5); R0 = R0 OR R1; IF EQ JUMP _tape_publish;
+    CALL _tape_length; R1 = DM(RT_POS,I4); COMP(R1,R3); R0 = 0; IF GE DM(RT_POS,I4) = R0;
+    R1 = DM(T_CUE_READ,I5); CALL _tape_cue_frames; CALL _tape_place_read;
 _tape_publish:
     R0 = DM(RT_POS,I4); DM(_t_resume_pos) = R0;
     R0 = DM(_rt_goal); DM(_rt_written) = R0; CALL _rt_commit;
@@ -154,8 +165,21 @@ _tape_length:
     R2 = FEXT R3 BY 0:16; R2 = R2 * R1 (SSI); R2 = LSHIFT R2 BY -16;
     R3 = LSHIFT R3 BY -16; R3 = R3 * R1 (SSI); R3 = R3 + R2;
     R3 = MAX(R3,R0); RTS;
+// Scale the length in R3 by the Q16 cue in R1. Return frames in R2.
+_tape_cue_frames:
+    R2 = FEXT R3 BY 0:16; R2 = R2 * R1 (SSI); R2 = LSHIFT R2 BY -16;
+    R0 = LSHIFT R3 BY -16; R0 = R0 * R1 (SSI); R2 = R2 + R0; RTS;
+// Place the reader at R2 without changing the writer. R3 is the wrap length.
+_tape_place_read:
+    R1 = DM(RT_POS,I4); R2 = R2 - R1; CALL _tape_fold; R4 = R2;
+    CALL _tape_base_offset; R2 = R4 - R2; CALL _tape_fold; DM(T_SLIP,I5) = R2; RTS;
+// Seek end=0 carries an absolute blank-tape cue. Positive end is a live span.
 _tape_seek:
-    CALL _tape_row; CALL _tape_active_length;
+    CALL _tape_row;
+    R1 = RT_HOME_READ; COMP(R6,R1); IF EQ JUMP _tape_seek_live;
+    R0 = DM(7,I0); R0 = PASS R0; IF EQ JUMP _tape_stage_cue;
+_tape_seek_live:
+    CALL _tape_active_length;
     R3 = PASS R3; IF LE JUMP _rt_schedule;
     R1 = DM(7,I0); COMP(R1,R3); IF NE JUMP _rt_schedule;
     R1 = DM(RT_PREVIEW_END,I4); R1 = PASS R1; IF NE JUMP _rt_schedule;
@@ -172,6 +196,13 @@ _tape_home:
     R2 = -R2; CALL _tape_fold;
 _tape_store_slip:
     DM(T_SLIP,I5) = R2; CALL _tape_transition; JUMP _rt_schedule;
+_tape_stage_cue:
+    R0 = DM(RT_LENGTH,I4); R0 = PASS R0; IF NE JUMP _rt_schedule;
+    R0 = DM(6,I0); R0 = FEXT R0 BY 0:16;
+    R1 = RT_SEEK_WRITE; COMP(R6,R1); IF NE JUMP _tape_stage_read;
+    DM(T_CUE_WRITE,I5) = R0; JUMP _rt_schedule;
+_tape_stage_read:
+    DM(T_CUE_READ,I5) = R0; JUMP _rt_schedule;
 _tape_play:
     // WRITE is the only recorder toggle. An armed or open writer keeps rolling.
     CALL _rt_busy_local; R0 = PASS R0; IF NE JUMP _rt_schedule;

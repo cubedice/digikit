@@ -35,7 +35,8 @@ struct Settings {
     int rate;
     unsigned gain, feedback, mix, spacing; // 65536 is one complete lap.
     unsigned loop_q16, tone, throw_mode, gain_db_code;
-    unsigned write_offset, play_offset; // Manual offsets in frames from the loop start.
+    unsigned write_offset, play_offset; // Frames from the start, or UINT32_MAX for a blank-tape cue.
+    uint16_t cue[2]; // WRITE as a fraction of the full pattern, PLAY as a fraction of LEN.
 };
 static struct Settings settings[16];
 static unsigned relay_type, mod_ready;
@@ -90,10 +91,11 @@ static int send_to(unsigned track, unsigned op, unsigned arg, unsigned end)
         command.end = (end & 65535) | s->loop_q16 << 16;
     }
     // Combine adjacent detents without changing the command already in flight.
-    if (count > 1 && (op == RT_SEEK_READ || op == RT_SEEK_WRITE) && end) {
+    if (count > 1 && (op == RT_SEEK_READ || op == RT_SEEK_WRITE)) {
         struct Command *tail = &queue[(head + count - 1) & 7];
         if (tail->operation == op && tail->track == track && tail->end == end) {
-            command.arg = ((int32_t)tail->arg + (int32_t)arg) % (int32_t)end;
+            if (end)
+                command.arg = ((int32_t)tail->arg + (int32_t)arg) % (int32_t)end;
             *tail = command;
             dkrt_irq_restore(sr);
             return 1;
@@ -136,12 +138,20 @@ static int send(unsigned op, unsigned arg, unsigned end)
     }
     return send_to(track, op, arg, end);
 }
+static unsigned fraction_frames(unsigned length, unsigned fraction)
+{
+    return (length >> 16) * fraction + ((length & 65535) * fraction >> 16);
+}
 static unsigned loop_frames(unsigned length, unsigned loop_q16)
 {
     if (!loop_q16 || length < 4)
         return length;
-    unsigned span = (length >> 16) * loop_q16 + ((length & 65535) * loop_q16 >> 16);
+    unsigned span = fraction_frames(length, loop_q16);
     return span < 4 ? 4 : span;
+}
+static unsigned offset_frames(unsigned offset, unsigned cue, unsigned length)
+{
+    return offset == UINT32_MAX ? fraction_frames(length, cue) : offset;
 }
 static unsigned loop_steps(unsigned steps, unsigned loop_q16)
 {
@@ -261,8 +271,15 @@ void relay_ui_pass(void)
     if (focused) {
         status[4] = track;
         read_offset = latest_read_offset;
+        struct Settings *s = settings + track;
         if (!status[5])
-            settings[track].write_offset = settings[track].play_offset = 0;
+            s->write_offset = s->play_offset = UINT32_MAX;
+        else if (!first_pass()) {
+            if (s->write_offset == UINT32_MAX)
+                s->write_offset = fraction_frames(status[5], s->cue[0]);
+            if (s->play_offset == UINT32_MAX)
+                s->play_offset = fraction_frames(loop_frames(status[5], s->loop_q16), s->cue[1]);
+        }
     }
     seen = received;
     int ack = count && queue[head].sequence == latest[1];
@@ -520,10 +537,22 @@ static const char *gain_text(char *out, const struct Settings *s)
 static int route_ok(unsigned input);
 static unsigned grid(void)
 {
-    unsigned n = status[5] ? status[11] >> 8 : 0;
+    unsigned n = status[4] == track && status[5] ? status[11] >> 8 : 0;
     if (!n)
         n = pp_record_steps();
     return n ? n : 1;
+}
+static void set_cue(unsigned enc, unsigned fraction)
+{
+    struct Settings *s = settings + track;
+    if (s->cue[enc - 5] == fraction || !send(enc == 5 ? RT_SEEK_WRITE : RT_SEEK_READ, fraction, 0))
+        return;
+    s->cue[enc - 5] = fraction;
+    if (enc == 5)
+        s->write_offset = UINT32_MAX;
+    else
+        s->play_offset = UINT32_MAX;
+    redraw = 1;
 }
 static void turn(unsigned enc, int delta)
 {
@@ -591,13 +620,19 @@ static void turn(unsigned enc, int delta)
             int shift = ticks < 0 ? -frames : frames;
             if (shift && send(enc == 5 ? RT_SEEK_WRITE : RT_SEEK_READ, shift, length)) {
                 unsigned *offset = enc == 5 ? &s->write_offset : &s->play_offset;
-                int pos = (int)(*offset % length) + shift;
+                unsigned origin = enc == 5 ? status[5] : loop_frames(status[5], s->loop_q16);
+                int pos = (int)(offset_frames(*offset, s->cue[enc - 5], origin) % length) + shift;
                 *offset = (pos + (int)length) % (int)length;
                 redraw = 1;
             }
+        } else {
+            int steps = enc == 5 ? grid() : loop_steps(grid(), s->loop_q16);
+            int step = ((s->cue[enc - 5] * steps + 32768) >> 16) % steps;
+            int next = (step + delta % steps + steps) % steps;
+            set_cue(enc, (next * 65536 + steps / 2) / steps);
         }
         return;
-    } else if (enc == 7 && page != SRC_SETUP && status[4] == track && (status[5] || first_pass())) {
+    } else if (enc == 7 && page != SRC_SETUP) {
         unsigned steps = grid();
         unsigned step = clamp((int)loop_steps(steps, s->loop_q16) + delta, steps);
         if (!step)
@@ -654,7 +689,9 @@ static void press(unsigned key)
             settings[track].play_offset = 0;
             redraw = 1;
         }
-    } else if (key == 47)
+    } else if (key == 46)
+        set_cue(6, 0);
+    else if (key == 47)
         send(RT_UNDO, 0, 0);
 }
 extern u32 ip_current_machine_sound(u32 track, u32 type);
@@ -701,8 +738,8 @@ static void head_marker(u8 *b, int x, int y, int direction)
         fxv_box(b, x - half, y, 2 * half + 1, 1, 1);
     }
 }
-static void draw_waveform(u8 *b, const struct RelayOverview *overview, unsigned live, unsigned span,
-                          unsigned write, unsigned read)
+static void draw_waveform(u8 *b, const struct RelayOverview *overview, unsigned live, unsigned total,
+                          unsigned span, unsigned write, unsigned read)
 {
     /* Stock waveform boundaries and centre line. The pointers sit between the controls and tape. */
     enum { left = 26, cols = 95, top = 26, bottom = 54, middle = 39 };
@@ -743,7 +780,6 @@ static void draw_waveform(u8 *b, const struct RelayOverview *overview, unsigned 
     }
     if (!span)
         return;
-    unsigned total = status[5];
     if (span < total) {
         unsigned end = left + span * cols / total;
         for (int y = top; y <= bottom; y += 2)
@@ -814,11 +850,14 @@ static void draw(u8 *view, u8 *b, unsigned values)
     const struct Settings *s = settings + track;
     unsigned setup = page == SRC_SETUP;
     unsigned writing = writing_here();
-    unsigned total = status[5], loop_end = loop_frames(total, s->loop_q16);
+    unsigned total = status[4] == track ? status[5] : 0, loop_end = loop_frames(total, s->loop_q16);
     unsigned span = first_pass() ? total : loop_end;
     unsigned write = span ? status[6] % span : 0, read = span ? (write + read_offset) % span : 0;
-    unsigned write_offset = span ? s->write_offset % span : 0;
-    unsigned play_offset = span ? s->play_offset % span : 0;
+    unsigned planned = total ? 0 : pp_record_frames(0);
+    unsigned write_offset = span ? offset_frames(s->write_offset, s->cue[0], total) % span
+                                 : fraction_frames(planned, s->cue[0]);
+    unsigned play_offset = span ? offset_frames(s->play_offset, s->cue[1], loop_end) % span
+                                : fraction_frames(loop_frames(planned, s->loop_q16), s->cue[1]);
     unsigned steps = grid(), length = loop_steps(steps, s->loop_q16);
     char rate[7], feedback[4], mix[4], gain[8], len[8], write_at[8], read_at[8];
     unsigned return_knob = setup ? s->tone : s->feedback;
@@ -854,8 +893,8 @@ static void draw(u8 *view, u8 *b, unsigned values)
                                   setup ? trigger : rate,
                                   transport,
                                   setup && s->tone == 100 ? "OPEN" : feedback,
-                                  span ? write_at : "-",
-                                  span ? read_at : "-",
+                                  span || planned ? write_at : "-",
+                                  span || planned ? read_at : "-",
                                   setup ? undo : len,
                                   mix};
 
@@ -865,8 +904,8 @@ static void draw(u8 *view, u8 *b, unsigned values)
         transport_mark(b, writing, (status[2] & 16) || (s->throw_mode && !admitting));
         ip_src_draw_rotary(view, b, 0, gain_step(s) * 127 / RT_GAIN_DB_STEPS);
         ip_src_draw_rotary(view, b, 3, s->tone * 127 / 100);
-        ip_src_draw_rotary(view, b, 4, span ? write_offset * 127 / span : 0);
-        ip_src_draw_rotary(view, b, 5, span ? play_offset * 127 / span : 0);
+        ip_src_draw_rotary(view, b, 4, span ? write_offset * 127 / span : s->cue[0] * 127u >> 16);
+        ip_src_draw_rotary(view, b, 5, span ? play_offset * 127 / span : s->cue[1] * 127u >> 16);
         ip_src_draw_rotary(view, b, 7, s->mix * 127 / 100);
         fxv_text(b, 59, 18, trigger, 1);
         if (status[11] & 1 || status[10] & 1) {
@@ -914,7 +953,11 @@ static void draw(u8 *view, u8 *b, unsigned values)
             o = rtm_wave(track, live_revision, live_frames, 0, 1);
         if (!o && !live)
             o = rtm_wave_pending(track, status[9], total);
-        draw_waveform(b, o, live, loop_end, write, read);
+        if (planned) {
+            unsigned fraction = s->loop_q16 ? s->loop_q16 : 65536;
+            draw_waveform(b, 0, 0, 65536, fraction, s->cue[0], fraction_frames(fraction, s->cue[1]));
+        } else
+            draw_waveform(b, o, live, total, loop_end, write, read);
     }
 
     if (confirm >= 3) {

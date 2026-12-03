@@ -146,16 +146,27 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     const pattern=(await session.client.memPeek(0x4316501c))!;
     await session.client.call('mem.cf.write',{addr:pattern+0x1db74,hex:'0004'});
     await session.client.call('mem.cf.write',{addr:0x43165130,hex:'0004'});
-    await tap('PUSH E',35);
-    const capture = await status();
-    expect(capture[2]! & 15).toBe(1);
     const tape=planSymbol(plan,'_rtm_tapes')+12*512;
-    // The tape's region word follows a LEN turn once RELAY's control has taken the turn, which it does at the UI task's next pass (about
-    // 37 ms apart; 2 to 36 ms after the turn, by where the turn falls), and the DSP the command within 1 ms: wait for the word, bounded.
-    const lenWord=async()=>(await dspWords(session,tape+31*4,1))[0];
-    const lenTurn=(delta:number,want:number,what:string)=>
-      rt.ui.turn('ENC G',delta,{until:{state:lenWord,done:(v)=>v===want,withinMs:500,what}});
-    await lenTurn(-4,32768,'LEN sets the playback region during capture');
+    const tapeWord=(offset:number)=>async()=>(await dspWords(session,tape+offset*4,1))[0]!;
+    const lenWord=tapeWord(31);
+    const turnUntil=(enc:string,delta:number,state:()=>Promise<number>,want:number,what:string)=>
+      rt.ui.turn(enc,delta,{until:{state,done:(v)=>v===want,withinMs:500,what}});
+    const lenTurn=(delta:number,want:number,what:string)=>turnUntil('ENC G',delta,lenWord,want,what);
+    await lenTurn(-4,32768,'LEN sets the playback region before WRITE');
+    await turnUntil('ENC E',2,tapeWord(102),16384,'WRITE can be cued on blank tape');
+    await turnUntil('ENC F',2,tapeWord(103),32768,'PLAY can be cued within LEN on blank tape');
+    expect((await status())[5], 'setting the heads leaves the tape empty').toBe(0);
+    await turnUntil('ENC E',-2,tapeWord(102),0,'WRITE can return to the start on blank tape');
+    await rt.ui.tap('PUSH F',{until:{
+      state:tapeWord(103),done:v=>v===0,withinMs:500,what:'HOME returns the blank tape playback cue to zero'
+    }});
+    await rt.ui.tap('PUSH E',{until:{
+      state:status,done:v=>(v[2]!&15)===1,withinMs:500,what:'WRITE opens the first pass'
+    }});
+    const capture = await status();
+    expect(await lenWord(), 'capture retains the selected LEN').toBe(32768);
+    await lenTurn(2,49152,'LEN can grow during capture');
+    await lenTurn(-2,32768,'LEN can shrink during capture');
     expect((await status())[2]! & 15,'LEN leaves the first pass open').toBe(1);
     expect(await lenWord(), 'LEN sets the playback region during capture').toBe(32768);
     const writer=await dspWords(session,planSymbol(plan,'_rtm_tracks')+12*64,16);

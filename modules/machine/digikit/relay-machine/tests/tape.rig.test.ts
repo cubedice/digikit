@@ -528,6 +528,28 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     expect(b.status[2]! & 15).toBe(0);
     expect(b.status[9]).toBe(revision);
     expect(await sample(64)).toBe(0x4000e000);
+
+    // Cue blank tape in pattern steps before opening WRITE. The reader uses
+    // the eventual LEN even while the recorder runs across the full take.
+    await block(14);
+    await block(9);
+    rig.poke(timing / 4 + 1, 512);
+    await block(11, plain, 65536, 16384, 32768 << 16);
+    await block(17, 0, 0, 8192);
+    b = await block(16, 0, 0, 32768);
+    expect(b.status[5], 'cueing leaves the tape empty').toBe(0);
+    input(true);
+    b = await block(15, 0, 0, 512, 8);
+    expect(b.status[6], 'first block starts printing at frame 64').toBe(96);
+    expect((b.status[6]! + slip(b.status)) % 512, 'reader starts at frame 128').toBe(160);
+    input();
+    for (let i = 1; i < 16; ++i) b = await block();
+    expect(b.status[2]! & 15).toBe(0);
+    expect(b.status[5], 'one full cycle is retained').toBe(512);
+    expect(await sample(0)).toBe(0);
+    expect(await sample(64)).toBe(0x4000e000);
+    b = await block();
+    expect((b.status[6]! + slip(b.status)) % 256, 'the PLAY cue survives the shorter playback wrap').toBe(160);
   } finally {
     await rig.close();
   }
