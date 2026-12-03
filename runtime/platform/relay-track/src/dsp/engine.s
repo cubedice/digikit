@@ -272,7 +272,7 @@ _rt_complete:
     JUMP _rt_advance;
 _rt_complete_once: CALL _rt_commit;
 _rt_advance:
-    R0 = 0; DM(_rt_dirty_mask) = R0; DM(_rt_tape_mask) = R0;
+    R0 = 0; DM(_t_throw_input) = R0; DM(_rt_dirty_mask) = R0; DM(_rt_tape_mask) = R0;
     R8 = 0; DM(_rt_launch_mask) = R8; DM(_rt_gate_mask) = R8;
 _rt_phase_track:
     CALL _rt_row;
@@ -387,8 +387,11 @@ _rt_cmd_finish:
     R1 = DM(_rt_mode); R1 = PASS R1; IF EQ JUMP _rt_schedule;
     R0 = DM(_rt_armed); R0 = PASS R0; IF NE JUMP _rt_cancel;
     CALL _tape_row; R0 = DM(T_ACTIVE,I5); R0 = PASS R0; IF EQ JUMP _rt_legacy_finish;
-    R0 = 2; COMP(R1,R0); IF NE JUMP _rt_cancel;
-    CALL _tape_close; JUMP _rt_schedule;
+    R0 = 2; COMP(R1,R0); IF EQ JUMP _rt_finish_tape;
+    R0 = DM(T_THROW,I5); R0 = PASS R0; IF EQ JUMP _rt_cancel;
+    R0 = 1; COMP(R1,R0); IF NE JUMP _rt_cancel;
+_rt_finish_tape:
+    CALL _tape_finish_write; JUMP _rt_schedule;
 _rt_legacy_finish:
     R0 = DM(_rt_len); R2 = 5; COMP(R0,R2); IF NE JUMP _rt_toggle;
     R2 = 1; COMP(R1,R2); IF NE JUMP _rt_toggle;
@@ -541,12 +544,16 @@ _rt_start_next:
     R8 = R8 + 1; R1 = 16; COMP(R8,R1); IF LT JUMP _rt_start_one;
     RTS;
 _rt_stop:
+    R0 = 0; DM(_rtm_note_gate) = R0;
     R0 = DM(_rt_mode); R0 = PASS R0; IF EQ JUMP _rt_stop_tracks;
     R1 = DM(_rt_armed); R1 = PASS R1; IF NE JUMP _rt_stop_abort;
     R8 = DM(_rt_writer); CALL _tape_row; R1 = DM(T_ACTIVE,I5); R1 = PASS R1;
     IF EQ JUMP _rt_legacy_stop;
-    R1 = 2; COMP(R0,R1); IF NE JUMP _rt_stop_abort;
-    CALL _tape_close; JUMP _rt_stop_tracks;
+    R1 = 2; COMP(R0,R1); IF EQ JUMP _rt_stop_finish;
+    R1 = DM(T_THROW,I5); R1 = PASS R1; IF EQ JUMP _rt_stop_abort;
+    R1 = 1; COMP(R0,R1); IF NE JUMP _rt_stop_abort;
+_rt_stop_finish:
+    CALL _tape_finish_write; JUMP _rt_stop_tracks;
 _rt_legacy_stop:
     R1 = 1; COMP(R0,R1); IF NE JUMP _rt_stop_abort;
     CALL _rt_commit; JUMP _rt_stop_tracks;
@@ -593,7 +600,10 @@ _rt_report_row: CALL _rt_row;
     R0 = DM(RT_REVISION,I4); DM(9,I3) = R0;
     R1 = DM(_rt_dirty_mask); R1 = LSHIFT R1 BY 16; R0 = DM(RT_UNDONE,I4); R0 = R0 OR R1; DM(10,I3) = R0;
     CALL _tape_row; R1 = DM(T_GRID,I5); R1 = LSHIFT R1 BY 8;
-    R0 = DM(RT_UNDOABLE,I4); R0 = R0 OR R1; DM(11,I3) = R0;
+    R0 = DM(RT_UNDOABLE,I4); R0 = R0 OR R1;
+    R1 = DM(_rt_writer); COMP(R1,R8); IF NE JUMP _rt_report_details;
+    R1 = DM(_t_throw_input); R1 = LSHIFT R1 BY 1; R0 = R0 OR R1;
+_rt_report_details: DM(11,I3) = R0;
     R0 = DM(_rt_written); DM(12,I3) = R0;
     R2 = RT_WAVE_EMPTY;
     R0 = DM(_rt_writer); COMP(R0,R8); IF NE JUMP _rt_report_wave;
@@ -619,6 +629,8 @@ _rt_hash_word: R0 = R1 + R2;
 .SECTION/DM seg_dmda;
 .GLOBAL _rtm_tracks;
 .VAR _rtm_tracks[256];
+.GLOBAL _rtm_note_gate;
+.VAR _rtm_note_gate;
 .VAR _rt_dirty_mask;
 .VAR _rt_tape_mask;
 .VAR _rt_sweep;

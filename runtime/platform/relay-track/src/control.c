@@ -15,6 +15,7 @@
 
 typedef uint32_t u32;
 typedef uint8_t u8;
+enum { RATE_ONE = 1000, RATE_LIMIT = 2 * RATE_ONE };
 extern const u32 rows_info[];
 extern volatile u32 pp_position[16];
 #ifdef DK_SERVICE
@@ -32,7 +33,7 @@ struct Settings {
     unsigned input, hits, sensitivity;
     int rate;
     unsigned gain, feedback, mix, spacing; // 65536 is one complete lap.
-    unsigned loop_q16;
+    unsigned loop_q16, tone, throw_mode;
 };
 static struct Settings settings[16];
 static unsigned relay_type, mod_ready;
@@ -43,7 +44,8 @@ struct Command {
 static struct Command queue[8];
 static unsigned head, count, sequence, track = 16, page, confirm, held;
 static int travel[8];
-static unsigned edit_gain, source_shortcut, pending_settings, focus, paint_values;
+static enum { RATE_RELEASED, RATE_HELD, RATE_TURNED } rate_gesture;
+static unsigned edit_gain, edit_tone, source_shortcut, pending_settings, focus, paint_values;
 enum { WAVE_COLUMNS = 106 };
 static uint16_t live_peaks[RELAY_WAVE_BINS];
 static unsigned live_track = 16, live_frames, live_revision, live_mode;
@@ -84,8 +86,8 @@ static int send_to(unsigned track, unsigned op, unsigned arg, unsigned end)
         command.source |= s->gain << 5 | s->feedback << 12 | s->mix << 19;
         if (mod_ready & (1u << track))
             command.source |= relay_type << 26;
-        command.length = (u32)(s->rate * 65536 / 100);
-        command.arg = s->spacing;
+        command.length = (u32)(s->rate * 65536 / RATE_ONE);
+        command.arg = s->spacing | (100 - s->tone) << 17 | s->throw_mode << RT_THROW_SHIFT;
         command.end = (end & 65535) | s->loop_q16 << 16;
     }
     // Combine adjacent detents without changing the command already in flight.
@@ -424,7 +426,8 @@ static void leave(void)
 {
     finish_play_click();
     notice = 0;
-    held = confirm = edit_gain = source_shortcut = focus = 0;
+    held = confirm = edit_gain = edit_tone = source_shortcut = focus = 0;
+    rate_gesture = RATE_RELEASED;
     for (unsigned i = 0; i < 8; ++i)
         travel[i] = 0;
 }
@@ -508,6 +511,8 @@ static void turn(unsigned enc, int delta)
 {
     if (enc > 8 || !enc || confirm)
         return;
+    if (enc == 2 && delta && rate_gesture == RATE_HELD)
+        rate_gesture = RATE_TURNED;
     struct Settings *s = settings + track;
     int *t = &travel[enc - 1];
     *t += delta;
@@ -525,20 +530,25 @@ static void turn(unsigned enc, int delta)
     } else if (enc == 1)
         s->gain = clamp((int)s->gain + delta, 100);
     else if (enc == 2) {
-        int rate = (int)clamp(s->rate + 200 + delta, 400) - 200;
-        static const int stops[] = {-100, -50, 0, 50, 100};
-        for (unsigned i = 0; i < 5; ++i) {
-            int stop = stops[delta > 0 ? i : 4 - i];
-            if ((delta > 0 && s->rate < stop && rate > stop) ||
-                (delta < 0 && s->rate > stop && rate < stop)) {
-                rate = stop;
-                break;
+        int fine = rate_gesture == RATE_TURNED;
+        int rate =
+            (int)clamp(s->rate + RATE_LIMIT + delta * (fine ? 1 : 10), 2 * RATE_LIMIT) - RATE_LIMIT;
+        if (!fine) {
+            static const int stops[] = {-RATE_ONE, -RATE_ONE / 2, 0, RATE_ONE / 2, RATE_ONE};
+            for (unsigned i = 0; i < 5; ++i) {
+                int stop = stops[delta > 0 ? i : 4 - i];
+                if ((delta > 0 && s->rate < stop && rate > stop) ||
+                    (delta < 0 && s->rate > stop && rate < stop)) {
+                    rate = stop;
+                    break;
+                }
             }
         }
         s->rate = rate;
-    } else if (enc == 4)
-        s->feedback = clamp((int)s->feedback + delta, 100);
-    else if (enc == 5 || enc == 6) {
+    } else if (enc == 4) {
+        unsigned *value = edit_tone ? &s->tone : &s->feedback;
+        *value = clamp((int)*value + delta, 100);
+    } else if (enc == 5 || enc == 6) {
         if (status[4] == track && status[5]) {
             unsigned fraction = current_loop_q16();
             unsigned steps = loop_steps(grid(), fraction);
@@ -567,19 +577,44 @@ static void turn(unsigned enc, int delta)
     send(RT_SETTINGS, 0, 0);
     publish_sound(track);
 }
+/* A push and turn is a fine edit. A push and release with no turn resets to unity. */
+static void rate_key(unsigned flags)
+{
+    if (flags & FXV_PRESS) {
+        finish_play_click();
+        rate_gesture = RATE_HELD;
+        travel[1] = 0;
+        redraw = 1;
+    } else if (flags & FXV_RELEASE) {
+        int reset = rate_gesture == RATE_HELD && !confirm;
+        if (rate_gesture)
+            redraw = 1;
+        rate_gesture = RATE_RELEASED;
+        travel[1] = 0;
+        if (reset && settings[track].rate != RATE_ONE) {
+            settings[track].rate = RATE_ONE;
+            send(RT_SETTINGS, 0, 0);
+            publish_sound(track);
+        }
+    }
+}
 static void press(unsigned key)
 {
-    struct Settings *s = settings + track;
     if (key != 46)
         finish_play_click();
     if (confirm) {
         recall_choice(key);
         return;
     }
-    if (key == 42) {
-        s->rate = 100;
+    if (key == 43) {
+        if ((status[2] & 15) && status[2] >> 8 == track)
+            return;
+        settings[track].throw_mode ^= 1;
         send(RT_SETTINGS, 0, 0);
         publish_sound(track);
+    } else if (key == 44) {
+        edit_tone ^= 1;
+        travel[3] = 0;
     } else if (key == 45)
         send(RT_WRITE, pp_record_frames(0), pp_record_steps());
     else if (key == 46 && status[4] == track && status[5] &&
@@ -735,7 +770,7 @@ static void compact_box(u8 *b, int x)
     fxv_box(b, x - 10, 14, 1, 7, 1);
     fxv_box(b, x + 10, 14, 1, 7, 1);
 }
-static void transport_mark(u8 *b, unsigned writing)
+static void transport_mark(u8 *b, unsigned writing, unsigned waiting)
 {
     int x = 82,
         y = page ? 14 : 17; /* Encoder C's top cell (the waveform page: its small widget row). */
@@ -743,7 +778,7 @@ static void transport_mark(u8 *b, unsigned writing)
         fxv_box(b, x + 2, y, 3, 7, 1);
         fxv_box(b, x + 1, y + 1, 5, 5, 1);
         fxv_box(b, x, y + 2, 7, 3, 1);
-        if (status[2] & 16)
+        if (waiting)
             fxv_box(b, x + 2, y + 2, 3, 3, 0);
     } else if (status[7] & 1) {
         for (int i = 0; i < 4; ++i)
@@ -763,33 +798,47 @@ static void draw(u8 *view, u8 *b, unsigned values)
     unsigned span = first_pass() ? total : loop_end;
     unsigned write = span ? status[6] % span : 0, read = span ? (write + read_offset) % span : 0;
     unsigned steps = grid(), length = loop_steps(steps, s->loop_q16);
-    char rate[6], feedback[4], mix[4], gain[4], len[8], write_at[8], read_at[8];
+    char rate[7], feedback[4], mix[4], gain[4], len[8], write_at[8], read_at[8];
+    unsigned return_knob = edit_tone ? s->tone : s->feedback;
+    const char *trigger = s->throw_mode ? "THROW" : "RESET";
+    unsigned admitting = writing && s->throw_mode && (status[11] & 2);
     unsigned speed = s->rate < 0 ? -s->rate : s->rate;
     rate[0] = s->rate < 0 ? '-' : '+';
-    rate[1] = '0' + speed / 100;
+    rate[1] = '0' + speed / RATE_ONE;
     rate[2] = '.';
-    rate[3] = '0' + speed / 10 % 10;
-    rate[4] = '0' + speed % 10;
-    rate[5] = 0;
-    num(feedback, s->feedback);
+    rate[3] = '0' + speed / 100 % 10;
+    rate[4] = '0' + speed / 10 % 10;
+    rate[5] = rate_gesture || speed % 10 ? '0' + speed % 10 : 0;
+    rate[6] = 0;
+    num(feedback, return_knob);
     num(mix, s->mix);
     num(gain, s->gain);
     num(len, length);
     time_text(write_at, write);
     time_text(read_at, read);
     const char *input = inputs[s->input];
-    const char *const shown[8] = {
-        edit_gain ? gain : input, rate, "", feedback, span ? write_at : "-",
-        span ? read_at : "-",     len,  mix};
+    const char *const shown[8] = {edit_gain ? gain : input,
+                                  rate,
+                                  trigger,
+                                  edit_tone && s->tone == 100 ? "OPEN" : feedback,
+                                  span ? write_at : "-",
+                                  span ? read_at : "-",
+                                  len,
+                                  mix};
 
     /* Keep the native header, track column and page indicators. */
     fxv_box(b, 16, 10, 108, 54, 0);
-    transport_mark(b, writing);
+    if (admitting)
+        fxv_text(b, 85, page ? 15 : 18, "IN", 1);
+    else if (writing || !page || values != 4)
+        transport_mark(b, writing, (status[2] & 16) || s->throw_mode);
+    else
+        fxv_text(b, 85, page ? 15 : 18, trigger, 1);
     if (!page) {
         unsigned knobs[8] = {s->gain * 127 / 100,
-                             (s->rate + 200) * 127 / 400,
+                             (s->rate + RATE_LIMIT) * 127 / (2 * RATE_LIMIT),
                              0,
-                             s->feedback * 127 / 100,
+                             return_knob * 127 / 100,
                              span ? write * 127 / span : 0,
                              span ? read * 127 / span : 0,
                              length * 127 / steps,
@@ -799,8 +848,7 @@ static void draw(u8 *view, u8 *b, unsigned values)
                 ip_src_draw_rotary(view, b, i, knobs[i]);
         if (!edit_gain && !(values & 1))
             stacked(b, 33, input);
-        /* C's caption: what the transport does */
-        fxv_text(b, 85, 30, writing ? "REC" : (status[7] & 1) ? "PLAY" : "STOP", 1);
+        fxv_text(b, 85, 30, trigger, 1);
     } else {
         /* The waveform page's top row: small graphics without captions, as the stock waveform page has them. A: the input
          * (or GAIN's value) in a small frame; B: RATE, a rail with its centre and the knob where it stands; D: FDBK, a small
@@ -810,11 +858,20 @@ static void draw(u8 *view, u8 *b, unsigned values)
             in += 4;
         compact_box(b, 33);
         fxv_text(b, 33, 15, in, 1);
-        fxv_box(b, 49, 17, 21, 1, 1);
-        fxv_box(b, 59, 15, 1, 5, 1);
-        fxv_box(b, 49 + (s->rate + 200) * 18 / 400, 14, 3, 7, 1);
+        if (rate_gesture || values == (1u << 1)) {
+            fxv_text(b, 59, 15, rate, 1);
+        } else {
+            fxv_box(b, 49, 17, 21, 1, 1);
+            fxv_box(b, 59, 15, 1, 5, 1);
+            fxv_box(b, 49 + (s->rate + RATE_LIMIT) * 18 / (2 * RATE_LIMIT), 14, 3, 7, 1);
+        }
         compact_box(b, 111);
-        fxv_box(b, 103, 16, (int)(s->feedback * 15 / 100), 3, 1);
+        if (values == 8 || (edit_tone && (values & 8)))
+            fxv_text(b, 111, 15, shown[3], 1);
+        else if (edit_tone)
+            fxv_text(b, 111, 15, "TONE", 1);
+        else
+            fxv_box(b, 103, 16, (int)(return_knob * 15 / 100), 3, 1);
     }
     for (unsigned i = 0; i < 8; ++i) {
         if (i == 2 || (page && i < 4))
@@ -823,7 +880,10 @@ static void draw(u8 *view, u8 *b, unsigned values)
         const char *label = labels[i];
         if (!i)
             label = edit_gain ? "GAIN" : label;
-        fxv_text(b, x, i >= 4 ? 58 : 30, values & (1u << i) ? shown[i] : label, 1);
+        if (i == 3 && edit_tone)
+            label = "TONE";
+        unsigned show = values & (1u << i) || (i == 1 && rate_gesture);
+        fxv_text(b, x, i >= 4 ? 58 : 30, show ? shown[i] : label, 1);
     }
     const struct RelayOverview *o = current_wave();
     unsigned live =
@@ -872,9 +932,10 @@ static void initialize_settings(void)
     if (!initialized) {
         for (unsigned n = 0; n < 16; ++n) {
             settings[n].sensitivity = 4;
-            settings[n].rate = 100;
+            settings[n].rate = RATE_ONE;
             settings[n].gain = settings[n].feedback = settings[n].mix = 100;
             settings[n].spacing = 65536;
+            settings[n].tone = 100;
         }
         initialized = 1;
     }
@@ -916,7 +977,8 @@ int rtm_src(u8 *view, unsigned action, u8 *data)
     }
     if (action == 1 || action == 5) {
         unsigned values = view[0x190] ? 255
-                          : !page && focus && ip_src_focus_active(view + 0x94, focus - 1)
+                          : focus && (!page || (focus >= 2 && focus <= 4)) &&
+                                  ip_src_focus_active(view + 0x94, focus - 1)
                               ? 1u << (focus - 1)
                               : 0;
         if (action == 5)
@@ -938,6 +1000,8 @@ int rtm_src(u8 *view, unsigned action, u8 *data)
               (confirm && (key == 10 || key == 12 || key == 14 || key == 15))))
             return 0;
         unsigned flags = fxv_key_flags(v);
+        if (key == 42 && (!confirm || rate_gesture))
+            rate_key(flags);
         if (key == 41 && !confirm) {
             if (flags & FXV_PRESS) {
                 held = 1;
@@ -949,8 +1013,14 @@ int rtm_src(u8 *view, unsigned action, u8 *data)
                 held = 0;
             }
         }
-        if ((flags & FXV_PRESS) && ((seen && status[4] == track) || key == 45 || key == 46))
+        if ((flags & FXV_PRESS) && ((seen && status[4] == track) || (key >= 43 && key <= 46))) {
             press(key);
+            if (!confirm && (key == 43 || key == 44)) {
+                focus = key - 40;
+                ip_src_focus_touch(view + 0x94, focus - 1);
+                redraw = 1;
+            }
+        }
     }
     dk_fw_view_invalidate(view);
     return 1;

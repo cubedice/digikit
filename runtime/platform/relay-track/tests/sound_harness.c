@@ -201,17 +201,22 @@ int main(void)
         assert(old_caller.canary[i] == 0xa5);
     struct TapeRecord legacy;
     assert(decode_tape(old_caller.payload, &legacy) && legacy.source == 2 && legacy.take == 37 &&
-           legacy.grid == 32 && legacy.rate == -73 && legacy.loop_q16 == 32768);
+           legacy.grid == 32 && legacy.rate == -730 && legacy.loop_q16 == 32768 &&
+           legacy.tone == 100 && !legacy.throw_mode);
     binding[0].sequence = serial;
-    settings[0].rate = -73;
+    settings[0].rate = -731;
+    settings[0].tone = 33;
+    settings[0].feedback = 33;
+    settings[0].throw_mode = 1;
     settings[0].spacing = 12288;
     settings[0].mix = 29;
     settings[0].input = RT_INPUT_MAIN;
     settings[0].loop_q16 = 32768;
     publish_sound(0);
     struct TapeRecord value;
-    assert(decode_tape(record, &value) && value.rate == -73 && value.take == 0 &&
-           value.input == RT_INPUT_MAIN && value.loop_q16 == 32768);
+    assert(decode_tape(record, &value) && value.rate == -731 && value.tone == 33 &&
+           value.throw_mode && value.take == 0 && value.input == RT_INPUT_MAIN &&
+           value.loop_q16 == 32768);
     for (unsigned i = SR_LEGACY_BYTES; i < SR_BYTES; ++i)
         assert(record[i] == 0);
     latest[8] = latest[10] = 1u << 16;
@@ -234,12 +239,22 @@ int main(void)
     tick();
     assert(loading_tape && file_track == 0 && relay_files.action == RF_LOAD &&
            relay_files.number == 37);
-    assert(rtm_load_current(0) && settings[0].rate == 100);
+    assert(rtm_load_current(0) && settings[0].rate == RATE_ONE);
     tape_loaded();
     tick();
-    assert(settings[0].rate == -73 && settings[0].mix == 29 && settings[0].spacing == 12288 &&
-           binding[0].grid == 32 && settings[0].loop_q16 == 32768 &&
-           settings[0].input == RT_INPUT_MAIN);
+    assert(settings[0].rate == -731 && settings[0].tone == 33 && settings[0].throw_mode &&
+           settings[0].mix == 29 && settings[0].spacing == 12288 && binding[0].grid == 32 &&
+           settings[0].loop_q16 == 32768 && settings[0].input == RT_INPUT_MAIN);
+    head = count = 0;
+    press(44);
+    turn(4, 2);
+    assert(settings[0].tone == 34 && settings[0].feedback == 33);
+    assert(queue[0].arg == (12288u | 66u << 17 | 1u << RT_THROW_SHIFT));
+    press(43);
+    assert(!settings[0].throw_mode && queue[1].arg == (12288u | 66u << 17));
+    press(44);
+    turn(4, 2);
+    assert(settings[0].tone == 34 && settings[0].feedback == 34);
     // A run of encoder events keeps the in-flight value stable and replaces the waiting value.
     count = head = 0;
     for (unsigned i = 1; i <= 100; ++i) {
@@ -262,13 +277,23 @@ int main(void)
     assert(queue[0].operation == RT_SETTINGS && queue[1].operation == RT_RECORD);
     // Fast turns land on a musical ratio before continuing on the next turn.
     head = count = 0;
-    settings[0].rate = 49;
+    settings[0].rate = 490;
     turn(2, 8);
-    assert(settings[0].rate == 50);
+    assert(settings[0].rate == 500);
     turn(2, 2);
-    assert(settings[0].rate == 51);
+    assert(settings[0].rate == 510);
     turn(2, -8);
-    assert(settings[0].rate == 50);
+    assert(settings[0].rate == 500);
+    // Pushing B leaves the motor speed intact until a turn or a click.
+    rate_key(FXV_PRESS);
+    assert(settings[0].rate == 500);
+    turn(2, 2);
+    rate_key(FXV_RELEASE);
+    assert(settings[0].rate == 501 &&
+           queue[(head + count - 1) & 7].length == 501u * 65536 / RATE_ONE);
+    rate_key(FXV_PRESS);
+    rate_key(FXV_RELEASE);
+    assert(settings[0].rate == RATE_ONE);
     unsigned generation = binding[0].generation;
     latest[8] = latest[10] = 1u << 16;
     ++serial;
@@ -425,7 +450,7 @@ int main(void)
            live_peaks[119] == RELAY_WAVE_EMPTY);
 
     // The controls page keeps the native dials and their actual head positions.
-    settings[track].rate = -50;
+    settings[track].rate = -500;
     settings[track].gain = 64;
     settings[track].feedback = 42;
     settings[track].mix = 37;
@@ -438,8 +463,8 @@ int main(void)
     memset(pixels, 0, sizeof(pixels));
     draw(0, pixels[0], 0);
     assert(rotary_cells == 0xfa && rotary_value[4] == 25 && rotary_value[5] == 63);
-    /* A's value stands in its graphic (one word: one line; "EXT LR" is stacked), C's caption says what the transport does */
-    assert(has_text(33, 18, "MAIN") && has_text(33, 30, "INPT") && has_text(85, 30, "STOP"));
+    /* A's value stands in its graphic (one word: one line; "EXT LR" is stacked), C's caption shows the trig mode */
+    assert(has_text(33, 18, "MAIN") && has_text(33, 30, "INPT") && has_text(85, 30, "RESET"));
     assert(has_text(59, 30, "RATE") && has_text(111, 30, "FDBK"));
     assert(has_text(33, 58, "WRITE") && has_text(59, 58, "PLAY"));
     assert(has_text(85, 58, "LEN") && has_text(111, 58, "MIX") && text_count == 9);
@@ -456,7 +481,7 @@ int main(void)
     status[7] = 1;
     draw(0, pixels[0], 255);
     assert(has_text(33, 30, "MAIN") && has_text(59, 30, "-0.50") && has_text(111, 58, "37"));
-    assert(has_text(85, 58, "8") && has_text(85, 30, "PLAY") && text_count == 8);
+    assert(has_text(85, 58, "8") && has_text(85, 30, "RESET") && text_count == 8);
     assert(pixels[20][83] && pixels[20][86] && !pixels[20][87]); // playing in C
     /* SRC held: the tape in the header where the sample's name would stand, painted after the help view's draw, once */
     assert(!drawn_header[0]);
@@ -513,5 +538,17 @@ int main(void)
     text_count = 0;
     draw(0, pixels[0], 255);
     assert(has_text(33, 15, "64"));
+    settings[track].rate = RATE_ONE + 1;
+    text_count = 0;
+    draw(0, pixels[0], 1u << 1);
+    assert(has_text(59, 15, "+1.001"));
+    text_count = 0;
+    settings[track].throw_mode = 1;
+    settings[track].tone = 100;
+    status[2] = 2;
+    status[11] |= 2;
+    edit_tone = 1;
+    draw(0, pixels[0], 8);
+    assert(has_text(85, 15, "IN") && has_text(111, 15, "OPEN"));
     return 0;
 }

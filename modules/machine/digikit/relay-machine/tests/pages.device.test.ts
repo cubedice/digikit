@@ -28,6 +28,76 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     const tap=(key:string,ms=200)=>rt.ui.tap(key,{until:{ms,why:REDRAW}});
     return {plan,artifacts,runtime,session,rt,tap,want};
   }
+  test('performs fine RATE, feedback TONE and manual or sequenced input throws', async () => {
+    const { plan, session, rt, tap } = await selectRelay();
+    const status = () => dspWords(session, planSymbol(plan, '_relay_status'), 14);
+    await tap('AMP');
+    await tap('SRC');
+    const tape = planSymbol(plan, '_rtm_tapes') + 12 * 512;
+    const rate = async () => (await dspWords(session, tape + 4, 1))[0];
+    const fineRate = Math.floor(1001 * 65536 / 1000);
+    await session.client.inputButton(session.key('PUSH B'), true);
+    try {
+      await rt.ui.wait({ drained: true });
+      await rt.ui.turn('ENC B', 2, {
+        until: { state: rate, done: value => value === fineRate, what: 'held RATE moves by 0.001×' },
+      });
+    } finally {
+      await session.client.inputButton(session.key('PUSH B'), false);
+    }
+
+    // The stock encoder ignores quick turns following a push.
+    await tap('PUSH D', 400);
+    const coarseRate = Math.floor(1011 * 65536 / 1000);
+    await rt.ui.turn('ENC B', 2, {
+      until: {
+        state: rate,
+        done: value => value === coarseRate,
+        what: 'released RATE retains the fine adjustment and resumes coarse steps',
+        withinMs: 1500,
+      },
+    });
+    await rt.ui.tap('PUSH B', {
+      until: { state: rate, done: value => value === 65536, what: 'RATE click restores +1×' },
+    });
+
+    const tone = async () => (await dspWords(session, tape + 98 * 4, 1))[0];
+    await rt.ui.turn('ENC D', -12, {
+      until: { state: tone, done: value => !!value, what: 'TONE changes the feedback filter', withinMs: 1500 },
+    });
+    await tap('PUSH C');
+    expect((await dspWords(session, tape + 101 * 4, 1))[0], 'C selects THROW').toBe(1);
+    await tap('PUSH E');
+    expect((await status())[2]! & 15, 'THROW arms WRITE on blank tape').toBe(1);
+    expect((await status())[11]! & 2, 'the motor launch does not open the input').toBe(0);
+    const inputOpen = async () => ((await status())[11]! & 2) !== 0;
+    await session.client.inputButton(session.key('TRIG 13'), true);
+    try {
+      await rt.ui.wait({ state: inputOpen, done: Boolean, what: 'the held RELAY trig admits audio', withinMs: 1500 });
+    } finally {
+      await session.client.inputButton(session.key('TRIG 13'), false);
+    }
+    await rt.ui.wait({ state: inputOpen, done: open => !open, what: 'trig release closes the input', withinMs: 1500 });
+    expect((await status())[2]! & 15, 'the writer stays open for feedback').toBe(1);
+    await tap('PUSH E');
+    expect((await status())[2]! & 15, 'WRITE keeps the throw').toBe(0);
+
+    await tap('RECORD');
+    await tap('TRIG 3');
+    await tap('RECORD');
+    await tap('PUSH E');
+    try {
+      await rt.ui.tap('PLAY', {
+        until: { state: inputOpen, done: Boolean, what: 'the sequencer trig admits audio', withinMs: 1500 },
+      });
+      await rt.ui.wait({
+        state: inputOpen, done: open => !open, what: 'the sequencer note gate expires', withinMs: 1500,
+      });
+    } finally {
+      await tap('STOP');
+    }
+    expect((await status())[2]! & 15, 'STOP keeps the sequenced throw and closes the writer').toBe(0);
+  }, 180000);
   test('records on the first SRC page and shares controls with the larger waveform',async()=>{
     const {plan,artifacts,session,rt,tap}=await selectRelay();
     const status=()=>dspWords(session,planSymbol(plan,'_relay_status'),14);

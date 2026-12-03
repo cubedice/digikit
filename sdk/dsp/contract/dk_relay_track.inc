@@ -41,6 +41,8 @@
 #define RT_SEEK_WRITE 17
 #define RT_HOME_READ 18
 #define RT_INPUT_MAIN 19
+// RT_SETTINGS argument: head spacing in bits 0–16, tone loss in 17–23.
+#define RT_THROW_SHIFT 24
 #define T_STRIDE_SHIFT 9
 #define T_ACTIVE 0
 #define T_RATE 1
@@ -71,6 +73,7 @@
 #define T_LOOP_Q16 31
 #define T_LEFT 32
 #define T_RIGHT 64
+#define T_THROW 101
 
 // Recorder status error codes.
 #define RL_RAM_FULL 1
