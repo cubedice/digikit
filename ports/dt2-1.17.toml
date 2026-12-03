@@ -1392,6 +1392,16 @@ mark = "D"
 rule = "fw/page:cf_func"
 
 [[anchor]]
+name = "cf.page.fn.instrument_panel_pitch"
+cpu = "cf"
+kind = "code"
+addr = 0x40038ed4
+len = 6
+sha256 = "184626902fd7dc4bef16d57cb3eaed7526119fe1a3d19871dd9bfba5612a02b7"
+mark = "D"
+rule = "fw/instrument-src:cf_func"
+
+[[anchor]]
 name = "cf.page.fn.instrument_panel_trig_mode"
 cpu = "cf"
 kind = "code"
@@ -1760,6 +1770,16 @@ len = 6
 sha256 = "aac214e59938d8fba69c5893a4436a6f0f88cd2a5ab1b7e662532d1c4700daf6"
 mark = "D"
 rule = "fw/instrument-src:cf_window_hash"
+
+[[anchor]]
+name = "cf.page.site.instrument_panel_pitch_call"
+cpu = "cf"
+kind = "code"
+addr = 0x4005e06e
+len = 6
+sha256 = "2356e7ac7aaf3fcfb680de17d6e0096a9715a198504567ba533d446d756013f5"
+mark = "D"
+rule = "fw/instrument-src:cf_func"
 
 [[anchor]]
 name = "cf.page.site.instrument_panel_selected_track"
@@ -4948,6 +4968,76 @@ mark = "D"
 rule = "fw/track-keys:cf_window_hash"
 
 [[anchor]]
+name = "cf.track_sequence.fn.enable_recorded_step"
+cpu = "cf"
+kind = "code"
+addr = 0x40059988
+len = 6
+sha256 = "3d2695518d50d9d1cd4ed14fd391ccd9891f2ff58024327022f13b891dc99927"
+mark = "D"
+rule = "fw/track-sequence:cf_window_hash"
+
+[[anchor]]
+name = "cf.track_sequence.fn.record_position"
+cpu = "cf"
+kind = "code"
+addr = 0x400d8e00
+len = 6
+sha256 = "55a743bd1309aebd755510e9e4665d50b7b08669c6baabf88426fede99aba489"
+mark = "D"
+rule = "fw/track-sequence:cf_window_hash"
+
+[[anchor]]
+name = "cf.track_sequence.fn.record_quantize"
+cpu = "cf"
+kind = "code"
+addr = 0x4004caf8
+len = 6
+sha256 = "8d1503d38f264a9b0be0700a53c1e2e61354803cc529f54092a511ae826bca7f"
+mark = "D"
+rule = "fw/track-sequence:cf_window_hash"
+
+[[anchor]]
+name = "cf.track_sequence.fn.set_recorded_micro"
+cpu = "cf"
+kind = "code"
+addr = 0x40056d66
+len = 6
+sha256 = "5803a3c6e837206547c6029a7760b343e434ef3d9e91b3b6395b772687c51fe5"
+mark = "D"
+rule = "fw/track-sequence:cf_window_hash"
+
+[[anchor]]
+name = "cf.track_sequence.fn.set_recorded_pitch"
+cpu = "cf"
+kind = "code"
+addr = 0x4005919e
+len = 6
+sha256 = "5850084d7908aeed6fe5620e34068d593baa860219cf88f59a1aa8bd50cea660"
+mark = "D"
+rule = "fw/track-sequence:cf_window_hash"
+
+[[anchor]]
+name = "cf.track_sequence.fn.set_recorded_velocity"
+cpu = "cf"
+kind = "code"
+addr = 0x400569da
+len = 6
+sha256 = "5803a3c6e837206547c6029a7760b343e434ef3d9e91b3b6395b772687c51fe5"
+mark = "D"
+rule = "fw/track-sequence:cf_window_hash"
+
+[[anchor]]
+name = "cf.track_sequence.fn.set_step_length"
+cpu = "cf"
+kind = "code"
+addr = 0x40056b9e
+len = 6
+sha256 = "5803a3c6e837206547c6029a7760b343e434ef3d9e91b3b6395b772687c51fe5"
+mark = "D"
+rule = "fw/track-sequence:cf_window_hash"
+
+[[anchor]]
 name = "cf.track_sequence.site.audio_bucket_free_lit"
 cpu = "cf"
 kind = "code"
@@ -5434,6 +5524,46 @@ kind = "code"
 addr = 0x40059988
 len = 8
 sha256 = "efa23c0a55aebcd8ffb29c8ba97d3970d8e88ed9c16272d7b5ea0b4e8309ecf5"
+mark = "D"
+rule = "fw/track-steps:cf_window_hash"
+
+[[anchor]]
+name = "cf.track_steps.site.track_paste_copy"
+cpu = "cf"
+kind = "code"
+addr = 0x400583a4
+len = 6
+sha256 = "9f8be1e40424cce45647f67013ac52c421893deea3b376a4930362a331513a34"
+mark = "D"
+rule = "fw/track-steps:cf_window_hash"
+
+[[anchor]]
+name = "cf.track_steps.site.track_paste_refuse"
+cpu = "cf"
+kind = "code"
+addr = 0x400585aa
+len = 6
+sha256 = "06afbe9ea250fd487e263967298d0e81d84304efc86112029678c79ddb04a6cc"
+mark = "D"
+rule = "fw/track-steps:cf_window_hash"
+
+[[anchor]]
+name = "cf.track_steps.site.track_restore_copy"
+cpu = "cf"
+kind = "code"
+addr = 0x4005744e
+len = 6
+sha256 = "19ab256a65576ca6a691d201e96117df5092f89375539e2718d5bdc3131ddf56"
+mark = "D"
+rule = "fw/track-steps:cf_window_hash"
+
+[[anchor]]
+name = "cf.track_steps.site.track_restore_refuse"
+cpu = "cf"
+kind = "code"
+addr = 0x40057638
+len = 4
+sha256 = "eef18e371b17e518ab0b6a7bcc4eca62bba076311c0df6ebac9870cfe6335d49"
 mark = "D"
 rule = "fw/track-steps:cf_window_hash"
 
@@ -7139,6 +7269,18 @@ clobbers = ["d0-d1", "a0-a1", "ccr"]
 [[hook]]
 name = "cf.track_steps.hook.toggle"
 site = "cf.track_steps.site.toggle"
+mode = "replace"
+clobbers = ["d0-d1", "a0-a1", "ccr"]
+
+[[hook]]
+name = "cf.track_steps.hook.track_paste_copy"
+site = "cf.track_steps.site.track_paste_copy"
+mode = "replace"
+clobbers = ["d0-d1", "a0-a1", "ccr"]
+
+[[hook]]
+name = "cf.track_steps.hook.track_restore_copy"
+site = "cf.track_steps.site.track_restore_copy"
 mode = "replace"
 clobbers = ["d0-d1", "a0-a1", "ccr"]
 

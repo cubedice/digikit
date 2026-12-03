@@ -4,6 +4,7 @@
 #ifdef __m68k__
 extern void *tk_trig_stock_alloc(uint32_t);
 #endif
+extern uint32_t tk_pattern_fw_generation(uint32_t);
 
 enum { QUEUE_CAPACITY = 32 };
 
@@ -15,6 +16,9 @@ typedef struct {
 typedef struct {
     uintptr_t address;
     const TkPattern *pattern;
+    uint32_t generation;
+    uint64_t backends;
+    uint16_t blocked;
     TkSequencePolicy policy;
 } TkPreparedSequence;
 
@@ -26,6 +30,8 @@ typedef struct {
 
 static TkSequenceState *state;
 static TkSequencePolicy policies[2];
+static uint32_t policy_generation;
+static uint64_t policy_backends;
 static volatile uint8_t active_policy;
 static volatile uint8_t active_prepared;
 static volatile uintptr_t active_pattern;
@@ -78,20 +84,40 @@ void tk_sequence_prepare(const TkSequenceTarget *targets, unsigned count)
     if (!state)
         return;
     uint8_t bank = active_prepared ^ 1u;
+    const TkPreparedSequence *previous = state->prepared[active_prepared];
+    if (!count && !previous[0].address)
+        return;
     TkPreparedSequence *prepared = state->prepared[bank];
-    unsigned used = 0;
+    unsigned used = 0, reused = 0;
     for (unsigned i = 0; i < count && used < TK_SEQUENCE_TARGETS; ++i) {
         const TkSequenceTarget *target = &targets[i];
         if (!target->address || !target->pattern || target->blocked_tracks == UINT16_MAX)
             continue;
+        uint32_t generation = tk_pattern_fw_generation((uint32_t)target->address);
+        uint64_t backends = tk_service_sequence_backends(target->pattern);
+        const TkPreparedSequence *old = &previous[used];
         TkPreparedSequence *entry = &prepared[used++];
+        if (old->backends == backends && old->address == target->address &&
+            old->pattern == target->pattern && old->generation == generation &&
+            old->blocked == target->blocked_tracks) {
+            reused |= 1u << (used - 1u);
+            continue;
+        }
         entry->address = target->address;
         entry->pattern = target->pattern;
+        entry->generation = generation;
+        entry->backends = backends;
+        entry->blocked = target->blocked_tracks;
         tk_service_sequence_policy_for(&entry->policy, target->pattern);
         for (uint8_t track = 0; track < TK_TRACKS; ++track)
             if (target->blocked_tracks & (UINT32_C(1) << track))
                 memset(entry->policy.steps[track], 0, sizeof entry->policy.steps[track]);
     }
+    if (reused == ((1u << used) - 1u) && (used == TK_SEQUENCE_TARGETS || !previous[used].address))
+        return;
+    for (unsigned i = 0; i < used; ++i)
+        if (reused & (1u << i))
+            prepared[i] = previous[i];
     for (unsigned i = used; i < TK_SEQUENCE_TARGETS; ++i)
         prepared[i].address = 0;
     publish();
@@ -185,12 +211,13 @@ static void accept(const TkSequenceHit *hit, const TkPattern *prepared, const ui
             (TkSeedNote){.pitch = note.pitch, .velocity = note.velocity, .gate_ticks = duration};
     }
     if (hit->retrig) {
-        tk_service_retrig_seed(prepared, hit->track, hit->step, &seed, hit->velocity_delta);
+        tk_service_retrig_seed(prepared, hit->track, hit->step, &seed, hit->velocity_delta,
+                               hit->inherited_length);
         return;
     }
     state->audio[hit->track] = hit->audio;
-    bool started = prepared ? tk_service_seed_for(prepared, hit->track, hit->step, &seed)
-                            : tk_service_seed(hit->track, hit->step, &seed);
+    bool started = tk_service_seed_at(prepared, (uint32_t)hit->pattern, hit->track, hit->step,
+                                      &seed, hit->inherited_length);
     if (started)
         track_pattern[hit->track] = hit->pattern;
     else
@@ -250,10 +277,17 @@ void tk_sequence_drain_through(uintptr_t pattern, bool running, uint16_t muted,
     if (pattern) {
         /* Arm the selected pattern even before PLAY. A native start can
          * deliver its first due event before the next service poll. */
-        uint8_t next_policy = active_policy ^ 1u;
-        tk_service_sequence_policy(&policies[next_policy]);
-        publish();
-        active_policy = next_policy;
+        uint32_t generation = tk_pattern_fw_generation((uint32_t)pattern);
+        uint64_t backends = tk_service_sequence_backends(NULL);
+        if (changed || !active_pattern || generation != policy_generation ||
+            backends != policy_backends) {
+            uint8_t next_policy = active_policy ^ 1u;
+            tk_service_sequence_policy(&policies[next_policy]);
+            policy_generation = generation;
+            policy_backends = backends;
+            publish();
+            active_policy = next_policy;
+        }
         active_pattern = pattern;
     }
 }

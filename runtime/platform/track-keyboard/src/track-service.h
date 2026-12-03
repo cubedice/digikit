@@ -54,6 +54,10 @@ typedef struct {
     uint8_t chord, voicing;
     uint16_t strum_ms;
     TkRecipe user;
+    TkBuild build;
+    TkVoicingReference build_reference;
+    TkChordMemory memory;
+    uint8_t build_limit;
 } TkRecordedShape;
 
 typedef struct {
@@ -72,6 +76,8 @@ typedef struct {
 
 void tk_pattern_init(TkPattern *pattern);
 bool tk_pattern_has_track(const TkPattern *pattern, uint8_t track);
+bool tk_pattern_can_copy_track(const TkPattern *destination, uint8_t to, const TkPattern *source,
+                               uint8_t from);
 bool tk_pattern_copy_track(TkPattern *destination, uint8_t to, const TkPattern *source,
                            uint8_t from);
 bool tk_pattern_step_attachment(const TkPattern *pattern, uint8_t track, uint8_t step,
@@ -87,6 +93,7 @@ bool tk_pattern_set_seed(TkPattern *pattern, uint8_t track, uint8_t step, const 
 bool tk_service_store_edit_seed(uint8_t track, uint8_t step, const TkSeed *seed,
                                 const TkRecordedShape *shape);
 bool tk_service_edit_shape(uint8_t track, TkRecordedShape *shape);
+bool tk_service_capture_slot(uint8_t track, uint8_t step);
 /* Ordered settings and step locks for a pattern save transaction. The firmware
  * adapter supplies project/pattern identity and owns the durable write.
  */
@@ -95,6 +102,8 @@ bool tk_pattern_encode(const TkPattern *pattern, uint8_t *data, size_t size);
 bool tk_pattern_decode(TkPattern *pattern, const uint8_t *data, size_t size);
 bool tk_service_init(void);
 void tk_service_edit_pattern(TkPattern *pattern);
+void tk_service_edit_address(uint32_t address, const TkPattern *pattern);
+void tk_service_play_address(uint32_t address, const TkPattern *pattern);
 void tk_service_play_pattern(const TkPattern *pattern);
 void tk_service_set_voice_capacity(uint8_t track, uint8_t voices);
 /* How many chord notes the track's backend plays as copies of one voice (tk_set_copies; 0 for every backend but a stock sample machine's). */
@@ -106,6 +115,7 @@ const TkTrackConfig *tk_service_active_config(uint8_t track);
 /* The settings the active pattern's track plays (its override, or what an inheriting backend's Sound carries); false when it has neither. */
 bool tk_service_active_settings(uint8_t track, TkTrackConfig *out);
 bool tk_service_enabled(uint8_t track);
+uint16_t tk_service_build_keys(uint8_t track, uint8_t *type);
 bool tk_service_press(uint8_t track, uint8_t source, uint8_t channel, uint32_t id, uint8_t pitch,
                       uint8_t velocity);
 enum { TK_RETRIG_TRACK_DEFAULT = -2 };
@@ -122,13 +132,16 @@ bool tk_service_selector(uint8_t track, bool active, int8_t *octave, int8_t *cha
 bool tk_service_write_selector(uint8_t track, int8_t octave, int8_t channel);
 void tk_service_select_chord(uint8_t track, enum TkChord chord);
 bool tk_service_seed(uint8_t track, uint8_t step, const TkSeed *seed);
-bool tk_service_seed_for(const TkPattern *pattern, uint8_t track, uint8_t step, const TkSeed *seed);
+bool tk_service_seed_at(const TkPattern *pattern, uint32_t address, uint8_t track, uint8_t step,
+                        const TkSeed *seed, bool inherited_length);
+bool tk_service_seed_for(const TkPattern *pattern, uint8_t track, uint8_t step, const TkSeed *seed,
+                         bool inherited_length);
 void tk_service_tick(uint32_t elapsed_us, uint16_t bpm);
 void tk_service_manual_retrig(uint8_t track, bool held);
 uint32_t tk_service_manual_retrig_id(uint8_t track);
 void tk_service_manual_retrig_note(uint8_t track, uint32_t id, uint8_t pitch, uint8_t velocity);
 void tk_service_retrig_seed(const TkPattern *pattern, uint8_t track, uint8_t step,
-                            const TkSeed *seed, int8_t velocity_delta);
+                            const TkSeed *seed, int8_t velocity_delta, bool inherited_length);
 void tk_service_boundary(void);
 void tk_service_stop(void);
 
@@ -140,6 +153,17 @@ int tk_trig_arp_pitch(uint8_t track, uint32_t *token);
 uint16_t tk_trig_pitch_display(uint8_t track, uint16_t *held);
 uint8_t tk_trig_held_pitches(uint8_t track, uint8_t pitches[TK_NOTES]);
 bool tk_trig_display(uint8_t track, TkParams *out);
+bool tk_trig_build_display(uint8_t track, TkBuild *build, int *root, TkRecipe *voiced);
+bool tk_trig_build_write(uint8_t track, const TkBuild *build);
+uint8_t tk_trig_memories(uint8_t track, uint8_t *selected);
+bool tk_trig_memory_store(uint8_t track, uint8_t slot);
+bool tk_trig_memory_recall(uint8_t track, uint8_t slot);
+bool tk_service_build_type(uint8_t track, uint8_t source, uint8_t channel, uint32_t id,
+                           uint8_t type, bool down);
+bool tk_service_select_key(uint8_t track, uint8_t source, uint8_t channel, uint32_t id,
+                           uint8_t pitch, bool down);
+uint8_t tk_chord_view_track(void);
+void tk_chord_view_close(void);
 bool tk_trig_write(uint8_t track, enum TkControl control, int value);
 bool tk_trig_lock_display(uint8_t track, uint8_t step, TkParams *out, uint16_t *lock_mask);
 bool tk_trig_lock_write(uint8_t track, uint8_t step, enum TkControl control, int value, bool clear);
@@ -150,5 +174,10 @@ bool tk_notes_open(uint8_t track, uint8_t step, bool step_scope, TkNotesDraft *d
 void tk_notes_learn(TkNotesDraft *draft);
 bool tk_notes_append(TkNotesDraft *draft, uint8_t pitch, uint8_t velocity);
 bool tk_notes_commit(TkNotesDraft *draft);
+bool tk_notes_play_commit(TkNotesDraft *draft, const TkSeed *expected, const TkSeed *edited);
+bool tk_notes_timeline_read(const TkNotesDraft *draft, TkSeed *seed);
+bool tk_notes_timeline_commit(TkNotesDraft *draft, const TkSeed *expected, const TkSeed *edited);
+bool tk_notes_audition(const TkNotesDraft *draft, const TkRecipe *recipe, const TkSeedNote *root);
+void tk_notes_stop_audition(void);
 
 #endif

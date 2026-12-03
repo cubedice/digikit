@@ -71,3 +71,30 @@ tk_pattern_track_clear_entry:
     movem.l (%sp),%d0-%d1/%a0-%a1
     lea 16(%sp),%sp
     jmp tk_pattern_track_clear_tail
+
+    /* Both call sites already have (destination, source, 0x6a5) on SP.
+     * Four bytes from the virtual destination getter remain underneath. */
+    .macro track_paste_check refusal
+    move.l 4(%sp),-(%sp)
+    move.l 4(%sp),-(%sp)
+    jsr tk_pattern_fw_paste_allowed
+    addq.l #8,%sp
+    tst.l %d0
+    bne.s 1f
+    lea 16(%sp),%sp
+    jmp \refusal
+1:
+    .endm
+
+    .globl tk_pattern_track_restore_check
+tk_pattern_track_restore_check:
+    track_paste_check tk_pattern_track_restore_refuse
+    jsr memcpy
+    jmp tk_pattern_track_restore_resume
+
+    .globl tk_pattern_track_paste_check
+tk_pattern_track_paste_check:
+    track_paste_check tk_pattern_track_paste_refuse
+    jsr (%a3)
+    movea.l 0x2c(%a2),%a0
+    jmp tk_pattern_track_paste_resume

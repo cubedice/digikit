@@ -1,8 +1,11 @@
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
+import { menuSelection } from '@digi/regression/runtime/menu-selection.ts';
 import { acknowledgedPanel } from '@digi/regression/runtime/panel-ack.ts';
+import { selectDt2 } from '@digi/regression/runtime/project-kit.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
+import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { withSession } from '@digi/regression/session-handle.ts';
 import { expect, test } from 'vitest';
@@ -11,7 +14,7 @@ import { trackKeyboardCard, trackKeyboardSymbols } from './track-card.ts';
 describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
   const handle = withSession({ ...trackKeyboardCard(liveOptions('dt2', { fresh: true })), dsp: 'sharc', restart: false });
   test(
-    'keeps USB, DIN and stock fan-out ownership separate',
+    'keeps input ownership separate and routes built chords over MIDI',
     { timeout: 180_000 },
     async () => {
       const { session } = handle;
@@ -139,7 +142,314 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       } finally {
         await tap('STOP');
       }
-      await session.expectNoFault('shared USB/DIN note ownership');
+
+      await selectTrack(2);
+      await selectDt2(sessionRt(session), 2, 5, 6);
+      await tap('SRC');
+      const channelEnabled = async () => ((await session.client.memPeek(0x44e3b9e8)) ?? 0) & 1;
+      if (!(await channelEnabled())) {
+        await edge('FUNC', true);
+        try {
+          await tap('PUSH A');
+        } finally {
+          await edge('FUNC', false);
+        }
+      }
+      await turn(1, 4);
+      expect(await channelEnabled()).toBe(1);
+      await write(0x44e3b9e0, 1); // Stock MIDI output mask, DIN.
+
+      for (let page = 0; page < 4; ++page) await tap('PAGE TRIG');
+      await turn(1, 12); // POLY on.
+      for (let move = 0; move < 3; ++move) await turn(2, 30); // CHRD to BUILD.
+      await tap('PUSH B');
+      await turn(4, 4); // KEY OFF → C major.
+      await turn(2, 8); // EXT triad → 6 → 7.
+
+      const outgoing = async () => {
+        const { hex } = await session.client.call<{ hex: string }>('midi.out', {});
+        return [...Buffer.from(hex.replaceAll(/\s/g, ''), 'hex')].filter((byte) => byte < 0xf8);
+      };
+      const noteEvents = (wire: number[]) => {
+        const notes: { pitch: number; on: boolean }[] = [];
+        for (let index = 0; index + 2 < wire.length; ++index) {
+          const status = wire[index]! & 0xf0;
+          const pitch = wire[index + 1]!;
+          const velocity = wire[index + 2]!;
+          if (pitch > 127 || velocity > 127) continue;
+          if (status === 0x90 || status === 0x80)
+            notes.push({ pitch, on: status === 0x90 && velocity > 0 });
+        }
+        return notes;
+      };
+      const pitches = (wire: number[], on: boolean) =>
+        noteEvents(wire)
+          .filter((note) => note.on === on)
+          .map((note) => note.pitch)
+          .sort((left, right) => left - right);
+      const expectChord = async (send: (down: boolean) => Promise<unknown>, want: number[], label: string) => {
+        await outgoing();
+        const wire: number[] = [];
+        const read = async (on: boolean) => {
+          wire.push(...(await outgoing()));
+          return pitches(wire, on);
+        };
+        await send(true);
+        try {
+          const on = await pollEmulated(session, () => read(true), (notes) => notes.length >= want.length, {
+            emulatedMs: 3000,
+            message: 'BUILD plays every pitch of ' + label,
+          });
+          expect(on).toEqual(want);
+          expect(pitches(wire, false)).toEqual([]);
+        } finally {
+          await send(false);
+        }
+        const off = await pollEmulated(session, () => read(false), (notes) => notes.length >= want.length, {
+          emulatedMs: 3000,
+          message: 'BUILD releases every pitch of ' + label,
+        });
+        expect(off).toEqual(want);
+      };
+
+      const rootEdge = (pitch: number, down: boolean) =>
+        control('usb', [down ? 0x90 : 0x80, pitch, down ? 100 : 0]);
+      const expectUsbChord = (root: number, want: number[], label: string) =>
+        expectChord((down) => rootEdge(root, down), want, label);
+
+      await expectUsbChord(62, [62, 65, 69, 72], 'Dm7');
+      await expectUsbChord(67, [67, 71, 74, 77], 'G7');
+      await expectChord((down) => edge('TRIG 1', down), [60, 64, 67, 71], 'Cmaj7 from the panel root');
+      await tap('UP');
+      await expectChord((down) => edge('TRIG 1', down), [72, 76, 79, 83], 'Cmaj7 one octave up');
+      await tap('DOWN');
+      await edge('TRIG 15', true);
+      try {
+        await expectUsbChord(62, [62, 66, 69, 72], 'D7 with a held MAJ pad');
+      } finally {
+        await edge('TRIG 15', false);
+      }
+      await expectUsbChord(62, [62, 65, 69, 72], 'Dm7 after the override releases');
+      const expectDelta = async (gesture: () => Promise<unknown>, on: number[], off: number[], label: string) => {
+        await outgoing();
+        const wire: number[] = [];
+        await gesture();
+        await pollEmulated(
+          session,
+          async () => {
+            wire.push(...(await outgoing()));
+            return { on: pitches(wire, true), off: pitches(wire, false) };
+          },
+          (notes) => notes.on.length >= on.length && notes.off.length >= off.length,
+          { emulatedMs: 3000, message: label },
+        );
+        // Let the DIN port finish any extra edges queued by the gesture.
+        await session.wait(30);
+        wire.push(...(await outgoing()));
+        expect(pitches(wire, true), label + ' notes on').toEqual(on);
+        expect(pitches(wire, false), label + ' notes off').toEqual(off);
+      };
+
+      const buildLeds = async (majorHeld: boolean) => {
+        const expected = Buffer.from([
+          // C major: C, D, E, F, G, A, B. TRIG 13-16 remain qualifiers.
+          0x41, 0x01, 0x41, 0x01, 0x41, 0x41, 0x01, 0x41, 0x01, 0x41, 0x01, 0x41,
+          0x02, 0x02, majorHeld ? 0x71 : 0x02, 0x02,
+        ]);
+        await pollEmulated(
+          session,
+          async () => Buffer.from((await session.leds()).leds, 'hex').subarray(25, 41),
+          (leds) => leds.equals(expected),
+          { emulatedMs: 3000, message: 'KEYBOARD lights the BUILD scale and the held qualifier' },
+        );
+      };
+      await tap('NO'); // Leave CHORD. Keep BUILD selected on the track.
+      await tap('KEYBOARD');
+      try {
+        await buildLeds(false);
+        await expectDelta(() => edge('TRIG 3', true), [62, 65, 69, 72], [], 'KEYBOARD TRIG 3 plays Dm7');
+        await expectDelta(() => edge('TRIG 15', true), [66], [65], 'KEYBOARD MAJ replaces the third');
+        await buildLeds(true);
+        await expectDelta(() => edge('TRIG 15', false), [65], [66], 'KEYBOARD MAJ release restores Dm7');
+        await buildLeds(false);
+        await expectDelta(() => edge('TRIG 3', false), [], [62, 65, 69, 72], 'KEYBOARD releases the whole Dm7');
+      } finally {
+        // Switching off drains any notes left held by a failed assertion.
+        await tap('KEYBOARD');
+      }
+      await expectDelta(() => tap('TRIG 3'), [], [], 'with KEYBOARD off TRIG 3 no longer plays the MIDI track BUILD root');
+      await selectTrack(2); // TRIG 3 selected its own track outside KEYBOARD.
+      await tap('PUSH B'); // Return to CHORD for the recording and editing checks below.
+
+      await expectDelta(() => rootEdge(62, true), [62, 65, 69, 72], [], 'begin held Dm7');
+      await expectDelta(() => edge('TRIG 15', true), [66], [65], 'MAJ replaces the third of the held chord');
+      await expectDelta(() => edge('TRIG 15', false), [65], [66], 'releasing MAJ restores the minor third');
+      await expectDelta(() => turn(3, 4), [74], [62], 'inversion moves the held root up an octave');
+      await expectDelta(() => turn(2, -4), [71], [72], 'sixth replaces the seventh in the held inversion');
+      await expectDelta(() => rootEdge(62, false), [], [65, 69, 71, 74], 'root release ends the current voicing');
+
+      await turn(2, 4); // EXT 6 → 7.
+      await turn(3, -4); // VOIC +1 → 0.
+      await expectUsbChord(62, [62, 65, 69, 72], 'Dm7 establishes the register');
+      await turn(3, 16); // VOIC 0 → AUTO.
+      await expectUsbChord(62, [62, 65, 69, 72], 'AUTO retains the Dm7 register');
+      await expectDelta(
+        () => rootEdge(67, true),
+        [62, 65, 67, 71],
+        [],
+        'AUTO finds a nearby G7 after the Dm7 root releases',
+      );
+      await expectDelta(
+        () => rootEdge(60, true),
+        [60, 64],
+        [62, 65],
+        'overlapping Cmaj7 preserves the shared G and B',
+      );
+      await expectDelta(
+        () => rootEdge(60, false),
+        [62, 65],
+        [60, 64],
+        'releasing C restores the already-held G7 voicing',
+      );
+      await expectDelta(() => rootEdge(67, false), [], [62, 65, 67, 71], 'G release ends the AUTO voicing');
+
+      await turn(3, -16); // VOIC AUTO → 0.
+      const recordedBefore = (await commits()) ?? 0;
+      await edge('RECORD', true);
+      try {
+        await tap('PLAY');
+      } finally {
+        await edge('RECORD', false);
+      }
+      try {
+        await session.wait(200);
+        await expectDelta(() => rootEdge(62, true), [62, 65, 69, 72], [], 'record the opening Dm7 voicing');
+        try {
+          await pollEmulated(session, commits, (n) => (n ?? 0) > recordedBefore, {
+            emulatedMs: 1200,
+            intervalMs: 10,
+            message: 'native live recording places the held MIDI root',
+          });
+          await session.wait(150);
+          await expectDelta(() => edge('TRIG 15', true), [66], [65], 'record the mid-chord MAJ qualifier');
+          try {
+            await session.wait(200);
+          } finally {
+            await expectDelta(() => edge('TRIG 15', false), [65], [66], 'record the MAJ qualifier release');
+          }
+          await session.wait(150);
+        } finally {
+          await expectDelta(() => rootEdge(62, false), [], [62, 65, 69, 72], 'record the held root release');
+        }
+      } finally {
+        await tap('STOP');
+      }
+
+      await tap('NO');
+      const expectRecordedChange = async (pitch: number) => {
+        await outgoing();
+        await tap('PLAY');
+        try {
+          const wire: number[] = [];
+          const replay = await pollEmulated(
+            session,
+            async () => {
+              wire.push(...(await outgoing()));
+              return noteEvents(wire);
+            },
+            (notes) => notes.length >= 12,
+            { emulatedMs: 3000, intervalMs: 10, message: 'the recorded Dm7 plays both qualifier edges and releases' },
+          );
+          expect(replay).toHaveLength(12);
+          const notePitch = (a: { pitch: number }, b: { pitch: number }) => a.pitch - b.pitch;
+          const dm7 = [62, 65, 69, 72];
+          expect(replay.slice(0, 4).sort(notePitch)).toEqual(dm7.map((pitch) => ({ pitch, on: true })));
+          expect(replay.slice(4, 8)).toEqual([
+            { pitch: 65, on: false },
+            { pitch, on: true },
+            { pitch, on: false },
+            { pitch: 65, on: true },
+          ]);
+          expect(replay.slice(8).sort(notePitch)).toEqual(dm7.map((pitch) => ({ pitch, on: false })));
+        } finally {
+          await tap('STOP');
+        }
+      };
+      await expectRecordedChange(66);
+
+      // The qualifier press and release each land on a different grid step.
+      const pattern = await session.client.memPeek(0x4316501c);
+      if (!pattern) throw new Error('No active pattern');
+      const firstPageT2 = await Promise.all(
+        Array.from({ length: 16 }, (_, index) => session.client.memPeek(pattern + 0x6a5 + 2 * index)),
+      );
+      const recordedSteps = firstPageT2.flatMap((word, step) =>
+        word !== null && ((word >>> 16) & 1) !== 0 ? [step] : [],
+      );
+      expect(recordedSteps, 'opening, qualifier press, and qualifier release have their own trigs').toHaveLength(3);
+      const changedStep = recordedSteps[1]!;
+      const holdKey = async (key: string, action: () => Promise<unknown>) => {
+        await edge(key, true);
+        try {
+          await action();
+        } finally {
+          await edge(key, false);
+        }
+      };
+      const owner = 'core/services/track-keyboard';
+      const selectNotes = menuSelection(
+        session,
+        {
+          ...image.plan,
+          symbols: { [owner + '@0.1.0:notes_menu']: sym('notes_menu') },
+        },
+        owner,
+        tap,
+      );
+      await tap('PUSH B'); // CHORD
+      await tap('RIGHT'); // NOTES
+      await selectNotes('notes_menu', 0);
+      await tap('RIGHT'); // INSERT, SELECTOR, EDIT STEP.
+      await tap('DOWN');
+      await tap('DOWN');
+      await tap('YES'); // EDIT STEP
+      await tap('TRIG ' + (changedStep + 1));
+      await tap('PUSH B'); // MORE within the same draft.
+      await tap('DOWN');
+      await tap('RIGHT'); // F-sharp → G.
+      await tap('PUSH B'); // Return to the keys without saving.
+      await tap('PLAY');
+      await tap('STOP'); // The draft survives transport changes.
+      await expectChord(
+        async (down) => {
+          if (down) await tap('PUSH A');
+        },
+        [62, 67, 69, 72],
+        'the edited D7 trig on audition',
+      );
+      await tap('YES');
+      await expectRecordedChange(67);
+
+      await tap('PUSH B'); // CHORD
+      await tap('LEFT'); // Memory bank.
+      await expectDelta(() => rootEdge(62, true), [62, 65, 69, 72], [], 'hold Dm7 to store memory 1');
+      try {
+        await expectDelta(() => holdKey('FUNC', () => tap('TRIG 13')), [], [], 'storing memory 1 is silent');
+      } finally {
+        await expectDelta(() => rootEdge(62, false), [], [62, 65, 69, 72], 'release the saved Dm7');
+      }
+      await expectDelta(() => rootEdge(60, true), [60, 64, 67, 71], [], 'hold Cmaj7 to store memory 2');
+      try {
+        await expectDelta(() => holdKey('FUNC', () => tap('TRIG 14')), [], [], 'storing memory 2 is silent');
+        await expectDelta(() => tap('TRIG 13'), [63, 70], [64, 71], 'memory 1 transposes Dm7 to the held C root');
+        await expectDelta(() => tap('TRIG 14'), [64, 71], [63, 70], 'memory 2 recalls Cmaj7 with no shared-note retrig');
+      } finally {
+        await expectDelta(() => rootEdge(60, false), [], [60, 64, 67, 71], 'release the recalled Cmaj7');
+      }
+      await expectUsbChord(62, [62, 66, 69, 73], 'memory 2 follows a new root');
+      await tap('TRIG 14');
+      await expectUsbChord(62, [62, 65, 69, 72], 'tapping the active slot restores scale-based BUILD');
+      await session.expectNoFault('shared chord recording, editing and memories');
     },
   );
 });

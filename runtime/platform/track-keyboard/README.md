@@ -3,7 +3,9 @@
 The DTII OS 1.17 adapter adds ARP and KEYS after the original TRIG pages of
 every audio and MIDI track. It is part of the fork's hardware image
 (`canopy-overloop-prism`) and of any image built with `core/track-keyboard`.
-The image keeps the pattern storage and the hook sites; the player runs from
+The image keeps the pattern storage, the hook sites and the chord and
+arpeggiator engine (`track-keyboard.c`, so that the service file fits the
+runtime's staging buffer); the player runs from
 `services/track-keyboard.dks`, which the image asks the boot for itself, so
 it needs no module: it starts through its image tick once the file is
 loaded and plays through `core/keyboard-panel`, the KEYBOARD view handler.
@@ -70,7 +72,9 @@ an entry, choose a reference note, clear the recipe or configure a silent
 chord selector for a track. The APPLY row identifies the track and step
 when editing a step recipe. In grid recording,
 hold a step and use FUNC with the CHRD encoder click to edit its private
-recipe. In NOTES, RIGHT then EDIT STEP lights the existing note trigs.
+recipe. A saved chord or single played note opens the keyboard editor.
+Other steps open the detailed NOTES list. In NOTES, RIGHT then EDIT STEP
+lights the existing note trigs.
 Tap a lit TRIG to edit its step. PAGE moves through banks of 16 steps.
 You can also select a step with the arrow keys or LEVEL/DATA, then press YES.
 In PLAY, read-only rows show absolute note names from the saved recording,
@@ -83,6 +87,88 @@ encoder with steps held sets a lock. Clicking an
 encoder without turning clears its lock. The stock recorder chooses the
 step for played notes. The extension keeps up to 16 ordered pitches and
 their individual timing within each of 32 captured steps per pattern.
+A track allocates its temporary recording history on its first recorded
+note and reuses that memory across patterns.
+
+### Build chords
+
+Select **BUILD** with CHRD on KEYS or ARP, then press that encoder to open
+CHORD. In this view, TRIG 1–12 play C through B and
+UP/DOWN change the root octave. TRIG 13–16 select DIM, MIN, MAJ and SUS.
+With BUILD selected, the regular KEYBOARD mode uses the same twelve root
+pads, scale lights, and four chord-type pads. The octave set in CHORD
+applies in either view.
+The track's existing MIDI input also plays roots. In BUILD, the first four
+semitones of a configured silent selector octave or channel select the
+same four types. The rest of the reserved range stays silent.
+
+Use TYPE and EXT to assemble the shape, and VOIC to turn the chord through
+inversions. Set KEY to a major or natural minor key to derive the chord
+from the chosen root. EXT 7 then stacks the diatonic seventh. Holding a
+type key overrides the scale while held. Change TYPE, EXT, VOIC or KEY
+while holding a root to revoice the chord. The shared pitches sustain
+and new pitches start as the removed pitches release. STRM applies to
+the initial attack. ARP keeps its current gate and uses the new pitches
+on its existing beat grid. CHORD shows the voiced pitches. NO returns
+to the TRIG page and RIGHT opens NOTES.
+
+Turn VOIC past +3 to select **AUTO**. The first chord starts in root
+position when its pitches fit. Each following root tries to keep exact
+pitches in common with the last voicing, then uses the smallest total
+pitch movement to choose between equally good matches. It remembers the
+previous chord even after you lift its root. Overlapping roots keep
+common pitches sounding. A recorded trig saves the inversion chosen at
+its onset. A grid trig without a captured voicing uses root position.
+
+The audio-track panel recorder uses the native KEYBOARD mode. External
+MIDI can record roots on audio and MIDI tracks. A recorded root keeps a
+private USER recipe for the opening voicing and strum. Release the root
+to finish recording a held chord. Each change that lands on a free grid
+step becomes an editable trig of its own, with its original native
+microtiming and a LEN lock up to the next change or the root release.
+Changes inside one step stay on its timeline. If the destination already
+contains a trig or the keyboard's recording slots are full, the change
+stays on the earlier timeline. Older recordings still play from their
+original timeline. Their captured hold covers late changes when they
+inherit a shorter track LEN. Direct notes shared by adjacent recorded
+chords stay held during playback when the backend has voices for them.
+In step recording, hold KEYBOARD to use the BUILD root pads, scale
+lights, and chord-type pads. The chord-type pads set the voicing for
+the next root without placing a trig. Each recorded root stores its
+opening voicing. ARP can traverse the full chord on a one-voice track.
+
+The step keyboard shows the track, step, and selected voicing. Open it from
+a held step or from the NOTES step picker. TRIG 1–12 edit pitches in the
+active octave, starting at C. Play a routed MIDI note to edit the same draft.
+UP and DOWN change the octave. LEFT and RIGHT select the opening chord or a
+timed change. Press B for MORE, then use UP/DOWN to select a note and
+LEFT/RIGHT to edit it. The panel or MIDI keyboard replaces the selected
+pitch in MORE. Press C to select velocity or change timing when available.
+Press B again to return to KEYS. A named chord opens with its actual inversion.
+Saving pitch edits makes it a USER recipe on that step. In PLAY recordings,
+moving a pitch preserves its attack time, velocity and release. Press A to hear the selected voicing
+while transport is stopped. YES saves from either view, and NO discards the
+draft. Starting and stopping transport leaves the draft open on the same step.
+
+From a recorded step's NOTES view, open **CHORD CHANGES** to see its
+opening chord and timed voicings. Select START to audition the opening
+chord, or open a later row to audition, move it in 1/64-note increments,
+change its pitches, or delete it. Use LEFT and RIGHT on a value row.
+Use ACCEPT CHANGE to stage an edit
+and APPLY CHANGES to save the timeline. NO backs out of a draft.
+Audition is available while transport is stopped.
+
+Press LEFT in CHORD to show **MEMORY**. Play a chord, then hold FUNC and
+press TRIG 13–16 to save its voicing to M1–M4. Tap a populated pad to
+recall it. The saved intervals transpose with the root, including when
+playing from external MIDI. Recall while holding a root to revoice it
+and capture the change during live recording. Tap the active pad again
+to return to BUILD. The slots are saved with the track's pattern settings.
+
+Stock sample tracks use individually gated voices for live BUILD. If a
+four-note revoicing moves the stock voice, three held notes can retain
+its envelope. An available helper plays the replacement pitch. When
+the pattern has no available helper, those three pitches keep sounding.
 
 The pattern extension also carries track defaults, helper requests and
 sparse step locks. It is saved alongside the stock pattern and follows
@@ -91,6 +177,8 @@ into the firmware's working copy of the project, which a power cycle
 brings back, so the settings survive one without a project save
 (finding 374). Native grid track copy, paste, clear and undo also
 preserve the corresponding track settings, locks and recorded notes.
+Track paste reports CHORD STEPS FULL and keeps the destination intact when
+the keyboard's saved step slots cannot fit the source.
 Hold a trig in grid recording and press RECORD, STOP or PLAY to copy,
 paste or clear its locks and recipe. Repeat paste or clear on the same
 trig within four seconds to undo a shared edit. A clipboard operation that

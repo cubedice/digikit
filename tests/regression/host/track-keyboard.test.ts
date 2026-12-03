@@ -23,6 +23,7 @@ test('tracks own chord notes independently and schedule direct and arpeggiated p
         join(module, 'src/track-valid.c'),
         join(module, 'src/track-config.c'),
         join(module, 'src/track-service.c'),
+        join(module, 'src/track-capture.c'),
         join(module, 'src/track-pattern.c'),
         join(module, 'src/track-record.c'),
         join(module, 'src/track-native.c'),

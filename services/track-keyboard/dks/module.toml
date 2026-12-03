@@ -26,12 +26,13 @@ when = { sample_pool = "stock" }
 # Rust glue (src/lib.rs, src/seam.rs) with the C of the adapter that left the image, and the generated seam (src/seam.s: the vector
 # table, the thunks into the image, the copy of the image table). The C stays where it was, so its host tests do not move; it is
 # compiled with -DDK_SERVICE (src/tk-seam.h of core/track-keyboard reads the image table then). memcpy and memset are the
-# object's own (compiler_builtins), not the firmware's.
+# object's own (compiler_builtins), not the firmware's. The chord and arpeggiator engine (track-keyboard.c) stays in the image,
+# which the file reaches through the thunks of seam.s: it calls nothing of the service, and the file must fit the runtime's
+# staging buffer (stage_bytes of devices/*.toml).
 [[object]]
 path = "build/track-keyboard.dko.json"
 sources = [
     "Cargo.toml",
-    "../../../runtime/platform/track-keyboard/src/track-keyboard.c",
     "../../../runtime/platform/track-keyboard/src/track-canopy.c",
     "../../../runtime/platform/track-keyboard/src/track-service.c",
     "../../../runtime/platform/track-keyboard/src/track-runtime.c",
@@ -91,6 +92,13 @@ tk_stock_step_ref_drop = "cf.track_steps.fn.ref_drop"
 tk_stock_step_clip_set = "cf.track_steps.fn.clip_set"
 tk_stock_step_length = "cf.track_steps.fn.length"
 tk_seq_length_table = "cf.track_sequence.site.length_table"
+tk_seq_set_step_length = "cf.track_sequence.fn.set_step_length"
+tk_seq_record_position = "cf.track_sequence.fn.record_position"
+tk_seq_record_quantize = "cf.track_sequence.fn.record_quantize"
+tk_seq_enable_recorded_step = "cf.track_sequence.fn.enable_recorded_step"
+tk_seq_set_recorded_pitch = "cf.track_sequence.fn.set_recorded_pitch"
+tk_seq_set_recorded_velocity = "cf.track_sequence.fn.set_recorded_velocity"
+tk_seq_set_recorded_micro = "cf.track_sequence.fn.set_recorded_micro"
 tk_seq_retrig_state_lit = "cf.track_sequence.site.retrig_state_lit"
 tk_seq_audio_mute_lit = "cf.track_sequence.site.audio_mute_lit"
 tk_seq_audio_solo_lit = "cf.track_sequence.site.audio_solo_lit"

@@ -12,7 +12,7 @@ typedef struct {
 static Seen seen[128];
 static uint8_t count;
 static uint8_t selected;
-static uint16_t enabled, learning;
+static uint16_t enabled, learning, editing;
 static uint32_t routes[16];
 static int8_t octaves[TK_TRACKS], channels[TK_TRACKS];
 static bool masked, receive_notes = true;
@@ -99,6 +99,19 @@ void tk_runtime_midi_busy(void)
     ++busy_notices;
 }
 
+uint16_t tk_runtime_edit_mask(void)
+{
+    return editing;
+}
+
+bool tk_runtime_edit_note(uint8_t track, uint8_t pitch, uint8_t velocity)
+{
+    if (!(editing & (1u << track)))
+        return false;
+    record('E', track, 0, 0, pitch, velocity);
+    return true;
+}
+
 bool tk_runtime_learn_note(uint8_t track, uint8_t pitch, uint8_t velocity)
 {
     if (!(learning & (1u << track)))
@@ -156,6 +169,17 @@ void tk_service_clear_source(uint8_t track, uint8_t source, uint8_t channel)
 void tk_service_select_chord(uint8_t track, enum TkChord chord)
 {
     record('S', track, 0, 0, (uint8_t)chord, 0);
+}
+
+bool tk_service_select_key(uint8_t track, uint8_t source, uint8_t channel, uint32_t id,
+                           uint8_t pitch, bool down)
+{
+    (void)source;
+    (void)channel;
+    (void)id;
+    if (down)
+        tk_service_select_chord(track, (enum TkChord)(TK_CHORD_MAJ + pitch % 12u));
+    return false;
 }
 
 /* The tracks CANOPY plays through the track keyboard, and the controllers given to them (track-canopy.c). */
@@ -264,6 +288,25 @@ int main(void)
     uint8_t canceled = count;
     tk_midi_poll();
     assert(count == canceled);
+
+    /* Editor input uses literal notes, outside native recording and audition.
+     * A queued press still belongs to the editor if it closes first. */
+    editing = 1;
+    mode = TK_CAPTURE_LIVE;
+    tk_midi_poll();
+    assert(feed(2, 0x92, 37, 96));
+    tk_midi_poll();
+    expect_event(canceled, 'E', 0, 0, 0, 37, 96);
+    assert(count == canceled + 1);
+    assert(feed(2, 0x82, 37, 0));
+    assert(feed(2, 0x92, 39, 100));
+    editing = 0;
+    tk_midi_poll();
+    expect_event(canceled + 1, 'R', 0, TK_USB, 2, 37, 0);
+    assert(count == canceled + 2);
+    assert(feed(2, 0x82, 39, 0));
+    tk_midi_poll();
+    mode = TK_CAPTURE_OFF;
 
     /* The adapter keeps the existing native destination in mixed fan-out. */
     enabled = 1;

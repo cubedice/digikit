@@ -43,15 +43,16 @@ name = "tk_image"
 
 # The image keeps what the boot's project load and the stock firmware reach before a card service is bound: the pattern storage
 # and its hook entries, the parameter and seed validators, the pool frame writer, the hook entries of the sequencer, MIDI and step
-# paths (their calls into the player go through the forwarders), the TRIG title and the second interface slot (image.c). The
-# player, the TRIG and KEYS pages, the MIDI routes, capture, the pool admission and the runtime are C of this directory compiled
-# into the service file (services/track-keyboard/dks).
+# paths (their calls into the player go through the forwarders), the TRIG title, the step editor views, the chord and arpeggiator
+# engine the player drives (track-keyboard.c, kept here so that the service file fits the runtime's staging buffer) and the second
+# interface slot (image.c). The player, the TRIG and KEYS pages, the MIDI routes, capture, the pool admission and the runtime are
+# compiled into the service file (services/track-keyboard/dks).
 [[object]]
 path = "build/track-keyboard.dko.json"
 optional = ["rtm_is_type", "cp_valid", "ilp_event_pair", "instrument_lock_source", "instrument_locked_sound", "instrument_src_track_keyboard", "instrument_track_keyboard_lanes", "instrument_track_keyboard_legacy", "instrument_track_keyboard_locked_note", "instrument_track_keyboard_controller", "instrument_track_owned", "ip_glide_live_event"]
 sources = ["src/track-valid.c", "src/track-config.c", "src/track-pattern.c", "src/track-pattern-fw.c", "src/track-record.c", "src/track-pattern-hooks.s",
   "src/track-step-hooks.s", "src/track-midi-hooks.s", "src/track-sequence-hooks.s",
-  "src/track-pool.c", "src/track-pool-fw.c", "src/track-pool-hooks.s", "src/trig-title.s", "src/image.c", "src/seam.s", "src/seam-table.s"]
+  "src/track-timeline.c", "src/track-step-keys.c", "src/track-keyboard.c", "src/track-pool.c", "src/track-pool-fw.c", "src/track-pool-hooks.s", "src/trig-title.s", "src/image.c", "src/seam.s", "src/seam-table.s"]
 place = "cf.expansion"
 devices = ["dt2"]
 [object.externs]
@@ -77,6 +78,10 @@ tk_pattern_save_resume = "hook.cf.project.site.pattern_save.return"
 tk_pattern_load_resume = "hook.cf.project.site.pattern_load.return"
 tk_pattern_reset_resume = "hook.cf.project.site.pattern_reset.return"
 tk_pattern_track_clear_tail = "hook.cf.project.site.track_clear.tail"
+tk_pattern_track_restore_resume = "hook.cf.track_steps.site.track_restore_copy.return"
+tk_pattern_track_restore_refuse = "cf.track_steps.site.track_restore_refuse"
+tk_pattern_track_paste_resume = "hook.cf.track_steps.site.track_paste_copy.return"
+tk_pattern_track_paste_refuse = "cf.track_steps.site.track_paste_refuse"
 tk_step_copy_resume = "hook.cf.track_steps.site.copy.return"
 tk_step_paste_resume = "hook.cf.track_steps.site.paste.return"
 tk_step_clear_resume = "hook.cf.track_steps.site.clear.return"
@@ -179,6 +184,22 @@ to = "tk_pattern_track_clear_entry"
 
 [[claim]]
 resource = "cf.project.site.track_clear"
+
+[[op]]
+op = "hook"
+hook = "cf.track_steps.hook.track_restore_copy"
+to = "tk_pattern_track_restore_check"
+
+[[claim]]
+resource = "cf.track_steps.site.track_restore_copy"
+
+[[op]]
+op = "hook"
+hook = "cf.track_steps.hook.track_paste_copy"
+to = "tk_pattern_track_paste_check"
+
+[[claim]]
+resource = "cf.track_steps.site.track_paste_copy"
 
 [[op]]
 op = "hook"

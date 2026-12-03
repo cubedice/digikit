@@ -4,7 +4,13 @@
 
 #include <assert.h>
 
-static uint32_t blocks;
+static uint32_t blocks, policy_edit;
+
+uint32_t tk_pattern_fw_generation(uint32_t address)
+{
+    (void)address;
+    return policy_edit;
+}
 static TkPattern bank_a, bank_b;
 static TkNoteEvent events[64];
 static unsigned count;
@@ -37,6 +43,11 @@ bool tk_native_try_canopy_shadow(uint8_t track, uint8_t pitch, uint8_t velocity,
 uint32_t dkrt_blocks(void)
 {
     return blocks;
+}
+
+uint32_t tk_capture_midi_mode(void)
+{
+    return TK_CAPTURE_OFF;
 }
 
 uint32_t dkrt_irq_mask(void)
@@ -73,6 +84,7 @@ static void native_due(void)
     assert(!tk_sequence_wants_seed(id, 0, 4));
     assert(tk_trig_write(0, TK_CTL_POLY, true));
     assert(tk_trig_lock_write(0, 5, TK_CTL_POLY, false, false));
+    ++policy_edit;
     tk_sequence_drain(id, true, 0, lengths);
     assert(tk_sequence_wants_seed(id, 0, 4));
     assert(!tk_sequence_wants_seed(id, 0, 5));
@@ -165,13 +177,23 @@ static void prepared_destination(void)
     TkSequenceHit b = {
         .pattern = incoming, .track = 0, .step = 3, .count = 1, .notes = {{64, 91, 127}}};
     TkSequenceTarget target = {.address = incoming, .pattern = &destination, .blocked_tracks = 1};
-    tk_service_play_pattern(&bank_a);
+    tk_service_play_address((uint32_t)outgoing, &bank_a);
     tk_sequence_drain(outgoing, true, 0, lengths);
     tk_sequence_prepare(&target, 1);
     assert(!tk_sequence_wants_seed(incoming, 0, 3));
     target.blocked_tracks = 0;
     tk_sequence_prepare(&target, 1);
     assert(tk_sequence_wants_seed(outgoing, 0, 15));
+    assert(tk_sequence_wants_seed(incoming, 0, 3));
+
+    /* A queued pattern can change while its address and blocked mask stay put. */
+    destination.tracks[0].params.poly = false;
+    ++policy_edit;
+    tk_sequence_prepare(&target, 1);
+    assert(!tk_sequence_wants_seed(incoming, 0, 3));
+    destination.tracks[0].params.poly = true;
+    ++policy_edit;
+    tk_sequence_prepare(&target, 1);
     assert(tk_sequence_wants_seed(incoming, 0, 3));
 
     const unsigned before = count;
@@ -185,24 +207,25 @@ static void prepared_destination(void)
     assert(count == before + 3 && !events[before + 1].on);
     assert(events[before + 2].on && events[before + 2].pitch == 75);
     assert(tk_sequence_offer(TK_SEQUENCE_AUDIO, &a));
-    tk_service_play_pattern(&destination);
+    tk_service_play_address((uint32_t)incoming, &destination);
     tk_sequence_drain(incoming, true, 0, lengths);
     assert(count == before + 3); /* Neither a new note nor a cut at the boundary. */
 
     tk_sequence_reset();
-    tk_service_play_pattern(&bank_a);
+    tk_service_play_address((uint32_t)outgoing, &bank_a);
     tk_sequence_drain(outgoing, true, 0, lengths);
     tk_sequence_prepare(&target, 1);
     const unsigned before_direct = count;
     assert(tk_sequence_offer(TK_SEQUENCE_MIDI, &a));
     assert(tk_sequence_offer(TK_SEQUENCE_MIDI, &b));
-    tk_service_play_pattern(&destination);
+    tk_service_play_address((uint32_t)incoming, &destination);
     tk_sequence_drain(incoming, true, 0, lengths);
     assert(count == before_direct + 1 && events[before_direct].pitch == 75);
     tk_sequence_reset();
-    tk_service_play_pattern(&bank_a);
+    tk_service_play_address((uint32_t)outgoing, &bank_a);
     destination.tracks[0].params.poly = 0;
     destination.tracks[0].params.arp = 1;
+    ++policy_edit;
     destination.tracks[0].params.reset = TK_RESET_PATTERN;
     const TkSeed chord = {.count = 2, .notes = {{75, 94, 0, 0}, {79, 90, 0, 0}}};
     assert(tk_pattern_set_seed(&destination, 0, 3, &chord));
@@ -212,7 +235,7 @@ static void prepared_destination(void)
     assert(tk_sequence_offer(TK_SEQUENCE_AUDIO, &b));
     tk_sequence_drain(outgoing, true, 0, lengths);
     assert(count == before_arp + 1 && events[before_arp].pitch == 75);
-    tk_service_play_pattern(&destination);
+    tk_service_play_address((uint32_t)incoming, &destination);
     tk_service_boundary();
     tk_service_tick(125000, 14400);
     assert(count == before_arp + 3 && events[before_arp + 2].on &&
@@ -243,7 +266,7 @@ static void recorded_notes(void)
     assert(seed->notes[0].gate_ticks == 2160000u && seed->notes[1].gate_ticks == 4320000u);
     const TkSeed stock = {.count = 1, .notes = {{60, 100, 0, 0}}};
     count = 0;
-    assert(tk_service_seed_for(&bank_a, 0, 13, &stock));
+    assert(tk_service_seed_for(&bank_a, 0, 13, &stock, false));
     assert(count == 2 && events[0].on && events[1].on);
     assert(events[0].pitch == 67 && events[0].velocity == 91);
     assert(events[1].pitch == 60 && events[1].velocity == 75);
@@ -347,7 +370,7 @@ static void recorded_held_chord(void)
      * single attack on playback, while the longer roll above is preserved. */
     count = 0;
     const TkSeed stock = {.count = 1, .notes = {{60, 100, 0, 0}}};
-    assert(tk_service_seed_for(&bank_a, 0, 6, &stock));
+    assert(tk_service_seed_for(&bank_a, 0, 6, &stock, false));
     assert(count == 2 && events[0].on && events[1].on);
     assert(events[0].pitch == 60 && events[1].pitch == 64 && events[1].velocity == 85);
     assert(chord->notes[1].delay_us == 10000);

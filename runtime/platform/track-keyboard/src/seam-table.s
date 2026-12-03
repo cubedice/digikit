@@ -6,8 +6,8 @@
     .globl tk_image
 tk_image:
     .long 0x544b5331
-    .long 9
-    .long 68
+    .long 15
+    .long 110
     .long tk_defaults
     .long tk_track_defaults
     .long tk_rate_division
@@ -24,6 +24,7 @@ tk_image:
     .long tk_pattern_attach_batch
     .long tk_pattern_has_track
     .long tk_pattern_step_attachment
+    .long tk_pattern_set_attachment
     .long tk_pattern_fw_changed
     .long tk_pattern_fw_existing
     .long tk_pattern_fw_get
@@ -32,7 +33,10 @@ tk_image:
     .long tk_pattern_fw_revision
     .long tk_pattern_fw_selected
     .long tk_pattern_fw_track_base
-    .long tk_pattern_fw_work_write
+    .long tk_pattern_fw_work_poll
+    .long tk_pattern_fw_read
+    .long tk_pattern_fw_generation
+    .long tk_pattern_fw_dirty
     .long tk_pool_can_start
     .long tk_pool_capacity
     .long tk_pool_link_chord
@@ -59,6 +63,44 @@ tk_image:
     .long pp_current_pattern
     .long pp_selected_tempo
     .long pp_transport_running
+    .long tk_timeline_open
+    .long tk_timeline_close
+    .long tk_step_keys_init
+    .long tk_step_keys_open
+    .long tk_step_keys_close
+    .long tk_step_keys_active
+    .long tk_step_keys_note
+    .long tk_step_keys_led
+    .long tk_build_chord
+    .long tk_memory_chord
+    .long tk_resolve_build
+    .long tk_build_scale
+    .long tk_build_limit
+    .long tk_held_build
+    .long tk_set_build
+    .long tk_set_memory
+    .long tk_revoice_build
+    .long tk_init
+    .long tk_set_backend
+    .long tk_set_copies
+    .long tk_configure
+    .long tk_arp_traversal
+    .long tk_press
+    .long tk_press_gesture
+    .long tk_release
+    .long tk_pedal
+    .long tk_clear_source
+    .long tk_panic
+    .long tk_mute_output
+    .long tk_retire_arp
+    .long tk_manual_retrig_voice
+    .long tk_retrig_live
+    .long tk_seed
+    .long tk_stop_seed
+    .long tk_stop_transport
+    .long tk_pattern_boundary
+    .long tk_valid_tempo
+    .long tk_tick
     .long cp_valid
     .long ilp_event_pair
     .long instrument_lock_source

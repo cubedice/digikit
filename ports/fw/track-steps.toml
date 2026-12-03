@@ -133,3 +133,61 @@ rule = { kind = "cf_window_hash", search_len = 88, offset = 0, len = 6, sha256 =
 mark = "D"
 users = ["core/track-keyboard", "core/services/track-keyboard"]
 doc = "Return a track's native sequence length in steps."
+
+[[site]]
+name = "cf.track_steps.site.track_restore_copy"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 16, offset = 0, len = 6, sha256 = "9b1af1c93ae09aaa2a9c305b1fca3f9f6c5b71a71af717734029c6070208800f" }
+mark = "D"
+users = ["core/track-keyboard"]
+doc = "DT2 1.17 0x4005744e: first track memcpy in clipboard restore, before copying the lock and note tables."
+
+[[hook]]
+name = "cf.track_steps.hook.track_restore_copy"
+site = "cf.track_steps.site.track_restore_copy"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { clobbers = ["d0-d1", "a0-a1", "ccr"] }
+mark = "D"
+users = ["core/track-keyboard"]
+doc = "Preflight the keyboard attachment before restoring this track."
+
+[[site]]
+name = "cf.track_steps.site.track_restore_refuse"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 16, offset = 0, len = 4, sha256 = "7233c003b70274f90de011b9d36e92bd3fcb6e7e82b07b14332732fa80374867" }
+mark = "D"
+users = ["core/track-keyboard"]
+doc = "DT2 1.17 0x40057638: existing failure branch clears the return value and releases the clipboard reference."
+
+[[site]]
+name = "cf.track_steps.site.track_paste_copy"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 16, offset = 0, len = 6, sha256 = "52414ba62fb28371f74b2638d5ab7dda8afc14c2dee56676a10a46205da5114a" }
+mark = "D"
+users = ["core/track-keyboard"]
+doc = "DT2 1.17 0x400583a4: first live destination write in track paste. The previous native copy built its undo snapshot."
+
+[[hook]]
+name = "cf.track_steps.hook.track_paste_copy"
+site = "cf.track_steps.site.track_paste_copy"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = ["a2", "a3"], clobbers = ["d0-d1", "a0-a1", "ccr"] }
+mark = "D"
+users = ["core/track-keyboard"]
+doc = "Preflight the keyboard attachment before replacing the native destination."
+
+[[site]]
+name = "cf.track_steps.site.track_paste_refuse"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 16, offset = 0, len = 6, sha256 = "b79b3632e6b352d3d0cf3bc4676feadea12564d70d94592faa0a8aa87b7b57f4" }
+mark = "D"
+users = ["core/track-keyboard"]
+doc = "DT2 1.17 0x400585aa: existing failed-paste branch clears the return value and releases both clipboard references."

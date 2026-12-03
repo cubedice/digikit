@@ -5,23 +5,24 @@ import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { liveProtocol } from '@digi/regression/runtime/protocol.ts';
+import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { withSession } from '@digi/regression/session-handle.ts';
-import { freeClock, waitClock } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { trackKeyboardCard, trackKeyboardSymbols } from './track-card.ts';
 
-// The settings of track 1, the first TkTrackConfig of the record (56 bytes on the ColdFire): POLY at +1, the chord at +8, the
+// The settings of track 1, the first TkTrackConfig of the record: POLY at +1, the chord at +8, the
 // override at +55.
 // The firmware's boot record writer alone (DKRT_SAVE_MODE bit 1, finding 40): what its power-off path stores. No serialization of
 // the project runs, so only what is already in the working copy comes back.
 const BOOT_RECORD_ONLY = 2;
+const WORK_A01 = 0x4099d588 + 0x310;
 
 describeOn('dt2', 'track keyboard settings in the working copy', () => {
   const handle = withSession({ ...trackKeyboardCard(liveOptions('dt2', { fresh: true })), dsp: 'sharc', restart: false });
 
   test('a KEYS edit comes back after the boot record alone is written, also when the pattern is left at once', { timeout: 600_000 }, async () => {
     const { session } = handle;
-    const image = await prepareRuntimePlanModulesOffline(session.options, session.runDir, session.runDir, ['DKRT_BOOT', 'DKRT_SAVE_MODE', 'tk_work_info'], {
+    const image = await prepareRuntimePlanModulesOffline(session.options, session.runDir, session.runDir, ['DKRT_BOOT', 'DKRT_SAVE_MODE', 'tk_work_info', 'pattern_slots'], {
       modules: ['core/track-keyboard', 'core/health'],
     });
     let sym = (name: string) => planSymbol(image.plan, name);
@@ -32,7 +33,10 @@ describeOn('dt2', 'track keyboard settings in the working copy', () => {
       const at = async (offset: number) => (await word(editing + (offset & ~3))) >>> (8 * (3 - (offset & 3))) & 0xff;
       return { poly: await at(1), chord: await at(8), override: await at(55) };
     };
+    const editingPattern = () => word(sym('editing_pattern'));
     const writes = () => word(sym('tk_work_info'));
+    const refusals = () => word(sym('tk_work_info') + 4);
+    const setWord = (addr: number, value: number) => session.client.call('mem.cf.poke', { addr, value });
     const boot = async () => {
       await expectRuntimeUi(session, image.plan, session.runDir, { emulatedMs: 180_000 });
       sym = await trackKeyboardSymbols(session, image.plan);
@@ -61,32 +65,57 @@ describeOn('dt2', 'track keyboard settings in the working copy', () => {
       await tap('SRC');
       for (let page = 0; page < 4; page++) await tap('PAGE TRIG');
     };
+    expect(await word(sym('pattern_slots')), 'visiting a pristine pattern allocates no attachment').toBe(0);
     expect(await track1(), 'a fresh pattern keeps the defaults').toMatchObject({ poly: 0, override: 0 });
 
-    // 1. POLY and MAJ on A01's track 1, no project save, then two quiet seconds.
+    // 1. POLY and MAJ on A01's track 1, without a project save.
+    const a01 = await editingPattern();
+    const before = await writes();
     await keys();
     await turn(1, 12);
     await turn(2, 4);
     expect(await track1()).toEqual({ poly: 1, chord: 1, override: 1 });
-    const before = await writes();
-    await waitClock(freeClock(session), 3000);
-    expect(await writes(), 'the edit reached the working copy after it settled').toBeGreaterThan(before);
+    await pollEmulated(session, writes, (n) => n > before, {
+      emulatedMs: 3000,
+      message: 'the edit reaches the working copy',
+    });
     await restart();
     expect(await track1(), 'the boot brings the KEYS settings back without a save').toEqual({ poly: 1, chord: 1, override: 1 });
 
-    // 2. CHRD to MIN, and A02 at once (well inside the two seconds): leaving the pattern writes it.
+    // 2. Leave a dirty pattern while its native working record is unavailable.
+    // The adapter must keep its queued write until the record becomes available again.
+    const previousWrites = await writes();
+    const previousRefusals = await refusals();
+    expect(await word(WORK_A01)).toBe(4);
+    await setWord(WORK_A01, 0);
     await keys();
     await turn(2, 16); // MAJ (1) to MIN (5), four ticks a chord
     expect(await track1()).toMatchObject({ chord: 5 });
     await tap('PTN');
     await tap('TRIG 2');
-    await waitClock(freeClock(session), 500);
+    await pollEmulated(session, editingPattern, (address) => address !== 0 && address !== a01, {
+      emulatedMs: 500,
+      message: 'the keyboard service switches from A01 to A02',
+    });
+    await pollEmulated(session, refusals, (n) => n > previousRefusals, {
+      emulatedMs: 500,
+      message: 'leaving the dirty pattern attempts its write',
+    });
+    expect(await writes(), 'the unavailable record was untouched').toBe(previousWrites);
+    expect(await word(sym('pattern_slots') + 4), 'visiting A02 leaves its attachment unallocated').toBe(0);
+    await setWord(WORK_A01, 4);
+    await pollEmulated(session, writes, (n) => n > previousWrites, {
+      emulatedMs: 1800,
+      message: 'the former pattern is retried after the record returns',
+    });
     await restart();
     await tap('PTN');
     await tap('TRIG 1');
-    await waitClock(freeClock(session), 500);
+    await pollEmulated(session, editingPattern, (address) => address === a01, {
+      emulatedMs: 500,
+      message: 'the keyboard service returns to A01 after reboot',
+    });
     expect(await track1(), 'the edit made just before leaving the pattern came back').toEqual({ poly: 1, chord: 5, override: 1 });
-    expect(await word(sym('tk_work_info') + 4), 'every pattern had a record in the working copy').toBe(0);
     await session.expectNoFault('track keyboard settings in the working copy');
   });
 });

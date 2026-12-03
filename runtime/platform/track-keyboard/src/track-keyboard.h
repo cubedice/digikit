@@ -30,11 +30,41 @@ enum TkChord {
     TK_CHORD_USER,
     TK_CHORD_MAJ7,
     TK_CHORD_AUG,
+    TK_CHORD_BUILD,
     TK_CHORD_COUNT
 };
 enum TkVoicing { TK_VOICE_CLOSE, TK_VOICE_OPEN, TK_VOICE_INV1, TK_VOICE_INV2 };
 enum TkLane { TK_DIRECT, TK_ARP };
 enum TkSource { TK_PANEL, TK_USB, TK_DIN, TK_SEQUENCER };
+
+enum TkBuildType { TK_BUILD_AUTO, TK_BUILD_DIM, TK_BUILD_MIN, TK_BUILD_MAJ, TK_BUILD_SUS };
+enum TkBuildExtension {
+    TK_BUILD_TRI,
+    TK_BUILD_6,
+    TK_BUILD_7,
+    TK_BUILD_M7,
+    TK_BUILD_ADD9,
+    TK_BUILD_9
+};
+enum {
+    TK_BUILD_NOTES = 4,
+    TK_BUILD_MINOR_C = 13,
+    TK_BUILD_LAST_KEY = 24,
+    TK_BUILD_MAX_INV = 3,
+    TK_BUILD_AUTO_INV = TK_BUILD_MAX_INV + 1
+};
+
+typedef struct {
+    uint8_t type, extension, key; /* Key: 0 off, then C through B major and natural minor. */
+    int8_t inversion;
+} TkBuild;
+
+static inline bool tk_valid_build(TkBuild build)
+{
+    return build.type <= TK_BUILD_SUS && build.extension <= TK_BUILD_9 &&
+           build.key <= TK_BUILD_LAST_KEY && build.inversion >= -TK_BUILD_MAX_INV &&
+           build.inversion <= TK_BUILD_AUTO_INV;
+}
 
 typedef struct {
     uint8_t arp, poly, order, gate, rate;
@@ -46,6 +76,28 @@ typedef struct {
 } TkParams;
 
 typedef struct {
+    uint8_t count, pitches[TK_BUILD_NOTES]; /* Ascending MIDI pitches. */
+} TkVoicingReference;
+
+enum { TK_CHORD_MEMORIES = 4 };
+
+typedef struct {
+    uint8_t count;
+    int8_t intervals[TK_BUILD_NOTES];
+} TkChordMemory;
+
+static inline bool tk_valid_memory(const TkChordMemory *memory)
+{
+    if (memory->count > TK_BUILD_NOTES)
+        return false;
+    for (uint8_t i = 0; i < memory->count; ++i)
+        if (memory->intervals[i] == INT8_MIN ||
+            (i && memory->intervals[i] <= memory->intervals[i - 1]))
+            return false;
+    return true;
+}
+
+typedef struct {
     int8_t interval;
     uint8_t velocity;
 } TkRecipeNote;
@@ -55,17 +107,49 @@ typedef struct {
     TkRecipeNote notes[TK_NOTES];
 } TkRecipe;
 
+/* Resolve a named chord exactly as a native trig would voice it. */
+bool tk_fixed_chord_recipe(const TkParams *params, uint8_t root, TkRecipe *out);
+
 typedef struct {
     uint8_t pitch, velocity;
     uint32_t delay_us;
     uint64_t gate_ticks;
 } TkSeedNote;
 
+/* A series of changes to the one recorded root. The pitch word contains
+ * four 7-bit MIDI pitches and a 4-bit count, in ascending order. */
 typedef struct {
-    uint8_t count;
+    uint32_t ticks, voicing;
+} TkVoicingChange;
+
+enum { TK_MAX_VOICING_CHANGES = TK_NOTES - 1 };
+
+static inline unsigned tk_voicing_count(uint32_t voicing)
+{
+    return voicing >> 28;
+}
+
+static inline uint8_t tk_voicing_pitch(uint32_t voicing, unsigned index)
+{
+    return (uint8_t)((voicing >> (7u * index)) & 127u);
+}
+
+typedef struct {
+    uint8_t count, change_count;
+    uint8_t previous_step,
+        next_step; /* One-based linked chord changes, zero for an ordinary phrase. */
     uint64_t length_ticks;
-    TkSeedNote notes[TK_NOTES];
+    union {
+        TkSeedNote notes[TK_NOTES];
+        struct {
+            TkSeedNote root;
+            TkVoicingChange changes[TK_MAX_VOICING_CHANGES];
+        } revoice;
+    };
 } TkSeed;
+_Static_assert(sizeof(TkSeedNote) + sizeof(TkVoicingChange) * TK_MAX_VOICING_CHANGES <=
+                   sizeof(TkSeedNote) * TK_NOTES,
+               "revoicing fits inside the existing seed note storage");
 
 #define TK_COPIES 3 /* the most chord notes a backend plays as copies of one voice (finding 375) */
 
@@ -75,7 +159,7 @@ typedef struct {
     /* A chord the backend plays from this one note: the other notes, in semitones from it. */
     uint8_t copies;
     int8_t intervals[TK_COPIES];
-    bool manual_retrig;
+    bool manual_retrig, independent_chord;
 } TkNoteEvent;
 
 /* Return false to decline an onset. Accept every release for any accepted onset.
@@ -88,6 +172,8 @@ typedef struct {
     uint8_t source, channel, pitch, velocity, glide_ticket;
     int8_t retrig_rate;
     bool down, stolen;
+    TkBuild build;
+    TkChordMemory memory;
 } TkKey;
 
 typedef struct {
@@ -103,6 +189,9 @@ typedef struct {
 typedef struct {
     TkParams params;
     TkRecipe user;
+    TkBuild build;
+    TkVoicingReference build_reference;
+    TkChordMemory memory;
     TkKey keys[TK_KEYS]; /* In physical press order, with pedal ownership. */
     uint16_t pedal[3];
     TkPitch direct[TK_NOTES], candidates[TK_CANDIDATES];
@@ -120,6 +209,7 @@ typedef struct {
     bool playing, swung, have_last, have_cycle, blend, muted;
     TkSeed seed;
     uint16_t seed_started;
+    uint8_t seed_change;
     TkOutput output;
     void *context;
 } TkState;
@@ -127,6 +217,21 @@ typedef struct {
 TkParams tk_defaults(void);
 bool tk_valid(const TkParams *params);
 bool tk_valid_recipe(const TkRecipe *recipe);
+/* Resolve up to four pitches in sounding order, relative to the root. */
+TkRecipe tk_build_chord(TkBuild build, uint8_t root, uint8_t limit);
+TkRecipe tk_memory_chord(const TkChordMemory *memory, uint8_t root, uint8_t limit);
+/* Choose a concrete inversion for AUTO against the preceding live voicing. */
+TkBuild tk_resolve_build(TkBuild build, uint8_t root, uint8_t limit,
+                         const TkVoicingReference *reference);
+/* Pitch-class bits for the key; with KEY off, every pitch class is available. */
+uint16_t tk_build_scale(uint8_t key);
+uint8_t tk_build_limit(const TkState *state);
+TkRecipe tk_held_build(const TkState *state, uint8_t root);
+/* BUILD settings are read only at note-on. A held root keeps its voicing. */
+void tk_set_build(TkState *state, TkBuild build);
+void tk_set_memory(TkState *state, const TkChordMemory *memory);
+/* Apply the current builder settings to held live roots. Sequencer seeds keep their snapshot. */
+void tk_revoice_build(TkState *state);
 bool tk_rate_division(uint8_t rate, uint8_t *numerator, uint8_t *denominator);
 void tk_init(TkState *state, TkOutput output, void *context);
 void tk_set_backend(TkState *state, uint8_t max_voices, bool mix_direct_and_arp);

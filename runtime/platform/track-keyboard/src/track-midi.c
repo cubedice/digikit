@@ -22,13 +22,13 @@ enum MidiKind { MIDI_PRESS, MIDI_RELEASE, MIDI_PEDAL, MIDI_RESET, MIDI_SELECT };
 
 typedef struct {
     uint32_t time;
-    uint16_t tracks, record;
+    uint16_t tracks, record, edited;
     uint8_t kind, route, note, value;
     bool step;
 } MidiEvent;
 
 typedef struct {
-    uint16_t tracks, claimed, recorded;
+    uint16_t tracks, claimed, recorded, selectors;
     uint8_t route, note;
     bool used, stock, disconnected;
 } MidiKey;
@@ -65,7 +65,7 @@ static NativeBypass bypass[2];
 /* Overflowing or deliberately canceled strikes still own their next release. */
 static uint32_t ignored[MIDI_ROUTES][4];
 static uint16_t assigned[MIDI_ROUTES], pedals[MIDI_ROUTES];
-static uint16_t active, learning, panic, key_slots;
+static uint16_t active, learning, edit_tracks, panic, key_slots;
 static int8_t selector_octave[TK_TRACKS], selector_channel[TK_TRACKS];
 static uint8_t write_at, read_at, rx_ports;
 static bool busy;
@@ -81,7 +81,7 @@ static bool enqueue_capture(uint8_t kind, uint16_t tracks, uint8_t route, uint8_
     if (!tracks)
         return true;
     unsigned queued = (write_at + MIDI_QUEUE - read_at) % MIDI_QUEUE;
-    bool onset = kind == MIDI_PRESS || kind == MIDI_SELECT || (kind == MIDI_PEDAL && value);
+    bool onset = kind == MIDI_PRESS || ((kind == MIDI_SELECT || kind == MIDI_PEDAL) && value);
     if (onset && queued >= MIDI_QUEUE - 1u - MIDI_RELEASE_RESERVE) {
         busy = true;
         return false;
@@ -95,6 +95,7 @@ static bool enqueue_capture(uint8_t kind, uint16_t tracks, uint8_t route, uint8_
     queue[write_at] = (MidiEvent){.time = record ? dkrt_blocks() : 0,
                                   .tracks = tracks,
                                   .record = record,
+                                  .edited = kind == MIDI_PRESS ? tracks & edit_tracks : 0,
                                   .kind = kind,
                                   .route = route,
                                   .note = note,
@@ -114,9 +115,12 @@ static void revoke(uint16_t tracks)
 {
     active &= (uint16_t)~tracks;
     learning &= (uint16_t)~tracks;
+    edit_tracks &= (uint16_t)~tracks;
     for (unsigned i = 0; i < key_slots; ++i)
-        if (keys[i].used)
+        if (keys[i].used) {
             keys[i].tracks &= (uint16_t)~tracks;
+            keys[i].selectors &= (uint16_t)~tracks;
+        }
     for (unsigned i = 0; i < MIDI_ROUTES; ++i) {
         assigned[i] &= (uint16_t)~tracks;
         pedals[i] &= (uint16_t)~tracks;
@@ -175,6 +179,12 @@ static void dispatch(const MidiEvent *event)
     for (uint8_t track = 0; track < TK_TRACKS; ++track) {
         if (!(event->tracks & track_bit(track)))
             continue;
+        /* A note intended for an editor that has since closed must
+         * never fall through to the keyboard or recorder. */
+        if (event->edited & track_bit(track)) {
+            tk_runtime_edit_note(track, event->note, event->value);
+            continue;
+        }
         if (event->record & track_bit(track))
             tk_capture_input_at(track, source, channel, event->note, event->note, event->value,
                                 event->step, event->time);
@@ -198,8 +208,10 @@ static void dispatch(const MidiEvent *event)
             tk_service_clear_source(track, source, channel);
             break;
         case MIDI_SELECT:
-            tk_service_select_chord(track, (enum TkChord)(TK_CHORD_MAJ + event->note % 12));
-            tk_capture_shape_changed(track);
+            if (!tk_service_select_key(track, source, channel, event->note, event->note,
+                                       event->value != 0) &&
+                event->value)
+                tk_capture_shape_changed(track);
             break;
         }
     }
@@ -219,7 +231,7 @@ static void disconnect_port(uint8_t port)
     }
     for (unsigned i = 0; i < key_slots; ++i)
         if (keys[i].used && keys[i].route / MIDI_CHANNELS == port) {
-            keys[i].tracks = 0;
+            keys[i].tracks = keys[i].selectors = 0;
             keys[i].disconnected = true;
         }
     for (uint8_t i = read_at; i != write_at; i = (uint8_t)((i + 1u) % MIDI_QUEUE))
@@ -245,7 +257,8 @@ void tk_midi_poll(void)
             disconnect_port(port);
 
     uint16_t enabled = 0;
-    uint16_t learned = tk_runtime_learn_mask();
+    uint16_t edited = tk_runtime_edit_mask();
+    uint16_t learned = tk_runtime_learn_mask() | edited;
     int8_t octaves[TK_TRACKS], channels[TK_TRACKS];
     for (uint8_t track = 0; track < TK_TRACKS; ++track) {
         octaves[track] = -1;
@@ -267,6 +280,7 @@ void tk_midi_poll(void)
     busy = false;
     active = enabled;
     learning = learned;
+    edit_tracks = edited;
     for (unsigned i = 0; i < TK_TRACKS; ++i) {
         selector_octave[i] = octaves[i];
         selector_channel[i] = channels[i];
@@ -310,7 +324,7 @@ static int controller(uint8_t route, uint8_t note, uint8_t value, uint32_t nativ
             if (tracks)
                 for (unsigned i = 0; i < key_slots; ++i)
                     if (keys[i].used && keys[i].route == route)
-                        keys[i].tracks = 0;
+                        keys[i].tracks = keys[i].selectors = 0;
             assigned[route] = 0;
         }
         enqueue(note == 120 || note == 123 ? MIDI_RESET : MIDI_PEDAL, tracks, route, 0, 0);
@@ -375,6 +389,7 @@ static int note_message(uint8_t route, bool on, uint8_t note, uint8_t value, uin
             uint16_t recording = on ? 0 : key->recorded;
             if (!on) {
                 enqueue_capture(MIDI_RELEASE, key->tracks, route, note, 0, recording, false);
+                enqueue(MIDI_SELECT, key->selectors, route, note, 0);
                 key->used = false;
                 while (key_slots && !keys[key_slots - 1].used)
                     --key_slots;
@@ -427,12 +442,14 @@ static int note_message(uint8_t route, bool on, uint8_t note, uint8_t value, uin
     uint32_t mode = tk_capture_midi_mode();
     uint16_t record = mode == TK_CAPTURE_OFF ? 0 : (tracks & active & (uint16_t)~learning);
     bool step_entry = mode == TK_CAPTURE_STEP || mode == TK_CAPTURE_HELD;
-    enqueue(MIDI_SELECT, select, route, note, value);
+    if (!enqueue(MIDI_SELECT, select, route, note, value))
+        select = 0;
     if (!enqueue_capture(MIDI_PRESS, tracks, route, note, value, record, step_entry))
         tracks = record = 0;
-    assigned[route] |= tracks;
+    assigned[route] |= tracks | select;
     *free_key = (MidiKey){.tracks = tracks,
                           .claimed = owned,
+                          .selectors = select,
                           .recorded = record,
                           .route = route,
                           .note = note,

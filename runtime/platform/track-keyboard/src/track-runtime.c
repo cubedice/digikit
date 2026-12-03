@@ -6,6 +6,8 @@
 #include "track-pattern-fw.h"
 #include "track-pool.h"
 #include "track-sequence.h"
+#include "track-step-keys.h"
+#include "track-timeline.h"
 #include "tk-seam.h"
 
 #include "dkrt.h"
@@ -34,7 +36,13 @@ static uint32_t stopped_boundary;
 static bool was_running;
 static uint16_t registered;
 static uint8_t kind[TK_TRACKS], panel_track[TK_NOTES];
-static uint16_t panel_claims, canceled_panel;
+static uint8_t keyboard_track = TK_TRACKS;
+static uint16_t panel_claims, canceled_panel, build_claims, selector_claims, chord_keys;
+extern uint16_t tk_chord_view_scale(uint8_t track);
+extern uint8_t tk_chord_view_type(uint8_t track);
+extern bool tk_chord_view_memories(uint8_t track);
+extern int tk_chord_memory_led(uint8_t slot);
+extern uint8_t tk_chord_view_root_base(void);
 /* The claims of TRIG presses outside keyboard mode (tk_panel_trig_on): each belongs to its key's track, so the keyboard's focus
  * leaves them alone and only their release (or a cancel) ends them. */
 static uint16_t trig_claims;
@@ -42,11 +50,6 @@ static uint8_t retrig_track[TK_NOTES];
 static uint16_t retrig_keys;
 volatile uint32_t tk_panel_claim_hits;
 static bool polling;
-/* The working copy of the edited pattern (keep_working_copy): its address, the fingerprint of its settings, when they last
- * changed, whether the working copy is behind them, and the block of the last look. */
-static uint32_t work_pattern, work_print, work_changed, work_looked;
-static bool work_behind;
-static void keep_working_copy(uint32_t now);
 static TkNotesDraft draft;
 static dk_ui_menu *notes_menu, *note_menu, *selector_menu, *pool_menu;
 static bool notes_dirty, notes_choosing_step, notes_existing_step;
@@ -54,6 +57,7 @@ static uint8_t note_bank;
 static uint16_t note_steps, pool_eligible;
 static uint32_t notes_title_at, notes_title_key;
 static void picker_enter(void);
+static bool open_step_keys(void);
 static uint8_t pool_owner;
 static int32_t note_index, note_offset, note_velocity;
 static int32_t selector_octave, selector_channel;
@@ -80,6 +84,8 @@ static void notes_update_title(void)
 
 static void close_notes(void)
 {
+    tk_step_keys_close();
+    tk_timeline_close();
     if (pool_menu && dk_ui_menu_is_open(pool_menu))
         dk_ui_menu_close(pool_menu);
     if (selector_menu && dk_ui_menu_is_open(selector_menu))
@@ -115,6 +121,16 @@ bool tk_runtime_learn_note(uint8_t track, uint8_t pitch, uint8_t velocity)
     return true;
 }
 
+uint16_t tk_runtime_edit_mask(void)
+{
+    return tk_step_keys_active(draft.track) ? (uint16_t)(1u << draft.track) : 0;
+}
+
+bool tk_runtime_edit_note(uint8_t track, uint8_t pitch, uint8_t velocity)
+{
+    return tk_step_keys_note(track, pitch, velocity);
+}
+
 static uint32_t pattern_snapshot(void)
 {
     uint32_t flags = pp_position[5], audible = pp_position[6], committed = pp_position[3];
@@ -127,9 +143,18 @@ static uint32_t pattern_snapshot(void)
 
 void tk_panel_cancel(void)
 {
-    for (uint8_t key = 0; key < TK_NOTES; ++key)
-        if (panel_claims & (1u << key))
+    keyboard_track = TK_TRACKS;
+    for (uint8_t key = 0; key < TK_NOTES; ++key) {
+        if (build_claims & (1u << key))
+            tk_service_build_type(panel_track[key], TK_PANEL, 0, key,
+                                  (uint8_t)(TK_BUILD_DIM + key - 12u), false);
+        else if (panel_claims & (1u << key)) {
+            if (selector_claims & (1u << key))
+                tk_service_select_key(panel_track[key], TK_PANEL, 0, key, 0, false);
             tk_service_release(panel_track[key], TK_PANEL, 0, key);
+        }
+    }
+    build_claims = selector_claims = 0;
     canceled_panel |= panel_claims;
     panel_claims = 0;
     trig_claims = 0;
@@ -148,10 +173,34 @@ static void clear_retrigs(void)
 void tk_panel_focus(uint32_t track)
 {
     for (uint8_t key = 0; key < TK_NOTES; ++key)
-        if ((panel_claims & ~trig_claims & (1u << key)) && panel_track[key] != track) {
+        if ((panel_claims & ~(trig_claims | chord_keys) & (1u << key)) &&
+            panel_track[key] != track) {
             tk_panel_cancel();
-            return;
+            break;
         }
+    keyboard_track = track < TK_TRACKS ? (uint8_t)track : TK_TRACKS;
+}
+
+/* BUILD uses the same chromatic roots and silent modifiers in CHORD
+ * and in the stock keyboard, including live and step recording. */
+uint32_t tk_panel_build_key(uint32_t key, uint32_t track)
+{
+    if (key >= 16u || track >= TK_TRACKS ||
+        (tk_chord_view_track() != track && ((tk_runtime_learn_mask() & (1u << track)) ||
+                                            !tk_service_build_keys((uint8_t)track, NULL))))
+        return 0;
+    if (key < 12u)
+        return 2u + tk_chord_view_root_base() + key;
+    uint16_t mask = (uint16_t)(1u << key);
+    if (!((panel_claims | canceled_panel) & mask)) {
+        tk_service_build_type((uint8_t)track, TK_PANEL, 0, key, (uint8_t)(TK_BUILD_DIM + key - 12u),
+                              true);
+        panel_track[key] = (uint8_t)track;
+        panel_claims |= mask;
+        build_claims |= mask;
+        trig_claims &= (uint16_t)~mask;
+    }
+    return 1;
 }
 
 static bool refresh_pattern(void)
@@ -167,8 +216,11 @@ static bool refresh_pattern(void)
         edit = pp_current_pattern();
     uint32_t stamp = tk_pattern_fw_revision();
     bool project_data_changed = stamp != revision;
+    if (running != was_running)
+        tk_notes_stop_audition();
     if (next != pattern || edit != editing_pattern || project_data_changed) {
-        close_notes();
+        if (edit != editing_pattern || project_data_changed)
+            close_notes();
         if (project_data_changed) {
             clear_retrigs();
             tk_panel_cancel();
@@ -177,10 +229,11 @@ static bool refresh_pattern(void)
             tk_capture_poll(0, 0);
             tk_service_stop();
         }
-        tk_service_edit_pattern(tk_pattern_fw_get(edit));
-        if (edit != editing_pattern || project_data_changed)
+        if (edit != editing_pattern || project_data_changed) {
+            tk_service_edit_address(edit, tk_pattern_fw_read(edit));
             tk_capture_poll(edit, (uint16_t)pp_selected_tempo());
-        tk_service_play_pattern(tk_pattern_fw_get(next));
+        }
+        tk_service_play_address(next, tk_pattern_fw_read(next));
         pattern = next;
         editing_pattern = edit;
         revision = stamp;
@@ -234,7 +287,7 @@ static void prepare_sequence_targets(void)
             already_prepared |= targets[j].address == address;
         if (already_prepared)
             continue;
-        const TkPattern *destination = tk_pattern_fw_existing(address);
+        const TkPattern *destination = tk_pattern_fw_read(address);
         if (!destination)
             continue;
         uint16_t blocked = (uint16_t)~registered;
@@ -327,52 +380,16 @@ static void poll(void)
         }
     }
     tk_native_drain();
-    keep_working_copy(now);
+    enum TkWorkNotice work_notice = tk_pattern_fw_work_poll(editing_pattern, now);
+    if (work_notice != TK_WORK_NONE) {
+        const char *notice = work_notice == TK_WORK_PASTE_FULL     ? "CHORD STEPS FULL"
+                             : work_notice == TK_WORK_PASTE_MEMORY ? "CHORD MEMORY FULL"
+                                                                   : "CHORD SAVE BLOCKED";
+        dk_ui_toast(dk_ui_core_handle(), notice);
+    }
     if (draft.open && now - notes_title_at >= 120u && dk_ui_core_menu_front(notes_menu)) {
         notes_title_at = now;
         notes_update_title();
-    }
-}
-
-/* A power cycle brings back the firmware's working copy of the project, and a track keyboard edit does not reach it by itself
- * (finding 374). Four times a second this fingerprints the settings of the pattern being edited; two seconds after they last
- * changed it writes them into the pattern's record there. A pattern that is left with an unwritten change is written at once. */
-enum { WORK_LOOK_BLOCKS = 375u, WORK_QUIET_BLOCKS = 3000u };
-
-static uint32_t settings_print(uint32_t address)
-{
-    const TkPattern *p = address ? tk_pattern_fw_peek(address) : NULL;
-    if (!p)
-        return 0;
-    const uint8_t *bytes = (const uint8_t *)p;
-    uint32_t h = 2166136261u;
-    for (size_t i = 0; i < sizeof *p; ++i)
-        h = (h ^ bytes[i]) * 16777619u;
-    return h | 1u;
-}
-
-static void keep_working_copy(uint32_t now)
-{
-    if (now - work_looked < WORK_LOOK_BLOCKS)
-        return;
-    work_looked = now;
-    if (editing_pattern != work_pattern) {
-        /* also a change since the last look, made just before the pattern was left */
-        if (work_pattern && (work_behind || settings_print(work_pattern) != work_print))
-            (void)tk_pattern_fw_work_write(work_pattern);
-        work_pattern = editing_pattern;
-        work_print = settings_print(work_pattern);
-        work_behind = false;
-        return;
-    }
-    uint32_t print = settings_print(work_pattern);
-    if (print != work_print) {
-        work_print = print;
-        work_changed = now;
-        work_behind = work_pattern != 0;
-    } else if (work_behind && now - work_changed >= WORK_QUIET_BLOCKS) {
-        (void)tk_pattern_fw_work_write(work_pattern);
-        work_behind = false;
     }
 }
 
@@ -403,7 +420,7 @@ void tk_runtime_touch(uint8_t track)
     if (track >= TK_TRACKS)
         return;
     tk_runtime_init();
-    if (draft.open && draft.track != track)
+    if (draft.track != track && (draft.open || tk_step_keys_active(draft.track)))
         close_notes();
     if (polling)
         poll();
@@ -426,12 +443,15 @@ static int panel_press(uint32_t key, uint32_t track, uint32_t pitch, uint32_t ve
         keyboard && tk_runtime_learn_note((uint8_t)track, (uint8_t)pitch, (uint8_t)velocity);
     poll();
     int8_t octave, channel;
-    bool selector = keyboard && !learned && tk_service_enabled((uint8_t)track) &&
+    bool selector = keyboard && !learned && tk_chord_view_track() != track &&
+                    !tk_service_build_keys((uint8_t)track, NULL) &&
+                    tk_service_enabled((uint8_t)track) &&
                     tk_service_selector((uint8_t)track, true, &octave, &channel) && channel < 0 &&
                     octave == (int8_t)(pitch / 12u);
     if (selector) {
-        tk_service_select_chord((uint8_t)track, (enum TkChord)(TK_CHORD_MAJ + pitch % 12u));
-        tk_capture_shape_changed((uint8_t)track);
+        selector_claims |= mask;
+        if (!tk_service_select_key((uint8_t)track, TK_PANEL, 0, key, (uint8_t)pitch, true))
+            tk_capture_shape_changed((uint8_t)track);
     } else {
         bool claimed = performance && !learned
                            ? tk_service_play_press((uint8_t)track, TK_PANEL, 0, key, (uint8_t)pitch,
@@ -695,6 +715,10 @@ static void notes_pick_step(void *unused, int32_t step)
     }
     notes_existing_step = true;
     notes_choosing_step = false;
+    if (open_step_keys()) {
+        dk_ui_menu_close(notes_menu);
+        return;
+    }
     notes_update_title();
     dk_ui_menu_select(notes_menu, 0);
 }
@@ -776,6 +800,17 @@ static void notes_play_pitches(dk_ui_menu *m)
     }
 }
 
+static void notes_chord_changes(void *unused, int32_t value)
+{
+    (void)unused;
+    (void)value;
+    if (!tk_pattern_fw_note_step(editing_pattern, draft.track, draft.step)) {
+        dk_ui_toast(dk_ui_core_handle(), "STEP UNAVAILABLE");
+        return;
+    }
+    tk_timeline_open(&draft, notes_menu);
+}
+
 static void notes_fill(dk_ui_menu *m, void *unused)
 {
     (void)unused;
@@ -823,8 +858,54 @@ static void notes_fill(dk_ui_menu *m, void *unused)
         *tk_trig_decimal(w, draft.recipe.notes[i].velocity) = 0;
         dk_ui_menu_add_action(m, text, note_open, NULL, i);
     }
+    if (draft.recipe.count && tk_notes_timeline_read(&draft, NULL))
+        dk_ui_menu_add_action(m, "CHORD CHANGES", notes_chord_changes, NULL, 0);
     if (!notes_dirty)
         notes_play_pitches(m);
+}
+
+static bool open_notes_menu(void)
+{
+    notes_update_title();
+    dk_ui_menu_select(notes_menu, 0);
+    if (dk_ui_menu_open(notes_menu) < 0) {
+        draft.open = false;
+        return false;
+    }
+    return true;
+}
+
+static bool open_step_keys(void)
+{
+    TkParams params;
+    uint16_t locks;
+    if (!tk_trig_lock_display(draft.track, draft.step, &params, &locks))
+        return false;
+
+    const TkSeed *saved = tk_pattern_seed(draft.pattern, draft.track, draft.step);
+    TkSeed native;
+    if (!saved && !tk_sequence_native_play(editing_pattern, draft.track, draft.step,
+                                           kind[draft.track] == TK_NATIVE_MIDI, &native))
+        return false;
+    const TkSeed *notes = saved ? saved : &native;
+    bool opened = false;
+    if (params.chord == TK_CHORD_PLAY && !notes->change_count) {
+        if (saved || notes->count > 1 || params.arp || params.poly) {
+            opened = tk_step_keys_open(&draft, &notes->notes[0], &draft.recipe, notes,
+                                       saved != NULL, NULL);
+        } else if (notes->count == 1) {
+            TkRecipe opening = {.count = 1};
+            opened = tk_step_keys_open(&draft, &notes->notes[0], &opening, NULL, false, NULL);
+        }
+    } else if (params.chord != TK_CHORD_BUILD) {
+        const TkParams *fixed = params.chord == TK_CHORD_USER ? NULL : &params;
+        opened = tk_step_keys_open(&draft, &notes->notes[0], &draft.recipe, NULL, false, fixed);
+    }
+    if (opened) {
+        draft.open = false;
+        tk_midi_poll();
+    }
+    return opened;
 }
 
 bool tk_trig_open_notes(uint8_t track, int step)
@@ -847,16 +928,14 @@ bool tk_trig_open_notes(uint8_t track, int step)
         }
         if (!tk_notes_open(track, step < 0 ? 0 : (uint8_t)step, step >= 0, &draft))
             return false;
-        notes_dirty = notes_existing_step = false;
+        notes_dirty = false;
     }
     notes_choosing_step = draft.learn = false;
-    notes_update_title();
-    dk_ui_menu_select(notes_menu, 0);
-    if (dk_ui_menu_open(notes_menu) < 0) {
-        draft.open = false;
-        return false;
-    }
-    return true;
+    notes_existing_step =
+        draft.step_scope && tk_pattern_fw_note_step(editing_pattern, draft.track, draft.step);
+    if (step >= 0 && notes_existing_step && !notes_dirty && open_step_keys())
+        return true;
+    return open_notes_menu();
 }
 
 static uint16_t pool_original, pool_request;
@@ -1053,12 +1132,16 @@ enum {
     PICKER_OFF,
     PICKER_POOL,
     PICKER_STEP,
+    KEY_TRACK = 16,
+    KEY_KEYBOARD = 18,
     KEY_PAGE = 22,
+    KEY_PATTERN = 23,
     KEY_TRIG = 25,
     LED_TRIG = 26,
     LED_PAGE = 42,
 };
 static uint32_t picker_held, picker_foreign;
+int tk_panel_off(uint32_t key);
 
 static void picker_enter(void)
 {
@@ -1085,16 +1168,60 @@ int tk_picker_key(uint32_t key, uint32_t flags)
         return 0;
     uint32_t bit = 1u << index;
     if ((flags & 16u) || !(flags & 11u)) {
+        if (chord_keys & bit) {
+            chord_keys &= (uint16_t)~bit;
+            tk_panel_off(index);
+            return 1;
+        }
         bool owned = (picker_held & bit) != 0;
         picker_held &= ~bit;
         picker_foreign &= ~bit;
         return owned;
     }
-    if (picker_held & bit)
+    if ((picker_held | chord_keys) & bit)
         return 1;
     if (!(flags & 1u) || (flags & 8u) || (picker_foreign & bit))
         return 0;
+    if (tk_step_keys_active(draft.track))
+        return 0; /* The editor owns the keys through its screen callback. */
     unsigned mode = picker_front();
+    if (mode == PICKER_OFF && index < 16 && !dk_fw_input_key_down(KEY_TRACK) &&
+        !dk_fw_input_key_down(KEY_PATTERN)) {
+        uint32_t recording = tk_capture_midi_mode();
+        /* A silent STEP modifier never registers a native keyboard release
+         * callback. Own both edges at the raw picker so it cannot get stuck. */
+        if (recording == TK_CAPTURE_STEP && index >= 12 && !(flags & 2u) &&
+            dk_fw_input_key_down(KEY_KEYBOARD) &&
+            tk_panel_build_key(index, tk_midi_selected_track()) == 1) {
+            chord_keys |= (uint16_t)bit;
+            return 1;
+        }
+        uint8_t track = tk_chord_view_track();
+        if (track < TK_TRACKS) {
+            /* Recorded roots use the native keyboard note action for placement.
+             * The raw picker also works on MIDI tracks during performance. */
+            if (recording == TK_CAPTURE_OFF || (recording == TK_CAPTURE_LIVE && index >= 12)) {
+                if (index >= 12 && tk_chord_view_memories(track)) {
+                    uint8_t slot = (uint8_t)(index - 12u);
+                    bool save = (flags & 2u) != 0;
+                    bool ok = save ? tk_trig_memory_store(track, slot)
+                                   : tk_trig_memory_recall(track, slot);
+                    if (!ok)
+                        dk_ui_toast(dk_ui_core_handle(), save ? "PLAY A CHORD FIRST" : "EMPTY");
+                    chord_keys |= (uint16_t)bit;
+                    return 1;
+                }
+                if (flags & 2u)
+                    return 0;
+                uint32_t mapped = tk_panel_build_key(index, track);
+                if (mapped == 1 || (mapped > 1 && panel_press(index, track, mapped - 2u, 100, true,
+                                                              true, TK_RETRIG_TRACK_DEFAULT))) {
+                    chord_keys |= (uint16_t)bit;
+                    return 1;
+                }
+            }
+        }
+    }
     if (!mode || (index == 16 && mode != PICKER_STEP))
         return 0;
     picker_held |= bit;
@@ -1113,10 +1240,38 @@ int tk_picker_key(uint32_t key, uint32_t flags)
 
 int tk_picker_led(uint32_t logical)
 {
+    int editor = tk_step_keys_led(logical - LED_TRIG);
+    if (editor >= 0)
+        return editor;
     unsigned mode = picker_front();
     if (mode == PICKER_STEP && logical >= LED_PAGE && logical < LED_PAGE + TK_STEPS / 16)
         return logical - LED_PAGE == note_bank ? 0x0a : 0x02;
     unsigned track = logical - LED_TRIG;
+    if (!mode && track < 16) {
+        uint32_t recording = tk_capture_midi_mode();
+        bool step = recording == TK_CAPTURE_STEP;
+        bool step_keys = step && dk_fw_input_key_down(KEY_KEYBOARD);
+        uint8_t owner = step ? TK_TRACKS : tk_chord_view_track();
+        uint8_t type = TK_BUILD_AUTO;
+        uint16_t scale = 0;
+        if (owner < TK_TRACKS) {
+            scale = tk_chord_view_scale(owner);
+            type = tk_chord_view_type(owner);
+        } else if (keyboard_track < TK_TRACKS &&
+                   !(tk_runtime_learn_mask() & (1u << keyboard_track)) &&
+                   !dk_fw_input_key_down(KEY_TRACK) && !dk_fw_input_key_down(KEY_PATTERN) &&
+                   (recording == TK_CAPTURE_OFF || recording == TK_CAPTURE_LIVE || step_keys)) {
+            owner = keyboard_track;
+            scale = tk_service_build_keys(owner, &type);
+        }
+        if (scale) {
+            if (track < 12)
+                return (scale & (1u << track)) ? 0x41 : 0x01;
+            if (!step && tk_chord_view_memories(owner))
+                return tk_chord_memory_led((uint8_t)(track - 12u));
+            return type == TK_BUILD_DIM + track - 12u ? 0x71 : 0x02;
+        }
+    }
     if (!mode || track >= 16)
         return -1;
     uint16_t bit = (uint16_t)(1u << track);
@@ -1142,7 +1297,19 @@ int tk_panel_off(uint32_t key)
         return 0;
     panel_claims &= (uint16_t)~mask;
     trig_claims &= (uint16_t)~mask;
-    tk_service_release(panel_track[key], TK_PANEL, 0, key);
+    if (build_claims & mask) {
+        build_claims &= (uint16_t)~mask;
+        tk_service_build_type(panel_track[key], TK_PANEL, 0, key,
+                              (uint8_t)(TK_BUILD_DIM + key - 12u), false);
+    } else {
+        /* A selector release matches on physical identity, independent of
+         * the pitch or octave in effect at key-up. */
+        if (selector_claims & mask) {
+            selector_claims &= (uint16_t)~mask;
+            tk_service_select_key(panel_track[key], TK_PANEL, 0, key, 0, false);
+        }
+        tk_service_release(panel_track[key], TK_PANEL, 0, key);
+    }
     tk_native_drain();
     return 1;
 }

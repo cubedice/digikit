@@ -30,6 +30,9 @@ typedef struct {
     int8_t selector_octave, selector_channel;
     uint8_t canopy_mix;
     bool override;
+    TkBuild build;
+    TkChordMemory memory[TK_CHORD_MEMORIES];
+    uint8_t selected_memory; /* Zero for BUILD controls, or one-based slot. */
 } TkTrackConfig;
 
 typedef struct {
@@ -52,7 +55,19 @@ bool tk_assign_helpers(TkTrackConfig *config, uint8_t owner, uint16_t request, u
 
 /* Versioned fixed-width record. Pattern adapters own association and transactions. */
 #define TK_CONFIG_V1_BYTES 64
-#define TK_CONFIG_BYTES 68
+#define TK_CONFIG_V2_BYTES 68
+#define TK_CONFIG_V3_BYTES 72
+#define TK_CONFIG_BYTES (TK_CONFIG_V3_BYTES + 1 + TK_CHORD_MEMORIES * (1 + TK_BUILD_NOTES))
+
+static inline bool tk_config_has_memories(const TkTrackConfig *config)
+{
+    if (config->selected_memory)
+        return true;
+    for (unsigned slot = 0; slot < TK_CHORD_MEMORIES; ++slot)
+        if (config->memory[slot].count)
+            return true;
+    return false;
+}
 bool tk_config_encode(const TkTrackConfig *config, uint8_t *data, size_t size);
 bool tk_config_decode(TkTrackConfig *config, const uint8_t *data, size_t size);
 

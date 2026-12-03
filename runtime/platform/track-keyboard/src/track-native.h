@@ -41,6 +41,8 @@ bool tk_native_idle(uint8_t track);
 bool tk_native_sounding(uint8_t track, uint32_t token);
 uint16_t tk_native_audio_waiting(void);
 uint8_t tk_native_audio_pending(uint8_t owner);
+/* Pending live BUILD pitches that can use the stock track's independently gated copies. */
+uint8_t tk_native_pending_hidden(uint8_t track);
 
 /* DTII 1.17 firmware entry points, isolated for the host scheduler test. */
 int tk_native_channel(uint8_t track);

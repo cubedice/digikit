@@ -80,6 +80,11 @@ int tk_native_channel(uint8_t track)
     return 3;
 }
 
+void tk_test_capture_blocks(uint32_t now)
+{
+    blocks = now;
+}
+
 uint32_t dkrt_blocks(void)
 {
     return blocks;
@@ -138,6 +143,31 @@ static bool post(const TkTrackBackend *backend, uint8_t track, uint32_t token, u
     const TkNoteEvent note = {
         .token = token, .pitch = pitch, .velocity = velocity, .on = velocity != 0};
     return backend->output(backend->context, track, &note);
+}
+
+static void midi_pitch_ownership(const TkTrackBackend *backend)
+{
+    kind[0] = TK_NATIVE_MIDI;
+    unsigned first = count;
+    blocks += 1500;
+    assert(post(backend, 0, 30, 127, 100));
+    assert(post(backend, 1, 30, 127, 100));
+    tk_native_drain();
+    assert(count == first + 1 && sent[first].track == 0 && tk_native_idle(1));
+
+    /* Even under backpressure, release the old owner before reusing the pitch. */
+    assert(post(backend, 1, 31, 127, 100));
+    assert(post(backend, 0, 30, 127, 0));
+    blocked = true;
+    tk_native_drain();
+    assert(count == first + 1);
+    blocked = false;
+    tk_native_drain();
+    assert(count == first + 3 && sent[first + 1].track == 0 && !sent[first + 1].velocity);
+    assert(sent[first + 2].track == 1 && sent[first + 2].velocity);
+    assert(post(backend, 1, 31, 127, 0));
+    tk_native_drain();
+    assert(count == first + 4 && tk_native_idle(0) && tk_native_idle(1));
 }
 
 static void midi_wire_budget(const TkTrackBackend *backend)
@@ -492,6 +522,69 @@ static void hidden_legato_checks(const TkTrackBackend *audio)
     tk_native_set_hidden(0, 0);
 }
 
+static void live_build_hidden_checks(const TkTrackBackend *audio)
+{
+    /* Live BUILD uses separate gates, so a held inversion changes only its moving pitch. */
+    kind[0] = TK_NATIVE_AUDIO;
+    count = 0;
+    helper_mask = 1u << 9;
+    route_ready = UINT16_MAX;
+    automatic = true;
+    tk_native_set_hidden(0, TK_COPIES);
+
+    TkState s;
+    tk_init(&s, to_track0, (void *)audio);
+    TkParams params = tk_defaults();
+    params.poly = true;
+    params.chord = TK_CHORD_BUILD;
+    const TkRecipe empty = {0};
+    const uint8_t limit = (uint8_t)(tk_pool_fw_limit(0) + TK_COPIES);
+    sync_voices(&s, limit);
+    tk_set_copies(&s, TK_COPIES);
+    assert(tk_configure(&s, &params, &empty));
+    TkBuild build = {.type = TK_BUILD_MAJ, .extension = TK_BUILD_M7};
+    tk_set_build(&s, build);
+    assert(tk_press(&s, TK_PANEL, 0, 1, 60, 100));
+    assert(tk_native_audio_pending(0) == 4 && tk_native_pending_hidden(0) == 3);
+    tk_native_drain();
+    assert(count == 1 && sent[0].track == 0 && sent[0].pitch == 60);
+    assert(sounds(&s, 60) && sounds(&s, 64) && sounds(&s, 67) && sounds(&s, 71));
+
+    helper_mask = 0; /* All three hidden slots hold common pitches and no helper is available. */
+    build.inversion = 1;
+    tk_set_build(&s, build);
+    tk_revoice_build(&s);
+    tk_native_drain();
+    sync_voices(&s, limit);
+    blocks += 120;
+    tk_native_drain();
+    assert(count == 1 && !tk_native_audio_waiting());
+    assert(!sounds(&s, 60) && sounds(&s, 64) && sounds(&s, 67) && sounds(&s, 71));
+    assert(!sounds(&s, 72));
+
+    build.inversion = 0;
+    tk_set_build(&s, build);
+    tk_revoice_build(&s);
+    tk_native_drain();
+    assert(count == 1 && sounds(&s, 60)); /* Resume the original stock gate. */
+
+    helper_mask = 1u << 9;
+    build.inversion = 1;
+    tk_set_build(&s, build);
+    tk_revoice_build(&s);
+    tk_native_drain();
+    assert(count == 2 && sent[1].track == 9 && sent[1].pitch == 72);
+    assert(sounds(&s, 64) && sounds(&s, 67) && sounds(&s, 71) && sounds(&s, 72));
+
+    tk_panic(&s);
+    tk_native_drain();
+    tk_native_drain();
+    assert(tk_native_idle(0));
+    helper_mask = 0;
+    automatic = false;
+    tk_native_set_hidden(0, 0);
+}
+
 void track_native_checks(void)
 {
     relay_checks();
@@ -543,8 +636,10 @@ void track_native_checks(void)
     tk_native_drain();
     assert(count == 8 && sent[7].track == 0 && sent[7].velocity == 0);
     assert(tk_native_idle(0));
+    midi_pitch_ownership(&midi);
     midi_wire_budget(&midi);
     automatic_checks(&midi, &audio);
     hidden_checks(&audio);
     hidden_legato_checks(&audio);
+    live_build_hidden_checks(&audio);
 }

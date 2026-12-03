@@ -12,7 +12,10 @@ static uint8_t active = 1, live, held, step_record, keyboard_held, routed = 1, n
 static uint32_t tk_downs, tk_ups, tk_cancels, tk_focus = 99, tk_notes, tk_canceled;
 static uint32_t native_downs, capture_presses, capture_step, capture_track, capture_pitch;
 static uint32_t commits, commit_track, commit_step, commit_note;
-static uint32_t guarded_track = 16, guarded_pitch;
+static uint32_t guarded_track = 16, guarded_pitch, recorded_pitch;
+static uint8_t build_keys, model_step, model_audition;
+static uint32_t stock_keys, stock_resolves, step_cursor;
+static uint32_t editor_vtable[16], editor[4];
 static uint32_t seq_object[0x100];
 #define SEQ ((uint32_t)(uintptr_t)seq_object)
 uint8_t ip_panel_live_record(uint32_t seq)
@@ -86,6 +89,7 @@ void ip_panel_original_on(uint8_t *v, uint32_t key, uint32_t track, uint32_t pit
     /* the stock audition is guarded exactly while a live-recorded press runs it */
     if (guarded_track != 16)
         assert(guarded_track == track && guarded_pitch == pitch);
+    recorded_pitch = pitch;
     ++original_on;
 }
 void ip_panel_original_off(uint8_t *v, uint32_t key)
@@ -108,10 +112,40 @@ void ip_note_list_original(uint8_t *editor, uint32_t track, uint32_t step, uint3
     h[1] = (uint8_t)entries;
     ++entries;
 }
+uint32_t ip_panel_stock_pitch(uint32_t handler, PanelPitches *pitches, uint32_t key)
+{
+    assert(handler == 23 && pitches && pitches->end == pitches->begin);
+    ++stock_resolves;
+    if (key == 1) /* An unlit key on this native keyboard layout. */
+        return 0;
+    *pitches->end++ = 61 + key;
+    return 1;
+}
 uint32_t ip_panel_stock_key(uint8_t *v, uint8_t *e)
 {
-    (void)e;
     assert(v == view);
+    if (model_step) {
+        ++stock_keys;
+        uint32_t key = word(e, 0xc) - 0x19u;
+        uint32_t flags = word(e, 0x10);
+        if (keyboard_held && (flags & 1u)) {
+            uint32_t storage[4] = {0};
+            PanelPitches pitches = {storage, storage, storage + 4};
+            if (!ip_panel_step_pitch(23, &pitches, key))
+                return 17;
+            assert(pitches.end == pitches.begin + 1);
+            if (model_audition)
+                ip_panel_on(v, key, selected, storage[0], 88, 5, 6, 7);
+            static uint8_t record[4] = {0, 100, 0, 0};
+            record[0] = (uint8_t)storage[0];
+            uint32_t records[2] = {(uint32_t)(uintptr_t)record, (uint32_t)(uintptr_t)(record + 4)};
+            ip_note_list_write((uint8_t *)editor, selected, step_cursor, records);
+        } else if (keyboard_held && (flags & 0x10u)) {
+            ++step_cursor;
+        } else if (!keyboard_held && (flags & 1u)) {
+            step_cursor = key;
+        }
+    }
     return 17;
 }
 void ip_panel_stock_detach(uint8_t *v, uint8_t *m)
@@ -130,6 +164,14 @@ int tk_panel_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity)
     ++tk_downs;
     return 1;
 }
+uint32_t tk_panel_build_key(uint32_t key, uint32_t track)
+{
+    if (!build_keys)
+        return 0;
+    assert(track == 1);
+    assert(key < 12);
+    return 60 + key + 2;
+}
 int tk_panel_off(uint32_t key)
 {
     uint32_t bit = 1u << key;
@@ -142,7 +184,8 @@ int tk_panel_off(uint32_t key)
 }
 int tk_panel_native_record_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity)
 {
-    assert(guarded_track == 16 && live && key < 16 && track < 16 && pitch < 128 && velocity == 88);
+    assert(guarded_track == 16 && (live || (step_record && keyboard_held && build_keys)));
+    assert(key < 16 && track < 16 && pitch < 128 && velocity == 88);
     if (!native_record)
         return 0;
     tk_notes |= 1u << key;
@@ -214,7 +257,6 @@ static uint32_t editor_notes(uint8_t *editor)
     (void)editor;
     return (uint32_t)(uintptr_t)(pattern + 0x6a50);
 }
-static uint32_t editor_vtable[16], editor[4];
 static void press(uint32_t key, uint32_t track, uint32_t pitch)
 {
     ip_panel_on(view, key, track, pitch, 88, 5, 6, 7);
@@ -413,6 +455,50 @@ int main(void)
     ip_panel_detach(other, 0);
     ip_panel_detach(view, 0);
     assert(detaches == 2 && tk_cancels == cancels + 3);
+
+    /* BUILD on an ordinary sample track uses physical notes only with KEYBOARD held. */
+    selected = 1;
+    active = 0;
+    step_record = keyboard_held = model_step = build_keys = 1;
+    step_cursor = 24;
+    ip_panel_update(view);
+    assert(tk_focus == 1);
+    uint32_t event[8] = {0};
+    unsigned before_commits = commits;
+    event[3] = 0x19 + 1; /* C#4 works even when disabled on the stock layout. */
+    event[4] = 1;
+    assert(ip_panel_key_event(view, (uint8_t *)event) == 17);
+    assert(commits == before_commits + 1 && commit_track == 1 && commit_step == 24);
+    assert(commit_note == 61 && step_note(pattern, 1, 24) == 61 && step_cursor == 24);
+    event[4] = 0x10;
+    assert(ip_panel_key_event(view, (uint8_t *)event) == 17 && step_cursor == 25);
+    assert(stock_keys == 2 && stock_resolves == 0);
+
+    model_audition = 1;
+    event[3] = 0x19 + 2; /* D4 despite a native D#4 layout. */
+    event[4] = 1;
+    unsigned native_before = native_downs;
+    assert(ip_panel_key_event(view, (uint8_t *)event) == 17);
+    assert(recorded_pitch == 62 && native_downs == native_before + 1 && (tk_notes & 4u));
+    assert(commit_note == 62 && step_note(pattern, 1, 25) == 62);
+    event[4] = 0x10;
+    assert(ip_panel_key_event(view, (uint8_t *)event) == 17 && step_cursor == 26 && !tk_notes);
+
+    model_audition = build_keys = 0;
+    event[3] = 0x19 + 2;
+    event[4] = 1;
+    assert(ip_panel_key_event(view, (uint8_t *)event) == 17);
+    assert(stock_resolves == 1 && step_note(pattern, 1, 26) == 63);
+    event[4] = 0x10;
+    assert(ip_panel_key_event(view, (uint8_t *)event) == 17 && step_cursor == 27);
+
+    keyboard_held = 0;
+    ip_panel_update(view);
+    assert(tk_focus == IP_NONE);
+    event[3] = 0x19 + 13;
+    event[4] = 1;
+    assert(ip_panel_key_event(view, (uint8_t *)event) == 17 && step_cursor == 13);
+    assert(commits == before_commits + 3);
     puts("ok");
     return 0;
 }

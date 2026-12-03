@@ -19,9 +19,15 @@ test('native due trigs feed bounded phrases and recorder commits retain input ti
         '-Wextra',
         '-Werror',
         '-fsanitize=undefined',
-        ...['track-keyboard', 'track-valid', 'track-config', 'track-service', 'track-sequence', 'track-capture'].map(
-          (file) => join(module, 'src', file + '.c'),
-        ),
+        ...[
+          'track-keyboard',
+          'track-valid',
+          'track-config',
+          'track-service',
+          'track-sequence',
+          'track-capture',
+          'track-pattern',
+        ].map((file) => join(module, 'src', file + '.c')),
         join(module, 'tests/track-sequence.c'),
         '-o',
         binary,
@@ -32,4 +38,4 @@ test('native due trigs feed bounded phrases and recorder commits retain input ti
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
-});
+}, 30_000);

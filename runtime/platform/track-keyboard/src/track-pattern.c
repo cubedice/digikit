@@ -29,7 +29,8 @@ static bool saved_track(const TkTrackConfig *config)
 {
     if (config->override || config->user.count || config->helpers || config->canopy_mix ||
         config->params.legacy_swing || config->selector_octave != -1 ||
-        config->selector_channel != -1)
+        config->selector_channel != -1 || config->build.type || config->build.key ||
+        config->build.extension || config->build.inversion || tk_config_has_memories(config))
         return true;
     TkTrackConfig defaults = tk_track_defaults();
     for (enum TkControl control = TK_CTL_ARP; control < TK_CONTROL_COUNT; ++control) {
@@ -169,11 +170,11 @@ bool tk_pattern_has_track(const TkPattern *p, uint8_t track)
     return false;
 }
 
-bool tk_pattern_copy_track(TkPattern *dst, uint8_t to, const TkPattern *src, uint8_t from)
+bool tk_pattern_can_copy_track(const TkPattern *dst, uint8_t to, const TkPattern *src, uint8_t from)
 {
-    if (!dst || to >= TK_TRACKS || from >= TK_TRACKS)
+    if (to >= TK_TRACKS || from >= TK_TRACKS)
         return false;
-    if (dst == src && to == from)
+    if (!dst || (dst == src && to == from))
         return true;
     unsigned steps = 0, seeds = 0, free_steps = 0, free_seeds = 0;
     for (unsigned i = 0; i < TK_LOCKED_STEPS; ++i) {
@@ -184,8 +185,15 @@ bool tk_pattern_copy_track(TkPattern *dst, uint8_t to, const TkPattern *src, uin
         seeds += src && belongs(src->seeds[i].index, from);
         free_seeds += !dst->seeds[i].index || belongs(dst->seeds[i].index, to);
     }
-    if (steps > free_steps || seeds > free_seeds)
+    return steps <= free_steps && seeds <= free_seeds;
+}
+
+bool tk_pattern_copy_track(TkPattern *dst, uint8_t to, const TkPattern *src, uint8_t from)
+{
+    if (!dst || !tk_pattern_can_copy_track(dst, to, src, from))
         return false;
+    if (dst == src && to == from)
+        return true;
     dst->tracks[to] = src ? src->tracks[from] : tk_track_defaults();
     for (unsigned i = 0; i < TK_LOCKED_STEPS; ++i)
         if (belongs(dst->steps[i].index, to))
@@ -247,21 +255,35 @@ static bool read_varint(const uint8_t **in, const uint8_t *end, uint64_t *value)
     return false;
 }
 
+/* A high count bit distinguishes a timeline on one root from regular notes. */
+enum { SEED_LINKED = 0x40, SEED_REVOICE = 0x80 };
+
 static size_t seed_bytes(const TkSeed *seed)
 {
-    if (seed->count > TK_NOTES)
+    if (seed->count > TK_NOTES || seed->change_count > TK_MAX_VOICING_CHANGES)
         return 0;
-    size_t n = 3;
+    size_t n = seed->previous_step || seed->next_step ? 5 : 3;
     for (uint8_t i = 0; i < seed->count; ++i)
         n += 2 + varint_size(seed->notes[i].delay_us) + varint_size(seed->notes[i].gate_ticks);
+    for (uint8_t i = 0; i < seed->change_count; ++i) {
+        TkVoicingChange change = seed->revoice.changes[i];
+        n += varint_size(change.ticks) + varint_size(change.voicing);
+    }
     return n;
 }
 
 static uint8_t *encode_seed(const TkPatternSeed *entry, uint8_t *out)
 {
     write16(out, entry->index);
-    out[2] = entry->seed.count;
+    out[2] = entry->seed.change_count ? (uint8_t)(SEED_REVOICE | entry->seed.change_count)
+                                      : entry->seed.count;
+    if (entry->seed.previous_step || entry->seed.next_step)
+        out[2] |= SEED_LINKED;
     out += 3;
+    if (entry->seed.previous_step || entry->seed.next_step) {
+        *out++ = entry->seed.previous_step;
+        *out++ = entry->seed.next_step;
+    }
     for (uint8_t i = 0; i < entry->seed.count; ++i) {
         const TkSeedNote *note = &entry->seed.notes[i];
         *out++ = note->pitch;
@@ -269,15 +291,35 @@ static uint8_t *encode_seed(const TkPatternSeed *entry, uint8_t *out)
         out = write_varint(out, note->delay_us);
         out = write_varint(out, note->gate_ticks);
     }
+    for (uint8_t i = 0; i < entry->seed.change_count; ++i) {
+        TkVoicingChange change = entry->seed.revoice.changes[i];
+        out = write_varint(out, change.ticks);
+        out = write_varint(out, change.voicing);
+    }
     return out;
 }
 
 static const uint8_t *decode_seed(TkPatternSeed *entry, const uint8_t *in, const uint8_t *end)
 {
-    if (end - in < 3 || !in[2] || in[2] > TK_NOTES)
+    if (end - in < 3)
         return NULL;
-    *entry = (TkPatternSeed){.index = (uint16_t)read16(in), .seed = {.count = in[2]}};
+    bool revoice = (in[2] & SEED_REVOICE) != 0;
+    bool linked = (in[2] & SEED_LINKED) != 0;
+    uint8_t count = in[2] & (SEED_LINKED - 1u);
+    if (!count || count > (revoice ? TK_MAX_VOICING_CHANGES : TK_NOTES))
+        return NULL;
+    *entry = (TkPatternSeed){
+        .index = (uint16_t)read16(in),
+        .seed = {.count = revoice ? 1 : count, .change_count = revoice ? count : 0}};
     in += 3;
+    if (linked) {
+        if (end - in < 2)
+            return NULL;
+        entry->seed.previous_step = *in++;
+        entry->seed.next_step = *in++;
+        if (!entry->seed.previous_step && !entry->seed.next_step)
+            return NULL;
+    }
     for (uint8_t i = 0; i < entry->seed.count; ++i) {
         if (end - in < 2)
             return NULL;
@@ -290,15 +332,45 @@ static const uint8_t *decode_seed(TkPatternSeed *entry, const uint8_t *in, const
             return NULL;
         note->delay_us = (uint32_t)delay;
     }
+    for (uint8_t i = 0; i < entry->seed.change_count; ++i) {
+        uint64_t ticks, voicing;
+        if (!read_varint(&in, end, &ticks) || ticks > UINT32_MAX ||
+            !read_varint(&in, end, &voicing) || voicing > UINT32_MAX)
+            return NULL;
+        entry->seed.revoice.changes[i] = (TkVoicingChange){(uint32_t)ticks, (uint32_t)voicing};
+    }
     return tk_seed_valid(&entry->seed) ? in : NULL;
+}
+
+static unsigned pattern_track_bytes(const TkPattern *pattern)
+{
+    bool uses_build = false;
+    for (unsigned track = 0; track < TK_TRACKS; ++track) {
+        const TkTrackConfig *config = &pattern->tracks[track];
+        if (tk_config_has_memories(config))
+            return TK_CONFIG_BYTES;
+        const TkBuild *build = &config->build;
+        uses_build |= config->params.chord == TK_CHORD_BUILD || build->type || build->extension ||
+                      build->key || build->inversion;
+    }
+    if (uses_build)
+        return TK_CONFIG_V3_BYTES;
+    for (unsigned i = 0; i < TK_LOCKED_STEPS; ++i) {
+        const TkPatternStep *step = &pattern->steps[i];
+        if (step->index && (step->locks.mask & (1u << TK_CTL_CHORD)) &&
+            step->locks.values[TK_CTL_CHORD] == TK_CHORD_BUILD)
+            return TK_CONFIG_V3_BYTES;
+    }
+    return TK_CONFIG_V2_BYTES;
 }
 
 size_t tk_pattern_encoded_size(const TkPattern *pattern)
 {
     size_t n = HEADER;
+    unsigned track_bytes = pattern_track_bytes(pattern);
     uint16_t mask = saved_tracks(pattern);
     for (; mask; mask &= (uint16_t)(mask - 1))
-        n += TK_CONFIG_BYTES;
+        n += track_bytes;
     for (unsigned i = 0; i < TK_LOCKED_STEPS; ++i)
         if (pattern->steps[i].index)
             n += STEP_BYTES;
@@ -353,14 +425,15 @@ bool tk_pattern_encode(const TkPattern *pattern, uint8_t *data, size_t size)
     /* An incomplete write carries no magic and cannot be read as a pattern. */
     memset(data, 0, HEADER);
     uint8_t *next = data + HEADER;
+    unsigned track_bytes = pattern_track_bytes(pattern);
     uint16_t mask = saved_tracks(pattern);
     for (uint8_t track = 0; track < TK_TRACKS; ++track) {
         if (!(mask & (1u << track)))
             continue;
-        if (!tk_config_encode(&pattern->tracks[track], next, TK_CONFIG_BYTES) ||
+        if (!tk_config_encode(&pattern->tracks[track], next, track_bytes) ||
             (pattern->tracks[track].helpers & (1u << track)))
             return false;
-        next += TK_CONFIG_BYTES;
+        next += track_bytes;
     }
     uint8_t seen[(TK_TRACKS * TK_STEPS) / 8] = {0};
     unsigned count = 0;
@@ -385,7 +458,7 @@ bool tk_pattern_encode(const TkPattern *pattern, uint8_t *data, size_t size)
         next = encode_seed(entry, next);
         ++seeds;
     }
-    data[4] = 2;
+    data[4] = track_bytes == TK_CONFIG_BYTES ? 4 : track_bytes == TK_CONFIG_V3_BYTES ? 3 : 2;
     write16(data + 6, count);
     write16(data + SEED_COUNT, seeds);
     write16(data + TRACK_MASK, mask);
@@ -436,13 +509,17 @@ bool tk_pattern_decode(TkPattern *pattern, const uint8_t *data, size_t size)
 {
     if (!data || size < LEGACY_HEADER || !tk_bytes_equal(data, "TKPT", 4) || data[5])
         return false;
-    bool legacy = data[4] == 1;
+    uint8_t version = data[4];
+    bool legacy = version == 1;
     unsigned header = legacy ? LEGACY_HEADER : HEADER;
-    if (size < header || (!legacy && data[4] != 2))
+    if (size < header || !version || version > 4)
         return false;
     unsigned count = read16(data + 6);
     unsigned seeds = legacy ? 0 : read16(data + SEED_COUNT);
-    unsigned track_bytes = legacy ? TK_CONFIG_V1_BYTES : TK_CONFIG_BYTES;
+    unsigned track_bytes = legacy         ? TK_CONFIG_V1_BYTES
+                           : version == 2 ? TK_CONFIG_V2_BYTES
+                           : version == 3 ? TK_CONFIG_V3_BYTES
+                                          : TK_CONFIG_BYTES;
     unsigned mask = legacy ? UINT16_MAX : read16(data + TRACK_MASK);
     size_t expected = header + count * STEP_BYTES;
     for (unsigned bits = mask; bits; bits &= bits - 1)
