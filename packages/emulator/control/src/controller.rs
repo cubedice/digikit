@@ -42,7 +42,7 @@ use crate::{
     load,
     proto::{Params, RpcError, RpcResult, base64, code},
     runtime_patch,
-    snapshot_store::{BootClaim, BootWait, SnapshotStore, claim_boot_for},
+    snapshot_store::{BootClaim, BootWait, SNAPSHOT_FORMAT, SnapshotStore, claim_boot_for},
 };
 
 mod busy;
@@ -4636,9 +4636,9 @@ impl Actor {
         );
         let zero = self.audio.as_ref().is_some_and(|audio| audio.zero);
         let mode = if zero { "-zero" } else { "" };
-        let cache = self
-            .snapshot_root()
-            .join(format!("{main_sha}{card_key}{mode}.snap"));
+        let cache = self.snapshot_root().join(format!(
+            "{main_sha}{card_key}-f{SNAPSHOT_FORMAT}{mode}.snap"
+        ));
         // With coupled audio inputs for the base: boot the ColdFire and the
         // DSP together (or restore the cached pair).
         match self.load_patched_coupled(
@@ -5028,6 +5028,8 @@ fn patched_pair_key(
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
     hash.update(main_sha.as_bytes());
+    // a bump of the host-side snapshot format leaves the stored pairs unreachable (finding 186)
+    hash.update(format!("snapshot-format:{SNAPSHOT_FORMAT}:").as_bytes());
     // what else the cold boot started from: the DSP section it ran with, the card writes of a soft reset
     hash.update(extra);
     // False retains the existing key. A guest-handler boot must not reuse a fatal-exception boot's pair.
@@ -5292,7 +5294,11 @@ impl Actor {
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let pair_tmp = self.snapshot_root().join(pair_staging_name(&pair_stem));
         let (worker_pair, worker_tmp) = (pair.clone(), pair_tmp);
-        let worker_start = start.to_string();
+        // A boot that applies this card's overlay or kept RAM, or is asked cold, is not another process's boot to wait for: it
+        // claims no lock and never restores a pair. (A patched DSP's `cold_state` is only an input of the key, not a force.)
+        let forced_fresh = start == "cold"
+            || reset_overlay.is_some()
+            || keep_ram.as_ref().is_some_and(|k| !k.input.is_empty());
         let synced = self.card_synced(card.as_deref());
         let mut inputs = digi_coupled::cold::ColdInputs {
             initial_buttons: initial_buttons.unwrap_or_default().to_vec(),
@@ -5310,7 +5316,7 @@ impl Actor {
             .spawn(move || {
                 // One process boots an entry at a time: another waits for it and restores it (`snapshot_store/boot_lock.rs`).
                 let claim = claim_boot_for(
-                    &worker_start,
+                    forced_fresh,
                     &worker_pair,
                     BootWait::from_env(),
                     || worker_pair.join("digi-audio-m5.snap").is_file(),
