@@ -349,7 +349,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         // (`service_check` refuses a DSP section).
         c.v2 = dsp_size >= 8
             && in_file(dsp_off, dsp_size, size)
-            && rd32(f.add(dsp_off as usize + dkheader::DSP_H_MAGIC as usize)) == dkheader::DSP_MAGIC
+            && rd32(f.add(dsp_off as usize + dkheader::DSP_H_MAGIC as usize))
+                == dkheader::DSP_MAGIC
             && dkheader::instrument::is_instrument_version(rd32(
                 f.add(dsp_off as usize + dkheader::DSP_H_VERSION as usize),
             ));

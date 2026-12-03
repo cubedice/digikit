@@ -415,7 +415,11 @@ const TAIL_TYPEARG: &str = "dk_tail_09514a38";
 fn unit_mr() -> Option<Unit> {
     unit(
         &[HOOKS_MR, ABSENT],
-        &[("DKRT_MF_TAB", TAB), ("DKRT_MF_EXT", EXT), ("mf_spt", TYPE_FN)],
+        &[
+            ("DKRT_MF_TAB", TAB),
+            ("DKRT_MF_EXT", EXT),
+            ("mf_spt", TYPE_FN),
+        ],
         &[
             TAIL_TYPEARG,
             "mf_x_typearg",

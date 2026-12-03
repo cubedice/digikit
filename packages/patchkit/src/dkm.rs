@@ -1113,11 +1113,8 @@ fn pack_inner(
     };
     // The persistent V2 instruments of the DSP section are claims of the module on the instrument service's pools: their types and their track
     // instances (`instrument.rows`, `instrument.tracks`). A module does not declare them; the ledger takes them from the table.
-    let mut uses: Vec<dkheader::Claim> = o
-        .service
-        .as_ref()
-        .map_or(&[][..], |s| &s.uses[..])
-        .to_vec();
+    let mut uses: Vec<dkheader::Claim> =
+        o.service.as_ref().map_or(&[][..], |s| &s.uses[..]).to_vec();
     if let Ok(n) = dkheader::instrument_section_needs(dsp) {
         for ((owner, resource), count) in [
             (dkheader::POOL_INSTRUMENT_ROWS, n.rows),

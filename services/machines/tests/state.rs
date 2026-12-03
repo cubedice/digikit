@@ -3,7 +3,6 @@
 //! nothing parked).
 use core::mem::MaybeUninit;
 use dkheader::name_hash;
-use dkrt_abi::provider::Provider;
 use dkrt_sdk::E_NO_REGISTRY;
 use dkrt_svc_machines::ext_info::{self, DKRT_MF_EXT};
 use dkrt_svc_machines::info::{self, w, DKRT_MF_TAB};
@@ -141,7 +140,7 @@ fn start_binds_the_src_page_table_when_the_image_has_one_and_clears_it_when_not(
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let start = |core: &FakeCore| {
         let mut slot = Box::new(MaybeUninit::<Machines>::uninit());
-        <Machines as Provider<FakeCore>>::start_in(core, &mut slot)
+        start_in_as_service::<Machines>(core, &mut slot)
     };
     let mut core = core_with(Some(table(1)), 1);
     core.info_tables

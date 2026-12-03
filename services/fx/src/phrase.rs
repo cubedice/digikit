@@ -236,10 +236,7 @@ mod tests {
     #[test]
     fn the_functions_of_the_adapters_are_looked_up_by_their_names() {
         assert_eq!(super::BIND_HASH, dkheader::name_hash("phrase_bind"));
-        assert_eq!(
-            super::UI_TICK_HASH,
-            dkheader::name_hash("phrase_ui_tick")
-        );
+        assert_eq!(super::UI_TICK_HASH, dkheader::name_hash("phrase_ui_tick"));
         assert_eq!(super::SENDS_HASH, dkheader::name_hash("phrase_sends"));
     }
 
