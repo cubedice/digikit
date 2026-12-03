@@ -1,5 +1,13 @@
 import { targetKey } from '@digi/workbench-core/transfer/session-core.ts';
 import { watchOpenModule } from './shell/open-module';
+import AboutDialog from './shell/AboutDialog';
+import { BoardCache } from './shell/board-cache';
+import { warmBoardCache } from './shell/board-warmup';
+import { createSceneWarmer } from './shell/about-loader';
+import { aboutPreview } from './shell/about-preview';
+import { createScenePreparer } from './shell/about-prep';
+import type { PreparedScene } from './shell/about-scene';
+import mark from '@digi/workbench-core/ui/brand/digikit-mark.svg?raw';
 import {
   For,
   Match,
@@ -14,7 +22,7 @@ import {
   onMount,
   untrack,
 } from 'solid-js';
-import { emulatedClock, emuMidiSink, type EmuStatus } from '@digi/dk-session';
+import { emulatedClock, emuMidiSink, RuntimeEvents, type EmuStatus } from '@digi/dk-session';
 import CopyErrorButton from '@digi/workbench-core/ui/components/CopyErrorButton.tsx';
 import ModulePageView from '@digi/workbench-core/ui/module-ui/ModulePageView.tsx';
 import { hasModuleEntry } from '@digi/workbench-core/module-ui/module-page-tabs.ts';
@@ -36,24 +44,30 @@ import { bootingStatus } from './boot-core';
 import { createBootMonitor } from './boot-monitor';
 import { bumpCardRefresh, cardRefresh } from './card-state';
 import CardPanel from './CardPanel';
-import SessionMenu from './SessionMenu';
-import { createWorkspaceSession } from './workspace-session';
+import WorkspaceMenu from './WorkspaceMenu';
+import { modulesLoaded } from './emulator/modules-loaded';
+import { createWorkspace } from './workspace';
+import { createWorkspaces } from './workspaces';
+import { createWorkspaceConfirm } from './workspace-confirm';
+import WorkspaceConfirm from './WorkspaceConfirm';
 import { connectionView } from '@digi/workbench-core/transfer/connection-core.ts';
 import { targetLabel } from '@digi/workbench-core/transfer/target.ts';
 import { createTargetHealth } from './target-health';
 import type { SpanRecording } from './span-recording';
 import type { PerformanceView } from './PerformancePanel';
 import { createSavedPerformance } from './saved-performance';
-import { createUtilizationHistory } from './utilization-history';
+import { createUtilizationHistory, type UtilizationPoint } from './utilization-history';
 import { percent } from './device-health';
 import type { Page } from './page-core';
+import { markStartup, startupLine, startupMarks } from './startup-timing';
 import { failureEntry, healthChanges, healthStart } from './log-core';
 import { createWorkbenchEmulator } from './emulator/emulator';
-import { themes, type createTheme } from './theme';
+import { themes, palettes, type Appearance } from './appearance';
+import { syncAppIcon } from './app-icon';
 import { createLogFollow, followSession, type FollowEnv } from './log-follow';
 import { createDkProfLoader } from './dkprof-env';
 import { createDeviceNames, createEmulatorNames, selectedSymbolImage } from './log-names-backend';
-import { windowShown } from './log-follow-core';
+import { emulatorFollowable, windowShown } from './log-follow-core';
 import type { DesktopApps } from './desktop-app';
 import WorkbenchDrawer from './WorkbenchDrawer';
 import DspPage from './dsp/DspPage';
@@ -77,7 +91,7 @@ import { audioProcessorLabel, dspLine } from './dsp-core';
 import { running as flashRunning } from '@digi/workbench-core/firmware/firmware-core.ts';
 import FirmwarePage from '@digi/workbench-core/ui/firmware/FirmwarePage.tsx';
 import FirmwareToolbar from './emulator/FirmwareToolbar';
-import { bindSessionMenu } from './emulator/session-menu-actions';
+import { bindWorkspaceMenu } from './emulator/workspace-menu-actions';
 import Navigation from './shell/Navigation';
 import StatusBar from './shell/StatusBar';
 import TransferPage from '@digi/workbench-core/ui/transfer/TransferPage.tsx';
@@ -102,17 +116,25 @@ export interface WorkbenchShellOptions {
   browserPreview?: boolean;
   logSources?: Pick<FollowEnv, 'emulator' | 'device'>;
   initialDockHeight?: number;
+  /** The preview only: utilization samples the emulator history starts with (a minute of readings without the wait). */
+  utilizationSeed?: (now: number) => UtilizationPoint[];
 }
 
 export default function WorkbenchShell(
   props: WorkbenchShellOptions & {
-    theme: ReturnType<typeof createTheme>;
+    appearance: Appearance;
     host: Host;
     analyzerWorkers: WorkerFactory<'analyzer'>;
     tools: Pick<DesktopApps, 'drawer' | 'log' | 'logWriter' | 'emulatorActions'>;
   },
 ) {
   const app = useTransferApp();
+  syncAppIcon({
+    host: props.host,
+    root: document.documentElement,
+    theme: props.appearance.theme,
+    palette: props.appearance.palette,
+  });
   onCleanup(app.connection.dispose);
   const fw = useFirmwareApp();
   const { drawer, log, logWriter, emulatorActions } = untrack(() => props.tools);
@@ -125,6 +147,18 @@ export default function WorkbenchShell(
   const { busy, currentJob, jobs, runJob, syncControllerJob } = app.jobs;
   const flashRun = fw.state.run;
   const [controllerJob, setControllerJob] = createSignal<ControllerJob | null>(null);
+  const boardCache = new BoardCache();
+  const warmScene = createSceneWarmer();
+  const scenePreparer = createScenePreparer<PreparedScene>({
+    create: () =>
+      import('./shell/about-scene').then((m) => m.prepareAboutScene({ root: document.documentElement, svg: mark })),
+    destroy: (prepared) => prepared.destroy(),
+  });
+  onCleanup(scenePreparer.dispose);
+  const prepareAbout = () => {
+    warmScene();
+    scenePreparer.prepare();
+  };
   const [error, setError] = createSignal('');
   const [reloadNote, setReloadNote] = createSignal('');
   const [now, setNow] = createSignal(Date.now());
@@ -200,9 +234,15 @@ export default function WorkbenchShell(
       read: fw.env.systemPackage,
       session: emulatorSession,
     },
-    defaults: { tickedFor: fw.defaults.tickedFor, install: fw.env.defaultModules!.install },
+    workspaces: () => workspace,
+    modulesLoaded: async () => {
+      const session = await emulatorSession();
+      return modulesLoaded(session, new RuntimeEvents(session, session.clock));
+    },
+    installer: fw.defaults.installer,
+    ticked: fw.defaults.tickedFor,
+    refreshServices: (device, stop) => app.backend.refreshServices(device, () => {}, 'emulator', stop),
     logWriter,
-    page,
     showSnapshot: (snapshot) => live?.show(snapshot),
     releaseHeldKeys: () => live?.releaseAll(),
     setError,
@@ -344,7 +384,7 @@ export default function WorkbenchShell(
     selected,
     () => !app.target.switching() && !busy('target') && app.connection.connection().state === 'connected',
   );
-  const utilization = createUtilizationHistory(selected, remoteHealth);
+  const utilization = createUtilizationHistory(selected, remoteHealth, Date.now, props.utilizationSeed);
   // a memo, so its readers re-run only when the id changes
   const device = createMemo(() => {
     const d = knownDevice();
@@ -450,29 +490,41 @@ export default function WorkbenchShell(
     showProfile();
     showCaptureControls(capture.dsp ? 'DSP blocks' : capture.trace ? 'Timeline' : 'Spans');
   };
-  const sessionHost = untrack(() => props.host.sessions);
-  const workspaceSession =
-    sessionHost &&
-    createWorkspaceSession({
-      host: sessionHost,
+  const workspaceHost = untrack(() => props.host.workspaces);
+  const workspaceConfirm = createWorkspaceConfirm();
+  const workspaces = workspaceHost && createWorkspaces({ storage: app.storage, host: workspaceHost });
+  const workspace =
+    workspaceHost &&
+    workspaces &&
+    createWorkspace({
+      host: workspaceHost,
       pickFirmware: (start) => props.host.emu.pickSyx(start),
       firmware,
-      storage: app.storage,
+      jobs: app.jobs,
+      workspaces,
       selectEmulator: () => app.target.selectTarget({ kind: 'emulator' }),
-      confirm: (message) => window.confirm(message),
+      selectTarget: app.target.selectTarget,
+      target: {
+        current: app.target.target,
+        device: () => {
+          const state = app.connection.connection();
+          return state.state === 'connected' ? state.device.id : undefined;
+        },
+      },
+      confirm: workspaceConfirm.ask,
       blocked: () => busy('target') || busy('emulator') || !!spanRecording()?.running(),
       openCapture,
       clearCapture: savedPerformance.returnToLive,
     });
-  let sessionMenu: HTMLDetailsElement | undefined;
-  const sessionPaneVisible = () => page() === 'run' && isEmulator() && !app.target.switching();
-  if (workspaceSession && sessionHost && untrack(() => props.host.emu.inApp())) {
-    bindSessionMenu({
-      host: sessionHost,
-      actions: workspaceSession,
-      enabled: () => sessionPaneVisible() && !workspaceSession.disabled(),
+  let workspaceMenu: HTMLDetailsElement | undefined;
+  const workspacePaneVisible = () => page() === 'run' && isEmulator() && !app.target.switching();
+  if (workspace && workspaceHost && untrack(() => props.host.emu.inApp())) {
+    bindWorkspaceMenu({
+      host: workspaceHost,
+      actions: workspace,
+      enabled: () => workspacePaneVisible() && !workspace.disabled(),
       reveal: () => {
-        if (sessionMenu) sessionMenu.open = true;
+        if (workspaceMenu) workspaceMenu.open = true;
       },
       report: setError,
     });
@@ -499,6 +551,20 @@ export default function WorkbenchShell(
       else void reload('Reloaded at');
     }
   };
+  onMount(() => {
+    // About opens at the window size: generate its board once the shell is idle.
+    const cancelWarmup = warmBoardCache({
+      cache: boardCache,
+      size: () => ({ width: document.documentElement.clientWidth, height: document.documentElement.clientHeight }),
+    });
+    onCleanup(cancelWarmup);
+  });
+  onMount(() => {
+    // The first render of the shell: the start-up timing line, once.
+    markStartup('dk:render');
+    const line = startupLine(startupMarks());
+    if (line) logEvent('firmware', 'info', line);
+  });
   onMount(() => window.addEventListener('keydown', onKey));
   onCleanup(() => window.removeEventListener('keydown', onKey));
 
@@ -523,6 +589,16 @@ export default function WorkbenchShell(
     } catch (e) {
       setError(`Diagnostics failed: ${message(e)}`);
       logInput(failureEntry('emulator', 'diagnostics', message(e)));
+    }
+  };
+  // `?about=1` opens About at startup (previews and screenshots); `?about-still=t,wave` freezes its scene.
+  const [aboutOpen, setAboutOpen] = createSignal(aboutPreview(location.search).open);
+  const openRepository = async () => {
+    try {
+      await props.host.shell.openRepository();
+    } catch (e) {
+      setError(`Opening the repository failed: ${message(e)}`);
+      logInput(failureEntry('emulator', 'open repository', message(e)));
     }
   };
   const chooseSamples = async (list: FileList | null) => {
@@ -579,7 +655,7 @@ export default function WorkbenchShell(
     shown: windowShown,
     drawerOpen: logOpen,
     emulator: props.logSources?.emulator ?? {
-      running: () => !!status() && !paused(),
+      running: () => emulatorFollowable(status(), paused(), !!booting()),
       session: async () => followSession(await emulatorSession()),
       makeNames: () => createEmulatorNames(props.host, dkprof),
     },
@@ -731,6 +807,28 @@ export default function WorkbenchShell(
           moduleId={moduleId()}
           onNavigate={setPage}
           onOpenModule={openModule}
+          onAbout={() => setAboutOpen(true)}
+          onAboutHover={prepareAbout}
+        />
+        <AboutDialog
+          open={aboutOpen()}
+          version={buildInfo()?.version}
+          repository={buildInfo()?.repository}
+          onOpenRepository={() => void openRepository()}
+          onClose={() => setAboutOpen(false)}
+          mountScene={async (host) => {
+            const prepared = await scenePreparer.take();
+            const m = await import('./shell/about-scene');
+            const { still } = aboutPreview(location.search);
+            return m.mountAboutScene(host, {
+              root: document.documentElement,
+              svg: mark,
+              reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+              cache: boardCache,
+              ...(prepared ? { prepared } : {}),
+              ...(still ? { still } : {}),
+            });
+          }}
         />
         <div class="content">
           {/* The faceplate stays mounted behind the Transfer and Remote pages: the emulator, its audio and the snapshot pump run on. */}
@@ -738,9 +836,14 @@ export default function WorkbenchShell(
             <FirmwareToolbar
               firmware={firmware}
               hidden={!isEmulator()}
-              sessionMenu={
-                <Show when={sessionPaneVisible() && workspaceSession}>
-                  {(session) => <SessionMenu session={session()} ref={(node) => (sessionMenu = node)} />}
+              workspaceMenu={
+                <Show when={workspacePaneVisible() && workspace}>
+                  {(current) => (
+                    <>
+                      <WorkspaceMenu workspace={current()} ref={(node) => (workspaceMenu = node)} />
+                      <WorkspaceConfirm confirm={workspaceConfirm} />
+                    </>
+                  )}
                 </Show>
               }
               device={device()}
@@ -788,7 +891,7 @@ export default function WorkbenchShell(
                     savedCapture={savedPerformance.current()}
                     showCaptureControls={showCaptureControls}
                     openCapture={() => captureInput?.click()}
-                    captureContext={workspaceSession?.captureContext}
+                    captureContext={workspace?.captureContext}
                     collectSpans={performanceOpen() && source.target.kind !== 'none'}
                     profileGeneration={isEmulator() ? emulatorGeneration() : 1}
                     onSpanRecording={setSpanRecording}
@@ -857,9 +960,9 @@ export default function WorkbenchShell(
             audition={audition()}
             fixtureEmulator={isEmulator()}
             fixtureDevice={emulatorLoaded() ? status()?.device : undefined}
-            session={workspaceSession?.dspSession()}
-            sessionBusy={workspaceSession?.disabled()}
-            saveDsp={workspaceSession?.saveDsp}
+            workspace={workspace?.dspWorkspace()}
+            workspaceBusy={workspace?.disabled()}
+            saveDsp={workspace?.saveDsp}
             openTransfer={() => setPage('transfer')}
           />
           <Show when={page() === 'transfer'}>
@@ -929,10 +1032,19 @@ export default function WorkbenchShell(
               <label>
                 Theme
                 <select
-                  value={props.theme.current()}
-                  onChange={(event) => props.theme.select(event.currentTarget.value)}
+                  value={props.appearance.theme()}
+                  onChange={(event) => props.appearance.selectTheme(event.currentTarget.value)}
                 >
                   <For each={Object.entries(themes)}>{([id, label]) => <option value={id}>{label}</option>}</For>
+                </select>
+              </label>
+              <label>
+                Palette
+                <select
+                  value={props.appearance.palette()}
+                  onChange={(event) => props.appearance.selectPalette(event.currentTarget.value)}
+                >
+                  <For each={Object.entries(palettes)}>{([id, label]) => <option value={id}>{label}</option>}</For>
                 </select>
               </label>
             </section>

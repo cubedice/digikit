@@ -11,10 +11,14 @@ use digi_control::{
 };
 use elektron_native_boot::Snapshot;
 mod analyzer;
+mod app_icon;
+mod assets;
+mod audio_inputs;
 mod bulk_port;
 mod desktop_runtime;
 mod dsp_capture;
 mod dsp_quality;
+mod emulator_env;
 mod files_save;
 mod firmware;
 mod imported;
@@ -23,10 +27,11 @@ mod local;
 mod log_save;
 mod midi_port;
 mod remote_audio;
-mod session;
-mod session_menu;
+mod state_dirs;
 mod symbols;
 mod toolchain;
+mod workspace;
+mod workspace_menu;
 use dsp_fixture::call_method;
 use serde_json::Value;
 use std::sync::mpsc;
@@ -97,21 +102,22 @@ async fn send_json(
     .map_err(|e| e.to_string())?
 }
 
-/// Writes an exported diagnostics report to `out/native/diagnostics/` under
-/// the working directory (the repository root under `mise run workbench`); the
+/// Writes an exported diagnostics report to the diagnostics folder (`StateDirs::diagnostics`); the
 /// webview cannot save `<a download>` links.
 #[tauri::command]
-async fn emu_save_diagnostics(name: String, json: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || save_diagnostics(&name, &json))
+async fn emu_save_diagnostics(
+    dirs: State<'_, state_dirs::StateDirs>,
+    name: String,
+    json: String,
+) -> Result<String, String> {
+    let dir = dirs.diagnostics();
+    tauri::async_runtime::spawn_blocking(move || save_diagnostics(&dir, &name, &json))
         .await
         .map_err(|e| e.to_string())?
 }
 
-fn save_diagnostics(name: &str, json: &str) -> Result<String, String> {
-    let dir = std::env::current_dir()
-        .map_err(|e| e.to_string())?
-        .join("out/native/diagnostics");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+fn save_diagnostics(dir: &std::path::Path, name: &str, json: &str) -> Result<String, String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let safe: String = name
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
@@ -214,12 +220,23 @@ async fn emu_pick_syx(
         .map(|p| p.display().to_string()))
 }
 
-/// How the running binary was built: the PGO state the launcher passed in the environment (null when unknown).
+/// How the running binary was built: the PGO state a launcher passed in the environment, else what `build.rs` recorded.
 #[tauri::command]
 async fn emu_build_info() -> Value {
+    let built = env!("DIGI_PGO_BUILD");
+    let (status, detail) = if built.is_empty() {
+        (
+            "missing",
+            "built without a PGO profile: train with `mise run perf:pgo`",
+        )
+    } else {
+        ("ok", "")
+    };
     serde_json::json!({
-        "pgo": std::env::var("DIGI_PGO_STATUS").ok(),
-        "pgo_detail": std::env::var("DIGI_PGO_DETAIL").ok(),
+        "pgo": std::env::var("DIGI_PGO_STATUS").unwrap_or_else(|_| status.to_string()),
+        "pgo_detail": std::env::var("DIGI_PGO_DETAIL").unwrap_or_else(|_| detail.to_string()),
+        "version": env!("CARGO_PKG_VERSION"),
+        "repository": env!("CARGO_PKG_REPOSITORY"),
     })
 }
 
@@ -497,6 +514,34 @@ fn app_data_dir_in(
     Some(base.join(identifier))
 }
 
+/// The app cache folder of the app (where Tauri's path resolver puts `app_cache_dir`), worked out from the environment like `app_data_dir`.
+fn app_cache_dir(identifier: &str) -> Option<PathBuf> {
+    app_cache_dir_in(
+        identifier,
+        std::env::var_os("HOME"),
+        std::env::var_os("XDG_CACHE_HOME"),
+        std::env::var_os("LOCALAPPDATA"),
+    )
+}
+
+fn app_cache_dir_in(
+    identifier: &str,
+    home: Option<std::ffi::OsString>,
+    xdg_cache_home: Option<std::ffi::OsString>,
+    local_appdata: Option<std::ffi::OsString>,
+) -> Option<PathBuf> {
+    let non_empty = |v: Option<std::ffi::OsString>| v.filter(|v| !v.is_empty()).map(PathBuf::from);
+    Some(if cfg!(target_os = "macos") {
+        non_empty(home)?.join("Library/Caches").join(identifier)
+    } else if cfg!(windows) {
+        non_empty(local_appdata)?.join(identifier).join("cache")
+    } else {
+        non_empty(xdg_cache_home)
+            .or_else(|| non_empty(home).map(|h| h.join(".cache")))?
+            .join(identifier)
+    })
+}
+
 /// `firmware.load` of the startup .syx as session 1. Without a usable module library or port for the runtime patch (a build outside
 /// the repository, a firmware that has no port) the image loads as it is, with a note on stderr.
 fn load_startup(
@@ -545,16 +590,32 @@ fn main() {
             }
         }
     }
+    // The emulator's defaults come before the context and any thread; a variable the caller set stays as set.
+    {
+        let checkout = digi_control::runtime_patch::find_root(None).ok();
+        // Only a checkout's run folder holds `cores.json`.
+        let run_dir =
+            state_dirs::StateDirs::new(checkout.clone(), None, None).map(|dirs| dirs.run());
+        emulator_env::EmulatorEnv::load(run_dir.as_deref(), checkout.as_deref()).apply();
+    }
     let context = tauri::generate_context!();
     let identifier = context.config().identifier.clone();
     let startup = parse_args().unwrap_or_else(|error| {
         eprintln!("{error}");
         process::exit(2)
     });
-    let run_dir = startup
-        .run_dir
-        .clone()
-        .unwrap_or_else(|| PathBuf::from("out/native/run"));
+    // A run from a checkout keeps its state under the checkout's `out/`; a packaged app in the system's app folders.
+    let state_dirs = state_dirs::StateDirs::new(
+        digi_control::runtime_patch::find_root(None).ok(),
+        app_data_dir(&identifier),
+        app_cache_dir(&identifier),
+    )
+    .unwrap_or_else(|| {
+        eprintln!("no checkout and no home folder to keep the app's files in");
+        process::exit(2)
+    });
+    state_dirs.migrate_workspaces();
+    let run_dir = startup.run_dir.clone().unwrap_or_else(|| state_dirs.run());
     let analyzer = analyzer::Analyzer::default();
     let mut config = Config::new(startup.audio.clone());
     config.pcm_source = Some(analyzer.source(analyzer::Source::Emulator));
@@ -568,15 +629,22 @@ fn main() {
         Mode::Free
     };
     config.run_dir = run_dir.clone();
+    config.runtime_cache_dir = Some(state_dirs.runtime_cache());
+    config.plusdrive_out_dir = Some(state_dirs.plusdrive());
     config.mirror_dir = startup.mirror_dir.clone();
     // One folder per device; the user's choices are kept in the app data folder (the controller reads them at every load).
-    config.device_folders = startup
-        .device_folders
-        .then(|| digi_control::DeviceFoldersConfig {
-            root: None,
-            choices: app_data_dir(&identifier).map(|dir| dir.join("card-folders.json")),
-            sync: startup.card_sync,
-        });
+    config.device_folders = Some(digi_control::DeviceFoldersConfig {
+        root: None,
+        choices: app_data_dir(&identifier).map(|dir| dir.join("card-folders.json")),
+        sync: startup.card_sync,
+    });
+    // Without launcher-given audio options, each load resolves its inputs from the firmware's device profile.
+    if cfg!(feature = "sharc")
+        && startup.audio.is_none()
+        && let Ok(root) = digi_control::runtime_patch::find_root(None)
+    {
+        config.audio_resolver = Some(audio_inputs::resolver(root));
+    }
     config.card_folder = startup
         .card_folder
         .clone()
@@ -585,8 +653,6 @@ fn main() {
             sync: startup.card_sync,
             out: None,
         });
-    // Mount the last card again at start (not for scenarios, which must not depend on earlier runs).
-    config.remember_card = startup.scenario.is_none();
     // A ColdFire-only runtime (a DT2 opened in a DN2-audio session) runs at the wall clock, not at the CPU's speed.
     config.pace_free = true;
     config.playback = startup.playback;
@@ -662,8 +728,8 @@ fn main() {
         },
     };
     let app = tauri::Builder::default()
-        .menu(session_menu::build)
-        .on_menu_event(session_menu::dispatch)
+        .menu(workspace_menu::build)
+        .on_menu_event(workspace_menu::dispatch)
         .manage(symbols::catalog::CatalogFrame::default())
         .register_uri_scheme_protocol(symbols::catalog::SCHEME, |context, request| {
             use tauri::Manager;
@@ -674,12 +740,14 @@ fn main() {
         })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(session::Mounts::default())
+        .manage(workspace::Mounts::default())
+        .manage(workspace::Tracked::default())
         .manage(dsp_fixture::Fixtures::default())
         .manage(
             dsp_capture::DspCapture::new(host.handle.clone()).expect("start DSP capture worker"),
         )
         .manage(host)
+        .manage(state_dirs)
         .manage(midi_port::MidiPort::default())
         .manage(bulk_port::BulkPort::default())
         .manage(
@@ -703,18 +771,27 @@ fn main() {
             emu_launch,
             emu_set_source,
             emu_pick_syx,
-            session::session_pick,
-            session::session_open,
-            session::session_create,
-            session::session_mount,
-            session_menu::session_set_actions_enabled,
-            session::session_release,
-            session::session_save,
-            session::session_save_dsp,
-            session::session_preserve,
-            session::session_attach,
-            session::session_read_capture,
-            session::session_open_attachment,
+            workspace::workspace_pick,
+            workspace::workspace_open,
+            workspace::workspace_create,
+            workspace::workspace_mount,
+            workspace_menu::workspace_set_actions_enabled,
+            workspace::workspace_release,
+            workspace::workspace_save,
+            workspace::workspace_save_dsp,
+            workspace::workspace_preserve,
+            workspace::workspace_slot_root,
+            workspace::workspace_create_unsaved,
+            workspace::workspace_card_digest,
+            workspace::workspace_track,
+            workspace::workspace_set_runtime,
+            workspace::workspace_set_dsp,
+            workspace::workspace_set_target,
+            workspace::workspace_clear_resume,
+            workspace::workspace_refollow,
+            workspace::workspace_attach,
+            workspace::workspace_read_capture,
+            workspace::workspace_open_attachment,
             emu_build_info,
             emu_audio_status,
             remote_audio::remote_audio_inputs,
@@ -751,6 +828,8 @@ fn main() {
             emu_card_stage,
             emu_card_load,
             card_open_folder,
+            app_open_repository,
+            app_icon::app_set_icon,
             firmware::firmware_prepare,
             firmware::system_package,
             firmware::system_package_plan,
@@ -778,6 +857,7 @@ fn main() {
             library::lib_store_map,
             library::sample_wasm,
             toolchain::toolchain_file,
+            toolchain::assets_building,
             library::patchkit_wasm,
             library::dkprof_wasm,
             local::local_pick_folder,
@@ -806,6 +886,9 @@ fn main() {
     app.run(move |app, event| {
         if let tauri::RunEvent::Exit = event {
             use tauri::Manager;
+            // the unsaved workspace keeps its card for the next start, before the controller ends
+            app.state::<workspace::Tracked>()
+                .checkpoint(&app.state::<Host>());
             app.state::<dsp_fixture::Fixtures>().shutdown();
             app.state::<dsp_capture::DspCapture>().shutdown();
             app.state::<remote_audio::RemoteAudio>().shutdown();
@@ -842,6 +925,15 @@ async fn card_open_folder(app: tauri::AppHandle, host: State<'_, Host>) -> Resul
         .map_err(|e| e.to_string())
 }
 
+/// Open the project repository in the default browser. It takes no URL: only the repository can be opened.
+#[tauri::command]
+async fn app_open_repository(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener()
+        .open_url(env!("CARGO_PKG_REPOSITORY"), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod cli_tests {
     use super::*;
@@ -875,6 +967,29 @@ mod cli_tests {
             assert_eq!(dir, PathBuf::from("/data/dev.digiemu.panel"));
         }
         assert_eq!(app_data_dir_in("x", None, None, None), None);
+    }
+
+    #[test]
+    fn app_cache_dir_is_the_systems_cache_folder_and_the_identifier() {
+        let os = |s: &str| Some(std::ffi::OsString::from(s));
+        let dir = app_cache_dir_in(
+            "dev.digiemu.panel",
+            os("/home/u"),
+            os("/cache"),
+            os("C:/Local"),
+        )
+        .unwrap();
+        if cfg!(target_os = "macos") {
+            assert_eq!(
+                dir,
+                PathBuf::from("/home/u/Library/Caches/dev.digiemu.panel")
+            );
+        } else if cfg!(windows) {
+            assert_eq!(dir, PathBuf::from("C:/Local/dev.digiemu.panel/cache"));
+        } else {
+            assert_eq!(dir, PathBuf::from("/cache/dev.digiemu.panel"));
+        }
+        assert_eq!(app_cache_dir_in("x", None, None, None), None);
     }
 
     #[test]

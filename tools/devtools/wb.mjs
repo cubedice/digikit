@@ -6,6 +6,7 @@
 //
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] ports
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] info
+//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] screen OUT.png [--every S --count N] [--scale N]   (the firmware's own screenshot, MidiRpc 0x04, as a PNG: `mise run dk:screen`; wb_screen.mjs)
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples ls [FOLDER]
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples put FILE... [--folder F] [--slot N] [--bulk auto|off|force] [--bulk-bin PATH] [--verify auto|always|never] [--speed MASK]
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples rm FOLDER...
@@ -86,7 +87,7 @@ const targetRoot = existsSync(path.join(root, '.git', 'HEAD'))
   ? path.join(root, 'out/native/target')
   : path.join(root, 'dist/native-target');
 const usage =
-  'usage: node tools/devtools/wb.mjs [--port SUB] [--device ID] [--bin PATH] ports | info | samples ls [FOLDER] | samples put FILE... [--folder F] [--slot N] (--slot N writes slot N and replaces what it holds; a cancelled write leaves the slot empty) | samples rm FOLDER... | store ls [PREFIX] | store put LOCAL REMOTE | store rm REMOTE | transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH... | transfer restart | transfer delete PATH... | heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] | log card [on|off|get [--out DIR]] | profile spans [--start|--stop|--reset] [--out FILE] | profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware]';
+  'usage: node tools/devtools/wb.mjs [--port SUB] [--device ID] [--bin PATH] ports | info | screen OUT.png [--every S --count N] [--scale N] | samples ls [FOLDER] | samples put FILE... [--folder F] [--slot N] (--slot N writes slot N and replaces what it holds; a cancelled write leaves the slot empty) | samples rm FOLDER... | store ls [PREFIX] | store put LOCAL REMOTE | store rm REMOTE | transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH... | transfer restart | transfer delete PATH... | heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] | log card [on|off|get [--out DIR]] | profile spans [--start|--stop|--reset] [--out FILE] | profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware]';
 
 // options anywhere on the line; the rest are the command words
 const args = process.argv.slice(2);
@@ -106,7 +107,7 @@ const opts = {
 };
 // the offline group takes these several times
 const REPEATED = new Set(['map', 'load', 'dsp-base', 'analyse', 'model', 'case', 'comparison']);
-const OFFLINE = ['addrmap', 'module', 'profile', 'audio', 'session'];
+const OFFLINE = ['addrmap', 'module', 'profile', 'audio', 'workspace', 'session'];
 const words = [];
 let explicitMidiPort = false;
 for (let i = 0; i < args.length; i++) {
@@ -158,6 +159,9 @@ for (let i = 0; i < args.length; i++) {
       '--audio-bin',
       '--firmware',
       '--test-slot',
+      '--every',
+      '--count',
+      '--scale',
     ].includes(a)
   ) {
     if (i + 1 >= args.length) fail(`${a} needs a value`);
@@ -276,7 +280,10 @@ const AUDIO = words[0] === 'audio' || (words[0] === 'module' && ['render', 'qual
 if (opts.help) {
   if (!AUDIO && !TARGET_TEST) console.log(usage);
   if (!words.length || words[0] === 'profile') console.log('wb profile report FILE [--format json]');
-  if (!words.length || words[0] === 'session') console.log('wb session inspect FOLDER_OR_SESSION_JSON [--format json]');
+  if (!words.length || words[0] === 'workspace' || words[0] === 'session')
+    console.log(
+      'wb workspace inspect FOLDER_OR_WORKSPACE_JSON [--format json]  (session is the older name of workspace)',
+    );
   if (AUDIO || !words.length || (words[0] === 'module' && !TARGET_TEST))
     console.log((await import('./wb_audio.mjs')).audioUsage);
   if (!words.length || words[0] === 'module') {
@@ -672,9 +679,9 @@ if (SPANS) {
 } else if (AUDIO) {
   const { audioCommand } = await import('./wb_audio.mjs');
   status = await audioCommand({ cmd, sub, rest, opts, fail });
-} else if (cmd === 'session') {
-  const { sessionCommand } = await import('./wb_session.mjs');
-  status = await sessionCommand({ sub, rest, opts, fail });
+} else if (cmd === 'workspace' || cmd === 'session') {
+  const { workspaceCommand } = await import('./wb_workspace.mjs');
+  status = await workspaceCommand({ sub, rest, opts, fail });
 } else if (OFFLINE.includes(cmd)) {
   status = await profCommand({ cmd, sub, rest, opts, root, fail });
 } else if (cmd === 'ports') {
@@ -688,6 +695,20 @@ if (SPANS) {
   await withSession(async (session) => {
     console.log(JSON.stringify(await session.info(), null, 2));
   });
+} else if (cmd === 'screen') {
+  const { screenCommand } = await import('./wb_screen.mjs');
+  await withSession((session) =>
+    screenCommand({
+      session,
+      out: sub,
+      every: opts.every,
+      count: opts.count,
+      scale: opts.scale,
+      pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), // wall time: the pause between two shots the caller asked for
+      log: (file) => console.log(file),
+      fail,
+    }),
+  );
 } else if (cmd === 'samples' && sub === 'ls') {
   const sample = await loadSample();
   await withSession(async (session) => {

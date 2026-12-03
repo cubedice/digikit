@@ -43,7 +43,7 @@ case in `tests/rig/` for the template's sine voice or gain effect. Before
 accepting the results, replace the starter expectations with deterministic
 cases and tolerances for what your DSP is designed to do. Use the generated
 `rigSuite(import.meta.dirname)` entry to run the cases in that folder.
-Use the [sound-check guide](TESTING.md#sound-checks-testsrigtoml) and the
+Use the [sound-check guide](../packages/sharc-rig-kit/README.md#sound-checks-testsrigtoml) and the
 [FREQ SHIFT cases](../modules/fx/digikit/freqshift/tests/rig/freqshift.toml)
 as starting points.
 `module:check` is the final module check and may boot an emulator. Check
@@ -114,13 +114,13 @@ Use `tests/listening.toml` when a different scene or FX settings make the module
   or replay a fixed project in the emulator and capture its master WAV.
   The CLI's `send/*` scenes exercise the send hook. Its other FX renders
   use named conformance cases on the master insert.
-  [Stereo rig inputs and MIX](TESTING.md#sound-checks-testsrigtoml)
+  [Stereo rig inputs and MIX](../packages/sharc-rig-kit/README.md#sound-checks-testsrigtoml)
 - **Machine.** Compare the backing alone with the same backing plus the new
   part. Keep a solo render and fix note timing, pitches, velocities and
   parameters across repeated comparisons. Mix a solo rig render over the
   generated kick and bass manually at a fixed gain and onset, or capture the
   same saved emulator project with the new track muted and active.
-  [Generated backing](../packages/sharc-rig-kit/src/listening-stems.ts) · [Saved sessions](WORKBENCH-SESSIONS.md)
+  [Generated backing](../packages/sharc-rig-kit/src/listening-stems.ts) · [Saved workspaces](WORKBENCH-WORKSPACES.md)
 
 On a running emulator with DSP audio, start a take with
 `mise run emu:ctl -- call pcm.tap action=capture path=ABSOLUTE_WAV_PATH`.
@@ -169,8 +169,8 @@ the declarative checks' observed values, expected tolerances and results.
 Repeat `--comparison FILE` to link the second source or additional route
 comparisons. Keep `quality.html` and `quality-media/` beside the report when
 moving it. In Workbench, go to **DSP**, choose **Open report folder** and
-select the output folder. With a saved session open and the report's module
-selected, choose **Save to session** to keep the report with that session.
+select the output folder. With a saved workspace open and the report's module
+selected, choose **Save to workspace** to keep the report with that workspace.
 Keep the shared conformance result and listening notes with the report.
 [Report a module's declarative DSP checks](INSTRUMENTATION.md#report-a-modules-declarative-dsp-checks)
 
@@ -227,7 +227,7 @@ and click **Run target test**. The report shows the observed send amounts and au
 
 Module scenarios are discovered in `tests/target/*.toml`. Version 1 verifies the send route, sets a
 dry send of zero, captures dry, sets a positive send, captures wet, and then runs `check` steps on the two takes.
-A `check` step is a check of the rig's vocabulary ([Sound checks](TESTING.md#sound-checks-testsrigtoml): `kind` and its fields), evaluated
+A `check` step is a check of the rig's vocabulary ([Sound checks](../packages/sharc-rig-kit/README.md#sound-checks-testsrigtoml): `kind` and its fields), evaluated
 natively by `packages/dsp-quality` for the desktop app, `wb` and USB takes alike, with these fields in addition:
 `take` (`dry` or `wet`), `other` (the second take of `differs` and `band-change`), `relative_to` (a take: the `amp` and `tol` of a
 `tone-fit` are ratios to that take's tone at the same frequency), `onset` (`capture`, the default, or `auto`: the take counts from
@@ -289,7 +289,7 @@ The [SDK tracing guide](../sdk/README.md#tracing) shows where to read the
 log and fault steps. Marks compile out without `--trace`. Use normal packs
 for both sides of a cost comparison, and do not ship the traced pack.
 
-When profiling a musical check, boot a [saved emulator session](WORKBENCH-SESSIONS.md),
+When profiling a musical check, boot a [saved emulator workspace](WORKBENCH-WORKSPACES.md),
 load the same project and pattern, and run the same playback window for A and
 B. Record in Performance and save the `*.capture.json`. Open it offline
 in Profile or run `mise run wb:cli -- --format json profile report FILE`.
@@ -943,7 +943,7 @@ Registers:
 Memory: your code may write `in->out`, its own voice's state, its data stack (`stack_bytes`) and the data and bss of its own object. Data and bss
 are shared by all voices. State that differs per voice goes in `state`. The conformance suite records every store and fails on any other.
 
-The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first. Pitch checks: `tests/fixtures/modules/sine/tests/rig/sine.toml` (docs/TESTING.md "Sound checks").
+The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first. Pitch checks: `tests/fixtures/modules/sine/tests/rig/sine.toml` (packages/sharc-rig-kit/README.md "Sound checks").
 
 
 ### 7.2 Effect (`<dk/gen/fx.h>`)
@@ -1183,7 +1183,7 @@ retain their usual declarations and inference.
 | Emulator | `mise run workbench` | Starts the emulator. Run it in another shell. |
 | Run | `mise run dk:run -- ID --emu` | Builds, packs, uploads, selects, restarts and follows the log. |
 | Run on a device | `mise run dk:run -- ID --port Digitakt` | The same on a device that has the digikit runtime. The port is a part of the MIDI port name. |
-| Iterate | `mise run dk:dev -- ID --device dn2 --keys 'tap:...,shot:NAME'` | Builds, reloads a kept emulator daemon and writes `out/runs/devreload/<dev>/sheet.png`. A UI-only change swaps in about 4 s; any other change boots (DN2 5 s, DT2 10 s). Iterate on DN2 and check DT2 at the end. It is no proof: finish with `module:check`. See [TESTING.md](TESTING.md). |
+| Iterate | `mise run dk:dev -- ID --device dn2 --keys 'tap:...,shot:NAME'` | Builds, reloads a kept emulator daemon and writes `out/runs/devreload/<dev>/NAME.png` for each `shot:NAME` (`--json` for a text report, `--watch` to rebuild on each save). A changed content module is reloaded by the runtime without a boot; a UI-only change of the runtime swaps in about 4 s; any other change boots (DN2 5 s, DT2 10 s). Iterate on DN2 and check DT2 at the end. It is no proof: finish with `module:check`. See [TESTING.md](TESTING.md). |
 | Log | `mise run dk:log -- --emu follow` | The runtime log. See section 12. |
 | Card | `mise run dk:store -- --emu info` | Lists the store. Prints one `capacity` line per resource. |
 

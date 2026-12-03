@@ -27,6 +27,10 @@ export const TARGET_LEVELS = {
     level: 'integration',
     note: 'pytest tests marked `integration` (firmware, out/ data, built artifacts, daemons)',
   },
+  'python-tests-integration-selected': {
+    level: 'integration',
+    note: 'the diff-selected pytest tests marked `integration`, without the gate file (uncached: the selection is the git diff)',
+  },
   // gate checks that need the patchkit build (dist/patchkit)
   'objects-check': { level: 'integration', note: 'committed objects against their sources: needs the patchkit build' },
   'catalog-check': { level: 'integration', note: 'catalog against the module sources: needs the patchkit build' },
@@ -52,7 +56,6 @@ export const TARGET_LEVELS = {
   },
   // e2e: firmware in the emulator
   'test-device': { level: 'e2e', note: 'parent of the per-file device halves' },
-  'test-device-all': { level: 'e2e', note: 'full-input twin of test-device' },
   'test-device-full': { level: 'e2e', note: 'tier:full device tests' },
   'test-conformance': { level: 'e2e', note: 'module load and registration on both devices' },
   'test-conformance-all': { level: 'e2e', note: 'full-input twin of test-conformance' },
@@ -131,6 +134,7 @@ export const VITEST_PROJECTS = {
   // host config
   'sharc-rig-kit-integration': 'test-host-integration',
   'regression-host-integration': 'test-host-integration',
+  'control-client-integration': 'test-host-integration',
   'web-wasm': 'test-wasm',
   'web-compile': 'test-compile',
   'module-rig': 'test-dsp',

@@ -10,12 +10,15 @@ import {
 import { readQualityDriver } from '../../packages/sharc-rig-kit/src/quality-driver.mjs';
 import { ALL_MANIFESTS, SHARED_SDK_INPUTS } from './module-build.mjs';
 import { NOT_DOCS_OR_CONFIG, NOT_PROJECT_DOCS_OR_CONFIG } from './not-build-inputs.mjs';
+import { profileFilesOf, sharcShorts } from './device-files.mjs';
 import { packDevices, read } from './module-manifests.mjs';
 import { sourceIncludeInputs } from './pack-inputs.mjs';
 
 export const RIG_KIT_ROOT = 'packages/sharc-rig-kit';
 export const DSP_CONFORMANCE = 'test-dsp-conformance';
 export const DSP_CONFORMANCE_ALL = 'test-dsp-conformance-all';
+// A rig runs the SHARC DSP: only the profiles of devices with one are its inputs.
+const sharcProfiles = profileFilesOf(sharcShorts()).map((glob) => `{workspaceRoot}/${glob}`);
 const PINS = 'tools/patchkit/toolchain/pins.toml';
 
 const machineAdapters = [
@@ -57,7 +60,7 @@ const conformance = ({ root = '', file, inputs, reports, fixed = false, suiteAda
       `{workspaceRoot}/${RIG_KIT_ROOT}/conformance/${file ?? '**/*'}`,
       ...suiteAdapters,
       ...SHARED_SDK_INPUTS,
-      '{workspaceRoot}/devices/*.toml',
+      ...sharcProfiles,
       '{workspaceRoot}/devices/cycle-factors.json',
       `{workspaceRoot}/${PINS}`,
       { externalDependencies: ['vitest'] },
@@ -130,7 +133,7 @@ export const dspFingerprint = () => ({
     ...machineAdapters,
     ...fxAdapters,
     ...SHARED_SDK_INPUTS,
-    '{workspaceRoot}/devices/*.toml',
+    ...sharcProfiles,
     '{workspaceRoot}/devices/cycle-factors.json',
     `{workspaceRoot}/${PINS}`,
     ...allSources(),
@@ -272,7 +275,7 @@ export const rigTarget = (workspaceRoot, root, moduleInputs, moduleId) => {
       ...NOT_DOCS_OR_CONFIG,
       '{workspaceRoot}/sdk/sdk.toml',
       '{workspaceRoot}/sdk/include/**/*',
-      '{workspaceRoot}/devices/*.toml',
+      ...sharcProfiles,
       '{workspaceRoot}/tools/patchkit/toolchain/pins.toml',
       { runtime: 'node tools/nx/stock-section-hash.mjs' },
       ...(fingerprint ? throughFingerprint(fingerprint) : [{ dependentTasksOutputFiles: '**/*' }]),

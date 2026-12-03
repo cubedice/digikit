@@ -9,7 +9,15 @@ import { changedObjects, objectChangeMessage } from '../object-state.mjs';
 import { declaredUsers, portEntryUsers } from '../port-entries.mjs';
 import { areaSelection, checkComplete, classify, loadAreas, portAreaSelection } from '../runtime-areas.mjs';
 import { applyConfinement, confinedToSelection, isDocumentationFile } from '../selection-files.mjs';
-import { changedFiles, FAN_OUT_LIMIT, smokeSelected } from '../test-subset.mjs';
+import {
+  changedFiles,
+  excludingDependencies,
+  FAN_OUT_LIMIT,
+  invocations,
+  prebuildPairs,
+  withSmokeHalves,
+  smokeSelected,
+} from '../test-subset.mjs';
 
 const areas = loadAreas();
 const [DEV] = deviceShorts();
@@ -115,6 +123,35 @@ describe('port bindings and device files', () => {
   it('keeps every half of the device for a hand-edited device file', () => {
     const got = select([`devices/${DEV}.toml`], undefined);
     expect(got.devices).toEqual([DEV]);
+  });
+});
+
+describe('a record reached by a change', () => {
+  const bare = { ...project('bare', 'tests/bare', ['bare']), targets: [] };
+  const withLeaves = project('leafy', 'tests/leafy', ['leafy']);
+
+  it('throws when the record has no device leaf targets', () => {
+    expect(() => ownershipSelection([bare], { changed: ['tests/bare/bare.device.test.ts'] })).toThrow(
+      /bare: runtimeAcceptance record for bare\.device\.test\.ts has no device leaf targets/,
+    );
+  });
+
+  it('skips a full-tier-only record (test-device-full targets) instead of throwing, and counts the change covered', () => {
+    const full = {
+      ...project('full', 'tests/full', ['full']),
+      targets: ['test-device-full', `test-device-full--${DEV}`],
+    };
+    const file = 'tests/full/full.device.test.ts';
+    const got = ownershipSelection([full], { changed: [file] });
+    expect(got.tests).toEqual([]);
+    expect(got.covered).toContain(file);
+  });
+
+  it('selects the record with leaves and counts the change covered', () => {
+    const file = 'tests/leafy/leafy.device.test.ts';
+    const got = ownershipSelection([withLeaves], { changed: [file] });
+    expect(got.tests.map((t) => [t.project, t.targets])).toEqual([['leafy', [`test-device--leafy--${DEV}`]]]);
+    expect(got.covered.has(file)).toBe(true);
   });
 });
 
@@ -456,5 +493,54 @@ describe('hub files (imported by more than FAN_OUT_LIMIT device test files)', ()
       const got = ownershipSelection(support, { changed: [file], closureOf: () => [file] });
       expect(got.hubs.map((h) => h.file)).toEqual([file]);
     }
+  });
+});
+
+describe('prebuildPairs', () => {
+  const projects = [
+    { name: 'plusdrive-format', targets: ['cli', 'test'] },
+    { name: 'daemons', targets: ['build'] },
+    { name: 'app', targets: ['test-device', 'cli'] },
+  ];
+  const pairs = [{ project: 'app', target: 'test-device' }];
+  it('is the task graph minus the selected tasks, as project and target pairs', () => {
+    const ids = ['app:test-device', 'plusdrive-format:cli', 'daemons:build', 'daemons:build', 'app:cli'];
+    expect(prebuildPairs(ids, pairs, projects)).toEqual([
+      { project: 'plusdrive-format', target: 'cli' },
+      { project: 'daemons', target: 'build' },
+      { project: 'app', target: 'cli' },
+    ]);
+  });
+  it('leaves out ids of a target the project does not define', () => {
+    expect(prebuildPairs(['daemons:nope', 'daemons:build:production'], [], projects)).toEqual([]);
+  });
+  it('builds exact Nx calls; the device run repeats the selection with dependencies excluded', () => {
+    const deps = prebuildPairs(['plusdrive-format:cli', 'daemons:build'], [], projects);
+    expect(invocations(deps, projects)).toEqual([['run-many', '-t', 'cli,build', '-p', 'plusdrive-format,daemons']]);
+    expect(excludingDependencies(invocations(pairs, projects))).toEqual([
+      ['run-many', '-t', 'test-device', '-p', 'app', '--excludeTaskDependencies'],
+    ]);
+  });
+});
+
+describe('withSmokeHalves', () => {
+  const projects = [
+    {
+      name: 'gate-device-smoke',
+      targets: ['device'],
+      targetDeps: { device: [{ projects: ['a', 'b'], target: 'test-device--x--d1' }] },
+    },
+    { name: 'a', targets: ['test-device--x--d1'] },
+    { name: 'b', targets: ['test-device--x--d1'] },
+  ];
+  it('replaces the smoke aggregate by its halves, once each', () => {
+    const pairs = [
+      { project: 'a', target: 'test-device--x--d1' },
+      { project: 'gate-device-smoke', target: 'device' },
+    ];
+    expect(withSmokeHalves(pairs, projects)).toEqual([
+      { project: 'a', target: 'test-device--x--d1' },
+      { project: 'b', target: 'test-device--x--d1' },
+    ]);
   });
 });

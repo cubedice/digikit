@@ -324,6 +324,7 @@ function nodeFirmware(root: string, outDir: string | undefined): FirmwareHost {
     patchkitWasm: () => wasm('patchkit.wasm'),
     sampleWasm: () => wasm('dksample.wasm'),
     toolchainFile: unsupported('firmware.toolchainFile'),
+    assetsBuilding: async () => false,
     dkprofWasm: () => wasm('dkprof.wasm'),
   };
 }
@@ -378,6 +379,8 @@ const nodeImported: ImportedHost = {
 const nodeShell: ShellHost = {
   openCardFolder: unsupported('shell.openCardFolder'),
   openRunFolder: unsupported('shell.openRunFolder'),
+  openRepository: unsupported('shell.openRepository'),
+  setAppIcon: unsupported('shell.setAppIcon'),
 };
 
 /** A Host for a command line. `close()` ends the control socket and the fixture binary, if they were used. */
@@ -388,7 +391,7 @@ export function createNodeHost(options: NodeHostOptions): Host & { close(): Prom
     fs: nodeFs(options.outDir),
     library: nodeLibrary(options.root, options.libraryDir),
     imported: nodeImported,
-    edition: async () => ({ listsRepoModules: true }),
+    edition: async () => ({ kind: 'developer' }),
     ports: { midi: nodeMidi(options.dkmidiBin), bulk: nodeBulk(options.dkbulkBin) },
     firmware: nodeFirmware(options.root, options.outDir),
     emu: nodeEmu,

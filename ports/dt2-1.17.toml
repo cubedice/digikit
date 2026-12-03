@@ -3871,6 +3871,17 @@ mark = "D"
 rule = "fw/project:cf_window_hash"
 
 [[anchor]]
+name = "cf.project.value.rec_base"
+cpu = "cf"
+kind = "value"
+addr = 0x10
+src = 0x4012ef6d
+len = 1
+sha256 = "c555eab45d08845ae9f10d452a99bfcb06f74a50b988fe7e48dd323789b88ee3"
+mark = "D"
+rule = "fw/project:cf_imm"
+
+[[anchor]]
 name = "cf.project.value.slot_byte"
 cpu = "cf"
 kind = "value"
@@ -5794,6 +5805,16 @@ kind = "code"
 addr = 0x40005f30
 len = 6
 sha256 = "2e00bf3f6a0d392db77c03fb33873740b6c1471cf16c6783c040fe7f3d4d41f4"
+mark = "D"
+rule = "fw/usb:cf_func"
+
+[[anchor]]
+name = "cf.usb.fn.midi_connect"
+cpu = "cf"
+kind = "code"
+addr = 0x400044b8
+len = 4
+sha256 = "4b4c7fcfe2ed260bbe125c60cff26cc97fd5e24eee0db5704b6f9040af5aa17e"
 mark = "D"
 rule = "fw/usb:cf_func"
 

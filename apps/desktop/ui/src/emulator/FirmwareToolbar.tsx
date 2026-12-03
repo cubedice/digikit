@@ -12,6 +12,10 @@ type ToolbarFirmware = Pick<
   | 'source'
   | 'watching'
   | 'loadOnStart'
+  | 'resumeOn'
+  | 'workspaceOpen'
+  | 'coldBoot'
+  | 'chooseResume'
   | 'bootRuntime'
   | 'runtimeHere'
   | 'runtimePending'
@@ -32,7 +36,7 @@ type ToolbarFirmware = Pick<
 export default function FirmwareToolbar(props: {
   firmware: ToolbarFirmware;
   hidden: boolean;
-  sessionMenu?: JSX.Element;
+  workspaceMenu?: JSX.Element;
   device: string;
   busy: boolean;
   reloadKey: string;
@@ -48,6 +52,10 @@ export default function FirmwareToolbar(props: {
     source,
     watching,
     loadOnStart,
+    resumeOn,
+    workspaceOpen,
+    coldBoot,
+    chooseResume,
     bootRuntime,
     runtimeHere,
     runtimePending,
@@ -76,7 +84,7 @@ export default function FirmwareToolbar(props: {
   return (
     <header class="page-head emu-head" hidden={props.hidden}>
       <h2>Emulator</h2>
-      {props.sessionMenu}
+      {props.workspaceMenu}
       <span class="file-chip" title={fileLabel()}>
         <button
           type="button"
@@ -116,6 +124,14 @@ export default function FirmwareToolbar(props: {
         <input type="checkbox" checked={loadOnStart()} onChange={(e) => chooseLoadOnStart(e.currentTarget.checked)} />
         <span class="long">Auto-load firmware</span>
         <span class="short">Auto-load</span>
+      </label>
+      <label
+        class="tag opt"
+        title="Open a workspace by restoring the running state its last Save, switch or quit checkpointed (about a second) instead of booting the firmware. Off: always boot."
+      >
+        <input type="checkbox" checked={resumeOn()} onChange={(e) => chooseResume(e.currentTarget.checked)} />
+        <span class="long">Resume from checkpoint</span>
+        <span class="short">Resume</span>
       </label>
       <label
         class="tag opt"
@@ -205,6 +221,17 @@ export default function FirmwareToolbar(props: {
           <Icon d={RELOAD} />
           <span class="lbl">Reload</span>
           <kbd class="lbl">{props.reloadKey}</kbd>
+        </button>
+        <button
+          type="button"
+          class="tb"
+          disabled={!workspaceOpen() || !status() || props.busy}
+          aria-label="Cold boot"
+          title="Boot the open workspace's firmware on its card, this once, without restoring its checkpoint"
+          onClick={() => void coldBoot()}
+        >
+          <Icon d={RESTART} />
+          <span class="lbl">Cold boot</span>
         </button>
         <button
           type="button"

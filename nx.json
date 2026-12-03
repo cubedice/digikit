@@ -3,7 +3,7 @@
   "cacheDirectory": ".nx/cache",
   "neverConnectToCloud": true,
   "analytics": false,
-  "plugins": ["./tools/nx/modules.mjs", "./tools/nx/cargo.mjs", "./tools/nx/stock-inputs.mjs"],
+  "plugins": ["./tools/nx/modules.mjs", "./tools/nx/cargo.mjs", "./tools/nx/stock-inputs.mjs", "./tools/nx/device-scoped-inputs.mjs", "./tools/nx/web-wasm-inputs.mjs"],
   "release": {
     "groups": {
       "modules": {
@@ -40,9 +40,11 @@
     }
   },
   "namedInputs": {
+    "source": ["default", "!{projectRoot}/**/*.md"],
     "dspTestTooling": ["{workspaceRoot}/packages/sharc-rig-kit/src/**/*"],
     "hostTests": [
       "{projectRoot}/**/*",
+      "!{projectRoot}/**/*.md",
       "jsToolchain",
       "{workspaceRoot}/vitest.host.config.ts",
       "{workspaceRoot}/tsconfig*.json",
@@ -105,7 +107,7 @@
   "targetDefaults": {
     "typecheck": {
       "cache": true,
-      "inputs": ["default", "^production", "jsToolchain"],
+      "inputs": ["source", "^production", "jsToolchain"],
       "outputs": []
     }
   },

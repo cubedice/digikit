@@ -1,32 +1,109 @@
+import { markStartup } from './startup-timing';
 import { createAnalyzerWorkers } from './workers';
-import { createTheme } from './theme';
+import { createAppearance } from './appearance';
+import { ErrorBoundary, Show, Suspense, createResource } from 'solid-js';
 import { render } from 'solid-js/web';
 import '@fontsource-variable/archivo/wdth.css';
 import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
 import '@digi/workbench-core/ui/styles/site.css';
+import '@digi/workbench-core/ui/styles/themes/slate.css';
+import '@digi/workbench-core/ui/styles/palettes/amber.css';
+import '@digi/workbench-core/ui/styles/palettes/violet.css';
+import '@digi/workbench-core/ui/styles/palettes/soft-amber.css';
+import '@digi/workbench-core/ui/styles/palettes/soft-coral.css';
+import '@digi/workbench-core/ui/styles/palettes/soft-clay.css';
+import '@digi/workbench-core/ui/styles/palettes/soft-rose.css';
+import '@digi/workbench-core/ui/styles/palettes/soft-lilac.css';
+import '@digi/workbench-core/ui/styles/palettes/soft-lavender.css';
+import '@digi/workbench-core/ui/styles/palettes/soft-sky.css';
+import '@digi/workbench-core/ui/styles/palettes/soft-sea.css';
+import '@digi/workbench-core/ui/styles/palettes/soft-sage.css';
+import '@digi/workbench-core/ui/styles/palettes/soft-steel.css';
+import '@digi/workbench-core/ui/styles/palettes/fog.css';
+import '@digi/workbench-core/ui/styles/palettes/sage.css';
+import '@digi/workbench-core/ui/styles/palettes/lavender.css';
+import '@digi/workbench-core/ui/styles/palettes/peach.css';
+import '@digi/workbench-core/ui/styles/palettes/tide.css';
+import '@digi/workbench-core/ui/styles/palettes/graphite.css';
+import '@digi/workbench-core/ui/styles/palettes/phosphor.css';
+import '@digi/workbench-core/ui/styles/palettes/solder.css';
+import '@digi/workbench-core/ui/styles/palettes/copper.css';
+import '@digi/workbench-core/ui/styles/palettes/signal.css';
+import '@digi/workbench-core/ui/styles/palettes/oled.css';
+import '@digi/workbench-core/ui/styles/palettes/midnight.css';
+import '@digi/workbench-core/ui/styles/palettes/mint.css';
+import '@digi/workbench-core/ui/styles/palettes/rose.css';
+import '@digi/workbench-core/ui/styles/palettes/sand.css';
+import '@digi/workbench-core/ui/styles/palettes/lime.css';
+import '@digi/workbench-core/ui/styles/palettes/tangerine.css';
 import './console.css';
 import './native.css';
 import './tooltip.css';
 import WorkbenchShell, { type WorkbenchShellOptions } from './WorkbenchShell';
 import type { DesktopApps } from './desktop-app';
 import type { Host } from '@digi/workbench-core/host/host.ts';
+import type { WorkbenchEnvironment } from './workbench-environment';
 import { installNativeFeel } from './native';
 import { installTooltips } from './tooltip';
 import AppProvider from '@digi/workbench-core/ui/transfer/AppProvider.tsx';
 
-export function mountWorkbench(host: Host, apps: DesktopApps, options: WorkbenchShellOptions = {}) {
+/**
+ * Mounts at once and resolves the environment (the edition is asked of the host first, so nothing boots before the lists are known)
+ * behind a loading screen. A failed start shows its error in the window.
+ */
+export function mountWorkbench(createEnvironment: () => Promise<WorkbenchEnvironment>) {
+  const container = document.getElementById('app')!;
+  // the page's own first paint (index.html) is the loading screen: it stays in place until the app replaces it
+  const loading = container.querySelector('.boot') ?? loadingScreen();
+  container.replaceChildren();
+  render(() => {
+    const [environment] = createResource(createEnvironment);
+    return (
+      <ErrorBoundary fallback={(error) => <StartupError error={error} />}>
+        <Suspense fallback={loading}>
+          <Show when={environment()} keyed>
+            {({ host, apps, options }) => <Booted host={host} apps={apps} options={options} />}
+          </Show>
+        </Suspense>
+      </ErrorBoundary>
+    );
+  }, container);
+}
+
+/** The loading screen when the page brought none of its own. */
+function loadingScreen(): Element {
+  return (
+    <div class="boot" role="status" aria-label="Starting digikit">
+      <span class="boot-mark">Starting…</span>
+    </div>
+  ) as Element;
+}
+
+function StartupError(props: { error: unknown }) {
+  const text = () => (props.error instanceof Error ? (props.error.stack ?? props.error.message) : String(props.error));
+  return (
+    <pre role="alert" class="boot-error">
+      {`Workbench could not start.\n\n${text()}`}
+    </pre>
+  );
+}
+
+function Booted(props: { host: Host; apps: DesktopApps; options?: WorkbenchShellOptions }) {
+  markStartup('dk:env');
   const analyzerWorkers = createAnalyzerWorkers();
-  const theme = createTheme(apps.app.storage, document.documentElement);
+  const appearance = createAppearance(props.apps.app.storage, document.documentElement);
   installNativeFeel();
   installTooltips();
-
-  render(
-    () => (
-      <AppProvider app={apps.app} firmware={apps.firmware}>
-        <WorkbenchShell {...options} theme={theme} host={host} analyzerWorkers={analyzerWorkers} tools={apps} />
-      </AppProvider>
-    ),
-    document.getElementById('app')!,
+  return (
+    <AppProvider app={props.apps.app} firmware={props.apps.firmware}>
+      <WorkbenchShell
+        {...props.options}
+        appearance={appearance}
+        host={props.host}
+        analyzerWorkers={analyzerWorkers}
+        tools={props.apps}
+      />
+    </AppProvider>
   );
 }

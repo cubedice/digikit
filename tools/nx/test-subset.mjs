@@ -1,5 +1,5 @@
-// `mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--gate]`: the device tests of the given projects as Nx leaf
-// targets, plus gate-smoke and gate-pins when Nx `affected` selects them (against --base, else DIGI_GATE_BASE, else main, as gate.mjs;
+// `mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--prebuild] [--exclude-deps] [--gate]`: the device tests of the given projects as Nx leaf
+// targets, plus gate-smoke and gate-pins when Nx `affected` selects them (against --base, else DIGI_GATE_BASE, else origin/main, as gate.mjs;
 // if the affected call fails it stops with one line naming the base). Without --run it prints them and how many start at once by DSP
 // mode; with --run it runs them through `pnpm nx:pilot run-many` (DIGI_EMU_SLOTS and the other emulator settings pass through the environment).
 // A named project selects its own device tests and the tests of every project that names it in `implicitDependencies`.
@@ -129,6 +129,43 @@ export const invocations = (pairs, projects) => {
     names.filter((p) => projects.has(p)).join(','),
   ]);
 };
+
+// The `{ project, target }` pairs of the dependency closure that a selection needs built first: `taskIds` (`project:target`, as the task graph
+// of the selection's calls names them) minus the selected pairs themselves. A task whose target its project does not define (a configuration
+// suffix) is left out.
+export const prebuildPairs = (taskIds, pairs, projects) => {
+  const have = new Map(projects.map((p) => [p.name, new Set(p.targets)]));
+  const selected = new Set(pairs.map((p) => `${p.project}:${p.target}`));
+  const out = [];
+  for (const id of new Set(taskIds)) {
+    const at = id.indexOf(':');
+    const project = id.slice(0, at);
+    const target = id.slice(at + 1);
+    if (!selected.has(id) && have.get(project)?.has(target)) out.push({ project, target });
+  }
+  return out;
+};
+
+// `pairs` with the device smoke set replaced by its halves: the smoke target only depends on them, so a run that excludes task dependencies
+// must name the halves itself.
+export const withSmokeHalves = (pairs, projects) => {
+  const out = [];
+  const seen = new Set();
+  for (const p of pairs) {
+    const own = p.project === DEVICE_SMOKE.project && p.target === DEVICE_SMOKE.target;
+    for (const q of own ? smokeHalves(projects).map(splitId) : [p]) {
+      const id = `${q.project}:${q.target}`;
+      if (!seen.has(id)) out.push(q);
+      seen.add(id);
+    }
+  }
+  return out;
+};
+const splitId = (id) => ({ project: id.slice(0, id.indexOf(':')), target: id.slice(id.indexOf(':') + 1) });
+
+// The `run-many` calls that build the shared dependencies of `calls` before the host and device chains overlap, and the same `calls` that the
+// device chain then runs with its dependencies excluded.
+export const excludingDependencies = (calls) => calls.map((c) => [...c, '--excludeTaskDependencies']);
 
 // `fixed`: the FIXED entries that Nx `affected` selects (see affectedFixed); the others are left out.
 export const selectionPairs = (tests, projects, fixed = FIXED) => {
@@ -267,17 +304,123 @@ export const loadProjects = (root) => {
   }));
 };
 
+// The `{ project, target }` pairs a selection runs: its tests, the fixed gate projects `affected` selects (a named subset only), the device smoke
+// set, the halves of changed device files and the owned conformance tasks. `affected`: the task ids Nx `affected` selects (affectedTasks).
+export const selectedPairs = (projects, selection, { base, gate = false, affected }) => {
+  const { tests, deviceFiles } = selection;
+  // The merge gate (`--gate`) runs gate-smoke and gate-pins itself with the other targets; a named subset adds them when affected selects them.
+  const fixed = gate ? [] : affectedFixed(base ?? process.env.DIGI_GATE_BASE ?? 'origin/main');
+  // The device smoke set runs whenever `affected` selects a device half.
+  // A hub file (imported by more than FAN_OUT_LIMIT device test files) selects the smoke set whatever `affected` says.
+  const hubSmoke = (selection.hubs ?? []).length > 0 && !confinedToSelection(selection.changed);
+  const smoke = base && (hubSmoke || smokeSelected(selection.changed, affected)) ? [DEVICE_SMOKE] : [];
+  // A changed device file runs every device half `affected` selects of that device; the conformance tasks are those of ownedConformance.
+  const deviceHalvesOf = deviceFiles.length ? halvesOfDevices(deviceHalves(affected), deviceFiles) : [];
+  const conformance = base ? ownedConformance(affected, projects, selection.changed) : [];
+  const idPair = (id) => ({ project: id.slice(0, id.indexOf(':')), target: id.slice(id.indexOf(':') + 1) });
+  const pairs = [
+    ...new Map(
+      [
+        ...selectionPairs(tests, projects, [...fixed, ...smoke]),
+        ...[...deviceHalvesOf, ...conformance].map(idPair),
+      ].map((p) => [`${p.project}:${p.target}`, p]),
+    ).values(),
+  ];
+  return { pairs, fixed, smoke, conformance };
+};
+
+// The ownership selection against `base` (the body of `--base`/`--gate`): `{ selection, primary }`. `gate`: ignore untracked files (the merge
+// gate); `allDevices`: keep every device half (no primary-device narrowing, no rotation). `names`: named projects that join as a union.
+export const baseSelection = (root, projects, { base, names = [], gate = false, allDevices = false }) => {
+  const head = process.env.DIGI_GATE_HEAD || undefined;
+  const { files: changedAll, ignoredUntracked } = changedFiles(root, base, { untracked: !gate, head });
+  if (ignoredUntracked)
+    console.log(
+      `test:subset: ${ignoredUntracked} untracked file(s) ignored by the gate; a change to untracked inputs needs named targets`,
+    );
+  const importInputs = testImportInputs(root);
+  const ctx = gateContext(root, base, head ? { head } : {});
+  // A built object whose diff is only provenance selects nothing (gate-context.mjs `provenanceOnly`).
+  const { files: selectable, provenanceOnly } = selectableChanges(changedAll, ctx);
+  for (const file of provenanceOnly) console.log(`${file}: provenance only, selects none`);
+  // A source file that feeds only committed objects, none of which differs from the base, selects none (object-feeds.mjs; sound because
+  // `objects-check` runs before this selection and the gate fails when an object changes during the run).
+  const candidates = selectable.filter((f) => !f.endsWith('.dko.json') && !isDocumentationFile(f));
+  const gated = objectGated(candidates, feedsOf(root, candidates), new Set(selectable));
+  for (const { file, objects } of gated.unchanged)
+    console.log(`${file}: feeds only committed objects, unchanged (${objects.length}): selects none`);
+  const dropped = new Set(gated.unchanged.map((u) => u.file));
+  const changed = selectable.filter((f) => !dropped.has(f));
+  // Runtime source files are decided by their area (runtime-areas.json); the rest by ownership.
+  const area = areaSelection(projects, changed);
+  if (area.unclassified.length) {
+    console.error(
+      `test:subset: runtime file(s) in no area and not host-proven: ${area.unclassified.slice(0, 10).join(' ')}; add them to tools/nx/runtime-areas.json`,
+    );
+    process.exit(2);
+  }
+  const owned = ownershipSelection(projects, {
+    changed: changed.filter((f) => !area.governed.has(f)),
+    closureOf: (projectRoot, file) => closureFiles(importInputs, `${projectRoot}/${file}`),
+    portUsers: ctx.portUsers,
+    portEntries: ctx.portEntries,
+    deviceOf: ctx.deviceOf,
+    projectJsonOf: (file) => ({
+      before: gitShow(root, base, file),
+      after: head ? gitShow(root, head, file) : readIfExists(resolve(root, file)),
+    }),
+  });
+  // A changed port binding also selects the area of the platform module that declares it.
+  const declaring = portAreaSelection(projects, owned.mapped);
+  const named = namedSelection(names, projects);
+  // The primary-device policy (primary-device.mjs): the ownership and area tests keep the halves of the primary device, plus those of a
+  // device whose port entries changed; named projects keep every half.
+  // The rotation: the other halves of one slice of the selected files also run; the slice comes from the merge base commit.
+  const rotationN = rotationSize(root);
+  const [mergeBase] = rotationN > 1 && !allDevices ? defaultGit(root, 'merge-base', base, head ?? 'HEAD') : [];
+  const rotation = mergeBase ? { n: rotationN, slice: sliceOfBase(mergeBase, rotationN) } : undefined;
+  const policy = { primary: primaryDevice(root), extra: owned.halfDevices, allDevices, rotation };
+  const narrow = (list) => narrowToPrimary(list, policy);
+  // A change confined to the gate's own selection files selects no area or ownership test; named projects still join.
+  const selection = applyConfinement(
+    {
+      ...owned,
+      tests: narrow([...area.tests, ...declaring.tests, ...owned.tests]),
+      unknown: named.unknown,
+      areaNotes: [...area.notes, ...declaring.notes],
+      deviceFiles: owned.devices,
+      changed,
+    },
+    named.tests,
+    changed,
+  );
+  return { selection, primary: policy };
+};
+
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const run = args.includes('--run');
   const why = args.includes('--why');
   const gate = args.includes('--gate');
   const at = args.indexOf('--base');
-  const base = at >= 0 ? args[at + 1] : gate ? (process.env.DIGI_GATE_BASE ?? 'main') : undefined;
+  const base = at >= 0 ? args[at + 1] : gate ? (process.env.DIGI_GATE_BASE ?? 'origin/main') : undefined;
   const wide = args.includes('--wide');
   const allDevices = args.includes('--all-devices');
   const guardOnly = args.includes('--guard');
-  const flags = ['--run', '--why', '--gate', '--wide', '--all-devices', '--guard', '--', '--base'];
+  const prebuild = args.includes('--prebuild');
+  const excludeDeps = args.includes('--exclude-deps');
+  const flags = [
+    '--prebuild',
+    '--exclude-deps',
+    '--run',
+    '--why',
+    '--gate',
+    '--wide',
+    '--all-devices',
+    '--guard',
+    '--',
+    '--base',
+  ];
   const names = args.filter((a, i) => !flags.includes(a) && !(at >= 0 && i === at + 1));
   if ((!names.length && !base) || (at >= 0 && !base) || names.some((t) => t.startsWith('-'))) {
     console.error(
@@ -290,70 +433,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   let selection;
   let primary;
   if (base) {
-    // Ownership gate (device-owners.mjs): what owns a changed file selects the tests; the named projects join as a union.
-    const head = process.env.DIGI_GATE_HEAD || undefined;
-    const { files: changedAll, ignoredUntracked } = changedFiles(root, base, { untracked: !gate, head });
-    if (ignoredUntracked)
-      console.log(
-        `test:subset: ${ignoredUntracked} untracked file(s) ignored by the gate; a change to untracked inputs needs named targets`,
-      );
-    const importInputs = testImportInputs(root);
-    const ctx = gateContext(root, base, head ? { head } : {});
-    // A built object whose diff is only provenance selects nothing (gate-context.mjs `provenanceOnly`).
-    const { files: selectable, provenanceOnly } = selectableChanges(changedAll, ctx);
-    for (const file of provenanceOnly) console.log(`${file}: provenance only, selects none`);
-    // A source file that feeds only committed objects, none of which differs from the base, selects none (object-feeds.mjs; sound because
-    // `objects-check` runs before this selection and the gate fails when an object changes during the run).
-    const candidates = selectable.filter((f) => !f.endsWith('.dko.json') && !isDocumentationFile(f));
-    const gated = objectGated(candidates, feedsOf(root, candidates), new Set(selectable));
-    for (const { file, objects } of gated.unchanged)
-      console.log(`${file}: feeds only committed objects, unchanged (${objects.length}): selects none`);
-    const dropped = new Set(gated.unchanged.map((u) => u.file));
-    const changed = selectable.filter((f) => !dropped.has(f));
-    // Runtime source files are decided by their area (runtime-areas.json); the rest by ownership.
-    const area = areaSelection(projects, changed);
-    if (area.unclassified.length) {
-      console.error(
-        `test:subset: runtime file(s) in no area and not host-proven: ${area.unclassified.slice(0, 10).join(' ')}; add them to tools/nx/runtime-areas.json`,
-      );
-      process.exit(2);
-    }
-    const owned = ownershipSelection(projects, {
-      changed: changed.filter((f) => !area.governed.has(f)),
-      closureOf: (projectRoot, file) => closureFiles(importInputs, `${projectRoot}/${file}`),
-      portUsers: ctx.portUsers,
-      portEntries: ctx.portEntries,
-      deviceOf: ctx.deviceOf,
-      projectJsonOf: (file) => ({
-        before: gitShow(root, base, file),
-        after: head ? gitShow(root, head, file) : readIfExists(resolve(root, file)),
-      }),
-    });
-    // A changed port binding also selects the area of the platform module that declares it.
-    const declaring = portAreaSelection(projects, owned.mapped);
-    const named = namedSelection(names, projects);
-    // The primary-device policy (primary-device.mjs): the ownership and area tests keep the halves of the primary device, plus those of a
-    // device whose port entries changed; named projects keep every half.
-    // The rotation: the other halves of one slice of the selected files also run; the slice comes from the merge base commit.
-    const rotationN = rotationSize(root);
-    const [mergeBase] = rotationN > 1 && !allDevices ? defaultGit(root, 'merge-base', base, head ?? 'HEAD') : [];
-    const rotation = mergeBase ? { n: rotationN, slice: sliceOfBase(mergeBase, rotationN) } : undefined;
-    const policy = { primary: primaryDevice(root), extra: owned.halfDevices, allDevices, rotation };
-    primary = policy;
-    const narrow = (list) => narrowToPrimary(list, policy);
-    // A change confined to the gate's own selection files selects no area or ownership test; named projects still join.
-    selection = applyConfinement(
-      {
-        ...owned,
-        tests: narrow([...area.tests, ...declaring.tests, ...owned.tests]),
-        unknown: named.unknown,
-        areaNotes: [...area.notes, ...declaring.notes],
-        deviceFiles: owned.devices,
-        changed,
-      },
-      named.tests,
-      changed,
-    );
+    ({ selection, primary } = baseSelection(root, projects, { base, names, gate, allDevices }));
   } else
     selection = {
       ...namedSelection(names, projects),
@@ -388,26 +468,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     if (run || guardOnly) process.exit(2);
   }
   if (guardOnly) process.exit(0);
-  // The merge gate (`--gate`) runs gate-smoke and gate-pins itself with the other targets; a named subset adds them when affected selects them.
   const affected = base ? affectedTasks(base) : new Set();
-  const fixed = gate ? [] : affectedFixed(base ?? process.env.DIGI_GATE_BASE ?? 'main');
-  // The device smoke set runs whenever `affected` selects a device half.
-  // A hub file (imported by more than FAN_OUT_LIMIT device test files) selects the smoke set whatever `affected` says.
-  const hubSmoke = (selection.hubs ?? []).length > 0 && !confinedToSelection(selection.changed);
-  const smoke = base && (hubSmoke || smokeSelected(selection.changed, affected)) ? [DEVICE_SMOKE] : [];
-  // A changed device file runs every device half `affected` selects of that device; the conformance tasks are those of
-  // ownedConformance.
-  const deviceHalvesOf = deviceFiles.length ? halvesOfDevices(deviceHalves(affected), deviceFiles) : [];
-  const conformance = base ? ownedConformance(affected, projects, selection.changed) : [];
-  const idPair = (id) => ({ project: id.slice(0, id.indexOf(':')), target: id.slice(id.indexOf(':') + 1) });
-  const pairs = [
-    ...new Map(
-      [
-        ...selectionPairs(tests, projects, [...fixed, ...smoke]),
-        ...[...deviceHalvesOf, ...conformance].map(idPair),
-      ].map((p) => [`${p.project}:${p.target}`, p]),
-    ).values(),
-  ];
+  const { pairs, fixed, smoke, conformance } = selectedPairs(projects, selection, { base, gate, affected });
   console.log(`test:subset: ${[...names, ...(base ? [`--base ${base}`] : [])].join(' ')}`);
   for (const note of selection.areaNotes ?? []) console.log(`  ${note}`);
   for (const { file, project } of mapped.slice(0, 20)) console.log(`  owner ${project} <- ${file}`);
@@ -472,7 +534,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   );
   console.log(`test:subset: rig preflight: ${rig.halves.length} halves, ${rig.problems.length} problems`);
   for (const p of rig.problems) console.log(`  ${problemLine(p)}`);
-  if (run && rig.problems.length) {
+  if (run && !prebuild && rig.problems.length) {
     console.error('test:subset: rig preflight failed: no device work started');
     process.exit(1);
   }
@@ -480,7 +542,30 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log('test:subset: nothing to run');
     process.exit(0);
   }
-  const calls = invocations(pairs, projects);
+  let calls = invocations(pairs, projects);
+  if (prebuild) {
+    // The dependency closure of the selection, built in one go (`--run`) so the overlapped host chain and device chain share finished
+    // outputs instead of both building them (the gate passes --exclude-deps to the device run).
+    const ids = [];
+    calls.forEach((c, i) => {
+      const file = resolve(
+        root,
+        process.env.DIGI_SUBSET_DIR || 'out/runs/test-subset',
+        `prebuild-${process.pid}-${i}.json`,
+      );
+      const done = spawnSync('node', ['tools/nx/nx.mjs', ...c, `--graph=${file}`], { cwd: root, encoding: 'utf8' });
+      if (done.status !== 0) {
+        console.error(`test:subset: nx graph of the selection failed:\n${done.stderr || done.stdout}`);
+        process.exit(1);
+      }
+      ids.push(...Object.keys(JSON.parse(readFileSync(file, 'utf8')).tasks?.tasks ?? {}));
+      rmSync(file, { force: true });
+    });
+    const deps = prebuildPairs(ids, [...pairs, ...withSmokeHalves(pairs, projects)], projects);
+    calls = invocations(deps, projects);
+    console.log(`test:subset: prebuild: ${deps.length} dependency tasks of the selection in ${calls.length} Nx runs`);
+    if (!deps.length) process.exit(0);
+  } else if (excludeDeps) calls = excludingDependencies(invocations(withSmokeHalves(pairs, projects), projects));
   for (const c of calls) console.log(`test:subset: pnpm nx:pilot ${c.join(' ')}`);
   if (!run) process.exit(0);
   for (const c of calls) {

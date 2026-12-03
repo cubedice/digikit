@@ -221,6 +221,10 @@
    "owner": "rust:packages/emulator",
    "purpose": "Seconds of PCM to capture for DIGI_EMU_PCM_F32LE (unset means unlimited)"
   },
+  "DIGI_EMU_PEER_AUDIO": {
+   "owner": "rust:packages/emulator",
+   "purpose": "1 plays the voices a peer CPU mixes into MAIN (devices with [emulator.peer_audio]); read by coupled/src/peer_companion.rs; the desktop app sets it by default (apps/desktop/src-tauri/src/emulator_env.rs) unless it is set"
+  },
   "DIGI_EMU_PGO": {
    "owner": "python:tests/emulator",
    "purpose": "0 turns off PGO in gate and launcher builds (flag)"
@@ -301,6 +305,14 @@
    "owner": "python:tools/emulator",
    "purpose": "Control socket path of the emulator for the web Firmware page test; set by os_upgrade_rig.py"
   },
+  "DIGI_GATE_READ_AUDIT": {
+   "owner": "ts:tools/nx",
+   "purpose": "Gate read audit: fail makes an uncovered device-test read fail the gate, 0 turns the step off (default: report only)"
+  },
+  "DIGI_GATE_SERIAL": {
+   "owner": "ts:tools/nx",
+   "purpose": "Set to 1 to run the gate's host and device chains one after the other (no overlap, no dependency prebuild), as before the overlap"
+  },
   "DIGI_INTC_FORCE": {
    "owner": "rust:packages/emulator",
    "purpose": "Set to 0 to turn off delivery of guest-forced interrupt sources (INTFRCH/INTFRCL); on by default (A/B)."
@@ -322,8 +334,8 @@
    "purpose": "Path to the exact stock DT2 image for the legacy snapshot policy test; the test skips if unset."
   },
   "DIGI_LIVE_SOCKET": {
-   "owner": "python:tests/patchkit",
-   "purpose": "Daemon socket path that the desktop live preview Vite server connects to (set by pk_panel.py)."
+   "owner": "ts:packages/test-support",
+   "purpose": "Daemon socket path that the desktop live preview Vite server connects to (set by the dk:dev faceplate, packages/test-support/src/dev/faceplate.ts)."
   },
   "DIGI_LP0_AUDIO": {
    "owner": "ts:tools/nx",
@@ -357,9 +369,25 @@
    "owner": "ts:packages/test-support",
    "purpose": "Free GB a device-test session needs under its run volume before it starts (plain non-negative decimal, default 5)"
   },
+  "DIGI_EMU_RUNS": {
+   "owner": "ts:tools/nx",
+   "purpose": "Emulator processes a slot-holding task starts at once (positive integer, default 1): its cores are the mode cores times this, capped at the budget"
+  },
+  "DIGI_NEXTEST_THREADS": {
+   "owner": "ts:tools/nx",
+   "purpose": "Overrides the nextest threads per Rust test task of an Nx launcher run (positive integer; default: the whole budget for a run of at most 3 tasks, else 2)"
+  },
+  "DIGI_RUN_DIR": {
+   "owner": "ts:tools/nx",
+   "purpose": "Run directory the Nx launcher sets (out/runs/nx/<stamp>-<pid>); the per-test reporter writes tests-<pid>.jsonl there, else out/test-events/<pid>.jsonl."
+  },
   "DIGI_NO_PROGRESS_MS": {
    "owner": "ts:tools/nx",
    "purpose": "Wall-time limit in ms of the no-progress watchdog in device tests (default 120000; 0 turns it off)."
+  },
+  "DIGI_PHASE_LOG": {
+   "owner": "ts:packages/test-support",
+   "purpose": "File path; every runtime-phase record of a device test is also appended to it as one JSON line (default: phases.jsonl in the run dir, else out/regression/phases/<pid>.jsonl)"
   },
   "DIGI_PANEL_TX_LOG": {
    "owner": "rust:packages/emulator",
@@ -384,6 +412,10 @@
   "DIGI_PEER_PROFILE": {
    "owner": "rust:packages/emulator",
    "purpose": "Set to 1 to add a profile of the peer CPU's frame handler to the panel_drive peer report."
+  },
+  "DIGI_PGO_BUILD": {
+   "owner": "rust:apps/desktop/src-tauri",
+   "purpose": "compile-time (cargo:rustc-env from build.rs): the -Cprofile-use path the desktop binary was built with, empty without PGO; emu_build_info reports it when DIGI_PGO_STATUS is not set"
   },
   "DIGI_PGO_DETAIL": {
    "owner": "rust:apps/desktop",
@@ -421,6 +453,14 @@
    "owner": "rust:packages/emulator",
    "purpose": "Root of the plus_drive device folders for the control daemon (default the repository's plus_drive/)."
   },
+  "DIGI_READ_AUDIT": {
+   "owner": "python:tools/devtools",
+   "purpose": "Directory that a test run writes its read-audit records to (Vitest: tests/regression/read-audit-setup.ts; Python: tools/devtools/py_read_audit/sitecustomize.py on PYTHONPATH)"
+  },
+  "DIGI_READ_AUDIT_SETUP_ONLY": {
+   "owner": "ts:packages/test-support",
+   "purpose": "1 makes the rig run every setup step of a start (image, cards, packs, ports) and stop before the daemon, the tests ending skipped (read audit, docs/TESTING.md \"Read audit modes\")"
+  },
   "DIGI_READ_WATCH": {
    "owner": "rust:packages/emulator",
    "purpose": "Hex guest ranges LO-HI or LO+LEN; logs CPU loads from them with the PC and per-byte load counts (read-watch instrument)."
@@ -452,10 +492,6 @@
   "DIGI_RENDER_CACHE_MAX_GB": {
    "owner": "python:tools/devtools",
    "purpose": "Size limit of the render cache in GB (default 30)."
-  },
-  "DIGI_TRACE": {
-   "owner": "ts:packages/dk-session",
-   "purpose": "Record a semantic trace: a file path is appended to; a path ending in / is a folder with one file per test file and device (docs/TESTING.md \"Semantic traces\")"
   },
   "DIGI_REPLAY": {
    "owner": "ts:packages/test-support",
@@ -505,13 +541,17 @@
    "owner": "ts:packages/sharc-rig-kit",
    "purpose": "Path to the sharc-rig binary (default dist/bin/sharc-rig)"
   },
-  "DIGI_SNAPSHOT_MAX_GB": {
-   "owner": "rust:packages/emulator",
-   "purpose": "Size cap in GB of the daemon's snapshot store (least recently used entries are deleted after a new one is published; default 5, 0 for no cap)."
-  },
   "DIGI_SNAPSHOT_DIR": {
    "owner": "rust:packages/emulator",
    "purpose": "Directory of the daemon's boot snapshots (default: <run dir>/patched, private to the run dir); device tests set <git dir>/snap-cache/<daemon key>/<device>, shared by all worktrees."
+  },
+  "DIGI_SNAPSHOT_BOOT_WAIT_S": {
+   "owner": "rust:packages/emulator",
+   "purpose": "Seconds a load waits for another process's cold boot of the same snapshot entry before booting itself, and the age at which a boot lock is stale (default 600)."
+  },
+  "DIGI_SNAPSHOT_MAX_GB": {
+   "owner": "rust:packages/emulator",
+   "purpose": "Size cap in GB of the daemon's snapshot store (least recently used entries are deleted after a new one is published; default 5, 0 for no cap)."
   },
   "DIGI_SNAP_CAP_GIB": {
    "owner": "ts:packages/test-support",
@@ -556,6 +596,10 @@
   "DIGI_SYMBOL_DB_OUT": {
    "owner": "rust:apps/desktop",
    "purpose": "Directory containing cfdb and sharcdb for the opt-in desktop symbol source test"
+  },
+  "DIGI_TRACE": {
+   "owner": "ts:packages/dk-session",
+   "purpose": "Record a semantic trace: a file path is appended to; a path ending in / is a folder with one file per test file and device (docs/TESTING.md \"Semantic traces\")"
   },
   "DIGI_USB_TRACE": {
    "owner": "rust:packages/emulator",

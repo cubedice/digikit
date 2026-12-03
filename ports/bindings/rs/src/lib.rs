@@ -725,7 +725,7 @@ pub mod project {
     }
 
     unsafe extern "C" {
-        /// `MmcFs *f(void)`: the card file system singleton (the getter of `std::_Sp_counted_ptr<MmcFs*>`; DT2 1.17 0x4019dbda, DN2 1.12 0x4018e0a8, DN2 1.11 0x4018ddc8; the code differs per image, the hash is unique on each). The firmware's listing of the 129 slots is in it [V]: the record of slot s is at +0x10 + s * 0x1c (slot 0x80 is the live mirror): byte 0 is nonzero when the slot exists (the name, header byte 8, is not empty; the firmware's own accessors test only this byte), byte 1 is 1 for a `DT1P` or `DN1P` header and 0 for the in-memory format magic 0xBEEFBACE, the u32 at +4 is a record format word [D] (5 on a cleared project), the 16 name bytes at +8 (no terminator is written), the u32 at +0x18 is the save stamp (header +0x18). The listing refresh `(MmcFs *, slot)` (DT2 0x4012f2fa, DN2 0x4012dbce) fills it and takes a mutex at +0x1e030 (DN2) or +0x1e034 (DT2) at entry. A header that cannot be read leaves the name "ERROR" with bytes 0 and 1 zero [D], unless the static header buffer still holds a valid magic. The project service reads name and stamp there. Not found on Syntakt.
+        /// `MmcFs *f(void)`: the card file system singleton (the getter of `std::_Sp_counted_ptr<MmcFs*>`; DT2 1.17 0x4019dbda, DN2 1.12 0x4018e0a8, DN2 1.11 0x4018ddc8; the code differs per image, the hash is unique on each). The firmware's listing of the 129 slots is in it [V]: the record of slot s is at +0x10 + s * 0x1c (slot 0x80 is the live mirror): byte 0 is nonzero when the slot exists (the name, header byte 8, is not empty; the firmware's own accessors test only this byte), byte 1 is 1 for a `DT1P` or `DN1P` header and 0 for the in-memory format magic 0xBEEFBACE, the u32 at +4 is a record format word [D] (5 on a cleared project), the 16 name bytes at +8 (no terminator is written), the u32 at +0x18 is the save stamp (header +0x18). The listing refresh `(MmcFs *, slot)` (DT2 0x4012f2fa, DN2 0x4012dbce) fills it and takes a mutex at +0x1e030 (DN2) or +0x1e034 (DT2) at entry. A header that cannot be read leaves the name "ERROR" with bytes 0 and 1 zero [D], unless the static header buffer still holds a valid magic. The project service reads name and stamp there. On Syntakt 1.42 the getter is 0x4016f292 (the same `_Sp_counted_ptr<MmcFs*>` accessor, 122 call sites, unique hash), the records have the same size and field offsets, but the first record is at +0xc and the listing lock at +0x15580 (`cf.project.value.rec_base`); the firmware accessors are FUN_401104fe (exists byte), 0x40110618 (name) and 0x401106e2 (stamp). The 1.42 records are checked against image bytes of those accessors [D].
         #[link_name = "cf.project.fn.mmcfs"]
         pub fn mmcfs() -> u32;
     }
@@ -1281,6 +1281,12 @@ pub mod usb {
         /// The disconnect callback of the USB MIDI port (`FUN_4000436e`, 0x4000436e): clears ENDPTCTRL1, flushes EP1 (an unbounded poll on ENDPTFLUSH), cancels both EP1 queues.
         #[link_name = "cf.usb.fn.disconnect"]
         pub fn disconnect();
+    }
+
+    unsafe extern "C" {
+        /// The stock connect callback of port entry 2 (USB MIDI), a 10-byte stub (`FUN_400044b8`; Syntakt 1.42 `FUN_400047a4`) that calls `cf.usb.fn.connect` with hs = 1. The adapter has not taken the entry over while the table still holds it; the emulator bulk link compares the entry with it.
+        #[link_name = "cf.usb.fn.midi_connect"]
+        pub fn midi_connect();
     }
 
     unsafe extern "C" {

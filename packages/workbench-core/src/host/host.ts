@@ -8,6 +8,7 @@ import type { SystemPackage } from '../runtime/activate-system-package';
 import type { CaptureHost } from '../audition/capture';
 import type { DspQualityProgress } from './dsp-quality.ts';
 import type { ModuleManifest } from '../library/manifest.ts';
+import type { EditionKind } from '../edition/edition.ts';
 
 /** The emulator control RPC (`emu_call`): one protocol method of the controller (docs/CONTROL.md). */
 export interface EmuRpc {
@@ -120,10 +121,9 @@ export interface ImportedHost {
   remove(name: string): Promise<void>;
 }
 
-/** Which edition of the app runs (`app_edition`): a build feature, never a device. */
+/** Which edition of the app runs: a build feature, never a device (the edition's lists are edition/edition.ts). */
 export interface AppEdition {
-  /** The developer edition lists the repository's modules besides the imported ones. */
-  listsRepoModules: boolean;
+  kind: EditionKind;
 }
 
 /** The MIDI port the app opens through its Rust side (midir). One port at a time. */
@@ -187,6 +187,8 @@ export interface FirmwareHost {
   sampleWasm(): Promise<ArrayBuffer>;
   /** A file of the WebAssembly module toolchain (`cc1.wasm`, ..., `toolchain.json`, `inputs.bin`: `patchkit:gcc-wasm`, `patchkit:gcc-wasm-inputs`); throws when the build has none. */
   toolchainFile(name: string): Promise<ArrayBuffer>;
+  /** Whether the background build of the app's assets (`mise run wb`) is still running: a missing toolchain file is then not built yet, not absent. */
+  assetsBuilding(): Promise<boolean>;
 }
 
 /** The emulator app shell: the firmware file, the launch, the build. The RPC to the running emulator is `rpc`. */
@@ -227,6 +229,10 @@ export interface ShellHost {
   openCardFolder(): Promise<void>;
   /** Open a finished target run's report folder (`out/runs/dsp-target-*`) in the file manager; `run` is the folder's name, which the controller resolves and checks. */
   openRunFolder(run: string): Promise<void>;
+  /** Open the project repository in the default browser; the address is the app's own, not the page's. */
+  openRepository(): Promise<void>;
+  /** Set the app's icon (Dock, taskbar, app switcher) from PNG bytes. */
+  setAppIcon(png: Uint8Array): Promise<void>;
 }
 
 /** A consecutive window of stereo source samples, before monitor resampling. */
@@ -301,7 +307,7 @@ export interface DspQualityReport {
 }
 
 export interface Host {
-  sessions?: import('./session.ts').SessionHost;
+  workspaces?: import('./workspace.ts').WorkspaceHost;
   symbols?: SymbolsHost;
   analyzer?: AnalyzerHost;
   dspCapture?: CaptureHost;

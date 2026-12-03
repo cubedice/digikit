@@ -14,7 +14,8 @@ commands within a shared session remain ordered. See [test concurrency and contr
 | `dt2/` | `stock` | Stock DT2 1.17 UI and transport goldens, zero DSP |
 | `dt2/midi-ingress.test.ts` | `midi-ingress` | Experimental DT2 USB/DIN parser-to-task observation, zero DSP |
 | `scenarios/` | `fx-dn2`, `fx-dt2` | Stock FX oracles (see [scenarios/README.md](scenarios/README.md)) |
-| `emulator/` | device | Emulator checks that belong to no module: stock-firmware reply record, SHARC instruction semantics |
+| `../emulator-contract/` | `emulator-contract-tests` | The controller contract suite with `emulator/checkpoint-resume`: boot and restore, input injection, events, the card mirror (one file per guarantee; [TESTING.md](../../docs/TESTING.md), "contract") |
+| `emulator/` | `emulator-checkpoint-tests`, `emulator-reply-tests`, `emulator-sharc-tests` | Emulator checks that belong to no module: checkpoint resume, stock-firmware reply record, SHARC instruction semantics (one folder and `project.json` each) |
 | `runtime/` | none | Helpers only (daemon, card, UI and module-install kits) |
 | `runtime/canopy-bend.test.ts` | `canopy-carrier` | Final-audio bend frequency, MIDI route isolation and CC121 centering |
 | `runtime/canopy-panic.test.ts` | `canopy-carrier` | Route-scoped channel-mode controls, sustain, panic and stale physical releases |
@@ -109,7 +110,7 @@ starts. The device profile (`fxProfile`), the settings seed of a card (`seedSett
 The gate prepares the complete card inventories, including renamed effect packs; manual runs need those
 prepared artifacts, the plusdrive builder and the native patchkit CLI used by store dump.
 
-`emulator/reply-inflight.test.ts` runs stock firmware with the reply-record check. `emulator/sharc-semantics.test.ts`
+`emulator/reply-inflight/reply-inflight.device.test.ts` runs stock firmware with the reply-record check. `emulator/sharc-semantics/sharc-semantics.device.test.ts`
 runs the SHARC probe modules and compares RECIPS, RSQRTS and the dsp-facts values with the device measurements
 in `tests/fixtures/sharc/`.
 

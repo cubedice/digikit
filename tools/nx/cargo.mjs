@@ -69,7 +69,7 @@ const cliTarget = ({ build, bin, dir, key, inputs }) => ({
   options: {
     commands: [
       build,
-      `mkdir -p dist/${dir} && cp dist/cargo/release/${bin} dist/${dir}/${bin}.tmp && mv -f dist/${dir}/${bin}.tmp dist/${dir}/${bin}`,
+      `mkdir -p dist/${dir} && cp dist/cargo/release/${bin} dist/${dir}/${bin}.tmp.$$ && mv -f dist/${dir}/${bin}.tmp.$$ dist/${dir}/${bin}`,
       ...(key ? [key] : []),
     ],
     parallel: false,
@@ -87,7 +87,7 @@ const CRATE_TARGETS = {
       description:
         'Builds the SHARC-only rig against the shared generated core into dist/bin/sharc-rig and writes dist/bytes/sharc-rig.sha256 (tools/nx/sharc-rig-bin.mjs).',
       inputs: [
-        'default',
+        'source',
         '^production',
         '{workspaceRoot}/Cargo.toml',
         '{workspaceRoot}/Cargo.lock',
@@ -277,7 +277,7 @@ const GATE = {
         commands: [
           // the no-core target dir and the cf-profile variant of the daemon (every workbench daemon has the run-time ColdFire profile)
           'CARGO_BUILD_JOBS=${DIGI_JOBS:-4} node tools/nx/rust-env.mjs --variant cfprof -- cargo build --release --locked --manifest-path packages/emulator/control/Cargo.toml --bin digi-emud --features cf-profile',
-          `mkdir -p dist/bin && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'cp "$CARGO_TARGET_DIR/release/digi-emud" dist/bin/digi-emud-nodsp.tmp && mv -f dist/bin/digi-emud-nodsp.tmp dist/bin/digi-emud-nodsp'`,
+          `mkdir -p dist/bin && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'cp "$CARGO_TARGET_DIR/release/digi-emud" dist/bin/digi-emud-nodsp.tmp.$$ && mv -f dist/bin/digi-emud-nodsp.tmp.$$ dist/bin/digi-emud-nodsp'`,
           'mkdir -p dist/bytes && shasum -a 256 dist/bin/digi-emud-nodsp | cut -d" " -f1 > dist/bytes/daemon-nodsp.sha256',
         ],
         parallel: false,
@@ -393,6 +393,7 @@ export const HERMETIC = {
   // The HTML report embeds the theme, the style and the player.
   'dsp-quality': [
     '{workspaceRoot}/packages/workbench-core/ui/styles/themes/digikit.css',
+    '{workspaceRoot}/packages/workbench-core/ui/styles/palettes/lavender.css',
     '{workspaceRoot}/packages/sharc-rig-kit/src/quality-html.css',
     '{workspaceRoot}/packages/sharc-rig-kit/src/quality-listen.js',
   ],
@@ -406,6 +407,18 @@ export const ARTIFACT_TESTS = {
   periph: 'binary(replay_smoke)', // out/mmio-trace
   'dkrt-svc-machines': 'test(/::real_host::/)', // dist/modules/st/sine.dkm (test/sine:pack) and a host build of the peer-audio MAIN sources
 };
+
+// Cargo features a crate's `rust-tests` builds with, for test code that is gated on them (`#[cfg(all(test, feature = ...))]`, a `tests/*.rs` file
+// with `#![cfg(feature = ...)]`). Without the feature that code is never compiled, so it can break unseen. `tools/nx/feature-gated-tests.mjs`
+// (the `feature-gated-tests` lint check) fails for a gate no target builds. A feature of a crate in `HERMETIC` keeps the target cached; one of
+// another crate is a feature of its uncached integration `rust-tests` (`sharc` links the native SHARC peer, `play` the audio output).
+export const TEST_FEATURES = {
+  machine: 'trace,cf-profile', // tests/late_dma.rs, peer_cpu.rs profile test
+  'elektron-native-boot': 'diagnostic-profile,diagnostic-events', // telemetry.rs tests
+  'digi-coupled': 'sharc,play', // src/tests.rs, lib.rs tests, audio_out/tests.rs
+  'digi-control': 'sharc', // controller.rs tests, tests/job_cancel.rs
+};
+const withFeatures = (name) => (TEST_FEATURES[name] ? ` --features ${TEST_FEATURES[name]}` : '');
 
 // Files outside the crate embedded by patchkit's source, unit tests and build.rs.
 const COMPILE_SOURCE = {
@@ -483,7 +496,9 @@ export const standaloneRustTests = (workspaceRoot, root) => {
     executor: 'nx:run-commands',
     cache: false,
     inputs: [
-      ...rustInputs(workspaceRoot),
+      // No `^production`: a module project's Nx dependencies (the module graph) are no inputs of its crate's tests; the
+      // explicit list below is the crate's cargo closure.
+      ...rustInputs(workspaceRoot, false),
       { input: 'production', projects: pathDepNames(workspaceRoot, root) },
       '{workspaceRoot}/tools/nx/rust-env.mjs',
     ],
@@ -494,8 +509,14 @@ export const standaloneRustTests = (workspaceRoot, root) => {
   };
 };
 
-const rustInputs = (workspaceRoot) => {
-  const inputs = ['default', '^production', '{workspaceRoot}/Cargo.toml', '{workspaceRoot}/Cargo.lock', RUST_ENV_NPM];
+const rustInputs = (workspaceRoot, upstream = true) => {
+  const inputs = [
+    'source',
+    ...(upstream ? ['^production'] : []),
+    '{workspaceRoot}/Cargo.toml',
+    '{workspaceRoot}/Cargo.lock',
+    RUST_ENV_NPM,
+  ];
   if (existsSync(join(workspaceRoot, 'rust-toolchain.toml'))) inputs.push('{workspaceRoot}/rust-toolchain.toml');
   return inputs;
 };
@@ -507,7 +528,7 @@ export const createNodesV2 = [
       const inputs = rustInputs(ctx.workspaceRoot);
       const rust = read(ctx.workspaceRoot, 'mise.toml').tools.rust;
       const hermeticInputs = [
-        'default',
+        'source',
         '^production',
         '{workspaceRoot}/Cargo.toml',
         '{workspaceRoot}/Cargo.lock',
@@ -534,7 +555,7 @@ export const createNodesV2 = [
         name in HERMETIC
           ? cachedTests(
               name,
-              `rustup run ${rust} cargo nextest run -p ${name} --release --locked --offline --target-dir dist/cargo-tests${
+              `rustup run ${rust} cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline --target-dir dist/cargo-tests${
                 ARTIFACT_TESTS[name] ? ` -E 'not (${ARTIFACT_TESTS[name]})'` : ''
               }`,
               HERMETIC[name],
@@ -556,7 +577,7 @@ export const createNodesV2 = [
                   ...(FIXTURE_SOURCE[name] ?? []),
                 ],
                 options: {
-                  command: `node tools/nx/rust-env.mjs${name === 'sharc-native' || name === 'sharc-rig' ? ' --gen' : ''} -- cargo nextest run -p ${name} --release --locked --offline`,
+                  command: `node tools/nx/rust-env.mjs${name === 'sharc-native' || name === 'sharc-rig' ? ' --gen' : ''} -- cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline`,
                   cwd: '.',
                 },
               };

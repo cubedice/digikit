@@ -3,7 +3,7 @@
 // ports, open, close), so the target selector and the connection indicator are the same on every page.
 //   desktop: apps/desktop/ui/src/desktop-firmware.ts (patchkit in process through a Tauri command, the system's save dialog)
 //   site:    apps/web/src/firmware/web-env.ts (patchkit.wasm in a worker, a download link)
-import type { DkSession } from '@digi/dk-session';
+import type { DkSession, EmuStatus } from '@digi/dk-session';
 import type { SystemPackage } from '../runtime/activate-system-package';
 import type { FlashSender, PreparedFlash, RpcMachine } from '../patch/patchkit-core';
 import type { TargetApp } from '../transfer/target';
@@ -24,6 +24,8 @@ type Binding = Pick<ReturnType<TargetApp['bindSession']>, 'target' | 'check'> & 
 
 /** The desktop controller can verify a guest flash against the prepared container and the new boot. */
 export interface EmulatorFlash {
+  /** The controller's `status`, for the package restart's wait on boot progress. */
+  status(): Promise<EmuStatus>;
   probe(binding: Binding): Promise<DeviceState>;
   flash(
     binding: Binding,
@@ -62,7 +64,7 @@ export interface FirmwareEnv {
   /** The app's log of what happened. */
   log(run: FirmwareRun): void;
   /**
-   * The desktop app only: modules that are installed and enabled together with the firmware (`[digikit] default_modules` of the device file), on
+   * The desktop app only: modules that are installed and enabled together with the firmware (the edition's default list), on
    * the flashed device after its flash and in the emulator after it loads the patched image. The site leaves it out (it has no module install).
    */
   defaultModules?: {

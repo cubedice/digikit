@@ -135,7 +135,7 @@ const reader = {
     type: 'machine',
     page_sha256: null,
     files: [],
-    manifest: { id: 'em/demo', version: '1.0.0', type: 'machine', ports: [], needs: [], runtime: true },
+    manifest: { id: 'em/demo', version: '1.0.0', type: 'machine', ports: [], needs: [], requires: [], runtime: true },
     module_toml: '[module]\nid = "em/demo"\n',
   }),
 };
@@ -148,7 +148,7 @@ test('where the toolchain loads, a .dkmod is read and kept; the toolchain is loa
     {
       async load() {
         loads++;
-        return { dkmod: reader, compiler };
+        return { dkmod: reader, compiler: async () => compiler };
       },
     },
   );

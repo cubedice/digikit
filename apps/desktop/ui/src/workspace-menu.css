@@ -1,0 +1,72 @@
+.workbench-workspace {
+  position: relative;
+  min-width: 0;
+}
+
+.workbench-workspace summary {
+  cursor: pointer;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 0.6rem;
+  line-height: 30px;
+  max-inline-size: clamp(11rem, 25vw, 20rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workbench-workspace .workspace-name {
+  margin-inline: 0.4rem;
+}
+
+.workbench-workspace-menu {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + 0.8rem);
+  inset-inline-start: 0;
+  width: min(25rem, 70vw);
+  max-height: 70vh;
+  overflow: auto;
+  padding: 0.8rem;
+  background: var(--shell-bar);
+  color: var(--ink);
+  border: 1px solid var(--shell-divider);
+  border-radius: 0.6rem;
+  box-shadow: 0 0.5rem 1.25rem #0005;
+  white-space: normal;
+}
+
+.workbench-workspace-menu .workspace-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.workbench-workspace-menu button,
+.workbench-workspace-menu label {
+  margin-block: 0.2rem;
+}
+
+.workbench-workspace-menu label {
+  display: block;
+}
+
+.workbench-workspace-menu :is(p, h4) {
+  margin-block: 0.5rem 0.25rem;
+}
+
+.workspace-confirm {
+  position: fixed;
+  z-index: 60;
+  top: 3.2rem;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  width: min(26rem, 80vw);
+  padding: 0.8rem 1rem;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
