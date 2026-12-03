@@ -14,7 +14,8 @@ import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { withSession } from '@digi/regression/session-handle.ts';
-import { driveCurve, record, type Settings } from './record.ts';
+import { recordWriter } from './dsp-record.ts';
+import { driveCurve, type Settings } from './record.ts';
 import { aliasing, blackmanHarris, power } from './spectrum.ts';
 
 // The aliasing of RATTLE against the stock overdrive at its maximum (finding 383), in the emulated DTII with the SHARC core. Two cards
@@ -105,25 +106,12 @@ function suite(name: string, tones: [number, number]) {
       const sweep = async (encoder: number, direction: 1 | -1) => {
         for (let i = 0; i < 6; i++) await turn(encoder, 28 * direction);
       };
-      const stage = planSymbol(image.plan, '_rt_stage');
-      // The kernel publishes after a chunk of the link (_rt_ready); a write past the link marks one: its last signature to -1.
-      const sig = planSymbol(image.plan, '_rt_sig');
+      const write = recordWriter(session, image.plan);
       // the input pairs (_rt_xb + 8; the plan names only some symbols): _rt_rec, _rt_state (1 and 2 KiB) and _rt_xb follow each other
       const pairs = planSymbol(image.plan, '_rt_rec') + 3072 + 8;
-      let sequence = 1;
       const send = async (track: number, s: Settings) => {
-        const words = record(track, s, sequence++);
-        await session.client.call('run.mode', { mode: 'paused' });
-        try {
-          const at = stage + 64 * track;
-          const old = await dspWords(session, at, 16);
-          const lines = words.map((w, i) => `DM ${(at + 4 * i).toString(16)} ${hex8(w)} was ${hex8(old[i]!)}`);
-          lines.push(`DM ${sig.toString(16)} ffffffff`);
-          await rpc(session, 'dsp.patch', { text: `BASE ${'0'.repeat(64)}\n${lines.join('\n')}\n` });
-        } finally {
-          await session.client.call('run.mode', { mode: 'free' });
-        }
-        await waitEmulated(session, 30); // published at the next block, the mix ramps in 10 ms
+        await write([[track, s]]);
+        await waitEmulated(session, 30); // a step at the next block
       };
       /** A capture of track `track` held 50 ms in; with `readPairs`, the input pairs of the last engaged track (the only one) while it sounds. */
       const render = async (label: string, track: number, readPairs = false) => {

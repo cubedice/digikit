@@ -117,7 +117,7 @@ describeOn('dt2', 'core/rattle values with every Sound', () => {
     const kitSlot = (kit: number, track: number) => slot(16 * kit + (track - 1));
     /** the index of the live kit in the kit table */
     const liveKit = async () => ((await mem.cf(LIVE_KIT)) - KITS) / KIT_BYTES;
-    /** what the DSP is sent: RattleSettings of a track (link.c) */
+    /** what the DSP has or gets: RattleSettings of a track (follow.c) */
     const live = async (track: number) => {
       const [a, b, c] = await mem.words(sym('rattle_settings') + 12 * (track - 1), 3);
       return { drive: a! >>> 24, rat: (b! >>> 8) & 0xff, flags: b! & 0xff, kit: c! >>> 24 };
@@ -287,10 +287,15 @@ describeOn('dt2', 'core/rattle values with every Sound', () => {
       await pollEmulated(session, () => kitSlot(2, 1), (v) => v.rat === 20 && v.drive === 90, { emulatedMs: 5000, message: 'the paste carried track 1' });
       expect(await kitSlot(2, 2)).toMatchObject({ rat: 100 });
       expect(await kitSlot(2, 3)).toMatchObject({ rat: 50 });
-      await pollEmulated(session, () => live(1), (l) => l.rat === 20 && l.kit === 2, { emulatedMs: 3000, message: 'the DSP follows the paste' });
+      // step 4e: selecting A03 while stopped changed nothing on the DSP (track 1 still follows A01's Sound, kit 0), nor does the undo
+      // of the paste; a TRIG key then copies A03's Sound (none again), which the DSP follows from then on. (A key between the paste
+      // and FUNC + STOP would end the undo: the trig comes after it.)
+      expect(await live(1), 'the selection changed nothing').toMatchObject({ rat: 20, kit: 0 });
       await hold('FUNC', 'STOP');
       await pollEmulated(session, () => kitSlot(2, 1), (v) => v.set === 0, { emulatedMs: 5000, message: 'the undo: A03 has none again' });
-      await pollEmulated(session, () => live(1), (l) => l.flags === 0, { emulatedMs: 3000, message: 'the DSP follows the undo' });
+      expect(await live(1), 'nor the undo').toMatchObject({ rat: 20, kit: 0, flags: 1 });
+      await tap('TRIG 1');
+      await pollEmulated(session, () => live(1), (l) => l.flags === 0, { emulatedMs: 3000, message: "the trig copied A03's Sound (none)" });
       await hold('FUNC', 'STOP');
       await pollEmulated(session, () => kitSlot(2, 2), (v) => v.rat === 100, { emulatedMs: 5000, message: 'the clipboard stays after the undo' });
       expect(await kitSlot(0, 1), 'A01 untouched').toMatchObject({ rat: 20, drive: 90 });

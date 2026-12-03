@@ -13,10 +13,11 @@ import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { withSession } from '@digi/regression/session-handle.ts';
 import { expect, test } from 'vitest';
+import { recordWriter } from './dsp-record.ts';
 import { record, type Settings } from './record.ts';
 
-// core/rattle in the emulated DTII (docs/plans/rattle-track-fx.md step 2): records staged in _rt_stage the way the control link
-// will write them reach track 1 at PRE and at POST, and a cleared record returns the track to its dry sound. Track 1 of the live
+// core/rattle in the emulated DTII (docs/plans/rattle-track-fx.md step 2): records written into the kernel's _rt_rec as its cook
+// writes them (dsp-record.ts) reach track 1 at PRE and at POST, and a cleared record returns the track to its dry sound. Track 1 of the live
 // card is a 220 Hz sine, so the breakup shows as harmonics; levels are RMS over separate notes (about 0.2 % apart when equal).
 
 const RATE = 48_000;
@@ -82,22 +83,10 @@ describeOn('dt2', 'core/rattle', () => {
     const pattern = Array.from({ length: Math.floor((L1[1] - l1End - 256) / 256) }, (_, i) => l1End + 256 * (i + 1));
     const mark = (a: number) => (0x5a000000 | (a & 0xffffff)) >>> 0;
     await rpc(session, 'dsp.patch', { text: `BASE ${'0'.repeat(64)}\n${pattern.map((a) => `DM ${a.toString(16)} ${hex8(mark(a))}`).join('\n')}\n` });
-    const stage = planSymbol(image.plan, '_rt_stage');
-    // The kernel publishes after a chunk of the link (_rt_ready); a write past the link marks one: its last signature to -1.
-    const sig = planSymbol(image.plan, '_rt_sig');
-    let sequence = 1;
+    const write = recordWriter(session, image.plan);
     const send = async (s: Settings) => {
-      const words = record(0, s, sequence++);
-      await session.client.call('run.mode', { mode: 'paused' });
-      try {
-        const old = await dspWords(session, stage, 16);
-        const lines = words.map((w, i) => `DM ${(stage + 4 * i).toString(16)} ${hex8(w)} was ${hex8(old[i]!)}`);
-        lines.push(`DM ${sig.toString(16)} ffffffff`);
-        await rpc(session, 'dsp.patch', { text: `BASE ${'0'.repeat(64)}\n${lines.join('\n')}\n` });
-      } finally {
-        await session.client.call('run.mode', { mode: 'free' });
-      }
-      await waitEmulated(session, 30); // published at the next block, the mix ramps in 10 ms
+      await write([[0, s]]);
+      await waitEmulated(session, 30); // a step at the next block; a route change passes through dry in 10 ms each way
     };
     const render = async (label: string) => {
       await waitEmulated(session, 1300);
@@ -140,15 +129,16 @@ describeOn('dt2', 'core/rattle', () => {
     };
     Object.assign(report, { pre, post, back, l1Boot, l1After });
     save();
-    expect(l1Boot, 'the boot stream loaded the object with zeros and nothing else of the region').toEqual({
+    // (the first refresh of every track, in the first 16 blocks with the link, has cooked records there since: step 4e)
+    expect({ ...l1Boot, nonzero: undefined }, 'the boot stream loaded the object and nothing else of the region').toEqual({
       unknown: 0,
-      nonzero: 0,
+      nonzero: undefined,
       restUnknown: l1Boot.restBytes,
       restBytes: l1Boot.restBytes,
     });
     expect(l1After.changed, 'the pattern over the rest of the region').toEqual([]);
     expect(l1After.unknownBetween, 'and nothing else of it was written').toBe(0);
-    expect(l1After.record.slice(1, 9), 'the last record, published in L1').toEqual(record(0, { route: 1, drive: 12, version: 0 }, sequence - 1).slice(1, 9));
+    expect(l1After.record.slice(1, 9), 'the last record, in L1').toEqual(record(0, { route: 1, drive: 12, version: 0 }).slice(1, 9));
     for (const driven of [pre, post]) {
       expect(driven.finite).toBe(true);
       expect(driven.third, 'the breakup adds a third harmonic').toBeGreaterThan(10 * dry.third);

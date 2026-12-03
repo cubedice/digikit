@@ -134,7 +134,6 @@ describeOn('dt2', 'core/rattle Track FX controls', () => {
         }
         await waitEmulated(session, 300);
       };
-      const stage = sym('_rt_stage');
       const rec = sym('_rt_rec');
       const render = async (label: string) => {
         await waitEmulated(session, 1300);
@@ -179,7 +178,7 @@ describeOn('dt2', 'core/rattle Track FX controls', () => {
       expect(d[DBG.DRAWS], 'the cell is drawn').toBeGreaterThan(0);
       expect((await settings(0)).rat).toBe(0);
 
-      // ---- RAT turns: the value, the header as the stock "Name=value", the record staged and published for the DSP
+      // ---- RAT turns: the value, the header as the stock "Name=value", the record the DSP cooked from the frame update (step 4e)
       await turnTo(ENC.RAT, 0, 'rat', 100);
       await shot('02-rat-turned');
       const s0 = await settings(0);
@@ -187,13 +186,11 @@ describeOn('dt2', 'core/rattle Track FX controls', () => {
       expect(s0.flags, 'RATTLE_ON').toBe(1);
       expect([s0.drive, s0.tone, s0.sag, s0.cab, s0.out, s0.rout], 'the initial values').toEqual([40, 64, 20, 1, 0, 0]);
       await waitEmulated(session, 150);
-      const staged = await dspWords(session, stage, 16);
-      const published = await dspWords(session, rec, 10);
-      report.stagedRat = staged.map((w) => w!.toString(16));
-      expect(staged[0]! >>> 24, 'a version 1 record').toBe(1);
-      expect(staged[15], 'its tail').toBe(staged[0]);
-      expect(w2f(staged[2]!), 'mix = RAT / 127').toBeCloseTo(100 / 127, 5);
-      expect(published, 'the DSP published it').toEqual(staged.slice(0, 10));
+      const cooked = await dspWords(session, rec, 10);
+      report.cookedRat = cooked.map((w) => w!.toString(16));
+      expect(cooked[0]! >>> 24, 'a version 1 record').toBe(1);
+      expect(w2f(cooked[2]!), 'mix = RAT / 127').toBeCloseTo(100 / 127, 5);
+      expect(cooked[8], 'track 1').toBe(0);
 
       // ---- the click: H pressed and released with no turn opens the detail view
       await waitEmulated(session, 3500);
@@ -225,14 +222,11 @@ describeOn('dt2', 'core/rattle Track FX controls', () => {
       const wetSettings = await settings(0);
       report.wetSettings = wetSettings;
       await waitEmulated(session, 150);
-      const wetStage = await dspWords(session, stage, 16);
       const wetRec = await dspWords(session, rec, 10);
-      report.stagedWet = wetStage.map((w) => w!.toString(16));
-      expect(wetRec, 'published').toEqual(wetStage.slice(0, 10));
-      expect(wetStage[1], 'PRE, BOX').toBe(2);
-      expect(w2f(wetStage[2]!), 'RAT 127 is the full mix').toBeCloseTo(1, 6);
-      expect(Math.abs(w2f(wetStage[3]!) / driveCurve(110).drive - 1), 'DRIVE 110').toBeLessThan(3e-4);
-      expect((wetStage[0]! & 0xffffff) > (staged[0]! & 0xffffff), 'a newer sequence').toBe(true);
+      report.cookedWet = wetRec.map((w) => w!.toString(16));
+      expect(wetRec[1], 'PRE, BOX').toBe(2);
+      expect(w2f(wetRec[2]!), 'RAT 127 is the full mix').toBeCloseTo(1, 6);
+      expect(Math.abs(w2f(wetRec[3]!) / driveCurve(110).drive - 1), 'DRIVE 110').toBeLessThan(3e-4);
       // the playing track breaks up
       const wet = await render('wet');
       report.wet = wet;

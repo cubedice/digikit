@@ -12,7 +12,8 @@ import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { withSession } from '@digi/regression/session-handle.ts';
 import { expect, test } from 'vitest';
-import { record } from './record.ts';
+import { recordWriter } from './dsp-record.ts';
+import type { Settings } from './record.ts';
 
 // core/rattle's own counters in core/dsp-link's stats window (finding 383) and its silent path, in the emulated DTII with the
 // SHARC core. All 16 tracks are engaged at PRE (BOX, the cooked DRIVE 64), and stats are switched on by writing core/dsp-link's
@@ -45,9 +46,7 @@ describeOn('dt2', 'core/rattle stats', () => {
     } finally {
       await edge('TRK', false);
     }
-    const stage = planSymbol(image.plan, '_rt_stage');
-    // The kernel publishes after a chunk of the link (_rt_ready); a write past the link marks one: its last signature to -1.
-    const sig = planSymbol(image.plan, '_rt_sig');
+    const write = recordWriter(session, image.plan);
     const stctl = planSymbol(image.plan, '_dl_stctl');
     const stats = planSymbol(image.plan, '_dk_stats');
     const patch = async (writes: [number, number][]) => {
@@ -75,12 +74,9 @@ describeOn('dt2', 'core/rattle stats', () => {
     const save = () => fs.writeFileSync(path.join(repoRoot(), 'out', 'rattle-stats-device.json'), `${JSON.stringify(report, null, 2)}\n`);
 
     // every track engaged at PRE with the cooked DRIVE 64 values (BOX, SAG 20, k 0.403); the rows from 0, stats off
+    await write(Array.from({ length: 16 }, (_, t) => [t, { route: 0, cab: 1, mix: 1, drive: 9.64, sag: 1.26, pre: 0.403 }] as [number, Settings]));
     const writes: [number, number][] = [];
-    for (let t = 0; t < 16; t++) {
-      record(t, { route: 0, cab: 1, mix: 1, drive: 9.64, sag: 1.26, pre: 0.403 }, 1).forEach((w, i) => writes.push([stage + 4 * (16 * t + i), w]));
-    }
     for (let i = 0; i < 24; i++) writes.push([stats + 16 + 24 * ROWS[0]! + 4 * i, 0]);
-    writes.push([sig, 0xffffffff]);
     await patch(writes);
     await waitEmulated(session, 300);
     const off = await rows();
