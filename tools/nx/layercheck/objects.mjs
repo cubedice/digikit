@@ -12,8 +12,9 @@ import { lineOf, violation } from './violation.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 // Content modules that patch the firmware themselves (they have [[op]] and anchor externs by design: patchkit's own example of a hook;
-// the test service takes a raw hook like a core service file does). They are exempt from the objects and apps rules.
-const FIRMWARE_PATCH_MODULES = new Set(['test/registry-demo', 'test/svc-test', 'test/local-step']);
+// the test service takes a raw hook like a core service file does; RATTLE's emulator probe hooks the voice chain's insert sites, finding 380).
+// They are exempt from the objects and apps rules.
+const FIRMWARE_PATCH_MODULES = new Set(['test/registry-demo', 'test/svc-test', 'test/local-step', 'test/rattle-probe']);
 const ANCHOR = /^(cf|dsp|hook|pk)\./;
 const EXTERN_DOC = /\.EXTERN\s+([A-Za-z_][A-Za-z0-9_]*)/g;
 
