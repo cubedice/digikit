@@ -1,0 +1,51 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/rattle",
+  "implicitDependencies": ["core/services/fx", "dkrt-svc-fx", "core/sound-watch", "core/copy-watch", "core/fxview", "core/dsp-link"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "firmwareOnly": "the kernel at the stock DSP insert sites of the patched image (the L1 region the boot stream loads, the records the link publishes, the PCM of a breaking-up track and the DSP stats rows); the kernel's arithmetic is on the rig (tests/kernel.rig.test.ts) and the cooking on the host (tests/cf.test.ts)",
+        "files": [
+          "tests/rattle.device.test.ts",
+          "tests/rattle-link.device.test.ts",
+          "tests/rattle-stats.device.test.ts",
+          "tests/rattle-alias.device.test.ts"
+        ],
+        "devices": ["dt2"],
+        "dsp": "sharc",
+        "patchModules": ["core/rattle", "core/health"]
+      },
+      {
+        "firmwareOnly": "the Track FX extension page of the fx service with RAT on cell H, the stock panel gestures, the stock lock lanes and due events, the Sound copies, loads and saves of the stock firmware and the card records they write (the store and the codecs are host-tested: tests/cf.test.ts)",
+        "files": [
+          "tests/rattle-ui.device.test.ts",
+          "tests/rattle-facts.device.test.ts",
+          "tests/rattle-values.device.test.ts"
+        ],
+        "devices": ["dt2"],
+        "dsp": "sharc",
+        "modules": ["core/services/fx"],
+        "patchModules": ["core/rattle", "core/health"],
+        "plusdrive": true
+      },
+      {
+        "firmwareOnly": "cell H beside the fx service's send cells on the stock Track FX extension page and the FX view of FUNC + FX (the page table is host-tested: services/fx/tests/table.rs)",
+        "files": ["tests/rattle-ui-sends.device.test.ts"],
+        "dsp": "sharc",
+        "modules": ["test/dyn-fx-gain-both", "test/sine", "core/services/fx", "core/services/machines"],
+        "aliases": {
+          "test/dyn-fx-gain-both-2": "test/dyn-fx-gain-both"
+        },
+        "patchModules": ["core/runtime", "core/rows", "core/dyndsp", "core/dynfx", "core/rattle"],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/machines",
+            "reason": "loaded as the machine host of test/sine, the source sound; the machines service is not exercised here"
+          }
+        ]
+      }
+    ]
+  }
+}
