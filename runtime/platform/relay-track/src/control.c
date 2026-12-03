@@ -34,6 +34,7 @@ struct Settings {
     int rate;
     unsigned gain, feedback, mix, spacing; // 65536 is one complete lap.
     unsigned loop_q16, tone, throw_mode;
+    unsigned write_offset, play_offset; // Manual offsets in frames from the loop start.
 };
 static struct Settings settings[16];
 static unsigned relay_type, mod_ready;
@@ -171,8 +172,11 @@ static void play_click(u32 now)
 {
     if (play_click_track == track && now - play_click_at < 240) {
         play_click_track = 16;
-        if (status[4] == track && status[5])
-            send(RT_HOME_READ, 0, loop_frames(status[5], settings[track].loop_q16));
+        if (status[4] == track && status[5] &&
+            send(RT_HOME_READ, 0, loop_frames(status[5], current_loop_q16()))) {
+            settings[track].play_offset = 0;
+            redraw = 1;
+        }
         return;
     }
     finish_play_click();
@@ -279,6 +283,8 @@ void relay_ui_pass(void)
     if (focused) {
         status[4] = track;
         read_offset = latest_read_offset;
+        if (!status[5])
+            settings[track].write_offset = settings[track].play_offset = 0;
     }
     seen = received;
     int ack = count && queue[head].sequence == latest[1];
@@ -556,8 +562,13 @@ static void turn(unsigned enc, int delta)
             int ticks = delta % (int)steps;
             unsigned n = ticks < 0 ? -ticks : ticks;
             int frames = (length / steps) * n + ((length % steps) * n + steps / 2) / steps;
-            if (frames)
-                send(enc == 5 ? RT_SEEK_WRITE : RT_SEEK_READ, ticks < 0 ? -frames : frames, length);
+            int shift = ticks < 0 ? -frames : frames;
+            if (shift && send(enc == 5 ? RT_SEEK_WRITE : RT_SEEK_READ, shift, length)) {
+                unsigned *offset = enc == 5 ? &s->write_offset : &s->play_offset;
+                int pos = (int)(*offset % length) + shift;
+                *offset = (pos + (int)length) % (int)length;
+                redraw = 1;
+            }
         }
         return;
     } else if (enc == 7 && status[4] == track && (status[5] || first_pass())) {
@@ -797,6 +808,8 @@ static void draw(u8 *view, u8 *b, unsigned values)
     unsigned total = status[5], loop_end = loop_frames(total, s->loop_q16);
     unsigned span = first_pass() ? total : loop_end;
     unsigned write = span ? status[6] % span : 0, read = span ? (write + read_offset) % span : 0;
+    unsigned write_offset = span ? s->write_offset % span : 0;
+    unsigned play_offset = span ? s->play_offset % span : 0;
     unsigned steps = grid(), length = loop_steps(steps, s->loop_q16);
     char rate[7], feedback[4], mix[4], gain[4], len[8], write_at[8], read_at[8];
     unsigned return_knob = edit_tone ? s->tone : s->feedback;
@@ -814,8 +827,8 @@ static void draw(u8 *view, u8 *b, unsigned values)
     num(mix, s->mix);
     num(gain, s->gain);
     num(len, length);
-    time_text(write_at, write);
-    time_text(read_at, read);
+    time_text(write_at, write_offset);
+    time_text(read_at, play_offset);
     const char *input = inputs[s->input];
     const char *const shown[8] = {edit_gain ? gain : input,
                                   rate,
@@ -839,8 +852,8 @@ static void draw(u8 *view, u8 *b, unsigned values)
                              (s->rate + RATE_LIMIT) * 127 / (2 * RATE_LIMIT),
                              0,
                              return_knob * 127 / 100,
-                             span ? write * 127 / span : 0,
-                             span ? read * 127 / span : 0,
+                             span ? write_offset * 127 / span : 0,
+                             span ? play_offset * 127 / span : 0,
                              length * 127 / steps,
                              s->mix * 127 / 100};
         for (unsigned i = edit_gain ? 0 : 1; i < 8; ++i)

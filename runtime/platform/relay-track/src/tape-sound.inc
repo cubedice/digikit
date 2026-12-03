@@ -166,6 +166,7 @@ static int restore_controls(unsigned t)
     s->throw_mode = r->throw_mode;
     if (!send_to(t, RT_SETTINGS, 0, r->grid))
         return 0;
+    s->write_offset = s->play_offset = 0;
     b->folder = r->source;
     b->take = r->take;
     b->grid = r->grid;

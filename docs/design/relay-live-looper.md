@@ -40,7 +40,7 @@ WRITE opens the record head. As each piece of tape passes, the head **replaces**
 | H · MIX | Crossfade between source and tape for EXT and track inputs. With MAIN selected, MIX sets the tape level. Default 100%. | — |
 | LEVEL/DATA | Stock track level for the mixed output. | Stock behavior. |
 
-Tap SRC to change waveform size. Both pages keep the same encoder assignments, track header and page indicators. Hold SRC on either page to see values. WRITE and PLAY show their positions in seconds, and LEN shows the active step count. [Digitakt II OS 1.17 manual, Appendix A](https://www.elektron.se/media/2026/10/Digitakt-2-User-Manual_ENG_OS1.17_260930.pdf)
+Tap SRC to change waveform size. Both pages keep the same encoder assignments, track header and page indicators. Hold SRC on either page to see values. WRITE and PLAY show the offsets set with the knobs, in seconds from the start of the loop. The offsets stay fixed as the tape runs, and the waveform markers follow the moving heads. LEN shows the active step count. [Digitakt II OS 1.17 manual, Appendix A](https://www.elektron.se/media/2026/10/Digitakt-2-User-Manual_ENG_OS1.17_260930.pdf)
 
 Cell C shows tape transport on both pages. In THROW, an outline marks armed WRITE and **IN** shows when a note admits the source. The large waveform page shows parameter labels until SRC is held and keeps the selected input visible. The waveform shows the entire take with a dashed mark at a shortened loop's end. A preview follows new writes until the completed overview becomes available. Recorder and file errors appear as brief messages. Confirmations for recalling over a changed tape remain visible until answered.
 

@@ -313,9 +313,11 @@ int main(void)
     turn(6, 4);
     assert(count == 2 && queue[0].operation == RT_SEEK_WRITE && (int)queue[0].arg == -32);
     assert(queue[1].operation == RT_SEEK_READ && queue[1].arg == 96);
+    assert(settings[track].write_offset == 480 && settings[track].play_offset == 96);
     play_click(0xfffffff0u);
     play_click(17);
     assert(count == 3 && queue[2].operation == RT_HOME_READ);
+    assert(settings[track].write_offset == 480 && settings[track].play_offset == 0);
     play_click(300);
     finish_play_click();
     assert(count == 4 && queue[3].operation == RT_PLAY);
@@ -449,20 +451,23 @@ int main(void)
            live_peaks[59] == wave.peaks[0] && live_peaks[60] == RELAY_WAVE_EMPTY &&
            live_peaks[119] == RELAY_WAVE_EMPTY);
 
-    // The controls page keeps the native dials and their actual head positions.
+    // The controls page keeps the native dials and shows the set offsets.
     settings[track].rate = -500;
     settings[track].gain = 64;
     settings[track].feedback = 42;
     settings[track].mix = 37;
     settings[track].input = RT_INPUT_MAIN;
+    settings[track].write_offset = 15000;
+    settings[track].play_offset = 45000;
     status[2] = 0;
-    status[6] = 120;
+    status[5] = 120000;
+    status[6] = 12000;
     status[7] = 0;
-    read_offset = 180;
+    read_offset = 18000;
     relay_files.state = RF_IDLE;
     memset(pixels, 0, sizeof(pixels));
     draw(0, pixels[0], 0);
-    assert(rotary_cells == 0xfa && rotary_value[4] == 25 && rotary_value[5] == 63);
+    assert(rotary_cells == 0xfa && rotary_value[4] == 31 && rotary_value[5] == 95);
     /* A's value stands in its graphic (one word: one line; "EXT LR" is stacked), C's caption shows the trig mode */
     assert(has_text(33, 18, "MAIN") && has_text(33, 30, "INPT") && has_text(85, 30, "RESET"));
     assert(has_text(59, 30, "RATE") && has_text(111, 30, "FDBK"));
@@ -479,8 +484,11 @@ int main(void)
     settings[track].input = RT_INPUT_MAIN;
     text_count = 0;
     status[7] = 1;
+    status[6] = 37000;
     draw(0, pixels[0], 255);
+    assert(rotary_value[4] == 31 && rotary_value[5] == 95);
     assert(has_text(33, 30, "MAIN") && has_text(59, 30, "-0.50") && has_text(111, 58, "37"));
+    assert(has_text(33, 58, "0.3") && has_text(59, 58, "0.9"));
     assert(has_text(85, 58, "8") && has_text(85, 30, "RESET") && text_count == 8);
     assert(pixels[20][83] && pixels[20][86] && !pixels[20][87]); // playing in C
     /* SRC held: the tape in the header where the sample's name would stand, painted after the help view's draw, once */
@@ -524,7 +532,7 @@ int main(void)
     status[2] |= 16;
     draw(0, pixels[0], 255);
     assert(!rotary_cells && has_text(33, 15, "MAIN") && !has_text(59, 13, "-0.50"));
-    assert(has_text(33, 58, "0.0") && has_text(59, 58, "0.0"));
+    assert(has_text(33, 58, "0.3") && has_text(59, 58, "0.9"));
     assert(has_text(85, 58, "8") && has_text(111, 58, "37") && text_count == 5);
     assert(pixels[39][25] && pixels[54][25] && !pixels[22][17]);
     assert(pixels[17][83] && !pixels[17][85] && pixels[17][87]); // armed in C

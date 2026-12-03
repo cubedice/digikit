@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { frameRows, pollUntil } from '@digi/test-support';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { inspectFxBoot, shot, withPreparedFxSession } from '@digi/regression/runtime/fx-session.ts';
 import { dspWords } from '@digi/regression/runtime/dsp-state.ts';
@@ -201,6 +202,29 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     expect(audio.non_finite).toBe(0);
     expect(audio.peak,'the recorded reference plays with the source note released').toBeGreaterThan(0.001);
     expect((await status())[7],'F opens a native track voice without a sequencer trig').toBe(1);
+
+    const liveHeads = async () => {
+      const phase = (await status())[6]!;
+      const frame = await session.client.framebufferGet({ data: true });
+      const rows = frameRows(Buffer.from(frame.data_b64!, 'base64'), 35).match(/.{128}/g)!;
+      return {
+        phase,
+        waveform: rows.slice(0, 7).map(row => row.slice(17, 123)).join(''),
+        knobs: rows.slice(7).map(row => row.slice(22, 72)).join(''),
+      };
+    };
+    const before = await liveHeads();
+    const frames = recorded[5]!;
+    const afterMotion = await pollUntil(rt.clock, liveHeads, next => {
+      const distance = Math.abs(next.phase - before.phase);
+      return Math.min(distance, frames - distance) >= frames / 4 && next.waveform !== before.waveform;
+    }, {
+      intervalMs: 50,
+      withinMs: Math.ceil(frames / 48) + 500,
+      message: 'the LIVE waveform cursor moves at least a quarter lap',
+    });
+    expect(afterMotion.knobs, 'the WRITE and PLAY controls stay fixed as the tape moves').toBe(before.knobs);
+
     const lapPeak=async()=>{
       await session.client.call('pcm.tap',{action:'start'});
       await rt.ui.wait({ms:Math.ceil(recorded[5]!/48)+40,why:'measure a complete tape lap'});
