@@ -39,11 +39,13 @@ const WORK_LANES = 0x10a04;
 const RATTLE_LANES = [0, 69, 70] as const;
 const OVER = 67;
 const OVER_ID = 74; // the save table's position of index 67 (0x40213a50)
-/** Planted values (the low byte is never 0: stock lock values are `x << 8`). Steps 0 and 4 are track 1's first two trigs. */
+/** Planted values, stock lock values (`x << 8`): since step 4f RATTLE plays a lane value of 0, 69 or 70 whose low byte is not 0 as its
+ * own code (finding 389), so values of the stock's form keep these facts about the stock alone. Steps 0 and 4 are track 1's first two
+ * trigs. */
 const PLANT: Record<number, [number, number][]> = {
-  0: [[0, 0x1234], [4, 0x2101]],
-  69: [[0, 0x2a55], [4, 0x0101]],
-  70: [[0, 0x0137], [4, 0x7ffe]],
+  0: [[0, 0x1200], [4, 0x2100]],
+  69: [[0, 0x2a00], [4, 0x0100]],
+  70: [[0, 0x0100], [4, 0x7f00]],
 };
 const PROBES = {
   handler: 0x4002dd0c,
@@ -397,7 +399,7 @@ describeOn('dt2', 'core/rattle step 4a: the firmware facts of locks and Sounds',
         for (let i = 0; i < 2; i++) await turn(2, -30);
       });
       await tap('RECORD');
-      await plant(0, 0, [[2, 0x3311]]);
+      await plant(0, 0, [[2, 0x3300]]);
       const trigless = await run('trigless');
       report.trigless = {
         locksOnStep3: [await count(0, 2), hex(await lockValue(0, OVER, 2)), hex(await lockValue(0, 0, 2))],
@@ -476,8 +478,8 @@ describeOn('dt2', 'core/rattle step 4a: the firmware facts of locks and Sounds',
 
       // ---- the facts
       const floor = (report.baseline as { floor: { max_abs_err: number } }).floor.max_abs_err;
-      expect(rows, 'the stock applies the planted lanes to the mirror at a locked trig (step 5)').toContainEqual([0x2101, 0x0101, 0x7ffe]);
-      expect(rows, 'and at step 1').toContainEqual([0x1234, 0x2a55, 0x0137]);
+      expect(rows, 'the stock applies the planted lanes to the mirror at a locked trig (step 5)').toContainEqual([0x2100, 0x0100, 0x7f00]);
+      expect(rows, 'and at step 1').toContainEqual([0x1200, 0x2a00, 0x0100]);
       const lanesErr = lanesCompare.max_abs_err ?? 1;
       const overErr = (report.over as { compare: { max_abs_err?: number } }).compare.max_abs_err ?? 0;
       expect(floor, 'two runs without locks give the same samples').toBe(0);
@@ -498,7 +500,10 @@ describeOn('dt2', 'core/rattle step 4a: the firmware facts of locks and Sounds',
       expect(laneWrite, 'a lock change writes its lane into the working copy').toContainEqual([WORK_RECORD + WORK_LANES, OVER, 0]);
       expect((report.lockChange as { arenaEntry: number[] }).arenaEntry, 'as id 74, OVER’s save table position').toEqual([OVER_ID, 0]);
       const savedEntries = (report.save as { entries: { lanes: number[][] }[] }).entries;
-      if (savedEntries.length) expect(savedEntries[0]!.lanes.map((e) => e[0]), 'the save writes the lanes as ids 0, 0 and 1').toEqual([0, 0, 1]);
+      // the stock writes the lanes as ids 0, 0 and 1 (finding 385); since step 4f RATTLE's lane writers write the lanes of 69 and 70 as
+      // unused entries (finding 389), and a lane of 0 with stock values as the stock does
+      if (savedEntries.length)
+        expect(savedEntries[0]!.lanes.map((e) => e[0]), 'the save writes lane 0 as id 0, the lanes of 69 and 70 as unused entries').toEqual([0, 0xff, 0xff]);
       expect(srcIndices, 'no SRC cell locks index 0').not.toContain(0);
       await session.expectNoFault('RATTLE step 4a facts');
     } finally {
