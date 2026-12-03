@@ -107,6 +107,9 @@ typedef struct {
     TkRecipeNote notes[TK_NOTES];
 } TkRecipe;
 
+/* Resolve a named chord exactly as a native trig would voice it. */
+bool tk_fixed_chord_recipe(const TkParams *params, uint8_t root, TkRecipe *out);
+
 typedef struct {
     uint8_t pitch, velocity;
     uint32_t delay_us;
@@ -133,6 +136,8 @@ static inline uint8_t tk_voicing_pitch(uint32_t voicing, unsigned index)
 
 typedef struct {
     uint8_t count, change_count;
+    uint8_t previous_step,
+        next_step; /* One-based linked chord changes, zero for an ordinary phrase. */
     uint64_t length_ticks;
     union {
         TkSeedNote notes[TK_NOTES];

@@ -50,11 +50,6 @@ static uint8_t retrig_track[TK_NOTES];
 static uint16_t retrig_keys;
 volatile uint32_t tk_panel_claim_hits;
 static bool polling;
-/* The working copy of the edited pattern (keep_working_copy): its address, the fingerprint of its settings, when they last
- * changed, whether the working copy is behind them, and the block of the last look. */
-static uint32_t work_pattern, work_print, work_changed, work_looked;
-static bool work_behind;
-static void keep_working_copy(uint32_t now);
 static TkNotesDraft draft;
 static dk_ui_menu *notes_menu, *note_menu, *selector_menu, *pool_menu;
 static bool notes_dirty, notes_choosing_step, notes_existing_step;
@@ -62,6 +57,7 @@ static uint8_t note_bank;
 static uint16_t note_steps, pool_eligible;
 static uint32_t notes_title_at, notes_title_key;
 static void picker_enter(void);
+static bool open_step_keys(void);
 static uint8_t pool_owner;
 static int32_t note_index, note_offset, note_velocity;
 static int32_t selector_octave, selector_channel;
@@ -220,8 +216,11 @@ static bool refresh_pattern(void)
         edit = pp_current_pattern();
     uint32_t stamp = tk_pattern_fw_revision();
     bool project_data_changed = stamp != revision;
+    if (running != was_running)
+        tk_notes_stop_audition();
     if (next != pattern || edit != editing_pattern || project_data_changed) {
-        close_notes();
+        if (edit != editing_pattern || project_data_changed)
+            close_notes();
         if (project_data_changed) {
             clear_retrigs();
             tk_panel_cancel();
@@ -230,10 +229,11 @@ static bool refresh_pattern(void)
             tk_capture_poll(0, 0);
             tk_service_stop();
         }
-        tk_service_edit_pattern(tk_pattern_fw_get(edit));
-        if (edit != editing_pattern || project_data_changed)
+        if (edit != editing_pattern || project_data_changed) {
+            tk_service_edit_address(edit, tk_pattern_fw_read(edit));
             tk_capture_poll(edit, (uint16_t)pp_selected_tempo());
-        tk_service_play_pattern(tk_pattern_fw_get(next));
+        }
+        tk_service_play_address(next, tk_pattern_fw_read(next));
         pattern = next;
         editing_pattern = edit;
         revision = stamp;
@@ -287,7 +287,7 @@ static void prepare_sequence_targets(void)
             already_prepared |= targets[j].address == address;
         if (already_prepared)
             continue;
-        const TkPattern *destination = tk_pattern_fw_existing(address);
+        const TkPattern *destination = tk_pattern_fw_read(address);
         if (!destination)
             continue;
         uint16_t blocked = (uint16_t)~registered;
@@ -380,52 +380,16 @@ static void poll(void)
         }
     }
     tk_native_drain();
-    keep_working_copy(now);
+    enum TkWorkNotice work_notice = tk_pattern_fw_work_poll(editing_pattern, now);
+    if (work_notice != TK_WORK_NONE) {
+        const char *notice = work_notice == TK_WORK_PASTE_FULL     ? "CHORD STEPS FULL"
+                             : work_notice == TK_WORK_PASTE_MEMORY ? "CHORD MEMORY FULL"
+                                                                   : "CHORD SAVE BLOCKED";
+        dk_ui_toast(dk_ui_core_handle(), notice);
+    }
     if (draft.open && now - notes_title_at >= 120u && dk_ui_core_menu_front(notes_menu)) {
         notes_title_at = now;
         notes_update_title();
-    }
-}
-
-/* A power cycle brings back the firmware's working copy of the project, and a track keyboard edit does not reach it by itself
- * (finding 374). Four times a second this fingerprints the settings of the pattern being edited; two seconds after they last
- * changed it writes them into the pattern's record there. A pattern that is left with an unwritten change is written at once. */
-enum { WORK_LOOK_BLOCKS = 375u, WORK_QUIET_BLOCKS = 3000u };
-
-static uint32_t settings_print(uint32_t address)
-{
-    const TkPattern *p = address ? tk_pattern_fw_peek(address) : NULL;
-    if (!p)
-        return 0;
-    const uint8_t *bytes = (const uint8_t *)p;
-    uint32_t h = 2166136261u;
-    for (size_t i = 0; i < sizeof *p; ++i)
-        h = (h ^ bytes[i]) * 16777619u;
-    return h | 1u;
-}
-
-static void keep_working_copy(uint32_t now)
-{
-    if (now - work_looked < WORK_LOOK_BLOCKS)
-        return;
-    work_looked = now;
-    if (editing_pattern != work_pattern) {
-        /* also a change since the last look, made just before the pattern was left */
-        if (work_pattern && (work_behind || settings_print(work_pattern) != work_print))
-            (void)tk_pattern_fw_work_write(work_pattern);
-        work_pattern = editing_pattern;
-        work_print = settings_print(work_pattern);
-        work_behind = false;
-        return;
-    }
-    uint32_t print = settings_print(work_pattern);
-    if (print != work_print) {
-        work_print = print;
-        work_changed = now;
-        work_behind = work_pattern != 0;
-    } else if (work_behind && now - work_changed >= WORK_QUIET_BLOCKS) {
-        (void)tk_pattern_fw_work_write(work_pattern);
-        work_behind = false;
     }
 }
 
@@ -751,6 +715,10 @@ static void notes_pick_step(void *unused, int32_t step)
     }
     notes_existing_step = true;
     notes_choosing_step = false;
+    if (open_step_keys()) {
+        dk_ui_menu_close(notes_menu);
+        return;
+    }
     notes_update_title();
     dk_ui_menu_select(notes_menu, 0);
 }
@@ -907,14 +875,6 @@ static bool open_notes_menu(void)
     return true;
 }
 
-static void step_keys_details(void *unused)
-{
-    (void)unused;
-    if (tk_pattern_fw_note_step(editing_pattern, draft.track, draft.step) &&
-        tk_notes_open(draft.track, draft.step, true, &draft))
-        open_notes_menu();
-}
-
 static bool open_step_keys(void)
 {
     TkParams params;
@@ -922,32 +882,30 @@ static bool open_step_keys(void)
     if (!tk_trig_lock_display(draft.track, draft.step, &params, &locks))
         return false;
 
-    const TkSeed *seed = tk_pattern_seed(draft.pattern, draft.track, draft.step);
-    TkSeedNote root = {.velocity = 100};
-    TkRecipe opening = draft.recipe;
-    uint8_t note_count;
-    if (seed) {
-        note_count = seed->count;
-        root = seed->notes[0];
-    } else {
-        uint8_t pitches[4];
-        note_count = tk_sequence_native_pitches(editing_pattern, draft.track, draft.step,
-                                                kind[draft.track] == TK_NATIVE_MIDI, pitches);
-        if (!note_count)
-            return false;
-        root.pitch = pitches[0];
-    }
-
-    if (params.chord == TK_CHORD_PLAY) {
-        /* A played phrase can have independently timed notes. Keep its
-         * existing NOTES workflow instead of collapsing it into a chord. */
-        if (note_count != 1)
-            return false;
-        opening = (TkRecipe){.count = 1};
-    } else if (params.chord != TK_CHORD_USER) {
+    const TkSeed *saved = tk_pattern_seed(draft.pattern, draft.track, draft.step);
+    TkSeed native;
+    if (!saved && !tk_sequence_native_play(editing_pattern, draft.track, draft.step,
+                                           kind[draft.track] == TK_NATIVE_MIDI, &native))
         return false;
+    const TkSeed *notes = saved ? saved : &native;
+    bool opened = false;
+    if (params.chord == TK_CHORD_PLAY && !notes->change_count) {
+        if (saved || notes->count > 1 || params.arp || params.poly) {
+            opened = tk_step_keys_open(&draft, &notes->notes[0], &draft.recipe, notes,
+                                       saved != NULL, NULL);
+        } else if (notes->count == 1) {
+            TkRecipe opening = {.count = 1};
+            opened = tk_step_keys_open(&draft, &notes->notes[0], &opening, NULL, false, NULL);
+        }
+    } else if (params.chord != TK_CHORD_BUILD) {
+        const TkParams *fixed = params.chord == TK_CHORD_USER ? NULL : &params;
+        opened = tk_step_keys_open(&draft, &notes->notes[0], &draft.recipe, NULL, false, fixed);
     }
-    return tk_step_keys_open(&draft, &root, &opening, step_keys_details, NULL);
+    if (opened) {
+        draft.open = false;
+        tk_midi_poll();
+    }
+    return opened;
 }
 
 bool tk_trig_open_notes(uint8_t track, int step)
@@ -975,11 +933,8 @@ bool tk_trig_open_notes(uint8_t track, int step)
     notes_choosing_step = draft.learn = false;
     notes_existing_step =
         draft.step_scope && tk_pattern_fw_note_step(editing_pattern, draft.track, draft.step);
-    if (step >= 0 && notes_existing_step && !notes_dirty && open_step_keys()) {
-        draft.open = false;
-        tk_midi_poll();
+    if (step >= 0 && notes_existing_step && !notes_dirty && open_step_keys())
         return true;
-    }
     return open_notes_menu();
 }
 

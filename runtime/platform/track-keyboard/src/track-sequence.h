@@ -3,11 +3,16 @@
 
 #include "track-service.h"
 
+bool tk_sequence_native_play(uint32_t pattern, uint8_t track, uint8_t step, bool midi,
+                             TkSeed *seed);
+
 typedef struct {
     uint32_t steps[TK_TRACKS][TK_STEPS / 32];
 } TkSequencePolicy;
 
 /* Snapshot track eligibility on the service task. */
+/* A NULL pattern samples the one audible now or selected while stopped. */
+uint64_t tk_service_sequence_backends(const TkPattern *pattern);
 void tk_service_sequence_policy(TkSequencePolicy *policy);
 void tk_service_sequence_policy_for(TkSequencePolicy *policy, const TkPattern *pattern);
 void tk_service_end_seed(uint8_t track);

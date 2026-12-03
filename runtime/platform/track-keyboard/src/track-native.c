@@ -40,7 +40,13 @@ bool tk_native_init(void)
 static NativeTrack notes[TK_TRACKS];
 #endif
 static uint32_t serial;
-static unsigned starts, releases;
+/* Index dispatchable notes by track and slot. */
+typedef struct {
+    uint32_t slots[TK_TRACKS];
+    uint16_t tracks;
+} Dispatch;
+static Dispatch pending, releasing;
+static uint32_t midi_sounding[16][4];
 static uint16_t active_helpers;
 static uint16_t audio_waiting;
 static uint8_t audio_pending[TK_TRACKS];
@@ -161,11 +167,42 @@ static uint32_t hidden_bits(bool gate, uint8_t serial, uint8_t pitch, uint8_t ve
            (uint32_t)(pitch & 127u) << 7 | (velocity & 127u);
 }
 
+static Dispatch *dispatch_for(uint8_t state)
+{
+    return state == NOTE_PENDING ? &pending : state == NOTE_RELEASE ? &releasing : NULL;
+}
+
+static void set_state(uint8_t track, NativeNote *note, uint8_t state)
+{
+    uint32_t slot = UINT32_C(1) << (note - notes[track]);
+    uint16_t owner = (uint16_t)(1u << track);
+    Dispatch *old = dispatch_for(note->state), *next = dispatch_for(state);
+    if (old) {
+        old->slots[track] &= ~slot;
+        if (!old->slots[track])
+            old->tracks &= (uint16_t)~owner;
+    }
+    if (next) {
+        next->slots[track] |= slot;
+        next->tracks |= owner;
+    }
+    if (note->midi) {
+        uint32_t bit = UINT32_C(1) << (note->pitch % 32u);
+        if (note->state == NOTE_SOUNDING)
+            midi_sounding[note->channel][note->pitch / 32u] &= ~bit;
+        if (state == NOTE_SOUNDING)
+            midi_sounding[note->channel][note->pitch / 32u] |= bit;
+    }
+    if (state == NOTE_FREE)
+        *note = (NativeNote){0};
+    else
+        note->state = state;
+}
+
 static void finish_start(uint8_t owner, const NativeNote *note)
 {
     if (!note->midi && --audio_pending[owner] == 0)
         audio_waiting &= (uint16_t)~(1u << owner);
-    --starts;
 }
 
 bool tk_native_event(void *context, uint8_t track, const TkNoteEvent *event)
@@ -187,10 +224,9 @@ bool tk_native_event(void *context, uint8_t track, const TkNoteEvent *event)
                 return false;
             if (entry->state == NOTE_PENDING) {
                 finish_start(track, entry);
-                *entry = (NativeNote){0};
+                set_state(track, entry, NOTE_FREE);
             } else if (entry->state == NOTE_SOUNDING) {
-                entry->state = NOTE_RELEASE;
-                ++releases;
+                set_state(track, entry, NOTE_RELEASE);
             }
             return true;
         }
@@ -214,7 +250,6 @@ bool tk_native_event(void *context, uint8_t track, const TkNoteEvent *event)
                           .shape = kind == TK_NATIVE_AUDIO ? shape_of(event) : 0,
                           .pitch = event->pitch,
                           .velocity = event->velocity,
-                          .state = NOTE_PENDING,
                           .destination = track,
                           .kind = kind,
                           .midi = midi,
@@ -226,7 +261,7 @@ bool tk_native_event(void *context, uint8_t track, const TkNoteEvent *event)
         ++audio_pending[track];
         audio_waiting |= (uint16_t)(1u << track);
     }
-    ++starts;
+    set_state(track, empty, NOTE_PENDING);
     return true;
 }
 
@@ -280,19 +315,21 @@ bool tk_native_sounding(uint8_t track, uint32_t token)
     return false;
 }
 
-static NativeNote *oldest(uint8_t state, uint8_t *owner, uint16_t skipped)
+static NativeNote *oldest(const Dispatch *dispatch, uint8_t *owner, uint16_t skipped)
 {
+    uint32_t tracks_left = dispatch->tracks & (uint16_t)~skipped;
     NativeNote *first = NULL;
-    for (uint8_t track = 0; track < TK_TRACKS; ++track) {
-        if (skipped & (1u << track))
-            continue;
-        for (unsigned i = 0; i <= TK_NOTES; ++i) {
-            NativeNote *entry = &notes[track][i];
-            if (entry->state != state)
-                continue;
+    while (tracks_left) {
+        unsigned track = (unsigned)__builtin_ctz(tracks_left);
+        tracks_left &= tracks_left - 1u;
+        uint32_t slots_left = dispatch->slots[track];
+        while (slots_left) {
+            unsigned slot = (unsigned)__builtin_ctz(slots_left);
+            slots_left &= slots_left - 1u;
+            NativeNote *entry = &notes[track][slot];
             if (!first || serial - entry->order > serial - first->order) {
                 first = entry;
-                *owner = track;
+                *owner = (uint8_t)track;
             }
         }
     }
@@ -301,17 +338,9 @@ static NativeNote *oldest(uint8_t state, uint8_t *owner, uint16_t skipped)
 
 static bool midi_collision(const NativeNote *entry, uint8_t channel)
 {
-    /* A native shared channel/pitch has one track owner. Leave the first
-     * generated owner sounding until its own release.
-     */
-    for (uint8_t track = 0; track < TK_TRACKS; ++track)
-        for (unsigned i = 0; i <= TK_NOTES; ++i) {
-            const NativeNote *other = &notes[track][i];
-            if (other->state == NOTE_SOUNDING && other->midi && other->channel == channel &&
-                other->pitch == entry->pitch)
-                return true;
-        }
-    return false;
+    /* A native shared channel/pitch has one track owner. */
+    return (midi_sounding[channel][entry->pitch / 32u] & (UINT32_C(1) << (entry->pitch % 32u))) !=
+           0;
 }
 
 static bool send(uint8_t track, const NativeNote *entry, uint8_t velocity)
@@ -338,8 +367,7 @@ static void retire_unassigned(void)
             NativeNote *note = &notes[track][i];
             if (note->state == NOTE_SOUNDING && note->destination != track &&
                 !(assigned & (1u << note->destination))) {
-                note->state = NOTE_RELEASE;
-                ++releases;
+                set_state(track, note, NOTE_RELEASE);
             }
         }
     }
@@ -394,10 +422,10 @@ static bool resume_build_owner(uint8_t track, NativeNote *note)
         NativeNote *held = &notes[track][i];
         if (held->state == NOTE_HELD && held->pitch == note->pitch &&
             held->velocity == note->velocity) {
-            *held = (NativeNote){0};
+            set_state(track, held, NOTE_FREE);
             open_owner_gate(track);
             finish_start(track, note);
-            note->state = NOTE_SOUNDING;
+            set_state(track, note, NOTE_SOUNDING);
             return true;
         }
     }
@@ -411,10 +439,8 @@ static void release_held(uint8_t owner)
     if (hidden_used[owner])
         return;
     for (unsigned i = 0; i <= TK_NOTES; ++i)
-        if (notes[owner][i].state == NOTE_HELD) {
-            notes[owner][i].state = NOTE_RELEASE;
-            ++releases;
-        }
+        if (notes[owner][i].state == NOTE_HELD)
+            set_state(owner, &notes[owner][i], NOTE_RELEASE);
     open_owner_gate(owner);
 }
 
@@ -466,17 +492,16 @@ void tk_native_drain(void)
     /* The stock audition mailbox owns 16 backing records. Dispatch a bounded
      * batch and yield the task to its consumers. Releases win over new notes.
      */
-    for (unsigned n = 0; n < 4 && (starts || releases);) {
+    for (unsigned n = 0; n < 4 && (pending.tracks || releasing.tracks);) {
         uint8_t track = 0;
-        NativeNote *entry = releases ? oldest(NOTE_RELEASE, &track, 0) : NULL;
+        NativeNote *entry = oldest(&releasing, &track, 0);
         if (entry && entry->hidden) {
             /* A hidden voice's key is up: its gate closes (the DSP fades it at the note's own velocity). */
             tk_pool_link_hidden(track, entry->hidden,
                                 hidden_bits(false, hidden_serial[track][entry->hidden],
                                             entry->pitch, entry->velocity));
             hidden_used[track] &= (uint8_t)~(1u << entry->hidden);
-            *entry = (NativeNote){0};
-            --releases;
+            set_state(track, entry, NOTE_FREE);
             ++n;
             release_held(track);
             continue;
@@ -486,8 +511,7 @@ void tk_native_drain(void)
             tk_pool_link_hidden(track, 0, 0);
             owner_faded[track] = true;
             build_owner_parked[track] = entry->independent_chord;
-            entry->state = NOTE_HELD;
-            --releases;
+            set_state(track, entry, NOTE_HELD);
             ++n;
             continue;
         }
@@ -503,12 +527,11 @@ void tk_native_drain(void)
                 active_helpers &= (uint16_t)~(1u << entry->destination);
                 tk_pool_fw_note_edge(entry->destination);
             }
-            *entry = (NativeNote){0};
-            --releases;
+            set_state(track, entry, NOTE_FREE);
             ++n;
             continue;
         }
-        entry = oldest(NOTE_PENDING, &track, skipped);
+        entry = oldest(&pending, &track, skipped);
         if (!entry)
             return;
         int kind = tk_native_kind(track);
@@ -528,7 +551,7 @@ void tk_native_drain(void)
                 continue;
             }
             finish_start(track, entry);
-            *entry = (NativeNote){0};
+            set_state(track, entry, NOTE_FREE);
             ++n;
             continue;
         }
@@ -541,7 +564,7 @@ void tk_native_drain(void)
                 if (busy && tk_runtime_midi_busy)
                     tk_runtime_midi_busy();
                 finish_start(track, entry);
-                *entry = (NativeNote){0};
+                set_state(track, entry, NOTE_FREE);
                 ++n;
                 continue;
             }
@@ -557,7 +580,7 @@ void tk_native_drain(void)
                 track, h,
                 hidden_bits(true, hidden_serial[track][h], entry->pitch, entry->velocity));
             finish_start(track, entry);
-            entry->state = NOTE_SOUNDING;
+            set_state(track, entry, NOTE_SOUNDING);
             ++n;
             continue;
         }
@@ -581,7 +604,7 @@ void tk_native_drain(void)
             tk_pool_fw_note_edge(entry->destination);
         }
         finish_start(track, entry);
-        entry->state = NOTE_SOUNDING;
+        set_state(track, entry, NOTE_SOUNDING);
         ++n;
     }
 }

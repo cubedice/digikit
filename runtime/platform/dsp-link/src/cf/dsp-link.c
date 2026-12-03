@@ -502,7 +502,6 @@ void dl_tick(int len, const u16 *src, int reclen, const volatile u16 *rec)
     u32 tx, e0, total, words;
     int dt2_reply = len == 0x802 && reclen == 0xabc;
     void (*cb)(const volatile u16 *) = dl_tick_cb;
-    (void)src;
     if (cb)
         cb(rec);
     if (loop_reply_frame && dt2_reply)
@@ -561,7 +560,13 @@ void dl_tick(int len, const u16 *src, int reclen, const volatile u16 *rec)
             const u32 reserved = DL_POSITION_WORDS + DL_INSTRUMENT_WORDS + DL_LOCK_WORDS +
                                  DL_PHRASE_WORDS + DL_RELAY_WORDS;
             words = 174u - reserved;
-            relay_write_frame(tx, total - 2u * reserved);
+            u32 relay_entry = total - 2u * reserved;
+            relay_write_frame(tx, relay_entry);
+            /* Carry the stock note edges before the transport and keyboard project
+             * synthetic gates. Word zero of RELAY's timing prefix was unused.
+             * An all-voice reset releases every input gate. */
+            u32 edges = !src || src[0x15] ? 0xffff0000u : ((u32)src[0x12] << 16) | src[0x11];
+            put_word(tx, relay_entry, 0, edges);
         }
         if (tk_pool_link_write) {
             const u32 reserved = DL_POSITION_WORDS + DL_INSTRUMENT_WORDS + DL_LOCK_WORDS +

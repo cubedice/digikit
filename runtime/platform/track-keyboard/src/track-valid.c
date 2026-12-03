@@ -47,7 +47,8 @@ bool tk_seed_valid(const TkSeed *seed)
     if (!seed || !seed->count || seed->count > TK_NOTES)
         return false;
     if (seed->notes[0].delay_us != 0 || seed->change_count > TK_MAX_VOICING_CHANGES ||
-        (seed->change_count && seed->count != 1))
+        ((seed->change_count || seed->previous_step || seed->next_step) && seed->count != 1) ||
+        seed->previous_step > TK_STEPS || seed->next_step > TK_STEPS)
         return false;
     uint32_t last_delay = 0;
     for (uint8_t i = 0; i < seed->count; ++i) {

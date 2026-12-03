@@ -35,15 +35,16 @@ bytes at the same offsets.
 
 ## The fix
 
-- `tk_pattern_fw_work_write(address)` (image, `track-pattern-fw.c`) writes a project pattern's live settings into its record in the
+- The working-copy writer in `track-pattern-fw.c` writes a project pattern's live settings into its record in the
   working copy with the save hook's encoder and record writer. It refuses a pattern whose record there does not start with version
   4 (`tk_work_info[1]`). It encodes with interrupts enabled, into a buffer of its own (the save hook's belongs to the firmware's
   save task), and masks interrupts only for the write into the record, so the firmware's save task cannot interleave with it; a
   later serialization of the pattern runs the save hook, which writes the same settings. `tk_work_info`: writes, refusals, records
   that did not fit.
-- The service's poll (`keep_working_copy`, `track-runtime.c`) fingerprints the settings of the pattern being edited four times a
-  second and calls it two seconds after they last changed. A pattern that is left is written at once if its settings changed since
-  the last write. The seam to the image is version 4 (one image function more).
+- The editor and native copy hooks mark a pattern generation dirty when they change a keyboard attachment.
+  `tk_pattern_fw_work_poll` writes it after two seconds without an edit or when the player leaves the pattern.
+  Failed writes stay queued across pattern changes and retry at bounded intervals. A refused payload reports
+  CHORD SAVE BLOCKED. Untouched patterns share a read-only default snapshot and do not allocate an attachment.
 - What is still lost: an edit younger than two seconds at a power cut, and everything since the last power-off at DigiKit's own
   restart (its save mode is upstream's decision; the module menu asks for a project save first).
 

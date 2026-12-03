@@ -122,27 +122,33 @@ its onset. A grid trig without a captured voicing uses root position.
 
 The audio-track panel recorder uses the native KEYBOARD mode. External
 MIDI can record roots on audio and MIDI tracks. A recorded root keeps a
-private USER recipe for the opening voicing and strum. While live
-recording, each trig can also store up to 15 changes made before that
-root is released. The changes follow the pattern tempo on playback.
-Live recording saves the root's hold as a native trig LEN lock. LEN
-rounds up to the next available stock value so the captured change can
-play through. You can edit LEN afterward by holding the trig on TRIG.
-For older recordings that inherit the track LEN, playback uses the recorded
-hold when that default would cut off a change.
-Shared pitches stay held, and ARP updates on its next scheduled attack.
+private USER recipe for the opening voicing and strum. Release the root
+to finish recording a held chord. Each change that lands on a free grid
+step becomes an editable trig of its own, with its original native
+microtiming and a LEN lock up to the next change or the root release.
+Changes inside one step stay on its timeline. If the destination already
+contains a trig or the keyboard's recording slots are full, the change
+stays on the earlier timeline. Older recordings still play from their
+original timeline. Their captured hold covers late changes when they
+inherit a shorter track LEN. Direct notes shared by adjacent recorded
+chords stay held during playback when the backend has voices for them.
 In step recording, hold KEYBOARD to use the BUILD root pads, scale
 lights, and chord-type pads. The chord-type pads set the voicing for
 the next root without placing a trig. Each recorded root stores its
 opening voicing. ARP can traverse the full chord on a one-voice track.
 
-The step keyboard shows the track, step, and selected voicing. The piano
-shows two octaves. The TRIG 1–12 lights show the notes in the active
-octave, starting at C. Tap a key or play a MIDI note routed to that track
-to add or remove its pitch. UP and DOWN change octave. LEFT and RIGHT
-select the opening chord or a timed change. YES saves the draft to the
-step and NO discards it. Press B before editing to open NOTES for
-individual velocities and timing.
+The step keyboard shows the track, step, and selected voicing. Open it from
+a held step or from the NOTES step picker. TRIG 1–12 edit pitches in the
+active octave, starting at C. Play a routed MIDI note to edit the same draft.
+UP and DOWN change the octave. LEFT and RIGHT select the opening chord or a
+timed change. Press B for MORE, then use UP/DOWN to select a note and
+LEFT/RIGHT to edit it. The panel or MIDI keyboard replaces the selected
+pitch in MORE. Press C to select velocity or change timing when available.
+Press B again to return to KEYS. A named chord opens with its actual inversion.
+Saving pitch edits makes it a USER recipe on that step. In PLAY recordings,
+moving a pitch preserves its attack time, velocity and release. Press A to hear the selected voicing
+while transport is stopped. YES saves from either view, and NO discards the
+draft. Starting and stopping transport leaves the draft open on the same step.
 
 From a recorded step's NOTES view, open **CHORD CHANGES** to see its
 opening chord and timed voicings. Select START to audition the opening
@@ -171,6 +177,8 @@ into the firmware's working copy of the project, which a power cycle
 brings back, so the settings survive one without a project save
 (finding 374). Native grid track copy, paste, clear and undo also
 preserve the corresponding track settings, locks and recorded notes.
+Track paste reports CHORD STEPS FULL and keeps the destination intact when
+the keyboard's saved step slots cannot fit the source.
 Hold a trig in grid recording and press RECORD, STOP or PLAY to copy,
 paste or clear its locks and recipe. Repeat paste or clear on the same
 trig within four seconds to undo a shared edit. A clipboard operation that

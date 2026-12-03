@@ -1,6 +1,7 @@
 #include "dk_relay_track.inc"
 #include "dk_relay_transfer.inc"
 .SECTION/PM seg_pmco;
+.EXTERN _rtm_note_gate;
 .GLOBAL _relay_receive;
 _relay_receive:
     R0 = I3;
@@ -8,7 +9,24 @@ _relay_receive:
     R0 = R0 + R1;
     I0 = R0;
     I1 = _relay_timing;
-    R2 = DM(-4,I0); DM(0,I1) = R2;
+    // Raw stock note-on and note-off masks, from before synthetic gate projection.
+    R2 = DM(-4,I0);
+    R0 = RT_MAGIC;
+    COMP(R2,R0);
+    IF EQ JUMP _rx_legacy_timing;
+    R0 = LSHIFT R2 BY -16;
+    R0 = NOT R0;
+    R1 = DM(_rtm_note_gate);
+    R1 = R1 AND R0;
+    R0 = FEXT R2 BY 0:16;
+    R1 = R1 OR R0;
+    DM(_rtm_note_gate) = R1;
+    JUMP _rx_timing;
+_rx_legacy_timing:
+    // An older frame producer sends the original constant instead of note edges.
+    R0 = 0;
+    DM(_rtm_note_gate) = R0;
+_rx_timing:
     R2 = DM(-3,I0); DM(1,I1) = R2;
     R2 = DM(-2,I0); DM(2,I1) = R2;
     R2 = DM(-1,I0); DM(3,I1) = R2;

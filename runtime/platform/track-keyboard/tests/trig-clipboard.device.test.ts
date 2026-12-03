@@ -60,8 +60,10 @@ describeOn('dt2', 'individual shared keyboard trigs', () => {
       const masks = async () => {
         const pattern = await session.client.memPeek(sym('pattern_slots'));
         if (!pattern) throw new Error('A01 did not attach shared keyboard data');
+        // TkPattern.steps follows the 16 TkTrackConfig rows (82 bytes each).
+        const steps = pattern + 16 * 82;
         const rows = await Promise.all(
-          Array.from({ length: 4 }, (_, i) => session.client.memPeek(pattern + 0x380 + 62 * i)),
+          Array.from({ length: 4 }, (_, i) => session.client.memPeek(steps + 62 * i)),
         );
         const out = new Map<number, number>();
         // This fresh fixture uses at most two attachment slots.

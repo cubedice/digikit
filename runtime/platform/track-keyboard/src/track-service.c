@@ -3,6 +3,7 @@
 #include "track-capture.h"
 #include "track-sequence.h"
 #include "track-native.h"
+#include "track-pattern-fw.h"
 #include "tk-seam.h"
 
 #include "track-memory.h"
@@ -16,12 +17,13 @@ typedef struct {
     TkState live;
     TkState sequence;
     const TkPattern *sequence_pattern;
+    uint32_t sequence_address;
     TkTrackBackend backend;
     TkVoice manual_voice;
     uint16_t sequence_pinned;
     TkBuildModifier modifiers[8];
     uint8_t modifier_count, last_root;
-    uint8_t number;
+    uint8_t number, sequence_step;
     bool played_build;
     bool live_has_priority, early_seed;
 } TkTrack;
@@ -46,9 +48,43 @@ bool tk_service_init(void)
 #endif
     return true;
 }
-static TkPattern *editing;
+static const TkPattern *editing;
+static TkPattern *writable;
+static uint32_t editing_address, playing_address;
 static const TkPattern *playing;
 static uint32_t edit_generation;
+static bool plays_edit(void)
+{
+    return !playing || (editing_address ? editing_address == playing_address : playing == editing);
+}
+
+static TkPattern *edit_for_write(void)
+{
+#ifdef __m68k__
+    if (!writable && editing_address) {
+        writable = tk_pattern_fw_get(editing_address);
+        if (writable) {
+            if (playing && plays_edit()) {
+                for (uint8_t i = 0; i < TK_TRACKS; ++i)
+                    if (tracks[i].sequence_pattern == playing &&
+                        tracks[i].sequence_address == playing_address)
+                        tracks[i].sequence_pattern = writable;
+                playing = writable;
+            }
+            editing = writable;
+        }
+    }
+#endif
+    return writable;
+}
+
+static void edit_dirty(void)
+{
+#ifdef __m68k__
+    tk_pattern_fw_dirty(editing_address);
+#endif
+}
+
 static uint16_t tempo;
 static volatile uint16_t manual_retrig_tracks;
 static volatile uint32_t manual_retrig_generation[TK_TRACKS];
@@ -260,12 +296,29 @@ bool tk_service_store_edit_seed(uint8_t track, uint8_t step, const TkSeed *seed,
         next.user = shape->user;
         next.mask |= TK_RECIPE_OVERRIDE;
     }
-    if (!store_step(editing, track, step, &next))
+    TkPattern *pattern = edit_for_write();
+    if (!pattern || !store_step(pattern, track, step, &next))
         return false;
-    if (tk_pattern_set_seed(editing, track, step, seed))
+    if (tk_pattern_set_seed(pattern, track, step, seed)) {
+        edit_dirty();
         return true;
-    store_step(editing, track, step, &previous);
+    }
+    store_step(pattern, track, step, &previous);
     return false;
+}
+
+bool tk_service_capture_slot(uint8_t track, uint8_t step)
+{
+    if (!editing || track >= TK_TRACKS || step >= TK_STEPS)
+        return false;
+    TkStepAttachment existing;
+    if (tk_pattern_step_attachment(editing, track, step, &existing))
+        return false;
+    int32_t position = step;
+    TkStepAttachment needed = {.locks.mask = TK_RECIPE_OVERRIDE, .seed.count = 1};
+    bool changed;
+    return writable && tk_pattern_attach_batch(writable, track, &position, 1, &needed, false,
+                                               &changed) == TK_ATTACH_OK;
 }
 
 static const TkChordMemory *selected_memory(const TkTrackConfig *config)
@@ -285,9 +338,9 @@ bool tk_service_edit_shape(uint8_t track, TkRecordedShape *shape)
                                .user = config.user};
     if (config.params.chord == TK_CHORD_BUILD) {
         const TkState *live = &tracks[track].live;
-        shape->build = playing && playing != editing ? config.build : live->build;
+        shape->build = !plays_edit() ? config.build : live->build;
         shape->build_limit = tk_build_limit(live);
-        if (!playing || playing == editing) {
+        if (plays_edit()) {
             shape->build_reference = live->build_reference;
             shape->memory = live->memory;
         } else {
@@ -344,13 +397,18 @@ static TkTrackConfig track_settings(uint8_t track)
     return settings_of(editing, track, &inherited);
 }
 
-static void apply_track_settings(uint8_t track, const TkTrackConfig *config)
+static bool apply_track_settings(uint8_t track, const TkTrackConfig *config)
 {
-    editing->tracks[track] = *config;
-    if (!playing || playing == editing) {
+    TkPattern *pattern = edit_for_write();
+    if (!pattern)
+        return false;
+    pattern->tracks[track] = *config;
+    edit_dirty();
+    if (plays_edit()) {
         configure_live(&tracks[track]);
         live_priority(&tracks[track], tracks[track].live.key_count != 0);
     }
+    return true;
 }
 
 static bool resolve_mode(const TkTrack *t, const TkTrackConfig *c, TkParams *params)
@@ -403,32 +461,46 @@ static void configure_live(TkTrack *t)
     }
 }
 
-void tk_service_edit_pattern(TkPattern *p)
+void tk_service_edit_address(uint32_t address, const TkPattern *p)
 {
     ++edit_generation;
+    editing_address = address;
     editing = p;
+    writable = NULL;
     if (!playing)
         for (unsigned i = 0; i < TK_TRACKS; ++i)
             configure_live(&tracks[i]);
 }
 
-void tk_service_play_pattern(const TkPattern *p)
+void tk_service_edit_pattern(TkPattern *p)
 {
-    if (playing == p)
+    tk_service_edit_address(0, p);
+    writable = p;
+}
+
+void tk_service_play_address(uint32_t address, const TkPattern *p)
+{
+    if (playing == p && playing_address == address)
         return;
     playing = p;
+    playing_address = address;
     for (unsigned i = 0; i < TK_TRACKS; ++i) {
         TkTrack *t = &tracks[i];
         if (!t->backend.output)
             continue;
         /* A negative-microtimed destination note can already be sounding. */
-        if (!p || t->sequence_pattern != p) {
+        if (!p || t->sequence_pattern != p || t->sequence_address != address) {
             tk_stop_transport(&t->sequence);
             t->sequence_pattern = NULL;
         }
         configure_live(t);
         live_priority(t, t->live.key_count != 0);
     }
+}
+
+void tk_service_play_pattern(const TkPattern *p)
+{
+    tk_service_play_address(0, p);
 }
 
 bool tk_service_set_backend(uint8_t track, const TkTrackBackend *backend)
@@ -488,8 +560,17 @@ bool tk_service_assign_helpers(uint8_t track, uint16_t request, uint16_t selecta
 {
     if (!tk_trig_ready(track) || tracks[track].backend.inherit)
         return false;
-    TkTrackConfig *config = &editing->tracks[track];
-    return tk_assign_helpers(config, track, request, UINT16_MAX, selectable | config->helpers, 0);
+    TkTrackConfig config = editing->tracks[track];
+    if (!tk_assign_helpers(&config, track, request, UINT16_MAX, selectable | config.helpers, 0))
+        return false;
+    if (config.helpers == editing->tracks[track].helpers)
+        return true;
+    TkPattern *pattern = edit_for_write();
+    if (!pattern)
+        return false;
+    pattern->tracks[track].helpers = config.helpers;
+    edit_dirty();
+    return true;
 }
 
 static bool available(uint8_t track)
@@ -650,9 +731,15 @@ bool tk_service_write_selector(uint8_t track, int8_t octave, int8_t channel)
     if (!tk_trig_ready(track) || octave < -1 || octave > 10 || channel < -1 || channel > 15 ||
         (octave >= 0 && channel >= 0))
         return false;
-    TkTrackConfig *config = &editing->tracks[track];
-    config->selector_octave = octave;
-    config->selector_channel = channel;
+    if (editing->tracks[track].selector_octave == octave &&
+        editing->tracks[track].selector_channel == channel)
+        return true;
+    TkPattern *pattern = edit_for_write();
+    if (!pattern)
+        return false;
+    pattern->tracks[track].selector_octave = octave;
+    pattern->tracks[track].selector_channel = channel;
+    edit_dirty();
     return true;
 }
 
@@ -663,7 +750,7 @@ void tk_service_select_chord(uint8_t track, enum TkChord chord)
     TkTrack *t = &tracks[track];
     if (t->live.params.chord == TK_CHORD_PLAY || t->live.params.chord == TK_CHORD_BUILD)
         return;
-    if (editing && (!playing || playing == editing)) {
+    if (editing && (plays_edit())) {
         tk_trig_write(track, TK_CTL_CHORD, chord);
         return;
     }
@@ -682,14 +769,19 @@ bool tk_service_build_type(uint8_t track, uint8_t source, uint8_t channel, uint3
         return false;
     TkBuild build = t->live.build;
     if (down && t->live.memory.count) {
-        if (editing && (!playing || playing == editing))
-            editing->tracks[track].selected_memory = 0;
+        if (editing && plays_edit() && editing->tracks[track].selected_memory) {
+            TkPattern *pattern = edit_for_write();
+            if (pattern) {
+                pattern->tracks[track].selected_memory = 0;
+                edit_dirty();
+            }
+        }
         tk_set_memory(&t->live, NULL);
     }
     if (!build.key) {
         if (down) {
             build.type = type;
-            if (playing && playing != editing)
+            if (!plays_edit())
                 revoice_build(t, build);
             else
                 tk_trig_build_write(track, &build);
@@ -730,6 +822,28 @@ bool tk_service_select_key(uint8_t track, uint8_t source, uint8_t channel, uint3
     if (!down || offset < 4u)
         tk_service_build_type(track, source, channel, id, TK_BUILD_DIM + offset, down);
     return true;
+}
+
+uint64_t tk_service_sequence_backends(const TkPattern *p)
+{
+    if (!p)
+        p = playing ? playing : editing;
+    uint64_t signature = 0;
+    for (uint8_t track = 0; track < TK_TRACKS; ++track) {
+        signature <<= 4;
+        if (!available(track))
+            continue;
+        unsigned flags = 1;
+        TkTrackInherit inherit = tracks[track].backend.inherit;
+        if (inherit) {
+            flags |= 2;
+            TkTrackConfig legacy;
+            if (p && !p->tracks[track].override && inherit(track, &legacy))
+                flags |= (unsigned)legacy.params.arp << 2 | (unsigned)legacy.params.poly << 3;
+        }
+        signature |= flags;
+    }
+    return signature;
 }
 
 void tk_service_sequence_policy_for(TkSequencePolicy *policy, const TkPattern *p)
@@ -779,8 +893,8 @@ void tk_service_end_seed(uint8_t track)
     }
 }
 
-static bool seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSeed *seed,
-                     int8_t velocity_delta, bool inherited_length)
+static bool seed_for(const TkPattern *p, uint32_t address, uint8_t track, uint8_t step,
+                     const TkSeed *seed, int8_t velocity_delta, bool inherited_length)
 {
     if (!p || track >= TK_TRACKS || step >= TK_STEPS || !available(track))
         return false;
@@ -807,6 +921,12 @@ static bool seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSe
             effective.length_ticks = recorded_gate;
     }
     if (recorded) {
+        bool linked =
+            locked && (locked->mask & TK_RECIPE_OVERRIDE) && params.chord == TK_CHORD_USER;
+        if (linked) {
+            effective.previous_step = recorded->previous_step;
+            effective.next_step = recorded->next_step;
+        }
         /* Group a tightly played chord into one attack without changing its
          * stored timing or flattening a longer roll. */
         bool together = !revoice && recorded->notes[recorded->count - 1u].delay_us <= 12000u;
@@ -840,6 +960,23 @@ static bool seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSe
         effective.count = 1;
     if (params.chord != TK_CHORD_USER)
         effective.change_count = 0;
+    if (params.chord != TK_CHORD_USER || params.arp) {
+        effective.previous_step = effective.next_step = 0;
+    } else {
+        if (effective.previous_step) {
+            const TkSeed *previous = tk_pattern_seed(p, track, effective.previous_step - 1u);
+            if (!previous || previous->next_step != step + 1u)
+                effective.previous_step = 0;
+        }
+        if (effective.next_step) {
+            const TkSeed *next = tk_pattern_seed(p, track, effective.next_step - 1u);
+            if (!next || next->previous_step != step + 1u ||
+                (effective.length_ticks && recorded->notes[0].gate_ticks > effective.length_ticks))
+                effective.next_step = 0; /* A missing successor or shorter LEN ends normally. */
+            else
+                effective.notes[0].gate_ticks = 0;
+        }
+    }
     if (velocity_delta)
         for (uint8_t i = 0; i < effective.count; ++i) {
             int velocity = effective.notes[i].velocity + velocity_delta;
@@ -847,29 +984,56 @@ static bool seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSe
                                                     : velocity > 127 ? 127
                                                                      : velocity);
         }
-    if (t->sequence_pattern && t->sequence_pattern != p)
-        tk_stop_transport(&t->sequence);
-    else
-        tk_stop_seed(&t->sequence);
-    t->sequence_pattern = NULL;
-    TkBuild build = settings.build;
-    if (build.key)
-        build.type = TK_BUILD_AUTO;
-    tk_set_build(&t->sequence, build);
-    tk_set_memory(&t->sequence, selected_memory(&settings));
-    if (!tk_configure(&t->sequence, &params, &recipe) || !tk_seed(&t->sequence, &effective))
+    bool same_pattern = t->sequence_pattern == p && t->sequence_address == address;
+    bool handoff = same_pattern && t->sequence.seed.count &&
+                   t->sequence.seed.next_step == step + 1u &&
+                   effective.previous_step == t->sequence_step + 1u && !params.arp &&
+                   !t->sequence.params.arp && params.chord == TK_CHORD_USER &&
+                   t->sequence.params.chord == TK_CHORD_USER;
+    if (handoff) {
+        if (!tk_valid(&params) || !tk_valid_recipe(&recipe))
+            return false;
+        t->sequence.params = params;
+        t->sequence.user = recipe;
+    } else {
+        if (t->sequence_pattern && !same_pattern)
+            tk_stop_transport(&t->sequence);
+        else
+            tk_stop_seed(&t->sequence);
+        t->sequence_pattern = NULL;
+        TkBuild build = settings.build;
+        if (build.key)
+            build.type = TK_BUILD_AUTO;
+        tk_set_build(&t->sequence, build);
+        tk_set_memory(&t->sequence, selected_memory(&settings));
+        if (!tk_configure(&t->sequence, &params, &recipe))
+            return false;
+    }
+    if (!tk_seed(&t->sequence, &effective))
         return false;
     t->sequence_pattern = p;
+    t->sequence_address = address;
+    t->sequence_step = step;
     t->sequence_pinned = pinned;
-    t->early_seed = playing && p != playing;
+    t->early_seed = playing && (p != playing || address != playing_address);
     tk_tick(&t->sequence, 0, tempo);
     return true;
+}
+
+bool tk_service_seed_at(const TkPattern *p, uint32_t address, uint8_t track, uint8_t step,
+                        const TkSeed *seed, bool inherited_length)
+{
+    return seed_for(p         ? p
+                    : playing ? playing
+                              : editing,
+                    address, track, step, seed, 0, inherited_length);
 }
 
 bool tk_service_seed_for(const TkPattern *p, uint8_t track, uint8_t step, const TkSeed *seed,
                          bool inherited_length)
 {
-    return seed_for(p ? p : playing ? playing : editing, track, step, seed, 0, inherited_length);
+    uint32_t address = (!p && playing) || (p && p == playing) ? playing_address : editing_address;
+    return tk_service_seed_at(p, address, track, step, seed, inherited_length);
 }
 
 void tk_service_retrig_seed(const TkPattern *p, uint8_t track, uint8_t step, const TkSeed *seed,
@@ -883,7 +1047,7 @@ void tk_service_retrig_seed(const TkPattern *p, uint8_t track, uint8_t step, con
         seed_for(p         ? p
                  : playing ? playing
                            : editing,
-                 track, step, seed, velocity_delta, inherited_length))
+                 t->sequence_address, track, step, seed, velocity_delta, inherited_length))
         ++tk_canopy_sequence_retrigs;
 }
 
@@ -956,7 +1120,8 @@ void tk_service_boundary(void)
         tk_pattern_boundary(&t->live);
         uint8_t cursor = t->sequence.cursor;
         tk_pattern_boundary(&t->sequence);
-        if (playing && t->early_seed && t->sequence_pattern == playing) {
+        if (playing && t->early_seed && t->sequence_pattern == playing &&
+            t->sequence_address == playing_address) {
             /* The first destination onset already advanced its traversal.
              * Record the actual cycle origin without replaying that note. */
             t->sequence.cursor = cursor;
@@ -1067,7 +1232,7 @@ bool tk_trig_build_display(uint8_t track, TkBuild *build, int *root, TkRecipe *v
     *build = config.build;
     if (build->key)
         build->type = TK_BUILD_AUTO;
-    if (!playing || playing == editing)
+    if (plays_edit())
         *build = t->live.build;
     *voiced = (TkRecipe){0};
     *root = t->played_build ? t->last_root : -1;
@@ -1081,8 +1246,7 @@ bool tk_trig_build_display(uint8_t track, TkBuild *build, int *root, TkRecipe *v
     }
     if (*root >= 0 && !voiced->count) {
         uint8_t limit = tk_build_limit(&t->live);
-        const TkChordMemory *memory =
-            !playing || playing == editing ? &t->live.memory : selected_memory(&config);
+        const TkChordMemory *memory = plays_edit() ? &t->live.memory : selected_memory(&config);
         if (memory && memory->count) {
             *voiced = tk_memory_chord(memory, (uint8_t)*root, limit);
         } else {
@@ -1101,7 +1265,10 @@ bool tk_trig_build_write(uint8_t track, const TkBuild *build)
     TkTrackConfig config = track_settings(track);
     if (config.params.chord != TK_CHORD_BUILD)
         return false;
-    bool live = !playing || playing == editing;
+    TkPattern *pattern = edit_for_write();
+    if (!pattern)
+        return false;
+    bool live = plays_edit();
     if (live && (!config.build.key != !build->key))
         tracks[track].modifier_count = 0;
     config.build = *build;
@@ -1109,7 +1276,8 @@ bool tk_trig_build_write(uint8_t track, const TkBuild *build)
         config.build.type = TK_BUILD_AUTO;
     config.override = true;
     config.selected_memory = 0;
-    editing->tracks[track] = config;
+    pattern->tracks[track] = config;
+    edit_dirty();
     if (live) {
         tk_set_memory(&tracks[track].live, NULL);
         revoice_build(&tracks[track], config.build);
@@ -1144,7 +1312,11 @@ bool tk_trig_memory_store(uint8_t track, uint8_t slot)
         memory.intervals[i] = voiced.notes[i].interval;
     if (!tk_valid_memory(&memory))
         return false;
-    editing->tracks[track].memory[slot] = memory;
+    TkPattern *pattern = edit_for_write();
+    if (!pattern)
+        return false;
+    pattern->tracks[track].memory[slot] = memory;
+    edit_dirty();
     return true;
 }
 
@@ -1158,8 +1330,12 @@ bool tk_trig_memory_recall(uint8_t track, uint8_t slot)
     uint8_t next = (uint8_t)(slot + 1u);
     config.selected_memory = config.selected_memory == next ? 0 : next;
     config.override = true;
-    editing->tracks[track] = config;
-    if (!playing || playing == editing) {
+    TkPattern *pattern = edit_for_write();
+    if (!pattern)
+        return false;
+    pattern->tracks[track] = config;
+    edit_dirty();
+    if (plays_edit()) {
         tk_set_memory(&tracks[track].live, selected_memory(&config));
         revoice_build(&tracks[track], config.build);
     }
@@ -1179,13 +1355,18 @@ bool tk_trig_write(uint8_t track, enum TkControl control, int value)
     bool traversal = control == TK_CTL_RATE || control == TK_CTL_ORDER || control == TK_CTL_OCTAVES;
     TkTrack *t = &tracks[track];
     if (traversal && (editing->tracks[track].override || !t->backend.inherit)) {
-        editing->tracks[track] = config;
-        if (!playing || playing == editing)
+        TkPattern *pattern = edit_for_write();
+        if (!pattern)
+            return false;
+        pattern->tracks[track] = config;
+        edit_dirty();
+        if (plays_edit())
             tk_arp_traversal(&t->live, &config.params);
-    } else {
-        apply_track_settings(track, &config);
+    } else if (!apply_track_settings(track, &config)) {
+        return false;
     }
-    if (traversal && t->sequence_pattern == editing && !(t->sequence_pinned & (1u << control))) {
+    if (traversal && t->sequence_pattern == editing && t->sequence_address == editing_address &&
+        !(t->sequence_pinned & (1u << control))) {
         TkParams params = t->sequence.params;
         tk_set_control(&params, control, value);
         tk_arp_traversal(&t->sequence, &params);
@@ -1219,13 +1400,17 @@ bool tk_trig_lock_write(uint8_t track, uint8_t step, enum TkControl control, int
     } else if (!tk_set_lock(&next, control, value)) {
         return false;
     }
-    if (!store_step(editing, track, step, &next))
+    if (clear && (!prev || (prev->mask == next.mask && !next.mask)))
+        return true;
+    TkPattern *pattern = edit_for_write();
+    if (!pattern || !store_step(pattern, track, step, &next))
         return false;
     if (!clear && !editing->tracks[track].override && tracks[track].backend.inherit) {
         TkTrackConfig config = track_settings(track);
         config.override = true;
-        apply_track_settings(track, &config);
+        return apply_track_settings(track, &config);
     }
+    edit_dirty();
     return true;
 }
 
@@ -1245,7 +1430,7 @@ bool tk_trig_lock_batch(uint8_t track, const uint32_t steps[4], enum TkControl c
             if ((steps[step / 32u] & (1u << (step % 32u))) &&
                 !find_step(editing, track, (uint8_t)step))
                 ++needed;
-        if (needed > available)
+        if (needed > available || (needed && !edit_for_write()))
             return false;
     }
     for (unsigned step = 0; step < TK_STEPS; ++step)
@@ -1297,8 +1482,7 @@ bool tk_notes_append(TkNotesDraft *draft, uint8_t pitch, uint8_t velocity)
 
 static bool notes_current(const TkNotesDraft *draft)
 {
-    return draft->open && draft->pattern == editing && draft->edit_generation == edit_generation &&
-           tk_trig_ready(draft->track);
+    return draft->open && draft->edit_generation == edit_generation && tk_trig_ready(draft->track);
 }
 
 bool tk_notes_commit(TkNotesDraft *draft)
@@ -1307,26 +1491,64 @@ bool tk_notes_commit(TkNotesDraft *draft)
         !tk_valid_recipe(&draft->recipe))
         return false;
     enum TkChord chord = draft->recipe.count ? TK_CHORD_USER : TK_CHORD_PLAY;
+    TkPattern *pattern = edit_for_write();
+    if (!pattern)
+        return false;
     if (draft->step_scope) {
         const TkStepLocks *prev = find_step(editing, draft->track, draft->step);
         TkStepLocks next = prev ? *prev : (TkStepLocks){0};
         next.user = draft->recipe;
         next.mask |= TK_RECIPE_OVERRIDE;
         if (!tk_set_lock(&next, TK_CTL_CHORD, chord) ||
-            !store_step(editing, draft->track, draft->step, &next))
+            !store_step(pattern, draft->track, draft->step, &next))
             return false;
         if (!editing->tracks[draft->track].override && tracks[draft->track].backend.inherit) {
             TkTrackConfig config = track_settings(draft->track);
             config.override = true;
             apply_track_settings(draft->track, &config);
+        } else {
+            edit_dirty();
         }
     } else {
         TkTrackConfig config = track_settings(draft->track);
         config.user = draft->recipe;
         config.params.chord = chord;
         config.override = true;
-        apply_track_settings(draft->track, &config);
+        if (!apply_track_settings(draft->track, &config))
+            return false;
     }
+    draft->open = false;
+    return true;
+}
+
+bool tk_notes_play_commit(TkNotesDraft *draft, const TkSeed *expected, const TkSeed *edited)
+{
+    if (!draft->step_scope || !notes_current(draft) || !tk_seed_valid(edited) ||
+        edited->change_count || edited->length_ticks)
+        return false;
+    TkStepAttachment attachment;
+    tk_pattern_step_attachment(editing, draft->track, draft->step, &attachment);
+    const TkSeed *current = attachment.seed.count ? &attachment.seed : NULL;
+    if (!!current != !!expected)
+        return false;
+    if (current) {
+        if (current->count != expected->count || current->change_count)
+            return false;
+        for (unsigned i = 0; i < current->count; ++i) {
+            TkSeedNote a = current->notes[i], b = expected->notes[i];
+            if (a.pitch != b.pitch || a.velocity != b.velocity || a.delay_us != b.delay_us ||
+                a.gate_ticks != b.gate_ticks)
+                return false;
+        }
+    }
+    if (!tk_set_lock(&attachment.locks, TK_CTL_CHORD, TK_CHORD_PLAY))
+        return false;
+    attachment.locks.mask &= (uint16_t)~TK_RECIPE_OVERRIDE;
+    attachment.seed = *edited;
+    TkPattern *pattern = edit_for_write();
+    if (!pattern || !tk_pattern_set_attachment(pattern, draft->track, draft->step, &attachment))
+        return false;
+    edit_dirty();
     draft->open = false;
     return true;
 }
@@ -1372,9 +1594,11 @@ bool tk_notes_timeline_commit(TkNotesDraft *draft, const TkSeed *expected, const
     attachment.seed.change_count = edited->change_count;
     memcpy(attachment.seed.revoice.changes, edited->revoice.changes,
            edited->change_count * sizeof edited->revoice.changes[0]);
-    if (!tk_seed_valid(&attachment.seed) ||
-        !tk_pattern_set_attachment(editing, draft->track, draft->step, &attachment))
+    TkPattern *pattern = edit_for_write();
+    if (!pattern || !tk_seed_valid(&attachment.seed) ||
+        !tk_pattern_set_attachment(pattern, draft->track, draft->step, &attachment))
         return false;
+    edit_dirty();
     draft->open = false;
     return true;
 }

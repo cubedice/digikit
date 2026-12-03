@@ -8,6 +8,11 @@ extern void dkrt_irq_restore(uint32_t);
 extern bool tk_capture_write_native_length(uintptr_t editor, uint32_t pattern, uint8_t track,
                                            uint8_t step, uint8_t pitch, uint64_t ticks,
                                            bool await_stock) __attribute__((weak));
+extern bool tk_capture_grid_position(uint32_t pattern, uint8_t track, TkCaptureGrid *grid)
+    __attribute__((weak));
+extern bool tk_capture_write_native_step(uintptr_t owner, uint32_t pattern, uint8_t track,
+                                         TkCaptureGrid grid, uint8_t pitch, uint8_t velocity,
+                                         bool enable) __attribute__((weak));
 
 enum {
     NOTE_TABLE = 0x6a50,
@@ -22,6 +27,7 @@ typedef struct {
     uint32_t id, started, released_at;
     TkRecordedShape shape;
     TkVoicingChange changes[TK_MAX_VOICING_CHANGES];
+    TkCaptureGrid grid[TK_MAX_VOICING_CHANGES];
     uint16_t group, bpm;
     uint8_t pitch, velocity, channel, source, step, change_count;
     bool released : 1, step_record : 1, native_live : 1;
@@ -171,6 +177,74 @@ static bool rethink(uint8_t track, uint8_t step, uint16_t group)
     return true;
 }
 
+static bool store_segment(uint8_t track, uint8_t step, const Input *note, uint8_t first,
+                          uint8_t end, uint8_t previous, uint8_t next, uint64_t gate)
+{
+    TkRecordedShape shape = note->shape;
+    shape.chord = TK_CHORD_USER;
+    shape.voicing = TK_VOICE_CLOSE;
+    uint32_t anchor = 0;
+    if (!first) {
+        shape.user = initial_voicing(note);
+    } else {
+        const TkVoicingChange *opening = &note->changes[first - 1u];
+        anchor = opening->ticks;
+        shape.strum_ms = 0;
+        shape.user = (TkRecipe){.count = (uint8_t)tk_voicing_count(opening->voicing)};
+        for (uint8_t i = 0; i < shape.user.count; ++i)
+            shape.user.notes[i].interval =
+                (int8_t)(tk_voicing_pitch(opening->voicing, i) - note->pitch);
+    }
+    TkSeed seed = {
+        .count = 1,
+        .change_count = (uint8_t)(end - first),
+        .previous_step = previous,
+        .next_step = next,
+        .notes = {{.pitch = note->pitch, .velocity = note->velocity, .gate_ticks = gate - anchor}},
+    };
+    for (uint8_t i = first; i < end; ++i) {
+        TkVoicingChange change = note->changes[i];
+        change.ticks -= anchor;
+        seed.revoice.changes[i - first] = change;
+    }
+    return tk_service_store_edit_seed(track, step, &seed, &shape);
+}
+
+/* Keep the original live-recorder note and attach a new native step only
+ * when its slot is free. Retain a change on the current timeline if setup
+ * fails or two changes quantize to that step. */
+static void split_recorded_chord(uint8_t track, uintptr_t owner, const Input *note, uint64_t held)
+{
+    if (!tk_capture_write_native_step || !note->change_count)
+        return;
+    uint8_t step = note->step, first = 0, previous = 0;
+    uint32_t anchor = 0;
+    for (uint8_t i = 0; i < note->change_count; ++i) {
+        TkCaptureGrid grid = note->grid[i];
+        uint32_t ticks = note->changes[i].ticks;
+        if (grid.step >= TK_STEPS || grid.step == step || ticks <= anchor || ticks >= held ||
+            !tk_service_capture_slot(track, grid.step) ||
+            !tk_capture_write_native_step(owner, pattern, track, grid, note->pitch, note->velocity,
+                                          true))
+            continue;
+        if (!store_segment(track, grid.step, note, i + 1u, note->change_count, step + 1u, 0,
+                           held)) {
+            tk_capture_write_native_step(owner, pattern, track, grid, note->pitch, note->velocity,
+                                         false);
+            continue;
+        }
+        store_segment(track, step, note, first, i, previous, grid.step + 1u, ticks);
+        tk_capture_write_native_length(owner, pattern, track, step, note->pitch, ticks - anchor,
+                                       false);
+        tk_capture_write_native_length(owner, pattern, track, grid.step, note->pitch, held - ticks,
+                                       false);
+        previous = step + 1u;
+        step = grid.step;
+        first = i + 1u;
+        anchor = ticks;
+    }
+}
+
 static void flush_lengths(void)
 {
     if (!pending_lengths)
@@ -201,6 +275,7 @@ static void flush_lengths(void)
                     pending_lengths |= bit;
                     continue;
                 }
+                split_recorded_chord(track, t->native_editor, note, ticks);
             }
             note->length_pending = false;
             note->length_written = true;
@@ -356,6 +431,10 @@ void tk_capture_revoice(uint8_t track, const TkKey *root, const TkRecipe *recipe
                 return;
             }
             note->changes[previous_count] = (TkVoicingChange){(uint32_t)ticks, voicing};
+            TkCaptureGrid grid = {.step = UNKNOWN_STEP};
+            if (tk_capture_grid_position)
+                tk_capture_grid_position(pattern, track, &grid);
+            note->grid[previous_count] = grid;
             note->change_count = (uint8_t)(previous_count + 1u);
         }
         rethink(track, note->step, note->group);
@@ -495,12 +574,23 @@ void tk_capture_poll(uint32_t edit_pattern, uint16_t bpm)
         tempo = bpm;
     if (pattern != edit_pattern) {
         uint32_t sr = dkrt_irq_mask();
+        uint32_t previous = pattern;
         pattern = 0;
         read_commit = write_commit;
         dkrt_irq_restore(sr);
-        for (uint8_t track = 0; track < TK_TRACKS; ++track)
-            if (tracks[track])
-                memset(tracks[track], 0, sizeof *tracks[track]);
+        if (previous) {
+            for (uint8_t track = 0; track < TK_TRACKS; ++track) {
+                CaptureTrack *t = tracks[track];
+                if (!t)
+                    continue;
+                /* The occupied prefix is empty; inputs initialize on append. */
+                t->count = 0;
+                t->group = 0;
+                t->step_mode = false;
+                t->native_editor = 0;
+                memset(t->step_group, 0, sizeof t->step_group);
+            }
+        }
         pending_lengths = 0;
         pattern = edit_pattern;
     }

@@ -29309,6 +29309,75 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x400583a4"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Preflight the keyboard attachment before replacing the native destination.",
+      "file": "devices/fw/track-steps.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.track_steps.hook.track_paste_copy",
+      "regs": {
+        "clobbers": [
+          "d0-d1",
+          "a0-a1",
+          "ccr"
+        ],
+        "in": [
+          "a2",
+          "a3"
+        ]
+      },
+      "site": "cf.track_steps.site.track_paste_copy",
+      "subsystem": "track_steps",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4005744e"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Preflight the keyboard attachment before restoring this track.",
+      "file": "devices/fw/track-steps.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.track_steps.hook.track_restore_copy",
+      "regs": {
+        "clobbers": [
+          "d0-d1",
+          "a0-a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "site": "cf.track_steps.site.track_restore_copy",
+      "subsystem": "track_steps",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x400594c8",
             "len": 8
           }
@@ -29420,6 +29489,130 @@
         "dt2": {
           "kind": "cf_window_hash",
           "len": 8,
+          "offset": 0
+        }
+      },
+      "subsystem": "track_steps",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400583a4",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 0x400583a4: first live destination write in track paste. The previous native copy built its undo snapshot.",
+      "file": "devices/fw/track-steps.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_steps.site.track_paste_copy",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 6,
+          "offset": 0
+        }
+      },
+      "subsystem": "track_steps",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400585aa",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 0x400585aa: existing failed-paste branch clears the return value and releases both clipboard references.",
+      "file": "devices/fw/track-steps.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_steps.site.track_paste_refuse",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 6,
+          "offset": 0
+        }
+      },
+      "subsystem": "track_steps",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4005744e",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 0x4005744e: first track memcpy in clipboard restore, before copying the lock and note tables.",
+      "file": "devices/fw/track-steps.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_steps.site.track_restore_copy",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 6,
+          "offset": 0
+        }
+      },
+      "subsystem": "track_steps",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40057638",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 0x40057638: existing failure branch clears the return value and releases the clipboard reference.",
+      "file": "devices/fw/track-steps.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_steps.site.track_restore_refuse",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 4,
           "offset": 0
         }
       },
@@ -39079,7 +39272,7 @@
       "name": "track_sequence"
     },
     {
-      "count": 14,
+      "count": 20,
       "cpu": "cf",
       "file": "devices/fw/track-steps.toml",
       "meaning": "native trig clipboard and individual step editing",

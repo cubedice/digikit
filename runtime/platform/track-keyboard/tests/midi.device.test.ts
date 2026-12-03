@@ -278,6 +278,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         await tap('KEYBOARD');
       }
       await expectDelta(() => tap('TRIG 3'), [], [], 'with KEYBOARD off TRIG 3 no longer plays the MIDI track BUILD root');
+      await selectTrack(2); // TRIG 3 selected its own track outside KEYBOARD.
       await tap('PUSH B'); // Return to CHORD for the recording and editing checks below.
 
       await expectDelta(() => rootEdge(62, true), [62, 65, 69, 72], [], 'begin held Dm7');
@@ -376,14 +377,17 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       };
       await expectRecordedChange(66);
 
-      // Find the one recorded trig on track 2 through the native trig flags.
+      // The qualifier press and release each land on a different grid step.
       const pattern = await session.client.memPeek(0x4316501c);
       if (!pattern) throw new Error('No active pattern');
       const firstPageT2 = await Promise.all(
         Array.from({ length: 16 }, (_, index) => session.client.memPeek(pattern + 0x6a5 + 2 * index)),
       );
-      const recordedStep = firstPageT2.findIndex((word) => word !== null && ((word >>> 16) & 1) !== 0);
-      expect(recordedStep, 'recorded trig on the first page of track 2').toBeGreaterThanOrEqual(0);
+      const recordedSteps = firstPageT2.flatMap((word, step) =>
+        word !== null && ((word >>> 16) & 1) !== 0 ? [step] : [],
+      );
+      expect(recordedSteps, 'opening, qualifier press, and qualifier release have their own trigs').toHaveLength(3);
+      const changedStep = recordedSteps[1]!;
       const holdKey = async (key: string, action: () => Promise<unknown>) => {
         await edge(key, true);
         try {
@@ -393,45 +397,37 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         }
       };
       const owner = 'core/services/track-keyboard';
-      const selectMenu = menuSelection(
+      const selectNotes = menuSelection(
         session,
         {
           ...image.plan,
-          symbols: Object.fromEntries(
-            ['notes_menu', 'timeline_menu', 'change_menu'].map((menu) => [owner + '@0.1.0:' + menu, sym(menu)]),
-          ),
+          symbols: { [owner + '@0.1.0:notes_menu']: sym('notes_menu') },
         },
         owner,
         tap,
       );
-      const activate = async (menu: string, row: number) => {
-        await selectMenu(menu, row);
-        await tap('YES');
-      };
       await tap('PUSH B'); // CHORD
       await tap('RIGHT'); // NOTES
-      await selectMenu('notes_menu', 0);
+      await selectNotes('notes_menu', 0);
       await tap('RIGHT'); // INSERT, SELECTOR, EDIT STEP.
       await tap('DOWN');
       await tap('DOWN');
       await tap('YES'); // EDIT STEP
-      await tap('TRIG ' + (recordedStep + 1));
-      await activate('notes_menu', 6); // CHORD CHANGES below the four opening pitches.
-      await activate('timeline_menu', 1); // First recorded change.
-      await selectMenu('change_menu', 1); // MOVE 1/64
-      await tap('RIGHT');
-      await selectMenu('change_menu', 4); // Second pitch of the changed voicing.
+      await tap('TRIG ' + (changedStep + 1));
+      await tap('PUSH B'); // MORE within the same draft.
+      await tap('DOWN');
       await tap('RIGHT'); // F-sharp → G.
-      await selectMenu('change_menu', 7);
+      await tap('PUSH B'); // Return to the keys without saving.
+      await tap('PLAY');
+      await tap('STOP'); // The draft survives transport changes.
       await expectChord(
         async (down) => {
-          if (down) await tap('YES');
+          if (down) await tap('PUSH A');
         },
         [62, 67, 69, 72],
-        'the edited timeline voicing on audition',
+        'the edited D7 trig on audition',
       );
-      await activate('change_menu', 8); // ACCEPT CHANGE
-      await activate('timeline_menu', 3); // APPLY CHANGES
+      await tap('YES');
       await expectRecordedChange(67);
 
       await tap('PUSH B'); // CHORD

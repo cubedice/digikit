@@ -76,6 +76,8 @@ typedef struct {
 
 void tk_pattern_init(TkPattern *pattern);
 bool tk_pattern_has_track(const TkPattern *pattern, uint8_t track);
+bool tk_pattern_can_copy_track(const TkPattern *destination, uint8_t to, const TkPattern *source,
+                               uint8_t from);
 bool tk_pattern_copy_track(TkPattern *destination, uint8_t to, const TkPattern *source,
                            uint8_t from);
 bool tk_pattern_step_attachment(const TkPattern *pattern, uint8_t track, uint8_t step,
@@ -91,6 +93,7 @@ bool tk_pattern_set_seed(TkPattern *pattern, uint8_t track, uint8_t step, const 
 bool tk_service_store_edit_seed(uint8_t track, uint8_t step, const TkSeed *seed,
                                 const TkRecordedShape *shape);
 bool tk_service_edit_shape(uint8_t track, TkRecordedShape *shape);
+bool tk_service_capture_slot(uint8_t track, uint8_t step);
 /* Ordered settings and step locks for a pattern save transaction. The firmware
  * adapter supplies project/pattern identity and owns the durable write.
  */
@@ -99,6 +102,8 @@ bool tk_pattern_encode(const TkPattern *pattern, uint8_t *data, size_t size);
 bool tk_pattern_decode(TkPattern *pattern, const uint8_t *data, size_t size);
 bool tk_service_init(void);
 void tk_service_edit_pattern(TkPattern *pattern);
+void tk_service_edit_address(uint32_t address, const TkPattern *pattern);
+void tk_service_play_address(uint32_t address, const TkPattern *pattern);
 void tk_service_play_pattern(const TkPattern *pattern);
 void tk_service_set_voice_capacity(uint8_t track, uint8_t voices);
 /* How many chord notes the track's backend plays as copies of one voice (tk_set_copies; 0 for every backend but a stock sample machine's). */
@@ -127,6 +132,8 @@ bool tk_service_selector(uint8_t track, bool active, int8_t *octave, int8_t *cha
 bool tk_service_write_selector(uint8_t track, int8_t octave, int8_t channel);
 void tk_service_select_chord(uint8_t track, enum TkChord chord);
 bool tk_service_seed(uint8_t track, uint8_t step, const TkSeed *seed);
+bool tk_service_seed_at(const TkPattern *pattern, uint32_t address, uint8_t track, uint8_t step,
+                        const TkSeed *seed, bool inherited_length);
 bool tk_service_seed_for(const TkPattern *pattern, uint8_t track, uint8_t step, const TkSeed *seed,
                          bool inherited_length);
 void tk_service_tick(uint32_t elapsed_us, uint16_t bpm);
@@ -167,6 +174,7 @@ bool tk_notes_open(uint8_t track, uint8_t step, bool step_scope, TkNotesDraft *d
 void tk_notes_learn(TkNotesDraft *draft);
 bool tk_notes_append(TkNotesDraft *draft, uint8_t pitch, uint8_t velocity);
 bool tk_notes_commit(TkNotesDraft *draft);
+bool tk_notes_play_commit(TkNotesDraft *draft, const TkSeed *expected, const TkSeed *edited);
 bool tk_notes_timeline_read(const TkNotesDraft *draft, TkSeed *seed);
 bool tk_notes_timeline_commit(TkNotesDraft *draft, const TkSeed *expected, const TkSeed *edited);
 bool tk_notes_audition(const TkNotesDraft *draft, const TkRecipe *recipe, const TkSeedNote *root);

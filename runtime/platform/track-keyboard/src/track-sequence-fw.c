@@ -10,6 +10,14 @@
 
 extern const uint32_t tk_seq_length_table[128];
 extern void tk_seq_set_step_length(const uint32_t *editor, uint32_t step, uint32_t length);
+extern void tk_seq_record_position(uint32_t clock, uint32_t track, uint8_t result[3]);
+extern uint8_t tk_seq_record_quantize(uintptr_t settings);
+extern void tk_seq_enable_recorded_step(const uint32_t *editor, uint32_t step, uint32_t on);
+extern void tk_seq_set_recorded_pitch(const uint32_t *editor, uint32_t step, int pitch);
+extern void tk_seq_set_recorded_velocity(const uint32_t *editor, uint32_t step, int velocity);
+extern void tk_seq_set_recorded_micro(const uint32_t *editor, uint32_t step, int micro);
+extern uintptr_t tk_fw_project(void);
+
 extern const uint8_t tk_seq_retrig_state_lit[];
 extern const uint8_t tk_seq_audio_mute_lit[], tk_seq_audio_solo_lit[];
 extern const uint8_t tk_seq_midi_mute_lit[], tk_seq_midi_solo_lit[];
@@ -171,6 +179,34 @@ static uint32_t editor_note_table(const uint32_t *track_editor)
     return ((EditNotes)note_table)((const uint32_t *)editor);
 }
 
+bool tk_capture_grid_position(uint32_t pattern, uint8_t track, TkCaptureGrid *grid)
+{
+    enum { TRACK_EUCLIDEAN_COUNT = 0x5a4, PATTERN_SLOT = 0x1db88 };
+    if (track >= TK_TRACKS || !editor_ram(pattern, PATTERN_SLOT + 4) ||
+        tk_pattern_fw_selected() != pattern || !pp_transport_running())
+        return false;
+    const uint8_t *native = (const uint8_t *)(uintptr_t)pattern;
+    /* The record adapter would additionally remap Euclidean steps. Leave the
+     * live phrase on its root timeline until that mapping is available here. */
+    if (native[track * TRACK_BYTES + TRACK_EUCLIDEAN_COUNT])
+        return false;
+    uintptr_t project = tk_fw_project();
+    if (!project)
+        return false;
+    uint8_t position[3] = {0xff};
+    uint32_t sr = dkrt_irq_mask();
+    /* Same input as the stock live-note ingress at DTII OS 1.17 0x401200f2. */
+    tk_seq_record_position(*(const volatile uint32_t *)0x80004880u, track, position);
+    dkrt_irq_restore(sr);
+    if (position[0] >= TK_STEPS ||
+        position[2] != (uint8_t)*(const uint32_t *)(native + PATTERN_SLOT))
+        return false;
+    *grid =
+        (TkCaptureGrid){.step = position[0],
+                        .micro = tk_seq_record_quantize(project + 0x30u) ? 0 : (int8_t)position[1]};
+    return true;
+}
+
 void tk_fw_capture_native_live(const uint32_t *track_editor, uint32_t track, uint32_t step,
                                uint32_t pitch, uint32_t velocity)
 {
@@ -269,6 +305,43 @@ static int inherited(int8_t value, uint8_t fallback)
     return value < 0 ? (int8_t)fallback : value;
 }
 
+bool tk_capture_write_native_step(uintptr_t owner, uint32_t pattern, uint8_t track,
+                                  TkCaptureGrid grid, uint8_t pitch, uint8_t velocity, bool enable)
+{
+    if (!editor_ram(owner, 0x40) || grid.step >= TK_STEPS || track >= TK_TRACKS ||
+        !editor_ram(pattern, NOTE_TABLE + NOTE_HEAD + 2u * TK_TRACKS * TK_STEPS) ||
+        tk_pattern_fw_selected() != pattern)
+        return false;
+    const uint32_t *editor = (const uint32_t *)owner;
+    if (editor[0xf] != track || editor_note_table(editor) != pattern + NOTE_TABLE)
+        return false;
+    const uint8_t *native = (const uint8_t *)(uintptr_t)pattern + TRACK_BYTES * track;
+    const uint8_t *table = (const uint8_t *)(uintptr_t)(pattern + NOTE_TABLE);
+    const uint8_t *head = table + NOTE_HEAD + 2u * (TK_STEPS * track + grid.step);
+    /* Live recording can leave note-list entries on inactive steps.
+     * The trig flags protect visible note and lock trigs. */
+    if (enable && (native[2u * grid.step + 1u] & 3u))
+        return false;
+    writing_recorded_length = true;
+    tk_seq_enable_recorded_step(editor, grid.step, enable);
+    if (enable) {
+        tk_seq_set_recorded_pitch(editor, grid.step, pitch);
+        tk_seq_set_recorded_velocity(editor, grid.step, velocity);
+        tk_seq_set_recorded_micro(editor, grid.step, 64 + grid.micro);
+        int index = signed16(head);
+        const uint8_t *note =
+            index >= 0 && index < NOTE_COUNT ? table + 6u * (unsigned)index : NULL;
+        bool written = tk_pattern_fw_note_step(pattern, track, grid.step) && note &&
+                       note[0] == track && note[1] == grid.step &&
+                       inherited((int8_t)note[2], native[DEFAULT_PITCH]) == pitch;
+        if (!written)
+            tk_seq_enable_recorded_step(editor, grid.step, 0);
+        enable = written;
+    }
+    writing_recorded_length = false;
+    return enable;
+}
+
 bool tk_capture_write_native_length(uintptr_t owner, uint32_t pattern, uint8_t track, uint8_t step,
                                     uint8_t pitch, uint64_t ticks, bool await_stock)
 {
@@ -342,8 +415,7 @@ static bool decode(TkSequenceHit *hit, const uint8_t *table, const uint8_t *trac
     return !midi || record[5] != group;
 }
 
-uint8_t tk_sequence_native_pitches(uint32_t pattern, uint8_t track, uint8_t step, bool midi,
-                                   uint8_t pitches[4])
+bool tk_sequence_native_play(uint32_t pattern, uint8_t track, uint8_t step, bool midi, TkSeed *seed)
 {
     if (!tk_pattern_fw_note_step(pattern, track, step))
         return 0;
@@ -353,11 +425,28 @@ uint8_t tk_sequence_native_pitches(uint32_t pattern, uint8_t track, uint8_t step
     int head = signed16(table + NOTE_HEAD + 2u * (TK_STEPS * track + step));
     const uint8_t fallback[6] = {track, step, 0xff, 0xff, 0xff, 0};
     TkSequenceHit hit = {0};
-    if (!decode(&hit, table, data, head, fallback, midi))
+    if (!decode(&hit, table, data, head, fallback, midi) || !hit.count)
+        return false;
+    *seed = (TkSeed){.count = hit.count};
+    for (uint8_t i = 0; i < hit.count; ++i) {
+        TkSequenceNote note = hit.notes[i];
+        seed->notes[i] =
+            (TkSeedNote){.pitch = note.pitch,
+                         .velocity = note.velocity,
+                         .gate_ticks = 2u * (uint64_t)tk_seq_length_table[note.length]};
+    }
+    return true;
+}
+
+uint8_t tk_sequence_native_pitches(uint32_t pattern, uint8_t track, uint8_t step, bool midi,
+                                   uint8_t pitches[4])
+{
+    TkSeed seed;
+    if (!tk_sequence_native_play(pattern, track, step, midi, &seed))
         return 0;
-    for (uint8_t i = 0; i < hit.count; ++i)
-        pitches[i] = hit.notes[i].pitch;
-    return hit.count;
+    for (uint8_t i = 0; i < seed.count; ++i)
+        pitches[i] = seed.notes[i].pitch;
+    return seed.count;
 }
 
 static bool end_stock(uint8_t source, TkSequenceHit *hit)

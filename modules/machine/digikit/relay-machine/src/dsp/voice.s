@@ -50,6 +50,7 @@ _rv_bind_motor:
     R1 = DM(RT_SLOT,I0); R2 = RLY_WRITER; COMP(R1,R2);
     IF EQ JUMP _rv_note_done;
     R2 = DM(6,I1); I2 = R2; R2 = DM(T_ACTIVE,I2); R2 = PASS R2; IF EQ JUMP _rv_legacy_note;
+    R2 = DM(T_THROW,I2); R2 = PASS R2; IF NE JUMP _rv_note_done;
     R2 = DM(RT_PLAYING,I0); R2 = PASS R2; IF NE JUMP _rv_tape_reset;
     R2 = DM(T_STOPPED,I2); R2 = PASS R2; IF NE JUMP _rv_note_done;
 _rv_tape_reset:
@@ -76,9 +77,14 @@ _rv_group_note:
     I0 = R2;
     COMP(R6,R9);
     IF NE JUMP _rv_start_head;
-    // Only the real owner can acknowledge a panel or recorder gate.
+    // The owner uses the motor for a panel launch or an input throw.
     R0 = DM(RT_LAUNCH,I0);
-    R0 = PASS R0;
+    R3 = LSHIFT R6 BY T_STRIDE_SHIFT;
+    R4 = _rtm_tapes;
+    R3 = R3 + R4;
+    I2 = R3;
+    R3 = DM(T_THROW,I2);
+    R0 = R0 OR R3;
     IF EQ JUMP _rv_start_head;
     R1 = R9;
     JUMP _rv_bind_motor;

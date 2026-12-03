@@ -336,7 +336,7 @@ static int32_t restore(uintptr_t descriptor, Location location, uint8_t operatio
     if (result != TK_ATTACH_OK)
         return refused(result);
     restore_native(descriptor, undo, root);
-    tk_pattern_fw_changed();
+    tk_pattern_fw_changed(location.pattern);
     drop_undo();
     ++tk_step_clip_info[3];
     return feedback(operation == PASTE ? "UNDO TRIG PASTE" : "UNDO TRIG CLEAR");
@@ -373,6 +373,12 @@ int32_t tk_step_copy(uintptr_t descriptor, const StockSteps *input)
         if (has_trig(location, (uint8_t)steps[i]))
             attachment(location, (uint8_t)steps[i], &state->copied.attachments[at++]);
     if (at == copied) {
+        if (at == 1) {
+            /* A copied trig is a playable chord by itself. Full-track copy
+             * keeps the timed links between chords at their original steps. */
+            state->copied.attachments[0].seed.previous_step = 0;
+            state->copied.attachments[0].seed.next_step = 0;
+        }
         state->copied.owner = retain(tk_stock_step_clipboard() + 1);
         state->copied.count = at;
         ++tk_step_clip_info[0];
@@ -427,7 +433,7 @@ int32_t tk_step_paste(uintptr_t descriptor, int32_t anchor)
         drop_undo();
         return feedback("TRIG PASTE UNAVAILABLE");
     }
-    tk_pattern_fw_changed();
+    tk_pattern_fw_changed(location.pattern);
     ++tk_step_clip_info[1];
     finish_undo();
     return pasted;
@@ -463,7 +469,7 @@ int32_t tk_step_clear(uintptr_t descriptor, const StockSteps *input)
         drop_undo();
         return feedback("TRIG CLEAR UNAVAILABLE");
     }
-    tk_pattern_fw_changed();
+    tk_pattern_fw_changed(location.pattern);
     ++tk_step_clip_info[2];
     finish_undo();
     return cleared;
@@ -479,6 +485,6 @@ void tk_step_toggle(uintptr_t descriptor, int32_t step, uint32_t enabled)
     if (location.pattern && !has_trig(location, (uint8_t)step) &&
         batch(location, &step, 1, NULL, true, &changed) == TK_ATTACH_OK && changed) {
         drop_undo();
-        tk_pattern_fw_changed();
+        tk_pattern_fw_changed(location.pattern);
     }
 }

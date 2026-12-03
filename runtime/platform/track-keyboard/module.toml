@@ -78,6 +78,10 @@ tk_pattern_save_resume = "hook.cf.project.site.pattern_save.return"
 tk_pattern_load_resume = "hook.cf.project.site.pattern_load.return"
 tk_pattern_reset_resume = "hook.cf.project.site.pattern_reset.return"
 tk_pattern_track_clear_tail = "hook.cf.project.site.track_clear.tail"
+tk_pattern_track_restore_resume = "hook.cf.track_steps.site.track_restore_copy.return"
+tk_pattern_track_restore_refuse = "cf.track_steps.site.track_restore_refuse"
+tk_pattern_track_paste_resume = "hook.cf.track_steps.site.track_paste_copy.return"
+tk_pattern_track_paste_refuse = "cf.track_steps.site.track_paste_refuse"
 tk_step_copy_resume = "hook.cf.track_steps.site.copy.return"
 tk_step_paste_resume = "hook.cf.track_steps.site.paste.return"
 tk_step_clear_resume = "hook.cf.track_steps.site.clear.return"
@@ -180,6 +184,22 @@ to = "tk_pattern_track_clear_entry"
 
 [[claim]]
 resource = "cf.project.site.track_clear"
+
+[[op]]
+op = "hook"
+hook = "cf.track_steps.hook.track_restore_copy"
+to = "tk_pattern_track_restore_check"
+
+[[claim]]
+resource = "cf.track_steps.site.track_restore_copy"
+
+[[op]]
+op = "hook"
+hook = "cf.track_steps.hook.track_paste_copy"
+to = "tk_pattern_track_paste_check"
+
+[[claim]]
+resource = "cf.track_steps.site.track_paste_copy"
 
 [[op]]
 op = "hook"

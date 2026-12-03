@@ -63,7 +63,8 @@ static bool live_input(const TkState *s);
 static bool split_chord(const TkState *s, bool live)
 {
     return live ? s->params.chord == TK_CHORD_BUILD
-                : s->seed.change_count && s->params.chord == TK_CHORD_USER;
+                : (s->seed.change_count || s->seed.previous_step || s->seed.next_step) &&
+                      s->params.chord == TK_CHORD_USER;
 }
 
 static void start(TkState *s, TkVoice *voice, TkPitch pitch, uint8_t lane)
@@ -368,7 +369,7 @@ void tk_set_memory(TkState *s, const TkChordMemory *memory)
         s->memory = (TkChordMemory){0};
 }
 
-static uint8_t chord(const TkState *s, TkKey root, bool direct, TkPitch *notes)
+static uint8_t fixed_chord(const TkParams *params, TkKey root, TkPitch *notes)
 {
     static const int8_t shape[TK_CHORD_COUNT][4] = {
         [TK_CHORD_MAJ] = {0, 4, 7, -1},  [TK_CHORD_MAJ6] = {0, 4, 7, 9},
@@ -378,6 +379,36 @@ static uint8_t chord(const TkState *s, TkKey root, bool direct, TkPitch *notes)
         [TK_CHORD_DIM] = {0, 3, 6, -1},  [TK_CHORD_MIN7] = {0, 3, 7, 10},
         [TK_CHORD_MAJ7] = {0, 4, 7, 11}, [TK_CHORD_AUG] = {0, 4, 8, -1},
     };
+    uint8_t n = 0;
+    const int8_t *intervals = shape[params->chord];
+    uint8_t size = intervals[3] < 0 ? 3 : 4;
+    uint8_t inv =
+        params->voicing >= TK_VOICE_INV1 ? (uint8_t)(params->voicing - TK_VOICE_INV1 + 1) : 0;
+    for (uint8_t i = 0; i < size; ++i) {
+        uint8_t j = params->voicing == TK_VOICE_OPEN
+                        ? (i == 0 ? 0 : (i == size - 1 ? 1 : (uint8_t)(i + 1)))
+                        : (uint8_t)((i + inv) % size);
+        int offset =
+            intervals[j] + (j < inv || (params->voicing == TK_VOICE_OPEN && j == 1) ? 12 : 0);
+        append(notes, &n, TK_NOTES, root.pitch + offset, root.velocity, root.glide_ticket);
+    }
+    return n;
+}
+
+bool tk_fixed_chord_recipe(const TkParams *params, uint8_t root, TkRecipe *out)
+{
+    if (!tk_valid(params) || root > 127 || params->chord == TK_CHORD_PLAY ||
+        params->chord == TK_CHORD_USER || params->chord == TK_CHORD_BUILD)
+        return false;
+    TkPitch pitches[TK_BUILD_NOTES];
+    *out = (TkRecipe){.count = fixed_chord(params, (TkKey){.pitch = root}, pitches)};
+    for (uint8_t i = 0; i < out->count; ++i)
+        out->notes[i].interval = (int8_t)(pitches[i].pitch - root);
+    return out->count != 0;
+}
+
+static uint8_t chord(const TkState *s, TkKey root, bool direct, TkPitch *notes)
+{
     uint8_t n = 0;
     TkRecipe built;
     const TkRecipe *recipe = &s->user;
@@ -396,19 +427,7 @@ static uint8_t chord(const TkState *s, TkKey root, bool direct, TkPitch *notes)
         }
         return n;
     }
-    const int8_t *intervals = shape[s->params.chord];
-    uint8_t size = intervals[3] < 0 ? 3 : 4;
-    uint8_t inv =
-        s->params.voicing >= TK_VOICE_INV1 ? (uint8_t)(s->params.voicing - TK_VOICE_INV1 + 1) : 0;
-    for (uint8_t i = 0; i < size; ++i) {
-        uint8_t j = s->params.voicing == TK_VOICE_OPEN
-                        ? (i == 0 ? 0 : (i == size - 1 ? 1 : (uint8_t)(i + 1)))
-                        : (uint8_t)((i + inv) % size);
-        int offset =
-            intervals[j] + (j < inv || (s->params.voicing == TK_VOICE_OPEN && j == 1) ? 12 : 0);
-        append(notes, &n, TK_NOTES, root.pitch + offset, root.velocity, root.glide_ticket);
-    }
-    return n;
+    return fixed_chord(&s->params, root, notes);
 }
 
 static uint8_t input(TkState *s, bool live, bool direct, TkPitch *notes)
@@ -745,6 +764,7 @@ static void remove_seed(TkState *s)
         if (s->keys[i - 1].source == TK_SEQUENCER)
             remove_key(s, (uint8_t)(i - 1));
     s->seed.count = s->seed.change_count = 0;
+    s->seed.previous_step = s->seed.next_step = 0;
     s->seed_started = 0;
     s->seed_change = 0;
 }
@@ -769,13 +789,18 @@ static bool advance_voicing(TkState *s, uint64_t ticks)
     return true;
 }
 
-static void advance_seed(TkState *s, bool fresh)
+static void advance_seed(TkState *s, bool fresh, bool handoff)
 {
     if (!s->seed.count)
         return;
     uint64_t ticks = s->clock - s->seed_start;
     uint64_t elapsed_us = s->time_us - s->seed_time_us;
-    if (s->seed.length_ticks && ticks >= s->seed.length_ticks) {
+    /* The due-event poll may follow the clock tick at the seam between two
+     * linked trigs. Bound the extra hold if the successor was muted or removed. */
+    uint64_t deadline = s->seed.length_ticks;
+    if (deadline && s->seed.next_step && !s->params.arp)
+        deadline += TK_TICKS_PER_QUARTER / 32u;
+    if (deadline && ticks >= deadline) {
         remove_seed(s);
         rebuild(s, false);
         return;
@@ -814,7 +839,7 @@ static void advance_seed(TkState *s, bool fresh)
     }
     bool revoice = advance_voicing(s, ticks);
     if ((changed || revoice) && !live_input(s))
-        rebuild_output(s, fresh, revoice && !fresh);
+        rebuild_output(s, fresh && !handoff, handoff || (revoice && !fresh));
 }
 
 bool tk_seed(TkState *s, const TkSeed *seed)
@@ -822,7 +847,9 @@ bool tk_seed(TkState *s, const TkSeed *seed)
     if (!tk_seed_valid(seed) || (s->params.chord != TK_CHORD_PLAY && seed->count != 1) ||
         (seed->change_count && s->params.chord != TK_CHORD_USER))
         return false;
-    if (!live_input(s)) {
+    bool handoff = s->seed.count && s->seed.next_step && seed->previous_step &&
+                   s->params.chord == TK_CHORD_USER && !s->params.arp;
+    if (!live_input(s) && !handoff) {
         for (uint8_t i = 0; i < TK_NOTES; ++i)
             stop(s, &s->voices[i]);
         stop(s, &s->arp_voice);
@@ -833,7 +860,7 @@ bool tk_seed(TkState *s, const TkSeed *seed)
     s->seed = *seed;
     s->seed_start = s->clock;
     s->seed_time_us = s->time_us;
-    advance_seed(s, true);
+    advance_seed(s, true, handoff);
     return true;
 }
 
@@ -989,10 +1016,21 @@ void tk_tick(TkState *s, uint32_t elapsed_us, uint16_t bpm)
     if (tk_valid_tempo(bpm))
         s->bpm = bpm;
     /* 21.6M ticks per quarter; bpm is 120 times BPM. Carry fractional ticks. */
-    uint64_t advance = (uint64_t)elapsed_us * s->bpm * 3u + s->remainder;
-    s->clock += advance / 1000u;
-    s->remainder = (uint32_t)(advance % 1000u);
-    advance_seed(s, false);
+    if (elapsed_us) {
+        uint32_t scale = (uint32_t)s->bpm * 3u;
+        /* At up to 300 BPM, ordinary polls fit in a native 32-bit divide.
+         * Long catch-up intervals still use the same exact tick arithmetic. */
+        if (elapsed_us <= (UINT32_MAX - 999u) / (36000u * 3u)) {
+            uint32_t advance = elapsed_us * scale + s->remainder;
+            s->clock += advance / 1000u;
+            s->remainder = advance % 1000u;
+        } else {
+            uint64_t advance = (uint64_t)elapsed_us * scale + s->remainder;
+            s->clock += advance / 1000u;
+            s->remainder = (uint32_t)(advance % 1000u);
+        }
+    }
+    advance_seed(s, false, false);
     strum(s, false);
     if (!s->playing || !s->bpm)
         return;
