@@ -60,8 +60,31 @@ takes none.
   buffer and copies `bytes` out. A trailer of 18 bytes inside the third sector (0x45a..0x46c) changes neither the number of sectors nor
   their place, and a stock save over the slot puts leftover memory there, which the CRC and the seal refuse. So the hooks stand, and the
   fallback (losing a CANOPY or RELAY preset's values) is not needed.
-- A preset copy (a read, then a write of the same buffer) keeps the trailer: the writer takes the values of the last saved Sound or of the
-  last read trailer, whichever seals the record it writes.
+- A preset copy keeps the values: it loads the Sound (the read's trailer) and saves it again through the Sound writer, whose taken
+  record the slot writer then sends with the trailer of that Sound's values. **[C]** The first version also let the writer take the
+  last read trailer for any record it sealed; that went with the fix below.
+
+## The trailer belongs to the load of its own read (fixed after review)
+
+**[C]** The first version kept the last read trailer (`rc_read`) until the next read and applied it to *any* later Sound load of a taken
+record with the same seal. The failing case, now in `rattle-card.device.test.ts` (CANOPY tracks, step 3b): a CANOPY preset with RAT 100
+and DRIVE 90 loaded onto track 2, track 2 set back to the initial values (no values, so no `RTKT` entry for it), a project save and a
+kit reload (FUNC + NO) in the same session. Track 2's record in Temp is the preset's record (same seal), so its load took RAT 100 and
+DRIVE 90 back (run before the fix: `rat 100, set 1`).
+
+The stock +Drive load is one read and one load: `MmcFs::vfunc_12` (`0x40130f4e`) reads the slot into a heap block of 0x45a bytes with
+`FUN_4012f8c0` and at once, under the MmcFs lock, loads the Sound from block + 5 into a heap Sound with `0x400db3b2`, then frees the
+block. The only other caller of the reader, `vfunc_15`, reads type 1 records (`FUN_400dafec`, no Sound load). The LOAD menu's three
+reads per load (finding 387 above) are three such pairs. Every stock write of a Sound record into a slot runs the Sound writer first
+(`vfunc_13` `0x40131cda`); the other slot writers (`vfunc_16`, type 1, and the SysEx receivers `0x400a7ff0`, `0x400a80ae`,
+`presetStorageContainer_t`) write received or type-1 bytes.
+
+So `rattle_preset_read` keeps the trailer with the record address of its load (buffer + 5), and `rattle_sound_load_begin` applies it
+only to a load from that address, which consumes it (any load from there, applied or not). The slot writer takes only the last saved
+Sound's values (`rc_saved`). Host (`cf_harness.c`): a second load of the same record from another buffer and a second load from the
+read's buffer take nothing; a copy (the read's load, then the Sound writer) keeps the values; the same Sound saved again without values
+writes no trailer; a new read's load takes it again. Emulator: the failing case above passes, with `trailerLoads` unchanged by the kit
+reload, and the CANOPY preset load (three reads, three loads) still takes the trailer.
 
 ## The working copy
 

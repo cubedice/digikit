@@ -625,6 +625,10 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
        CANOPY tracks, the project on an image without core/rattle (track 1's
        parameters as with RATTLE, parameter 0 zero, no fault). `rattle-values`
        now expects the +Drive load to take the payload.
+     - **Fixed after review:** a preset's trailer applies only to the one Sound
+       load from its read's buffer and is consumed there (the stock +Drive load
+       is one read and one load); before, a later kit reload of the same record
+       took it back on a track whose values had been set back (finding 387).
      - **Not done:** the page reload's restore (4g); the pool entry and a RELAY
        Sound in the emulator (host only); hardware.
      - Cost: cf.expansion 546,740 of 1,396,736 bytes with the owner's image set
@@ -641,6 +645,18 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
      recovery after a DSP reset; RATTLE's stats rows idle and per update.
      Risks: the link's chunk area and largest transfer; the skew of k
      simultaneous changes.
+     - **Stopped for the owner's decision** ([finding 388](../findings/388-rattle-frame-region.md)).
+       The 2-word region does not fit beside CANOPY. With core/track-keyboard
+       linked, core/dsp-link reserves 155 of the tail's 174 words for six
+       providers, each used to its end, and leaves a chunk area of 19 words;
+       while the link is idle, CANOPY's glide frame (core/instrument-play,
+       `ip_write_glide_frame` and `_iv_portamento_frame`) takes 18 of them.
+       Two words for RATTLE leave 17 and stop the glide frame. The options:
+       the glide in 17 words (a CANOPY change); one word for RATTLE plus the
+       unused pad halfword before the tail (48 bits: 36 of values, track, step
+       flag, a 7-bit check; chunk payload 15 words); one word over two blocks
+       (one block after OVER); or window 5 as now (not frame-exact). Nothing
+       else of 4e depends on the choice; nothing of it is built yet.
    - **4f. Parameter locks.** The lane codes; a turn with trigs held writes
      them through `0x40054ad4` for every held step (validated first, rolled
      back on a full pattern) and marks the step edited; live recording on the
@@ -743,6 +759,9 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
   the trailer sits in the rest of the slot's third sector, which a stock save
   fills with leftover memory, so the fallback is not needed.
 - **Frame region.** Two words (one track a block) against three or four
-  (two or three tracks a block, a smaller link chunk).
+  (two or three tracks a block, a smaller link chunk). Step 4e found that
+  two words do not fit beside CANOPY's glide frame (finding 388): choose
+  between the glide in 17 words, one word and the pad halfword, one word over
+  two blocks, or window 5.
 - **Lockable controls.** Whether CAB and ROUT take locks: a ROUT lock passes
   through dry at each locked trig.
