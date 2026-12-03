@@ -57,8 +57,94 @@
         ]
       },
       {
-        "firmwareOnly": "the stock lock lanes, lock routines, due events and TX frame, the stock trig, track and pattern copies, live recording, the preset save of a held trig, the stock lane writers into the working copy and the pattern serializer, the boot record and a cold boot of the written card (the codes, RTLK, the rebuild and a sound lock are host-tested: tests/cf.test.ts)",
-        "files": ["tests/rattle-locks.device.test.ts"],
+        "firmwareOnly": "the stock lock lanes and lock routines under held turns, a trigless lock trig and an encoder's clear, and the stock due events and TX frame at playback (the codes are host-tested: tests/cf.test.ts)",
+        "files": ["tests/rattle-locks-held.device.test.ts"],
+        "devices": ["dt2"],
+        "dsp": "sharc",
+        "modules": ["core/services/fx", "core/services/track-keyboard"],
+        "patchModules": ["core/rattle", "core/pattern-position", "core/health"],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/track-keyboard",
+            "reason": "the service file the image's track keyboard asks the boot for; RATTLE's lock entry is written by the image's record code, not the service"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "the stock trig copy, paste and undo of RATTLE's lane beside a stock OVER lock",
+        "files": ["tests/rattle-locks-copies.device.test.ts"],
+        "devices": ["dt2"],
+        "dsp": "sharc",
+        "modules": ["core/services/fx", "core/services/track-keyboard"],
+        "patchModules": ["core/rattle", "core/pattern-position", "core/health"],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/track-keyboard",
+            "reason": "the service file the image's track keyboard asks the boot for; RATTLE's lock entry is written by the image's record code, not the service"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "the stock track and pattern copy, paste and undo of RATTLE's lanes",
+        "files": ["tests/rattle-locks-pattern.device.test.ts"],
+        "devices": ["dt2"],
+        "modules": ["core/services/fx", "core/services/track-keyboard"],
+        "patchModules": ["core/rattle", "core/pattern-position", "core/health"],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/track-keyboard",
+            "reason": "the service file the image's track keyboard asks the boot for; RATTLE's lock entry is written by the image's record code, not the service"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "the stock live recording (RECORD + PLAY) of OVER and of RAT on the playing steps, and a pattern whose 80 lock lanes are taken",
+        "files": ["tests/rattle-locks-live.device.test.ts"],
+        "devices": ["dt2"],
+        "modules": ["core/services/fx", "core/services/track-keyboard"],
+        "patchModules": ["core/rattle", "core/pattern-position", "core/health"],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/track-keyboard",
+            "reason": "the service file the image's track keyboard asks the boot for; RATTLE's lock entry is written by the image's record code, not the service"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "the preset save of a held trig, the stock lane writers into the working copy and the boot record (RTLK and the rebuild are host-tested: tests/cf.test.ts)",
+        "files": ["tests/rattle-locks-store.device.test.ts"],
+        "devices": ["dt2"],
+        "modules": ["core/services/fx", "core/services/track-keyboard"],
+        "patchModules": ["core/rattle", "core/pattern-position", "core/health"],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/track-keyboard",
+            "reason": "the service file the image's track keyboard asks the boot for; RATTLE's lock entry is written by the image's record code, not the service"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "the pattern serializer of a project save, a cold boot of the written card and the stock project load (RTLK, the rebuild and a sound lock are host-tested: tests/cf.test.ts)",
+        "files": ["tests/rattle-locks-cold.device.test.ts"],
+        "devices": ["dt2"],
+        "modules": ["core/services/fx", "core/services/track-keyboard"],
+        "patchModules": ["core/rattle", "core/pattern-position", "core/health"],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/track-keyboard",
+            "reason": "the service file the image's track keyboard asks the boot for; RATTLE's lock entry is written by the image's record code, not the service"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "CANOPY's packed lock beside RATTLE's on one trig of a CANOPY track: the stock lock lanes, the due event both captures read, a project save, CLEAR LOCKS and the pattern reload from Temp",
+        "files": ["tests/rattle-locks-canopy.device.test.ts"],
         "devices": ["dt2"],
         "dsp": "sharc",
         "modules": ["core/services/fx", "core/services/track-keyboard", "digikit/canopy", "core/services/instrument", "core/services/machines"],

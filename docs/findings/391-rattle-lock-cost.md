@@ -51,8 +51,8 @@ other. The loader reads into a third buffer. The scans test a code without divid
 | interrupts masked now: the write | 2,746 | 8,629 |
 | the build now, interrupts enabled (instructions elapsed, the interrupts that ran meanwhile included) | 8,619 | 2,213,700 |
 
-- The emulator tests of step 4f (`rattle-locks.device.test.ts`: the working copy, the restart with the boot record writer alone, the
-  project save and a cold boot) and the track keyboard's storage and working-copy tests pass with it (the runs below).
+- The emulator tests of step 4f (`rattle-locks-store` and `rattle-locks-cold`: the working copy, the restart with the boot record
+  writer alone, the project save and a cold boot) and the track keyboard's storage and working-copy tests pass with it (the runs below).
 - **Still masked**: the load's rebuild (`rattle_lock_load`, at a project load or a pattern reload from Temp), which writes the lanes,
   the lane map and the counts while the sequencer can read them. Not measured.
 
@@ -73,7 +73,8 @@ install folder is `~/digikit-data/out/dt2-install-20261203-rattle-locks` (image 
 ## The runs [D]
 
 On the branch with the fix of `RTLK`, in one Nx run (`nx run-many -t test-device` over core/rattle, core/sound-watch, CANOPY's eleven
-files, the track keyboard's twelve and the RELAY machine's): 33 of the 35 files passed, `rattle-locks` among them (both halves).
+files, the track keyboard's twelve and the RELAY machine's): 33 of the 35 files passed, `rattle-locks` among them (both halves; then
+one file, split since: below).
 Two failed:
 
 - `rattle-ui-sends.device.test.ts` at its boot: the defect of the instrument seam below.
@@ -85,6 +86,18 @@ Two failed:
 With the seam fixed, the same Nx run again: 34 files pass, `rattle-locks` and `rattle-facts` among them. `rattle-ui-sends` did not
 start in it (its dependency, the pack of `test/dyn-fx-gain-both`, read `machine-hooks-st.dko.json` while a parallel task rewrote it:
 "EOF while parsing"); run alone through Nx it passes (the boots, the send cells and the held trig of step 4g).
+
+**The lock tests in seven files.** `rattle-locks.device.test.ts` ran its sections in a row on one emulator with the SHARC core, about
+16 minutes. It is now seven files on a shared rig (`tests/locks-rig.ts`) that Nx runs in parallel; each makes the locks its sections
+need with the panel actions that made them in the one file (the held turns, the live recording), and every check and screenshot is
+kept: `-held` (the held turns and the playback frames), `-copies` (the trig copy), `-pattern` (track and pattern copies), `-live`
+(live recording and the 80 lanes), `-store` (the preset save, the working copy, the restart), `-cold` (save, cold boot, load) and
+`-canopy`. `-held`, `-copies` and `-canopy` keep the SHARC (the TX frame of each DSP block; the stock OVER lock, which a held turn
+recorded as 0 without the DSP; CANOPY's DSP part); the other four check only ColdFire state and run without the DSP, which their checks
+pass the same and which halves their time. All seven in one Nx run: 500 s of wall time, about 100 s of it the cached dependencies;
+the files took 52 s (`-live`), 83 (`-pattern`), 84 (`-copies`), 94 (`-cold`), 101 (`-store`), 133 (`-held`) and 399 (`-canopy`). Each alone,
+fresh: 46, 77, 74, 87, 95, 122 and 399 s. `-canopy` is the critical path, as long alone as beside the others: one boot of CANOPY on
+the SHARC, its admission and its recorded lock, as in the one file.
 
 Host: the rattle host tests (17), the Python tests of the task (111) and the seam's, `catalog-check`, `gen --check`,
 `objects-check`, layercheck, `pnpm lint`, the C format and the device literals pass, and the gate's test level

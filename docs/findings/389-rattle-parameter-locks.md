@@ -93,25 +93,27 @@ source's values with the trig's locks over them. The source is the last Sound th
   dense lanes into an empty pattern); the capacity bound; the preset snapshot; the due client (a note's lock, the restore at the next
   note, a trigless lock held until the next note, an edit over a playing lock) and a sound lock (the pool Sound's values, the trig's
   lock over them, the kit Sound back at the next trig).
-- Emulator (`tests/rattle-locks.device.test.ts`, DT2 1.17 with the SHARC core; track 1 the card's 220 Hz sine with trigs on steps 1,
-  5, 9 and 13, the card's project has a trig on step 6):
-  - a held turn of H on step 5 records RAT 100 in lane 0 beside a stock OVER lock on that trig; at playback a PC probe at
+- Emulator (seven files `tests/rattle-locks-*.device.test.ts`, which Nx runs in parallel, on a rig of their own, `tests/locks-rig.ts`;
+  DT2 1.17, with the SHARC core where a check needs the DSP (`-held`, `-copies`, `-canopy`) and without it in the others; track 1
+  the card's 220 Hz sine with trigs on steps 1, 5, 9 and 13, the card's project has a trig on step 6). Each file makes the locks its
+  sections need with the held turns and the live recording of `-held` and `-live`:
+  - `-held`: a held turn of H on step 5 records RAT 100 in lane 0 beside a stock OVER lock on that trig; at playback a PC probe at
     core/dsp-link's `dl_forward_frame` finds RATTLE's step to RAT 100 in the very TX frame whose OVER is the lock's, and the
     restore at the next trig (step 6) in the frame where OVER is restored;
-  - a trigless lock trig on step 3 with DRIVE 100 holds until the note of step 5; steps 9 and 13 held together take TONE 10 (lane 69);
+  - `-held`: a trigless lock trig on step 3 with DRIVE 100 holds until the note of step 5; steps 9 and 13 held together take TONE 10 (lane 69);
     an encoder released with step 13 held clears its TONE and step 9 keeps it;
-  - the stock trig copy and paste carries the RATTLE lock as it carries OVER's (and the repeated paste leaves both, as stock does);
-    track copy, paste and undo, and pattern copy, paste and undo carry the lanes and take them back;
-  - live recording (RECORD + PLAY) on track 3: OVER's turns record locks on the playing steps and change the Sound, and so do RAT's;
-  - SAVE P-LOCK AS PRESET of held step 5, loaded onto track 4: RAT 100 with the Sound's other values, and the Sound's parameter 0
+  - `-copies`: the stock trig copy and paste carries the RATTLE lock as it carries OVER's (and the repeated paste leaves both, as stock does);
+    `-pattern`: track copy, paste and undo, and pattern copy, paste and undo carry the lanes and take them back;
+  - `-live`: live recording (RECORD + PLAY) on track 3: OVER's turns record locks on the playing steps and change the Sound, and so do RAT's;
+  - `-store`: SAVE P-LOCK AS PRESET of held step 5, loaded onto track 4: RAT 100 with the Sound's other values, and the Sound's parameter 0
     as it was (no lane code saved into it);
-  - the working copy after the lock changes: track 1's RATTLE entries unused, `RTLK` in the record's stream; DigiKit's restart with
+  - `-store`: the working copy after the lock changes: track 1's RATTLE entries unused, `RTLK` in the record's stream; DigiKit's restart with
     the boot record writer alone (`DKRT_SAVE_MODE` 2) brings the locks back (3 lanes rebuilt);
-  - all 80 lanes taken: a held turn of ROUT is refused ("Lock mem full!") and nothing changes;
-  - a project save, a fresh emulator on the written card and the stock project load: the lanes rebuilt, track 3's live-recorded lock
+  - `-live`: all 80 lanes taken: a held turn of ROUT is refused ("Lock mem full!") and nothing changes;
+  - `-cold`: a project save, a fresh emulator on the written card and the stock project load: the lanes rebuilt, track 3's live-recorded lock
     back, track 1's lanes of indices 0, 67 (OVER) and 69 and no other (no LFO1 SPEED lock from a lane of 70), and the saved
     record's entries of track 1 OVER's alone;
-  - beside CANOPY on a CANOPY track: CANOPY's packed COLOR lock (index 26) and RAT 100 on step 5 in one trig; at playback CANOPY's
+  - `-canopy`: beside CANOPY on a CANOPY track: CANOPY's packed COLOR lock (index 26) and RAT 100 on step 5 in one trig; at playback CANOPY's
     capture takes its packed lock without error and RATTLE's update carries RAT 100; CLEAR LOCKS (FX + PLAY with the trig held) takes
     both; the pattern reload from Temp brings both back.
 - **Not in the emulator: a sound lock.** The stock PRESET POOL list that a held trig's LEVEL turn opens took none of the test's

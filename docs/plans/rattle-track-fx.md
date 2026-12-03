@@ -723,10 +723,12 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
        with trigs held clears its control's locks; the due client decodes them
        at both due sites; the preset save of a held trig (`0x40047d00`) gives
        the saved Sound its 0, 69 and 70 back and the trig's RATTLE values.
-     - Tests: host (`tests/cf.test.ts`); emulator
-       (`tests/rattle-locks.device.test.ts`): every item above but the sound
-       lock, which the host covers (the stock PRESET POOL list took no panel
-       turn in the emulator).
+     - Tests: host (`tests/cf.test.ts`); emulator (seven files
+       `tests/rattle-locks-*.device.test.ts` that Nx runs in parallel: held
+       turns and playback, trig copies, track and pattern copies, live
+       recording and 80 lanes, presets and the working copy, the cold boot,
+       beside CANOPY): every item above but the sound lock, which the host
+       covers (the stock PRESET POOL list took no panel turn in the emulator).
      - Cost: cf.expansion 571,572 of 1,396,736 (main 553,892); `RTLK`'s
        buffer is 11,626 bytes of bss.
      - **Differs from the plan:** live recording changes the Sound, as the
