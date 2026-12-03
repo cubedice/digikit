@@ -121,6 +121,36 @@
             "reason": "the host machine service of test/sine, the tests' source sound; the machine rows are not asserted here"
           }
         ]
+      },
+      {
+        "files": [
+          "tests/link.device.test.ts"
+        ],
+        "devices": [
+          "dt2"
+        ],
+        "dsp": "sharc",
+        "modules": [
+          "digikit/prism",
+          "digikit/overloop",
+          "test/sine",
+          "core/services/fx",
+          "core/services/machines"
+        ],
+        "patchModules": [
+          "core/loop-storage",
+          "core/pattern-position",
+          "core/loop-display",
+          "core/phrase-ui",
+          "core/health"
+        ],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/machines",
+            "reason": "the host machine service of test/sine, the tests' source sound; the machine rows are not asserted here"
+          }
+        ]
       }
     ]
   },

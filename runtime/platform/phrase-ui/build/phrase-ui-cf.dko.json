@@ -1564,7 +1564,7 @@
    "type": "cf.32"
   },
   {
-   "addend": 8,
+   "addend": 216,
    "offset": 154,
    "section": ".text.phrase_fxv_draw",
    "symbol": ".sec..bss.ui",
@@ -1574,11 +1574,11 @@
    "addend": 0,
    "offset": 160,
    "section": ".text.phrase_fxv_draw",
-   "symbol": ".sec..bss.paint_revision",
+   "symbol": ".sec..bss.paint_loop_beat",
    "type": "cf.32"
   },
   {
-   "addend": 72,
+   "addend": 276,
    "offset": 166,
    "section": ".text.phrase_fxv_draw",
    "symbol": ".sec..bss.ui",
@@ -1588,12 +1588,40 @@
    "addend": 0,
    "offset": 172,
    "section": ".text.phrase_fxv_draw",
+   "symbol": ".sec..bss.paint_loop_fresh",
+   "type": "cf.32"
+  },
+  {
+   "addend": 8,
+   "offset": 178,
+   "section": ".text.phrase_fxv_draw",
+   "symbol": ".sec..bss.ui",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 184,
+   "section": ".text.phrase_fxv_draw",
+   "symbol": ".sec..bss.paint_revision",
+   "type": "cf.32"
+  },
+  {
+   "addend": 72,
+   "offset": 190,
+   "section": ".text.phrase_fxv_draw",
+   "symbol": ".sec..bss.ui",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 196,
+   "section": ".text.phrase_fxv_draw",
    "symbol": ".sec..bss.paint_fresh",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 178,
+   "offset": 202,
    "section": ".text.phrase_fxv_draw",
    "symbol": ".sec..bss.phrase_ui_debug",
    "type": "cf.32"
@@ -1992,161 +2020,189 @@
   },
   {
    "addend": 0,
-   "offset": 208,
+   "offset": 210,
    "section": ".text.phrase_ui_tick",
    "symbol": ".sec..bss.paint_revision",
    "type": "cf.32"
   },
   {
    "addend": 8,
-   "offset": 214,
+   "offset": 216,
    "section": ".text.phrase_ui_tick",
    "symbol": ".sec..bss.ui",
    "type": "cf.32"
   },
   {
    "addend": 84,
-   "offset": 222,
+   "offset": 224,
    "section": ".text.phrase_ui_tick",
    "symbol": ".sec..bss.ui",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 230,
+   "offset": 232,
    "section": ".text.phrase_ui_tick",
    "symbol": ".sec..bss.painted",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 240,
+   "offset": 242,
    "section": ".text.phrase_ui_tick",
    "symbol": ".sec..bss.paint_fresh",
    "type": "cf.32"
   },
   {
    "addend": 72,
-   "offset": 246,
+   "offset": 248,
+   "section": ".text.phrase_ui_tick",
+   "symbol": ".sec..bss.ui",
+   "type": "cf.32"
+  },
+  {
+   "addend": 276,
+   "offset": 256,
    "section": ".text.phrase_ui_tick",
    "symbol": ".sec..bss.ui",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 258,
+   "offset": 262,
+   "section": ".text.phrase_ui_tick",
+   "symbol": ".sec..bss.paint_loop_fresh",
+   "type": "cf.32"
+  },
+  {
+   "addend": 216,
+   "offset": 274,
+   "section": ".text.phrase_ui_tick",
+   "symbol": ".sec..bss.ui",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 280,
+   "section": ".text.phrase_ui_tick",
+   "symbol": ".sec..bss.paint_loop_beat",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 294,
    "section": ".text.phrase_ui_tick",
    "symbol": "fxv_values_shown",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 266,
+   "offset": 302,
    "section": ".text.phrase_ui_tick",
    "symbol": ".sec..bss.paint_values",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 278,
+   "offset": 314,
    "section": ".text.phrase_ui_tick",
    "symbol": ".sec..text.focus_mask",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 286,
+   "offset": 322,
    "section": ".text.phrase_ui_tick",
    "symbol": ".sec..bss.paint_focus",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 298,
+   "offset": 334,
    "section": ".text.phrase_ui_tick",
    "symbol": "cf.view.fn.invalidate",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 306,
+   "offset": 342,
    "section": ".text.phrase_ui_tick",
    "symbol": ".sec..bss.ui",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 312,
+   "offset": 348,
    "section": ".text.phrase_ui_tick",
    "symbol": "pu_selecting",
    "type": "cf.32"
   },
   {
    "addend": 32,
-   "offset": 326,
+   "offset": 362,
    "section": ".text.phrase_ui_tick",
    "symbol": ".sec..bss.phrase_ui_debug",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 336,
+   "offset": 372,
    "section": ".text.phrase_ui_tick",
    "symbol": ".sec..text.reach_home.part.0",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 346,
+   "offset": 382,
    "section": ".text.phrase_ui_tick",
    "symbol": ".sec..bss.ui",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 354,
+   "offset": 390,
    "section": ".text.phrase_ui_tick",
    "symbol": "dkrt_phrase_active",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 360,
+   "offset": 396,
    "section": ".text.phrase_ui_tick",
    "symbol": ".sec..bss.last_owner",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 368,
+   "offset": 404,
    "section": ".text.phrase_ui_tick",
    "symbol": "dkrt_phrase_active",
    "type": "cf.32"
   },
   {
    "addend": 4,
-   "offset": 378,
+   "offset": 414,
    "section": ".text.phrase_ui_tick",
    "symbol": ".sec..bss.ui",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 388,
+   "offset": 424,
    "section": ".text.phrase_ui_tick",
    "symbol": ".sec..bss.ui",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 394,
+   "offset": 430,
    "section": ".text.phrase_ui_tick",
    "symbol": "pu_context",
    "type": "cf.32"
   },
   {
    "addend": 24,
-   "offset": 404,
+   "offset": 440,
    "section": ".text.phrase_ui_tick",
    "symbol": ".sec..bss.phrase_ui_debug",
    "type": "cf.32"
@@ -2491,10 +2547,10 @@
   },
   {
    "align": 2,
-   "hex": "4e56fff02f032f02242e00084aae0010660000b42f024eb900000000588f2d40fff04a8067000090487900000000203c0000000041f9000000004879000000002d48fffc2d40fff82d6e000cfff44eb9000000002f024eb9000000002f0226004eb9000000002f002f03486efff424004879000000004eb90000000023c30000000023c2000000004fef002041f90000000023d00000000041f90000000023d00000000041f90000000023d00000000052b900000000202efff0242effe8262effec4e5e4e7542aefff060ea",
+   "hex": "4e56fff02f032f02242e00084aae0010660000cc2f024eb900000000588f2d40fff04a80670000a8487900000000203c0000000041f9000000004879000000002d48fffc2d40fff82d6e000cfff44eb9000000002f024eb9000000002f0226004eb9000000002f002f03486efff424004879000000004eb90000000023c30000000023c2000000004fef002041f90000000023d00000000041f90000000023d00000000041f90000000023d00000000041f90000000023d00000000041f90000000023d00000000052b900000000202efff0242effe8262effec4e5e4e7542aefff060ea",
    "kind": "text",
    "name": ".text.phrase_fxv_draw",
-   "size": 204
+   "size": 228
   },
   {
    "align": 2,
@@ -2526,16 +2582,30 @@
   },
   {
    "align": 2,
-   "hex": "4e56ffe0720148d70c1c42aefff842aefffc2d41fff445f900000000701f7601c0aefff4242efff4ea8ae1ab2003c0b22c1c4a8067142f2efff44eb900000000588f4a80670487b62cf852aefff47031b0aefff466c6486efff84879000000004eb900000000508f203c000000004a80672a203c000000004a806720203c000000004a806716203c000000004a80670c203c000000004a80660000b442b9000000004879000000004eb9000000004eb900000000588f2d40fff44a806700009a2f004eb900000000588f4a806762223900000000b2b9000000006648203900000000723b90b900000000b2806536203900000000b0b90000000066282f2efff44eb900000000588fb0b90000000066142f2efff44eb900000000588fb0b900000000670c2f2efff44eb900000000588f4879000000004eb900000000588f4cee0c1cffe023c0000000004e5e4e754eb9000000006000ff4c4ab900000000660e4eb900000000b0b90000000067244eb9000000004a8067062039000000002f0042a74879000000004eb9000000004fef000c42b900000000428060a2",
+   "hex": "4e56ffe0720148d70c1c42aefff842aefffc2d41fff445f900000000701f7601c0aefff4242efff4ea8ae1ab2003c0b22c1c4a8067142f2efff44eb900000000588f4a80670487b62cf852aefff47031b0aefff466c6486efff84879000000004eb900000000508f203c000000004a80672a203c000000004a806720203c000000004a806716203c000000004a80670c203c000000004a80660000d842b9000000004879000000004eb9000000004eb900000000588f2d40fff44a80670000be2f004eb900000000588f4a8067000086223900000000b2b900000000666a203900000000723b90b900000000b2806558203900000000b0b900000000664a203900000000b0b900000000663c4a80671020390000000090b900000000b28065282f2efff44eb900000000588fb0b90000000066142f2efff44eb900000000588fb0b900000000670c2f2efff44eb900000000588f4879000000004eb900000000588f4cee0c1cffe023c0000000004e5e4e754eb9000000006000ff284ab900000000660e4eb900000000b0b90000000067244eb9000000004a8067062039000000002f0042a74879000000004eb9000000004fef000c42b900000000428060a2",
    "kind": "text",
    "name": ".text.phrase_ui_tick",
-   "size": 412
+   "size": 448
   },
   {
    "align": 2,
    "hex": "",
    "kind": "bss",
    "name": ".bss.paint_values",
+   "size": 4
+  },
+  {
+   "align": 2,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss.paint_loop_fresh",
+   "size": 4
+  },
+  {
+   "align": 2,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss.paint_loop_beat",
    "size": 4
   },
   {
@@ -2616,7 +2686,7 @@
    "size": 300
   }
  ],
- "source_sha256": "3ea290c03911118d9a3cdce87596937571e02ed422d7b9ba81d2ae5add646793",
+ "source_sha256": "0e9ca18fa905397c7a70ecb35b88e7aae0272342793a81158a751b8eb3c01516",
  "symbols": [
   {
    "global": false,
@@ -2640,6 +2710,18 @@
    "global": false,
    "name": ".sec..bss.paint_fresh",
    "section": ".bss.paint_fresh",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..bss.paint_loop_beat",
+   "section": ".bss.paint_loop_beat",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..bss.paint_loop_fresh",
+   "section": ".bss.paint_loop_fresh",
    "value": 0
   },
   {
@@ -3118,6 +3200,18 @@
   },
   {
    "global": false,
+   "name": "paint_loop_beat",
+   "section": ".bss.paint_loop_beat",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "paint_loop_fresh",
+   "section": ".bss.paint_loop_fresh",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": "paint_revision",
    "section": ".bss.paint_revision",
    "value": 0
@@ -3373,8 +3467,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "2589",
-  "isa_check": "b26d18327530fb17b2f5f3e4485375ab655ccee267b80129a030f626911df66f",
+  "instructions_redecoded": "2602",
+  "isa_check": "0c924f54b550e7ce8cb98ba88b4809721f507dbf90aee2037fcdb7c808d625b0",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

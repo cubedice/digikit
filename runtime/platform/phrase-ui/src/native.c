@@ -50,6 +50,9 @@ uint32_t phrase_ui_values[PH_PARAM_COUNT];
 /* The page as it was last painted: the texts of its cells, for the same test. */
 PhrasePage phrase_ui_page;
 static uint32_t painted, paint_revision, last_owner, paint_fresh, paint_focus;
+/* The loop effect's heartbeat and freshness when the page was painted: ARMD, XFAD and its crossfader are the loop effect's
+ * state, which changes without an input on this page and without PRISM's status. */
+static uint32_t paint_loop_beat, paint_loop_fresh;
 static int paint_values;
 /* The cells whose stock focus countdown runs: each shows its value in place of its caption. */
 static uint32_t focus_mask(uint8_t *view)
@@ -116,6 +119,8 @@ int phrase_fxv_draw(uint8_t *view, uint8_t *bitmap, int header_only)
     uint32_t focus = focus_mask(view);
     pu_render(&phrase_ui_page, &c, show_values, focus);
     painted = ui.status[PH_S_HEARTBEAT / 4];
+    paint_loop_beat = ui.loop_status[LS_HEARTBEAT];
+    paint_loop_fresh = ui.loop_fresh;
     paint_revision = ui.revision;
     paint_fresh = ui.fresh;
     paint_values = show_values;
@@ -215,8 +220,14 @@ void phrase_ui_tick(void)
     uint8_t *view = fxv_visible_view();
     if (view) {
         if (context(view)) {
-            uint32_t seq = ui.status[PH_S_HEARTBEAT / 4];
+            /* PRISM's heartbeat or the loop effect's moved by 60 blocks (25 times a second while either runs), a status
+             * came or went, an edit, the values or a focus. The page repainted on PRISM's heartbeat alone before: while
+             * PRISM's status did not come (NO LINK), an ARM, the armed change and the crossfader's glide were not drawn
+             * until something else repainted the page (finding 392). */
+            uint32_t seq = ui.status[PH_S_HEARTBEAT / 4], loop_beat = ui.loop_status[LS_HEARTBEAT];
             if (ui.revision != paint_revision || seq - painted >= 60 || ui.fresh != paint_fresh ||
+                ui.loop_fresh != paint_loop_fresh ||
+                (ui.loop_fresh && loop_beat - paint_loop_beat >= 60) ||
                 paint_values != fxv_values_shown(view) || paint_focus != focus_mask(view))
                 dk_fw_view_invalidate(view);
         }
