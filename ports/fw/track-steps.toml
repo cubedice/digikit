@@ -191,3 +191,69 @@ rule = { kind = "cf_window_hash", search_len = 16, offset = 0, len = 6, sha256 =
 mark = "D"
 users = ["core/track-keyboard"]
 doc = "DT2 1.17 0x400585aa: existing failed-paste branch clears the return value and releases both clipboard references."
+
+# core/rattle (docs/plans/rattle-track-fx.md, step 4f; finding 389): the stock lock routines a held trig's turn takes, and the preset
+# save of a held trig.
+[[fn]]
+name = "cf.track_steps.fn.pattern_editors"
+cpu = "cf"
+devices = ["dt2"]
+codegen = false
+sig = "u32 (u32 project)"
+rule = { kind = "cf_func", hash = "2cbffb70e16a6459e9657de30ece843f", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/rattle"]
+doc = "DT2 1.17 0x400428ea: the track editors of the current pattern (project + 0x43d0 + pattern * 0x954)."
+
+[[fn]]
+name = "cf.track_steps.fn.track_editor"
+cpu = "cf"
+devices = ["dt2"]
+codegen = false
+sig = "u32 (u32 editors, u32 track)"
+rule = { kind = "cf_func", hash = "7dee1fc4b084c30b0d79bd7724e779ee", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/rattle"]
+doc = "DT2 1.17 0x4003f304: a track's editor (editors + 0x70 + track * 0x84; lock owner +0x2c, track +0x3c), as SoundParameterSet::vfunc_17 and the preset snapshot take it."
+
+[[fn]]
+name = "cf.track_steps.fn.lock_set"
+cpu = "cf"
+devices = ["dt2"]
+codegen = false
+sig = "u8 (u32 editor, u32 step, u32 index, u32 value)"
+rule = { kind = "cf_func", hash = "85548827902f287eae3f48eb1be774c9", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/rattle"]
+doc = "DT2 1.17 0x40054ad4: the set-lock routine 0x40040702 with the editor's lock owner and track, for a step within the pattern's length; 0 when all 80 lanes are taken (finding 347)."
+
+[[fn]]
+name = "cf.track_steps.fn.lock_clear"
+cpu = "cf"
+devices = ["dt2"]
+codegen = false
+sig = "u8 (u32 editor, u32 step, u32 index)"
+rule = { kind = "cf_func", hash = "eb2205c2ca33668028b66127941a4436", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/rattle"]
+doc = "DT2 1.17 0x40054b1a: the clear-lock routine 0x40040822 with the editor's lock owner and track (a lane whose steps are all empty is freed)."
+
+[[site]]
+name = "cf.track_steps.site.lock_snapshot"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "ed9e253519bb19622bbfbc3cf071a321", offset = 0x0, len = 6 }
+mark = "D"
+users = ["core/rattle"]
+doc = "DT2 1.17 0x40047d00 (a0 the result; project, track, step): the Sound of a held trig for SAVE P-LOCK AS PRESET, a copy of the track's Sound (or the step's pool Sound) with the step's lock of every index 0..70 written into its parameters (0x40047ea8; finding 385)."
+
+[[hook]]
+name = "cf.track_steps.hook.lock_snapshot"
+site = "cf.track_steps.site.lock_snapshot"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = ["a0"], clobbers = ["d0-d1", "a0-a1", "ccr"] }
+mark = "D"
+users = ["core/rattle"]
+doc = "Run the snapshot whole (its displaced link and moveq replayed), then RATTLE gives the saved Sound back its 0, 69 and 70 and the trig's RATTLE values."

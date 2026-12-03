@@ -3720,6 +3720,46 @@ mark = "D"
 rule = "fw/project:cf_window_hash"
 
 [[anchor]]
+name = "cf.project.site.lane_ids_fx_lit"
+cpu = "cf"
+kind = "code"
+addr = 0x400dc826
+len = 4
+sha256 = "4e10528f6cd84755ed1ce586ee2997f31b68eb3ee1e04eb4b2a040491bde21ee"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
+name = "cf.project.site.lane_ids_lit"
+cpu = "cf"
+kind = "code"
+addr = 0x400dc820
+len = 4
+sha256 = "0ef0b3df518350739c4f22be4f12e12790814eb06379fbeef9158999775eff4c"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
+name = "cf.project.site.lanes_write_all"
+cpu = "cf"
+kind = "code"
+addr = 0x400dc804
+len = 8
+sha256 = "57ce6a873a72d55110bfba4569069ecc773810ea4134eb9191e9c6c1ccaa0714"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
+name = "cf.project.site.lanes_write_one"
+cpu = "cf"
+kind = "code"
+addr = 0x400dc94e
+len = 8
+sha256 = "9b78b6778f56449ca9429e734d2140df96316ae0e9eea0b9d6eea089f82ddbd0"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
 name = "cf.project.site.paste_exit"
 cpu = "cf"
 kind = "code"
@@ -5607,6 +5647,36 @@ mark = "D"
 rule = "fw/track-steps:cf_window_hash"
 
 [[anchor]]
+name = "cf.track_steps.fn.lock_clear"
+cpu = "cf"
+kind = "code"
+addr = 0x40054b1a
+len = 4
+sha256 = "22fa7fb41970cac158504ca01c7a417ded71b60ff0d8466961d19ff2332567a7"
+mark = "D"
+rule = "fw/track-steps:cf_func"
+
+[[anchor]]
+name = "cf.track_steps.fn.lock_set"
+cpu = "cf"
+kind = "code"
+addr = 0x40054ad4
+len = 4
+sha256 = "22fa7fb41970cac158504ca01c7a417ded71b60ff0d8466961d19ff2332567a7"
+mark = "D"
+rule = "fw/track-steps:cf_func"
+
+[[anchor]]
+name = "cf.track_steps.fn.pattern_editors"
+cpu = "cf"
+kind = "code"
+addr = 0x400428ea
+len = 4
+sha256 = "554dc056900d8c1606732c66ab1275ac66fbc6726493666e94ced678b257eabb"
+mark = "D"
+rule = "fw/track-steps:cf_func"
+
+[[anchor]]
 name = "cf.track_steps.fn.ref_copy"
 cpu = "cf"
 kind = "code"
@@ -5627,6 +5697,16 @@ mark = "D"
 rule = "fw/track-steps:cf_window_hash"
 
 [[anchor]]
+name = "cf.track_steps.fn.track_editor"
+cpu = "cf"
+kind = "code"
+addr = 0x4003f304
+len = 4
+sha256 = "a97d23e1f073b399364f5cd8db1e978e30ecc713659431c32e37519acf7dd002"
+mark = "D"
+rule = "fw/track-steps:cf_func"
+
+[[anchor]]
 name = "cf.track_steps.site.clear"
 cpu = "cf"
 kind = "code"
@@ -5645,6 +5725,16 @@ len = 8
 sha256 = "74c815be25e554835b3b514942da870c1b9c1d9a8aaaf82d5a113e31f7f467cb"
 mark = "D"
 rule = "fw/track-steps:cf_window_hash"
+
+[[anchor]]
+name = "cf.track_steps.site.lock_snapshot"
+cpu = "cf"
+kind = "code"
+addr = 0x40047d00
+len = 6
+sha256 = "b7ee91ed7d753716f47148065a16fca0a0b119be600ae8816c5d7c58d8926491"
+mark = "D"
+rule = "fw/track-steps:cf_func"
 
 [[anchor]]
 name = "cf.track_steps.site.paste"
@@ -7218,6 +7308,18 @@ mode = "replace"
 clobbers = ["d0-d1", "a0-a1", "ccr"]
 
 [[hook]]
+name = "cf.project.hook.lanes_write_all"
+site = "cf.project.site.lanes_write_all"
+mode = "replace"
+clobbers = ["d0-d1", "a0-a1", "ccr"]
+
+[[hook]]
+name = "cf.project.hook.lanes_write_one"
+site = "cf.project.site.lanes_write_one"
+mode = "replace"
+clobbers = ["d0-d1", "a0-a1", "ccr"]
+
+[[hook]]
 name = "cf.project.hook.paste_exit"
 site = "cf.project.site.paste_exit"
 mode = "replace"
@@ -7447,6 +7549,12 @@ clobbers = ["d0-d1", "a0-a1", "ccr"]
 [[hook]]
 name = "cf.track_steps.hook.copy"
 site = "cf.track_steps.site.copy"
+mode = "replace"
+clobbers = ["d0-d1", "a0-a1", "ccr"]
+
+[[hook]]
+name = "cf.track_steps.hook.lock_snapshot"
+site = "cf.track_steps.site.lock_snapshot"
 mode = "replace"
 clobbers = ["d0-d1", "a0-a1", "ccr"]
 

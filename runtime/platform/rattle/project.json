@@ -1,7 +1,7 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "core/rattle",
-  "implicitDependencies": ["core/services/fx", "dkrt-svc-fx", "core/sound-watch", "core/copy-watch", "core/fxview", "core/dsp-link", "core/pattern-position", "core/lock-watch"],
+  "implicitDependencies": ["core/services/fx", "dkrt-svc-fx", "core/sound-watch", "core/copy-watch", "core/fxview", "core/dsp-link", "core/pattern-position", "core/lock-watch", "core/track-keyboard", "core/ui"],
   "metadata": {
     "runtimeAcceptance": [
       {
@@ -53,6 +53,33 @@
           {
             "module": "core/services/track-keyboard",
             "reason": "loaded because CANOPY needs it; not asserted"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "the stock lock lanes, lock routines, due events and TX frame, the stock trig, track and pattern copies, live recording, the preset save of a held trig, the stock lane writers into the working copy and the pattern serializer, the boot record and a cold boot of the written card (the codes, RTLK, the rebuild and a sound lock are host-tested: tests/cf.test.ts)",
+        "files": ["tests/rattle-locks.device.test.ts"],
+        "devices": ["dt2"],
+        "dsp": "sharc",
+        "modules": ["core/services/fx", "core/services/track-keyboard", "digikit/canopy", "core/services/instrument", "core/services/machines"],
+        "patchModules": ["core/rattle", "core/pattern-position", "core/health", "core/instrument-play", "core/track-keyboard"],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/track-keyboard",
+            "reason": "the service file the image's track keyboard asks the boot for; RATTLE's lock entry is written by the image's record code, not the service"
+          },
+          {
+            "module": "digikit/canopy",
+            "reason": "makes a CANOPY track whose packed lock sits beside RATTLE's on one trig; CANOPY's lane, capture and reload are read, CANOPY itself is not tested"
+          },
+          {
+            "module": "core/services/instrument",
+            "reason": "CANOPY's host for the CANOPY half; not asserted"
+          },
+          {
+            "module": "core/services/machines",
+            "reason": "the machine host CANOPY needs; not asserted"
           }
         ]
       },

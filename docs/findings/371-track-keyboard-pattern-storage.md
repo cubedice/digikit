@@ -16,7 +16,8 @@ every populated native lock are preserved. Writes check available space
 and respect a foreign record tail before changing any extension bytes.
 Typed entries of other owners follow the TKPT record in the same stream,
 and the header's length is 0 when the keyboard has no record
-([finding 384](384-rattle-pattern-values.md): RATTLE's `RTTL`).
+([finding 384](384-rattle-pattern-values.md): RATTLE's former `RTTL`; [finding 389](389-rattle-parameter-locks.md):
+RATTLE's parameter locks, `RTLK`, which the native lock entries RATTLE leaves unused pay for).
 
 The enclosed `TKPT` record contains only saved tracks and nonempty step
 entries. Version 2 carries ordered pitches, velocities, delays and

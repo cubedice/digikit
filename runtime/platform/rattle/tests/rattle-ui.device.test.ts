@@ -18,13 +18,14 @@ import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
 import { withSession } from '@digi/regression/session-handle.ts';
+import { LANE_INDEX, lockDecode, type Locks } from './lock-codes.ts';
 import { driveCurve, w2f } from './record.ts';
 
 // RATTLE's controls in the Track FX key's view (docs/plans/rattle-track-fx.md, step 3) on the emulated DTII: RAT on cell H of the
 // Track FX extension page with no send effect (the page is the fx service's; services/fx.dks is on the card, which the image asks the
 // boot for itself), its click to the RATTLE detail view, the edits that reach the DSP and break a playing track up, the view following a
-// track change and closing on a MIDI track, NO back to the page, and a trig-held turn that records no lock and sends no MIDI. The
-// screenshots are in out/rattle-ui/ (results: out/rattle-ui/rattle-ui.json). Track 1 of the live card is a 220 Hz sine.
+// track change and closing on a MIDI track, NO back to the page, and a trig-held turn that records a RAT lock (step 4f) and no MIDI.
+// The screenshots are in out/rattle-ui/ (results: out/rattle-ui/rattle-ui.json). Track 1 of the live card is a 220 Hz sine.
 
 /** the encoders of the detail view's cells (A DRIVE, D CAB, F ROUT, H RAT) */
 const ENC = { DRIVE: 1, CAB: 4, ROUT: 6, RAT: 8 } as const;
@@ -289,11 +290,25 @@ describeOn('dt2', 'core/rattle Track FX controls', () => {
       expect(closedOnMidi[DBG.CLOSED], 'the view closes on a MIDI track').toBe(open[DBG.CLOSED]! + 1);
       save();
 
-      // ---- a trig-held turn: grid recording, a trig on step 1 of track 1, held while turning. A stock knob records a lock (the
-      // control); RAT changes the track's amount, records nothing, sends no MIDI, and the trig stays (the step is marked edited).
+      // ---- a trig-held turn (step 4f): grid recording, a trig on step 1 of track 1, held while turning. A stock knob records a lock (the
+      // control); RAT records its lock on the step (lane 0 holds a RATTLE code), leaves the Sound's amount, sends no MIDI, and the trig
+      // stays (the step is marked edited).
       await selectTrack(1);
       const pattern = await mem.cf(0x4316501c);
-      const lockCount = async () => ((await mem.cf(pattern + 0x17e50 + 0x5510)) >>> 24) & 0xff; // track 0, step 0
+      const lanes = pattern + 0x17e50;
+      const lockCount = async (step = 0) => ((await mem.cf(lanes + 0x5510 + (step & ~3))) >>> (8 * (3 - (step & 3)))) & 0xff; // track 0
+      const byteAt = async (a: number) => ((await mem.cf(a & ~3)) >>> (8 * (3 - (a & 3)))) & 0xff;
+      /** RATTLE's locks of track 1's step `step` (0-based): its lanes 0, 69 and 70 decoded */
+      const ratLocks = async (step = 0) => {
+        const all: Locks = {};
+        for (const [k, index] of LANE_INDEX.entries()) {
+          const lane = await byteAt(lanes + 0x50a0 + index);
+          if (lane === 0xff) continue;
+          const v = ((await byteAt(lanes + lane * 0x102 + 2 + 2 * step)) << 8) | (await byteAt(lanes + lane * 0x102 + 3 + 2 * step));
+          Object.assign(all, lockDecode(k, (v << 16) >> 16) ?? {});
+        }
+        return all;
+      };
       await tap('FX');
       await waitEmulated(session, 300);
       if ((await debug())[DBG.PAGE] === EXTENSION_PAGE) await tap('FX');
@@ -331,12 +346,13 @@ describeOn('dt2', 'core/rattle Track FX controls', () => {
         await edge('TRIG 1', false);
       }
       await waitEmulated(session, 300);
-      const held = { ratBefore, ratAfter: (await settings(0)).rat, locks: await lockCount(), midi: ratMidi };
+      const held = { ratBefore, ratAfter: (await settings(0)).rat, locks: await lockCount(), lock: await ratLocks(), midi: ratMidi };
       report.trigHeld = held;
       await tap('RECORD');
       save();
-      expect(held.ratAfter, 'the held turn changes the amount').toBeLessThan(ratBefore);
-      expect(held.locks, 'and records no lock; the trig and its lock stay').toBe(1);
+      expect(held.ratAfter, 'the held turn leaves the amount').toBe(ratBefore);
+      expect(held.locks, 'and records a lock beside the stock one').toBe(2);
+      expect(held.lock.rat, 'RAT locked below the amount').toBeLessThan(ratBefore);
       expect(held.midi.replace(/\s/g, '').match(/(..)/g)?.filter((b) => parseInt(b, 16) < 0xf8) ?? [], 'no MIDI').toEqual([]);
     } finally {
       save();

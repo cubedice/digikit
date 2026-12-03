@@ -79,8 +79,21 @@ static uint32_t seal(uint32_t address, uint32_t bytes)
     return h;
 }
 
-/* The keyboard's record and the entries after it; the keyboard's alone when both do not fit. No other owner writes an entry
- * now: core/rattle's pattern entry (RTTL, finding 384) went with step 4c of docs/plans/rattle-track-fx.md. */
+/* core/rattle (docs/plans/rattle-track-fx.md, step 4f; finding 389): its lock entry RTLK after the TKPT record, built in RATTLE's
+ * buffer while interrupts are masked and written at once, and the rebuild of its lock lanes from a loaded record. Optional: none
+ * without core/rattle. (Its pattern entry RTTL of finding 384 went with step 4c.) */
+extern uint32_t rattle_lock_entry(uint32_t pattern, const uint8_t **bytes) __attribute__((weak));
+extern void rattle_lock_load(uint32_t pattern, uint32_t record, uint32_t result)
+    __attribute__((weak));
+
+/* The entries after the TKPT record of the pattern at `address`; call with interrupts masked. */
+static size_t extra_entries(uint32_t address, const uint8_t **bytes)
+{
+    *bytes = NULL;
+    return rattle_lock_entry ? rattle_lock_entry(address, bytes) : 0;
+}
+
+/* The keyboard's record and the entries after it; the keyboard's alone when both do not fit. */
 static bool write_record(uint8_t *record, const uint8_t *data, size_t size, const uint8_t *extra,
                          size_t extra_size)
 {
@@ -467,8 +480,10 @@ uint32_t tk_pattern_fw_save(uint8_t *record, uint32_t address, uint32_t result)
     size_t size = p ? tk_pattern_encoded_size(p) : 0;
     if (size == TK_PATTERN_HEADER)
         size = 0;
+    const uint8_t *extra;
+    size_t extra_size = extra_entries(address, &extra);
     bool valid = (!size || tk_pattern_encode(p, record_bytes, size)) &&
-                 write_record(record, record_bytes, size, NULL, 0);
+                 write_record(record, record_bytes, size, extra, extra_size);
     if (!valid)
         ++tk_storage_info[3];
     else if (size)
@@ -509,7 +524,9 @@ static enum WorkResult work_write(uint32_t address, unsigned index, uint32_t gen
             dkrt_irq_restore(sr);
             return WORK_RETRY;
         }
-        valid = write_record((uint8_t *)(uintptr_t)at, work_bytes, size, NULL, 0);
+        const uint8_t *extra;
+        size_t extra_size = extra_entries(address, &extra);
+        valid = write_record((uint8_t *)(uintptr_t)at, work_bytes, size, extra, extra_size);
         dkrt_irq_restore(sr);
     }
     ++tk_work_info[valid ? 0 : 2];
@@ -569,6 +586,8 @@ void tk_pattern_fw_load(uint32_t address, const uint8_t *record, uint32_t result
 {
     if (!(result & 0xffu))
         return;
+    if (rattle_lock_load)
+        rattle_lock_load(address, (uint32_t)(uintptr_t)record, result);
     if (!tk_bytes_equal(record + TK_NATIVE_TAIL_OFFSET, "TKR1", 4) || !ensure_record()) {
         reset(address, false);
         return;

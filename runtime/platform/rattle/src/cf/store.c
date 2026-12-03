@@ -419,6 +419,7 @@ static void copied(u32 dst, u32 src, u32 len)
 void rattle_copied(u32 dst, u32 src, u32 len)
 {
     u32 sr;
+    rattle_lock_copy_seen(dst, src, len); /* lock.c: the source of a held trig's preset save */
     if (len < RT_SOUND || dst == src || !ready())
         return;
     sr = dkrt_irq_mask();

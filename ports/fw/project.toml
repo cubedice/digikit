@@ -407,3 +407,65 @@ regs = { in = [], clobbers = ["d0-d1", "a0-a1", "ccr"] }
 mark = "D"
 users = ["core/rattle"]
 doc = "Replay the displaced prologue, run the stock loader, then let RATTLE read its pool entry; the stock result is returned unchanged."
+
+# core/rattle (docs/plans/rattle-track-fx.md, step 4f; findings 385 and 389): the two stock lane writers, which save a lane's id as the
+# low byte of its save table entry (index 69 as id 0, index 70 as id 1, LFO1 SPEED). RATTLE writes its lanes as unused entries.
+[[site]]
+name = "cf.project.site.lanes_write_one"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "76b58bfc725d44eca9af59c9db6ad67e", offset = 0x0, len = 8 }
+mark = "D"
+users = ["core/rattle"]
+doc = "DT2 1.17 one-lane writer 0x400dc94e (dest, src, -, index, track): the lane of (track, index) of the lock lanes `src` into the lock entries `dest`, its id through the save table 0x40213a50; a track with no lane of the index writes all lanes (branches to 0x400dc804). PatternParamLocks::vfunc_17 calls it into the working copy at every lock change."
+
+[[hook]]
+name = "cf.project.hook.lanes_write_one"
+site = "cf.project.site.lanes_write_one"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = [], clobbers = ["d0-d1", "a0-a1", "ccr"] }
+mark = "D"
+users = ["core/rattle"]
+doc = "RATTLE writes its own lane as an unused entry and returns 1; any other lane runs the stock body (the displaced prologue replayed)."
+
+[[site]]
+name = "cf.project.site.lanes_write_all"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "58b9814e8ed874884a83b71a7bb202c5", offset = 0x0, len = 8 }
+mark = "D"
+users = ["core/rattle"]
+doc = "DT2 1.17 all-lanes writer 0x400dc804 (dest, src): the 80 lanes into the lock entries, an unused lane (index or track -1) as ff ff with its payload left alone, any other with its id (save table 0x40213a50, the FX track's 0x40213880 for track 16), track and 128 values. The pattern serializer 0x400dc894 and PatternParamLocks::vfunc_17 call it."
+
+[[hook]]
+name = "cf.project.hook.lanes_write_all"
+site = "cf.project.site.lanes_write_all"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = [], clobbers = ["d0-d1", "a0-a1", "ccr"] }
+mark = "D"
+users = ["core/rattle"]
+doc = "RATTLE's copy of the writer, with RATTLE's lanes as unused entries; the stock body never runs."
+
+[[site]]
+name = "cf.project.site.lane_ids_lit"
+cpu = "cf"
+devices = ["dt2"]
+codegen = false
+rule = { kind = "cf_func", hash = "58b9814e8ed874884a83b71a7bb202c5", offset = 0x1c, len = 4 }
+mark = "D"
+users = ["core/rattle"]
+doc = "DT2 1.17 literal of the all-lanes writer's `lea table,a3`: the lanes' save id table (a lane's id is the low byte of the entry of its index)."
+
+[[site]]
+name = "cf.project.site.lane_ids_fx_lit"
+cpu = "cf"
+devices = ["dt2"]
+codegen = false
+rule = { kind = "cf_func", hash = "58b9814e8ed874884a83b71a7bb202c5", offset = 0x22, len = 4 }
+mark = "D"
+users = ["core/rattle"]
+doc = "DT2 1.17 literal of the all-lanes writer's `lea table,a4`: the save id table of the FX track's lanes (track 16)."

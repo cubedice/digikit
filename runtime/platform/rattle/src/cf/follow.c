@@ -48,6 +48,11 @@ volatile u32 rattle_frame_last[3];
 
 /* the Sound each track follows: its last trig's copy (the live kit's at the boot); 0: not yet */
 static u32 rt_sound[RATTLE_TRACKS];
+/* what each track plays without its trig's locks (step 4f): a note trig restores it and applies its own locks on top, as the stock
+ * restores the parameters the last trig locked; rattle_settings is what it plays */
+static RattleSettings rt_base[RATTLE_TRACKS];
+/* the cells the track's last trigs locked (for tests) */
+u8 rattle_locked[RATTLE_TRACKS];
 /* that Sound's values as the track last took them: the UI pass glides when they change, not when an edit of another Sound (after a
  * pattern selection) made the track's values differ from them */
 static RattleSettings rt_seen[RATTLE_TRACKS];
@@ -128,7 +133,8 @@ static void queue(u32 track, int step)
     }
 }
 
-/* follow.s, in the frame handler (an interrupt): FUN_4002d438 copies `sound` into the mirror of `track` (after its checks). */
+/* follow.s, in the frame handler (an interrupt): FUN_4002d438 copies `sound` into the mirror of `track` (after its checks). The trig's
+ * locks come next, at its due event (rattle_due). */
 void rattle_mirror_copy(u32 sound, u32 track)
 {
     RattleSettings s;
@@ -137,53 +143,81 @@ void rattle_mirror_copy(u32 sound, u32 track)
     rattle_sound_values(sound, &s);
     rt_sound[track] = sound;
     copy(&rt_seen[track], &s);
+    copy(&rt_base[track], &s);
     put(track, &s);
     queue(track, 1);
     ++rattle_stats.copies;
 }
 
-/* core/lock-watch, at a due event (an interrupt): `site` 1 a trigless lock, 2 a note. A note after a glide steps the track. Step 4f
- * adds the locks. */
+/* core/lock-watch, at a due event (an interrupt): `site` 1 a trigless lock, 2 a note, `event` the stock event whose lock list (+0x54)
+ * carries the trig's locks. A note restores what the track plays without locks and applies its own (step 4f); a trigless lock
+ * applies on top and holds until the next note. Either goes out as a step, in the frame of the stock values of the same event; a note
+ * after a glide steps the track too. */
 void rattle_due(u32 track, u32 event, u32 site)
 {
-    (void)event;
-    if (site != 2u || track >= RATTLE_TRACKS || !(rt_glided >> track & 1u))
+    RattleLocks l;
+    RattleSettings v;
+    if (track >= RATTLE_TRACKS || (site != 1u && site != 2u))
         return;
+    rattle_event_locks(event, &l);
+    if (site == 1u && !l.mask)
+        return;
+    copy(&v, site == 2u ? &rt_base[track] : &rattle_settings[track]);
+    rattle_lock_apply(&v, &l);
+    if (l.mask)
+        ++rattle_lock_info[8];
+    rattle_locked[track] = (u8)(site == 2u ? l.mask : rattle_locked[track] | l.mask);
+    if (same(&v, &rattle_settings[track]) && !(site == 2u && rt_glided >> track & 1u))
+        return;
+    if (rt_glided >> track & 1u)
+        ++rattle_stats.due_steps;
+    put(track, &v);
     queue(track, 1);
-    ++rattle_stats.due_steps;
 }
 
 /* The views (ui.c): an edit of the track's Sound in the live kit; it glides at once. A track that plays the Sound it follows, as it
  * was, takes the edited Sound whole. Otherwise (the edited Sound is the new pattern's, after a selection and before the track's next
  * trig, or the track already took such an edit) it takes only the controls the edit changed, on top of the values it plays, as the
  * stock writes only the turned parameter into the mirror; it keeps following the Sound its last trig copied. */
+/* `v` with the controls that differ between `before` and `after` taken from `after` (a track without values plays the initial
+ * ones, RAT 0). */
+static void changed(RattleSettings *v, const RattleSettings *now, const RattleSettings *before,
+                    const RattleSettings *after)
+{
+    u32 c;
+    if (now->flags & RATTLE_ON) {
+        copy(v, now);
+    } else {
+        rattle_defaults(v, now->pattern);
+        v->flags = 0;
+    }
+    for (c = 0; c < RATTLE_CONTROLS; c++)
+        if (rattle_get(before, c) != rattle_get(after, c))
+            rattle_put(v, c, rattle_get(after, c));
+    v->flags |= after->flags & RATTLE_ON;
+}
+
 int rattle_edit(u32 track, const RattleSettings *s)
 {
     RattleSettings before, after, v;
-    u32 sound = rattle_track_sound(track), sr, c;
+    u32 sound = rattle_track_sound(track), sr;
     rattle_sound_values(sound, &before);
     if (!rattle_sound_put(sound, s))
         return 0;
     rattle_sound_values(sound, &after);
     sr = dkrt_irq_mask();
-    if (sound == rt_sound[track] && same(&rattle_settings[track], &rt_seen[track])) {
-        copy(&v, &after);
+    /* what it plays without locks: the edited Sound whole when that is the Sound it follows, unedited; else the turned controls */
+    if (sound == rt_sound[track] && same(&rt_base[track], &rt_seen[track])) {
+        copy(&rt_base[track], &after);
         copy(&rt_seen[track], &after);
     } else {
-        /* a track without values plays the initial ones (RAT 0) */
-        if (rattle_settings[track].flags & RATTLE_ON) {
-            copy(&v, &rattle_settings[track]);
-        } else {
-            rattle_defaults(&v, rattle_settings[track].pattern);
-            v.flags = 0;
-        }
-        for (c = 0; c < RATTLE_CONTROLS; c++)
-            if (rattle_get(&before, c) != rattle_get(&after, c))
-                rattle_put(&v, c, rattle_get(&after, c));
-        v.flags |= after.flags & RATTLE_ON;
+        changed(&v, &rt_base[track], &before, &after);
+        copy(&rt_base[track], &v);
         if (sound == rt_sound[track])
             copy(&rt_seen[track], &after);
     }
+    /* what it plays: the turned controls, over the locks of its trig as well (stock writes only the turned parameter) */
+    changed(&v, &rattle_settings[track], &before, &after);
     put(track, &v);
     queue(track, 0);
     dkrt_irq_restore(sr);
@@ -205,6 +239,8 @@ void rattle_tick(void)
             rattle_sound_values(sound, &s);
             if (!same(&s, &rt_seen[t])) {
                 copy(&rt_seen[t], &s);
+                copy(&rt_base[t],
+                     &s); /* a load, paste or reload: the trig's locks wait for the next trig */
                 if (!same(&s, &rattle_settings[t])) {
                     put(t, &s);
                     queue(t, 0);
