@@ -1904,10 +1904,10 @@ _cp_fold_clear:
 // Fold one voice before amplitude and summing. I1/M4 walk the raw samples,
 // R1 counts them, F2 is 1/R1, and F0 is the oscillator bandwidth estimate
 // in cycles per render sample. Caller owns the DAG and selects 1x or 2x.
-// Fade depth from 0.0125 to 0.0625 cycles/sample and bypass the pass above
-// that range. FM runs at double rate with its existing halfband after FOLD.
+// Taper depth from roughly 0.009 to 0.045 cycles/sample and bypass the
+// pass above that range. FM runs at double rate with its existing halfband after FOLD.
 _cp_fold_block:
-    F3 = 20.0;
+    F3 = 28.0;
     F0 = F0 * F3;
     F3 = 1.25;
     F0 = F3 - F0;
@@ -1916,6 +1916,8 @@ _cp_fold_block:
     IF LE RTS;
     F7 = 1.0;
     F0 = MIN(F0,F7);
+    F6 = 4.0;
+    F0 = F0 * F6; // interpolate at four times depth for the dry/wet ramp
     F4 = DM(_cp_fold_start);
     F5 = DM(_cp_fold_end);
     F5 = F5 - F4;
@@ -1923,34 +1925,61 @@ _cp_fold_block:
     F5 = F5 * F0;
     F5 = F5 * F2;
 
-    F6 = 0.25;
-    F8 = 2.25;
-    F9 = 4.0;
-    F10 = 2.0;
+    F3 = 0.0125; // first stage input bias follows the shared drive
+    F2 = 1.25; // include BLEP overshoot without leaving the first reflection range
+    F6 = 0.5;
+    F8 = -1.0;
+    F9 = 0.29;
+    F10 = 0.1175;
     F11 = -1.25;
-    F12 = 1.25;
+    F12 = 0.2175;
+    F15 = 3.0;
     LCNTR = R1, DO _cp_fold_last UNTIL LCE;
-    F13 = DM(I1,M5);
-    // Drive from 1x to 5x, then reflect periodically at +/-1. The input
-    // bound and positive offset let TRUNC serve as floor at all depths.
-    F4 = F4 + F5;
-    F0 = F4 + F6;
+    F4 = F4 + F5, F13 = DM(I1,M5);
+
+    // A single reflection has the transfer 2 * clamp(x, -1, 1) - x.
+    // Round the peaks with x * (3 - x*x) / 2. The next gain includes
+    // the factor of 1/2 so each stage stays normalized.
+    F0 = F4 * F9;
+    F0 = F0 + F7;
     F14 = MAX(F13,F11);
-    F14 = MIN(F14,F12);
+    F14 = MIN(F14,F2);
     F0 = F0 * F14;
-    F0 = F0 + F8;
-    R14 = TRUNC F0;
-    F14 = FLOAT R14;
-    F0 = F0 - F14;
-    F0 = F0 * F9;
-    F0 = F0 - F10;
-    F0 = ABS F0;
-    F0 = F7 - F0;
-    // A short mix ramp near zero avoids changing existing BLEP overshoot
-    // abruptly as the first folds emerge.
-    F14 = F4 * F9;
-    F14 = MAX(F14,F3);
-    F14 = MIN(F14,F7);
+    F14 = F4 * F3;
+    F0 = F0 + F14;
+    F14 = MIN(F0,F7);
+    F14 = MAX(F14,F8);
+    F14 = F14 + F14;
+    F0 = F14 - F0;
+    F14 = F0 * F0;
+    F14 = F15 - F14;
+    F0 = F0 * F14;
+
+    // The second and third stages are less sensitive to the shared
+    // drive. Their inputs come from the previous wavefolder.
+    F14 = F4 * F10;
+    F14 = F14 + F6;
+    F0 = F0 * F14;
+    F14 = MIN(F0,F7);
+    F14 = MAX(F14,F8);
+    F14 = F14 + F14;
+    F0 = F14 - F0;
+
+    F14 = F4 * F12;
+    F14 = F14 + F7;
+    F0 = F0 * F14;
+    F14 = MIN(F0,F7);
+    F14 = MAX(F14,F8);
+    F14 = F14 + F14;
+    F0 = F14 - F0;
+    F14 = F0 * F0;
+    F14 = F15 - F14;
+    F0 = F0 * F14;
+    F0 = F0 * F6;
+
+    // Mix into the cascade over the first quarter of the control.
+    // This also fades the shaped signal out as the pitch taper takes over.
+    F14 = MIN(F4,F7);
     F0 = F0 - F13;
     F0 = F0 * F14;
     F0 = F0 + F13;

@@ -210,22 +210,26 @@ def spectrum(audio, pitch):
 
 
 @pytest.mark.parametrize("source", SOURCES)
-def test_fold_changes_the_normalized_harmonic_balance(canopy, source):
+def test_fold_adds_even_and_upper_harmonics(canopy, source):
     pitch = 57
     dry = stationary_capture(canopy, source, 0, pitch, 0x20050000)
     wet = stationary_capture(canopy, source, 127, pitch, 0x20054000)
     before, spacing, bins = spectrum(dry, pitch)
     after, _, _ = spectrum(wet, pitch)
     harmonics = np.asarray(
-        [
-            np.abs(bins - frequency) <= 2
-            for frequency in np.arange(spacing, 9 * spacing, spacing)
-        ]
+        [np.abs(bins - frequency) <= 2 for frequency in spacing * np.arange(1, 25)]
     )
-    delta = np.abs(harmonics @ after - harmonics @ before).sum()
+    dry_harmonics = harmonics @ before
+    wet_harmonics = harmonics @ after
+    delta = np.abs(wet_harmonics[:8] - dry_harmonics[:8]).sum()
     assert delta > 0.03, (source, delta)
-    # Reject a frequency shift that simply removes energy from all bins.
-    assert np.sum(after[harmonics.any(axis=0)]) > 0.60
+    # The serial stages add bite at the top of the sweep while keeping
+    # most of the power in the first eight harmonics of the note.
+    assert wet_harmonics[:8].sum() > 0.60
+    assert wet_harmonics[8:].sum() > 0.09
+    # First-stage bias adds even harmonics without a large DC component.
+    assert wet_harmonics[1:8:2].sum() > 0.02
+    assert abs(wet.mean()) < 0.15 * np.sqrt(np.mean(wet**2))
 
 
 @pytest.mark.parametrize("source", SOURCES)
