@@ -13,7 +13,7 @@ use dkrt_abi::provider::MAX_ENTRIES;
 use dkrt_lifecycle::{Cpu, Entry, PatchBytes, SiteRef, SlotRef};
 
 // every hook site, patch and slot word that `service_items` can derive is an entry: the bound is the sum of their own bounds, whatever the file lists
-const _: () = assert!(MAX_ENTRIES >= SITES_MAX + PATCHES_MAX + dkneeds::SLOTS_MAX as usize);
+const _: () = assert!(MAX_ENTRIES >= SITES_MAX + PATCHES_MAX + dkheader::SLOTS_MAX as usize);
 
 /// What a package carries from its place to its start: the checked file (the staged bytes stay in the staging buffer until the next `stage`) and where the image went.
 pub(crate) struct Flight {
@@ -146,10 +146,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if j >= self.provider_count() || self.found.table_len[j] == 0 {
             return false;
         }
-        let Ok(keys) = dkneeds::keys::Keys::parse(self.found.table(j)) else {
+        let Ok(keys) = dkheader::PackageHeader::parse(self.found.table(j)) else {
             return false;
         };
-        let Some((service, _, _)) = keys.words(dkneeds::keys::tag::PROVIDES, 0) else {
+        let Some((service, _, _)) = keys.words(dkheader::tag::PROVIDES, 0) else {
             return false;
         };
         let mut want = [0u32; super::plan::WANT_MAX];
@@ -463,7 +463,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         // a record whose kind a loaded service owns that the module does not need is refused before anything is applied (the module's needs and its builder imports are the same data: a
         // module whose file says otherwise is not one the packer made)
         let mut unowned = false;
-        dkrt_abi::registry::each(reg, |kind, _| unowned |= table.len(kind).is_none());
+        dkrt_abi::registry::each_record(reg, |service, kind, _| {
+            unowned |= table.len(service, kind).is_none()
+        });
         if unowned {
             return Err(E_MISSING);
         }
@@ -585,7 +587,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         while let Some(s) = keys.site(i) {
             i += 1;
             if s.addr == addr {
-                return Some((s.len as u32, s.check, dkneeds::keys::site_context(s.flags)));
+                return Some((s.len as u32, s.check, dkheader::site_context(s.flags)));
             }
         }
         None
@@ -615,7 +617,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             value: 0,
             ctx: 0,
         }; PATCHES_MAX];
-        let mut slots = [(0u32, 0u32); dkneeds::SLOTS_MAX as usize];
+        let mut slots = [(0u32, 0u32); dkheader::SLOTS_MAX as usize];
         let (mut nh, mut np, mut ns) = (0, 0, 0);
         // the entries of this CPU; the others are another backend's
         for e in entries.iter().filter(|e| e.cpu() == Cpu::ColdFire) {
@@ -678,10 +680,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         };
         let r = Backend::install(&mut self.installer, &self.p, rec as u8, &cf);
         // a run-time task site with no task facts in the port file answers `E_IMPORT` as a missing import does: the load's log names the cause (`MOD_NEEDS`, "NEEDS port:no-task")
-        let task_site = hooks[..nh].iter().any(|h| h.ctx == dkneeds::keys::CTX_TASK)
-            || patches[..np]
-                .iter()
-                .any(|q| q.ctx == dkneeds::keys::CTX_TASK);
+        let task_site = hooks[..nh].iter().any(|h| h.ctx == dkheader::CTX_TASK)
+            || patches[..np].iter().any(|q| q.ctx == dkheader::CTX_TASK);
         if r == Err(E_IMPORT)
             && gate.live
             && gate.parks.is_none()
@@ -699,7 +699,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         id: PackageId,
         entries: &[Entry],
     ) -> Result<(), i32> {
-        let mut slots = [(0u32, 0u32); dkneeds::SLOTS_MAX as usize];
+        let mut slots = [(0u32, 0u32); dkheader::SLOTS_MAX as usize];
         let mut n = 0;
         for e in entries.iter().filter(|e| e.cpu() == Cpu::Sharc) {
             if let Entry::Slot { slot, target } = *e {

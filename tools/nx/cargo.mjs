@@ -16,6 +16,14 @@ const NEEDS_PACKS = JSON.parse(
 
 const KINDS = ['dependencies', 'dev-dependencies', 'build-dependencies'];
 
+// The host plumbing of the daemon (tools/devtools/emud-plumbing.json): files that cannot reach the guest, so an edit changes the full daemon
+// key but not the guest key that device tests follow (tools/devtools/emud_key.py `guest_key_of`). The `daemons` target leaves them out of its
+// inputs, so a plumbing-only edit does not select the device tests that follow its key files. Its task never caches (every run takes the
+// binary from the store by content), so the omission cannot serve a stale binary.
+export const DAEMON_PLUMBING = JSON.parse(
+  readFileSync(new URL('../devtools/emud-plumbing.json', import.meta.url), 'utf8'),
+).plumbing.map((e) => `!{workspaceRoot}/${e.path.endsWith('/') ? `${e.path}**/*` : e.path}`);
+
 // Files no build reads: test sources, Markdown and the Nx project files (tools/nx/not-build-inputs.mjs). A `project.json` edit changes
 // the task's own hash, never a binary. Without this exclusion an edit of a test file or a README selects every suite that consumes a build.
 // emud_key.py (`is_not_build_input`) leaves the same files out of the daemon key.
@@ -69,7 +77,7 @@ const cliTarget = ({ build, bin, dir, key, inputs }) => ({
   options: {
     commands: [
       build,
-      `mkdir -p dist/${dir} && cp dist/cargo/release/${bin} dist/${dir}/${bin}.tmp && mv -f dist/${dir}/${bin}.tmp dist/${dir}/${bin}`,
+      `mkdir -p dist/${dir} && cp dist/cargo/release/${bin} dist/${dir}/${bin}.tmp.$$ && mv -f dist/${dir}/${bin}.tmp.$$ dist/${dir}/${bin}`,
       ...(key ? [key] : []),
     ],
     parallel: false,
@@ -87,7 +95,7 @@ const CRATE_TARGETS = {
       description:
         'Builds the SHARC-only rig against the shared generated core into dist/bin/sharc-rig and writes dist/bytes/sharc-rig.sha256 (tools/nx/sharc-rig-bin.mjs).',
       inputs: [
-        'default',
+        'source',
         '^production',
         '{workspaceRoot}/Cargo.toml',
         '{workspaceRoot}/Cargo.lock',
@@ -177,8 +185,8 @@ const CRATE_TARGETS = {
 // The sources the daemon is built from (SOURCE_GLOBS of tools/devtools/emud_key.py, without the Python tools that run the build).
 // The store keys the binary by content; these inputs make a source edit select the task, and so every task that consumes the binary.
 // This is the one hand list, for the `daemons` target, whose Python recipe (emud_key.py SOURCE_GLOBS) hashes the same files: change both
-// together. `daemon-nodsp` does not use it: it builds one crate, so its inputs are the crate graph (`default`, `^default`) plus the
-// extra files in DAEMON_NODSP_EXTRA, checked against the files cargo read (`node tools/nx/cargo-depfiles.mjs`).
+// together. `daemon-nodsp` uses it too, with DAEMON_NODSP_EXTRA for the files outside the crates (checked against the files cargo read,
+// `node tools/nx/cargo-depfiles.mjs`).
 const DAEMON_BUILD_SOURCES = [
   '{workspaceRoot}/Cargo.toml',
   '{workspaceRoot}/Cargo.lock',
@@ -190,7 +198,7 @@ const DAEMON_BUILD_SOURCES = [
   '{workspaceRoot}/packages/dkaddrmap/**/*',
   '{workspaceRoot}/packages/dkprof/**/*',
   '{workspaceRoot}/packages/dksharc/**/*',
-  '{workspaceRoot}/packages/dkneeds/**/*',
+  '{workspaceRoot}/packages/dkheader/**/*',
   '{workspaceRoot}/packages/dksample/**/*',
   '{workspaceRoot}/packages/dkupload/**/*',
   '{workspaceRoot}/packages/patchkit/**/*',
@@ -241,10 +249,14 @@ const GATE = {
         '{workspaceRoot}/dist/daemons.json',
         '{workspaceRoot}/dist/bytes/daemon-test.key',
         '{workspaceRoot}/dist/bytes/daemon-test-*.key',
+        '{workspaceRoot}/dist/bytes/daemon-guest-*.key',
+        '{workspaceRoot}/dist/bytes/daemon-full-*.key',
       ],
       inputs: [
         ...DAEMON_BUILD_SOURCES,
+        ...DAEMON_PLUMBING,
         '{workspaceRoot}/tools/devtools/emud_key.py',
+        '{workspaceRoot}/tools/devtools/emud-plumbing.json',
         '{workspaceRoot}/tools/devtools/verify_build.py',
         '{workspaceRoot}/tools/devtools/stablebin.py',
         '{workspaceRoot}/tools/devtools/store.py',
@@ -266,19 +278,36 @@ const GATE = {
     },
     'daemon-nodsp': {
       executor: 'nx:run-commands',
-      cache: true,
+      cache: false, // like `daemons`: cargo decides (incremental), and the inputs leave plumbing out so a plumbing edit does not select the device tests
       parallelism: true,
       description:
         'Builds digi-emud without a SHARC core (the daemon of the devices with `[capabilities] dsp = "none"`, which boot cold) into dist/bin/digi-emud-nodsp: the binary the daemons target builds for them.',
-      inputs: [BUILD_SOURCES, `^${BUILD_SOURCES}`, RUST_ENV_NPM, ...DAEMON_NODSP_EXTRA, ...NOT_COMPILED, RUST_PIN],
-      // the binary and its hash: the key of the device tests of the no-DSP halves (device-test-keys.mjs, instead of daemon-test-<device>.key)
-      outputs: ['{workspaceRoot}/dist/bin/digi-emud-nodsp', '{workspaceRoot}/dist/bytes/daemon-nodsp.sha256'],
+      inputs: [
+        ...DAEMON_BUILD_SOURCES,
+        ...DAEMON_PLUMBING,
+        RUST_ENV_NPM,
+        ...DAEMON_NODSP_EXTRA,
+        '{workspaceRoot}/tools/devtools/emud-plumbing.json',
+        RUST_PIN,
+        '{workspaceRoot}/tools/devtools/emud_key.py',
+        { env: 'DIGI_DAEMON_KEY' },
+      ],
+      // the binary and its keys. daemon-nodsp.sha256 is the key of the device tests of the no-DSP halves (device-test-keys.mjs, instead of
+      // daemon-test-<device>.key): the guest key, or the full key with DIGI_DAEMON_KEY=full (daemon-nodsp-full.sha256, daemon-nodsp-guest.key).
+      outputs: [
+        '{workspaceRoot}/dist/bin/digi-emud-nodsp',
+        '{workspaceRoot}/dist/bytes/daemon-nodsp.sha256',
+        '{workspaceRoot}/dist/bytes/daemon-nodsp-full.sha256',
+        '{workspaceRoot}/dist/bytes/daemon-nodsp-guest.key',
+      ],
       options: {
         commands: [
           // the no-core target dir and the cf-profile variant of the daemon (every workbench daemon has the run-time ColdFire profile)
           'CARGO_BUILD_JOBS=${DIGI_JOBS:-4} node tools/nx/rust-env.mjs --variant cfprof -- cargo build --release --locked --manifest-path packages/emulator/control/Cargo.toml --bin digi-emud --features cf-profile',
-          `mkdir -p dist/bin && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'cp "$CARGO_TARGET_DIR/release/digi-emud" dist/bin/digi-emud-nodsp.tmp && mv -f dist/bin/digi-emud-nodsp.tmp dist/bin/digi-emud-nodsp'`,
-          'mkdir -p dist/bytes && shasum -a 256 dist/bin/digi-emud-nodsp | cut -d" " -f1 > dist/bytes/daemon-nodsp.sha256',
+          `mkdir -p dist/bin && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'cp "$CARGO_TARGET_DIR/release/digi-emud" dist/bin/digi-emud-nodsp.tmp.$$ && mv -f dist/bin/digi-emud-nodsp.tmp.$$ dist/bin/digi-emud-nodsp'`,
+          // the keys come from the files the build read (its dep-info), see tools/devtools/emud_key.py `nodsp-keys`
+          `mkdir -p dist/bytes && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'uv run python -m tools.devtools.emud_key nodsp-keys --depfile "$CARGO_TARGET_DIR/release/digi-emud.d" --target-dir "$CARGO_TARGET_DIR" --out-full dist/bytes/daemon-nodsp-full.sha256 --out-guest dist/bytes/daemon-nodsp-guest.key'`,
+          'if [ "$DIGI_DAEMON_KEY" = full ]; then cp dist/bytes/daemon-nodsp-full.sha256 dist/bytes/daemon-nodsp.sha256; else cp dist/bytes/daemon-nodsp-guest.key dist/bytes/daemon-nodsp.sha256; fi',
         ],
         parallel: false,
         cwd: '.',
@@ -349,11 +378,12 @@ export const HERMETIC = {
   'emmc-card': [],
   dkaddrmap: [],
   dkprof: [],
-  dkneeds: [],
+  dkheader: [],
   dksharc: [],
   'dkrt-sdk': ['{workspaceRoot}/runtime/core/vectors/settings-vectors.json'],
   'dkrt-fit': ['{workspaceRoot}/runtime/core/vectors/fit-vectors.json'],
   'dkrt-lifecycle': [],
+  'dkrt-tables': [],
   'device-profile': ['{workspaceRoot}/devices/*.toml'],
   dkupload: [],
   dksample: [],
@@ -393,6 +423,7 @@ export const HERMETIC = {
   // The HTML report embeds the theme, the style and the player.
   'dsp-quality': [
     '{workspaceRoot}/packages/workbench-core/ui/styles/themes/digikit.css',
+    '{workspaceRoot}/packages/workbench-core/ui/styles/palettes/lavender.css',
     '{workspaceRoot}/packages/sharc-rig-kit/src/quality-html.css',
     '{workspaceRoot}/packages/sharc-rig-kit/src/quality-listen.js',
   ],
@@ -406,6 +437,18 @@ export const ARTIFACT_TESTS = {
   periph: 'binary(replay_smoke)', // out/mmio-trace
   'dkrt-svc-machines': 'test(/::real_host::/)', // dist/modules/st/sine.dkm (test/sine:pack) and a host build of the peer-audio MAIN sources
 };
+
+// Cargo features a crate's `rust-tests` builds with, for test code that is gated on them (`#[cfg(all(test, feature = ...))]`, a `tests/*.rs` file
+// with `#![cfg(feature = ...)]`). Without the feature that code is never compiled, so it can break unseen. `tools/nx/feature-gated-tests.mjs`
+// (the `feature-gated-tests` lint check) fails for a gate no target builds. A feature of a crate in `HERMETIC` keeps the target cached; one of
+// another crate is a feature of its uncached integration `rust-tests` (`sharc` links the native SHARC peer, `play` the audio output).
+export const TEST_FEATURES = {
+  machine: 'trace,cf-profile', // tests/late_dma.rs, peer_cpu.rs profile test
+  'elektron-native-boot': 'diagnostic-profile,diagnostic-events', // telemetry.rs tests
+  'digi-coupled': 'sharc,play', // src/tests.rs, lib.rs tests, audio_out/tests.rs
+  'digi-control': 'sharc', // controller.rs tests, tests/job_cancel.rs
+};
+const withFeatures = (name) => (TEST_FEATURES[name] ? ` --features ${TEST_FEATURES[name]}` : '');
 
 // Files outside the crate embedded by patchkit's source, unit tests and build.rs.
 const COMPILE_SOURCE = {
@@ -483,7 +526,9 @@ export const standaloneRustTests = (workspaceRoot, root) => {
     executor: 'nx:run-commands',
     cache: false,
     inputs: [
-      ...rustInputs(workspaceRoot),
+      // No `^production`: a module project's Nx dependencies (the module graph) are no inputs of its crate's tests; the
+      // explicit list below is the crate's cargo closure.
+      ...rustInputs(workspaceRoot, false),
       { input: 'production', projects: pathDepNames(workspaceRoot, root) },
       '{workspaceRoot}/tools/nx/rust-env.mjs',
     ],
@@ -494,8 +539,14 @@ export const standaloneRustTests = (workspaceRoot, root) => {
   };
 };
 
-const rustInputs = (workspaceRoot) => {
-  const inputs = ['default', '^production', '{workspaceRoot}/Cargo.toml', '{workspaceRoot}/Cargo.lock', RUST_ENV_NPM];
+const rustInputs = (workspaceRoot, upstream = true) => {
+  const inputs = [
+    'source',
+    ...(upstream ? ['^production'] : []),
+    '{workspaceRoot}/Cargo.toml',
+    '{workspaceRoot}/Cargo.lock',
+    RUST_ENV_NPM,
+  ];
   if (existsSync(join(workspaceRoot, 'rust-toolchain.toml'))) inputs.push('{workspaceRoot}/rust-toolchain.toml');
   return inputs;
 };
@@ -507,7 +558,7 @@ export const createNodesV2 = [
       const inputs = rustInputs(ctx.workspaceRoot);
       const rust = read(ctx.workspaceRoot, 'mise.toml').tools.rust;
       const hermeticInputs = [
-        'default',
+        'source',
         '^production',
         '{workspaceRoot}/Cargo.toml',
         '{workspaceRoot}/Cargo.lock',
@@ -534,7 +585,7 @@ export const createNodesV2 = [
         name in HERMETIC
           ? cachedTests(
               name,
-              `rustup run ${rust} cargo nextest run -p ${name} --release --locked --offline --target-dir dist/cargo-tests${
+              `rustup run ${rust} cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline --target-dir dist/cargo-tests${
                 ARTIFACT_TESTS[name] ? ` -E 'not (${ARTIFACT_TESTS[name]})'` : ''
               }`,
               HERMETIC[name],
@@ -556,7 +607,7 @@ export const createNodesV2 = [
                   ...(FIXTURE_SOURCE[name] ?? []),
                 ],
                 options: {
-                  command: `node tools/nx/rust-env.mjs${name === 'sharc-native' || name === 'sharc-rig' ? ' --gen' : ''} -- cargo nextest run -p ${name} --release --locked --offline`,
+                  command: `node tools/nx/rust-env.mjs${name === 'sharc-native' || name === 'sharc-rig' ? ' --gen' : ''} -- cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline`,
                   cwd: '.',
                 },
               };

@@ -18,6 +18,7 @@ import {
   liveCode,
   liveReason,
   liveResult,
+  missingPlatformText,
   reconcileLiveResults,
   serviceAction,
   type LiveResult,
@@ -25,6 +26,10 @@ import {
 import { NOT_IN_LIBRARY, groupRows, portLine, unusedServices, unusedServicesText } from '../src/transfer/pane-groups';
 import { setFitReader, type Short } from '../src/modules/fit';
 import { storageBar } from '../src/transfer/storage-bar';
+import { FakeHeaders } from '../src/modules/fake-headers';
+
+/** The rows of these tests are built from manifests and never decode a file. */
+const headers = new FakeHeaders();
 import {
   capacityTag,
   installBytes,
@@ -33,7 +38,9 @@ import {
   rowKey,
   spaceError,
   available,
+  dependencyBadge,
   dependencyItems,
+  platformRequireLine,
   deletePaths,
   deviceGroups,
   deviceTags,
@@ -264,7 +271,9 @@ test('a result is done, refused with the runtime reason (nothing changed) or fai
   expect(liveReason(-999)).toBe('Status -999.');
   // a code with no plain sentence falls back to the runtime's text, never to the bare code
   expect(liveReason(-16)).toBe('The sample pool is full.');
-  expect(liveCode(-12)).toBe('E_BUSY: a task is still inside the module, or the store is in use (try again)');
+  expect(liveCode(-12)).toBe(
+    'E_BUSY: a task is still inside the module, or the store is in use, or a table row is not free (try again)',
+  );
   expect(liveCode(-87)).toContain('-87');
   expect(LIVE_LABEL.unload).toBe('Unload');
 });
@@ -348,8 +357,8 @@ test('the right-pane header leaves the free space to the storage bar when the vi
 });
 
 test('a source module that is not compiled yet is a row from its manifest: ticked, on the card by its path, no bytes counted', () => {
-  const m = uncompiledModule({ id: 'em/draw', version: '0.2.0', group: 'Effects', needs: [] });
-  const { modules } = mergeView([m], [{ path: m.path, size: 99, hash: 'h' }], [], null, {});
+  const m = uncompiledModule({ id: 'em/draw', version: '0.2.0', group: 'Effects', needs: [], requires: [] });
+  const { modules } = mergeView(headers, [m], [{ path: m.path, size: 99, hash: 'h' }], [], null, {});
   expect(modules[0]).toMatchObject({
     id: 'em/draw',
     group: 'Effects',
@@ -362,7 +371,7 @@ test('a source module that is not compiled yet is a row from its manifest: ticke
   const key = rowKey(modules[0]!);
   expect(installModules(v, new Set([key]))).toEqual(['em/draw']);
   expect(installBytes(v, new Set([key]))).toBe(0);
-  expect(mergeView([m], [], [], null, {}).modules[0]!.on_card).toBe('no');
+  expect(mergeView(headers, [m], [], [], null, {}).modules[0]!.on_card).toBe('no');
 });
 
 test('a boot selection keeps the old entries, adds without duplicates and refuses more than 8', async () => {
@@ -406,4 +415,61 @@ test('a module that did not compile is told with its log, leaves the steps, and 
   expect(installOutcome({ uploaded: ['em/a'], onCard: [], refused: [], failed: ['em/bad'] }, 'done.')).toEqual({
     message: 'done. Not installed: em/bad.',
   });
+});
+
+test('E_IMPORT names the platform modules the manifest requires, and blames a service only without them', () => {
+  const p = 'modules/tool/digikit-usb-fast.dkm';
+  const none = { done: [], refused: [], failed: [] };
+  const refused = { ...none, refused: [{ path: p, result: -7 }] };
+  expect(liveResult('load', p, refused).text).toBe(
+    'A service the module needs is missing. Upload the module again to add it. Nothing changed.',
+  );
+  expect(liveResult('load', p, refused, ['core/usb-bulk']).text).toBe(
+    'Needs core/usb-bulk in the firmware image. Flash a firmware that includes it. Nothing changed.',
+  );
+  const reported = { ...none, refused: [{ path: p, result: -7, needs: 'usb-bulk' }] };
+  expect(liveResult('load', p, reported).text).toBe(
+    'Needs core/usb-bulk in the firmware image. Flash a firmware that includes it. Nothing changed.',
+  );
+  expect(liveResult('load', p, reported, ['core/other']).text).toContain('Needs core/usb-bulk ');
+  expect(missingPlatformText(['core/a', 'core/b'])).toBe(
+    'Needs core/a, core/b in the firmware image. Flash a firmware that includes it.',
+  );
+  // other codes ignore the requires
+  expect(liveReason(-12, undefined, ['core/usb-bulk'])).toBe('Busy: a task is still using it. Try again.');
+});
+
+test('a platform require is a dependency line of kind firmware module, next to the services', () => {
+  expect(dependencyBadge(undefined)).toBeUndefined();
+  expect(dependencyBadge([], ['core/usb-bulk'])).toEqual({
+    text: '1 dep',
+    lines: [platformRequireLine('core/usb-bulk')],
+  });
+  expect(platformRequireLine('core/usb-bulk')).toBe('core/usb-bulk · firmware module');
+  const svc = { label: 'Pluck service', state: 'not on device' as const };
+  expect(dependencyItems([svc], ['core/usb-bulk']).map((i) => i.line)).toEqual([
+    'Pluck service · not on device',
+    'core/usb-bulk · firmware module',
+  ]);
+});
+
+test('a source module carries the platform modules its manifest requires onto its row', () => {
+  const m = uncompiledModule({
+    id: 'digikit/usb-fast',
+    version: '0.1.0',
+    group: 'Tools',
+    needs: [],
+    requires: ['core/usb-bulk'],
+  });
+  const view = mergeView(headers, [m], [], [], null, {});
+  expect(view.modules[0]?.platform_requires).toEqual(['core/usb-bulk']);
+  const bare = mergeView(
+    headers,
+    [uncompiledModule({ id: 'a/b', version: '1.0.0', group: 'Tools', needs: [], requires: [] })],
+    [],
+    [],
+    null,
+    {},
+  );
+  expect(bare.modules[0]?.platform_requires).toBeUndefined();
 });

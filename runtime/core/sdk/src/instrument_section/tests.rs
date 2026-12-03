@@ -14,9 +14,9 @@ pub(crate) fn limits() -> descriptor::Limits {
 fn put(bytes: &mut [u8], at: usize, value: u32) {
     bytes[at..at + 4].copy_from_slice(&value.to_be_bytes());
 }
-/// The canonical V2 section (`dkneeds::fixtures`): the same bytes the needs reader's and patchkit's tests read.
+/// The canonical V2 section (`dkheader::fixtures`): the same bytes the needs reader's and patchkit's tests read.
 pub(crate) fn fixture() -> [u8; 208] {
-    dkneeds::fixtures::v2_section()
+    dkheader::fixtures::v2_section()
 }
 
 /// No admission limit of a device: what is left is the format.
@@ -30,14 +30,14 @@ fn no_limits() -> descriptor::Limits {
     }
 }
 
-/// The needs reader (`dkneeds`, the host tools and the runtime's scan) and this validator (the loader) read one format. For every one-word
+/// The needs reader (`dkheader`, the host tools and the runtime's scan) and this validator (the loader) read one format. For every one-word
 /// edit of the canonical section: a section the loader admits has needs, and they are what the loader takes; and a section with needs that
 /// the loader refuses is refused for something only the loader judges, never for the layout, the records, the text or the descriptor.
 #[test]
 fn the_needs_reader_and_the_loader_agree_on_every_one_word_edit() {
     let good = fixture();
-    let needs = dkneeds::instrument_section_needs(&good).unwrap();
-    let section = Section::parse(&good, dkneeds::fixtures::V2_DEVICE, no_limits()).unwrap();
+    let needs = dkheader::instrument_section_needs(&good).unwrap();
+    let section = Section::parse(&good, dkheader::fixtures::V2_DEVICE, no_limits()).unwrap();
     assert_eq!(
         (needs.rows, needs.tracks, needs.state_bytes),
         (1, 2, section.memory_request().state_bytes)
@@ -77,8 +77,8 @@ fn the_needs_reader_and_the_loader_agree_on_every_one_word_edit() {
             }
             let mut bytes = good;
             put(&mut bytes, at, value);
-            let needs = dkneeds::instrument_section_needs(&bytes);
-            match Section::parse(&bytes, dkneeds::fixtures::V2_DEVICE, no_limits()) {
+            let needs = dkheader::instrument_section_needs(&bytes);
+            match Section::parse(&bytes, dkheader::fixtures::V2_DEVICE, no_limits()) {
                 Ok(section) => {
                     admitted += 1;
                     let needs = needs.unwrap_or_else(|e| panic!("word {at:#x} = {value:#x}: the loader admits it, the needs reader says {e:?}"));

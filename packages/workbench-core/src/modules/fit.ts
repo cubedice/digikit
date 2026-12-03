@@ -6,7 +6,7 @@
 /** CAPACITY as the session returns it: kind name -> limit, used, largest free piece. */
 export type Caps = Record<string, { limit: number; used: number; largest: number }>;
 
-/** The needs of a .dkm as `dkneeds` infers them: `file_size` and these fields (`Needs::fields` in packages/dkneeds). Missing = 0.
+/** The needs of a .dkm as `dkheader` infers them: `file_size` and these fields (`Needs::fields` in packages/dkheader). Missing = 0.
  * `INSTRUMENT_ROWS` and `INSTRUMENT_TRACKS` are the types and track instances of persistent V2 instruments, which the fit rule holds
  * against the CAPACITY kinds of the same names; a file of them also names `INSTRUMENT_STATE` (bytes, a part of `DSP_AREA`). */
 export type Needs = { file_size?: number } & Partial<

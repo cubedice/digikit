@@ -30,7 +30,9 @@ import {
 } from './firmware-inputs.ts';
 import { bootWindowFacts } from './boot-window.ts';
 import { refuseLiveStartUnderReplay } from './replay-guard.ts';
+import { refuseUncoveredStart } from './rig/setup-only.ts';
 import { button, encoder } from './keys.ts';
+import { noteDeclared, noteDspUse } from './test-events/dsp-usage.ts';
 
 /** Does a runtime session settle the boot window itself? Only a device with boot window facts, when `autoNo` is not false, and never a paused baseline (it keeps the daemon's press of NO). */
 function settlesBootWindow(options: Pick<SessionOptions, 'device' | 'runtime' | 'autoNo'>, paused = false): boolean {
@@ -69,8 +71,8 @@ export type DspMode = 'zero' | 'sharc' | 'cold';
  * The one place that decides the DSP mode. An explicit `dsp` wins. Otherwise a test runs without the DSP: the entry point
  * knows neither the modules a test will load nor what it reads, and the DSP is most of the boot time. A test that needs
  * DSP audio, DSP memory or a machine/FX module's DSP path passes `dsp: 'sharc'`. The session refuses audio and DSP RPCs
- * without a DSP (`DSP_ONLY_RPC`), so a wrongly classified test fails loudly. tools/patchkit/pk_devreload.py
- * `target_dsp_mode` is the module-list policy for the dev loop; module lists are not known here.
+ * without a DSP (`DSP_ONLY_RPC`), so a wrongly classified test fails loudly. `dspModeOf`
+ * (emulator/dsp-mode.ts) is the module-list policy for the dev loop; module lists are not known here.
  */
 export function resolveDsp(options: { dsp?: DspMode }): DspMode {
   return options.dsp ?? 'zero';
@@ -95,6 +97,7 @@ function guardDspClient(client: Client, dsp: DspMode, peerAudio: boolean, onTapS
       return async (method: string, ...rest: unknown[]) => {
         const peerCapture = dsp === 'cold' && peerAudio && method === 'pcm.tap';
         if (dsp !== 'sharc' && !peerCapture && DSP_ONLY_RPC.test(method)) throw needsDsp(method, dsp);
+        if (DSP_ONLY_RPC.test(method)) noteDspUse(method);
         const result = await (target.call as (...a: unknown[]) => Promise<unknown>)(method, ...rest);
         const params = rest[0] as { action?: string } | undefined;
         if (method === 'pcm.tap' && params?.action === 'start') onTapStart();
@@ -140,6 +143,11 @@ export interface SessionOptions {
   runtime?: { patchSet?: string; reuse?: boolean };
   /** Reusable coupled sessions only: configure the DSP inputs but leave firmware absent until the first baseline. */
   startEmpty?: boolean;
+  /**
+   * A daemon that outlives this process (`dk:dev`): it gets no stdin pipe and quits by itself after `idleExitSeconds` with no request. Another process attaches
+   * with `Session.attach`; `detach` leaves the daemon running, `close` still quits it.
+   */
+  kept?: { idleExitSeconds: number };
 }
 
 /** A pristine image in a fixture-owned child directory of Session.runDir; not a sample directory. */
@@ -241,7 +249,7 @@ export async function runUntilFramesWithProgress(
 
 export class Session {
   readonly options: SessionOptions;
-  #daemon: Daemon;
+  #daemon: Pick<Daemon, 'client' | 'close'>;
   #events: EmuEvent[] = [];
   #ownedDir: string | null;
   #load: FirmwareLoadResult | undefined;
@@ -256,7 +264,7 @@ export class Session {
   #preserveDiagnostics = false;
   #watch: Promise<Client> | undefined;
 
-  private constructor(options: SessionOptions, daemon: Daemon, ownedDir: string | null) {
+  private constructor(options: SessionOptions, daemon: Pick<Daemon, 'client' | 'close'>, ownedDir: string | null) {
     this.options = options;
     this.#daemon = daemon;
     this.#ownedDir = ownedDir;
@@ -315,8 +323,10 @@ export class Session {
   }
 
   static async start(given: SessionOptions): Promise<Session> {
+    refuseUncoveredStart();
     refuseLiveStartUnderReplay(given);
     const options: SessionOptions = { ...given, dsp: resolveDsp(given) };
+    noteDeclared({ device: options.device, dsp: options.dsp! });
     if (options.startEmpty && (options.dsp !== 'sharc' || !options.runtime?.reuse))
       throw new Error('empty startup requires a reusable coupled session');
     if (options.runtime?.reuse && options.mirror) throw new Error('reusable runtime sessions cannot mirror cards');
@@ -353,6 +363,7 @@ export class Session {
               '--no-audio',
             ];
     if (options.runtime?.reuse) args.push('--no-card-sync');
+    if (options.kept) args.push('--idle-exit', String(options.kept.idleExitSeconds));
     if (options.mirror) args.push('--mirror-dir', path.join(runDir, 'mirror'));
     // After the socket opens, the daemon and its load are watched through the no-progress watchdog (`onSession`); before it only the hang guards below apply.
     const controller = options.runtime ? new AbortController() : undefined;
@@ -380,6 +391,7 @@ export class Session {
         env: Object.keys(env).length > 0 ? env : undefined,
         runDir,
         timeoutMs: PRE_SOCKET_HANG_MS, // hang guard: on expiry spawnDaemon kills its child and awaits its exit
+        exitWithParent: !options.kept,
         signal: controller?.signal,
       });
       session = new Session(options, daemon, ownedDir);
@@ -441,6 +453,32 @@ export class Session {
       }
       throw err;
     }
+  }
+
+  /**
+   * A session on the daemon that is already running in RUNDIR (started with `kept`): its resolved options are OPTIONS, nothing is loaded or changed. `close`
+   * quits that daemon; `detach` only lets go of it.
+   */
+  static async attach(options: SessionOptions, runDir: string): Promise<Session> {
+    const socket = readSocket(runDir);
+    if (!socket) throw new Error(`no daemon socket in ${runDir}`);
+    const client = await connect(socket);
+    const daemon = {
+      client,
+      close: async () => {
+        void client.quit().catch(() => {});
+        client.close();
+      },
+    };
+    return new Session({ ...options, dsp: resolveDsp(options), runDir }, daemon, null);
+  }
+
+  /** Let go of the daemon and leave it running (a kept one); the connection of the watchdog goes too. Idempotent; a later `close` does nothing. */
+  detach(): Promise<void> {
+    return (this.#closing ??= (async () => {
+      void this.#watch?.then((client) => client.close()).catch(() => {});
+      this.#daemon.client.close();
+    })());
   }
 
   // The boot cache is pruned by mtime (tests/regression/runtime/devices.ts cachedRunDir), so a hit marks its entry as recent.
@@ -588,6 +626,7 @@ export class Session {
       this.#load = load;
       this.#card = image;
       this.#preparedImage = prepared;
+      if (this.dsp === 'sharc') for (const id of prepared?.modules ?? []) noteDspUse(`load:${id}`);
       this.#lastReload = { loadMs, totalMs: performance.now() - reloadStart };
       this.#collect();
       return status.epoch;
@@ -695,6 +734,12 @@ export class Session {
   /** Hex SHA-256 of the 1024 decoded OLED bytes. */
   frameHash(): Promise<string> {
     return this.client.frameHash();
+  }
+  /** The current OLED as its 1024 decoded bytes (layout: workbench-core `oled-frame.ts`; read pixels with `litPixels` and `frameRows`). */
+  async frameBytes(): Promise<Uint8Array> {
+    const r = await this.client.framebufferGet();
+    if (!r.data_b64) throw new Error('framebuffer.get returned no data');
+    return Buffer.from(r.data_b64, 'base64');
   }
   /** The current OLED as a grayscale PNG (4x scale). */
   async framePng(): Promise<Buffer> {

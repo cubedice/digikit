@@ -51,7 +51,6 @@
         "files": [
           "transfer-live.device.test.ts"
         ],
-        "dsp": "sharc",
         "modules": [
           "digikit/debug",
           "test/sine",
@@ -77,9 +76,6 @@
           "packages/workbench-core/src/node/stock-image.ts"
         ]
       }
-    ],
-    "mergeTests": [
-      "upload-depth.device.test.ts"
     ]
   }
 }

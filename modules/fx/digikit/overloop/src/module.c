@@ -10,14 +10,14 @@
 
 static int32_t init(dk_module_ctx *ctx)
 {
-    dk_fx *fx = dk_module_ctx_add_fx(ctx, DK_FX_ID_LOOP, "Overloop", "OVL");
-    dk_fx_routes(fx, DK_ROUTE_MASTER, DK_ROUTE_MASTER);
-    dk_fx_mix(fx, 127);
+    dk_fx *fx = dk_fx_add(ctx, DK_FX_ID_LOOP, "Overloop", "OVL");
+    dk_fx_set_routes(fx, DK_ROUTE_MASTER, DK_ROUTE_MASTER);
+    dk_fx_set_mix(fx, 127);
     dk_page *p = dk_fx_add_page(fx, "Overloop", "OVL");
-    dk_page_add_fx_param(p, "Loop crossfade", "XFAD", DK_PERCENT, 0.0f, 1.0f, 0.0f);
-    dk_page_add_fx_param(p, "Arm (a counter)", "ARM", DK_PERCENT, 0.0f, 127.0f, 0.0f);
-    dk_page_add_fx_param(p, "Drop (a counter)", "DROP", DK_PERCENT, 0.0f, 127.0f, 0.0f);
-    dk_page_add_fx_param(p, "Loops seen", "SEEN", DK_PERCENT, 0.0f, 127.0f, 0.0f);
+    dk_fx_page_add_param(p, "Loop crossfade", "XFAD", DK_PERCENT, 0.0f, 1.0f, 0.0f);
+    dk_fx_page_add_param(p, "Arm (a counter)", "ARM", DK_PERCENT, 0.0f, 127.0f, 0.0f);
+    dk_fx_page_add_param(p, "Drop (a counter)", "DROP", DK_PERCENT, 0.0f, 127.0f, 0.0f);
+    dk_fx_page_add_param(p, "Loops seen", "SEEN", DK_PERCENT, 0.0f, 127.0f, 0.0f);
     return DK_OK;
 }
 

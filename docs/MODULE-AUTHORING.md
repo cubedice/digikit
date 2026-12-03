@@ -43,7 +43,7 @@ case in `tests/rig/` for the template's sine voice or gain effect. Before
 accepting the results, replace the starter expectations with deterministic
 cases and tolerances for what your DSP is designed to do. Use the generated
 `rigSuite(import.meta.dirname)` entry to run the cases in that folder.
-Use the [sound-check guide](TESTING.md#sound-checks-testsrigtoml) and the
+Use the [sound-check guide](../packages/sharc-rig-kit/README.md#sound-checks-testsrigtoml) and the
 [FREQ SHIFT cases](../modules/fx/digikit/freqshift/tests/rig/freqshift.toml)
 as starting points.
 `module:check` is the final module check and may boot an emulator. Check
@@ -114,13 +114,13 @@ Use `tests/listening.toml` when a different scene or FX settings make the module
   or replay a fixed project in the emulator and capture its master WAV.
   The CLI's `send/*` scenes exercise the send hook. Its other FX renders
   use named conformance cases on the master insert.
-  [Stereo rig inputs and MIX](TESTING.md#sound-checks-testsrigtoml)
+  [Stereo rig inputs and MIX](../packages/sharc-rig-kit/README.md#sound-checks-testsrigtoml)
 - **Machine.** Compare the backing alone with the same backing plus the new
   part. Keep a solo render and fix note timing, pitches, velocities and
   parameters across repeated comparisons. Mix a solo rig render over the
   generated kick and bass manually at a fixed gain and onset, or capture the
   same saved emulator project with the new track muted and active.
-  [Generated backing](../packages/sharc-rig-kit/src/listening-stems.ts) · [Saved sessions](WORKBENCH-SESSIONS.md)
+  [Generated backing](../packages/sharc-rig-kit/src/listening-stems.ts) · [Saved workspaces](WORKBENCH-WORKSPACES.md)
 
 On a running emulator with DSP audio, start a take with
 `mise run emu:ctl -- call pcm.tap action=capture path=ABSOLUTE_WAV_PATH`.
@@ -169,8 +169,8 @@ the declarative checks' observed values, expected tolerances and results.
 Repeat `--comparison FILE` to link the second source or additional route
 comparisons. Keep `quality.html` and `quality-media/` beside the report when
 moving it. In Workbench, go to **DSP**, choose **Open report folder** and
-select the output folder. With a saved session open and the report's module
-selected, choose **Save to session** to keep the report with that session.
+select the output folder. With a saved workspace open and the report's module
+selected, choose **Save to workspace** to keep the report with that workspace.
 Keep the shared conformance result and listening notes with the report.
 [Report a module's declarative DSP checks](INSTRUMENTATION.md#report-a-modules-declarative-dsp-checks)
 
@@ -227,7 +227,7 @@ and click **Run target test**. The report shows the observed send amounts and au
 
 Module scenarios are discovered in `tests/target/*.toml`. Version 1 verifies the send route, sets a
 dry send of zero, captures dry, sets a positive send, captures wet, and then runs `check` steps on the two takes.
-A `check` step is a check of the rig's vocabulary ([Sound checks](TESTING.md#sound-checks-testsrigtoml): `kind` and its fields), evaluated
+A `check` step is a check of the rig's vocabulary ([Sound checks](../packages/sharc-rig-kit/README.md#sound-checks-testsrigtoml): `kind` and its fields), evaluated
 natively by `packages/dsp-quality` for the desktop app, `wb` and USB takes alike, with these fields in addition:
 `take` (`dry` or `wet`), `other` (the second take of `differs` and `band-change`), `relative_to` (a take: the `amp` and `tol` of a
 `tone-fit` are ratios to that take's tone at the same frequency), `onset` (`capture`, the default, or `auto`: the take counts from
@@ -289,7 +289,7 @@ The [SDK tracing guide](../sdk/README.md#tracing) shows where to read the
 log and fault steps. Marks compile out without `--trace`. Use normal packs
 for both sides of a cost comparison, and do not ship the traced pack.
 
-When profiling a musical check, boot a [saved emulator session](WORKBENCH-SESSIONS.md),
+When profiling a musical check, boot a [saved emulator workspace](WORKBENCH-WORKSPACES.md),
 load the same project and pattern, and run the same playback window for A and
 B. Record in Performance and save the `*.capture.json`. Open it offline
 in Profile or run `mise run wb:cli -- --format json profile report FILE`.
@@ -411,7 +411,7 @@ specific to a device. [MODULES.md](MODULES.md) explains the split.
 | `version` | `major.minor.patch`. Change it for every release. |
 | `name` | Display name. |
 | `category` | `machines`, `fx`, `ui`, `tools` or `test`. A group name for the folder and the gallery. |
-| `type` | `machine`, `fx` or `service` (the template of a tool uses `service`). `module:check` uses it to choose the conformance suite. |
+| `type` | `machine`, `fx`, `tool` or `lfo-shape` (the name of the kind folder under `modules/`; `raw` and `framework` are internal). `module:check` uses it to choose the conformance suite. |
 | `author` | The author part of the id. |
 | `status` | `experimental` or `stable`. |
 | `summary` | One sentence for players, 120 characters at most, ending with a full stop. |
@@ -437,8 +437,8 @@ release. A tool has neither list.
 
 An `lfo_shape` record is an LFO waveform: the body is the key (`DK_KEY_<ID>`), a 4-character name (space to tilde; the Digitone II shows the first 3) and 32 samples of `int16` (Q15), 72 bytes after the 8-byte record header (80 bytes). The `lfo` service gives the shape a value of the LFO WAVE parameter from 7 up (kept across boots in the settings key `lfo.shapes`, never 0x80 or more), and the LFO tick reads the samples with linear interpolation, 32-bit phase to Q31. A shape with no negative sample is unipolar. The service refuses a record whose key the module's header table (`[[record]]`) does not list. A sound that holds the number shows ERR and runs like RAND without the service, and runs as the triangle when the module is not loaded. Start from `module:new -- lfo-shape AUTHOR/NAME` (`sdk/templates/lfo-shape`, section 5.10).
 
-`[uses.dt2]` and `[uses.dn2]` hold the rows the module takes on each device: `machine_rows`, `param_rows`, `page_rows`, `record_bytes`, and the DSP cost
-(`dsp_cost_voice` for a machine, `dsp_cost_fx` for an effect: instructions per block). `mise run module:check -- AUTHOR/NAME` builds the current
+`[uses.dt2]` and `[uses.dn2]` hold the rows the module takes on each device: `"machines.types"`, `"machines.param_rows"`, `"machines.page_rows"`, `"core.arena"` and, for an effect with a page, `"fx.param_rows"` and `"fx.send_rows"` (the pool names of docs/plans/extensibility.md section 11; a key with a dot is written quoted), and the DSP cost
+(`"machines.voice_cost"` for a machine, `"fx.cost"` for an effect: instructions per block). `mise run module:check -- AUTHOR/NAME` builds the current
 system package and installs it on the temporary emulator card before running `init`. It writes the measured rows and `build/gen/gallery.json`,
 then measures the DSP cost in conformance. Never write these by hand. The device menu and the packer use them to tell whether the
 module fits.
@@ -466,12 +466,12 @@ A machine is declared in `init`. This is `modules/machine/fadedlimes/analog/src/
 
 static int32_t init(dk_module_ctx *ctx)
 {
-    dk_machine *m = dk_module_ctx_add_machine(ctx, DK_MACHINE_ID_ANALOG, "Analog", "ANA");
+    dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_ANALOG, "Analog", "ANA");
     dk_page *p = dk_machine_add_page(m, "Analog", "ANALOG");
-    dk_page_add_param(p, "Detune", "DET", 40);
-    dk_page_add_param(p, "Wave", "WAVE", 0);
-    dk_page_add_param(p, "Sub", "SUB", 0);
-    dk_page_add_param(p, "Fold", "FOLD", 0);
+    dk_machine_page_add_param(p, "Detune", "DET", 40);
+    dk_machine_page_add_param(p, "Wave", "WAVE", 0);
+    dk_machine_page_add_param(p, "Sub", "SUB", 0);
+    dk_machine_page_add_param(p, "Fold", "FOLD", 0);
     return DK_OK;
 }
 
@@ -490,7 +490,7 @@ A child is added by its parent: the context adds the machine, the machine adds a
 the next level or for a setter. A call never fails on its own. On an error it returns a placeholder, and `init`'s result reports the first
 error when the runtime commits the declaration. Do not check each return value.
 
-`dk_module_ctx_add_machine(ctx, index, name, short_name)`:
+`dk_machine_add(ctx, index, name, short_name)`:
 
 | Argument | Meaning |
 | --- | --- |
@@ -504,7 +504,7 @@ by name (section 5.1).
 `dk_machine_add_page(m, name, short_name)` adds a page after the pages already added. `name` is the title. `short_name` is the tab label on a
 device that keeps knobs in page rows. The first page of a machine is its knob page.
 
-`dk_page_add_param(page, name, short_name, def)` adds a parameter on the next knob of the page:
+`dk_machine_page_add_param(page, name, short_name, def)` adds a parameter on the next knob of the page:
 
 | Argument | Meaning |
 | --- | --- |
@@ -513,7 +513,7 @@ device that keeps knobs in page rows. The first page of a machine is its knob pa
 | `def` | Default in knob units. |
 
 The order of the calls is the word number: the first parameter is word 0 of the DSP `params`. Words come in order, without gaps. The range is 0
-to 127 knob units until `dk_param_range(param, min, max)` changes it. The stored word is the knob unit times 256, so 127 is the word `0x7f00`. The adapter clamps each word to its range before your code reads it.
+to 127 knob units until `dk_machine_param_set_range(param, min, max)` changes it. The stored word is the knob unit times 256, so 127 is the word `0x7f00`. The adapter clamps each word to its range before your code reads it.
 The runtime does not check that `def` lies inside the range: keep it true yourself. It refuses a range that does not fit the glyph.
 The kind of a parameter is a convention for the word:
 
@@ -530,10 +530,10 @@ Setters change the parameter that a call returned:
 
 | Call | Effect |
 | --- | --- |
-| `dk_param_range(prm, min, max)` | The range in knob units, 0 to 127. |
-| `dk_param_glyph(prm, glyph)` | The look, the value text and the step of the knob. One glyph per parameter. The range must fit the glyph. Default: `DK_GLYPH_ENCODER`. |
-| `dk_param_latched(prm)` | Snapshots the effective, clamped value at the actual `note_on`. `render` sees it until the next trigger; other words stay live. Snapshots are per adapter voice, including overlapping DN2 notes from the same source track. See [parameter views](design/param-views.md). |
-| `dk_param_on_click(prm, fn, arg)` | A click on the knob (press and release, no turn between) calls `fn(arg, track)` in the UI task. `fn` may open a `<dk/platform/ui.h>` menu over the page. One click handler per parameter; a knob without one keeps the stock click. `arg` points at module memory, never at the stack. Details: [machine-page-click.md](design/machine-page-click.md). |
+| `dk_machine_param_set_range(prm, min, max)` | The range in knob units, 0 to 127. |
+| `dk_machine_param_set_glyph(prm, glyph)` | The look, the value text and the step of the knob. One glyph per parameter. The range must fit the glyph. Default: `DK_GLYPH_ENCODER`. |
+| `dk_machine_param_set_latched(prm)` | Snapshots the effective, clamped value at the actual `note_on`. `render` sees it until the next trigger; other words stay live. Snapshots are per adapter voice, including overlapping DN2 notes from the same source track. See [parameter views](design/param-views.md). |
+| `dk_machine_param_on_click(prm, fn, arg)` | A click on the knob (press and release, no turn between) calls `fn(arg, track)` in the UI task. `fn` may open a `<dk/platform/ui.h>` menu over the page. One click handler per parameter; a knob without one keeps the stock click. `arg` points at module memory, never at the stack. Details: [machine-page-click.md](design/machine-page-click.md). |
 
 The glyph constants are in `<dk/gen/page_consts.h>`:
 
@@ -584,10 +584,10 @@ An effect is declared in `init` too. This is `modules/fx/digikit/freqshift/src/m
 
 static int32_t init(dk_module_ctx *ctx)
 {
-    dk_fx *fx = dk_module_ctx_add_fx(ctx, DK_FX_ID_FSHIFT, "Freq Shifter", "FSH");
-    dk_fx_routes(fx, DK_ROUTE_SEND | DK_ROUTE_MASTER, DK_ROUTE_SEND);
+    dk_fx *fx = dk_fx_add(ctx, DK_FX_ID_FSHIFT, "Freq Shifter", "FSH");
+    dk_fx_set_routes(fx, DK_ROUTE_SEND | DK_ROUTE_MASTER, DK_ROUTE_SEND);
     dk_page *p = dk_fx_add_page(fx, "Freq Shifter", "FSH");
-    dk_page_add_fx_param(p, "Freq Shift", "SHIFT", DK_BIPOLAR, -64.0f, 63.0f, 0.0f);
+    dk_fx_page_add_param(p, "Freq Shift", "SHIFT", DK_BIPOLAR, -64.0f, 63.0f, 0.0f);
     return DK_OK;
 }
 
@@ -606,13 +606,13 @@ With the module id, the effect `id` makes the effect ID of saved kits. Never ren
 
 | Call | Meaning |
 | --- | --- |
-| `dk_module_ctx_add_fx(ctx, index, name, short_name)` | Declares the effect. `index` is `DK_FX_ID_<ID>`. |
-| `dk_fx_routes(fx, allowed, def)` | The routes the user may choose in SETTINGS > FX ROUTING (`DK_ROUTE_MASTER`, `DK_ROUTE_SEND`, or-ed) and the route at the start. Without this call: master only. |
-| `dk_fx_mix(fx, def)` | The default of the framework's MIX knob, 0 to 127. Default: 127. |
+| `dk_fx_add(ctx, index, name, short_name)` | Declares the effect. `index` is `DK_FX_ID_<ID>`. |
+| `dk_fx_set_routes(fx, allowed, def)` | The routes the user may choose in SETTINGS > FX ROUTING (`DK_ROUTE_MASTER`, `DK_ROUTE_SEND`, or-ed) and the route at the start. Without this call: master only. |
+| `dk_fx_set_mix(fx, def)` | The default of the framework's MIX knob, 0 to 127. Default: 127. |
 | `dk_fx_add_page(fx, name, short_name)` | The effect's page. `name` is the title, 1 to 23 characters (mixed case: "Freq Shifter"). `short_name` is the tab label, 1 to 3 characters. An effect with a page has its own page after CHO in FUNC + FX. A send route needs a page. |
-| `dk_page_add_fx_param(page, name, short_name, kind, min, max, def)` | A float parameter on the next knob of the page. |
+| `dk_fx_page_add_param(page, name, short_name, kind, min, max, def)` | A float parameter on the next knob of the page. |
 
-`dk_page_add_fx_param` arguments:
+`dk_fx_page_add_param` arguments:
 
 | Argument | Meaning |
 | --- | --- |
@@ -636,24 +636,24 @@ A machine page may be drawn by the module instead of the stock knob display. SHO
 
 ```c
 dk_page *controls = dk_machine_add_page(m, "SHOT", "SHT");
-dk_page_canvas(controls, DK_PAGE_STOCK_OVERLAY, controls_draw, range_event, 0);
-dk_page_bind(controls, pitch, 0);
-dk_page_bind(controls, smp, 3);
+dk_machine_page_set_canvas(controls, DK_PAGE_STOCK_OVERLAY, controls_draw, range_event, 0);
+dk_machine_page_bind(controls, pitch, 0);
+dk_machine_page_bind(controls, smp, 3);
 
 dk_page *wave = dk_machine_add_page(m, "SHOT WAVE", "SHT");
-dk_page_canvas(wave, DK_PAGE_WIDE_CANVAS, range_draw, range_event, 0);
-dk_page_bind(wave, start, 4);
-dk_page_bind_local(wave, 0, 6);
+dk_machine_page_set_canvas(wave, DK_PAGE_WIDE_CANVAS, range_draw, range_event, 0);
+dk_machine_page_bind(wave, start, 4);
+dk_machine_page_bind_local(wave, 0, 6);
 ```
 
-SHOT has a knob page with five parameters (and `dk_param_range`, `dk_param_glyph`, `dk_param_latched`, `dk_param_on_click` on them) and two canvas
+SHOT has a knob page with five parameters (and `dk_machine_param_set_range`, `dk_machine_param_set_glyph`, `dk_machine_param_set_latched`, `dk_machine_param_on_click` on them) and two canvas
 pages. A machine has one knob page and may add canvas pages.
 
 | Call | Meaning |
 | --- | --- |
-| `dk_page_canvas(page, flags, draw, event, arg)` | Makes the page a canvas page. `draw` and `event` run in the UI task with `arg`. `flags`: 0, `DK_PAGE_STOCK_OVERLAY` or `DK_PAGE_WIDE_CANVAS` (in `<dk/page/page.h>`). |
-| `dk_page_bind(page, prm, slot)` | Binds a parameter of the machine to the encoder `slot` (0 to 7). Turns edit the parameter as on a knob page. |
-| `dk_page_bind_local(page, local, slot)` | Binds a control that exists only on this page. Its turns arrive in `event`. |
+| `dk_machine_page_set_canvas(page, flags, draw, event, arg)` | Makes the page a canvas page. `draw` and `event` run in the UI task with `arg`. `flags`: 0, `DK_PAGE_STOCK_OVERLAY` or `DK_PAGE_WIDE_CANVAS` (in `<dk/page/page.h>`). |
+| `dk_machine_page_bind(page, prm, slot)` | Binds a parameter of the machine to the encoder `slot` (0 to 7). Turns edit the parameter as on a knob page. |
+| `dk_machine_page_bind_local(page, local, slot)` | Binds a control that exists only on this page. Its turns arrive in `event`. |
 
 The draw callback is `void draw(void *arg, const dk_page_frame *frame)`. The event callback is `void event(void *arg, const dk_page_event *event)`.
 Both structs are valid for the call only. `frame->canvas` is the drawing surface.
@@ -926,7 +926,7 @@ Do not place `note_on` at offset 0 of the image: an offset of 0 reads as "no not
 
 The `dk_machine_desc` has 8 words: magic, contract, parameter count, voices (1 to 16), state bytes per voice (a multiple of 4), bytes cleared at
 note-on, max call depth, stack bytes. It carries no cycle count: `module:check` measures the worst steady block of one voice and writes it as
-`dsp_cost_voice` into `[uses.<device>]`. The broker accepts a selection when `max(per-voice costs) x voices + sum(effect costs)` stays within the device's headroom.
+`"machines.voice_cost"` into `[uses.<device>]`. The broker accepts a selection when `max(per-voice costs) x voices + sum(effect costs)` stays within the device's headroom.
 
 The adapter in `core/dsp-voice` zeroes `state_clear_bytes` at note-on (the first note-on of a track after the module loads zeroes its whole state: voice states start zeroed; unload and load again zeroes again) and clamps the parameter words to your ranges. After each call it checks the
 output. A block with a sample that is not finite or is louder than 8.0 is zeroed. The voice ends. After 8 faults in a second the machine is
@@ -943,7 +943,7 @@ Registers:
 Memory: your code may write `in->out`, its own voice's state, its data stack (`stack_bytes`) and the data and bss of its own object. Data and bss
 are shared by all voices. State that differs per voice goes in `state`. The conformance suite records every store and fails on any other.
 
-The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first. Pitch checks: `tests/fixtures/modules/sine/tests/rig/sine.toml` (docs/TESTING.md "Sound checks").
+The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first. Pitch checks: `tests/fixtures/modules/sine/tests/rig/sine.toml` (packages/sharc-rig-kit/README.md "Sound checks").
 
 
 ### 7.2 Effect (`<dk/gen/fx.h>`)
@@ -984,7 +984,7 @@ The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first
   ignored. Pass `DK_ROUTE_MASTER` only for a gain or limiter or any effect with a dry path of its own, `DK_ROUTE_SEND` only for a pure return such as a reverb, and
   both for the rest. The send amounts live in the settings store and the DSP row, never in your state or in a kit file. FUNC + FX lists DEL, REV,
   CHO, the send effects, then the master effects. A changed route takes effect at once through a reload of the module; while the transport plays, at stop. The runtime refuses an unknown route, empty
-  `allowed` routes, a default route that `allowed` does not list, and any send route without a page (`dk_fx_routes`).
+  `allowed` routes, a default route that `allowed` does not list, and any send route without a page (`dk_fx_set_routes`).
 - A centred knob: `DK_BIPOLAR`, `min = -64`, `max = 63`, `def = 0`. A mapping with `2^x - 1` and no constant term gives exactly 0.
   A send effect with MIX default 127 changes nothing until a track has a send amount. On the master the same default means fully wet, so say in the
   README what it means there.
@@ -993,7 +993,7 @@ The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first
 - Fixtures: `dyn-fx-gain` (insert), `dyn-fx-gain-send`, `-both`, `-sendonly`, `-bipolar` ([fixture table](TESTING.md#fixture-table)). A real effect with a
   float32 reference model: `modules/fx/digikit/freqshift`.
 - The instruction budget of the conformance suite is `patchkit budget` (about 31,000 for the effect today, 900 for the adapter). Read it
-  from the report in `dist/conformance-rig`. The worst call it measures is written as `dsp_cost_fx`.
+  from the report in `dist/conformance-rig`. The worst call it measures is written as `"fx.cost"`.
 
 
 ### 7.3 Entry point and services (`<dk/core/module.h>`)
@@ -1036,7 +1036,7 @@ The type is `dk_module_def`; the constant keeps the name `dk_module`, which the 
 (`<dk/gen/imports.h>`, generated from `sdk/sdk.toml`; the comment of each prototype gives its context and the runtime version that added it):
 
 - Without a handle: `dk_alloc`, `dk_free`, `dk_log`, `dk_log_event`, `dk_time_blocks`, `dk_host_register`, `dk_module_ctx_device`,
-  `dk_module_ctx_runtime_version`, `dk_hash32_*`, `dk_io_*`, `dk_job_*`, `dk_intro_take`, `dk_param_get/set`, `dk_debug_*`.
+  `dk_module_ctx_runtime_version`, `dk_hash32_*`, `dk_io_*`, `dk_job_*`, `dk_intro_take`, `dk_machine_param_get/set`, `dk_debug_*`.
 - With a handle opened in `init`: `dk_settings_open`, `dk_files_open` (one handle for listing, `dk_files_read` and for `dk_files_create`, `_write`, `_close`, `_abort` and `_delete`), `dk_sample_pool_open`, `dk_ui_open`, `dk_input_open`,
   `dk_usb_bulk_open`, `dk_dsp_link_open`. The service functions take the handle first (`dk_settings_get(s, key, out, cap)`).
 - A service that another module provides (`core/ui`, `core/input`, `core/usb-bulk`, `core/dsp-link`) may be absent. Its `_open` returns
@@ -1183,7 +1183,7 @@ retain their usual declarations and inference.
 | Emulator | `mise run workbench` | Starts the emulator. Run it in another shell. |
 | Run | `mise run dk:run -- ID --emu` | Builds, packs, uploads, selects, restarts and follows the log. |
 | Run on a device | `mise run dk:run -- ID --port Digitakt` | The same on a device that has the digikit runtime. The port is a part of the MIDI port name. |
-| Iterate | `mise run dk:dev -- ID --device dn2 --keys 'tap:...,shot:NAME'` | Builds, reloads a kept emulator daemon and writes `out/runs/devreload/<dev>/sheet.png`. A UI-only change swaps in about 4 s; any other change boots (DN2 5 s, DT2 10 s). Iterate on DN2 and check DT2 at the end. It is no proof: finish with `module:check`. See [TESTING.md](TESTING.md). |
+| Iterate | `mise run dk:dev -- ID --device dn2 --keys 'tap:...,shot:NAME'` | Builds, reloads a kept emulator daemon and writes `out/runs/devreload/<dev>/NAME.png` for each `shot:NAME` (`--json` for a text report, `--watch` to rebuild on each save). A changed content module is reloaded by the runtime without a boot; a UI-only change of the runtime swaps in about 4 s; any other change boots (DN2 5 s, DT2 10 s). Iterate on DN2 and check DT2 at the end. It is no proof: finish with `module:check`. See [TESTING.md](TESTING.md). |
 | Log | `mise run dk:log -- --emu follow` | The runtime log. See section 12. |
 | Card | `mise run dk:store -- --emu info` | Lists the store. Prints one `capacity` line per resource. |
 
@@ -1195,7 +1195,7 @@ Every task takes `-- --help`. Hardware is a deliberate step: do not flash a devi
 | --- | --- |
 | `machine` | The machine conformance of `packages/sharc-rig-kit` on both devices, or on one with `--device`. Every parameter at its limits, many notes, modulation, long notes and retriggers. The write-set check is part of it. |
 | `fx` | The effect conformance of the kit: signals, parameter limits, modulation, switching and a long run. It checks returns, registers, the write set and the instruction budget. |
-| `service` (tool) | No conformance suite. It checks the objects against their sources. |
+| `tool` | No conformance suite. It checks the objects against their sources. |
 | machine and effect | Also runs `init` in the emulator and writes `[uses.dt2]`, `[uses.dn2]` and `build/gen/gallery.json`. |
 | all | The module's own tests: `tests/**/test_*.py` of the module, and the digikit test files of the kinds of its `tests/scenarios/*.toml`, limited to those scenarios. These may build or launch an emulator. |
 

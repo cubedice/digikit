@@ -7,7 +7,7 @@
 // --patch-set names the patch set of the device file the image is patched with (default `emulator`): a module that requires a core module
 // the `emulator` set lacks (module.toml `[conformance] patch_set`) is refused at load without it.
 //
-// Prints one JSON object on stdout: { module, latched: [mask per machine], commit: {index, machineRows, paramRows, pageRows, addr, size}, records: {counts, params, ...} }.
+// Prints one JSON object on stdout: { module, latched: [mask per machine], fxRows?: {paramRows, sendRows}, commit: {index, machineRows, paramRows, pageRows, addr, size}, records: {counts, params, ...} }.
 // `module:check` (tools/patchkit/pk_modcheck.py) writes `[uses]` and the gallery params from it; conformance reads its cases from it.
 // The event's encoding is isolated in `decodeCommitEvent` (packages/test-support/src/commit-records.ts).
 import { spawn } from 'node:child_process';
@@ -25,7 +25,11 @@ import {
 } from '../../packages/dk-session/src/index.ts';
 import { LOG_KIND } from '../../packages/dk-session/src/gen_proto.ts';
 import { moduleStateText, stateModule } from '../../packages/dk-session/src/loads.ts';
-import { committedRecords, type RecordsExec } from '../../packages/test-support/src/commit-records.ts';
+import {
+  committedRecords,
+  decodeFxRowsEvent,
+  type RecordsExec,
+} from '../../packages/test-support/src/commit-records.ts';
 import { emulatorClock } from '../../packages/test-support/src/emulated-clock.ts';
 import { repoRoot, type Device } from '../../packages/test-support/src/firmware-inputs.ts';
 import { Session } from '../../packages/test-support/src/session.ts';
@@ -152,10 +156,26 @@ try {
   const latchKind = (LOG_KIND as Record<string, number>).MODULE_LATCH;
   if (latchKind === undefined) throw new Error('the runtime has no MODULE_LATCH log kind');
   const latched: number[] = Array.from({ length: result.commit.machineRows }, () => 0);
-  for (const e of await dk.readLog()) {
+  const log = await dk.readLog();
+  for (const e of log) {
     if (e.kind === latchKind && e.args[0] === index && e.args[1]! < latched.length) latched[e.args[1]!] = e.args[2]!;
   }
-  console.log(JSON.stringify({ module: values.module, latched, ...result }, null, 2));
+  // the rows the module's effects take (`MODULE_FX_ROWS`, logged by the fx service in its declare pass; absent for a module without an effect page): they are not in the record block
+  const fxKind = (LOG_KIND as Record<string, number>).MODULE_FX_ROWS;
+  if (fxKind === undefined) throw new Error('the runtime has no MODULE_FX_ROWS log kind');
+  const fx = log.map((e) => (e.kind === fxKind ? decodeFxRowsEvent(e) : null)).find((e) => e?.index === index);
+  console.log(
+    JSON.stringify(
+      {
+        module: values.module,
+        latched,
+        ...(fx ? { fxRows: { paramRows: fx.paramRows, sendRows: fx.sendRows } } : {}),
+        ...result,
+      },
+      null,
+      2,
+    ),
+  );
 } finally {
   await session?.close();
   fs.rmSync(runDir, { recursive: true, force: true });

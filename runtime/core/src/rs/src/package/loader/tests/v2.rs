@@ -2,7 +2,7 @@
 //! nothing; the owner publishes the CF side later (`publish_v2`). The owner is `FakeImages` (`v2_idle`, `v2_admit`, the `Admit` and `Queue` events).
 use super::*;
 
-const SECTION: usize = dkneeds::fixtures::V2_SECTION_BYTES;
+const SECTION: usize = dkheader::fixtures::V2_SECTION_BYTES;
 /// The fixture module: a 32-byte image without bss, and an empty keys table of 8 bytes.
 const IMAGE: u32 = 32;
 const KEYS: u32 = 8;
@@ -13,13 +13,13 @@ const KEYS_AT: u32 = 32;
 const OUTPUT_AT: u32 = 48;
 const BLOCK: u32 = OUTPUT_AT + OUTPUT;
 
-/// The fixture module with the canonical V2 section (`dkneeds::fixtures`) as its DSP section.
+/// The fixture module with the canonical V2 section (`dkheader::fixtures`) as its DSP section.
 fn v2_file() -> Vec<u8> {
     let mut v = module_file();
     let at = v.len() as u32;
-    v.extend_from_slice(&dkneeds::fixtures::v2_section());
-    put(&mut v, dkneeds::H_DSP_OFF, at);
-    put(&mut v, dkneeds::H_DSP_SIZE, SECTION as u32);
+    v.extend_from_slice(&dkheader::fixtures::v2_section());
+    put(&mut v, dkheader::H_DSP_OFF, at);
+    put(&mut v, dkheader::H_DSP_SIZE, SECTION as u32);
     seal(&mut v);
     v
 }
@@ -55,8 +55,8 @@ fn a_v2_file_is_placed_in_one_block_and_handed_to_the_owner_unpublished() {
         let keys_off = file.len() - SECTION - KEYS as usize;
         assert_eq!(&mem[KEYS_AT as usize..(KEYS_AT + KEYS) as usize], &file[keys_off..keys_off + KEYS as usize]);
         // the needs reader (the hosts, the menu's scan) counts this block, and nothing for a transfer
-        let needs = dkneeds::needs_of_v2(&mut &file[..]).unwrap();
-        assert_eq!((needs.base.arena, needs.base.arena_xfer), (dkneeds::arena_block(BLOCK).unwrap(), 0));
+        let needs = dkheader::needs_of_v2(&mut &file[..]).unwrap();
+        assert_eq!((needs.base.arena, needs.base.arena_xfer), (dkheader::arena_block(BLOCK).unwrap(), 0));
         // the load went to the owner, with the addresses of its parts
         assert_eq!(
             *l.m.log.last().unwrap(),

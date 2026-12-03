@@ -72,6 +72,9 @@ export function createWebEnv(app: () => TransferApp): { env: TransferEnv; usable
   }
 
   const wasm = fetchWasmSource(BASE);
+  let headerReader: Promise<DkNeeds> | undefined;
+  const headers = (): Promise<DkNeeds> =>
+    (headerReader ??= wasm.bytes('patchkit.wasm').then((bytes) => DkNeeds.create(bytes)));
 
   const { library, source } = createWebLibrary(
     {
@@ -80,12 +83,13 @@ export function createWebEnv(app: () => TransferApp): { env: TransferEnv; usable
       url: (path) => `${BASE}modules/${path}`,
     },
     {
+      headers,
       // a `.dkmod` is read by patchkit.wasm and compiled by the WebAssembly toolchain, where the site has it
       async load() {
         const compiler = await wasmModuleCompilerIfAvailable({ workers: browserWorkers(), wasm });
         if (!compiler) return undefined;
-        const needs = await DkNeeds.create(await wasm.bytes('patchkit.wasm'));
-        return { dkmod: { read: (bytes) => needs.dkmod(bytes) }, compiler };
+        const needs = await headers();
+        return { dkmod: { read: (bytes) => needs.dkmod(bytes) }, compiler: async () => compiler };
       },
     },
   );

@@ -8,7 +8,7 @@ Plan: `docs/plans/what-fits.md` (F3). Rule and reader: `docs/design/digikit-dkm.
 a contributed or hand-built module must not self-report, because a field in the file can be wrong or hostile and every reader would have to trust it. The runtime enforces the same limits at load anyway,
 so the needs only had to be right as a display and a pre-check, and a function of the file cannot disagree with the file. Format 1 stays (header 0xa0 bytes, no needs block); every format 1 file has needs.
 
-**[D]** The needs are computed once, by `needs_of` of the crate `packages/dkneeds` (no_std, no dependency), through a byte source: the device feeds it from store sector reads (header, `register` records, DSP section header and voice
+**[D]** The needs are computed once, by `needs_of` of the crate `packages/dkheader` (no_std, no dependency), through a byte source: the device feeds it from store sector reads (header, `register` records, DSP section header and voice
 table; no staging of the file), a host from a slice. Its callers: the DIGIKIT menu (the card's files, once per open of MODULES), patchkit (`patchkit needs [--json]`, a line of `dkm-info`), `patchkit.wasm` (`pk_needs`, the Transfer page through
 `apps/web/src/modules/dkneeds.ts`) and the Python tools through the command line (`tools/device/dkneeds.py`). The fit compare (`fits_now`) is written once, in Rust `dkrt_fit`, with its vectors in `sdk/vectors/fit-vectors.json`. The web app calls it through `pk_fit` (`apps/web/src/modules/fit.ts`) and the Python tools through `patchkit fit --json -` (`tools/device/dkneeds.py` `fit`). No arithmetic of the needs or the fit exists outside Rust.
 
@@ -17,7 +17,7 @@ are left out) and `inferred-needs-dn2` each of 10; CAPACITY (arena, DSP area, vo
 come in after the DSP acknowledges: `isolation-*` checks them on a coupled load of `test/sine` (arena block only, every row).
 Figures: `pluck` takes arena 32, arena while sent 1392, DSP area 265600 (259.4 KiB of the 512 KiB on the Digitakt II, of 320 KiB on the Digitone II); `test/sine` arena 32, 400, DSP area 512.
 
-**[D]** Malformed files give an error, never a panic and never a read past the end: the Rust tests of `dkneeds` cut a file at every length, edit each of its first 512 bytes eight ways, and set every size and count field to values over its limit
+**[D]** Malformed files give an error, never a panic and never a read past the end: the Rust tests of `dkheader` cut a file at every length, edit each of its first 512 bytes eight ways, and set every size and count field to values over its limit
 (truncated DSP section, 33 records, 4097 relocations, state bytes and voice counts over the loader's limits, sizes that overflow `u32`). The menu shows no size and no verdict for such a file (it can still be ticked: the runtime names the reason at boot);
 `dk run` refuses it ("not one the loader accepts") unless `--force`; the host list shows no fit tag.
 
@@ -67,7 +67,7 @@ ColdFire-only `inferred-needs-*` rigs keep it, which is why `take` still counts 
 ## The Memory panel stuck on "Reading..." (desktop workbench, live emulator)
 
 **[C]** The first Memory panel stayed on "Reading..." and the status bar showed the emulator at a fraction of its speed while it was open. The preview's mock backend hid it. **[D]** Measured against a live Digitone II 1.12 daemon
-(`tools/devtools/emu_live.py`, the live preview `apps/desktop/ui/preview/live.vite.config.ts`, `tools/devtools/memory_live.mjs`): the cause was not two sessions taking each other's replies. With the emulator as the target `emulatorSession()` already
+(`tools/devtools/emu_live.mjs`, the live preview `apps/desktop/ui/preview/live.vite.config.ts`, `tools/devtools/memory_live.mjs`): the cause was not two sessions taking each other's replies. With the emulator as the target `emulatorSession()` already
 returned the shared session. The panel's effect read `props.visible`, which the Console computes as `page() === 'emulator' && !!status()`; `status` is set to a new object once per display frame, so the effect ran every frame, started a new read
 each time (the earlier one's answer was dropped by its sequence number, so no read ever showed) and the page made about 90 `status` calls a second (`emulatorMode()` in every `session()`) and 90 `card.folder` calls a second (the Card panel had the same effect)
 on the control socket, with the USB reads starving behind them. Idle 0.67 audio s per wall s; with the panels open 0.35 (0.53 times idle), the panel never showed a bar.

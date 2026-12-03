@@ -4,7 +4,7 @@
   "tags": [
     "test-only"
   ],
-  "implicitDependencies": ["core/services/lfo", "core/runtime-storage", "core/runtime-package", "dkrt-svc-lfo", "digikit/debug"],
+  "implicitDependencies": ["core/services/lfo", "core/runtime-storage", "core/runtime-package", "dkrt-svc-lfo"],
   "metadata": {
     "runtimeAcceptance": [
       {
@@ -15,6 +15,12 @@
           "test/lfo-shape",
           "core/services/lfo",
           "digikit/debug"
+        ],
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its log sink, so the LIFECYCLE events of the lfo service reload reach the runtime log; its own behaviour is not asserted here"
+          }
         ],
         "plusdrive": true,
         "firmwareOnly": "the LFO output through the vector 191 tick with stock waves and a shape table, the hook install, the reload of the lfo service (the shape table is republished under the interrupt mask; LIFECYCLE begin/end events of a live lfo service reload reach the runtime log through the debug module's sink); the shape numbering and routing decision are unit tests (services/lfo route.rs), refusals are assembly tests"

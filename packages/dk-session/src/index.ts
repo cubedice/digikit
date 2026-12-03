@@ -8,7 +8,9 @@ export {
   QUERY_REPLY_MAX,
   QUERY_REQUEST_MAX,
   RECORD_KIND,
+  RECORD_SERVICE,
   RESOURCE,
+  RESOURCE_POOL,
   RUNTIME_SERVICE_NAMES,
   TABLE_MAGIC,
   TABLE_VERSION,
@@ -50,7 +52,13 @@ export * from './setup.ts';
 export * from './waits.ts';
 export * from './emu-clock.ts';
 export * from './bulk.ts';
-export { EmuBulkLink, EmuOutOnlyLink, type EmuBulkOptions } from './emu-bulk-link.ts';
+export {
+  EmuBulkLink,
+  EmuOutOnlyLink,
+  type EmuBulkOptions,
+  type UsbPortAddresses,
+  usbPortAddresses,
+} from './emu-bulk-link.ts';
 export { ProcessBulkLink } from './process-bulk.ts';
 export * from './bulk-select.ts';
 export * from './identify.ts';

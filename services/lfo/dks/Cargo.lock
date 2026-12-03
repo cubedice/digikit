@@ -3,14 +3,14 @@
 version = 4
 
 [[package]]
-name = "dkneeds"
+name = "dkheader"
 version = "0.1.0"
 
 [[package]]
 name = "dkrt-abi"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-sdk",
 ]
 
@@ -29,7 +29,7 @@ version = "0.1.0"
 name = "dkrt-svc-lfo"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-bitmap",
@@ -40,7 +40,7 @@ dependencies = [
 name = "dkrt-svc-lfo-dks"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-lfo",
@@ -51,7 +51,7 @@ dependencies = [
 name = "dkrt-svc-rows"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
 ]

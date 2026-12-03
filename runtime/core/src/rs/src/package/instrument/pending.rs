@@ -17,7 +17,7 @@ use dkrt_sdk::{
 
 /// The output buffer of a V2 load (in its arena block, 16-byte aligned): the chunk of the relocated image being sent, then the two sector
 /// buffers of `CardReader`.
-pub(crate) const UPLOAD_BUFFER: u32 = dkneeds::instrument::UPLOAD_BUFFER;
+pub(crate) const UPLOAD_BUFFER: u32 = dkheader::instrument::UPLOAD_BUFFER;
 const _: () = assert!(UPLOAD_BUFFER as usize == CHUNK + 2 * 512);
 
 pub(crate) struct Pending {

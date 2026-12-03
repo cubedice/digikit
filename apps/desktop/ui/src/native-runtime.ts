@@ -198,15 +198,28 @@ export async function createNativeRuntime(
   };
   try {
     metrics.reset();
+    // After a page reload the controller keeps its session: continue from it, or its next load would be refused as stale.
+    let statusTimer: ReturnType<typeof setTimeout> | undefined;
+    const current = await Promise.race([
+      call<{ session?: number }>('status')
+        .then((s) => (Number.isInteger(s?.session) ? s.session! : 0))
+        .catch(() => 0),
+      new Promise<number>((resolve) => {
+        statusTimer = globalThis.setTimeout(() => resolve(0), 500);
+      }),
+    ]);
+    globalThis.clearTimeout(statusTimer);
+    generation = current;
     const startup = await host.emu.startup<RuntimeSnapshot>();
-    generation = 1;
+    const first = Math.max(1, current);
+    generation = first;
     if (!startupSignal?.aborted) {
       metrics.loaded();
-      activeSession = 1;
+      activeSession = first;
       loaded = true;
-      accepted = { session: 1, snapshot: startup, paused: false };
+      accepted = { session: first, snapshot: startup, paused: false };
       onUpdate({ type: 'snapshot', snapshot: startup });
-      if (!startupSignal?.aborted) start(1);
+      if (!startupSignal?.aborted) start(first);
     }
   } catch (error) {
     if (!startupSignal?.aborted && !String(error).includes('No startup firmware selected'))
@@ -277,6 +290,7 @@ export async function createNativeRuntime(
             ...(options?.dsp === undefined ? {} : { dsp: options.dsp }),
             ...(options?.sourceSha256 ? { source_sha256: options.sourceSha256 } : {}),
             ...(options?.imageSha256 ? { image_sha256: options.imageSha256 } : {}),
+            ...(options?.start ? { start: options.start } : {}),
           },
           token,
         );
@@ -298,6 +312,9 @@ export async function createNativeRuntime(
       return {
         heartbeat: status.heartbeat,
         job: status.job ?? null,
+        elapsed: status.elapsed,
+        epoch: status.epoch,
+        cf: status.cf,
         load: loaded && !paused && run === epoch ? status.load : null,
       };
     },

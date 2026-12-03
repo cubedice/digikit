@@ -9,7 +9,6 @@ import { dirname, join } from 'node:path';
 import {
   read,
   records,
-  mergeTests,
   manifestClosure,
   packDevices,
   isUploadable,
@@ -28,12 +27,10 @@ import { buildSourcesInput } from './not-build-inputs.mjs';
 import { packSourceInputs } from './pack-inputs.mjs';
 import {
   deviceTargets,
-  checkMergeTests,
   checkRecordsCover,
   checkSubjectCoverage,
   conformanceTarget,
   testOnlyNodes,
-  regressionNode,
 } from './device-tests.mjs';
 import { serviceLeaves, serviceIds } from './device-test-keys.mjs';
 import { standaloneRustTests } from './cargo.mjs';
@@ -96,7 +93,7 @@ export const createNodesV2 = [
   (matched, _opts, ctx) => {
     // Lazy for manifests without device targets (including small plugin fixtures).
     let imports;
-    const importInputs = (files) => (imports ??= testImportInputs(ctx.workspaceRoot))(files);
+    const importInputs = (files) => (imports ??= testImportInputs(ctx.workspaceRoot, { whole: true }))(files);
     let py;
     const pythonInputs = (seeds) => (py ??= pythonImportInputs(ctx.workspaceRoot))(seeds);
     // Nx supplies the workspace file list, with ignored build trees and dependencies already excluded.
@@ -206,7 +203,8 @@ export const createNodesV2 = [
           coreBuilds,
           coreManifests,
         );
-      if (devices.length && packable.has(m.id)) targets.pack = packTarget(ctx.workspaceRoot, byId, m, devices);
+      if (devices.length && packable.has(m.id))
+        targets.pack = packTarget(ctx.workspaceRoot, byId, m, devices, coreBuilds.has(m.id));
       // The merge gate's static checks run `lint`: it carries the generated-file check of a module with a Workbench declaration.
       const hasQueries =
         existsSync(join(ctx.workspaceRoot, root, 'workbench')) &&
@@ -253,21 +251,18 @@ export const createNodesV2 = [
             cwd: '.',
           },
         };
-      checkMergeTests(ctx.workspaceRoot, root, deviceTests, false);
       checkRecordsCover(root, recs, deviceTests);
       checkSubjectCoverage(root, recs, subjectsOf(join(ctx.workspaceRoot, root)), byId, m.id);
       if (shipped && deviceTests.length)
         Object.assign(
           targets,
           deviceTargets('test-device', root, deviceTests, recs, null, importInputs, pythonInputs, uploadable, {
-            twin: true,
             moduleId: m.id,
             services: serviceLeaves(byId),
             serviceIds: serviceIds(byId),
             projectDevices: devices,
             ownId: m.id,
             moduleDevices: (id) => (byId.has(id) ? packDevices(byId.get(id).manifest) : undefined),
-            mergeTests: mergeTests(join(ctx.workspaceRoot, root)),
             base: ctx.workspaceRoot,
           }),
         );
@@ -317,7 +312,6 @@ export const createNodesV2 = [
     // Every project that a build can list defines `buildSources` (not-build-inputs.mjs).
     for (const [f] of projectFiles) nodes.push([f, { projects: { [dirname(f)]: { ...buildSourcesInput } } }]);
     testOnlyNodes(ctx.workspaceRoot, testOwners, byId, coreBuilds, importInputs, pythonInputs, nodes, imageModules);
-    if (matched.includes('tests/regression/project.json')) nodes.push(regressionNode(ctx.workspaceRoot, importInputs));
     return nodes;
   },
 ];

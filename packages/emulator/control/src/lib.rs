@@ -21,6 +21,7 @@ pub mod dispatch;
 pub mod events;
 pub mod firmware;
 pub mod health;
+pub mod lifecycle;
 pub mod load;
 pub mod proto;
 pub mod runtime_patch;
@@ -30,8 +31,8 @@ pub mod sharc_profile;
 pub mod snapshot_store;
 
 pub use controller::{
-    CardSource, Command, Config, Handle, JsonReply, Mode, Reply, ScenarioSetup, load_scenario,
-    spawn,
+    AudioResolver, CardSource, Command, Config, Handle, JsonReply, Mode, Reply, ScenarioSetup,
+    load_scenario, spawn,
 };
 pub use devicefolders::DeviceFoldersConfig;
 pub use events::Events;

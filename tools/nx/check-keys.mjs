@@ -1,6 +1,6 @@
 // Check (the `device-keys` target of the workspace project, which `lint` depends on): the cache key of every device-test half names the files the
 // test reads, so an edit of one of them cannot leave a cached result in place.
-// On the resolved project graph (`nx graph`), for each `test-device--<file>--<device>` and `test-device-all--<file>--<device>` target:
+// On the resolved project graph (`nx graph`), for each `test-device--<file>--<device>` target:
 //  - the test file itself is an input;
 //  - each path its runtimeAcceptance record lists in `sources` is an input (as written, or covered by a glob of the key; a driver package
 //    file counts only when it holds device facts, like the imports below);
@@ -16,6 +16,7 @@ import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { subjectInputs, withoutDriver } from './device-test-keys.mjs';
 import { DEVICES } from './device-owners.mjs';
+import { pinned } from './device-pins.mjs';
 import { defaultDevices, recordDevices } from './device-tests.mjs';
 import { moduleManifests, packDevices } from './module-manifests.mjs';
 import { testSourceGlobs } from './test-source.mjs';
@@ -103,7 +104,7 @@ for (const [name, node] of Object.entries(nodes)) {
       // the driver packages are left out of the merge and narrow keys by design, also when a record lists one in `sources`
       const wantedPaths = withoutDriver(wanted).map((p) => p.slice(WS.length));
       for (const target of Object.keys(node.data.targets)) {
-        if (!new RegExp(`^test-device(-all)?--${stem.replace(/\W/g, '\\W')}--[a-z0-9]+$`).test(target)) continue;
+        if (!new RegExp(`^test-device--${stem.replace(/\W/g, '\\W')}--[a-z0-9]+$`).test(target)) continue;
         checked++;
         const inputs = node.data.targets[target].inputs ?? [];
         for (const path of wantedPaths) {
@@ -117,15 +118,6 @@ for (const [name, node] of Object.entries(nodes)) {
 
 // The devices a record declares agree with what the test source pins: a file that the source pins to one device and the record leaves on all
 // queues an empty half, and a record that drops a device the source runs loses that coverage.
-const pinned = (source) => {
-  const found = new Set();
-  const names = DEVICES.join('|');
-  for (const m of source.matchAll(new RegExp(`devices: \\['(${names})'\\]|describeOn\\('(${names})'`, 'g')))
-    found.add(m[1] ?? m[2]);
-  // the SHOT files of a device run through a helper that pins it (`<device>Tests(`)
-  for (const d of DEVICES) if (new RegExp(`\\b${d}Tests\\(`).test(source)) found.add(d);
-  return found;
-};
 const testFiles = execFileSync('git', ['ls-files', '*.device.test.ts'], { cwd: root, encoding: 'utf8' })
   .split('\n')
   .filter((f) => f && !f.endsWith('.manual.device.test.ts'));
@@ -145,9 +137,9 @@ for (const file of testFiles) {
   const declared = (project?.metadata?.runtimeAcceptance ?? []).find((rec) => rec.files?.includes(rel))?.devices;
   const declaredList = recordDevices(declared, root, file);
   const source = readFileSync(join(root, file), 'utf8');
-  const pins = pinned(source);
+  const { pins, partial } = pinned(source, DEVICES);
   // a file whose source pins a device in only some tests, or several devices, is left on both (or lists several devices)
-  const expected = pins.size === 1 && !/describeOn\(\s*\w+\./.test(source) ? [...pins] : undefined;
+  const expected = pins.size === 1 && !partial ? [...pins] : undefined;
   // a selector over device data (`where`) names its devices itself: a source that pins none (it walks the selected devices) needs no list
   // while the selection stays a subset; a selector that yields every device is a list on all, as written below
   if (declared && !Array.isArray(declared) && pins.size === 0 && declaredList.length < DEVICES.length) continue;

@@ -4,14 +4,17 @@ import { createHash } from 'node:crypto';
 import { test } from 'vitest';
 import { runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
 import { FakeCompiler } from '@digi/workbench-core/library/fake-compiler.ts';
+import { FakeHeaders } from '@digi/workbench-core/modules/fake-headers.ts';
 import { createWebLibrary, type ShippedModule, type WebLibraryOptions } from '../src/transfer/web-library.ts';
 
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
-/** A .dkm header: magic, a name at 0x40 and a version at 0x34; the rest zero. */
+const headers = new FakeHeaders();
+/** A .dkm header: magic and a name at 0x40, the rest zero; `headers` decodes it as a module of that name. */
 function dkm(name: string): Uint8Array {
   const b = new Uint8Array(0xa0);
   b.set([0x44, 0x4b, 0x4d, 0x46]);
   b.set(new TextEncoder().encode(name), 0x40);
+  headers.add(b);
   return b;
 }
 const [A, B] = runtimeDeviceIds as [string, string];
@@ -32,7 +35,7 @@ const index = {
 
 function setup(
   overrides: Record<string, Uint8Array> = {},
-  options: WebLibraryOptions = {},
+  options: Partial<WebLibraryOptions> = {},
   catalog: { modules: ShippedModule[] } = index,
 ) {
   const asked: string[] = [];
@@ -51,7 +54,7 @@ function setup(
       },
       url: (p) => `/site/modules/${p}`,
     },
-    options,
+    { headers: async () => headers, ...options },
   );
   return { ...lib, asked, texts };
 }
@@ -135,7 +138,7 @@ const reader = {
     type: 'machine',
     page_sha256: null,
     files: [],
-    manifest: { id: 'em/demo', version: '1.0.0', type: 'machine', ports: [], needs: [], runtime: true },
+    manifest: { id: 'em/demo', version: '1.0.0', type: 'machine', ports: [], needs: [], requires: [], runtime: true },
     module_toml: '[module]\nid = "em/demo"\n',
   }),
 };
@@ -148,7 +151,7 @@ test('where the toolchain loads, a .dkmod is read and kept; the toolchain is loa
     {
       async load() {
         loads++;
-        return { dkmod: reader, compiler };
+        return { dkmod: reader, compiler: async () => compiler };
       },
     },
   );

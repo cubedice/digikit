@@ -4,10 +4,13 @@ import { bindModuleFiles } from '@digi/workbench-core/module-ui/module-files.ts'
 import { createPreviewChannels } from './module-channels';
 import { previewPageLoaders } from './module-page-loaders';
 import { previewSettingsSchemas } from './module-schemas';
-import { firmwarePort, midi as firmwareMidi } from './firmware-mock';
+import { firmwarePort, midi as firmwareMidi, patchkitWasm } from './firmware-mock';
+import { DkNeeds } from '@digi/workbench-core/modules/dkneeds.ts';
 import { emulator } from './tauri-mock';
 import { createPreviewSymbols } from './symbols-mock';
 import { createDesktopApps } from '../src/desktop-app';
+import { supportsDevice } from '../src/default-modules-data';
+import { resolveEdition } from '@digi/workbench-core/edition/host-edition.ts';
 import { previewHome } from './preview-home';
 import { createTauriHost } from '../src/host/tauri-host';
 import type { WorkbenchEnvironment } from '../src/workbench-environment';
@@ -17,16 +20,20 @@ import { createPreviewAnalyzer } from './analyzer-mock';
 import { previewFirmware } from './default-modules-mock';
 import { createPreviewLibrary } from './module-library';
 import { previewSessions } from './remote-mock';
+import { previewUtilizationSeed } from './emulator-mock';
 import { previewLog } from './runtime-log-mock';
 import { createPreviewNames } from './runtime-names-mock';
 import { PARAMS, SAMPLES_ROOT, bindSimApp, control, sim } from './sim';
 
-export function createWorkbenchEnvironment(): WorkbenchEnvironment {
+export async function createWorkbenchEnvironment(): Promise<WorkbenchEnvironment> {
   const query = new URLSearchParams(location.search);
   const transferFixture = PARAMS.some((name) => query.has(name)) || query.has('lib');
   const page = query.get('page') ?? (transferFixture ? 'transfer' : undefined);
   const fixture = createPreviewLibrary();
-  const stores = createPreviewStores(fixture);
+  const stores = createPreviewStores(
+    fixture,
+    patchkitWasm().then((wasm) => DkNeeds.create(wasm)),
+  );
   firmwareMidi.readCard(stores.loadedModules);
   const base = createTauriHost();
   const rpc: EmuRpc = {
@@ -49,7 +56,12 @@ export function createWorkbenchEnvironment(): WorkbenchEnvironment {
   const storage = localStorageKeyValue();
   if (sim.folder === 'none') storage.remove(SAMPLE_FOLDER_KEY);
   else storage.set(SAMPLE_FOLDER_KEY, SAMPLES_ROOT);
-  const apps = createDesktopApps(host, storage, previewSessions(stores, emulator.hasRuntime));
+  const apps = createDesktopApps(
+    host,
+    await resolveEdition(host, supportsDevice),
+    storage,
+    previewSessions(stores, emulator.hasRuntime),
+  );
   bindSimApp(apps.app);
   if (page === 'firmware') {
     apps.app.target.startOn({ kind: 'midi', port: firmwarePort });
@@ -82,6 +94,9 @@ export function createWorkbenchEnvironment(): WorkbenchEnvironment {
         },
       ),
       modulePageLoaders: previewPageLoaders,
+      ...(query.has('perfHistory')
+        ? { utilizationSeed: (now: number) => previewUtilizationSeed(now, Number(query.get('perfHistory'))) }
+        : {}),
       initialPage:
         page === 'transfer' || page === 'files' || page === 'firmware' || page === 'settings' ? page : undefined,
       ...(page === 'log'

@@ -25,11 +25,17 @@ pub const LIVE_UNLOAD: u32 = 2;
 /// dkrt_live op: replace the loaded content module that came from a store path by the file now at that path.
 pub const LIVE_RELOAD: u32 = 3;
 /// Room for the entries a caller of dkrt_capacity gives (the runtime has 20 kinds; new kinds are appended).
-pub const CAP_MAX: usize = 20;
+pub const CAP_MAX: usize = 32;
+/// Most pools of the resource ledger: the core pools, the pools of the services, and a platform pool for each hook site, slot and table that a loaded service claims. A budget value, not the size of the CAPACITY reply (CAP_MAX).
+pub const POOL_MAX: usize = 64;
+/// Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value.
+pub const CLAIM_MAX: usize = 128;
+/// Most capabilities of the flashed image in the package graph: the services built into the runtime (HANDLE_SERVICES), then the platform modules of the image's platform_set entry. A budget value: patchkit apply refuses an image whose platform modules do not fit.
+pub const PLATFORM_MAX: usize = 64;
 /// The 440 KiB module arena. It comes from the firmware heap or the static reserve according to the device profile. The device files' [limits] arena_bytes equal this size.
 pub const ARENA_BYTES: usize = 450560;
-/// The 400 KiB system package block on devices using the static reserve. On heap devices, stage 1 allocates the block from the package's placed size. The block is outside the module arena.
-pub const PACKAGE_BYTES: usize = 409600;
+/// The 456 KiB system package block on devices using the static reserve. On heap devices, stage 1 allocates the block from the package's placed size. The block is outside the module arena.
+pub const PACKAGE_BYTES: usize = 466944;
 /// The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml). 107 KiB on the fork: enough to stage the CANOPY instrument while keeping room for RELAY, Overloop, PRISM and the track keyboard.
 pub const STAGE_BYTES: usize = 109568;
 /// Machine and voice rows the runtime's tables have: the most run-time machine types a device can have (DkrtDevice.dyn_types; the runtime checks it at start).
@@ -209,7 +215,7 @@ pub const HOST_CORE_OWNED: [u32; 2] = [4, 5];
 /// The ids of the host directory the removed fills (`owner = "removed"` of `[[host_dir]]`; for `removed`, the reserved ids that resolve to nothing).
 pub const HOST_REMOVED_OWNED: [u32; 5] = [18, 19, 20, 22, 23];
 /// Provider slots of the boot plan (`[limits.format] provider_max` of sdk/sdk.toml), separate from the selection.
-pub const PROVIDER_MAX: usize = 8;
+pub const PROVIDER_MAX: usize = 12;
 
 /// dkrt_status result. The caller owns the memory; the layout only grows at the end.
 #[repr(C)]
@@ -715,7 +721,7 @@ pub struct DkrtModuleHeader {
 const _: () = assert!(size_of::<DkrtModuleHeader>() == 4, "DkrtModuleHeader size");
 const _: () = assert!(offset_of!(DkrtModuleHeader, version) == 0, "DkrtModuleHeader.version");
 
-/// One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkneeds). The need_* fields are valid when SCAN_NEEDS is set.
+/// One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields are valid when SCAN_NEEDS is set.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct DkrtScan {

@@ -25,7 +25,7 @@
 //! knobs are the function's values and its MIX the record's default). An image page painter (`image`: `loop_ui_paint`) may paint a page before the stock paint (`fxp_graph`).
 //!
 //! Everything runs in the UI task. No float arithmetic runs in an interrupt; the arithmetic is the compiler's soft float.
-pub use dkrt_sdk::records::{KIND_EFFECT, LEN_EFFECT};
+pub use dkrt_sdk::records::{KIND_EFFECT, LEN_EFFECT, SERVICE_EFFECT};
 mod aligned16;
 mod apply;
 mod facts;

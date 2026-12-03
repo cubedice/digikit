@@ -235,12 +235,9 @@ mod tests {
     /// The service looks the adapters' functions up by the hash of their names in the image's info table (the assembly test reads the table).
     #[test]
     fn the_functions_of_the_adapters_are_looked_up_by_their_names() {
-        assert_eq!(super::BIND_HASH, dkneeds::keys::name_hash("phrase_bind"));
-        assert_eq!(
-            super::UI_TICK_HASH,
-            dkneeds::keys::name_hash("phrase_ui_tick")
-        );
-        assert_eq!(super::SENDS_HASH, dkneeds::keys::name_hash("phrase_sends"));
+        assert_eq!(super::BIND_HASH, dkheader::name_hash("phrase_bind"));
+        assert_eq!(super::UI_TICK_HASH, dkheader::name_hash("phrase_ui_tick"));
+        assert_eq!(super::SENDS_HASH, dkheader::name_hash("phrase_sends"));
     }
 
     // Local owner instances exercise the same transition code as the runtime

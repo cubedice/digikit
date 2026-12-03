@@ -40,7 +40,7 @@ Facts from the code on `int/shared-gate`. Paths are relative to the repository r
   NATIVE_PAGE and NATIVE_PAGE_V2; fx owns EFFECT; lfo owns LFO_SHAPE (`generic = true`). A kind is added there and in its service only.
 - The runtime names no kind: registry walker (`registry.rs`), collector (`collect.rs`), boot planner (`plan.rs`). Layercheck `kind-free`
   enforces this (`tools/nx/layercheck.mjs`, `RT_KIND_FREE`).
-- The header table of a `.dkm` (`packages/dkneeds/src/keys.rs`) has a `KEYS` entry: per record kind, the keys the module provides, "one
+- The header table of a `.dkm` (`packages/dkheader/src/keys.rs`) has a `KEYS` entry: per record kind, the keys the module provides, "one
   owner per (kind, key)".
 - Keys today:
   - Machine keys are `hash24(<module id>:<machine id>) << 8` (`packages/patchkit/src/register.rs`).
@@ -206,7 +206,7 @@ new table family is the number of direct readers of its stored number; E0b count
    - LFO wave 7 and up: every stock reader clamps it (shows "ERR", behaves like RAND, survives save and load). It goes into the sound.
    - Filter type 16 and up: the stock loader resets it to 0. It goes into digikit's store, and the sound holds the stock filter the module names
      as its fallback (O6).
-8. **One planner rule checks keys for every kind, against the boot set and the live set.** patchkit and dkneeds read the same `KEYS` table,
+8. **One planner rule checks keys for every kind, against the boot set and the live set.** patchkit and dkheader read the same `KEYS` table,
    so the workbench refuses a clash at upload.
 9. **Services keep only domain checks**: ranges, row capacity, valid glyphs, page limits.
 10. **Every service passes the contract suite** (3.5). A service that passes it supports reload of the modules that use it.
@@ -501,7 +501,7 @@ for LFO shapes; for MACHINE and EFFECT it checks only that the kind has an owner
 (`loader/exports.rs`, `resolve(hash)`) is the lookup.
 
 What, as separate commits:
-1. `dkneeds` `Keys::first_shared_key(&self, other) -> Option<(kind, key)>` and `Keys::first_repeat(&self) -> Option<(kind, key)>` next to
+1. `dkheader` `Keys::first_shared_key(&self, other) -> Option<(kind, key)>` and `Keys::first_repeat(&self) -> Option<(kind, key)>` next to
    `has_key` (`keys.rs:534`), with host tests. The planner and E5's live-set check use them. (The workbench key check is `pk_keys_check`, E5b item 4.)
 2. `plan.rs`: `keys_clash` keeps the owner check and uses the two functions for every kind (the `is_generic` condition goes; `is_generic`
    is deleted if nothing else uses it). `settle` hands the services the keys of the modules the plan accepted only (`settle_ctx`), so a module refused with `E_PLAN_KEY` takes no number. Expose `key_refusal(t, others) -> Option<Reason>` for E5. Plan tests: duplicate machine key, duplicate
@@ -583,7 +583,7 @@ What:
    is the RESTART pattern (`admin_cmds.rs`). One job at a time; a second `CMD_RELOAD` while one is queued answers `E_BUSY`.
 2. Validation before unload: the new file is staged and checked (role, ABI, DSP checks; split out of `load_inner` as
    `check_file`), then the planner runs over the live set with the candidate in the old module's slot (`key_refusal`, E3). Keys check:
-   `Keys::first_missing_key(old, new)` (`packages/dkneeds/src/keys.rs`) refuses a new file that lacks a key of the old file (`E_RELOAD_KEYS`). The new
+   `Keys::first_missing_key(old, new)` (`packages/dkheader/src/keys.rs`) refuses a new file that lacks a key of the old file (`E_RELOAD_KEYS`). The new
    file must have the old file's module name (`E_FORMAT` otherwise: another name is another module). The planner is `plan::plan_live`: the loaded providers
    are not judged again (their rows are in the service table, which the boot's judgment refuses as a second owner) and the capacity counts that the live
    modules own start at 0 (`live_caps`), because the plan counts every live module again. The checks of the new file run as a load runs them: `reload_check` sets `CoreApi::boot_index` to the module's selection index and numbers the file's keys first (`settle` over the live set with the file in the old slot; the old keys keep their numbers), because the services' DSP checks resolve a voice's key to its type by that index and the numbering; and `CoreApi::live_op` is the owner of the module being reloaded for the whole job, so the machines service leaves the module's own voice rows out of "used by another module" in `check_types` and counts them as takeable in `check_rows`. (Without this every reload of a machine with DSP was refused with `E_DSP_TYPE`.) Nothing is unloaded before both pass.
@@ -1007,7 +1007,7 @@ Scope:
 - Check first: the Rust objects and `.dko.json` files embed no source path (a moved source would change their bytes), and `category` as above.
 
 Proof:
-- The pre-PR makes Nx discovery independent of module location and adds the [byte manifest](../TESTING.md#byte-manifests-for-repository-moves). Write the baseline before commit 1 from a clean build. Compare once the moved paths build. Verify the first commit separately as renames only. The comparison checks the freshly built object hash and strict tracked bytes with only the `source_sha256` value masked, and compares checksum-list path keys through the move map.
+- The pre-PR makes Nx discovery independent of module location and adds the [byte manifest](../../tools/nx/README.md#byte-manifests-for-repository-moves). Write the baseline before commit 1 from a clean build. Compare once the moved paths build. Verify the first commit separately as renames only. The comparison checks the freshly built object hash and strict tracked bytes with only the `source_sha256` value masked, and compares checksum-list path keys through the move map.
 - Merge gate (about an hour of checking): the manifest compare, the host stage (`typecheck`, `lint`, `fmt-check`, `test-host`, `python-checks`), `mise run test:plan` (the same targets as before, modulo renamed paths), `gate-smoke`, one named device test per device (for example `module-load` on DT2 and DN2) to show that the harness finds the moved files, `git diff -M` showing renames plus path edits only, and `core/card-guard:test-host` collecting and running the relocated `guard.test.ts` after the Vitest project roots are updated.
 - The merge-test files key on image hashes (AGENTS.md), but other device tests key on the production files of their project, their imports and packs, so a move changes their keys and they would run. The PR does not run them: it names what it skips and argues from the bytes (the targeted route; Em decides per PR). Run the full device set only at Em’s request.
 - Stop rule: any hash change stops the PR.

@@ -36,7 +36,7 @@
       "{workspaceRoot}/packages/emulator/sharc-fast-cl/**/*",
       "!{workspaceRoot}/packages/emulator/**/project.json",
       "{workspaceRoot}/tests/scenarios/dn2.json",
-      "{workspaceRoot}/devices/*.toml",
+      "sampleCardProfiles",
       "{workspaceRoot}/sdk/sdk.toml",
       "{workspaceRoot}/Cargo.toml",
       "{workspaceRoot}/Cargo.lock",
@@ -47,6 +47,7 @@
       "{workspaceRoot}/packages/control-client/**/*",
       "!{workspaceRoot}/{packages,modules}/**/{tests.rs,tests_*.rs,*_tests.rs,fake_*.rs}",
       "!{workspaceRoot}/{packages,modules}/**/tests/**/*.rs",
+      "!{workspaceRoot}/packages/**/*.md",
       "{workspaceRoot}/tools/emulator/fxcheck.py",
       "{workspaceRoot}/tools/emulator/audiocheck.py",
       "{workspaceRoot}/tools/coldfire/paramtable.py",
@@ -102,7 +103,7 @@
       ],
       "options": {
         "command": "node tools/devtools/emu-slot.mjs -- pnpm --filter @digi/regression test:fx:dt2",
-        "env": { "DIGI_JOBS": "1" },
+        "env": { "DIGI_JOBS": "1", "DIGI_EMU_DSP": "sharc" },
         "cwd": "."
       }
     },
@@ -134,7 +135,7 @@
         { "env": "SHARC_GEN_DIR" },
         { "env": "UPDATE_GOLDENS" }
       ],
-      "options": { "command": "node tools/devtools/emu-slot.mjs -- uv run python -m tools.devtools.fx_tier dt2-tier-quick", "cwd": "." }
+      "options": { "command": "node tools/devtools/emu-slot.mjs -- uv run python -m tools.devtools.fx_tier dt2-tier-quick", "env": { "DIGI_JOBS": "3", "DIGI_EMU_RUNS": "3", "DIGI_EMU_DSP": "sharc" }, "cwd": "." }
     },
     "dt2-tier-sweep": {
       "executor": "nx:run-commands",
@@ -164,7 +165,7 @@
         { "env": "SHARC_GEN_DIR" },
         { "env": "UPDATE_GOLDENS" }
       ],
-      "options": { "command": "node tools/devtools/emu-slot.mjs -- uv run python -m tools.devtools.fx_tier dt2-tier-sweep", "cwd": "." }
+      "options": { "command": "node tools/devtools/emu-slot.mjs -- uv run python -m tools.devtools.fx_tier dt2-tier-sweep", "env": { "DIGI_JOBS": "3", "DIGI_EMU_RUNS": "3", "DIGI_EMU_DSP": "sharc" }, "cwd": "." }
     }
   }
 }

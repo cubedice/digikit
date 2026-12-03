@@ -179,7 +179,10 @@ cardRigs(
   },
 );
 
-cardRigs('card safety: torn sectors', { dsp: 'zero', uploads: true, roots: RT, symbols: CARD_SYMBOLS }, (h) => {
+cardRigs(
+  'card safety: torn sectors',
+  { dsp: 'zero', uploads: true, roots: RT, symbols: CARD_SYMBOLS },
+  (h) => {
   const headerB = deviceProfile(h.device).card.store.header_b_sector;
   const claim = claimHeader(h.device);
   const torn = Buffer.concat([claim.subarray(0, 256), Buffer.alloc(256)]); // the cut came after half the sector

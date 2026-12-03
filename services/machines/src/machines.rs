@@ -21,10 +21,16 @@ use dkrt_sdk::proto::{
 use dkrt_sdk::records::KINDS_MACHINES;
 use dkrt_sdk::{E_NO_REGISTRY, OK};
 use dkrt_svc_rows::rows_info::RegState;
+use dkrt_svc_rows::RowTable;
+
+/// The platform table of the machines' parameter rows (`runtime/platform/rows/module.toml`).
+const PARAM_TABLE: &str = "machine_param_rows";
+/// The platform table of the machine-type rows (`runtime/platform/rows/module.toml`).
+const TYPE_TABLE: &str = "machine_types";
 
 /// The machines service: nothing collected, no click queued, nothing parked. The file's cell holds the one instance (`Provider::start_in`).
 pub struct Machines {
-    /// The registry state only the owner reads: the owners of the parameter and page rows and the strings the firmware's rows point at.
+    /// The registry state only the owner reads: the parameter table, the owners of the page rows and the strings the firmware's rows point at.
     reg: RegState,
     builder: Builder,
     clicks: Slots,
@@ -34,9 +40,8 @@ pub struct Machines {
     /// is made.
     pages: PageTable,
     /// The types in the machine list `start` built (`list`).
-    listed: u32,
     #[cfg(feature = "peer-audio")]
-    peer_voices: Option<crate::peer_voices::PeerVoices>,
+    peer_voices: crate::peer_voices::PeerVoices,
 }
 
 impl Machines {
@@ -50,9 +55,8 @@ impl Machines {
             parking: Parking::new(),
             applied: Applied::new(),
             pages: PageTable::new(0),
-            listed: 0,
             #[cfg(feature = "peer-audio")]
-            peer_voices: None,
+            peer_voices: crate::peer_voices::PeerVoices::absent(),
         }
     }
 
@@ -61,7 +65,7 @@ impl Machines {
         &mut self.builder
     }
 
-    /// The registry state (the owners of the parameter and page rows, the strings of the machine, parameter and page rows).
+    /// The registry state (the parameter table, the owners of the page rows, the strings of the machine, parameter and page rows).
     pub fn reg(&self) -> &RegState {
         &self.reg
     }
@@ -84,7 +88,7 @@ impl Machines {
         self.builder.commit(core, &self.reg, module, c)
     }
 
-    /// `dk_param_get` and `dk_param_set` of the file, owner half: what the call resolves to (the owner of the parameter rows is the registry state). The firmware half runs
+    /// `dk_machine_param_get` and `dk_machine_param_set` of the file, owner half: what the call resolves to (the owner of the parameter rows is the registry state). The firmware half runs
     /// outside the owner (`paramapi::read`, `paramapi::write`).
     ///
     /// # Safety
@@ -95,20 +99,37 @@ impl Machines {
         track: u32,
         word: u32,
     ) -> Result<crate::paramapi::Target, i32> {
-        self.clicks
-            .param_target(core, &self.reg.param_owner, track, word)
+        self.clicks.param_target(
+            core,
+            &self
+                .reg
+                .params
+                .consumers::<_, { crate::registry::MAX_PARAM }>(core),
+            track,
+            word,
+        )
     }
 
-    /// Give parameter row `k` an owner module, as `apply` does for a loaded module's row: the host test of the service file has no loaded module.
+    /// The owner has opened `params` (`RowTable::open` inside `start_in`): the host test of an owner made with `new`, which `start_in` did not make, gives it the table.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn own_row_for_test(&mut self, k: usize, owner: u8) {
-        self.reg.param_owner[k] = owner;
+    pub fn bind_params_for_test(&mut self, params: RowTable) {
+        self.reg.params = params;
+    }
+
+    /// The machine row of run-time type `k` (counted from the first) as the placeholder of an absent machine, as `park_absent` makes it: the host test of the service file has no
+    /// sticky number whose module is not loaded.
+    ///
+    /// # Safety
+    /// The image has the registry.
+    #[cfg(any(test, feature = "test-support"))]
+    pub unsafe fn hold_missing_for_test<C: CoreApi>(&mut self, core: &C, k: usize) {
+        let inf = dkrt_svc_rows::rows_info(core);
+        unload::reset_machine_row(core, &mut self.reg, inf, k, true);
     }
 
     /// Open the click flow as a click on a row of `owner` would (`take_click`): the host test of the service file has no loaded module to start one.
     #[cfg(any(test, feature = "test-support"))]
     pub fn open_flow_for_test(&mut self, ctx: crate::paramapi::Ctx) {
-        self.reg.param_owner[0] = ctx.owner;
         self.clicks.begin_flow(ctx);
     }
 
@@ -122,7 +143,7 @@ impl Machines {
             .expect("register");
     }
 
-    /// The click state of the machine page: the file's hooks and the exports `dk_param_get` and `dk_param_set` reach it here.
+    /// The click state of the machine page: the file's hooks and the exports `dk_machine_param_get` and `dk_machine_param_set` reach it here.
     pub fn clicks(&mut self) -> &mut Slots {
         &mut self.clicks
     }
@@ -130,7 +151,15 @@ impl Machines {
     /// The click that waits for the UI pass, taken (the owner half of the file's tick; the file runs it outside, `Click::run`). Detach has dropped a click of an unloaded module.
     pub fn take_click<C: CoreApi>(&mut self, core: &C) -> Option<crate::slots::Click> {
         // SAFETY: reads the core's parameter rows
-        unsafe { self.clicks.take_click(core, &self.reg.param_owner) }
+        unsafe {
+            self.clicks.take_click(
+                core,
+                &self
+                    .reg
+                    .params
+                    .consumers::<_, { crate::registry::MAX_PARAM }>(core),
+            )
+        }
     }
 
     /// The number of the first run-time machine type, for an owner made with `new` (`start` takes it from the image): the native pages are kept by their place in the range.
@@ -169,21 +198,6 @@ impl Machines {
         )
     }
 
-    /// The list builder's buffer size in bytes, 4 per listed type: the bytes of the patches `list_alloc` and `list_vector_end`.
-    pub fn list_bytes(&self) -> u32 {
-        self.listed * 4
-    }
-
-    /// The address of the end of the list buffer: the bytes of the patch `list_buffer_end`.
-    pub fn list_end(&self) -> u32 {
-        crate::list::list_address() + self.list_bytes()
-    }
-
-    /// The address of the list buffer: the bytes of the patch `list_buffer`.
-    pub fn list_start(&self) -> u32 {
-        crate::list::list_address()
-    }
-
     /// What `attach` handed to the per-record `apply` (read only).
     pub fn applied(&self) -> &Applied {
         &self.applied
@@ -208,17 +222,6 @@ impl Machines {
     pub unsafe fn id_taken<C: CoreApi>(core: &C, id: u32) -> bool {
         registry::type_taken(core, id)
     }
-}
-
-/// Bind the image tables the hooks read: `machines_info` into `DKRT_MF_TAB`, or the file is refused (`E_NO_REGISTRY`: no usable `core/machines` in the image); then the
-/// optional `machines_ext_info` into `DKRT_MF_EXT` (all 0 without it).
-fn bind_image<C: CoreApi>(core: &C) -> Result<(), Status> {
-    // SAFETY: both tables are this crate's; nothing reads them before the hooks are declared
-    unsafe {
-        status(info::bind(core))?;
-        ext_info::bind(core);
-    }
-    Ok(())
 }
 
 impl Default for Machines {
@@ -254,26 +257,39 @@ impl<C: CoreApi> Provider<C> for Machines {
     /// The state is made where it lives: all-zero bytes are valid for every field, and the gate is closed after (`Builder::init`) and the click state is written to its start
     /// value (the detector and the held flow are not zero). The file's `init` (bind the registry words into `DKRT_MF_TAB`, the hooks read it; `E_NO_REGISTRY` when the image has no usable `core/rows`) is this function. This is a fill and a few words, and no copy of the 5 KiB collection through the stack.
     fn start_in(core: &C, slot: &mut MaybeUninit<Machines>) -> Result<(), Status> {
-        bind_image(core)?;
+        // SAFETY: as in `start_in`
+        status(unsafe { info::bind(core) })?;
+        // the table of the machines' parameter rows: its handle is issued only now, and the table is the owner of who leases each row
+        let params = RowTable::open(core, PARAM_TABLE)?;
+        let types = RowTable::open(core, TYPE_TABLE)?;
+        // the fork's optional image table of SRC pages and modulation routes (`DKRT_MF_EXT`), all 0 without it; the runtime's query `id_taken` reads the type table
+        // SAFETY: the table is this crate's; nothing reads it before the hooks are declared
+        unsafe { ext_info::bind(core) };
+        registry::set_types(core, types);
+        // the image gives a stock order of the list and a registry that fits it (the getter's hook builds the list from the rows when it is called)
         #[cfg(not(feature = "peer-audio"))]
-        let listed = unsafe { info::build_list(core) }.ok_or(E_NO_REGISTRY)? as u32;
+        if !unsafe { crate::list::Registry::bound() }.usable() {
+            return Err(E_NO_REGISTRY);
+        }
         #[cfg(feature = "peer-audio")]
-        let (listed, voices) = (
-            0,
+        let voices =
             // SAFETY: as in `start_in`
             unsafe { crate::peer_voices::voices(core.info(dkrt_sdk::dsp_host::NAME_HASH).cast()) }
-                .map(crate::peer_voices::PeerVoices::new)
-                .ok_or(dkrt_sdk::E_NO_DSP)?,
-        );
+                .ok_or(dkrt_sdk::E_NO_DSP)?;
         let at = slot.as_mut_ptr();
         // SAFETY: every field of `Machines` is valid as zero bytes (integers, `None`, closed flags) once `init` has written the words that are not zero
         unsafe {
             at.write_bytes(0, 1);
             Builder::init(core::ptr::addr_of_mut!((*at).builder));
             core::ptr::addr_of_mut!((*at).clicks).write(Slots::new());
-            (*at).listed = listed;
+            (*at).reg.params = params;
+            (*at).reg.types = types;
             #[cfg(feature = "peer-audio")]
-            core::ptr::addr_of_mut!((*at).peer_voices).write(Some(voices));
+            // made in the slot, field by field: its payload buffers (66 KiB) must never be built or moved on the task's stack
+            crate::peer_voices::PeerVoices::init_in(
+                core::ptr::addr_of_mut!((*at).peer_voices),
+                voices,
+            );
             (*at).pages.set_first(first_reserved(core));
             // no module has filled a row yet
             crate::pagerows::init(core, &mut (*at).reg);
@@ -286,10 +302,12 @@ impl<C: CoreApi> Provider<C> for Machines {
         // SAFETY: the registry words come from the image through the core
         let inf = unsafe { dkrt_svc_rows::rows_info(core) };
         if inf.is_null() {
-            return if KINDS_MACHINES
-                .iter()
-                .all(|&(kind, _)| consumer.records(kind).next().is_none())
-            {
+            return if KINDS_MACHINES.iter().all(|&(kind, _)| {
+                consumer
+                    .records(dkrt_sdk::records::SERVICE_MACHINE, kind)
+                    .next()
+                    .is_none()
+            }) {
                 Ok(())
             } else {
                 Err(E_NO_REGISTRY)
@@ -329,12 +347,16 @@ impl<C: CoreApi> Provider<C> for Machines {
     /// The loader has put the firmware's sites back (the list patches and the rank hook restored) before `stop`: the machine selection view still caches the list it built with
     /// the patched list builder, so it is built again from the stock one. Nothing to do while the view does not exist.
     fn stop(&mut self, core: &C) {
+        // the runtime's query `id_taken` answers "taken" for every type once the table is gone
+        registry::set_types(core, RowTable::CLOSED);
         // SAFETY: the rows are the registry's; `refresh_view` reads the image's tables through the core and calls the firmware's builder
         unsafe {
-            // no module is loaded: the descriptor strings of the rows were this file's buffers, which go with it
+            // no module is loaded; the rows this service holds (the placeholders) were rewritten by the table when it removed the service (`remove_owner`): the lifecycle vacates
+            // a package before it calls `stop` (`a_package_is_vacated_before_its_stop_is_called`), so the view is built from rows that no longer point into this file
+            // the page rows are not a platform table: their strings go back to the platform's here, before the service's buffers go
             let inf = dkrt_svc_rows::rows_info(core);
             if !inf.is_null() {
-                registry::forget_descriptor_strings(core, inf);
+                crate::pagerows::forget_strings(core, inf);
             }
             selection_view::refresh_view(core)
         }
@@ -359,7 +381,7 @@ impl<C: CoreApi> Provider<C> for Machines {
                 let mut k = 0;
                 while k < registry::MAX_MACH {
                     if self.parking.missing_rows() & (1 << k) != 0
-                        && registry::mach_owner(core, k) == 0
+                        && registry::mach_owner(core, &self.reg.types, k) == 0
                     {
                         unload::reset_machine_row(core, &mut self.reg, inf, k, false);
                     }
@@ -378,7 +400,7 @@ impl<C: CoreApi> Ticker<C> for Machines {
         if phase == tick_phase::LAST {
             // the peer's voices need no placeholder rows: the host plays silence for the machine type of a retired voice
             #[cfg(feature = "peer-audio")]
-            if self.peer_voices.is_some() {
+            if self.peer_voices.present() {
                 return;
             }
             // SAFETY: the UI task runs the tick (the queued click is taken by the file's tick, outside the owner)
@@ -423,13 +445,10 @@ impl<C: CoreApi> Describe<C> for Machines {
 
 #[cfg(feature = "peer-audio")]
 impl<C: CoreApi> dkrt_abi::provider::ProcessorPart<C> for Machines {
-    const KIND: u32 = dkneeds::peer_voice::MAGIC;
+    const KIND: u32 = dkheader::peer_voice::MAGIC;
 
     fn check_processor(&self, _: &C, bytes: u32) -> Result<(), Status> {
-        self.peer_voices
-            .as_ref()
-            .ok_or(dkrt_sdk::E_NO_DSP)?
-            .check(bytes as usize)
+        self.peer_voices.check(bytes as usize)
     }
 
     /// The voice is installed for the machine type the module's machine has in the tables (`key` is its machine key): the host plays it
@@ -442,22 +461,14 @@ impl<C: CoreApi> dkrt_abi::provider::ProcessorPart<C> for Machines {
         bytes: &[u8],
     ) -> Result<(), Status> {
         let ty = crate::peer_voices::machine_type(core, key)?;
-        self.peer_voices
-            .as_mut()
-            .ok_or(dkrt_sdk::E_NO_DSP)?
-            .stage(owner, key, ty, bytes)
+        self.peer_voices.stage(owner, key, ty, bytes)
     }
 
     fn activate_processor(&mut self, _: &C, owner: ConsumerId) -> Result<bool, Status> {
-        self.peer_voices
-            .as_mut()
-            .ok_or(dkrt_sdk::E_NO_DSP)?
-            .activate(owner)
+        self.peer_voices.activate(owner)
     }
 
     fn retire_processor(&mut self, _: &C, owner: ConsumerId) -> Result<bool, Status> {
-        self.peer_voices
-            .as_mut()
-            .map_or(Ok(true), |voices| voices.retire(owner))
+        self.peer_voices.retire(owner)
     }
 }

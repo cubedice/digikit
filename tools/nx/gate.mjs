@@ -1,11 +1,14 @@
 // Scheduling policy only: native Nx still owns task dependencies and cache inputs.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FAILED_TASK_TICK, overlapOutcome, overlapPlan, runChain, runWithPrebuild } from './gate-overlap.mjs';
 import { readRuns, report, retrySummary, traceSummary } from './gate-history.mjs';
 import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
+import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
 import { levelNameOf } from './test-levels.mjs';
+import { safetyNetWarning } from './safety-net/store.mjs';
 
 const MERGE_TARGETS = [
   'lint',
@@ -37,6 +40,7 @@ const MERGE_TARGETS = [
   'python-checks',
   'python-tests',
   'python-tests-integration',
+  'python-tests-integration-selected',
   'pins',
   'fast-roots',
   'tier-quick',
@@ -69,10 +73,7 @@ export const TIERS = {
   merge: { targets: MERGE_TARGETS, access: 'rw', narrow: false, pgo: true, ownedDevice: true },
   full: {
     targets: [
-      ...MERGE_TARGETS.filter(
-        (target) => !['test-device', 'test-conformance', 'test-dsp-conformance', 'stock'].includes(target),
-      ),
-      'test-device-all',
+      ...MERGE_TARGETS.filter((target) => !['test-conformance', 'test-dsp-conformance', 'stock'].includes(target)),
       'test-conformance-all',
       'test-dsp-conformance-all',
       'stock-all',
@@ -178,6 +179,110 @@ export const baseArgs = (env = process.env) => [
   ...(env.DIGI_GATE_HEAD ? ['--head', env.DIGI_GATE_HEAD] : []),
 ];
 
+// The process groups of the commands now running. Every command runs in its own group, so the gate can stop a command and what it
+// started (Nx, the emulators) with one signal, and a signal to the gate itself can reach all of them.
+const activeGroups = new Set();
+const drainWaiters = [];
+
+export function stopActive(name = 'SIGTERM') {
+  for (const pid of activeGroups) {
+    try {
+      process.kill(-pid, name);
+    } catch {
+      /* the group is already gone */
+    }
+  }
+}
+
+// A SIGINT or SIGTERM to the gate signals every running command's group, waits for them to end (SIGKILL after `grace` ms), and exits
+// with the conventional 128 + signal number. A gate that exits any other way (a throw) leaves no group running either.
+export function installShutdown({ proc = process, exit = (code) => process.exit(code), grace = 20000 } = {}) {
+  const numbers = { SIGINT: 2, SIGTERM: 15 };
+  let stopping = false;
+  const handlers = Object.keys(numbers).map((name) => {
+    const handler = () => {
+      if (stopping) return;
+      stopping = true;
+      stopActive(name);
+      const finish = () => exit(128 + numbers[name]);
+      if (!activeGroups.size) return finish();
+      const timer = setTimeout(() => {
+        stopActive('SIGKILL');
+        finish();
+      }, grace);
+      drainWaiters.push(() => {
+        clearTimeout(timer);
+        finish();
+      });
+    };
+    proc.on(name, handler);
+    return [name, handler];
+  });
+  const onExit = () => stopActive('SIGKILL');
+  proc.on('exit', onExit);
+  return () => {
+    for (const [name, handler] of handlers) proc.off(name, handler);
+    proc.off('exit', onExit);
+  };
+}
+
+// Runs a command to its end and gives its exit status. With a tag its output is read line by line and each line
+// gets the `[tag] ` prefix, so two commands that run at once stay readable; without one it inherits the terminal.
+// `onLine` sees each output line. The command runs in its own process group: when `signal` aborts, the group gets SIGTERM (Nx and the
+// emulators shut down through their own handlers); a signal to the gate is passed on by installShutdown.
+export function spawnTagged(file, fileArgs, env, tag, { signal, onLine } = {}) {
+  return new Promise((done, fail) => {
+    const child = spawn(file, fileArgs, {
+      stdio: tag ? ['inherit', 'pipe', 'pipe'] : 'inherit',
+      env,
+      detached: true,
+    });
+    child.on('error', fail);
+    if (child.pid) activeGroups.add(child.pid);
+    const forget = () => {
+      activeGroups.delete(child.pid);
+      if (!activeGroups.size) for (const wake of drainWaiters.splice(0)) wake();
+    };
+    child.on('error', forget);
+    if (signal) {
+      const stopGroup = () => {
+        try {
+          process.kill(-child.pid, 'SIGTERM');
+        } catch {
+          /* the group is already gone */
+        }
+      };
+      if (signal.aborted) stopGroup();
+      else signal.addEventListener('abort', stopGroup, { once: true });
+    }
+    if (tag) {
+      for (const [stream, out] of [
+        [child.stdout, process.stdout],
+        [child.stderr, process.stderr],
+      ]) {
+        let rest = '';
+        stream.setEncoding('utf8');
+        stream.on('data', (chunk) => {
+          const lines = (rest + chunk).split('\n');
+          rest = lines.pop();
+          if (onLine) for (const l of lines) onLine(l);
+          if (lines.length) out.write(lines.map((l) => `[${tag}] ${l}\n`).join(''));
+        });
+        stream.on('end', () => {
+          if (rest) {
+            onLine?.(rest);
+            out.write(`[${tag}] ${rest}\n`);
+          }
+        });
+      }
+    }
+    child.on('close', (status) => {
+      forget();
+      done(status ?? 1);
+    });
+  });
+}
+
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let args = process.argv.slice(2);
   let allAffected = false;
@@ -216,13 +321,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     args = args.filter((arg) => arg !== '--wide');
     allDevices = args.includes('--all-devices');
     args = args.filter((arg) => arg !== '--all-devices');
-    process.env.DIGI_GATE_BASE ||= 'main';
+    process.env.DIGI_GATE_BASE ||= 'origin/main'; // the local main branch is stale in lanes; origin/main is what a PR merges into
     const targets = deviceByOwnership(tier, allAffected)
       ? tier.targets.filter((t) => t !== 'test-device' && t !== 'test-conformance').join(',')
       : tier.targets.join(',');
     args = tier.runMany ? ['-t', targets, ...args] : [...baseArgs(), '-t', targets, ...args];
   }
   const explain = args.includes('--explain');
+  installShutdown();
   if (tier?.pgo) {
     try {
       const warnings = pgoReport();
@@ -234,6 +340,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       }
     } catch {
       /* The PGO status is advice and never fails the gate. */
+    }
+  }
+  // The full-key safety net (tools/nx/safety-net.mjs): a one-line warning at the start and again at the end when its last run is stale.
+  if (tier && !explain) {
+    const warning = safetyNetWarning();
+    if (warning) {
+      console.log(`gate: ${warning}`);
+      process.on('exit', () => console.log(`gate: ${warning}`));
     }
   }
   // Nx prints the quiet `summary` style when it detects an AI agent, so nothing appears until the end.
@@ -294,47 +408,110 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   // The committed objects at the start: a change during the run fails the gate (object-state.mjs).
   const objectsAtStart = tier && !explain ? objectState('.') : undefined;
   const objectsMoved = () => (objectsAtStart ? changedObjects(objectsAtStart, objectState('.')) : []);
-  for (const command of [...commands, ...(ownedCommand ? [ownedCommand] : [])]) {
-    const isArea = command === ownedCommand;
+  // The host commands run one after the other. The device command (guard and rig preflight first, inside it) runs at
+  // the same time as that chain, so the emulators fill the machine while the host tasks wind down; the emulator slots
+  // (emu-slot.mjs) admit one only when its cores are idle, so the two never oversubscribe the machine. Both always run
+  // to the end: a failure in one does not stop the other, and the exit status is the first failure found.
+  // DIGI_GATE_SERIAL=1 runs them one after the other (the way before the overlap). In the overlap the device command's dependency closure
+  // is built first, in one Nx run, and the device run excludes it: two Nx runs in one worktree would race on shared outputs.
+  const plan = ownedCommand ? overlapPlan(ownedCommand, process.env) : undefined;
+  const concurrent = Boolean(ownedCommand) && !explain && !plan.serial;
+  const results = [];
+  const runCommand = async (command, { signal, onTaskFailed, host = false } = {}) => {
+    const isArea = command === plan?.device || command === plan?.prebuild || command === ownedCommand;
     const [file, fileArgs] = isArea ? command : wrap(styled(command));
-    console.log(`gate: ${file} ${fileArgs.join(' ')}`);
+    const tag = concurrent ? (isArea && !host ? 'device' : 'host') : '';
+    const say = (text) => console.log(tag ? `[${tag}] ${text}` : text);
+    say(`gate: ${file} ${fileArgs.join(' ')}`);
     const startedAt = Date.now();
     // A tier run keeps its trace in out/runs/gate/<stamp>/: Nx's task profile and the emulator slot waits.
     // NX_PROFILE is joined to the cwd by Nx, so it is passed relative.
     let traceDir;
     const env = { ...process.env };
     if (tier && !explain) {
-      traceDir = resolve('out/runs/gate', new Date(startedAt).toISOString().replace(/[:.]/g, '-'));
+      traceDir = resolve(
+        'out/runs/gate',
+        new Date(startedAt).toISOString().replace(/[:.]/g, '-') + (tag ? `-${tag}` : ''),
+      );
       mkdirSync(traceDir, { recursive: true });
       env.NX_PROFILE = relative(process.cwd(), `${traceDir}/nx-profile.json`);
       env.DIGI_TRACE_DIR = traceDir;
-      console.log(`gate: trace dir ${traceDir}`);
+      say(`gate: trace dir ${traceDir}`);
     }
-    const result = spawnSync(file, fileArgs, { stdio: 'inherit', env });
-    if (result.error) throw result.error;
-    if (tier && !explain) {
-      // Nx records the run in its task history when the command ends; the durations come from there.
-      try {
-        console.log(`gate: this run, from the Nx task history\n${report(readRuns(startedAt))}`);
-      } catch (error) {
-        console.log(`gate: no task history (${error.message})`);
-      }
-      try {
-        console.log(traceSummary(traceDir));
-      } catch (error) {
-        console.log(`gate: no trace summary (${error.message})`);
-      }
-      try {
-        console.log(retrySummary(traceDir));
-      } catch (error) {
-        console.log(`gate: no retry summary (${error.message})`);
+    // Device-test runs record their reads under <trace dir>/reads; the comparison below reports the uncovered ones.
+    const recording = traceDir ? readAuditRecording(traceDir, process.env) : undefined;
+    if (recording) Object.assign(env, recording.env);
+    if (signal?.aborted) {
+      say('gate: not started: the host part failed');
+      return { status: 143, cancelled: true, tag };
+    }
+    const onLine = onTaskFailed ? (line) => FAILED_TASK_TICK.test(line) && onTaskFailed() : undefined;
+    const status = await spawnTagged(file, fileArgs, env, tag, { signal, onLine });
+    let auditFailed = false;
+    if (recording && !signal?.aborted) {
+      const mode = readAuditMode(process.env);
+      const compare = readAuditComparison(recording, mode);
+      if (compare) {
+        say(`gate: read audit of the device-test reads (${mode === 'fail' ? 'failing' : 'report only'})`);
+        // report only: neither a gap nor a crash of the comparison fails the gate or skips what follows
+        const status = spawnSync('node', compare, { stdio: 'inherit' }).status;
+        if (status !== 0 && mode !== 'fail') say(`gate: read audit exited ${status} (report only, ignored)`);
+        auditFailed = mode === 'fail' && status !== 0;
       }
     }
-    const moved = objectsMoved();
-    if (moved.length) {
-      console.error(objectChangeMessage(moved));
-      process.exit(1);
-    }
-    if (result.status !== 0) process.exit(result.status ?? 1);
+    const result = { status, auditFailed, startedAt, traceDir, tag, cancelled: Boolean(signal?.aborted) };
+    results.push(result);
+    return result;
+  };
+  const hostChain = (onTaskFailed) => runChain(commands, (command) => runCommand(command, { onTaskFailed }));
+  let outcome;
+  if (concurrent) {
+    // The first failed host task cancels the device command (gate-overlap.mjs); its status is then not a failure of its own.
+    const overlapped = await runWithPrebuild({
+      prebuild: () => runCommand(plan.prebuild, { host: true }),
+      host: hostChain,
+      device: (signal) => runCommand(plan.device, { signal }),
+    });
+    if (overlapped.prebuildFailed)
+      console.error('gate: building the device dependencies failed; the device part did not start');
+    outcome = overlapOutcome(overlapped);
+  } else {
+    const done = await hostChain();
+    const hostFailed = done.some((r) => r.status !== 0 || r.auditFailed);
+    // --explain shows the overlapped plan: the prebuild of the shared dependencies, then the device command without them
+    if (explain && plan && !plan.serial && !hostFailed) await runCommand(plan.prebuild);
+    const device =
+      !hostFailed && ownedCommand ? await runCommand(explain && !plan.serial ? plan.device : ownedCommand) : undefined;
+    outcome = overlapOutcome({ host: done, device, cancelled: false });
   }
+  // The summaries after the run. The Nx task history is per workspace: when the two chains overlap it holds both, so it prints once, from the first start.
+  if (tier && !explain && results.length) {
+    const first = Math.min(...results.map((r) => r.startedAt));
+    // Nx records the run in its task history when the command ends; the durations come from there.
+    try {
+      console.log(`gate: this run, from the Nx task history\n${report(readRuns(first))}`);
+    } catch (error) {
+      console.log(`gate: no task history (${error.message})`);
+    }
+    for (const r of results) {
+      if (!r.traceDir) continue;
+      for (const [summary, what] of [
+        [traceSummary, 'trace summary'],
+        [retrySummary, 'retry summary'],
+      ]) {
+        try {
+          console.log((r.tag ? `[${r.tag}] ` : '') + summary(r.traceDir));
+        } catch (error) {
+          console.log(`gate: no ${what} (${error.message})`);
+        }
+      }
+    }
+  }
+  const moved = objectsMoved();
+  if (moved.length) {
+    console.error(objectChangeMessage(moved));
+    process.exit(1);
+  }
+  for (const line of outcome.lines) console.error(line);
+  if (outcome.code) process.exit(outcome.code);
 }

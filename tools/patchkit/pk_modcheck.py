@@ -4,7 +4,7 @@
     uv run python -m tools.patchkit.pk_modcheck NAME [--device dt2|dn2] [--trace]      (mise run module:check NAME)
 
 NAME is a module id (`<author/name>`) or its last part (`<name>`), or `service/<name>` for a service crate of the runtime (`services/<name>`: the structure check, `patchkit service-check`, then the crate's `rust-tests`). A machine or effect module runs the conformance suite on the SHARC-only rig
-(packages/sharc-rig-kit, docs/TESTING.md "The Vitest kit"), for its devices, then `patchkit uses set` writes its measured DSP cost. Then one pytest process runs the module's own tests: `modules/<group>/<name>/tests/**/test_*.py` and its scenarios in `tests/scenarios/*.toml` (only those run, at every tier). Module-owned Nx `test-device-all` targets (full inputs) then run their declared TypeScript device acceptance; any failing stage stops the check before size/fit.
+(packages/sharc-rig-kit, docs/TESTING.md "The Vitest kit"), for its devices, then `patchkit uses set` writes its measured DSP cost. Then one pytest process runs the module's own tests: `modules/<group>/<name>/tests/**/test_*.py` and its scenarios in `tests/scenarios/*.toml` (only those run, at every tier). Module-owned Nx `test-device` targets (uncached, `DIGIKIT_TIER=full`) then run their declared TypeScript device acceptance; any failing stage stops the check before size/fit.
 Own tests may build or launch an emulator. A service/raw module with no Python tests has its objects checked against their sources, then runs its owned device target if present. Size and fit follow only after both stages pass. This command does not prove every module loads in patched firmware.
 """
 
@@ -24,15 +24,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 from tools import python_env  # noqa: E402
-from tools.patchkit import modroots, pk_conform  # noqa: E402
+from tools.patchkit import modroots, pk_conform, pk_uses_keys  # noqa: E402
 
-USES_KEYS = ("machine_rows", "param_rows", "page_rows", "record_bytes")
+USES_KEYS = pk_uses_keys.COUNTED
 
 
 # The DSP cost of a module (docs/plans/sdk.md section 9), instructions per block, from the conformance run: the worst steady block of one voice of a machine and the
 # worst process call of an effect. They are keys of the same `[uses.<device>]` tables and become the `DSP_COST_VOICE` and `DSP_COST_FX` entries of the header table.
-COST_VOICE = "dsp_cost_voice"
-COST_FX = "dsp_cost_fx"
+COST_VOICE = pk_uses_keys.VOICE_COST
+COST_FX = pk_uses_keys.FX_COST
 
 
 def write_uses(toml_path: Path, uses: dict[str, dict[str, int]]) -> bool:
@@ -52,7 +52,7 @@ def write_uses(toml_path: Path, uses: dict[str, dict[str, int]]) -> bool:
 def _write_table(text: str, dev: str, uses: dict[str, int]) -> str:
     head = f"[uses.{dev}]"
     keys = tuple(uses)
-    want = [f"{k} = {int(uses[k])}" for k in keys]
+    want = [pk_uses_keys.line(k, uses[k]) for k in keys]
     lines = text.split("\n")
     start = next((i for i, ln in enumerate(lines) if ln.strip() == head), None)
     if start is None:
@@ -73,20 +73,20 @@ def _write_table(text: str, dev: str, uses: dict[str, int]) -> str:
     have = {
         m.group(1): m.group(2)
         for ln in body
-        if (m := re.match(r"\s*(\w+)\s*=\s*(\d+)\s*(?:#.*)?$", ln))
+        if (m := re.match(r'\s*"([\w.]+)"\s*=\s*(\d+)\s*(?:#.*)?$', ln))
     }
     if all(have.get(k) == str(int(uses[k])) for k in keys):
         return text
     # keep comments and blank lines of the table; the count lines take their place, missing ones follow the last count
     out, seen = [], set()
     for ln in body:
-        m = re.match(r"\s*(\w+)\s*=", ln)
+        m = re.match(r'\s*"([\w.]+)"\s*=', ln)
         if m and m.group(1) in keys:
             seen.add(m.group(1))
-            out.append(f"{m.group(1)} = {int(uses[m.group(1)])}")
+            out.append(pk_uses_keys.line(m.group(1), uses[m.group(1)]))
         else:
             out.append(ln)
-    missing = [w for w in want if w.split(" ")[0] not in seen]
+    missing = [w for k, w in zip(keys, want, strict=True) if k not in seen]
     trail = 0
     while out and out[-1].strip() == "":
         out.pop()
@@ -132,7 +132,9 @@ def commit_stage(mid: str, devices: list[str]) -> bool:
     )
     # The measuring build takes the device limits as its `[uses]`: the loader refuses a module whose tables are absent, zero or lower than what its
     # init declares, so a new or changed module could not be measured with its own numbers. The measured rows replace them below.
-    write_uses(manifest_path, {d: seed_uses(d) for d in devices})
+    # an effect module's rows are measured too: none are claimed while it is measured, so a count kept from an earlier measurement cannot refuse the new one
+    fx_seed = {k: 0 for k in pk_uses_keys.FX_ROWS} if "[[fx]]" in original else {}
+    write_uses(manifest_path, {d: {**seed_uses(d), **fx_seed} for d in devices})
     try:
         per = _measure(mid, devices)
     except BaseException:
@@ -158,7 +160,13 @@ def commit_stage(mid: str, devices: list[str]) -> bool:
     write_uses(
         manifest_path,
         {
-            d: {k: int(kept[d].get(k, 0)) for k in USES_KEYS}
+            d: {
+                k: int(kept[d].get(k, 0))
+                for k in (
+                    *USES_KEYS,
+                    *(f for f in pk_uses_keys.FX_ROWS if f in kept[d]),
+                )
+            }
             for d in devices
             if d not in per and d in kept
         },
@@ -248,7 +256,7 @@ def write_costs_rust(
 
     costs = measured_costs(mid, devices, since)
     for dev, c in sorted(costs.items()):
-        flags = [x for k, v in c.items() for x in (f"--{k.replace('_', '-')}", str(v))]
+        flags = [x for k, v in c.items() for x in (pk_uses_keys.COST_FLAGS[k], str(v))]
         r = patchkit.run(
             ["uses", "set", "--id", mid, "--device", dev, *flags], capture=True
         )
@@ -269,10 +277,9 @@ def seed_uses(dev: str) -> dict[str, int]:
 
     lim = pk_device.limits(dev)
     return {
-        "machine_rows": lim.machine_rows,
-        "param_rows": lim.param_rows,
-        "page_rows": lim.page_rows,
-        "record_bytes": 0,  # the loader does not check it; the measured size replaces it
+        pk_uses_keys.PARAM_ROWS: lim.param_rows,
+        pk_uses_keys.PAGE_ROWS: lim.page_rows,
+        pk_uses_keys.ARENA: 0,  # the loader does not check it; the measured size replaces it
     }
 
 
@@ -452,14 +459,14 @@ def own_device_targets(mid: str) -> list[str]:
             )
         if owner_root:
             roots[owner_root] = owner
-    return [f"{owner}:test-device-all" for owner in sorted(owners)]
+    return [f"{owner}:test-device" for owner in sorted(owners)]
 
 
 def run_device_targets(mid: str, targets: list[str], device: str | None = None) -> int:
     """Resolve the device inputs once, then schedule all owned suites through Nx: the launcher's job budget and the machine-wide emulator
     slots (tools/devtools/emu-slot.mjs) bound how many run at once, as in the gate. Without DEVICE both devices run through each
-    project's `test-device-all`. With DEVICE only that device's inputs are resolved (a missing image of the other device does not matter) and
-    only the run halves of the owners run: `test-device-all--<file>--<device>`, or `test-device-all--<device>` in a project with one test file;
+    project's `test-device`, uncached and with `DIGIKIT_TIER=full`. With DEVICE only that device's inputs are resolved (a missing image of the other device does not matter) and
+    only the run halves of the owners run: `test-device--<file>--<device>`, or `test-device--<device>` in a project with one test file;
     with none, there is nothing to run and the result is 0."""
     from tools.devtools import benchlock
     from tools.patchkit import pk_harness
@@ -476,9 +483,9 @@ def run_device_targets(mid: str, targets: list[str], device: str | None = None) 
                 pk_harness.daemon_binary(dev, syx, pgo=None)
             )
     projects = [t.rsplit(":", 1)[0] for t in targets]
-    names = ["test-device-all"]
+    names = ["test-device"]
     if device is not None:
-        pattern = re.compile(rf"^test-device-all(--.+)?--{re.escape(device)}$")
+        pattern = re.compile(rf"^test-device(--.+)?--{re.escape(device)}$")
         found: set[str] = set()
         for project in projects:
             r = subprocess.run(
@@ -512,9 +519,10 @@ def run_device_targets(mid: str, targets: list[str], device: str | None = None) 
             ",".join(names),
             "--projects",
             ",".join(projects),
+            "--skip-nx-cache",
         ],
         cwd=ROOT,
-        env=python_env({**os.environ, **binaries}),
+        env=python_env({**os.environ, **binaries, "DIGIKIT_TIER": "full"}),
     ).returncode
 
 
@@ -545,7 +553,7 @@ def device_caps(dev: str) -> dict[str, dict[str, int]]:
 
 
 def needs_lines(dkm: bytes, dev: str) -> list[str]:
-    """What a load of a packed module takes, inferred from the file (docs/design/digikit-dkm.md: `patchkit needs`, packages/dkneeds), and whether it
+    """What a load of a packed module takes, inferred from the file (docs/design/digikit-dkm.md: `patchkit needs`, packages/dkheader), and whether it
     fits the empty device DEV (the fit rule, `dkneeds.fit`)."""
     from tools.device import dkneeds
 

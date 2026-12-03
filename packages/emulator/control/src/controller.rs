@@ -42,8 +42,11 @@ use crate::{
     load,
     proto::{Params, RpcError, RpcResult, base64, code},
     runtime_patch,
-    snapshot_store::SnapshotStore,
+    snapshot_store::{BootClaim, BootWait, SNAPSHOT_FORMAT, SnapshotStore, claim_boot_for},
 };
+
+mod busy;
+mod checkpoint;
 
 pub const MAX_SYX: usize = 32 * 1024 * 1024;
 /// Guest instructions NO is held when the controller closes the boot modal.
@@ -386,6 +389,9 @@ pub fn load_scenario(spec: &str) -> Result<Scenario, String> {
     }
 }
 
+/// The audio inputs for the firmware with the given base SHA-256 (hex), or why there are none.
+pub type AudioResolver = Arc<dyn Fn(&str) -> Result<AudioOptions, String> + Send + Sync>;
+
 pub struct Config {
     pub audio: Option<AudioOptions>,
     /// The desktop analyzer source, when the host supplies one.
@@ -394,6 +400,9 @@ pub struct Config {
     /// the second generated core: a firmware loaded for one of them boots coupled (audio, DSP, restart) instead of
     /// ColdFire only. Matched by the firmware the inputs were made for (`SOURCE.json`, else `expected_syx`).
     pub audio_alt: Vec<AudioOptions>,
+    /// Resolves the audio inputs per firmware load from the base firmware's SHA-256 (the desktop app, from the device profile).
+    /// An `Err` is reported as an `audio.unavailable` event and the load runs ColdFire only. None: `audio` and `audio_alt` apply.
+    pub audio_resolver: Option<AudioResolver>,
     pub scenario: Option<ScenarioSetup>,
     pub mode: Mode,
     /// The run directory. Patched-firmware snapshots are cached in `Config::snapshot_dir`, else `<run_dir>/patched`, or in `DIGI_SNAPSHOT_DIR` when it is set
@@ -405,10 +414,6 @@ pub struct Config {
     pub events: Events,
     /// Called on the controller thread when `quit` arrives, after the reply.
     pub on_quit: Option<Box<dyn Fn() + Send>>,
-    /// Keep the last loaded card in `<run_dir>/cards/last.json` and mount it
-    /// again when a DT2 firmware is loaded without a card (the desktop app;
-    /// off for scenarios and tests, which must not depend on earlier runs).
-    pub remember_card: bool,
     /// Free running without a DSP audio session (a ColdFire-only runtime, as a DT2 opened in a session that has the DN2's audio inputs)
     /// waits for the wall clock: one emulated second per second. Without it such a runtime runs as fast as the CPU allows (about 20 times
     /// real time), and a mouse click on the faceplate lasts seconds of emulated time: the firmware sees a long press, so SETTINGS opens
@@ -434,6 +439,11 @@ pub struct Config {
     /// None meaning on. On: coupled DSP audio when its inputs are set, a peer CPU that runs its program. Off: no DSP session, and the
     /// mailbox responder for a peer CPU. A webview reads it as `status.dsp_flag` and adopts it instead of its own saved choice.
     pub dsp: Option<bool>,
+    /// Where runtime patching caches patched images (default `<repo root>/out/runtime-cache`); the desktop app uses its state directory.
+    pub runtime_cache_dir: Option<PathBuf>,
+    /// Where +Drive exports and mirror backups go when the request names none. `$DIGI_PLUSDRIVE_OUT` still wins;
+    /// None: `out/plusdrive`.
+    pub plusdrive_out_dir: Option<PathBuf>,
 }
 
 /// A +Drive folder and what to do with the firmware's changes to its card.
@@ -452,13 +462,13 @@ impl Config {
             audio,
             pcm_source: None,
             audio_alt: Vec::new(),
+            audio_resolver: None,
             scenario: None,
             mode: Mode::Ui,
             run_dir: PathBuf::from("out/native/run"),
             snapshot_dir: None,
             events: Events::default(),
             on_quit: None,
-            remember_card: false,
             playback: false,
             pace_free: false,
             card_folder: None,
@@ -466,6 +476,8 @@ impl Config {
             device_folders: None,
             repo_root: None,
             dsp: None,
+            runtime_cache_dir: None,
+            plusdrive_out_dir: None,
         }
     }
 }
@@ -475,6 +487,8 @@ impl Config {
 pub struct Handle {
     sender: mpsc::Sender<Command>,
     events: Events,
+    /// Set by the controller while a job (a step run, a card or a patched boot) is running.
+    working: Arc<AtomicBool>,
 }
 
 impl Handle {
@@ -484,9 +498,19 @@ impl Handle {
     pub fn events(&self) -> &Events {
         &self.events
     }
+    /// Whether a job is running now. A long job asks nothing of its clients, so this counts as activity for `--idle-exit`.
+    pub fn working(&self) -> bool {
+        self.working.load(Ordering::Relaxed)
+    }
     /// Run one protocol method and wait for its result. A job method
     /// (`step`, `run_until`, a cold-boot `firmware.load`) answers when it ends.
     pub fn call(&self, method: &str, params: Value) -> RpcResult {
+        self.call_within(method, params, None)
+    }
+
+    /// `call`, giving up after `limit` of wall time with a `TIMEOUT` error. The method keeps running in the controller: a caller that
+    /// gives up on a job method cancels it (`job.cancel`).
+    pub fn call_within(&self, method: &str, params: Value, limit: Option<Duration>) -> RpcResult {
         let (reply, response) = mpsc::channel();
         self.sender
             .send(Command::Rpc {
@@ -495,9 +519,18 @@ impl Handle {
                 reply,
             })
             .map_err(|_| RpcError::io("emulator controller stopped"))?;
-        response
-            .recv()
-            .map_err(|_| RpcError::io("emulator controller dropped the reply"))?
+        let dropped = || RpcError::io("emulator controller dropped the reply");
+        match limit {
+            None => response.recv().map_err(|_| dropped())?,
+            Some(limit) => match response.recv_timeout(limit) {
+                Ok(result) => result,
+                Err(mpsc::RecvTimeoutError::Timeout) => Err(RpcError::new(
+                    code::TIMEOUT,
+                    format!("{method} did not finish within {} s", limit.as_secs()),
+                )),
+                Err(mpsc::RecvTimeoutError::Disconnected) => Err(dropped()),
+            },
+        }
     }
 }
 
@@ -505,11 +538,24 @@ impl Handle {
 pub fn spawn(config: Config) -> (Handle, thread::JoinHandle<()>) {
     let (sender, receiver) = mpsc::channel();
     let events = config.events.clone();
+    let working = Arc::new(AtomicBool::new(false));
+    let shared = Arc::clone(&working);
     let join = thread::Builder::new()
         .name("digi-controller".into())
-        .spawn(move || Actor::new(receiver, config).run())
+        .spawn(move || {
+            let mut actor = Actor::new(receiver, config);
+            actor.working = shared;
+            actor.run();
+        })
         .expect("spawn controller thread");
-    (Handle { sender, events }, join)
+    (
+        Handle {
+            sender,
+            events,
+            working,
+        },
+        join,
+    )
 }
 
 /// What the controller knows about the firmware it is running.
@@ -614,6 +660,22 @@ struct Loaded {
     card: Option<PathBuf>,
     base_analysis: Option<Analysis>,
     current_analysis: Option<Analysis>,
+    /// What the key of this load's ready pair came from, without the card: `checkpoint` publishes under the key the next load of the
+    /// same card computes. `None` unless a coupled patched load installed the runtime.
+    pair: Option<PairInputs>,
+}
+
+/// The inputs of a ready pair's key besides the card (see `patched_pair_key`): what a later load of the same firmware repeats.
+/// The soft-reset overlay and the kept RAM of a boot that followed a guest reset are not here: a fresh load has none.
+#[derive(Clone)]
+#[cfg_attr(not(feature = "sharc"), allow(dead_code))]
+struct PairInputs {
+    main_sha: String,
+    image: PathBuf,
+    cold_state: PathBuf,
+    stable_extra: Vec<u8>,
+    deliver_exceptions: bool,
+    initial_buttons: Vec<(u8, bool)>,
 }
 
 impl Loaded {
@@ -626,6 +688,7 @@ impl Loaded {
             card,
             base_analysis: None,
             current_analysis: None,
+            pair: None,
         }
     }
     /// A patched image loaded as stock (the daemon's command line) is its own base here. Its patch record names the real base:
@@ -711,6 +774,8 @@ enum JobKind {
         cache: Option<PathBuf>,
         limit: u64,
     },
+    /// Step to a quiet point and save the running pair (`checkpoint.rs`).
+    Checkpoint(checkpoint::CheckpointJob),
 }
 
 struct Job {
@@ -782,6 +847,8 @@ struct Actor {
     audio_default: Option<AudioOptions>,
     /// The ready inputs of other devices (`Config::audio_alt`): a firmware of one of them boots coupled on its own DSP.
     audio_alt: Vec<AudioOptions>,
+    /// Per-load audio inputs from the host (`Config::audio_resolver`); when set it replaces `audio_default`/`audio_alt`.
+    audio_resolver: Option<AudioResolver>,
     run_dir: PathBuf,
     snapshot_dir: Option<PathBuf>,
     events: Events,
@@ -791,13 +858,19 @@ struct Actor {
     /// DSP blocks, instructions and idle-skipped instructions the worker had counted when `sharc.profile` started counting.
     sharc_profile_base: (u64, u64, u64),
     /// `cf.profile` and `sharc.profile` were switched on and not off since: a new runtime (firmware load, restart) starts them again.
+    #[cfg(feature = "cf-profile")]
     cf_profile_wanted: bool,
+    #[cfg(feature = "cf-profile")]
     cf_profile_peer_wanted: bool,
+    #[cfg(feature = "sharc-profile")]
     sharc_profile_wanted: bool,
     /// How many times a new runtime re-armed each profile since the last explicit `enable` of that profile: the counters of a
     /// read restarted that many times, and the reader can tell its recording has a gap.
+    #[cfg(feature = "cf-profile")]
     cf_profile_restarts: u64,
+    #[cfg(feature = "cf-profile")]
     cf_profile_peer_restarts: u64,
+    #[cfg(feature = "sharc-profile")]
     sharc_profile_restarts: u64,
     /// The session id the webview protocol checks.
     session: u64,
@@ -818,6 +891,8 @@ struct Actor {
     card_job: Option<CardJob>,
     /// A patched MAIN being cold booted with DSP audio on a worker thread.
     patch_job: Option<PatchJob>,
+    /// Shared with `Handle::working`.
+    working: Arc<AtomicBool>,
     /// The last card job's outcome, for `card.status`.
     card_last: Value,
     /// The +Drive folder the loaded card was built from, with the card image it belongs to:
@@ -843,7 +918,6 @@ struct Actor {
     auto_no: bool,
     /// `firmware.load {auto_no}`: press NO once the runtime it installs is ready.
     want_auto_no: bool,
-    remember_card: bool,
     /// `Config::playback`.
     host_playback: bool,
     /// `Config::pace_free`.
@@ -853,6 +927,10 @@ struct Actor {
     /// Taken by the first load that mounts a card image.
     startup_card_folder: Option<CardSource>,
     repo_root: Option<PathBuf>,
+    /// `Config::runtime_cache_dir`.
+    runtime_cache_dir: Option<PathBuf>,
+    /// `Config::plusdrive_out_dir`.
+    plusdrive_out_dir: Option<PathBuf>,
     /// The last guest flash that installed the current image. Explicit loads drop the receipt.
     flash_boot: Option<FlashBoot>,
     /// The ready state `dev.reload` restores before it writes module code (see `rpc_dev_reload`).
@@ -966,6 +1044,7 @@ impl Actor {
             rx,
             audio_default: config.audio.clone(),
             audio_alt: config.audio_alt,
+            audio_resolver: config.audio_resolver,
             audio: config.audio.filter(|_| config.dsp != Some(false)),
             run_dir: config.run_dir,
             snapshot_dir: config.snapshot_dir,
@@ -974,11 +1053,17 @@ impl Actor {
             runtime: None,
             pcm_source: config.pcm_source,
             sharc_profile_base: (0, 0, 0),
+            #[cfg(feature = "cf-profile")]
             cf_profile_wanted: false,
+            #[cfg(feature = "cf-profile")]
             cf_profile_peer_wanted: false,
+            #[cfg(feature = "sharc-profile")]
             sharc_profile_wanted: false,
+            #[cfg(feature = "cf-profile")]
             cf_profile_restarts: 0,
+            #[cfg(feature = "cf-profile")]
             cf_profile_peer_restarts: 0,
+            #[cfg(feature = "sharc-profile")]
             sharc_profile_restarts: 0,
             session: 0,
             epoch: 0,
@@ -997,6 +1082,7 @@ impl Actor {
             held_leds: None,
             card_job: None,
             patch_job: None,
+            working: Arc::new(AtomicBool::new(false)),
             card_last: json!({"state": "idle"}),
             card_folder: None,
             mirror: None,
@@ -1018,12 +1104,13 @@ impl Actor {
             next_auto: None,
             auto_no: false,
             want_auto_no: false,
-            remember_card: config.remember_card,
             host_playback: config.playback,
             pace_free: config.pace_free,
             pace_anchor: None,
             startup_card_folder: config.card_folder,
             repo_root: config.repo_root,
+            runtime_cache_dir: config.runtime_cache_dir,
+            plusdrive_out_dir: config.plusdrive_out_dir,
             flash_boot: None,
             reload: None,
             maps_cache: None,
@@ -1051,6 +1138,15 @@ impl Actor {
     /// The launch audio options of the device whose firmware has SHA-256 `base_sha` (the stock image a patched one is made from): the
     /// default or the alternate whose ready inputs were made for it, else the default (which then reports why it cannot be used).
     fn audio_for_base(&self, base_sha: &str) -> Option<AudioOptions> {
+        if let Some(resolver) = &self.audio_resolver {
+            return match resolver(base_sha) {
+                Ok(options) => Some(options),
+                Err(reason) => {
+                    self.emit("audio.unavailable", json!({"reason": reason}));
+                    None
+                }
+            };
+        }
         let default = self.audio_default.as_ref();
         default
             .into_iter()
@@ -1270,8 +1366,15 @@ impl Actor {
         }
     }
 
+    /// Tell `Handle::working` whether a job is running.
+    fn publish_working(&self) {
+        let working = self.job.is_some() || self.card_job.is_some() || self.patch_job.is_some();
+        self.working.store(working, Ordering::Relaxed);
+    }
+
     fn run(mut self) {
         while !self.quit {
+            self.publish_working();
             self.poll_card();
             self.poll_patch();
             self.mirror_tick();
@@ -1660,60 +1763,13 @@ impl Actor {
         if bytes.len() > MAX_SYX {
             return Err("firmware image exceeds 32 MiB cache limit".into());
         }
-        let mounted = if image.is_none() {
-            self.remembered_card(&bytes)
-        } else {
-            None
-        };
-        let (runtime, error, image) = match mounted {
-            Some((last, paths)) => {
-                let mut audio = self.audio.clone();
-                if let (Some(audio), true) = (audio.as_mut(), paths.ready_cached()) {
-                    audio.snapshot = paths.snapshot();
-                    audio.state = paths.dsp_state();
-                }
-                let synced = self.card_synced(Some(&paths.image));
-                match runtime_from(
-                    &bytes,
-                    Some(paths.image.clone()),
-                    audio.as_ref(),
-                    self.host_playback,
-                    synced,
-                ) {
-                    Ok((runtime, error)) => {
-                        self.audio = audio;
-                        self.card_last = json!({
-                            "state": "ready", "phase": "ready", "message": "Card mounted",
-                            "fraction": 1.0, "key": paths.key, "name": last.name,
-                            "samples": last.samples, "auto": true,
-                            "card": paths.image.display().to_string(),
-                        });
-                        (runtime, error, Some(paths.image))
-                    }
-                    // A cache that no longer boots: start without a card.
-                    Err(_) => {
-                        let (runtime, error) = runtime_from(
-                            &bytes,
-                            None,
-                            self.audio.as_ref(),
-                            self.host_playback,
-                            false,
-                        )?;
-                        (runtime, error, None)
-                    }
-                }
-            }
-            None => {
-                let (runtime, error) = runtime_from(
-                    &bytes,
-                    image.clone(),
-                    self.audio.as_ref(),
-                    self.host_playback,
-                    self.card_synced(image.as_deref()),
-                )?;
-                (runtime, error, image)
-            }
-        };
+        let (runtime, error) = runtime_from(
+            &bytes,
+            image.clone(),
+            self.audio.as_ref(),
+            self.host_playback,
+            self.card_synced(image.as_deref()),
+        )?;
         self.adopt_card_folder(image.as_ref());
         self.loaded = Some(Loaded::stock(bytes, image));
         self.install(runtime, error);
@@ -1787,29 +1843,12 @@ impl Actor {
         });
     }
 
-    /// The card `last.json` names, when it is this DT2 firmware's and its
-    /// cache is whole (with audio the ready state must be cached too: a cold
-    /// boot is never started here).
-    fn remembered_card(&self, syx: &[u8]) -> Option<(cards::LastCard, CardPaths)> {
-        if !self.remember_card || plusdrive_format::Dt2Seed::from_syx(syx).is_err() {
-            return None;
-        }
-        let last = cards::read_last(&self.run_dir)?;
-        if last.firmware_sha256 != cards::sha256_hex(syx) {
-            return None;
-        }
-        let paths = CardPaths::new(&self.run_dir, &last.key);
-        let whole = paths.image.is_file()
-            && (self.audio.as_ref().is_none_or(|a| a.zero) || paths.ready_cached());
-        whole.then_some((last, paths))
-    }
-
     /// The card of an image loaded without a `card` parameter, first match:
     /// 1. the running card of the same device when the user chose it (samples picked in the app): it stays;
     /// 2. a card built from the device's folder (`plus_drive/<device>/` or the user's choice) when the folder holds something the
     ///    device's card takes: built again from the folder as it is now (cached by content), so a new folder applies at a load;
-    /// 3. a DT2 image: the running DT2's card, else the card remembered for this stock firmware. An image of another device never
-    ///    gets the DT2's card (opening a DN2 file in a DT2 session must not mount it).
+    /// 3. a DT2 image: the running DT2's card. An image of another device never gets the DT2's card (opening a DN2 file in a DT2
+    ///    session must not mount it).
     /// `stock` is the unpatched image when `bytes` is a patched one: the card belongs to the stock firmware.
     fn default_card(&mut self, bytes: &[u8], stock: Option<&[u8]>) -> Option<PathBuf> {
         self.next_auto = None;
@@ -1831,10 +1870,34 @@ impl Actor {
         if device != "dt2" {
             return None;
         }
-        running.or_else(|| {
-            self.remembered_card(stock.unwrap_or(bytes))
-                .map(|(_, paths)| paths.image)
-        })
+        running
+    }
+
+    /// The folder a card of `device` is built from, with the files it takes: the device's folder (the user's choice, the launcher's,
+    /// else `plus_drive/<device>/`) when it exists and holds something the device's card takes.
+    fn device_card_folder(&self, device: &str) -> Option<(PathBuf, Vec<String>)> {
+        if !self.device_cards {
+            return None;
+        }
+        let dir = self.folders.folder(device).filter(|d| d.is_dir())?;
+        let files = cards::device_files(device, &dir)
+            .ok()
+            .filter(|f| !f.is_empty())?;
+        Some((dir, files))
+    }
+
+    /// `card.device_folder {device}`: `{folder}`, the folder a load of `device` builds its card from (null: none). A host that builds
+    /// a card of its own (the desktop's new workspace) seeds it from the same folder.
+    fn rpc_card_device_folder(&self, p: &Params) -> RpcResult {
+        let device = p.str("device")?;
+        if !device_ok(device) {
+            return Err(RpcError::bad_params(format!(
+                "not a device name: {device:?}"
+            )));
+        }
+        Ok(
+            json!({"folder": self.device_card_folder(device).map(|(dir, _)| dir.display().to_string())}),
+        )
     }
 
     /// Build (or reuse) the card of `device`'s folder. A folder with nothing for the card, or a build that fails, gives no card (the
@@ -1845,13 +1908,7 @@ impl Actor {
         syx: &[u8],
         stock: bool,
     ) -> Option<PathBuf> {
-        if !self.device_cards {
-            return None;
-        }
-        let dir = self.folders.folder(device).filter(|d| d.is_dir())?;
-        let files = cards::device_files(device, &dir)
-            .ok()
-            .filter(|f| !f.is_empty())?;
+        let (dir, files) = self.device_card_folder(device)?;
         // The card belongs to the stock firmware: a patched image that was not patched here names its base in its patch record.
         let found;
         let syx = if stock {
@@ -2116,6 +2173,7 @@ impl Actor {
                 JobKind::Until(Until::Icount(n)) => n.saturating_sub(icount),
                 JobKind::Until(Until::Frames(_)) => budget,
                 JobKind::Boot { limit, .. } => limit.saturating_sub(icount),
+                JobKind::Checkpoint(job) => job.budget(icount),
             });
         }
         if let Some(next) = self.schedule.first() {
@@ -2147,6 +2205,9 @@ impl Actor {
     /// Whether the active job is finished before another chunk.
     fn job_progress(&mut self) -> Option<RpcResult> {
         let job = self.job.as_ref()?;
+        if matches!(job.kind, JobKind::Checkpoint(_)) {
+            return self.checkpoint_progress();
+        }
         let runtime = self.runtime.as_mut()?;
         let icount = runtime.icount();
         if let Some(limit) = job.wall_limit
@@ -2161,6 +2222,7 @@ impl Actor {
             }
             JobKind::Until(Until::Icount(n)) => (icount >= *n).then(|| Ok(json!({}))),
             JobKind::Until(Until::Frames(n)) => (frames(runtime) >= *n).then(|| Ok(json!({}))),
+            JobKind::Checkpoint(_) => None,
             JobKind::Boot { cache, limit } => {
                 if runtime.status().ready {
                     self.boot_resets = 0;
@@ -2303,6 +2365,7 @@ impl Actor {
                 .map(|audio| Some(json!({ "audio": audio }))),
             "state.digest" => self.rpc_state_digest(&p).map(Some),
             "state.save" => self.rpc_state_save(&p).map(Some),
+            "checkpoint" => self.rpc_checkpoint(&p, &reply),
             "state.load" => self.rpc_state_load(&p).map(Some),
             "pcm.tap" => self.rpc_pcm_tap(&p).map(Some),
             "cf.profile" => self.rpc_cf_profile(&p).map(Some),
@@ -2314,6 +2377,7 @@ impl Actor {
             "card.load" => self.rpc_card_load(&p, &reply),
             "card.status" => Ok(Some(self.card_status())),
             "card.folder" => self.rpc_card_folder().map(Some),
+            "card.device_folder" => self.rpc_card_device_folder(&p).map(Some),
             "card.folder_set" => self.rpc_card_folder_set(&p).map(Some),
             "card.sync" => self.rpc_card_sync().map(Some),
             "card.reset_overlay" => self.rpc_card_reset_overlay().map(Some),
@@ -2365,10 +2429,7 @@ impl Actor {
     fn rpc_state_save(&mut self, p: &Params) -> RpcResult {
         let path = PathBuf::from(p.str("path")?);
         if self.job.is_some() {
-            return Err(RpcError::new(
-                code::BUSY,
-                "a job is running; wait for it before saving",
-            ));
+            return Err(self.busy("saving"));
         }
         let runtime = self.runtime.as_mut().ok_or_else(RpcError::no_firmware)?;
         save_cache(runtime, &path)?;
@@ -2384,10 +2445,7 @@ impl Actor {
     fn rpc_state_load(&mut self, p: &Params) -> RpcResult {
         let path = PathBuf::from(p.str("path")?);
         if self.job.is_some() {
-            return Err(RpcError::new(
-                code::BUSY,
-                "a job is running; wait for it before loading",
-            ));
+            return Err(self.busy("loading"));
         }
         let runtime = self.runtime.as_mut().ok_or_else(RpcError::no_firmware)?;
         if runtime.icount() != 0 {
@@ -2420,7 +2478,7 @@ impl Actor {
         label: &'static str,
     ) -> Result<(), RpcError> {
         if self.job.is_some() {
-            return Err(RpcError::new(code::BUSY, "another job is running"));
+            return Err(self.busy(""));
         }
         self.job = Some(Job {
             kind,
@@ -2659,8 +2717,14 @@ impl Actor {
             .ok_or("no runtime")?;
         let base = plusdrive_format::export::FileImage::open(&image)?;
         let mut options = plusdrive_format::export::Options::new(out.unwrap_or_else(|| {
-            std::env::var_os("DIGI_PLUSDRIVE_OUT")
-                .map_or_else(|| PathBuf::from("out/plusdrive"), PathBuf::from)
+            std::env::var_os("DIGI_PLUSDRIVE_OUT").map_or_else(
+                || {
+                    self.plusdrive_out_dir
+                        .clone()
+                        .unwrap_or_else(|| PathBuf::from("out/plusdrive"))
+                },
+                PathBuf::from,
+            )
         }));
         options.prune = prune;
         options.include_working_project = working_project;
@@ -2867,8 +2931,14 @@ impl Actor {
             let stamp = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());
-            let out = std::env::var_os("DIGI_PLUSDRIVE_OUT")
-                .map_or_else(|| PathBuf::from("out/plusdrive"), PathBuf::from);
+            let out = std::env::var_os("DIGI_PLUSDRIVE_OUT").map_or_else(
+                || {
+                    self.plusdrive_out_dir
+                        .clone()
+                        .unwrap_or_else(|| PathBuf::from("out/plusdrive"))
+                },
+                PathBuf::from,
+            );
             let backup = out.join("backup").join(format!("mirror-{stamp}"));
             let mut seen = self
                 .mirror
@@ -2997,7 +3067,7 @@ impl Actor {
     /// Returns `{overlay, set_aside}` (`set_aside` is null when the card has no overlay).
     fn rpc_card_reset_overlay(&mut self) -> RpcResult {
         if self.job.is_some() || self.card_job.is_some() || self.patch_job.is_some() {
-            return Err(RpcError::new(code::BUSY, "another job is running"));
+            return Err(self.busy(""));
         }
         let image = self
             .loaded
@@ -3080,10 +3150,7 @@ impl Actor {
                 || self.card_job.is_some()
                 || self.job.is_some()
             {
-                return Err(RpcError::new(
-                    code::BUSY,
-                    "a job is running; wait for it before sending USB MIDI",
-                ));
+                return Err(self.busy("sending USB MIDI"));
             }
         }
         let data = bytes_param(p)?;
@@ -3338,10 +3405,7 @@ impl Actor {
         let rejected =
             |m: String| RpcError::new(code::FIRMWARE_REJECTED, format!("dev.reload: {m}"));
         if self.job.is_some() || self.patch_job.is_some() {
-            return Err(RpcError::new(
-                code::BUSY,
-                "a job is running; wait for it before dev.reload",
-            ));
+            return Err(self.busy("dev.reload"));
         }
         let loaded = self.loaded.as_ref().ok_or_else(RpcError::no_firmware)?;
         let current = loaded.current.clone();
@@ -4045,10 +4109,7 @@ impl Actor {
     ) -> Result<Option<Value>, RpcError> {
         let rejected = |m: String| RpcError::new(code::FIRMWARE_REJECTED, m);
         if self.job.is_some() || self.patch_job.is_some() {
-            return Err(RpcError::new(
-                code::BUSY,
-                "a job is running; wait for it before loading firmware",
-            ));
+            return Err(self.busy("loading firmware"));
         }
         if bytes.len() > MAX_SYX {
             return Err(rejected("firmware image exceeds 32 MiB".into()));
@@ -4111,7 +4172,9 @@ impl Actor {
             let started = Instant::now();
             let patch_error = |m: String| rejected(format!("runtime patch: {m}"));
             let root = runtime_patch::find_root(self.repo_root.as_deref()).map_err(&patch_error)?;
-            match runtime_patch::prepare(&root, &bytes, set).map_err(&patch_error)? {
+            match runtime_patch::prepare(&root, self.runtime_cache_dir.as_deref(), &bytes, set)
+                .map_err(&patch_error)?
+            {
                 runtime_patch::Outcome::AlreadyPatched => {
                     runtime_report =
                         Some(json!({"patched": false, "reason": "the input has a patch record"}));
@@ -4462,6 +4525,7 @@ impl Actor {
             card,
             base_analysis: base_analysis.clone(),
             current_analysis: Some(new.clone()),
+            pair: None,
         });
         self.install(runtime, error);
         self.emit("session.changed", json!({"reason": "firmware.load"}));
@@ -4572,9 +4636,9 @@ impl Actor {
         );
         let zero = self.audio.as_ref().is_some_and(|audio| audio.zero);
         let mode = if zero { "-zero" } else { "" };
-        let cache = self
-            .snapshot_root()
-            .join(format!("{main_sha}{card_key}{mode}.snap"));
+        let cache = self.snapshot_root().join(format!(
+            "{main_sha}{card_key}-f{SNAPSHOT_FORMAT}{mode}.snap"
+        ));
         // With coupled audio inputs for the base: boot the ColdFire and the
         // DSP together (or restore the cached pair).
         match self.load_patched_coupled(
@@ -4588,7 +4652,9 @@ impl Actor {
             initial_buttons,
             reply,
         )? {
+            #[cfg(feature = "sharc")]
             CoupledLoad::Done => return Ok(false),
+            #[cfg(feature = "sharc")]
             CoupledLoad::Started => return Ok(true),
             CoupledLoad::Unavailable(why) => {
                 if initial_buttons.is_some() {
@@ -4703,6 +4769,7 @@ impl Actor {
             card,
             base_analysis: None,
             current_analysis: Some(new),
+            pair: None,
         });
         self.install(runtime, error);
         self.reset_overlay = None;
@@ -4745,8 +4812,10 @@ fn decode_hex(text: &str) -> Result<Vec<u8>, String> {
 /// What `load_patched_coupled` did.
 enum CoupledLoad {
     /// Installed now (a cached ready pair).
+    #[cfg(feature = "sharc")]
     Done,
     /// A worker is cold booting; the reply comes when it is ready.
+    #[cfg(feature = "sharc")]
     Started,
     /// No coupled inputs for this base; the ColdFire-only path takes over.
     Unavailable(String),
@@ -4765,6 +4834,24 @@ struct PatchInstall {
     report: Value,
     /// The cold boot ran with the DSP patch already applied: the saved DSP state has it.
     dsp_in_boot: bool,
+    pair: Option<PairInputs>,
+}
+
+/// Drop an unusable cached pair. Rename it aside first, then remove it: another lane may have republished meanwhile, and a rename
+/// never leaves a mixed pair. A missing entry is fine.
+fn discard_pair(pair: &Path) {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let aside = pair.with_file_name(format!(
+        "{}.bad-{}-{nanos}",
+        pair.file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+        std::process::id()
+    ));
+    if std::fs::rename(pair, &aside).is_ok() {
+        let _ = std::fs::remove_dir_all(&aside);
+    }
 }
 
 /// What a finished coupled cold boot reports.
@@ -4773,10 +4860,13 @@ struct PatchBooted {
     frames: usize,
     wall_seconds: f64,
     dsp_start_seconds: f64,
+    /// Seconds this load waited for another process's boot of the same entry; set when it restored that entry instead of booting.
+    waited_seconds: Option<f64>,
 }
 
 const PHASE_DSP: u8 = 0;
 const PHASE_COLDFIRE: u8 = 1;
+#[cfg(feature = "sharc")]
 const PHASE_STARTING: u8 = 2;
 
 struct PatchJob {
@@ -4805,7 +4895,7 @@ struct PatchJob {
 /// it is derived from the inputs that make the card, so the same card in two worktrees gives the same key without hashing its bytes.
 /// A card without `card.key` (a desktop card, a custom image) falls back to its path and mtime with a `p:` prefix. Such an entry
 /// never matches in another worktree: it can miss, never restore a wrong state.
-fn card_identity(card: &Path) -> Option<String> {
+pub fn card_identity(card: &Path) -> Option<String> {
     use sha2::{Digest, Sha256};
     let meta = std::fs::metadata(card).ok()?;
     let overlay = std::fs::read(overlay_path(card))
@@ -4828,7 +4918,13 @@ fn card_identity(card: &Path) -> Option<String> {
             ":session-fresh"
         }
     });
-    Some(format!("{content}:{}:{overlay}{private}", meta.len()))
+    // A checkpoint (`checkpoint.rs`) names its saved running state here, so it never replaces the ready pair of the same card.
+    let resume =
+        checkpoint::resume_token(card).map_or_else(String::new, |t| format!(":resume-{t}"));
+    Some(format!(
+        "{content}:{}:{overlay}{private}{resume}",
+        meta.len()
+    ))
 }
 
 /// A staging dir name inside the snapshot root for the cold boot of `stem`: unique per process and call.
@@ -4871,6 +4967,37 @@ fn publish_pair(tmp: &Path, pair: &Path) -> std::io::Result<bool> {
     }
 }
 
+/// What identifies the generated SHARC core a coupled session of the firmware `base_sha` runs: its image, the digest of the
+/// sources it was transpiled from and its generator version (`none` when no core library is named or the firmware has no DSP
+/// profile; the boot then fails on its own).
+#[cfg(feature = "sharc")]
+fn sharc_core_identity(base_sha: &str) -> String {
+    let Ok(registry) = plusdrive_format::device_profile::Registry::load() else {
+        return "none".into();
+    };
+    let Ok((device, firmware)) = registry.identify(base_sha) else {
+        return "none".into();
+    };
+    let Some(dsp) = &firmware.dsp else {
+        return "none".into();
+    };
+    match sharc_peer::dsp_core::core_for_device(&device.short, &dsp.image) {
+        Ok(core) => core_identity_text(
+            core.image,
+            core.image_sha256,
+            core.core_sha256,
+            core.generator_version,
+        ),
+        Err(_) => "none".into(),
+    }
+}
+
+/// The identity text of a core: the key part of the coupled pair.
+#[cfg(feature = "sharc")]
+fn core_identity_text(image: &str, image_sha: &str, core_sha: &str, generator: u32) -> String {
+    format!("{image}:{image_sha}:{core_sha}:{generator}")
+}
+
 /// The file name suffix of a ColdFire-only ready state for `card` (empty without a card): the card file's identity and its saved
 /// overlay, and the readiness contract the boot ran with.
 fn card_snapshot_key(card: Option<&Path>, relax_fs: bool) -> String {
@@ -4901,6 +5028,8 @@ fn patched_pair_key(
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
     hash.update(main_sha.as_bytes());
+    // a bump of the host-side snapshot format leaves the stored pairs unreachable (finding 186)
+    hash.update(format!("snapshot-format:{SNAPSHOT_FORMAT}:").as_bytes());
     // what else the cold boot started from: the DSP section it ran with, the card writes of a soft reset
     hash.update(extra);
     // False retains the existing key. A guest-handler boot must not reuse a fatal-exception boot's pair.
@@ -5005,6 +5134,9 @@ impl Actor {
         }
         let reset_out = Arc::new(Mutex::new(None));
         let mut extra_key = Vec::new();
+        // the pair holds the DSP engine's state, which only the core that wrote it can continue: a regenerated core misses
+        extra_key.extend_from_slice(b"core:");
+        extra_key.extend_from_slice(sharc_core_identity(base_sha).as_bytes());
         // DIGI_COLD_RELAX_FS=1: a cold boot on a card an earlier run used (a saved project) never runs the DT2 filesystem check
         // the readiness contract waits for: ready at the main panel, as after a soft reset
         let relax_fs = std::env::var_os("DIGI_COLD_RELAX_FS").is_some();
@@ -5016,6 +5148,8 @@ impl Actor {
             extra_key.extend_from_slice(b"dsp-raw-init-v1:");
             extra_key.extend_from_slice(&Sha256::digest(dsp));
         }
+        // what a later load of the same firmware repeats (a fresh load has no guest reset behind it)
+        let stable_extra = extra_key.clone();
         let reset_overlay = self.reset_overlay.take();
         if let Some(o) = &reset_overlay {
             extra_key.extend_from_slice(b"soft-reset:");
@@ -5048,17 +5182,28 @@ impl Actor {
             }
             _ => None,
         };
-        let stem = patched_pair_key(
-            main_sha,
-            &image,
-            startup_state,
+        // the card's checkpoint, if it names one that this load restores; a cold boot drops the token first (`checkpoint/resume.rs`)
+        let core = sharc_core_identity(base_sha);
+        let resume = checkpoint::plan_resume(
+            &self.snapshot_root(),
             card.as_deref(),
-            &extra_key,
-            self.deliver_exceptions,
-            initial_buttons.unwrap_or_default(),
+            start,
+            report.get("cache_note").is_some(),
+            (main_sha, &core),
+            || {
+                patched_pair_key(
+                    main_sha,
+                    &image,
+                    startup_state,
+                    card.as_deref(),
+                    &extra_key,
+                    self.deliver_exceptions,
+                    initial_buttons.unwrap_or_default(),
+                )
+            },
         )
         .map_err(&rejected)?;
-        let pair = self.snapshot_root().join(stem);
+        let pair = self.snapshot_root().join(&resume.stem);
         let (snapshot, dsp_state) = (
             pair.join("digi-audio-m5.snap"),
             pair.join("digi-audio-m5.snap.dsp"),
@@ -5079,8 +5224,17 @@ impl Actor {
             audio,
             report: report.clone(),
             dsp_in_boot: boot_patch.is_some(),
+            pair: Some(PairInputs {
+                main_sha: main_sha.to_string(),
+                image: image.clone(),
+                cold_state: startup_state.to_path_buf(),
+                stable_extra,
+                deliver_exceptions: self.deliver_exceptions,
+                initial_buttons: initial_buttons.unwrap_or_default().to_vec(),
+            }),
         };
-        let cache_hit = start != "cold" && snapshot.is_file();
+        let cache_hit = resume.hit;
+        install.report["resume"] = resume.report;
         if cache_hit {
             SnapshotStore::used(&pair);
             install.report["start_used"] = "snapshot-cache".into();
@@ -5095,20 +5249,7 @@ impl Actor {
                 Err(e) if start != "snapshot" => {
                     // A bad cache: drop it and boot cold.
                     report["cache_note"] = format!("cached pair unusable: {}", e.message).into();
-                    // Rename the pair aside first, then remove it: another lane may have republished
-                    // meanwhile, and a rename never leaves a mixed pair. A missing entry is fine.
-                    let nanos = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .map_or(0, |d| d.as_nanos());
-                    let aside = pair.with_file_name(format!(
-                        "{}.bad-{}-{nanos}",
-                        pair.file_name()
-                            .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
-                        std::process::id()
-                    ));
-                    if std::fs::rename(&pair, &aside).is_ok() {
-                        let _ = std::fs::remove_dir_all(&aside);
-                    }
+                    discard_pair(&pair);
                     return self.load_patched_coupled(
                         bytes,
                         card,
@@ -5153,6 +5294,11 @@ impl Actor {
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let pair_tmp = self.snapshot_root().join(pair_staging_name(&pair_stem));
         let (worker_pair, worker_tmp) = (pair.clone(), pair_tmp);
+        // A boot that applies this card's overlay or kept RAM, or is asked cold, is not another process's boot to wait for: it
+        // claims no lock and never restores a pair. (A patched DSP's `cold_state` is only an input of the key, not a force.)
+        let forced_fresh = start == "cold"
+            || reset_overlay.is_some()
+            || keep_ram.as_ref().is_some_and(|k| !k.input.is_empty());
         let synced = self.card_synced(card.as_deref());
         let mut inputs = digi_coupled::cold::ColdInputs {
             initial_buttons: initial_buttons.unwrap_or_default().to_vec(),
@@ -5168,6 +5314,42 @@ impl Actor {
         thread::Builder::new()
             .name("digi-patched-boot".into())
             .spawn(move || {
+                // One process boots an entry at a time: another waits for it and restores it (`snapshot_store/boot_lock.rs`).
+                let claim = claim_boot_for(
+                    forced_fresh,
+                    &worker_pair,
+                    BootWait::from_env(),
+                    || worker_pair.join("digi-audio-m5.snap").is_file(),
+                    &worker_cancel,
+                );
+                let (_boot_lock, restored_after) = match claim {
+                    BootClaim::Boot(lock) => (Some(lock), None),
+                    BootClaim::Ready { waited } => (None, Some(waited.as_secs_f64())),
+                    BootClaim::Unlocked { waited } => {
+                        if !waited.is_zero() {
+                            eprintln!(
+                                "snapshot: waited {:.1} s for another process's boot of {}; booting anyway",
+                                waited.as_secs_f64(),
+                                worker_pair.display()
+                            );
+                        }
+                        (None, None)
+                    }
+                };
+                if let Some(waited) = restored_after {
+                    eprintln!(
+                        "snapshot: waited {waited:.1} s for another process's boot of {}",
+                        worker_pair.display()
+                    );
+                    let _ = done_tx.send(Ok(PatchBooted {
+                        icount: 0,
+                        frames: 0,
+                        wall_seconds: 0.0,
+                        dsp_start_seconds: 0.0,
+                        waited_seconds: Some(waited),
+                    }));
+                    return;
+                }
                 let result = card_for(worker_card).and_then(|(mut card_obj, _)| {
                     // A card with saved writes was used before: the firmware skips its filesystem check (see `saved_overlay_applied`).
                     inputs.relax_fs_check |= saved_overlay_applied(card_obj.as_ref(), synced);
@@ -5215,6 +5397,7 @@ impl Actor {
                     frames: r.frames,
                     wall_seconds: r.wall_seconds,
                     dsp_start_seconds: r.dsp_start_seconds,
+                    waited_seconds: None,
                 }));
             })
             .map_err(|e| RpcError::io(format!("boot thread: {e}")))?;
@@ -5267,6 +5450,7 @@ impl Actor {
             mut report,
             dsp_in_boot,
             initial_buttons: _,
+            pair,
         } = install;
         let (card_obj, error) = card_for(card.clone()).map_err(&rejected)?;
         let used_card = saved_overlay_applied(card_obj.as_ref(), self.card_synced(card.as_deref()));
@@ -5290,11 +5474,18 @@ impl Actor {
         self.loaded = Some(Loaded {
             base: base_bytes,
             base_sha,
-            runtime_info: installed_runtime_info(&bytes, &report),
+            runtime_info: installed_runtime_info(&bytes, &report).map(|mut info| {
+                // the status of a coupled load says whether it resumed a checkpoint (`checkpoint.rs`)
+                if let Some(resume) = report.get("resume") {
+                    info["resume"] = resume.clone();
+                }
+                info
+            }),
             current: bytes,
             card,
             base_analysis: base_analysis.clone(),
             current_analysis: Some(new.clone()),
+            pair,
         });
         self.install(runtime, error);
         self.session = self.session.max(1);
@@ -5364,6 +5555,7 @@ impl Actor {
                     initial_buttons.as_deref(),
                     &reply,
                 ) {
+                    #[cfg(feature = "sharc")]
                     Ok(CoupledLoad::Started) => {
                         self.patch_job.as_mut().expect("started").flash_boot = job.flash_boot;
                         return;
@@ -5390,7 +5582,68 @@ impl Actor {
                     "wall_seconds": booted.wall_seconds,
                     "dsp_start_seconds": booted.dsp_start_seconds,
                 });
-                self.install_patched_audio(install)
+                if let Some(waited) = booted.waited_seconds {
+                    // Another process booted this entry; this load restores it, as a cache hit.
+                    if let Some(pair) = install.audio.snapshot.parent() {
+                        SnapshotStore::used(pair);
+                    }
+                    install.report["boot_wait"] = json!({"seconds": waited, "restored": true});
+                    install.report["start_used"] = "snapshot-cache".into();
+                    install.report["cache_hit"] = true.into();
+                    install.report["snapshot_ok"] = true.into();
+                    install.report["resume"]["hit"] = true.into();
+                    install.report["resume"]["kind"] = "ready".into();
+                    install.report["resume"]["reason"] = "waited".into();
+                    // The waited-for pair is unusable (gone, evicted, torn): boot cold, as a bad cache hit does.
+                    let again = (
+                        install.initial_buttons.clone(),
+                        install.bytes.clone(),
+                        install.card.clone(),
+                        install.new.clone(),
+                        install.base_sha.clone(),
+                        install.base_bytes.clone(),
+                        install.report.clone(),
+                        install.audio.snapshot.parent().map(Path::to_path_buf),
+                    );
+                    match self.install_patched_audio(install) {
+                        Err(e) => {
+                            let (buttons, bytes, card, new, base_sha, base_bytes, mut report, pair) =
+                                again;
+                            report["cache_note"] =
+                                format!("waited-for pair unusable: {}", e.message).into();
+                            if let Some(pair) = pair {
+                                discard_pair(&pair);
+                            }
+                            let reply = job.reply.clone();
+                            match self.load_patched_coupled(
+                                &bytes,
+                                &card,
+                                &new,
+                                &base_sha,
+                                &base_bytes,
+                                &mut report,
+                                "cold",
+                                buttons.as_deref(),
+                                &reply,
+                            ) {
+                                #[cfg(feature = "sharc")]
+                                Ok(CoupledLoad::Started) => {
+                                    self.patch_job.as_mut().expect("started").flash_boot =
+                                        job.flash_boot;
+                                    return;
+                                }
+                                Ok(_) => Err(RpcError::new(
+                                    code::GUEST_FAULT,
+                                    "the cold boot after an unusable waited-for pair did not start",
+                                )),
+                                Err(e) => Err(e),
+                            }
+                        }
+                        done => done,
+                    }
+                } else {
+                    self.install_patched_audio(install)
+                }
             }
         };
         let installed = result.is_ok();
@@ -5651,7 +5904,7 @@ impl Actor {
         let sync = p.opt_bool("sync")?.unwrap_or(false);
         let export_out = p.opt_str("export_out")?.map(PathBuf::from);
         if self.job.is_some() || self.card_job.is_some() || self.patch_job.is_some() {
-            return Err(RpcError::new(code::BUSY, "another job is running"));
+            return Err(self.busy(""));
         }
         let loaded = self.loaded.as_ref().ok_or_else(RpcError::no_firmware)?;
         let syx = loaded
@@ -5780,18 +6033,6 @@ impl Actor {
             self.held_leds = first.leds.map(|leds| (leds, first.rgb));
         }
         self.emit("session.changed", json!({"reason": "card"}));
-        if self.remember_card {
-            let last = cards::LastCard {
-                key: ready.paths.key.clone(),
-                name: name.to_string(),
-                samples: ready.samples,
-                firmware_sha256: cards::sha256_hex(syx),
-            };
-            // Not fatal: the card works, it just is not mounted next time.
-            if let Err(error) = cards::write_last(&self.run_dir, &last) {
-                eprintln!("card: could not remember the card: {error}");
-            }
-        }
         Ok(json!({
             "state": "ready", "phase": "ready", "message": "Card ready", "fraction": 1.0,
             "key": ready.paths.key, "name": name, "card": ready.paths.image.display().to_string(),
@@ -6208,6 +6449,35 @@ mod card_key_tests {
 
     #[cfg(feature = "sharc")]
     #[test]
+    fn a_regenerated_core_misses_the_ready_pair() {
+        let dir = std::env::temp_dir().join(format!("digi-core-pair-key-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (image, cold) = (dir.join("image"), dir.join("cold"));
+        std::fs::write(&image, b"image").unwrap();
+        std::fs::write(&cold, b"cold").unwrap();
+        let main = "ab".repeat(32);
+        let key = |core: &str| {
+            let extra = format!("core:{core}");
+            super::patched_pair_key(&main, &image, &cold, None, extra.as_bytes(), false, &[])
+                .unwrap()
+        };
+        let id = |a, b, c, d| super::core_identity_text(a, b, c, d);
+        let base = key(&id("dn2-1.12", "img", "src", 3));
+        assert_eq!(base, key(&id("dn2-1.12", "img", "src", 3)), "stable");
+        for other in [
+            id("dn2-1.11", "img", "src", 3),
+            id("dn2-1.12", "img2", "src", 3),
+            id("dn2-1.12", "img", "src2", 3),
+            id("dn2-1.12", "img", "src", 4),
+            "none".to_string(),
+        ] {
+            assert_ne!(base, key(&other), "{other}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(feature = "sharc")]
+    #[test]
     fn the_ready_pair_key_follows_the_saved_overlay() {
         let dir = std::env::temp_dir().join(format!("digi-card-pair-key-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -6249,7 +6519,10 @@ mod pace_tests {
 
 #[cfg(all(test, feature = "sharc"))]
 mod tests {
-    use super::{CfCore, boot_cache_applies, patched_pair_key, require_peer};
+    use super::{
+        Actor, AudioOptions, AudioResolver, CfCore, Config, Instant, Job, JobKind, Ordering,
+        boot_cache_applies, json, mpsc, patched_pair_key, require_peer,
+    };
 
     #[test]
     fn a_running_peer_cpu_boots_cold_and_the_responder_keeps_the_cache() {
@@ -6263,6 +6536,29 @@ mod tests {
     }
 
     #[test]
+    fn a_running_job_is_published_as_working() {
+        let (_commands, rx) = mpsc::channel();
+        let mut actor = Actor::new(rx, Config::new(None));
+        actor.publish_working();
+        assert!(!actor.working.load(Ordering::Relaxed));
+        let (reply, _result) = mpsc::channel();
+        actor.job = Some(Job {
+            kind: JobKind::Steps { end: 1 },
+            flash_boot: None,
+            reply,
+            started: Instant::now(),
+            wall_limit: None,
+            partial: json!({}),
+            label: "step",
+        });
+        actor.publish_working();
+        assert!(actor.working.load(Ordering::Relaxed));
+        actor.job = None;
+        actor.publish_working();
+        assert!(!actor.working.load(Ordering::Relaxed));
+    }
+
+    #[test]
     fn cf_profile_core_defaults_to_main_and_refuses_unknown_and_missing_peer() {
         assert_eq!(CfCore::parse(None).unwrap(), CfCore::Main);
         assert_eq!(CfCore::parse(Some("main")).unwrap(), CfCore::Main);
@@ -6271,6 +6567,36 @@ mod tests {
         require_peer(true).unwrap();
         let e = require_peer(false).unwrap_err();
         assert!(e.to_string().contains("no peer CPU"), "{e}");
+    }
+
+    fn options(name: &str) -> AudioOptions {
+        AudioOptions {
+            image: name.into(),
+            ..AudioOptions::default()
+        }
+    }
+
+    fn actor(config: Config) -> Actor {
+        Actor::new(std::sync::mpsc::channel().1, config)
+    }
+
+    #[test]
+    fn the_audio_resolver_replaces_the_launch_audio_and_its_absence_keeps_it() {
+        let sha = "ab".repeat(32);
+        let resolver: AudioResolver = std::sync::Arc::new(|_| Ok(options("resolved")));
+        let mut config = Config::new(Some(options("default")));
+        config.audio_resolver = Some(resolver);
+        let image = actor(config).audio_for_base(&sha).map(|a| a.image);
+        assert_eq!(image, Some("resolved".into()));
+        let plain = actor(Config::new(Some(options("default"))));
+        assert_eq!(
+            plain.audio_for_base(&sha).map(|a| a.image),
+            Some("default".into())
+        );
+        let failing: AudioResolver = std::sync::Arc::new(|_| Err("no".into()));
+        let mut config = Config::new(Some(options("default")));
+        config.audio_resolver = Some(failing);
+        assert!(actor(config).audio_for_base(&sha).is_none());
     }
 
     #[test]

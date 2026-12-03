@@ -7,10 +7,10 @@ publish = false
 [lib]
 path = "src/lib.rs"
 
-# dkneeds has no dependencies and builds for ColdFire; it holds the format rules of a V2 instrument section (dkneeds::instrument).
+# dkheader has no dependencies and builds for ColdFire; it holds the format rules of a V2 instrument section (dkheader::instrument).
 [dependencies]
-dkneeds = { path = "../../../packages/dkneeds" }
+dkheader = { path = "../../../packages/dkheader" }
 
 [dev-dependencies]
-dkneeds = { path = "../../../packages/dkneeds", features = ["fixtures"] }
+dkheader = { path = "../../../packages/dkheader", features = ["fixtures"] }
 

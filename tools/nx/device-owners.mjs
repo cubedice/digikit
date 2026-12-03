@@ -63,6 +63,13 @@ export const leavesOf = (file, targets) => {
   );
 };
 
+// Whether a record file runs only in the full tier: `test-device-full--<file>--<dev>` or `test-device-full--<dev>` targets.
+export const fullTierOnly = (file, targets) => {
+  const have = new Set(targets);
+  const stem = stemOf(file);
+  return DEVICES.some((dev) => have.has(`test-device-full--${stem}--${dev}`) || have.has(`test-device-full--${dev}`));
+};
+
 // Fields of a project.json that cannot change what a device test runs: the record's tags, its incidental list (loaded, not exercised),
 // its text-only reason (firmwareOnly), and the project's implicitDependencies (they name subjects: a subject edit moves selection of
 // later changes, not the test).
@@ -224,21 +231,25 @@ export const ownershipSelection = (
           tsChanged.filter((c) => closure.has(c)).forEach((c) => via.add(c));
         }
       if (!via.size) continue;
-      via.forEach((f) => covered.add(f));
       for (const file of rec.files ?? []) {
         const leaves = leavesOf(file, targets);
-        if (leaves.length) {
-          tests.push({
-            project: name,
-            file,
-            named: [],
-            changed: [...via],
-            dsp: rec.dsp ?? 'zero',
-            targets: leaves,
-            everyDevice: rec.everyDevice === true,
-          });
-        }
+        // a full-tier-only project (tag tier:full) has test-device-full--<dev> targets and no merge leaves: the merge gate does not run it
+        if (!leaves.length && fullTierOnly(file, targets)) continue;
+        if (!leaves.length)
+          throw new Error(
+            `${name}: runtimeAcceptance record for ${file} has no device leaf targets (test-device--<file>--<dev>)`,
+          );
+        tests.push({
+          project: name,
+          file,
+          named: [],
+          changed: [...via],
+          dsp: rec.dsp ?? 'zero',
+          targets: leaves,
+          everyDevice: rec.everyDevice === true,
+        });
       }
+      via.forEach((f) => covered.add(f));
     }
   }
   // A touched project no device test names: printed, because a silent drop looks like a pass.

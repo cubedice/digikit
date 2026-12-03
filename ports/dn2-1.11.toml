@@ -696,36 +696,6 @@ mark = "D"
 rule = "fw/machine:cf_func"
 
 [[anchor]]
-name = "cf.machine.site.list.alloc"
-cpu = "cf"
-kind = "code"
-addr = 0x4004d8e0
-len = 4
-sha256 = "d5a400241eabda4bbbf15d5ece8ab4c2f18aef721360144cd770fb5738802ab3"
-mark = "D"
-rule = "fw/machine:cf_func"
-
-[[anchor]]
-name = "cf.machine.site.list.copy"
-cpu = "cf"
-kind = "code"
-addr = 0x4004d994
-len = 6
-sha256 = "90c7fbe9c6489da25d7eb42917fc5c310af223606804215065065c066f090184"
-mark = "D"
-rule = "fw/machine:cf_func"
-
-[[anchor]]
-name = "cf.machine.site.list.operands"
-cpu = "cf"
-kind = "code"
-addr = 0x4004d900
-len = 16
-sha256 = "0f6d75af7524ff3c0228fa69ed59a36223177c4e8b1a9bd864901afcfb9fe114"
-mark = "D"
-rule = "fw/machine:cf_func"
-
-[[anchor]]
 name = "cf.machine.site.name.hint"
 cpu = "cf"
 kind = "code"
@@ -2772,6 +2742,17 @@ mark = "V"
 rule = "fw/project:cf_func"
 
 [[anchor]]
+name = "cf.project.value.rec_base"
+cpu = "cf"
+kind = "value"
+addr = 0x10
+src = 0x4012d561
+len = 1
+sha256 = "c555eab45d08845ae9f10d452a99bfcb06f74a50b988fe7e48dd323789b88ee3"
+mark = "D"
+rule = "fw/project:cf_imm"
+
+[[anchor]]
 name = "cf.project.value.slot_byte"
 cpu = "cf"
 kind = "value"
@@ -3322,6 +3303,16 @@ kind = "code"
 addr = 0x40005f30
 len = 6
 sha256 = "2e00bf3f6a0d392db77c03fb33873740b6c1471cf16c6783c040fe7f3d4d41f4"
+mark = "D"
+rule = "fw/usb:cf_func"
+
+[[anchor]]
+name = "cf.usb.fn.midi_connect"
+cpu = "cf"
+kind = "code"
+addr = 0x400044b8
+len = 4
+sha256 = "4b4c7fcfe2ed260bbe125c60cff26cc97fd5e24eee0db5704b6f9040af5aa17e"
 mark = "D"
 rule = "fw/usb:cf_func"
 
@@ -4596,13 +4587,13 @@ kind = "raw"
 check = "751c7af40374e932"
 
 [[hook]]
-name = "cf.machine.hook.list.copy_call"
-site = "cf.machine.site.list.copy"
+name = "cf.machine.hook.list.getter"
+site = "cf.machine.fn.list.entry"
 mode = "replace"
 clobbers = ["d0", "d1", "a0", "a1", "ccr"]
-len = 6
+len = 8
 kind = "raw"
-check = "90c7fbe9c6489da2"
+check = "7c6d66d691f9f6af"
 
 [[hook]]
 name = "cf.machine.hook.owner_type_load"
@@ -4621,42 +4612,6 @@ clobbers = ["d0", "a1", "ccr"]
 len = 8
 kind = "tail"
 check = "19faeb268555c5f5"
-
-[[hook]]
-name = "cf.machine.hook.patch_list_alloc"
-site = "cf.machine.site.list.alloc"
-offset = 2
-mode = "replace"
-len = 2
-kind = "patch"
-check = "f431a7f47862c05a"
-
-[[hook]]
-name = "cf.machine.hook.patch_list_buffer"
-site = "cf.machine.site.list.operands"
-offset = 0xc
-mode = "replace"
-len = 4
-kind = "patch"
-check = "82bd30b08b6a2be1"
-
-[[hook]]
-name = "cf.machine.hook.patch_list_buffer_end"
-site = "cf.machine.site.list.operands"
-offset = 2
-mode = "replace"
-len = 4
-kind = "patch"
-check = "d74739428e9a8740"
-
-[[hook]]
-name = "cf.machine.hook.patch_list_vector_end"
-site = "cf.machine.site.list.operands"
-offset = 8
-mode = "replace"
-len = 2
-kind = "patch"
-check = "f431a7f47862c05a"
 
 [[hook]]
 name = "cf.machine.hook.type_page.count"

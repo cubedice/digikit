@@ -123,9 +123,14 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     const capture = await status();
     expect(capture[2]! & 15).toBe(1);
     const tape=planSymbol(plan,'_rtm_tapes')+12*512;
-    await rt.ui.turn('ENC G',-4,{until:{ms:35,why:REDRAW}});
+    // The tape's region word follows a LEN turn once RELAY's control has taken the turn, which it does at the UI task's next pass (about
+    // 37 ms apart; 2 to 36 ms after the turn, by where the turn falls), and the DSP the command within 1 ms: wait for the word, bounded.
+    const lenWord=async()=>(await dspWords(session,tape+31*4,1))[0];
+    const lenTurn=(delta:number,want:number,what:string)=>
+      rt.ui.turn('ENC G',delta,{until:{state:lenWord,done:(v)=>v===want,withinMs:500,what}});
+    await lenTurn(-4,32768,'LEN sets the playback region during capture');
     expect((await status())[2]! & 15,'LEN leaves the first pass open').toBe(1);
-    expect((await dspWords(session,tape+31*4,1))[0], 'LEN sets the playback region during capture').toBe(32768);
+    expect(await lenWord(), 'LEN sets the playback region during capture').toBe(32768);
     const writer=await dspWords(session,planSymbol(plan,'_rtm_tracks')+12*64,16);
     expect(writer[14],'recorder source is track 1').toBe(3);
     await session.client.call('pcm.tap',{action:'start'});
@@ -221,8 +226,8 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     expect((await status())[7]! & 1).toBe(0);
     await shot(session,artifacts,'live');
     await tap('SRC');
-    await turn('ENC G',-4);
-    expect((await dspWords(session,tape+31*4,1))[0], 'length on page 2 trims a four-step take to two').toBe(32768);
+    await lenTurn(-4,32768,'length on page 2 trims a four-step take to two');
+    expect(await lenWord(), 'length on page 2 trims a four-step take to two').toBe(32768);
     expect((await status())[5], 'length does not change the original take').toBe(recorded[5]);
     const beforeDetailSeek=(await status())[6];
     await turn('ENC E',2);
@@ -241,8 +246,8 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     expect(await sourceIndex(), 'MAIN is selectable on the waveform page').toBe(19);
     await shot(session,artifacts,'detail');
     await tap('SRC');
-    await turn('ENC G',4);
-    expect((await dspWords(session,tape+31*4,1))[0], 'length on page 1 restores the full take').toBe(0);
+    await lenTurn(4,0,'length on page 1 restores the full take');
+    expect(await lenWord(), 'length on page 1 restores the full take').toBe(0);
   },240000);
   test('routes the stock MOD picker to the RELAY tape',async()=>{
     const {plan,artifacts,session,rt,tap,want}=await selectRelay();

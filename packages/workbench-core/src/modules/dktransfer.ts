@@ -6,7 +6,6 @@ import {
   DkError,
   DkSession,
   HEADER_BYTES,
-  H_ROLE,
   RUNTIME_SERVICE_NAMES,
   fileHashHex,
   fmtVersion,
@@ -21,7 +20,8 @@ import {
 } from '@digi/dk-session';
 import { LOAD_STATUS, STATUS } from '@digi/dk-session/gen_proto';
 import type { ManifestNeed } from '../library/manifest.ts';
-import { KIND_FOLDER, groupOf, modulePath, type Group } from './module-path.ts';
+import { KIND_FOLDER, modulePath, type Group } from './module-path.ts';
+import { ROLE_PORT, type HeaderReader } from './header-reader.ts';
 import { systemPackageReads } from '../runtime/system-package.ts';
 import type { StoreUsage } from '../target-ops/store.ts';
 import { usageOf } from '../target-ops/store.ts';
@@ -73,6 +73,8 @@ export interface TransferRow {
   dsp?: number;
   /** What a load of the module takes, inferred from its contents (docs/design/digikit-dkm.md, "Needs are inferred"); `file_size` is its size. */
   needs?: Needs;
+  /** The platform modules the module's manifest requires (a source module only): ids the firmware image must carry, shown in the dependency popover. */
+  platform_requires?: string[];
   on_card: 'yes' | 'no' | 'other version';
   loaded: boolean;
   /** Why the module is not loaded although the last boot selected it (`moduleStateText`): the boot plan's refusal or the load's failure; set only for such a file. */
@@ -173,23 +175,16 @@ export interface LibraryModule extends HeaderInfo {
   /** Whether the target accepts the module (library/compatibility.ts); set when the view is built against a target. */
   compatibility?: Compatibility;
   /** A source module (package or repository folder) that is not compiled yet: its header fields come from its manifest, `bytes` are empty, `hash` is '', `file_size` is the cached build's size or 0. The install compiles it (`TransferLibrary.read`). */
-  uncompiled?: { needs: ManifestNeed[] };
+  uncompiled?: { needs: ManifestNeed[]; requires: string[] };
 }
 
-const MAGIC = [0x44, 0x4b, 0x4d, 0x46]; // "DKMF"
 export { OLDER_RUNTIME_TEXT, hasHeaderTable };
 
 /** The header fields of a .dkm (its first 0xa0 bytes, or the whole file for the group); null when the bytes are not one. A port file (role 2) is not a module or a service: null. */
-export function headerInfo(h: Uint8Array): HeaderInfo | null {
-  if (h.length < HEADER_BYTES || MAGIC.some((b, i) => h[i] !== b)) return null;
-  const v = new DataView(h.buffer, h.byteOffset, h.length);
-  if (v.getUint32(H_ROLE) === 2) return null;
-  return {
-    name: new TextDecoder().decode(h.subarray(0x40, 0x60)).split('\0')[0]!,
-    version: fmtVersion(v.getUint32(0x34)),
-    group: groupOf(h),
-    size: v.getUint32(8),
-  };
+export function headerInfo(reader: HeaderReader, h: Uint8Array): HeaderInfo | null {
+  const d = reader.header(h);
+  if (!d || d.role === ROLE_PORT) return null;
+  return { name: d.name, version: fmtVersion(d.version), group: d.group, size: d.size };
 }
 
 /** The path a module had before the kind folders: `modules/<last part of the id>.dkm`. */
@@ -198,10 +193,11 @@ export const flatModulePath = (id: string): string => `modules/${id.split('/').p
 /** A `LibraryModule` from the bytes of a built .dkm; null when they are not one. `needsOf` infers the needs from the whole file (`DkNeeds.of`, dkneeds.ts:
  * patchkit.wasm); without it the module has none and no fit verdict. */
 export async function libraryModule(
+  reader: HeaderReader,
   bytes: Uint8Array,
   needsOf?: (file: Uint8Array) => Needs | null,
 ): Promise<LibraryModule | null> {
-  const h = headerInfo(bytes);
+  const h = headerInfo(reader, bytes);
   if (!h) return null;
   let path: string;
   let path_error: string | undefined;
@@ -232,6 +228,8 @@ export function uncompiledModule(u: {
   version: string;
   group: Group;
   needs: ManifestNeed[];
+  /** The platform modules the manifest requires (`ModuleManifest.requires`). */
+  requires: string[];
   /** The size of the cached build, 0 when there is none. */
   size?: number;
 }): LibraryModule {
@@ -258,7 +256,7 @@ export function uncompiledModule(u: {
     hash: '',
     file_size: u.size ?? 0,
     bytes: new Uint8Array(0),
-    uncompiled: { needs: u.needs },
+    uncompiled: { needs: u.needs, requires: u.requires },
   };
 }
 
@@ -304,6 +302,7 @@ function neededBy(sv: ServiceView, path: string): string[] {
 
 /** The services a module needs (hard needs, and the hard needs of those services), dependencies first, among the workbench's files. */
 function serviceRefs(
+  reader: HeaderReader,
   m: LibraryModule,
   sv: ServiceView,
   card: Map<string, { size: number; hash: string }>,
@@ -332,7 +331,7 @@ function serviceRefs(
       });
     }
   };
-  visit(readNeeds(m.bytes));
+  visit(readNeeds(reader, m.bytes));
   return out;
 }
 
@@ -367,6 +366,7 @@ function cardServiceRefs(
 /** The list from its parts: the library, the card's LIST, the names MODULES reports loaded, CAPACITY (or null), and the header bytes of the card files.
  * With `sv` the library and card copies each list their services, and provider rows say which files need them. */
 export function mergeView(
+  reader: HeaderReader,
   library: LibraryModule[],
   card: { path: string; size: number; hash: string }[],
   loaded: string[],
@@ -395,7 +395,7 @@ export function mergeView(
     const bytes = headers[c.path];
     const stem = leafName(c.path);
     if (!stem || c.path !== servicePath(stem)) continue;
-    const service = bytes && serviceFileOf(stem, bytes, c.hash);
+    const service = bytes && serviceFileOf(reader, stem, bytes, c.hash);
     if (!service || service.hash32 !== nameHash(stem) || providers.has(service.hash32)) continue;
     providers.set(service.hash32, {
       label: service.label,
@@ -439,13 +439,14 @@ export function mergeView(
       loaded: loaded.includes(m.name),
       ...whyNot(m.path, loaded.includes(m.name)),
       ...cardServices(m.path),
+      ...(m.uncompiled?.requires.length ? { platform_requires: m.uncompiled.requires } : {}),
     };
     const refusal = serviceRefusalOf(m.compatibility);
     if (refusal) row.service_refusal = refusal;
     row.warnings = [...(m.path_error ? [m.path_error] : []), ...fitWarnings(row, cap)];
     row.fits = cap === null ? null : row.warnings.length === 0;
     if (sv) {
-      const refs = serviceRefs(m, sv, onCard);
+      const refs = serviceRefs(reader, m, sv, onCard);
       if (refs.length) row.services = refs;
     }
     return row;
@@ -459,7 +460,7 @@ export function mergeView(
   const card_only: TransferRow[] = [];
   for (const c of card) {
     if (seen.has(c.path)) continue;
-    const h = headerInfo(headers[c.path] ?? new Uint8Array());
+    const h = headerInfo(reader, headers[c.path] ?? new Uint8Array());
     card_only.push({
       id: null,
       path: c.path,
@@ -474,7 +475,7 @@ export function mergeView(
       ...whyNot(c.path, h ? loaded.includes(h.name) : false),
       ...cardServices(c.path),
       // a file without the header table of this runtime was built for an older one
-      ...(h && checkCardFile(headers[c.path]!).kind === 'refused' ? { warnings: [OLDER_RUNTIME_TEXT] } : {}),
+      ...(h && checkCardFile(reader, headers[c.path]!).kind === 'refused' ? { warnings: [OLDER_RUNTIME_TEXT] } : {}),
       ...(sv && isForOtherFirmware(sv, c.path)
         ? { for_firmware: sv.portFw![c.path]! }
         : sv && isProvider(c.path) && sv.provides[c.path] !== undefined
@@ -532,6 +533,7 @@ export interface Migration {
  */
 export async function migrateModuleFolders(
   s: DkSession,
+  reader: HeaderReader,
   info: DkInfoFull,
   emit: Emit = () => {},
   want: ReadonlyMap<string, string> = new Map(),
@@ -547,7 +549,7 @@ export async function migrateModuleFolders(
       if (err instanceof DkError && err.kind === 'device') return null;
       throw err;
     });
-    const head = h && headerInfo(h);
+    const head = h && headerInfo(reader, h);
     if (head) ids.set(e.path, { id: head.name, group: head.group });
   }
   const at = new Map(before.map((e) => [e.path, e]));
@@ -742,6 +744,7 @@ export async function readStoreFile(s: DkSession, path: string, piece = 768): Pr
  */
 async function cardFacts(
   s: DkSession,
+  reader: HeaderReader,
   card: DkEntry[],
   library: LibraryModule[],
   known: Record<string, Uint8Array | null> = {},
@@ -771,11 +774,11 @@ async function cardFacts(
       unread++;
       continue;
     }
-    needs.push({ path: c.path, needs: readNeeds(bytes) });
-    const p = isService ? readProvides(bytes) : null;
+    needs.push({ path: c.path, needs: readNeeds(reader, bytes) });
+    const p = isService ? readProvides(reader, bytes) : null;
     if (p) provides[c.path] = p.hash32;
     if (c.path.endsWith(PORT_EXT)) {
-      const fw = readFw(bytes);
+      const fw = readFw(reader, bytes);
       if (fw) portFw[c.path] = fw;
     }
   }
@@ -795,6 +798,7 @@ export async function readLoadedModules(
 /** The merged view for the device behind `s`. READ supplies installed dependency data. With `deps` the library rows list the services they need and any install refusal. */
 export async function buildView(
   s: DkSession,
+  reader: HeaderReader,
   library: LibraryModule[],
   deps?: InstallDeps,
   options: {
@@ -818,7 +822,7 @@ export async function buildView(
     free_bytes: storeFree(info, null).free,
     capacity: null,
     ...(pkg.coreOnly ? { coreOnly: true } : {}),
-    ...mergeView(library, modules, loaded, null, {}),
+    ...mergeView(reader, library, modules, loaded, null, {}),
   });
   const card = [...modules, ...(await listServices(s, info, everything)), ...(await listPorts(s, info, everything))];
   const capacity = await pkg.command('CAPACITY', () => s.capacity());
@@ -849,7 +853,7 @@ export async function buildView(
       needs: deps?.needsOf?.(file.bytes),
     }));
     const facts = hasCap(info, 'READ')
-      ? await cardFacts(s, card, library, headers)
+      ? await cardFacts(s, reader, card, library, headers)
       : { needs: [], provides: {}, portFw: {}, unread: 0 };
     incompleteCardNeeds = facts.unread > 0;
     sv = {
@@ -871,6 +875,7 @@ export async function buildView(
       runtimeServices: deps.runtimeServices,
     };
     const compat = checkModules(
+      reader,
       library.map((m) =>
         m.uncompiled ? { id: m.id, needs: needsOfManifest(m.uncompiled.needs) } : { id: m.id, bytes: m.bytes },
       ),
@@ -879,7 +884,7 @@ export async function buildView(
     checked = library.map((m) => ({ ...m, compatibility: compat.get(m.id) }));
     refused = checked.flatMap((m) => serviceRefusalOf(m.compatibility) ?? []);
   }
-  const merged = mergeView(checked, card, loaded, cap, headers, states, sv, info.runtime);
+  const merged = mergeView(reader, checked, card, loaded, cap, headers, states, sv, info.runtime);
   const usage = usageOf(everything, storeFree(info, cap));
   return {
     ...identity,
@@ -894,7 +899,7 @@ export async function buildView(
   };
 }
 
-/** The header of a store file and its keys table (header 0x90/0x94) at their offsets in a buffer, which `groupOf` reads; the rest is zero. */
+/** The header of a store file and its keys table (header 0x90/0x94) at their offsets in a buffer, which the header decoder reads; the rest is zero. */
 async function headerWithKeys(s: DkSession, path: string): Promise<Uint8Array> {
   const h = await s.header(path);
   if (h.length < HEADER_BYTES) return h;
@@ -980,6 +985,7 @@ async function warnAboutKeys(
  */
 export async function install(
   s: DkSession,
+  reader: HeaderReader,
   ids: string[],
   library: LibraryModule[],
   emit: Emit = () => {},
@@ -1003,7 +1009,13 @@ export async function install(
   const longId = ids.map((i) => by.get(i)!).find((m) => m.path_error);
   if (longId) throw new DkError({ error: longId.path_error!, kind: 'request' });
   // the files of the card to their module paths first (the layout, a changed kind): no second copy of a module is uploaded
-  const { conflicts } = await migrateModuleFolders(s, info, emit, new Map(ids.map((i) => [i, by.get(i)!.path])));
+  const { conflicts } = await migrateModuleFolders(
+    s,
+    reader,
+    info,
+    emit,
+    new Map(ids.map((i) => [i, by.get(i)!.path])),
+  );
   if (conflicts.length) {
     const bad = new Set(conflicts.map((c) => c.id));
     ids = ids.filter((id) => !bad.has(id));
@@ -1015,7 +1027,7 @@ export async function install(
   let refused: ServiceRefusal[] = [];
   if (deps) {
     const plan = resolveServices(
-      ids.map((id) => ({ id, needs: readNeeds(by.get(id)!.bytes) })),
+      ids.map((id) => ({ id, needs: readNeeds(reader, by.get(id)!.bytes) })),
       deps.services,
       deps.runtimeIdentity(info),
       deps.runtimeServices,
@@ -1087,7 +1099,7 @@ export async function install(
         });
     }
   }
-  if (deps && canReadHeaders(info)) await removeUnusedServices(s, info, library, emit);
+  if (deps && canReadHeaders(info)) await removeUnusedServices(s, reader, info, library, emit);
   emit({ event: 'done', restarted: false, selected: [] });
   return deps
     ? { uploaded, onCard, selected: [], restarted: false, refused }
@@ -1101,6 +1113,7 @@ export async function install(
  */
 export async function refreshServices(
   s: DkSession,
+  reader: HeaderReader,
   deps: InstallDeps,
   library: LibraryModule[],
   emit: Emit = () => {},
@@ -1132,19 +1145,20 @@ export async function refreshServices(
     replaced.push(c.path);
   }
   // and the stale ones go: no module on the card needs them
-  if (canReadHeaders(info)) await removeUnusedServices(s, info, library, emit);
+  if (canReadHeaders(info)) await removeUnusedServices(s, reader, info, library, emit);
   return replaced;
 }
 
 /** A `.dks` or `.dkport` that no `.dkm` on the card hard-needs (directly or through another service) is not wanted any more: delete it. Nothing is deleted when a header cannot be read. */
 async function removeUnusedServices(
   s: DkSession,
+  reader: HeaderReader,
   info: DkInfoFull,
   library: LibraryModule[],
   emit: Emit,
 ): Promise<void> {
   const card = [...(await listModules(s, info)), ...(await listServices(s, info)), ...(await listPorts(s, info))];
-  const facts = await cardFacts(s, card, library);
+  const facts = await cardFacts(s, reader, card, library);
   const wanted = neededHashes(facts.needs, facts.provides);
   for (const c of facts.unread ? [] : card) {
     const hash = facts.provides[c.path];
@@ -1183,6 +1197,7 @@ const leafName = (path: string): string => (path.split('/').pop() ?? path).repla
  */
 export async function deleteFiles(
   s: DkSession,
+  reader: HeaderReader,
   paths: string[],
   emit: Emit = () => {},
 ): Promise<{ deleted: string[] }> {
@@ -1197,7 +1212,7 @@ export async function deleteFiles(
   let kept: { path: string; by: string[] }[] = [];
   const dkFiles = entries.filter((c) => isProvider(c.path) || c.path.endsWith('.dkm'));
   if (hasCap(info, 'READ') && dkFiles.some((c) => isProvider(c.path))) {
-    const facts = await cardFacts(s, dkFiles, []);
+    const facts = await cardFacts(s, reader, dkFiles, []);
     if (!facts.unread) {
       const plan = planDelete(facts.needs, want);
       if (plan.refused.length)
@@ -1270,11 +1285,13 @@ export async function liveModules(
       const { result, unloaded } = await run.call(s, path, opts);
       if (result === 0) done.push(path);
       else if (unloaded) {
-        failed.push({ path, result });
+        const needs = await reportedNeeds(s, path);
+        failed.push({ path, result, ...(needs ? { needs } : {}) });
         emit({ event: `${op}-failed`, path, result });
       } else {
         const words = result === E_CONTRACT ? await contractWords(s, path, info.runtime) : undefined;
-        refused.push({ path, result, ...(words ? { words } : {}) });
+        const needs = await reportedNeeds(s, path);
+        refused.push({ path, result, ...(words ? { words } : {}), ...(needs ? { needs } : {}) });
         emit({ event: `${op}-refused`, path, result });
       }
     } catch (e) {
@@ -1307,6 +1324,18 @@ export interface ReloadOutcome {
   result: number;
   /** E_CONTRACT only: the runtime word of the file and of the device, for the refusal text. */
   words?: RuntimeWords;
+  /** E_IMPORT only: the platform module the runtime reports as missing from the image (without the `core/` prefix), when it reported one. */
+  needs?: string;
+}
+
+/** The module the runtime reports its imports need that is not in the image, for the module at `path`; none when it reported nothing or cannot be asked. */
+async function reportedNeeds(s: DkSession, path: string): Promise<string | undefined> {
+  try {
+    const name = path.slice(path.lastIndexOf('/') + 1);
+    return (await s.loadStates()).find((m) => m.name === name)?.needs;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The words of an E_CONTRACT refusal of the file at `path`; none when the header cannot be read. */

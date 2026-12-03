@@ -4894,6 +4894,27 @@ impl Emulator {
         Ok(())
     }
 
+    /// Why `save_state` refuses now for a reason that passes by itself (a transfer in flight), or that no wait can fix (a running
+    /// peer CPU). `None` when none applies. The checkpoint steps on while this is a transient one (`snapshot_blocker_transient`).
+    pub fn snapshot_blocker(&self) -> Option<&'static str> {
+        if self.peer_started {
+            // the peer CPU's memory, registers and frame state are not in the snapshot: a restore would have no running peer
+            return Some("save_state: a peer CPU is running and its state is not saved");
+        }
+        if self.irq1_pending {
+            return Some("a DSPI1 peer interrupt is pending");
+        }
+        if self.midi.tx_due.is_some() {
+            return Some("a MIDI DIN output transfer is on the wire");
+        }
+        None
+    }
+
+    /// Whether the blocker `snapshot_blocker` reports ends by itself when the guest runs on.
+    pub fn snapshot_blocker_transient(&self) -> bool {
+        !self.peer_started && self.snapshot_blocker().is_some()
+    }
+
     /// Serialize the machine state (see `SNAPSHOT_MAGIC`). Call between
     /// `step_chunk` calls. Fails if the machine is faulted or holds state
     /// the format does not carry (FPU, unimplemented-form marker).
@@ -4903,15 +4924,8 @@ impl Emulator {
         if self.error.is_some() {
             return Err("cannot snapshot a faulted emulator".into());
         }
-        if self.peer_started {
-            // the peer CPU's memory, registers and frame state are not in the snapshot: a restore would have no running peer
-            return Err("save_state: a peer CPU is running and its state is not saved".into());
-        }
-        if self.irq1_pending {
-            return Err("a DSPI1 peer interrupt is pending".into());
-        }
-        if self.midi.tx_due.is_some() {
-            return Err("a MIDI DIN output transfer is on the wire".into());
+        if let Some(blocker) = self.snapshot_blocker() {
+            return Err(blocker.to_string());
         }
         self.cpu.resolve_nzv();
         if self.cpu.fpu.is_some() || self.cpu.last_unimplemented.is_some() {
@@ -4961,10 +4975,8 @@ impl Emulator {
         w.u8(c.last_exception.unwrap_or(0));
         w.bool(c.last_exception.is_some());
         self.bus.board.snap_save(&mut w)?;
-        if self.panel_leds.is_stateful() {
-            w.tag("LEDS");
-            self.panel_leds.snap_save(&mut w);
-        }
+        w.tag("LED2");
+        self.panel_leds.snap_save(&mut w);
         w.tag("BUS_");
         w.u32(self.bus.current_pc);
         w.u64(self.bus.current_icount);
@@ -5160,9 +5172,12 @@ impl Emulator {
         c.last_exception = r.bool()?.then_some(exc);
         c.last_unimplemented = None;
         self.bus.board.snap_load(&mut r)?;
-        if self.panel_leds.is_stateful() {
-            r.tag("LEDS")?;
+        // `LEDS` is the layout before the partial record (kept for ready snapshots of acceptance directories);
+        // a snapshot with neither section leaves the LEDs as the decoder holds them.
+        if r.tag_if("LED2") {
             self.panel_leds.snap_load(&mut r)?;
+        } else if r.tag_if("LEDS") {
+            self.panel_leds.snap_load_tables(&mut r)?;
         }
         r.tag("BUS_")?;
         self.bus.current_pc = r.u32()?;

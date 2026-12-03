@@ -1,4 +1,4 @@
-// Default modules: run-time modules the desktop workbench installs and enables together with the firmware (devices/*.toml `[digikit] default_modules`).
+// Default modules: run-time modules the desktop workbench installs and enables together with the firmware (the edition's list, edition/edition.ts).
 // The pure part, with no DOM and no Tauri: the user's unticked choices and the install run over a few operations (tested with fakes). The run:
 // wait until the runtime answers, upload and verify each ticked module, then select the modules that are not loaded yet (what the runtime loaded
 // before stays selected) and restart once. A failure names the module; the firmware flash itself is not undone.
@@ -117,13 +117,17 @@ export async function installDefaults(
   }
   progress({ text: 'Waiting for the runtime to answer', done: 0, total });
   await wrap(ids[0]!, ops.waitForRuntime());
+  const uploaded = new Set<string>();
   for (const [i, id] of ids.entries()) {
     if (opts.signal?.aborted) throw cancelled();
     progress({ text: `Installing ${id} (${i + 1} of ${ids.length})`, done: i + 1, total });
-    lines.push(`${id}: ${(await wrap(id, ops.upload(id))) === 'same' ? 'already on the card' : 'uploaded'}`);
+    const result = await wrap(id, ops.upload(id));
+    if (result === 'uploaded') uploaded.add(id);
+    lines.push(`${id}: ${result === 'same' ? 'already on the card' : 'uploaded'}`);
   }
   const loaded = await wrap(ids[0]!, ops.loaded());
-  const missing = ids.filter((id) => !loaded.includes(id));
+  // a module not loaded yet, or one whose file on the card was just replaced (the loaded copy is the old build): the restart loads the card's file
+  const missing = ids.filter((id) => !loaded.includes(id) || uploaded.has(id));
   if (missing.length === 0) {
     lines.push('already enabled');
     return lines;

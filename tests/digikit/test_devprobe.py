@@ -106,3 +106,24 @@ def test_analyse_different_hits():
     assert r["summary"]["consistent"] is False
     assert r["summary"]["f0_spread"] == pytest.approx(4, rel=0.05)
     assert r["hits"][0]["latency_ms"] is None
+
+
+@pytest.mark.parametrize("chunk", [64, 1024, 4096])
+def test_rtmidi_screenshot_reassembles_driver_fragments(chunk):
+    from tools.firmware.build import encode_8in7
+
+    shadow = bytes(range(256)) * 4
+    body = bytes((0, 1, 0, 1, D.SCREENSHOT | 0x80)) + D.SCREEN_HEADER + shadow
+    wire = bytes.fromhex("f000203c1000") + encode_8in7(body) + b"\xf7"
+
+    class Port:
+        pending: list[bytes] = []
+
+        def get_message(self):
+            return (self.pending.pop(0), 0.0) if self.pending else None
+
+        def send_message(self, request):
+            self.pending = [wire[i : i + chunk] for i in range(0, len(wire), chunk)]
+
+    port = Port()
+    assert D.rtmidi_screenshot(port, port) == shadow

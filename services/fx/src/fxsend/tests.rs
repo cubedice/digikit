@@ -119,6 +119,8 @@ fn send_page_core(cells: u32) -> dkrt_test_support::FakeCore {
     d[r::P_TEMPLATE_OFF] = 8;
     core.set_rows_info(d);
     core.set_rows_blocks(&[(1, 20, 16, 0xd1), (2, 40, 24, 0x75), (3, 90, 5, 0x75)]);
+    // the blocks are the image's parameter row tables
+    core.place_param_blocks(dkrt_svc_rows::param_blocks);
     core.set_dynfx(0, 4);
     let facts = crate::fxpage::DeviceFacts {
         device: core.device,
@@ -137,6 +139,11 @@ fn send_page_core(cells: u32) -> dkrt_test_support::FakeCore {
     // SAFETY: the bound table is this crate's static; the tests that bind it hold the test lock
     assert_eq!(
         unsafe { crate::fxpage::bind_facts(&core, &facts, [0, 0]) },
+        OK
+    );
+    // the platform tables of the effects' knob rows and of the send rows, as `Fx::start` opens them
+    assert_eq!(
+        core.as_service(|| unsafe { crate::fxpage::bind_rows(&core) }),
         OK
     );
     core
@@ -169,7 +176,7 @@ fn give(a: Option<[u8; TRACKS]>) {
 /// gave its cell up, and its amounts are the stored ones. Without `phrase_sends` in the image the phrase effect is a send effect like any other.
 #[test]
 fn the_phrase_effect_takes_its_amounts_from_its_adapters_and_no_cell() {
-    use dkrt_test_support::Call;
+    use dkrt_test_support::ServiceCall as Call;
     let _g = crate::test_lock::hold();
     let send_only = FXF_SEND | FXF_NOMASTER | FXF_DEFAULT_SEND;
     unsafe {

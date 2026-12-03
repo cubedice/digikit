@@ -6,7 +6,7 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_sdk::*;
 
-/// `dkneeds::keys::name_hash` as a `const fn`: the hashes of the info entries the service looks up (`image`, `crate::phrase`).
+/// `dkheader::name_hash` as a `const fn`: the hashes of the info entries the service looks up (`image`, `crate::phrase`).
 pub(crate) const fn fnv1a(s: &[u8]) -> u32 {
     let mut h: u32 = 0x811c_9dc5;
     let mut i = 0;
@@ -253,13 +253,27 @@ pub(super) unsafe fn bind_table<C: CoreApi>(
 /// (`E_NO_REGISTRY`: the image has no `rows_info` with the blocks of the effect pages, or this device has no effect pages).
 pub unsafe fn bind<C: CoreApi>(core: &C, fw: [u32; 2]) -> i32 {
     // a second start (a reload of the file) keeps the live table: it is not made again over it
-    if !bound().is_null() {
-        return OK;
+    if bound().is_null() && bind_with(core, fw).is_null() {
+        return E_NO_REGISTRY;
     }
-    if bind_with(core, fw).is_null() {
-        E_NO_REGISTRY
-    } else {
-        OK
+    // the handles of the parameter tables are issued to each start
+    bind_rows(core)
+}
+
+/// The platform tables of the effects' knob rows and of the send rows, opened for the service that is starting (`CoreApi::table` answers only inside `start_in`). The core's refusal
+/// (`E_MISSING`: the image has no such table) when it has no such table.
+pub unsafe fn bind_rows<C: CoreApi>(core: &C) -> i32 {
+    let s = super::state::fs();
+    match (
+        dkrt_svc_rows::RowTable::open(core, "fx_param_rows"),
+        dkrt_svc_rows::RowTable::open(core, "send_param_rows"),
+    ) {
+        (Ok(knobs), Ok(sends)) => {
+            s.knob_rows = knobs;
+            s.send_rows = sends;
+            OK
+        }
+        (Err(e), _) | (_, Err(e)) => e,
     }
 }
 

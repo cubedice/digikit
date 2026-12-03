@@ -2,6 +2,7 @@
 // a target. A package or folder is listed from its manifest alone; `compile` makes its `.dkm` for the device when it is installed.
 // The desktop app and the site share this code; what differs is behind the arguments (sources, blob store, compiler, reader).
 import type { BlobStore } from '../blob-store.ts';
+import type { HeaderReader } from '../modules/header-reader.ts';
 import { PORT_EXT, SERVICE_EXT, headerInfo, libraryModule, type LibraryModule } from '../modules/dktransfer.ts';
 import type { Needs } from '../modules/fit.ts';
 import { sha256Hex } from '../runtime/local-inputs.ts';
@@ -19,7 +20,7 @@ import type { DkmodInfo, DkmodReader } from './dkmod-reader.ts';
 import type { LibraryEntry } from './library-entry.ts';
 import { manifestDevices, type ModuleManifest } from './manifest.ts';
 import type { LibrarySource } from './library-source.ts';
-import { CompileError, type ModuleCompiler } from './module-compiler.ts';
+import { CompileError, type CompilerProvider, type ModuleCompiler } from './module-compiler.ts';
 import type { Group } from '../modules/module-path.ts';
 
 /** What the library asks of the target: which device, and the versions the build cache keys on. */
@@ -79,9 +80,11 @@ export interface LibraryDeps {
   /** Where the build cache lives (IndexedDB on the site, a folder-backed store on the desktop). */
   blobs: BlobStore;
   /** Without a compiler `compile` of a package or folder fails with a message. */
-  compiler?: ModuleCompiler;
+  compiler?: CompilerProvider;
   /** Without a reader a `.dkmod` cannot be imported and the files are left out of the list. */
   dkmod?: DkmodReader;
+  /** The decoder of the header of a `.dkm`, `.dks` or port file (`DkNeeds`): the library reads no header itself. */
+  headers: HeaderReader;
   /** The needs of a `.dkm` (`DkNeeds.of`); without it modules have none and no fit verdict. */
   needsOf?: (file: Uint8Array) => Needs | null;
   /**
@@ -104,6 +107,7 @@ export function createLibrary({
   blobs,
   compiler,
   dkmod,
+  headers,
   needsOf,
   refuseKnown,
   keepMap,
@@ -115,17 +119,18 @@ export function createLibrary({
     bytes: Uint8Array,
     hash: string,
     target: LibraryTarget,
+    compiler: ModuleCompiler,
   ): Promise<{ dkm: Uint8Array; addrmap?: string }> {
     const parts = {
       dkmodHash: hash,
       device: target.device,
       runtimeVersion: target.runtimeVersion,
       sdkVersion: target.sdkVersion,
-      toolchainId: compiler!.toolchainId,
+      toolchainId: compiler.toolchainId,
     };
     const have = await cache.get(parts);
     if (have) return have;
-    const { dkm, addrmap } = await compiler!.compile(bytes, target.device);
+    const { dkm, addrmap } = await compiler.compile(bytes, target.device);
     const built = { dkm, ...(addrmap !== undefined ? { addrmap } : {}) };
     await cache.put(parts, built);
     return built;
@@ -166,7 +171,7 @@ export function createLibrary({
               // not a package: no id
             }
           } else {
-            const h = headerInfo(bytes);
+            const h = headerInfo(headers, bytes);
             if (h) ids.add(h.name);
           }
         }
@@ -204,6 +209,7 @@ export function createLibrary({
               type: info.type,
               ports: [],
               needs: [],
+              requires: [],
               runtime: true,
             };
             pending.push({
@@ -216,7 +222,7 @@ export function createLibrary({
             });
             continue;
           }
-          const module = await libraryModule(bytes, needsOf);
+          const module = await libraryModule(headers, bytes, needsOf);
           if (module)
             pending.push({
               kind: 'built',
@@ -232,6 +238,7 @@ export function createLibrary({
       }
       // the service resolution looks at all modules together
       const checked = checkModules(
+        headers,
         pending.flatMap((p) =>
           p.settled ? [] : p.module ? [{ id: p.id, bytes: p.module.bytes }] : p.checked ? [p.checked] : [],
         ),
@@ -245,7 +252,8 @@ export function createLibrary({
 
     async compile(entry, target) {
       if (entry.module) return entry.module;
-      if (!compiler) throw new CompileError('the module compiler is not available in this app');
+      const toolchain = await compiler?.();
+      if (!toolchain) throw new CompileError('the module compiler is not available in this app');
       const source = sources.find((s) => s.id === entry.source);
       if (!source) throw new Error(`${entry.id}: its source ${entry.source} is gone`);
       const bytes =
@@ -254,8 +262,8 @@ export function createLibrary({
               entry.id,
             )
           : await source.read(target.device, entry.path);
-      const built = await build(bytes, await sha256Hex(bytes), target);
-      const module = await libraryModule(built.dkm, needsOf);
+      const built = await build(bytes, await sha256Hex(bytes), target, toolchain);
+      const module = await libraryModule(headers, built.dkm, needsOf);
       if (!module) throw new CompileError(`the compiler produced no .dkm file for ${entry.id}`);
       await blobs.put(GROUP_KEY(target.device, entry.id), new TextEncoder().encode(module.group));
       await blobs.put(SIZE_KEY(target.device, entry.id), new TextEncoder().encode(String(module.file_size)));
@@ -295,7 +303,7 @@ export function createLibrary({
           ...(info.page_sha256 ? { pageAuthor: info.author } : {}),
         };
       } else {
-        const h = headerInfo(bytes);
+        const h = headerInfo(headers, bytes);
         if (!h) throw new Error(`${name} is not a .dkm module file.`);
         imported = { kind: 'built', id: h.name, version: h.version, name };
       }

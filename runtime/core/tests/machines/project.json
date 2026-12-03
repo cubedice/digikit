@@ -17,7 +17,8 @@
     "runtimeAcceptance": [
       {
         "files": [
-          "machine-rows-dn2.device.test.ts"
+          "machine-rows-dn2.device.test.ts",
+          "frametype-hook.device.test.ts"
         ],
         "devices": [
           "dn2"
@@ -42,6 +43,21 @@
           "core/services/machines"
         ],
         "plusdrive": true
+      },
+      {
+        "files": [
+          "src-page-dt2.device.test.ts"
+        ],
+        "devices": [
+          "dt2"
+        ],
+        "dsp": "sharc",
+        "modules": [
+          "test/sine",
+          "core/services/machines"
+        ],
+        "plusdrive": true,
+        "firmwareOnly": "the firmware's SourcePageView page vector, page index and page keys for an added type against the stock sample machines"
       },
       {
         "files": [

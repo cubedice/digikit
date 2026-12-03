@@ -312,18 +312,18 @@ descriptor to initialized data. Parsing checks bounded counts, descriptor budget
 aggregate allocation, duplicate types (including V1 collisions), table layout and
 reserved bytes. A V5 DKM requests machine contract 2.0, while the current runtime
 still advertises 1.0 and rejects that major version before allocation. This is a
-format/header proof, not an emulator load proof. The normal `dkneeds::needs_of` resource
+format/header proof, not an emulator load proof. The normal `dkheader::needs_of` resource
 checker also continues to reject V5; do not interpret host serialization as a
 loadable module. Public module packing remains guarded. Next: connect the runtime
 instrument registry to loader transactions and the capacity protocol, then implement
 callback dispatch.
-The experimental `dkneeds::needs_of_v2` API now computes V2 memory requirements
+The experimental `dkheader::needs_of_v2` API now computes V2 memory requirements
 without allocation: total DSP storage plus separate instrument rows, track
 instances and state bytes. Legacy scan/fit callers remain on `needs_of`, which
 rejects V5. This avoids losing an instrument requirement in the old capacity ABI.
 The parser checks descriptors, table layout, duplicate types and overflow;
 cycle/stack ceilings and full load validation remain the runtime's responsibility.
-Accounting validation: 14 `dkneeds` tests, ten DSP packer tests (including a real
+Accounting validation: 14 `dkheader` tests, ten DSP packer tests (including a real
 V2 file/accounting cross-check), and nine existing runtime-fit tests pass. Logs
 are under `out/canopy-v2-needs*.log`. The two edited design documents have no stale
 references. No emulator/device admission is claimed by this checkpoint.

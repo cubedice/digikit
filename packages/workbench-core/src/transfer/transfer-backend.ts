@@ -2,6 +2,7 @@
 // What differs between the apps comes from the environment (env.ts): the library of built modules, patchkit.wasm and the transports.
 // Nothing is built here and no process is started.
 import { DkNeeds, type NeedsLike } from '../modules/dkneeds';
+import type { HeaderReader } from '../modules/header-reader.ts';
 import { setFitReader } from '../modules/fit';
 import { RUNTIME_SERVICE_NAMES, fileHashHex, fmtVersion, storePath } from '@digi/dk-session';
 import type { DkInfoFull, DkSession } from '@digi/dk-session';
@@ -46,6 +47,22 @@ import type { WasmSource } from '../wasm-source';
 import { compileTicked } from './compile-ticked.ts';
 import type { LibraryFile, TransferEnv } from './env';
 import { addToBootSelection, type BootSelectionResult } from './boot-selection';
+
+/** Wait `ms`, ending at once (with the abort reason) when `signal` aborts. */
+function sleepOrAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const done = () => {
+      clearTimeout(timer);
+      reject(signal!.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', done);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', done, { once: true });
+  });
+}
 import { targetLabel, type TargetApp } from './target';
 
 /** What an install did: the modules whose bytes were sent, the modules verified already on the card (same hash), and the modules refused by the service check. */
@@ -59,7 +76,7 @@ export interface InstallResult {
 
 export interface BackendDeps {
   env: TransferEnv;
-  target: Pick<TargetApp, 'target' | 'checkRuntime' | 'session'>;
+  target: Pick<TargetApp, 'target' | 'checkRuntime' | 'session' | 'emulatorSession'>;
   inventory: ReturnType<typeof createModuleInventory>;
   connection: Pick<ConnectionApp, 'asked' | 'noteConnection'>;
   /** Makes the needs reader from the app's wasm (default: patchkit.wasm in `DkNeeds`); a test gives a stub. */
@@ -84,7 +101,7 @@ export function createTransferBackend({
   runtimeIdentity = (info) => ({ version: info.runtime, fingerprint: info.svc_abi, fw: info.fw_id }),
   runtimeServices = new Set(RUNTIME_SERVICE_NAMES.map(nameHash)),
 }: BackendDeps) {
-  const { target, checkRuntime, session: running } = targetApp;
+  const { target, checkRuntime, session: running, emulatorSession } = targetApp;
   const { asked, noteConnection } = connection;
   let needsReader: Promise<NeedsLike> | undefined;
   /** What a .dkm takes of the device and whether it fits: patchkit.wasm's `pk_needs` and `pk_fit`, loaded once (a failed load is tried again at the next use). */
@@ -113,7 +130,7 @@ export function createTransferBackend({
         out.push({ ...uncompiledModule({ ...f.uncompiled, size: f.size }), entry: f.path }); // read only when installed: `read` compiles it
         continue;
       }
-      const m = await libraryModule(await library.read(device, f.path), (b) => reader.of(b));
+      const m = await libraryModule(reader, await library.read(device, f.path), (b) => reader.of(b));
       if (m) out.push({ ...m, entry: f.path });
     }
     return out;
@@ -136,6 +153,7 @@ export function createTransferBackend({
       files,
       ids,
       (path) => env.library.read(device, path),
+      reader,
       (b) => reader.of(b),
       onEvent,
     );
@@ -148,6 +166,7 @@ export function createTransferBackend({
     scan?: LibraryFile[],
   ): Promise<{ services: ServiceFile[]; ports: PortFile[] }> {
     const { library } = env;
+    const reader = await needs();
     const services: ServiceFile[] = [];
     const ports: PortFile[] = [];
     const files = scan ?? (await library.scan(device));
@@ -158,10 +177,10 @@ export function createTransferBackend({
       const ext = isService ? SERVICE_EXT : PORT_EXT;
       const stem = (f.path.split('/').pop() ?? f.path).slice(0, -ext.length);
       if (isService) {
-        const file = serviceFileOf(stem, bytes, fileHashHex(bytes));
+        const file = serviceFileOf(reader, stem, bytes, fileHashHex(bytes));
         if (file) services.push(file);
       } else {
-        const file = portFileOf(stem, bytes, fileHashHex(bytes));
+        const file = portFileOf(reader, stem, bytes, fileHashHex(bytes));
         if (file) ports.push(file);
       }
     }
@@ -247,8 +266,15 @@ export function createTransferBackend({
     return { s, info };
   }
 
-  function libraryView(device: string, library: LibraryModule[]): TransferView {
-    return { device, runtime: '', free_bytes: 0, loaded: [], capacity: null, ...mergeView(library, [], [], null, {}) };
+  function libraryView(reader: HeaderReader, device: string, library: LibraryModule[]): TransferView {
+    return {
+      device,
+      runtime: '',
+      free_bytes: 0,
+      loaded: [],
+      capacity: null,
+      ...mergeView(reader, library, [], [], null, {}),
+    };
   }
 
   const transferBackend = {
@@ -262,7 +288,7 @@ export function createTransferBackend({
       let actualDevice: string | undefined;
       const local = env.library.scan(device).then(async (files) => {
         const library = await loadLibrary(device, files);
-        if (!actualDevice || actualDevice === device) showLibrary(libraryView(device, library));
+        if (!actualDevice || actualDevice === device) showLibrary(libraryView(await needs(), device, library));
         return { files, library };
       });
       // The provisional library can fail, or belong to a different device. Only the selected device's library is required.
@@ -281,15 +307,16 @@ export function createTransferBackend({
       const same = info.port === device ? await local : undefined;
       const files = same?.files ?? (await env.library.scan(info.port));
       const library = same?.library ?? (await loadLibrary(info.port, files));
-      if (!same) showLibrary(libraryView(info.port, library));
+      if (!same) showLibrary(libraryView(await needs(), info.port, library));
       const deps = await installDeps(info.port, files);
       if (target() !== selected) throw new Error('The selected target changed.');
-      return asked(() => buildView(s, library, deps, { info, readLoaded, showModules }));
+      const reader = await needs();
+      return asked(() => buildView(s, reader, library, deps, { info, readLoaded, showModules }));
     },
     /** The library alone, for a device id: nothing is read from a device. */
     async listLibrary(device: string): Promise<TransferView> {
       const library = await loadLibrary(device);
-      return libraryView(device, library);
+      return libraryView(await needs(), device, library);
     },
     /** Upload and VERIFY the modules (the same file hash is not sent again), with the services they need when the library has them. The device's selection is not touched. */
     async install(modules: string[], onEvent: (e: TransferEvent) => void): Promise<InstallResult> {
@@ -298,26 +325,39 @@ export function createTransferBackend({
       const ids = modules.filter((id) => !failed.includes(id));
       if (ids.length === 0) return { uploaded: [], onCard: [], refused: [], failed };
       const deps = await installDeps(info.port, files);
-      const out = await asked(() => install(s, ids, library, onEvent, deps));
+      const reader = await needs();
+      const out = await asked(() => install(s, reader, ids, library, onEvent, deps));
       return { uploaded: out.uploaded, onCard: out.onCard, refused: out.refused ?? [], failed };
     },
     /**
      * The Flash job's share, once the flashed runtime answers (it may still be booting: asked again for about a minute): the services the modules on
-     * the card need are replaced, the unused ones deleted (`refreshServices`). Nothing happens without services in the library.
+     * the card need are replaced, the unused ones deleted (`refreshServices`); `where` picks the selected target or the emulator. Nothing happens without services in the library.
      */
-    async refreshServices(device: string, onEvent: (e: TransferEvent) => void): Promise<string[]> {
+    async refreshServices(
+      device: string,
+      onEvent: (e: TransferEvent) => void,
+      where: 'device' | 'emulator' = 'device',
+      signal?: AbortSignal,
+    ): Promise<string[]> {
       const deps = await installDeps(device);
       if (!deps) return [];
       let last: unknown;
       for (let i = 0; i < 30; i++) {
+        signal?.throwIfAborted();
         try {
-          const { s, info } = await opened();
-          const library = await loadLibrary(info.port);
-          return await asked(() => refreshServices(s, deps, library, onEvent));
+          // the emulator's own session whatever the selected target is (the Provisioner runs after the emulator's boot)
+          const { s, port } =
+            where === 'emulator'
+              ? { s: await emulatorSession(), port: device }
+              : await opened().then((o) => ({ s: o.s, port: o.info.port }));
+          const library = await loadLibrary(port);
+          const reader = await needs();
+          return await asked(() => refreshServices(s, reader, deps, library, onEvent));
         } catch (e) {
           if (isCancelled(e)) throw e;
           last = e;
-          await new Promise((r) => setTimeout(r, 2000));
+          signal?.throwIfAborted();
+          await sleepOrAbort(2000, signal);
         }
       }
       throw last;
@@ -327,7 +367,8 @@ export function createTransferBackend({
       const selected = target();
       await asked(async () => checkRuntime(selected));
       const s = await asked(running);
-      await asked(() => deleteFiles(s, paths, onEvent));
+      const reader = await needs();
+      await asked(() => deleteFiles(s, reader, paths, onEvent));
     },
     /** The files of a module under `data/<module id>/` on the card: name and size. */
     async listModuleFiles(moduleId: string): Promise<{ name: string; size: number }[]> {
@@ -394,6 +435,6 @@ export function createTransferBackend({
     },
   };
 
-  return { transferBackend, loadLibrary, loadCompiled, installDeps };
+  return { transferBackend, loadLibrary, loadCompiled, installDeps, headers: needs };
 }
 export type TransferBackendApp = ReturnType<typeof createTransferBackend>;
