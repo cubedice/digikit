@@ -61,7 +61,7 @@ other. The loader reads into a third buffer. The scans test a code without divid
 The owner's DTII runs `a76201ddc1e15df9` (PR #57, runtime 0.14.1, header v3) with seven modules (canopy, overloop, remote, prism,
 relay-machine, debug, ascend). This branch (on main with the upstream integration, runtime 0.15.0, header v4) changes the image and all
 14 files of the install set. The build applies the device-only 464 KiB arena overlay in a throwaway worktree (never committed); the
-install folder is `~/digikit-data/out/dt2-install-20261203-rattle-locks` (image `b7b4fe872cf8a0e0`). In the emulator:
+install folder is `~/digikit-data/out/dt2-install-20261203-rattle-locks` (image `6289309d2b509b43`, built with the seam fixed). In the emulator:
 
 - **The new image on the device's store after the install**, with the owner's settings record: the seven modules loaded and active,
   no fault, CANOPY published, the RELAY machine's type 17, the track keyboard bound, every settings entry as before. ARENA 437,088 of
@@ -72,19 +72,24 @@ install folder is `~/digikit-data/out/dt2-install-20261203-rattle-locks` (image 
 
 ## The runs [D]
 
-On the branch with the fix, in one Nx run (`nx run-many -t test-device` over core/rattle, core/sound-watch, CANOPY's eleven files, the
-track keyboard's twelve and the RELAY machine's): 33 of the 35 files pass, `rattle-locks` among them (both halves). Two failed:
+On the branch with the fix of `RTLK`, in one Nx run (`nx run-many -t test-device` over core/rattle, core/sound-watch, CANOPY's eleven
+files, the track keyboard's twelve and the RELAY machine's): 33 of the 35 files passed, `rattle-locks` among them (both halves).
+Two failed:
 
-- `rattle-ui-sends.device.test.ts` at its boot: the defect below, not RATTLE's (fixed since; see below).
+- `rattle-ui-sends.device.test.ts` at its boot: the defect of the instrument seam below.
 - `rattle-facts.device.test.ts` (step 4a's facts of the stock, finding 385) on two of its facts that step 4f changes on purpose: it
   planted lane values whose low byte is not 0, which RATTLE now plays as its codes (the PCM changed), and it expected the save to write
   the lanes of 69 and 70 as ids 0 and 1, which RATTLE's lane writers now write as unused entries. The test now plants values of the
-  stock's form (`x << 8`) and expects the lanes of 69 and 70 unused; the stock facts it proves are unchanged, and it passes.
+  stock's form (`x << 8`) and expects the lanes of 69 and 70 unused; the stock facts it proves are unchanged.
 
-Host: the rattle host tests (17), the Python tests of the task (111), `catalog-check`, `gen --check`, `objects-check`,
-layercheck, `pnpm lint`, the C format and the device literals pass, and the gate's test level (`node tools/nx/gate.mjs --level test`
-against origin/main) passes; it first failed on `fixed-waits`, the six settles step 4g's held trig adds to
-`rattle-ui-sends.device.test.ts` (the baseline now has them).
+With the seam fixed, the same Nx run again: 34 files pass, `rattle-locks` and `rattle-facts` among them. `rattle-ui-sends` did not
+start in it (its dependency, the pack of `test/dyn-fx-gain-both`, read `machine-hooks-st.dko.json` while a parallel task rewrote it:
+"EOF while parsing"); run alone through Nx it passes (the boots, the send cells and the held trig of step 4g).
+
+Host: the rattle host tests (17), the Python tests of the task (111) and the seam's, `catalog-check`, `gen --check`,
+`objects-check`, layercheck, `pnpm lint`, the C format and the device literals pass, and the gate's test level
+(`node tools/nx/gate.mjs --level test` against origin/main) passes; it first failed on `fixed-waits`, the six settles step 4g's
+held trig adds to `rattle-ui-sends.device.test.ts` (the baseline now has them).
 
 ## Found on the way: legacy DSP loads waited forever without the instrument service [D]
 
