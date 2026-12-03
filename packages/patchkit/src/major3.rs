@@ -209,12 +209,22 @@ pub(crate) fn header_table(
         .map(|(kind, keys)| (*kind, keys.len() as u32))
         .collect();
     let mut derived = record_claims(&record_counts);
+    let voice_rows = (
+        dkheader::name_hash("machines"),
+        dkheader::name_hash("voice_rows"),
+    );
     if voice == Voice::Peer {
-        let voice_rows = (
-            dkheader::name_hash("machines"),
-            dkheader::name_hash("voice_rows"),
-        );
         derived.retain(|c| (c.owner, c.resource) != voice_rows);
+    } else {
+        // the fork's persistent V2 instruments (`instrument = true`) play in core/instrument-play, not on a SHARC voice row: their machine
+        // records take none (a claim brought to 0 is not written, as `merged_claims` leaves out every 0)
+        let instruments = mf.machines.iter().filter(|x| x.instrument).count() as u32;
+        for c in derived
+            .iter_mut()
+            .filter(|c| (c.owner, c.resource) == voice_rows)
+        {
+            c.count = c.count.saturating_sub(instruments);
+        }
     }
     let claims = merged_claims(
         &[
@@ -625,6 +635,26 @@ mod tests {
             (1, 0),
             "the types are claimed, the SHARC voice rows are not"
         );
+
+        // the fork's V2 instruments: their machine records claim a type and no voice row; a SHARC machine beside them still claims one
+        let rows = |machines: &str, mk: Vec<u32>| {
+            let m = module(machines);
+            let table = header_table(&m.manifest, &dev, Voice::Sharc, mk, vec![]).unwrap();
+            let k = dkheader::PackageHeader::parse(&table).unwrap();
+            (
+                k.claim_of(name("machines"), name("types")),
+                k.claim_of(name("machines"), name("voice_rows")),
+            )
+        };
+        let instrument = "[[machine]]
+id = \"i\"
+instrument = true
+";
+        let voice = "[[machine]]
+id = \"v\"
+";
+        assert_eq!(rows(instrument, vec![1]), (1, 0));
+        assert_eq!(rows(&format!("{instrument}{voice}"), vec![1, 2]), (2, 1));
     }
 
     #[test]

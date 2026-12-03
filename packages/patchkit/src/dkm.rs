@@ -412,8 +412,7 @@ fn table_with_needs(
             .iter()
             .any(|u| u.owner == c.owner && u.resource == c.resource)
     });
-    // a claim of 0 only takes the pool's claim away
-    claims.extend(uses.iter().filter(|u| u.count != 0).copied());
+    claims.extend_from_slice(uses);
     exports.extend_from_slice(exports_add);
     hooks.extend_from_slice(hooks_add);
     slots.extend_from_slice(slots_add);
@@ -1113,22 +1112,13 @@ fn pack_inner(
         }
     };
     // The persistent V2 instruments of the DSP section are claims of the module on the instrument service's pools: their types and their track
-    // instances (`instrument.rows`, `instrument.tracks`). A module does not declare them; the ledger takes them from the table. Their machine
-    // records take no voice row (the instrument plays in core/instrument-play, as a peer voice plays outside the voice rows): the claim of 0 replaces the
-    // voice row a machine record claims.
+    // instances (`instrument.rows`, `instrument.tracks`). A module does not declare them; the ledger takes them from the table.
     let mut uses: Vec<dkheader::Claim> =
         o.service.as_ref().map_or(&[][..], |s| &s.uses[..]).to_vec();
     if let Ok(n) = dkheader::instrument_section_needs(dsp) {
         for ((owner, resource), count) in [
             (dkheader::POOL_INSTRUMENT_ROWS, n.rows),
             (dkheader::POOL_INSTRUMENT_TRACKS, n.tracks),
-            (
-                (
-                    dkheader::name_hash("machines"),
-                    dkheader::name_hash("voice_rows"),
-                ),
-                0,
-            ),
         ] {
             uses.push(dkheader::Claim {
                 owner,
@@ -2202,13 +2192,6 @@ pub(crate) mod tests {
         let parsed = Dkm::parse(&f).unwrap();
         let table = dkheader::PackageHeader::parse(&parsed.register).unwrap();
         assert_eq!((table.instrument_rows(), table.instrument_tracks()), (1, 2));
-        // an instrument's machine record takes no voice row: no claim on machines.voice_rows, and no claim of 0 either
-        let voice_rows = (
-            dkheader::name_hash("machines"),
-            dkheader::name_hash("voice_rows"),
-        );
-        assert_eq!(table.claim_of_pool(voice_rows), 0);
-        assert!(table.claims().all(|c| c.count != 0));
         assert_eq!(j["INSTRUMENT_STATE"], 32);
         assert!(
             needs_text(&n).ends_with("instrument_rows 1, instrument_tracks 2, instrument_state 32")
