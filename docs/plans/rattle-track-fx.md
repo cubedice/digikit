@@ -760,6 +760,20 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
    - **4h. Measure and record.** cf.expansion, bss, DSP PM and DM, cycles,
      the link's chunk size, a dense pattern; the owner's image set fits
      (`patchkit apply`); a finding; this plan.
+     - **Done** ([finding 391](../findings/391-rattle-lock-cost.md)). The
+       owner's image set fits: cf.expansion 595,540 of 1,396,736 (main
+       553,892), the container 442.9 KB free, `dsp.l1` and `dsp.l2` as main
+       (no DSP code in 4f to 4h), the chunk payload still 15 words. A dense
+       pattern (48 lanes, every step) is an `RTLK` of 11,626 bytes. Its build
+       took 1,040,100 instructions in the emulator with interrupts masked;
+       both writers of the track keyboard now build it before they mask them,
+       each in a buffer of its own (8,629 instructions left masked). The
+       install on the owner's DTII is rehearsed in the emulator.
+     - **Found on the way:** in an image with core/midi-events (so with
+       core/track-keyboard) and no `instrument.dks` loaded, no legacy DSP
+       part ever loads (upstream's; a one-line fix of its forwarder, not in
+       this branch). `rattle-ui-sends.device.test.ts` boots only with it.
+     - **Open:** the hardware measurements listed in finding 391.
    - **LFO and MIDI CC** (not requested). An LFO would need a fork destination
      in the LFO DEST list, the ColdFire LFO's output for that destination, an
      update a block for each modulated track (a wider frame region) and a cook

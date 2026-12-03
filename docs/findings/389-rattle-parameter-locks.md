@@ -134,6 +134,7 @@ The owner's image set (`patchkit apply`, then `preflight`: OK): cf.expansion 571
   the step.
 - **`RTLK` is built with interrupts masked**, inside the track keyboard's writers (its save hook masks them throughout, its
   working-copy writer for the record write), because the save task can interleave with the UI task and the entry's buffer is shared.
-  The scans test a code without dividing and the CRC goes a nibble at a time; the masked time on the DTII is a measurement of step 4h
-  ([finding 391](391-rattle-lock-cost.md)).
+  The scans test a code without dividing and the CRC goes a nibble at a time. Superseded in step 4h
+  ([finding 391](391-rattle-lock-cost.md)): a dense pattern's build took about a million instructions, so both writers now build it
+  with interrupts enabled, each in a buffer of its own.
 - **A sound lock** is tested on the host only (above).
