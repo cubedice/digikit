@@ -75,7 +75,7 @@ install folder is `~/digikit-data/out/dt2-install-20261203-rattle-locks` (image 
 On the branch with the fix, in one Nx run (`nx run-many -t test-device` over core/rattle, core/sound-watch, CANOPY's eleven files, the
 track keyboard's twelve and the RELAY machine's): 33 of the 35 files pass, `rattle-locks` among them (both halves). Two failed:
 
-- `rattle-ui-sends.device.test.ts` at its boot: the defect below, not RATTLE's.
+- `rattle-ui-sends.device.test.ts` at its boot: the defect below, not RATTLE's (fixed since; see below).
 - `rattle-facts.device.test.ts` (step 4a's facts of the stock, finding 385) on two of its facts that step 4f changes on purpose: it
   planted lane values whose low byte is not 0, which RATTLE now plays as its codes (the PCM changed), and it expected the save to write
   the lanes of 69 and 70 as ids 0 and 1, which RATTLE's lane writers now write as unused entries. The test now plants values of the
@@ -86,25 +86,31 @@ layercheck, `pnpm lint`, the C format and the device literals pass, and the gate
 against origin/main) passes; it first failed on `fixed-waits`, the six settles step 4g's held trig adds to
 `rattle-ui-sends.device.test.ts` (the baseline now has them).
 
-## Found on the way: legacy DSP loads wait forever without the instrument service [D]
+## Found on the way: legacy DSP loads waited forever without the instrument service [D]
 
 `rattle-ui-sends.device.test.ts` (step 3, extended in 4g) failed at its boot on this branch: its modules (test/sine and the send
-effect) stayed DSP_LOADING. The cause is upstream's and not RATTLE's; RATTLE exposed it by requiring core/track-keyboard:
+effect) stayed DSP_LOADING. The cause was the fork's own seam between core/midi-events and `services/instrument.dks`, not RATTLE;
+RATTLE exposed it by requiring core/track-keyboard:
 
-- core/track-keyboard requires core/midi-events, which exports `mi_registry_reply` and `mi_registry_expect_session` as forwarders into
-  `services/instrument.dks` (`seam.s`; fork-image-diet section 9.2 took core/midi-events' code into that service). With core/dsp-link
-  the image then has all six providers of the runtime's V2 instrument coordinator (`DKRT_INSTRUMENT_BINDING`: attempted 1, mask 63,
-  bound 1), and the coordinator binds.
-- Without `instrument.dks` loaded the forwarder answers -1. The coordinator's boot check (`instrument_provider.rs` `check_boot`) takes
-  that as a provider failure and blocks for good (`DKRT_INSTRUMENT_SESSION` phase 5); a blocked coordinator answers
-  `LegacyPolicy::Pause`, and the DSP loader (`dsp/mod.rs` `step_with`) never starts a legacy DSP part: no transfer is ever
-  submitted (`dl_link` all zero).
-- Measured: an image of core/runtime, rows, dyndsp, dynfx and track-keyboard at main's objects stalls the same way; without
-  core/track-keyboard the same module is ACTIVE; with `services/track-keyboard.dks` on the card it still stalls.
+- core/track-keyboard requires core/midi-events, whose forwarders into `services/instrument.dks` include `mi_registry_reply` and
+  `mi_registry_expect_session` (`runtime/platform/midi-events/src/cf/seam.s`, generated from `services/instrument/seam.toml` by
+  `services/instrument/tools/seam.py`; fork-image-diet section 9.2). With core/dsp-link the image then has all six providers of the
+  runtime's V2 instrument coordinator (`DKRT_INSTRUMENT_BINDING`: attempted 1, mask 63, bound 1), and the coordinator binds.
+- Without `instrument.dks` loaded, the forwarder of `mi_registry_reply` answered -1 (its absent answer in `seam.toml` was `minus1`).
+  The snapshot contract of `Providers::bind` (`runtime/core/sdk/src/instrument_provider.rs`) is 16 for a complete copy, 0 when
+  unavailable, -1 for an invalid capacity and -2 when boot trust is lost. The coordinator's boot check (`check_boot`) took the -1 as
+  a provider failure and blocked for good (`DKRT_INSTRUMENT_SESSION` phase 5); a blocked coordinator answers `LegacyPolicy::Pause`,
+  and the DSP loader (`dsp/mod.rs` `step_with`) never started a legacy DSP part: no transfer was ever submitted (`dl_link` all zero).
+- Measured before the fix: an image of core/runtime, rows, dyndsp, dynfx and track-keyboard at main's objects stalls the same way;
+  without core/track-keyboard the same module is ACTIVE; with `services/track-keyboard.dks` on the card it still stalls.
 - On the DTII: the installed image has core/track-keyboard since 2026-11-24, so a selection without CANOPY and the RELAY machine (the
-  modules that load `instrument.dks`) would leave every legacy DSP part loading. The owner's selection has both.
-- A one-line fix, proved in the emulator: the forwarder answers 0 ("no reply yet") without the service; with it the sends test passes
-  (boots, cells, and the held trig of step 4g). It changes upstream code outside RATTLE's needs, so it is not in this branch.
+  modules that load `instrument.dks`) would have left every legacy DSP part loading. The owner's selection has both.
+- **The fix, in this branch**: `seam.toml` gives `mi_registry_reply` the absent answer `zero`, as the contract says, and the
+  generator rewrote `seam.s` (one instruction). `mi_registry_expect_session` keeps `minus1`: its contract
+  (`instrument_coordinator/session.rs` `begin_session`) takes 0 as armed and -2 as lost boot trust and blocks on any other answer,
+  and the image's own implementation (`mt_reply_guard_expect`) answers -1 for arguments it refuses; without the service no session
+  can be armed, so a refusal is right, and the coordinator asks only once a V2 instrument's load has started.
+  `tests/patchkit/test_instrument_service_seam.py` checks both absent answers against the SDK's contract.
 
 ## To measure on the DTII [O]
 

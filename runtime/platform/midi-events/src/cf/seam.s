@@ -42,7 +42,7 @@ mi_registry_reply:
     movea.l 12(%a1),%a1
     jmp (%a1)
 1:
-    moveq #-1,%d0
+    moveq #0,%d0
     rts
     .globl instrument_write_frame
 instrument_write_frame:

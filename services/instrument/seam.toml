@@ -60,8 +60,12 @@ entries = [
     # CANOPY's channel ledger: the router of the image part (mi_channel_message, image.c) asks it after the track keyboard
     ["mi_legacy_channel_message", "zero"],
     ["mi_dsp_reset_begin", "rts"],
+    # the providers of the runtime's V2 instrument coordinator (runtime/core/sdk/src/instrument_provider.rs): without the service
+    # a session cannot be armed (begin_session takes 0 as armed and -2 as lost trust, so -1 refuses it), and the registry reply
+    # is unavailable, 0 by the snapshot contract of Providers::bind (-1 is an invalid capacity: the coordinator would block and
+    # pause every legacy DSP load; finding 391)
     ["mi_registry_expect_session", "minus1"],
-    ["mi_registry_reply", "minus1"],
+    ["mi_registry_reply", "zero"],
     ["instrument_write_frame", "rts"],
 ]
 

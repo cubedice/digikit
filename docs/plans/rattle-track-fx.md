@@ -752,8 +752,8 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
        detail view, the release's clear, the trig operations, both page
        reloads); `rattle-ui-sends.device.test.ts` (beside two send cells a
        held trig with lanes 0, 69 and 70 draws A and B as with none held).
-       The sends test boots only with a fix of core/midi-events outside this
-       step ([finding 391](../findings/391-rattle-lock-cost.md)).
+       The sends test boots since the fix of the instrument seam's absent
+       registry reply ([finding 391](../findings/391-rattle-lock-cost.md)).
      - Cost: cf.expansion 572,260 of 1,396,736.
      - **Differs from the plan:** page copy, paste and clear with trigs held
        are the stock's trig operations, not RATTLE's page operations.
@@ -771,8 +771,9 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
        install on the owner's DTII is rehearsed in the emulator.
      - **Found on the way:** in an image with core/midi-events (so with
        core/track-keyboard) and no `instrument.dks` loaded, no legacy DSP
-       part ever loads (upstream's; a one-line fix of its forwarder, not in
-       this branch). `rattle-ui-sends.device.test.ts` boots only with it.
+       part loaded: the fork's instrument seam answered -1 for the
+       unavailable registry reply, against the SDK's contract (0). Fixed in
+       this branch (`services/instrument/seam.toml`, then its generator).
      - **Open:** the hardware measurements listed in finding 391.
    - **LFO and MIDI CC** (not requested). An LFO would need a fork destination
      in the LFO DEST list, the ColdFire LFO's output for that destination, an

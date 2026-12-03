@@ -56,3 +56,15 @@ def test_each_forwarder_is_in_its_image_object_and_no_moved_function_stays_there
     have = defined(objs["core/instrument-play"]) | defined(objs["core/keyboard-panel"])
     own = [n for n in img["functions"] if n.startswith(("cp_", "sr_", "sa_", "ip_"))]
     assert set(own) <= have, sorted(set(own) - have)
+
+
+def test_the_coordinator_providers_answer_as_the_sdk_contract_says_without_the_service():
+    # core/midi-events' forwarders are the providers of the runtime's V2 instrument coordinator. Without services/instrument.dks
+    # the registry reply is unavailable: 0 by the snapshot contract of Providers::bind (instrument_provider.rs); -1 means an invalid
+    # capacity, the coordinator blocks and every legacy DSP part stays loading (finding 391). A session cannot be armed then:
+    # begin_session takes 0 as armed and -2 as lost boot trust, so the absent answer is another refusal.
+    contract = (REPO_ROOT / "runtime/core/sdk/src/instrument_provider.rs").read_text()
+    assert "return 16 for a complete copy, 0 when unavailable" in contract
+    absent = {e[0]: e[1] for vec in spec()["vector"] for e in vec["entries"]}
+    assert absent["mi_registry_reply"] == "zero"
+    assert absent["mi_registry_expect_session"] == "minus1"

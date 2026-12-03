@@ -45,9 +45,9 @@ held:
   extension page RAT (`rattle_ui_debug[9]`).
 - `tests/rattle-ui-sends.device.test.ts`: with two send effects, step 1 takes RATTLE locks in lanes 0, 69 and 70 (RAT on H, TONE and
   OUT in the detail view); with it held H is drawn locked, the send cells' pixels equal those with no trig held, and the send amounts
-  stay 40 and 30. This test passed only with a one-line change of core/midi-events outside this branch: in its image (core/rattle on
-  core/dynfx, now with core/track-keyboard and so core/midi-events) the send effects' DSP parts never finish loading
-  ([finding 391](391-rattle-lock-cost.md), "Found on the way").
+  stay 40 and 30. In its image (core/rattle on core/dynfx, now with core/track-keyboard and so core/midi-events) the send effects'
+  DSP parts never finished loading until the fix of the instrument seam's absent registry reply
+  ([finding 391](391-rattle-lock-cost.md), "Found on the way"); it passes with it.
 
 ## Cost [D]
 
