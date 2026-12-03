@@ -228,11 +228,11 @@ describeOn('dt2', 'core/sound-watch and core/lock-watch under CANOPY’s image p
     expect(saved.info![5], 'long copies and fills').toBeGreaterThan(boot.info![5]!);
     if (report.moved) {
       // the hooks themselves: the due paths while playing, the loader, the writer and the type write
-      expect(played.lw![1], 'note due events (the second path)').toBeGreaterThan(boot.lw![1]);
-      expect(machine.sw![3], 'the machine-type write').toBeGreaterThan(pasted.sw![3]);
-      expect(driveSaved.sw![1], 'the +Drive save goes through the Sound writer').toBeGreaterThan(machine.sw![1]);
-      expect(driveLoaded.sw![0], 'the +Drive load goes through the Sound loader').toBeGreaterThan(driveSaved.sw![0]);
-      expect(saved.sw![1], 'the project save writes every Sound').toBeGreaterThan(pool.sw![1]);
+      expect(played.lw![1], 'note due events (the second path)').toBeGreaterThan(boot.lw![1]!);
+      expect(machine.sw![3], 'the machine-type write').toBeGreaterThan(pasted.sw![3]!);
+      expect(driveSaved.sw![1], 'the +Drive save goes through the Sound writer').toBeGreaterThan(machine.sw![1]!);
+      expect(driveLoaded.sw![0], 'the +Drive load goes through the Sound loader').toBeGreaterThan(driveSaved.sw![0]!);
+      expect(saved.sw![1], 'the project save writes every Sound').toBeGreaterThan(pool.sw![1]!);
     }
   });
 });
