@@ -127,6 +127,13 @@ test('every Sound keeps its values: slots, sealed temporaries, copies, fills, in
   expect(harness.run({ args: ['store'] }).lines).toEqual(['ok']);
 });
 
+// The values on the card (src/cf/card.c, step 4d), checked in the harness: the Sound record's payload and its codec, the kit record's
+// RTKT and the pool's RTPL with their seals, the +Drive preset's trailer RTPR across a write and a read, the working copy two seconds
+// after an edit.
+test('the values on the card: payload, kit and pool entries, the preset trailer, the working copy (card.c, step 4d)', () => {
+  expect(harness.run({ args: ['card'] }).lines).toEqual(['ok']);
+});
+
 // The controls of the RATTLE view (src/cf/controls.c): what the Track FX cell and the detail view show and change (step 3).
 describe('controls', () => {
   const controls = (input: string[]) => harness.run({ args: ['controls'], input }).lines;

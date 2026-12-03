@@ -7,7 +7,7 @@ role = "adapter"
 type = "framework"
 author = "digikit"
 status = "experimental"
-summary = "The RATTLE small-amp breakup insert on each audio track, before or after the filter machine (docs/plans/rattle-track-fx.md); DSP kernel, per-track records and their control link (step 2), RAT on the Track FX extension page and the RATTLE detail view (step 3), the values with every Sound in RAM (step 4c)."
+summary = "The RATTLE small-amp breakup insert on each audio track, before or after the filter machine (docs/plans/rattle-track-fx.md); DSP kernel, per-track records and their control link (step 2), RAT on the Track FX extension page and the RATTLE detail view (step 3), the values with every Sound in RAM (step 4c) and on the card (step 4d)."
 # core/fxview calls the views of ui.c (its `rattle` page adapter); the page itself is the fx service's (boot_need_fx below).
 # core/copy-watch and core/sound-watch carry the values with the stock whole-Sound copies, fills, loads and initializations (store.c).
 requires = ["core/dsp-link", "core/fxview", "core/copy-watch", "core/sound-watch"]
@@ -40,9 +40,11 @@ devices = ["dt2"]
 # The controls (step 3): the model of the seven controls (controls.c) and the views in the Track FX key's view (ui.c: cell H of the
 # Track FX extension page and the RATTLE detail view, core/fxview's `rattle` page adapter; the seam table `rattle_fx` of the fx service).
 # Step 4c: the values with every Sound in RAM (store.c, bss), which the tick sends for each track's Sound in the live kit.
+# Step 4d: the values with the Sound on the card (card.c, card.s): a payload in the Sound record, the kit record's tail (RTKT), the gap
+# after the pool (RTPL), a +Drive preset's trailer (RTPR) and the working copy (finding 387).
 [[object]]
 path = "build/rattle-cf.dko.json"
-sources = ["src/cf/link.c", "src/cf/cook.c", "src/cf/controls.c", "src/cf/ui.c", "src/cf/store.c"]
+sources = ["src/cf/link.c", "src/cf/cook.c", "src/cf/controls.c", "src/cf/ui.c", "src/cf/store.c", "src/cf/card.c", "src/cf/card.s"]
 place = "cf.expansion"
 devices = ["dt2"]
 
@@ -58,6 +60,15 @@ rt_fw_mark_edited = "cf.page.site.instrument_lock_mark_edited"
 # literals of stock code: the live kit table and the Sound pool (the store's slots, as CANOPY's sound-assoc.c has them)
 rt_fw_kit_table_lit = "cf.project.site.kit_table_lit"
 rt_fw_sound_pool_lit = "cf.project.site.sound_pool_lit"
+# step 4d (card.s): where each hook resumes, and the MmcFs sector write and read of the preset slot
+rt_kit_save_resume = "hook.cf.project.site.kit_save_tail.return"
+rt_kit_load_resume = "hook.cf.project.site.kit_load.return"
+rt_pool_save_resume = "hook.cf.project.site.pool_save.return"
+rt_project_load_resume = "hook.cf.project.site.project_load.return"
+rt_preset_write_resume = "hook.cf.storage.site.preset_write.return"
+rt_preset_read_resume = "hook.cf.storage.site.preset_read.return"
+rt_fw_fs_write = "cf.storage.fn.mmcfs.write"
+rt_fw_fs_read = "cf.storage.fn.mmcfs.read"
 
 # The staged records: 16 tracks of 16 words. Only this module's ColdFire object writes them (`base` is of kind own).
 [[entry]]
@@ -70,6 +81,12 @@ words = 256
 [[info]]
 name = "tick_rattle"
 symbol = "rattle_tick"
+tick = true
+
+# The working copy's tick (card.c): two seconds after a view's last edit, the edited kits' and the pool's records there take the values.
+[[info]]
+name = "tick_rattle_card"
+symbol = "rattle_card_tick"
 tick = true
 
 # The detail view's tick (ui.c): it closes when its page went and repaints a cell whose focus ran out.
@@ -90,6 +107,37 @@ symbol = "rattle_fx"
 [[info]]
 name = "boot_need_fx"
 symbol = "rattle_fx"
+
+# Step 4d's ColdFire hooks (card.s; ports/fw/project.toml and storage.toml).
+[[op]]
+op = "hook"
+hook = "cf.project.hook.kit_save_tail"
+to = "rt_kit_save_site"
+
+[[op]]
+op = "hook"
+hook = "cf.project.hook.kit_load"
+to = "rt_kit_load_entry"
+
+[[op]]
+op = "hook"
+hook = "cf.project.hook.pool_save"
+to = "rt_pool_save_entry"
+
+[[op]]
+op = "hook"
+hook = "cf.project.hook.project_load"
+to = "rt_project_load_entry"
+
+[[op]]
+op = "hook"
+hook = "cf.storage.hook.preset_write"
+to = "rt_preset_write_site"
+
+[[op]]
+op = "hook"
+hook = "cf.storage.hook.preset_read"
+to = "rt_preset_read_site"
 
 [[op]]
 op = "hook"

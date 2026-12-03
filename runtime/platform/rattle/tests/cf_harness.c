@@ -5,7 +5,8 @@
  *   harness cook    stdin lines "drive tone sag cab out rout rat flags pattern track seq": one line of 16 hex words each
  *   harness exp2    stdin lines "x": one line "x 2^x" each
  *   harness link    the link's cases, checked here: prints "ok"
- *   harness store   the store's cases, checked here: prints "ok" */
+ *   harness store   the store's cases, checked here: prints "ok"
+ *   harness card    the card format's cases (card.c, step 4d), checked here: prints "ok" */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,6 +18,7 @@
 #include "../../sound-watch/src/cf/sound-watch.c"
 #define RATTLE_HOST
 #include "../src/cf/store.c"
+#include "../src/cf/card.c"
 
 const u8 rt_stage_buf = 0;
 
@@ -155,19 +157,38 @@ static void link_cases(void)
 
 /* ---- store.c's host side: native memory around the kit table and the pool (at their DTII 1.17 addresses), the literals, the mask */
 #define MEM_BASE 0x42600000u
-#define MEM_BYTES 0x400000u
+#define MEM_BYTES 0x800000u
 #define KITS 0x426532b8u
 #define POOL 0x4291377au
 /* clipboards and undo buffers: outside the kit table and the pool, in the window */
 #define CLIP 0x42940000u
 #define CLIP_KIT 0x42950000u
-static u8 *memory_bytes;
+/* card.c's buffers: a Sound record, a kit record, a pool block, preset buffers and a preset slot */
+#define CARD 0x42a00000u
+#define CREC CARD
+#define CKIT (CARD + 0x1000u)
+#define CPOOL (CARD + 0x8000u)
+#define CPRESET (CARD + 0x40000u)
+#define CPRESET2 (CARD + 0x41000u)
+#define CSLOT (CARD + 0x42000u)
+/* the firmware's working copy (card.c): the arena */
+#define ARENA 0x4099d588u
+#define ARENA_BYTES 0xdd9714u
+static u8 *memory_bytes, *arena_bytes;
 volatile u32 rt_fw_kit_table_lit, rt_fw_sound_pool_lit;
 /* the live kit of rattle_track_sound: 0 is none (the link's cases run without one) */
 static u32 live_kit = 0xffffffffu;
+static u32 fake_blocks = 100;
+
+u32 dkrt_blocks(void)
+{
+    return fake_blocks;
+}
 
 const u8 *rt_native(u32 address)
 {
+    if (arena_bytes && address >= ARENA && address - ARENA < ARENA_BYTES)
+        return arena_bytes + (address - ARENA);
     if (address < MEM_BASE || address - MEM_BASE >= MEM_BYTES)
         abort();
     return memory_bytes + (address - MEM_BASE);
@@ -219,15 +240,22 @@ static void stock_fill(u32 to, u32 n)
     cw_cleared(to, n);
 }
 
-/* a successful (or failed) stock Sound load into `to`, as core/sound-watch's hook brackets it (sound-watch.s) */
-static void stock_load(u32 to, u32 result)
+/* a successful (or failed) stock Sound load of `record` into `to`, as core/sound-watch's hook brackets it (sound-watch.s) */
+static void stock_load_from(u32 to, u32 record, u32 result)
 {
     u8 keep[64];
     memset(keep, 0xa5, sizeof keep);
-    u32 token = sw_load_begin(to, 0x42001000u, keep);
+    u32 token = sw_load_begin(to, record, keep);
     if (result)
         at(to)[0x20] ^= 0x5a; /* the stock body wrote the Sound */
     sw_load_end(to, result, keep, token);
+}
+
+/* a record without a RATTLE payload (store.c's cases: none before step 4d) */
+static void stock_load(u32 to, u32 result)
+{
+    memset(at(CREC + 0x1c), 0, 0xb4);
+    stock_load_from(to, CREC, result);
 }
 
 static RattleSettings values_of(u32 address)
@@ -394,6 +422,270 @@ static void store_cases(void)
     printf("ok\n");
 }
 
+/* ---- card.c (step 4d): the payload, the kit, pool and preset entries, the working copy ----------------------------------------- */
+
+static const u32 PAYLOAD_AT[7] = {0x24, 0x2c, 0x34, 0x3c, 0x44, 0x4c, 0x54}; /* positions 4..28 step 4 */
+
+/* The stock Sound writer as core/sound-watch brackets it: record bytes from the Sound, positions 0..89 zero-filled, a few stock
+ * parameters written (never at RATTLE's or CANOPY's positions); `taken` stands for CANOPY's client writing its payload first. */
+static void stock_save(u32 record, u32 sound, int taken)
+{
+    u32 i;
+    u8 *r = at(record);
+    const u8 *s = at(sound);
+    for (i = 0; i < 0x455; i++)
+        r[i] = (u8)(s[i % 0x450] ^ 0x3c);
+    memset(r + 0x1c, 0, 0xb4);
+    r[0x1e] = s[0x20]; /* position 1 */
+    r[0x80] = s[0x21]; /* position 50 */
+    if (taken) {
+        r[0x24] = 0xc1; /* CANOPY's format byte, its bits after it */
+        r[0x25] = (u8)(0x40 ^ s[0x22]);
+        r[0x5a] = 0x77;
+    }
+    sw_saved(record, sound, 1);
+}
+
+static int payload_at(u32 record, u8 *p)
+{
+    u32 i;
+    for (i = 0; i < 7; i++) {
+        p[2 * i] = at(record)[PAYLOAD_AT[i]];
+        p[2 * i + 1] = at(record)[PAYLOAD_AT[i] + 1];
+    }
+    return p[0] == 0xd2;
+}
+
+static u32 crc_of(const u8 *p, u32 n)
+{
+    return crc16(p, n);
+}
+
+static RattleSettings d_initial;
+
+static void card_cases(void)
+{
+    RattleSettings s;
+    u8 v[8], p[14], w[8];
+    u32 i, t, len, buf, before, writes, refusals;
+    memory_bytes = calloc(1, MEM_BYTES);
+    arena_bytes = calloc(1, ARENA_BYTES);
+    for (i = 0; i < MEM_BYTES; i++)
+        memory_bytes[i] = (u8)(i * 29u + (i >> 11));
+    rattle_defaults(&d_initial, 0);
+    rt_fw_kit_table_lit = KITS;
+    rt_fw_sound_pool_lit = POOL;
+
+    /* the payload: 0xd2 RTL, version 1, the seven values, CRC-16/CCITT of the first 12 bytes; the decode refuses any change */
+    {
+        const u8 vals[8] = {90, 10, 127, 2, (u8)-18, 1, 100, 1};
+        rattle_payload_encode(p, vals);
+        CHECK(p[0] == 0xd2 && p[1] == 'R' && p[2] == 'T' && p[3] == 'L' && p[4] == 1);
+        CHECK(!memcmp(p + 5, vals, 7) && (u32)(p[12] << 8 | p[13]) == crc_of(p, 12));
+        CHECK(rattle_payload_decode(v, p) && !memcmp(v, vals, 8));
+        p[9] ^= 1; /* a value */
+        CHECK(!rattle_payload_decode(v, p));
+        p[9] ^= 1;
+        p[4] = 2; /* another version */
+        CHECK(!rattle_payload_decode(v, p));
+        {
+            const u8 bad[8] = {90, 10, 127, 3, 0, 1, 100, 1}; /* CAB 3 */
+            const u8 initial[8] = {40, 64, 20, 1, 0, 0, 0, 1};
+            rattle_payload_encode(p, bad);
+            CHECK(!rattle_payload_decode(v, p));
+            rattle_payload_encode(p, initial);
+            CHECK(!rattle_payload_decode(v, p)); /* the initial values are none */
+        }
+    }
+
+    /* the Sound writer: a free record takes the Sound's payload at positions 4..28 step 4; none without values; a record CANOPY took is
+     * left alone; a failed save is left alone */
+    s = custom(90, 100, -6);
+    CHECK(rattle_sound_put(sound(3, 1), &s));
+    stock_save(CREC, sound(3, 1), 0);
+    CHECK(payload_at(CREC, p) && rattle_payload_decode(v, p) && v[0] == 90 && v[6] == 100 &&
+          (s8)v[4] == -6);
+    CHECK(at(CREC)[0x1c + 2 * 32] == 0 && at(CREC)[0x1c + 2 * 32 + 1] == 0); /* position 32 stays zero */
+    CHECK(rattle_card_info[0] == 1);
+    stock_save(CREC + 0x800, sound(3, 2), 0); /* no values */
+    CHECK(!payload_at(CREC + 0x800, p) && !p[0] && !p[13]);
+    stock_save(CREC + 0x800, sound(3, 1), 1); /* CANOPY's */
+    CHECK(payload_at(CREC + 0x800, p) == 0 && p[0] == 0xc1 && rattle_card_info[0] == 1);
+    memset(at(CREC + 0x800) + 0x1c, 0, 0xb4);
+    CHECK(rattle_sound_saved(CREC + 0x800, sound(3, 1), 0) == 0 && !at(CREC + 0x800)[0x24]);
+
+    /* the Sound loader: the payload's values, none for a free or a taken record, a failed load changes nothing */
+    stock_load_from(sound(4, 0), CREC, 1);
+    s = values_of(sound(4, 0));
+    CHECK(s.flags && s.drive == 90 && s.rat == 100 && s.out == -6 && rattle_card_info[1] == 1);
+    stock_load_from(sound(4, 0), CREC + 0x800, 0);
+    CHECK(values_of(sound(4, 0)).rat == 100);
+    stock_load_from(sound(4, 0), CREC + 0x800, 1);
+    CHECK(!values_of(sound(4, 0)).flags);
+    stock_save(CREC + 0x800, sound(3, 1), 1);
+    stock_load_from(sound(4, 0), CREC + 0x800, 1);
+    CHECK(!values_of(sound(4, 0)).flags);
+
+    /* a kit: plain tracks carry their payloads, CANOPY tracks 2 and 5 (taken) the kit entry RTKT in the tail, with a seal each */
+    for (t = 0; t < 16; t++) {
+        s = custom((u8)(10 + t), (u8)(20 + t), (s8)(t % 7 - 6));
+        if (t != 3 && t != 5 + 6)
+            rattle_sound_put(sound(3, t), &s);
+        else
+            rattle_sound_put(sound(3, t), &d_initial);
+    }
+    memset(at(CKIT + 0x573e), 0xee, 0x5800 - 0x573e); /* a stale tail */
+    for (t = 0; t < 16; t++)
+        stock_save(CKIT + 0x3c + t * 0x455, sound(3, t), t == 2 || t == 5 || t == 11);
+    before = rattle_card_info[2];
+    rattle_kit_saved(CKIT, KITS + 3 * RT_KIT);
+    {
+        const u8 *e = at(CKIT + 0x573e);
+        u32 n = (u32)e[4] << 8 | e[5];
+        CHECK(!memcmp(e, "RTKT", 4) && e[6] == 1 && (e[7] << 8 | e[8]) == (1u << 2 | 1u << 5));
+        CHECK(n == 1 + 2 + 2 * 9 + 2 && rattle_card_info[2] == before + 2); /* track 11 is taken but has no values */
+        CHECK((u32)(e[4 + n] << 8 | e[5 + n]) == crc_of(e, 4 + n));
+        CHECK(e[9] == 12 && e[9 + 6] == 22 && e[18] == 15); /* track 2: DRIVE 12 ... RAT 22; track 5: DRIVE 15 */
+        for (i = 6 + n; i < 0x5800 - 0x573e; i++)
+            CHECK(e[i] == 0); /* the rest of the tail is cleared */
+    }
+    /* the kit loader: every track's values, payloads and entry, into another kit */
+    for (t = 0; t < 16; t++)
+        stock_load_from(sound(9, t), CKIT + 0x3c + t * 0x455, 1);
+    CHECK(!values_of(sound(9, 2)).flags && values_of(sound(9, 1)).drive == 11);
+    before = rattle_card_info[3];
+    rattle_kit_loaded(KITS + 9 * RT_KIT, CKIT, 1);
+    CHECK(rattle_card_info[3] == before + 2);
+    for (t = 0; t < 16; t++) {
+        s = values_of(sound(9, t));
+        if (t == 3 || t == 11)
+            CHECK(!s.flags);
+        else
+            CHECK(s.flags && s.drive == 10 + t && s.rat == 20 + t && s.out == (s8)(t % 7 - 6));
+    }
+    /* a stock save over a stale entry: the replaced Sound's seal no longer matches, so it takes none; a failed load takes none */
+    at(CKIT + 0x3c + 5 * 0x455)[0x100] ^= 0x55;
+    stock_load_from(sound(10, 5), CKIT + 0x3c + 5 * 0x455, 1);
+    stock_load_from(sound(10, 2), CKIT + 0x3c + 2 * 0x455, 1);
+    rattle_kit_loaded(KITS + 10 * RT_KIT, CKIT, 1);
+    CHECK(!values_of(sound(10, 5)).flags && values_of(sound(10, 2)).drive == 12);
+    stock_load_from(sound(10, 2), CKIT + 0x3c + 2 * 0x455, 1);
+    rattle_kit_loaded(KITS + 10 * RT_KIT, CKIT, 0);
+    CHECK(!values_of(sound(10, 2)).flags);
+    /* a kit without taken values: the tail is cleared, no entry */
+    rattle_kit_saved(CKIT, KITS + 12 * RT_KIT);
+    CHECK(!at(CKIT + 0x573e)[0] && !at(CKIT + 0x57ff)[0]);
+
+    /* the pool block: a version word and 128 records; the taken records' values in RTPL after them, at most 37 */
+    for (i = 0; i < 128; i++) {
+        s = custom((u8)(i % 100), (u8)(1 + i % 120), 0);
+        rattle_sound_put(pool(i), &s);
+    }
+    for (i = 0; i < 128; i++)
+        stock_save(CPOOL + 4 + i * 0x455, pool(i), i >= 10 && i < 50); /* 40 taken */
+    before = rattle_card_info[6];
+    rattle_pool_saved(CPOOL, POOL, 1);
+    {
+        const u8 *e = at(CPOOL + 0x22a84);
+        u32 n = (u32)e[4] << 8 | e[5];
+        CHECK(!memcmp(e, "RTPL", 4) && e[6] == 1 && e[7] == 37 && n == 2 + 37 * 10 + 2);
+        CHECK(6 + n == 380 && rattle_card_info[6] == before + 3 && rattle_card_info[4] == 37);
+        CHECK(e[8] == 10 && e[9] == 10 && e[8 + 36 * 10] == 46);
+    }
+    /* the project loader: the pool's records, then the entry for the taken ones (project + 0x119cade is the pool, image + 0xda5a00
+     * the block) */
+    for (i = 0; i < 128; i++)
+        stock_load_from(pool(i), CPOOL + 4 + i * 0x455, 1);
+    CHECK(values_of(pool(3)).rat == 4 && !values_of(pool(12)).flags);
+    rattle_project_loaded(POOL - 0x119cade, CPOOL - 0xda5a00, 1);
+    CHECK(values_of(pool(12)).drive == 12 && values_of(pool(46)).rat == 47 && rattle_card_info[5] == 37);
+    CHECK(!values_of(pool(47)).flags); /* the 38th taken Sound was left out */
+
+    /* the +Drive preset: a taken record goes out with the trailer RTPR after its 0x45a bytes (from RATTLE's buffer); a plain one as
+     * it is */
+    memset(at(CPRESET), 0, 0x45a);
+    s = custom(33, 44, 3);
+    rattle_sound_put(sound(0, 7), &s);
+    stock_save(CPRESET + 5, sound(0, 7), 1);
+    buf = rattle_preset_out(CPRESET, &len);
+    CHECK(buf == (u32)(uintptr_t)rc_preset && len == 0x45a + 18 && !memcmp(rc_preset, at(CPRESET), 0x45a));
+    CHECK(!memcmp(rc_preset + 0x45a, "RTPR", 4) && rc_preset[0x45a + 7] == 33 && rattle_card_info[7] == 1);
+    memset(at(CSLOT), 0x99, 0x600); /* the slot's three sectors: what was there, then the write */
+    memcpy(at(CSLOT), rc_preset, len);
+    stock_save(CPRESET2 + 5, sound(0, 1), 0); /* a plain Sound */
+    CHECK(rattle_preset_out(CPRESET2, &len) == CPRESET2 && len == 0x45a);
+    /* the read: the slot's bytes into RATTLE's buffer, the record into the caller's, the trailer kept for the load that follows */
+    buf = rattle_preset_in(CPRESET2, &len);
+    CHECK(buf == (u32)(uintptr_t)rc_preset && len == 0x45a + 18);
+    memcpy(rc_preset, at(CSLOT), len);
+    rattle_preset_read(CPRESET2, 0);
+    CHECK(!memcmp(at(CPRESET2), at(CSLOT), 0x45a) && rattle_card_info[8] == 1);
+    stock_load_from(sound(1, 0), CPRESET2 + 5, 1);
+    s = values_of(sound(1, 0));
+    CHECK(s.drive == 33 && s.rat == 44 && s.out == 3 && rattle_card_info[9] == 1);
+    /* a copy of the preset to another slot (a read, then a write of the same bytes) keeps the trailer */
+    CHECK(rattle_preset_out(CPRESET2, &len) == (u32)(uintptr_t)rc_preset && len == 0x45a + 18);
+    /* a stock save over the slot left garbage after its 0x45a bytes: no trailer, the load takes none */
+    memcpy(rc_preset, at(CSLOT), 0x45a);
+    memset(rc_preset + 0x45a, 0x99, 18);
+    rattle_preset_read(CPRESET2, 0);
+    stock_load_from(sound(1, 0), CPRESET2 + 5, 1);
+    CHECK(!values_of(sound(1, 0)).flags);
+    /* a failed read keeps no trailer */
+    memcpy(rc_preset, at(CSLOT), len);
+    rattle_preset_read(CPRESET2, 1);
+    stock_load_from(sound(1, 0), CPRESET2 + 5, 1);
+    CHECK(!values_of(sound(1, 0)).flags);
+
+    /* the working copy: two seconds after a view's edit, the edited kit's records there take the payload (and RTKT), the pool's too.
+     * The edits above marked kits 0 and 3 and the pool; with nothing in the arena yet their writes are refused. */
+    fake_blocks += 5000;
+    rattle_card_tick();
+    CHECK(rattle_card_info[10] == 0 && rattle_card_info[11] == 3);
+    writes = rattle_card_info[10];
+    refusals = rattle_card_info[11];
+    {
+        u32 rec = 0x4099d698u + 0xae0200u + 3 * 0x5800u, block = 0x4099d698u + 0xda5a00u;
+        u8 *r = at(rec);
+        r[0] = 0xbe, r[1] = 0xef, r[2] = 0xba, r[3] = 0xce;
+        r[7] = 4;
+        r[0x573a] = 0xba, r[0x573b] = 0xce, r[0x573c] = 0xf0, r[0x573d] = 0x0c;
+        at(block)[3] = 3;
+        s = custom(70, 71, 0);
+        rattle_sound_put(sound(3, 0), &s);
+        rattle_sound_put(sound(3, 4), &d_initial); /* no values */
+        for (t = 0; t < 16; t++) /* the firmware's last serialization, before these edits */
+            stock_save(rec + 0x3c + t * 0x455, sound(3, t), t == 5);
+        rattle_sound_put(sound(3, 4), &s);
+        s = custom(72, 73, 0);
+        rattle_sound_put(sound(3, 5), &s);
+        rattle_sound_put(sound(3, 1), &d_initial); /* had values, the record a payload */
+        s = custom(74, 75, 0);
+        rattle_sound_put(pool(2), &s);
+        memset(at(block + 4 + 2 * 0x455 + 0x1c), 0, 0xb4);
+        fake_blocks += 2999;
+        rattle_card_tick();
+        CHECK(rattle_card_info[10] == writes);
+        fake_blocks += 2;
+        rattle_card_tick();
+        CHECK(rattle_card_info[10] == writes + 2 && rattle_card_info[11] == refusals);
+        CHECK(payload_at(rec + 0x3c + 4 * 0x455, p) && rattle_payload_decode(w, p) && w[0] == 70);
+        CHECK(payload_at(rec + 0x3c, p) && rattle_payload_decode(w, p) && w[6] == 71);
+        CHECK(!payload_at(rec + 0x3c + 1 * 0x455, p) && !p[0] && !p[13]); /* the payload went with the values */
+        CHECK(!memcmp(r + 0x573e, "RTKT", 4) && (r[0x573e + 7] << 8 | r[0x573e + 8]) == 1u << 5);
+        CHECK(payload_at(block + 4 + 2 * 0x455, p) && rattle_payload_decode(w, p) && w[0] == 74);
+        rattle_card_tick(); /* written once */
+        CHECK(rattle_card_info[10] == writes + 2);
+        /* a kit whose record is not there: refused */
+        s = custom(76, 77, 0);
+        rattle_sound_put(sound(6, 0), &s);
+        fake_blocks += 3001;
+        rattle_card_tick();
+        CHECK(rattle_card_info[10] == writes + 2 && rattle_card_info[11] == refusals + 1);
+    }
+    printf("ok\n");
+}
+
 /* the model of the view's controls (controls.c), one stdin line each:
  *   t CELL VALUE STEPS   -> the value after the turn
  *   x CELL VALUE         -> the value's text
@@ -442,6 +734,10 @@ int main(int argc, char **argv)
     }
     if (!strcmp(argv[1], "store")) {
         store_cases();
+        return 0;
+    }
+    if (!strcmp(argv[1], "card")) {
+        card_cases();
         return 0;
     }
     if (!strcmp(argv[1], "controls")) {

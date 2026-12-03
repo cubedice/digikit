@@ -3720,6 +3720,26 @@ mark = "V"
 rule = "fw/project:cf_func"
 
 [[anchor]]
+name = "cf.project.site.kit_load"
+cpu = "cf"
+kind = "code"
+addr = 0x400db898
+len = 8
+sha256 = "534e5693c800e439722db3cb8a0b817470f23c204088f74f23049608ad80afa9"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
+name = "cf.project.site.kit_save_tail"
+cpu = "cf"
+kind = "code"
+addr = 0x400dbee4
+len = 6
+sha256 = "1a4f590b6150643d45e52f347f5e32771feeeb47a764c2337fc4d6faefdfeb8f"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
 name = "cf.project.site.kit_table_lit"
 cpu = "cf"
 kind = "code"
@@ -3767,6 +3787,26 @@ kind = "code"
 addr = 0x400dc894
 len = 8
 sha256 = "3f97f721445d08cd60eea3c71f03580aef2b61c8750a7c2a7942c416a3991848"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
+name = "cf.project.site.pool_save"
+cpu = "cf"
+kind = "code"
+addr = 0x400dbd7c
+len = 8
+sha256 = "9b78b6778f56449ca9429e734d2140df96316ae0e9eea0b9d6eea089f82ddbd0"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
+name = "cf.project.site.project_load"
+cpu = "cf"
+kind = "code"
+addr = 0x400df95a
+len = 8
+sha256 = "3e47fdc2a5af6492a822beaa4ccd4bb53d5f5b2111c689c9f6f1cca2a3df15e2"
 mark = "D"
 rule = "fw/project:cf_func"
 
@@ -4421,6 +4461,26 @@ mark = "D"
 rule = "fw/storage:cf_func"
 
 [[anchor]]
+name = "cf.storage.fn.mmcfs.read"
+cpu = "cf"
+kind = "code"
+addr = 0x4012ecd0
+len = 4
+sha256 = "7694646addf9bf72b639ece8ba990d8e101955de2d4cecd4d9e1bd66b670ef41"
+mark = "D"
+rule = "fw/storage:cf_func"
+
+[[anchor]]
+name = "cf.storage.fn.mmcfs.write"
+cpu = "cf"
+kind = "code"
+addr = 0x4012ff92
+len = 4
+sha256 = "3f2a7a23497cd06e30629c3e1ea8ba643f614ea616aba5feafae54b013ae9750"
+mark = "D"
+rule = "fw/storage:cf_func"
+
+[[anchor]]
 name = "cf.storage.fn.path.close"
 cpu = "cf"
 kind = "code"
@@ -4617,6 +4677,26 @@ kind = "code"
 addr = 0x4015af5e
 len = 4
 sha256 = "c6c7f1c74f7be630032892c1a1f671ab0984257c7a9ee416aa2e0d29b362805b"
+mark = "D"
+rule = "fw/storage:cf_func"
+
+[[anchor]]
+name = "cf.storage.site.preset_read"
+cpu = "cf"
+kind = "code"
+addr = 0x4012f91c
+len = 12
+sha256 = "ef091f4f4f90d06faf255a64065ac5f3a02eb8a0bc6d077e26cc6235032df4c7"
+mark = "D"
+rule = "fw/storage:cf_func"
+
+[[anchor]]
+name = "cf.storage.site.preset_write"
+cpu = "cf"
+kind = "code"
+addr = 0x40130a1e
+len = 12
+sha256 = "af6e53180593b9335f76370c5d498989f42e512155e897f11eb6fa91823326fd"
 mark = "D"
 rule = "fw/storage:cf_func"
 
@@ -7074,6 +7154,18 @@ kind = "tail"
 check = "a17b5d1cfb8ae40a"
 
 [[hook]]
+name = "cf.project.hook.kit_load"
+site = "cf.project.site.kit_load"
+mode = "replace"
+clobbers = ["d0-d1", "a0-a1", "ccr"]
+
+[[hook]]
+name = "cf.project.hook.kit_save_tail"
+site = "cf.project.site.kit_save_tail"
+mode = "replace"
+clobbers = ["d0-d1", "a0-a1", "ccr"]
+
+[[hook]]
 name = "cf.project.hook.paste_exit"
 site = "cf.project.site.paste_exit"
 mode = "replace"
@@ -7096,6 +7188,18 @@ clobbers = ["d0-d1", "a0-a1", "ccr"]
 [[hook]]
 name = "cf.project.hook.pattern_save"
 site = "cf.project.site.pattern_save"
+mode = "replace"
+clobbers = ["d0-d1", "a0-a1", "ccr"]
+
+[[hook]]
+name = "cf.project.hook.pool_save"
+site = "cf.project.site.pool_save"
+mode = "replace"
+clobbers = ["d0-d1", "a0-a1", "ccr"]
+
+[[hook]]
+name = "cf.project.hook.project_load"
+site = "cf.project.site.project_load"
 mode = "replace"
 clobbers = ["d0-d1", "a0-a1", "ccr"]
 
@@ -7198,6 +7302,18 @@ name = "cf.storage.hook.fault_irqstat_c"
 site = "cf.storage.site.fault_irqstat_c"
 mode = "replace"
 clobbers = ["d0", "ccr"]
+
+[[hook]]
+name = "cf.storage.hook.preset_read"
+site = "cf.storage.site.preset_read"
+mode = "replace"
+clobbers = ["d0-d1", "a0-a1", "ccr"]
+
+[[hook]]
+name = "cf.storage.hook.preset_write"
+site = "cf.storage.site.preset_write"
+mode = "replace"
+clobbers = ["d0-d1", "a0-a1", "ccr"]
 
 [[hook]]
 name = "cf.test.hook.kit_vfunc_12"

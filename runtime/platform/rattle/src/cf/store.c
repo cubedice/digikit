@@ -12,7 +12,8 @@
  * The values follow the stock operations that replace whole Sounds:
  * - core/copy-watch: a copy of whole Sounds carries them (rattle_copied), a fill clears them (rattle_cleared);
  * - core/sound-watch: the Sound initializer clears them (rattle_sound_init), and a successful Sound load sets them from the record
- *   (rattle_sound_load_*). The record has no RATTLE payload until step 4d, so a load clears them for now.
+ *   (rattle_sound_load_*: card.c reads the record's payload, step 4d); the containers' entries set those of CANOPY and RELAY Sounds
+ *   after their loads (card.c, rattle_values_replace).
  * A machine-type change keeps them: stock keeps the Track FX of a Sound across a machine change, and RATTLE takes no type write.
  *
  * Long copies and fills that touch neither the slots nor a 64 KiB page holding a temporary return after a few compares. Stock moves
@@ -20,7 +21,7 @@
  * masked; the hooks run in any task and in interrupts.
  *
  * The views (ui.c) edit the live kit's Sound of a track (rattle_track_sound: *0x80004704 + 0x34 + 0x450 t). Until the DSP follows the Sound itself (step 4e), the
- * link tick sends each track the values of that Sound (rattle_follow). The values do not reach the card before step 4d. */
+ * link tick sends each track the values of that Sound (rattle_follow). card.c carries the values to the card and back (step 4d). */
 #if defined(__m68k__) && defined(__GNUC__)
 /* No implicit memcpy/memset calls: this object links without libc. */
 #pragma GCC optimize("no-tree-loop-distribute-patterns")
@@ -485,18 +486,34 @@ void rattle_sound_init(u32 sound)
     dkrt_irq_restore(sr);
 }
 
-/* core/sound-watch: the Sound loader, before the stock body. The record carries no RATTLE payload before step 4d: nothing is kept. */
-void rattle_sound_load_begin(u32 destination, u32 record, u8 *keep)
+/* card.c (step 4d): the store's bases are known, and a Sound replaced as a whole by a container's entry gets values `v` (0: none) */
+int rattle_store_ready(void)
 {
-    u32 i;
-    (void)destination;
-    (void)record;
-    for (i = 0; i < 16; i++)
-        keep[i] = 0;
-    ready();
+    return ready();
 }
 
-/* core/sound-watch: after a successful stock load the Sound has the record's values, or none. A failed load changes nothing. */
+u32 rattle_store_kits(void)
+{
+    return rattle_store.kits;
+}
+
+u32 rattle_store_pool(void)
+{
+    return rattle_store.pool;
+}
+
+void rattle_values_replace(u32 sound, const u8 *v)
+{
+    u32 sr;
+    if (!sound || !ready())
+        return;
+    sr = dkrt_irq_mask();
+    replaced(sound, v);
+    dkrt_irq_restore(sr);
+}
+
+/* core/sound-watch: after a successful stock load the Sound has the record's values (card.c's rattle_sound_load_begin kept them), or
+ * none. A failed load changes nothing. */
 void rattle_sound_load_end(u32 destination, u32 result, const u8 *keep)
 {
     u32 sr;
@@ -596,6 +613,8 @@ int rattle_sound_put(u32 sound, const RattleSettings *s)
     if (changed)
         ++rattle_store_info.puts;
     dkrt_irq_restore(sr);
+    if (changed)
+        rattle_card_mark(index); /* card.c: the working copy takes it two seconds later */
     return changed;
 }
 

@@ -132,6 +132,26 @@ void rattle_sound_init(u32 sound);
 void rattle_sound_load_begin(u32 destination, u32 record, u8 *keep);
 void rattle_sound_load_end(u32 destination, u32 result, const u8 *keep);
 
+/* ---- the values on the card (step 4d: card.c) ----------------------------------------------------------------------------------- */
+
+/* The 14-byte payload of a Sound record's positions 4..28 step 4 from values `v` (set), and back: 1 when it is RATTLE's and valid. */
+void rattle_payload_encode(u8 *payload, const u8 *v);
+int rattle_payload_decode(u8 *v, const u8 *payload);
+/* store.c's view edit changed slot `index`: the working copy takes it two seconds later (the image tick rattle_card_tick). */
+void rattle_card_mark(int index);
+void rattle_card_tick(void);
+/* The clients of core/sound-watch's writer and of card.s's hooks (the kit serializer, the kit loader, the pool serializer, the project
+ * loader, the preset slot's writer and reader). */
+u32 rattle_sound_saved(u32 record, u32 sound, u32 result);
+void rattle_kit_saved(u32 record, u32 kit);
+void rattle_kit_loaded(u32 kit, u32 record, u32 result);
+void rattle_pool_saved(u32 block, u32 pool, u32 result);
+void rattle_project_loaded(u32 project, u32 image, u32 result);
+u32 rattle_preset_out(u32 buffer, u32 *length);
+u32 rattle_preset_in(u32 buffer, u32 *length);
+void rattle_preset_read(u32 buffer, u32 result);
+extern volatile u32 rattle_card_info[12];
+
 typedef struct RattleStoreInfo {
     u32 copies;     /* long copies that touched a slot or a temporary */
     u32 clears;     /* long fills that did */
