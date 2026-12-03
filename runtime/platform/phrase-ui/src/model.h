@@ -73,6 +73,9 @@ void pu_loop_status(PhraseUi *);
 void pu_loop(PhraseUi *);
 /* There is a loop: the loop effect reports, and it holds one. */
 uint32_t pu_has_loop(const PhraseUi *);
+/* The loop effect's state (LS_STATE) as the page shows it: its status while it reports, and the last one through a gap
+ * until pu_loop gives the loop up (PU_LOOP_GONE passes); 0 without a loop effect. H acts on what the page shows. */
+uint32_t pu_loop_shown(const PhraseUi *);
 uint32_t pu_key(PhraseUi *, uint32_t key, uint32_t flags);
 /* G holds the selection of the tracks on the page that is on top: the TRIG keys and their LEDs are the page's. */
 uint32_t pu_selecting(const PhraseUi *);

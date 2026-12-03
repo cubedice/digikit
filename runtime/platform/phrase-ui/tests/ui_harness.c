@@ -1184,6 +1184,88 @@ static void halo_icon(void)
             }
     }
 }
+/* H through a gap in the loop effect's status (the owner's XFAD that did not move with the knob, and an ARM that did not take,
+ * 2026-12-03): while the page still shows the loop (pu_loop keeps it for PU_LOOP_GONE passes), H turns the crossfader and its
+ * press arms. Before, both needed a status of this very pass, and did nothing in the gap while the page showed XFAD. */
+static void loop_gap(void)
+{
+    PhraseUi s;
+    PhrasePage p;
+    init(&s);
+    s.loop = &fake_home;
+    home_xfad = LP_MAX;
+    home_arms = 0;
+    raw[PH_P_INPT] = 1;
+    report(LS_LOOP | LS_TRACK, 1, 16, 16, 96000, 1.0f);
+    pu_loop(&s);
+    pu_loop(&s);
+    home_fresh = 0;
+    for (uint32_t pass = 0; pass < PU_LOOP_GONE / 2; ++pass)
+        pu_loop(&s);
+    pu_page(&s, &p);
+    same(p.cells[7].value, "LOOP");
+    assert(p.loop_ready);
+    assert(pu_turn(&s, 7, -8, 0) == PU_OWN && home_xfad == LP_MAX - 8);
+    tap(&s, PU_PUSH + 7);
+    assert(home_arms == 1);
+    /* the status back: the same */
+    report(LS_LOOP | LS_TRACK | LS_ARMED, 1, 16, 16, 96000, 0.9f);
+    pu_loop(&s);
+    assert(pu_turn(&s, 7, 8, 0) == PU_OWN && home_xfad == LP_MAX);
+    /* the loop effect gone for good: XFAD shows no loop, and H does nothing */
+    home_fresh = 0;
+    for (uint32_t pass = 0; pass <= PU_LOOP_GONE; ++pass)
+        pu_loop(&s);
+    pu_page(&s, &p);
+    same(p.cells[7].value, "--");
+    assert(pu_turn(&s, 7, -8, 0) == PU_OWN && home_xfad == LP_MAX);
+    tap(&s, PU_PUSH + 7);
+    assert(home_arms == 1);
+}
+
+/* INPT's loop glyph (G, at LOOP): a path round 19 x 11 with its corners cut, solid with a loop and dotted without one, and a
+ * solid arrowhead to the right on its top line. Before, a 13 x 11 box (its left side missing without a loop) with a single
+ * pixel for the arrow: the owner saw it clipped, and no arrow (2026-12-03). */
+static void loop_icon(void)
+{
+    PhrasePage p;
+    Drawn d;
+    const int x = cell_x(6), y = 41;
+    for (int ready = 0; ready < 2; ++ready) {
+        memset(&p, 0, sizeof(p));
+        p.loop_input = 1;
+        p.loop_ready = (uint8_t)ready;
+        draw_page(&p, &d, 0);
+        /* the arrowhead: five rows, then three, then its tip on the line; nothing before it or above its tip */
+        for (int row = 0; row < 5; ++row)
+            assert(d.pixels[y + row][x - 1]);
+        assert(!d.pixels[y][x] && d.pixels[y + 1][x] && d.pixels[y + 3][x] && !d.pixels[y + 4][x]);
+        assert(!d.pixels[y + 1][x + 1] && d.pixels[y + 2][x + 1] && !d.pixels[y + 3][x + 1]);
+        assert(!d.pixels[y][x - 2] && !d.pixels[y + 1][x - 2] && !d.pixels[y + 3][x - 2]);
+        /* the corners cut; nothing outside the path */
+        assert(!d.pixels[y + 2][x - 9] && !d.pixels[y + 2][x + 9] && !d.pixels[y + 12][x - 9] &&
+               !d.pixels[y + 12][x + 9]);
+        for (int row = y; row < y + 15; ++row)
+            assert(!d.pixels[row][x - 10] && !d.pixels[row][x + 10]);
+        assert(!d.pixels[y + 13][x] && !d.pixels[y + 7][x]);
+        /* both sides of the path, top and bottom: whole with a loop, every other pixel without one */
+        int lit = 0, side = 0;
+        for (int i = -8; i <= 8; ++i)
+            if (i < -1 || i > 1)
+                lit += d.pixels[y + 2][x + i] + d.pixels[y + 12][x + i];
+        for (int j = 3; j <= 11; ++j)
+            side += d.pixels[y + j][x - 9] + d.pixels[y + j][x + 9];
+        if (ready) {
+            assert(lit == 2 * 14 && side == 2 * 9);
+            assert(d.pixels[y + 12][x] && d.pixels[y + 12][x - 1]);
+        } else {
+            assert(lit == 2 * 6 && side == 2 * 4);
+            assert(d.pixels[y + 12][x - 1] && !d.pixels[y + 12][x] && d.pixels[y + 12][x + 1]);
+            assert(d.pixels[y + 4][x - 9] && !d.pixels[y + 5][x - 9] && d.pixels[y + 6][x - 9]);
+            assert(!d.pixels[y + 2][x - 2] && !d.pixels[y + 2][x + 2]);
+        }
+    }
+}
 int main(void)
 {
     encoders();
@@ -1201,6 +1283,8 @@ int main(void)
     repeat_icon();
     colour_icon();
     halo_icon();
+    loop_gap();
+    loop_icon();
     puts("phrase ui: ok");
     return 0;
 }

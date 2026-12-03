@@ -61,7 +61,12 @@ latch signs the snapshot (`PH_REPLY_CHECK`, the word after the status in the thi
 by `PH_REPLY_ROT` and XORed with each status word). Overloop's and RELAY's replies use the same cells, and on the device a
 copy of the reply can hold one reply in rows 17-20 and another in rows 29-31; CF takes a snapshot only when its check
 agrees, so such a copy never reaches the page (finding 363, "PRISM's RATE text blinks at rest"). CF
-assembles it in the audio interrupt, so UI-task scheduling cannot lose a page. The UI copies the completed snapshot with
+assembles it in the audio interrupt, so UI-task scheduling cannot lose a page. The three packets may come in any order,
+twice, or after a packet of the next snapshot: CF keeps two snapshots in assembly, each by its serial, and takes one
+whole when its three parts are in, unless it is older than the last one taken (finding 392, "PRISM's RATE says NO LINK
+while playing"; a reader that took only part 0 first lost every snapshot when the device read the replies in swapped
+pairs). The counters `phrase_control_link` (packets, taken, late, refused, early, again, longest gap in frames, gaps of
+750 frames or more) can be read from the device to see how the replies arrive. The UI copies the completed snapshot with
 interrupts masked briefly (`dkrt_phrase_snapshot`). No allocation, drawing or settings write occurs in the interrupt.
 
 ## Tests
@@ -70,7 +75,10 @@ interrupts masked briefly (`dkrt_phrase_snapshot`). No allocation, drawing or se
   SYNC's zone of the beat at every tempo and its frames for every zone and ratio against the formula, the bound at the top,
   the checksum, persistence (HOLD not kept, another format ignored, values clamped),
   the status assembly, and copies that mix two replies (the times from Overloop's carrier or from the snapshot's own
-  second packet, the error word from the carrier, a wrong check): the last whole snapshot stays.
+  second packet, the error word from the carrier, a wrong check): the last whole snapshot stays; and replies read out of
+  order (swapped pairs in both alignments, a block late now and then, part 0 again between parts 1 and 2, a whole late
+  older snapshot, two snapshots interleaved, a restart of the serial): the status never goes stale for more than a few
+  blocks, and an older snapshot is not taken after a newer one.
 - `tests/transport.rig.test.ts` runs the assembled receiver and reply on the concrete SHARC rig
   (`tools/patchkit/pk_phrase_transport_probe.py`): a valid frame is copied, each kind of invalid frame is refused and the
   next valid one accepted, the reply pages are coherent and the third carries the snapshot's check, and the register

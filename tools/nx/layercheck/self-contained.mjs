@@ -27,6 +27,7 @@ const SC_MODULE_REFERENCES = new Map([
     ['digikit/canopy', 'digikit/overloop', 'digikit/remote'],
   ],
   ['modules/fx/digikit/prism/tests/transition.device.test.ts', ['digikit/overloop']],
+  ['modules/fx/digikit/prism/tests/link.device.test.ts', ['digikit/overloop']],
   ['modules/fx/digikit/prism/project.json', ['digikit/canopy', 'digikit/overloop', 'digikit/remote']],
   ['runtime/platform/rattle/project.json', ['digikit/canopy']],
   ['runtime/platform/rattle/tests/rattle-card.device.test.ts', ['digikit/canopy']],

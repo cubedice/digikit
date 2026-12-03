@@ -11,12 +11,23 @@ extern int dkrt_settings_put(const char *, const void *, u32);
 static u32 raw[PH_PARAM_COUNT], control[2][PH_CONTROL_WORDS];
 static volatile u32 published;
 static u32 owner, page_code, row_index, generation;
-static u32 frame, reply_frame, assembled_seq, fragments, status[PH_STATUS_WORDS];
+static u32 frame, reply_frame, status[PH_STATUS_WORDS];
 /* The block in which the engine's heartbeat last moved. The DSP side returns its latest snapshot again and again; only a
  * heartbeat that moves shows that the engine still runs. */
 static u32 beat_frame, beat, beating;
-/* The snapshot being assembled from the three packets, and the check its third packet carries (PH_REPLY_CHECK). */
-static u32 assembling[PH_STATUS_WORDS], assembling_check;
+/* The snapshots being assembled from their three packets (reply): two at a time, each with its serial, the packets it has
+ * (bits 0 to 2) and the 36 words of the signed snapshot (the check, PH_REPLY_CHECK, is word 32). The serial of the snapshot
+ * taken last, once one was taken. */
+enum { PIECES = 2, PIECE_WORDS = 36, LATE_SERIALS = 8 };
+#define SERIAL_MASK 0x3fffffffu
+static u32 piece_serial[PIECES], piece_parts[PIECES], pieces[PIECES][PIECE_WORDS];
+static u32 taken_serial, taken_any;
+/* What the reply cells brought, for a read on the device (the block interrupt writes them):
+ *   0 PRISM's packets, 1 snapshots taken, 2 late packets (of the snapshot taken last or of one before it), 3 whole
+ *   snapshots refused (magic, version, heartbeat, owner or check), 4 packets read before the first packet of their
+ *   snapshot, 5 packets read again, 6 the longest time in blocks between two snapshots taken, 7 the times that was half a
+ *   second or more (PRISM's page showed NO LINK). The assembly before 2026-12 lost a snapshot at each of 4 and 5. */
+u32 phrase_control_link[8];
 static char key[48], sends_key[48];
 static char title[24];
 /* Format 4 stores an explicit route. Format 3 stored a switch, or an older prefix without tracks or routing. */
@@ -230,7 +241,8 @@ void phrase_bind(u32 own, u32 physical_row, u32 native_page, const char *module,
     for (u32 i = 0; i < PH_STATUS_WORDS; ++i)
         status[i] = 0;
     reply_frame = 0;
-    fragments = 0;
+    piece_parts[0] = piece_parts[1] = 0;
+    taken_any = 0;
     beating = 0;
     if (own) {
         u32 j = 0;
@@ -328,7 +340,29 @@ static u32 snapshot_check(const u32 *s)
  * 1.1 KB apart in the reply (rows 17 to 20 and 29 to 31), and Overloop and RELAY write the same cells: on the device a copy
  * can carry one reply in the first group and another in the second, with a good magic, part, serial and heartbeat (finding
  * 363 saw such copies in Overloop's status on the device). The second group of the first packet holds the engine's times,
- * which PRISM's page shows as RATE's text: only a snapshot whose check agrees is taken. */
+ * which PRISM's page shows as RATE's text: only a snapshot whose check agrees is taken.
+ *
+ * The packets of a snapshot are taken in any order, and a packet read again changes nothing. On the device the ColdFire
+ * reads a reply late, twice, or after the next one (findings 363, 367 and 376; the reply records alternate and are sent
+ * while the next block runs), and more so while the transport plays. The assembly before took a snapshot only when its
+ * first packet came before the other two and no first packet came between them: a reader that saw two replies in turn
+ * swapped (the second packet, then the first, then Overloop's reply, then the third) lost every snapshot, and after half
+ * a second PRISM's page showed NO LINK (finding 392). */
+static u32 behind(u32 serial, u32 than)
+{
+    /* SERIAL 1 to LATE_SERIALS before THAN; any other distance is a newer snapshot or a DSP side that started again */
+    return ((than - serial) & SERIAL_MASK) - 1u < LATE_SERIALS;
+}
+/* What piece K holds for a packet of snapshot SERIAL: 0 nothing (or a snapshot from long ago), 1 an older snapshot, 2 a
+ * newer one. */
+static u32 rank(u32 k, u32 serial)
+{
+    if (!piece_parts[k])
+        return 0;
+    if (behind(piece_serial[k], serial))
+        return 1;
+    return behind(serial, piece_serial[k]) ? 2 : 0;
+}
 static void reply(const volatile u16 *p)
 {
     if (!p)
@@ -341,34 +375,67 @@ static void reply(const volatile u16 *p)
     }
     if (w[0] != PH_REPLY_MAGIC)
         return;
-    u32 part = w[1] & 3, seq = w[1] >> 2;
+    u32 part = w[1] & 3, serial = w[1] >> 2, *link = phrase_control_link;
     if (part > 2)
         return;
-    if (part == 0) {
-        assembled_seq = seq;
-        fragments = 0;
+    ++link[0];
+    if (taken_any && (serial == taken_serial || behind(serial, taken_serial))) {
+        ++link[2];
+        return;
     }
-    if (seq != assembled_seq)
+    u32 k = piece_parts[0] && piece_serial[0] == serial   ? 0
+            : piece_parts[1] && piece_serial[1] == serial ? 1
+                                                          : PIECES;
+    if (k == PIECES) {
+        /* a snapshot not seen yet: in a free piece, else in place of an older one; both newer: this one is late */
+        u32 r0 = rank(0, serial), r1 = rank(1, serial);
+        k = r0 <= r1 ? 0 : 1;
+        if ((k ? r1 : r0) == 2) {
+            ++link[2];
+            return;
+        }
+        piece_serial[k] = serial;
+        piece_parts[k] = 0;
+    }
+    u32 *a = pieces[k];
+    if (piece_parts[k] & (1u << part))
+        ++link[5];
+    else if (part && !(piece_parts[k] & 1))
+        ++link[4];
+    for (u32 i = 0; i < 12; ++i)
+        a[part * 12 + i] = w[i + 2];
+    piece_parts[k] |= 1u << part;
+    if (piece_parts[k] != 7)
         return;
-    for (u32 i = 0; i < 12 && part * 12 + i < PH_STATUS_WORDS; ++i)
-        assembling[part * 12 + i] = w[i + 2];
-    if (part == PH_REPLY_CHECK / 12)
-        assembling_check = w[2 + PH_REPLY_CHECK % 12];
-    fragments |= 1u << part;
-    if (fragments != 7 || assembling[0] != PH_STATUS_MAGIC || assembling[1] != PH_VERSION ||
-        assembling[PH_S_HEARTBEAT / 4] != assembling[PH_S_SEQ_END / 4] ||
-        assembling[PH_S_OWNER_GENERATION / 4] != generation ||
-        snapshot_check(assembling) != assembling_check)
+    if (a[0] != PH_STATUS_MAGIC || a[1] != PH_VERSION ||
+        a[PH_S_HEARTBEAT / 4] != a[PH_S_SEQ_END / 4] ||
+        a[PH_S_OWNER_GENERATION / 4] != generation || snapshot_check(a) != a[PH_REPLY_CHECK]) {
+        /* a copy that mixed replies: the piece stays, and the same packet read again whole can finish it */
+        ++link[3];
         return;
+    }
     for (u32 i = 0; i < PH_STATUS_WORDS; ++i)
-        status[i] = assembling[i];
+        status[i] = a[i];
+    ++link[1];
+    if (reply_frame) {
+        u32 gap = frame - reply_frame;
+        if (gap > link[6])
+            link[6] = gap;
+        if (gap >= 750)
+            ++link[7];
+    }
     reply_frame = frame;
     if (!beating || status[PH_S_HEARTBEAT / 4] != beat) {
         beat = status[PH_S_HEARTBEAT / 4];
         beat_frame = frame;
         beating = 1;
     }
-    fragments = 0;
+    taken_serial = serial;
+    taken_any = 1;
+    /* this snapshot and any before it are done; a newer one being assembled goes on */
+    for (u32 j = 0; j < PIECES; ++j)
+        if (!behind(serial, piece_serial[j]))
+            piece_parts[j] = 0;
 }
 /* The tempo of the position suffix (core/pattern-position): word 5 holds BPM * 120 in its upper half. */
 static u32 tempo_of(u32 flags)
