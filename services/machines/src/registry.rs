@@ -4,52 +4,47 @@ use dkrt_abi::mem::iw;
 use dkrt_abi::shared::Shared;
 use dkrt_sdk::*;
 use dkrt_svc_rows::rows_info::{w, RegState, MACH_TEXT};
+use dkrt_svc_rows::RowTable;
 
-/// Who owns each reserved machine row (module record index + 1, 0 free). It is the one table of the registry that is read outside the owner: the MODULES reply asks
-/// `Describe::describe` on the command handler's task, which must answer while the owner is busy in another call (the owner's guard would refuse it), and the runtime's
-/// query `Machines::id_taken` (`type_taken`) has no owner either. So it is a `Shared` cell of this crate, written by the owner in short sections (a copy of one byte), and read
-/// the same way. The rest of the registry state (`RegState`) is a field of the owner.
-static MACH_OWNER: Shared<[u8; MAX_MACH]> = Shared::new([0; MAX_MACH]);
-
-/// The owner of machine row `k` (0: free, or `k` past the rows).
-pub fn mach_owner<C: CoreApi>(core: &C, k: usize) -> u8 {
-    MACH_OWNER.with(core, |o| if k < MAX_MACH { o[k] } else { 0 })
+/// The owner of machine row `k` (a module record + 1; 0: free, held as a MISSING placeholder, or `k` past the rows): what the machine-type table says (`RowTable::consumer`, one
+/// byte, so any task may ask). The table is the one owner of who leases a row; the service keeps no copy.
+pub fn mach_owner<C: CoreApi>(core: &C, types: &RowTable, k: usize) -> u8 {
+    if k < MAX_MACH {
+        types.consumer(core, types.first() + k as u32)
+    } else {
+        0
+    }
 }
 
-/// Machine row `k` belongs to module record `owner` - 1 (0: it is free). The owner's `attach` and `detach` write it; a host test sets it to stand for a module.
-pub fn set_mach_owner<C: CoreApi>(core: &C, k: usize, owner: u8) {
-    MACH_OWNER.with(core, |o| {
-        if k < MAX_MACH {
-            o[k] = owner;
-        }
-    });
-    crate::modules::publish(core);
+/// The owners of all machine rows (`mach_owner` for each).
+pub(crate) fn mach_owners<C: CoreApi>(core: &C, types: &RowTable) -> [u8; MAX_MACH] {
+    types.consumers(core)
 }
 
-/// A copy of the owners of all machine rows, one short section.
-pub(crate) fn mach_owners<C: CoreApi>(core: &C) -> [u8; MAX_MACH] {
-    MACH_OWNER.with(core, |o| *o)
+/// The machine-type table the running service opened (`RowTable::CLOSED` while no service runs), for the runtime's query `Machines::id_taken`, which has no owner:
+/// the fork's V2 instrument loader asks it while it loads a module, maybe inside another call of the owner. A `Shared` cell of this crate, written by `start_in` and
+/// `stop`; the handle is `Copy`, and the table answers `consumer` from any task.
+static TYPES: Shared<RowTable> = Shared::new(RowTable::CLOSED);
+
+/// Keep the opened machine-type table for `type_taken` (`start_in`), or forget it (`RowTable::CLOSED`, at `stop`).
+pub fn set_types<C: CoreApi>(core: &C, types: RowTable) {
+    TYPES.with(core, |t| *t = types);
 }
 
-/// Every machine row is free (the reset of a host test; the service starts with all rows free).
-pub fn clear_mach_owners<C: CoreApi>(core: &C) {
-    MACH_OWNER.with(core, |o| *o = [0; MAX_MACH]);
-    crate::modules::publish(core);
-}
-
-/// Machine row `k` (of type `t`, in the run-time range of `inf`) is in use: a module owns it, or its name is not empty (the image or a module filled it). The load check
-/// refuses a module's type then (`E_TYPE_USED`, `ck_records`).
+/// Machine row `k` (of type `t`, in the run-time range of `inf`) is in use: a module leases it, or its name is not empty (the image or a module filled it). The load
+/// check refuses a module's type then (`E_TYPE_USED`, `ck_records`), with the same rule.
 ///
 /// # Safety
 /// `inf` is the registry's table; `t` is a type of its rows.
-pub(crate) unsafe fn row_used<C: CoreApi>(core: &C, inf: *const u32, t: u32, k: usize) -> bool {
-    let row = iw(inf, w::M_ROWS) + (t - iw(inf, w::M_FIRST)) * iw(inf, w::M_ROW_SIZE);
-    let name = core.rd(row + iw(inf, w::O_NAME));
-    mach_owner(core, k) != 0 || (name != 0 && core.rd8(name) != 0)
+pub(crate) unsafe fn row_used<C: CoreApi>(core: &C, types: &RowTable, inf: *const u32, t: u32, k: usize) -> bool {
+    // the name the machine row shows, read through the table that owns the row
+    let name = types.word(core, t, iw(inf, w::O_NAME) as usize / 4);
+    mach_owner(core, types, k) != 0 || (name != 0 && core.rd8(name) != 0)
 }
 
-/// Whether machine type `t` is taken in the machine rows (`row_used`, the rule of the load check). A type outside the run-time range, and every type without a registry,
-/// counts as taken: the service cannot place it. The answer of `Machines::id_taken`; it reads the `Shared` owners and the image's row, never the owner's state.
+/// Whether machine type `t` is taken in the machine rows (`row_used`, the rule of the load check). A type outside the run-time range, every type without a registry, and
+/// every type while no service holds the machine-type table count as taken: the service cannot place it. The answer of `Machines::id_taken`; it reads the table and the
+/// image's row, never the owner's state.
 ///
 /// # Safety
 /// The registry's words come from the image through the core.
@@ -58,13 +53,17 @@ pub unsafe fn type_taken<C: CoreApi>(core: &C, t: u32) -> bool {
     if inf.is_null() {
         return true;
     }
+    let types = TYPES.with(core, |t| *t);
+    if types.capacity() == 0 {
+        return true;
+    }
     let Some(k) = t.checked_sub(iw(inf, w::M_DYN0)) else {
         return true;
     };
     if k >= iw(inf, w::M_DYN_N) || k as usize >= MAX_MACH || t < iw(inf, w::M_FIRST) {
         return true;
     }
-    row_used(core, inf, t, k as usize)
+    row_used(core, &types, inf, t, k as usize)
 }
 
 /// The code of the first run-time parameter row (a row `k` has code `param_first + k`); `u32::MAX` without a registry.
@@ -97,8 +96,8 @@ pub(crate) unsafe fn counts<C: CoreApi>(core: &C, s: &RegState) -> [(u32, u32); 
         n
     };
     [
-        (iw(inf, w::M_DYN_N), used(&mach_owners(core))),
-        (iw(inf, w::P_DYN_N), used(&s.param_owner)),
+        (iw(inf, w::M_DYN_N), used(&mach_owners(core, &s.types))),
+        (iw(inf, w::P_DYN_N), s.params.used(core)),
         (iw(inf, w::PG_DYN_N), used(&s.page_owner)),
     ]
 }
@@ -140,21 +139,5 @@ pub(crate) unsafe fn copy_text(dst: *mut u8, src: *const u8, n: usize) {
     while i < n {
         *dst.add(i) = *src.add(i);
         i += 1;
-    }
-}
-
-/// Take the descriptor strings out of the reserved machine rows (word 0 and 1 of a row): they are buffers of this file, which is about to go. The dispatch of `core/rows` gives
-/// a row that has none the empty string.
-///
-/// # Safety
-/// `inf` is the image's `rows_info`.
-pub(crate) unsafe fn forget_descriptor_strings<C: CoreApi>(core: &C, inf: *const u32) {
-    let first = iw(inf, w::M_DYN0) - iw(inf, w::M_FIRST);
-    let mut k = 0;
-    while k < iw(inf, w::M_DYN_N) {
-        let row = iw(inf, w::M_ROWS) + (first + k) * iw(inf, w::M_ROW_SIZE);
-        core.wr(row + iw(inf, w::O_LONG), 0);
-        core.wr(row + iw(inf, w::O_SHORT), 0);
-        k += 1;
     }
 }

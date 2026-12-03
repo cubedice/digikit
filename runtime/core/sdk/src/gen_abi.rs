@@ -24,14 +24,18 @@ pub const LIVE_LOAD: u32 = 1;
 pub const LIVE_UNLOAD: u32 = 2;
 /// dkrt_live op: replace the loaded content module that came from a store path by the file now at that path.
 pub const LIVE_RELOAD: u32 = 3;
-/// Room for the entries a caller of dkrt_capacity gives (the runtime has 20 kinds; new kinds are appended).
-pub const CAP_MAX: usize = 20;
-/// The 440 KiB module arena. It comes from the firmware heap or the static reserve according to the device profile. The device files' [limits] arena_bytes equal this size.
-pub const ARENA_BYTES: usize = 450560;
-/// The 400 KiB system package block on devices using the static reserve. On heap devices, stage 1 allocates the block from the package's placed size. The block is outside the module arena.
-pub const PACKAGE_BYTES: usize = 409600;
-/// The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml). 107 KiB on the fork: enough to stage the CANOPY instrument while keeping room for RELAY, Overloop, PRISM and the track keyboard.
-pub const STAGE_BYTES: usize = 109568;
+/// Room for the entries a caller of dkrt_capacity gives (the runtime has 18 kinds; new kinds are appended).
+pub const CAP_MAX: usize = 32;
+/// Most pools of the resource ledger: the core pools, the pools of the services, and a platform pool for each hook site, slot and table that a loaded service claims. A budget value, not the size of the CAPACITY reply (CAP_MAX).
+pub const POOL_MAX: usize = 64;
+/// Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value.
+pub const CLAIM_MAX: usize = 128;
+/// The module arena: a static array of the runtime's bss. Every device has the same one (the device files' [limits] arena_bytes must equal it).
+pub const ARENA_BYTES: usize = 524288;
+/// The system package block: a static array of the runtime's bss, outside the module arena. Stage 1 places the package in it (a body whose placed size is larger is refused, by patchkit at build and by stage 1 at load).
+pub const PACKAGE_BYTES: usize = 393216;
+/// The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml).
+pub const STAGE_BYTES: usize = 131072;
 /// Machine and voice rows the runtime's tables have: the most run-time machine types a device can have (DkrtDevice.dyn_types; the runtime checks it at start).
 pub const MACHINE_ROWS: usize = 8;
 /// The logical keys of a device: DkrtDevice.key_codes has this many entries, indexed by the key's number (dk_key of sdk/include/dk/gen/keys.h; entry 0 is DK_KEY_NONE). `patchkit gen` refuses more key names.
@@ -209,7 +213,7 @@ pub const HOST_CORE_OWNED: [u32; 2] = [4, 5];
 /// The ids of the host directory the removed fills (`owner = "removed"` of `[[host_dir]]`; for `removed`, the reserved ids that resolve to nothing).
 pub const HOST_REMOVED_OWNED: [u32; 5] = [18, 19, 20, 22, 23];
 /// Provider slots of the boot plan (`[limits.format] provider_max` of sdk/sdk.toml), separate from the selection.
-pub const PROVIDER_MAX: usize = 8;
+pub const PROVIDER_MAX: usize = 12;
 
 /// dkrt_status result. The caller owns the memory; the layout only grows at the end.
 #[repr(C)]
@@ -715,7 +719,7 @@ pub struct DkrtModuleHeader {
 const _: () = assert!(size_of::<DkrtModuleHeader>() == 4, "DkrtModuleHeader size");
 const _: () = assert!(offset_of!(DkrtModuleHeader, version) == 0, "DkrtModuleHeader.version");
 
-/// One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkneeds). The need_* fields are valid when SCAN_NEEDS is set.
+/// One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields are valid when SCAN_NEEDS is set.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct DkrtScan {
@@ -745,12 +749,8 @@ pub struct DkrtScan {
     pub need_dsp_cost_voice: u32,
     /// the module's DSP cost of its effects, instructions per block (0: none)
     pub need_dsp_cost_fx: u32,
-    /// types of persistent V2 instruments in the DSP section (0: none)
-    pub need_instrument_rows: u32,
-    /// their track instances
-    pub need_instrument_tracks: u32,
 }
-const _: () = assert!(size_of::<DkrtScan>() == 132, "DkrtScan size");
+const _: () = assert!(size_of::<DkrtScan>() == 124, "DkrtScan size");
 const _: () = assert!(offset_of!(DkrtScan, path) == 0, "DkrtScan.path");
 const _: () = assert!(offset_of!(DkrtScan, first) == 64, "DkrtScan.first");
 const _: () = assert!(offset_of!(DkrtScan, size) == 68, "DkrtScan.size");
@@ -767,8 +767,6 @@ const _: () = assert!(offset_of!(DkrtScan, need_page_rows) == 108, "DkrtScan.nee
 const _: () = assert!(offset_of!(DkrtScan, need_fx_slots) == 112, "DkrtScan.need_fx_slots");
 const _: () = assert!(offset_of!(DkrtScan, need_dsp_cost_voice) == 116, "DkrtScan.need_dsp_cost_voice");
 const _: () = assert!(offset_of!(DkrtScan, need_dsp_cost_fx) == 120, "DkrtScan.need_dsp_cost_fx");
-const _: () = assert!(offset_of!(DkrtScan, need_instrument_rows) == 124, "DkrtScan.need_instrument_rows");
-const _: () = assert!(offset_of!(DkrtScan, need_instrument_tracks) == 128, "DkrtScan.need_instrument_tracks");
 
 /// The fit verdict of one DkrtScan entry. wont is 1 when the module does not fit next to the ticked ones; then short_* is the first short resource (a CAPK_* kind, what the module needs and what is free) and the texts say it. mem is the memory the module takes (arena and DSP area) as text.
 #[repr(C)]

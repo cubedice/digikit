@@ -249,13 +249,6 @@
   },
   {
    "addend": 0,
-   "offset": 10,
-   "section": ".text.dk_ui_core_menu_front",
-   "symbol": ".sec..text.ui_menu_is_open",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
    "offset": 42,
    "section": ".text.ui_menu_open",
    "symbol": ".sec..text.ui_menu_is_open",
@@ -966,34 +959,6 @@
    "offset": 98,
    "section": ".text.ui_text_vtable_own",
    "symbol": ".sec..bss.g_text_vt",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 54,
-   "section": ".text.dk_ui_core_list_title",
-   "symbol": "cf.string.fn.std_string.ctor",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 70,
-   "section": ".text.dk_ui_core_list_title",
-   "symbol": "cf.menu.fn.set_title",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 78,
-   "section": ".text.dk_ui_core_list_title",
-   "symbol": "cf.string.fn.std_string.dtor",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 88,
-   "section": ".text.dk_ui_core_list_title",
-   "symbol": "ui_menu_invalidate",
    "type": "cf.32"
   },
   {
@@ -3408,13 +3373,6 @@
   },
   {
    "align": 2,
-   "hex": "2f02242f00082f024eb900000000588f4a80673e20427220202800042240206900642408068200000014226800184a89672eb3c2672a206900084a8867184a2800306612068000000038b08857c071004480241f4e752269000453814a8166ce428060ee",
-   "kind": "text",
-   "name": ".text.dk_ui_core_menu_front",
-   "size": 100
-  },
-  {
-   "align": 2,
    "hex": "2f0b2f0a246f000c4a8a660870ff245f265f4e754aaa000467f24a9267ee71aa00107203b28067e447f90000000053804a80664a2f0a4e93588f7201b3802f002f0a4eb9000000002f0a4e934fef000c4a80662e246a00084eb9000000002f004eb90000000042a72f0a2f004eb9000000004fef00104a8057c071006090428060bc42806088",
    "kind": "text",
    "name": ".text.ui_menu_open",
@@ -3629,13 +3587,6 @@
    "kind": "text",
    "name": ".text.ui_text_vtable_own",
    "size": 114
-  },
-  {
-   "align": 2,
-   "hex": "4e56fff82f024aae00086754206e000871a8001055804a8066464aa8000467404200486efffb2f2e000c240e59822f021d40fffb4eb9000000002f02206e00082f2800044eb9000000002f024eb9000000002f2e00084eb9000000004fef001c242efff44e5e4e75",
-   "kind": "text",
-   "name": ".text.dk_ui_core_list_title",
-   "size": 104
   },
   {
    "align": 2,
@@ -4786,7 +4737,7 @@
    "size": 72
   }
  ],
- "source_sha256": "e90da1f5b5bd454d155d381a41fdd4cd9c46013ca8a3a55db4d34a98e1ced85a",
+ "source_sha256": "ed979dc1d1b51e970acb18b1e2e0dd3e2295626cf9e148738d68cfe446bbf013",
  "symbols": [
   {
    "global": false,
@@ -5800,18 +5751,6 @@
    "global": true,
    "name": "dk_ui_core_handle",
    "section": ".text.dk_ui_core_handle",
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "dk_ui_core_list_title",
-   "section": ".text.dk_ui_core_list_title",
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "dk_ui_core_menu_front",
-   "section": ".text.dk_ui_core_menu_front",
    "value": 0
   },
   {
@@ -6989,8 +6928,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "4846",
-  "isa_check": "3fa0675db33d8bff79e827918638dace92a51bee3b24ba57410e9a883f14f9fb",
+  "instructions_redecoded": "4778",
+  "isa_check": "9e9efad4f67f4c08e5b6f5cefe0a3a1d902b6443356d0b3db51eb7a0c37af4a4",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

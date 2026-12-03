@@ -12,5 +12,5 @@ path = "src/lib.rs"
 dkneeds = { path = "../../../packages/dkneeds" }
 
 [dev-dependencies]
-dkneeds = { path = "../../../packages/dkneeds", features = ["fixtures"] }
+dkheader = { path = "../../../packages/dkheader", features = ["fixtures"] }
 
