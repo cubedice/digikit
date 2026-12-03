@@ -25,7 +25,7 @@ press chooses, and a turn keeps the name. Tap FUNC + FX to advance to the next e
 | E | HALO | | `HALO` | the number |
 | F | SKEW | Cycle SKEW, PONG, SWAP | `SKEW`, `PONG` or `SWAP`, also after a turn | only with FUNC + FX held: `L 12` or `R 12` for the longer side and distance from centre, `0` in PONG |
 | G | INPT, a two-position switch: four ticks to the right LOOP, four to the left LIVE, at any time (also without a loop). A tick back toward where it is clears the count, so the tick a knob can make as it is let go of switches nothing | nothing. Held: the TRIG keys turn tracks on and off, their LEDs show them | `INPT`; `NO TRK` while no track is chosen, `SILENT` at LOOP while there is no loop; while G is held `TRIGS`, inverted | `LIVE` or `LOOP`; while G is held the tracks the effect hears (`5 TRK`) |
-| H | XFAD, Overloop's crossfader, a step a tick, only while there is a loop | ARM, while Overloop reports | `XFAD`, `ARMD` inverted while armed; the slider is the applied crossfader, without a knob before a loop exists | `LIVE`, a number, or `LOOP`; before a loop exists `--`, or while armed `16 ST`, `CUT` or `WAIT` |
+| H | XFAD, Overloop's crossfader, a step a tick, while the page shows a loop (also through a short gap in Overloop's status) | ARM, while Overloop reports or has reported (until the page gives the loop up) | `XFAD`, `ARMD` inverted while armed; the slider is the applied crossfader, without a knob before a loop exists | `LIVE`, a number, or `LOOP`; before a loop exists `--`, or while armed `16 ST`, `CUT` or `WAIT` |
 | FUNC + NO | | drop the loop | | |
 
 ### The tracks
@@ -53,6 +53,13 @@ FX pages.
 The time in RATE's graphic when free, or in its caption when synced and shown, is the engine's (`PH_S_TIME_L`,
 `PH_S_TIME_R`). It is the geometric mean of the two sides, since SKEW makes one shorter and one longer by the same
 ratio. Without a status RATE's graphic says `NO LINK`.
+
+The page shows the loop as Overloop last reported it until `phrase_ui_tick` gives it up (60 passes without a status), and
+H acts on that same loop, so a short gap in Overloop's status does not leave a turn or a press of H without effect. The
+page repaints when PRISM's status or Overloop's moves on (60 blocks of either heartbeat) or when either goes fresh or
+stale, so XFAD and ARMD follow Overloop also while PRISM's own status is missing (finding 392). INPT's loop symbol is a
+19 by 11 loop path with cut corners and a solid arrowhead to the right on its top line: solid with a loop, dotted
+without.
 
 ## How it is bound
 
@@ -82,10 +89,12 @@ meanwhile, and a release that was lost under a cover does not hold the next pres
 
 `tests/ui.test.ts` compiles the model and the renderer the firmware uses (`src/model.c`, `src/render.c`) with a stand-in
 provider: every encoder to its value and step, the three presses, the keys that pass, FUNC + RATE, the ratio steps with
-SYNC, every text, G's turn both ways with and without a loop, no switch on its press, INPT staying at LOOP without a loop,
+SYNC, every text, G's turn both ways with and without a loop, no switch on its press, H's turn and press through a gap in Overloop's status and
+not after the page gave the loop up, the pixels of the loop symbol in both states, INPT staying at LOOP without a loop,
 LIVE at a drop and LOOP at an armed change, the cells for the states the plan draws, that everything drawn stays on the screen, and the tracks: G
 held and the TRIG keys, their LEDs, the texts of INPT held and not held, the release of a TRIG key after G, a key down
 before G, the page losing the top while G is held, and that no hold of G switches INPT. The native glue (`src/native.c`,
 the two hooks) is covered by PRISM's device tests (`modules/fx/digikit/prism/tests/ui.device.test.ts`: the TRIG LEDs read from
-the panel, the amount words of the DSP row; `send.device.test.ts`: no note and no step from a TRIG key while G is held),
+the panel, the amount words of the DSP row; `send.device.test.ts`: no note and no step from a TRIG key while G is held; `link.device.test.ts`: XFAD and ARMD drawn in
+time while PRISM's status is cut),
 which read the painted page from `phrase_ui_page`.
