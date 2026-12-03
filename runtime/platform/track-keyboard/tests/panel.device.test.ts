@@ -344,7 +344,8 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
         const knobs = isArp ? [2, 5] : [3];
         // Approach the endpoints from both directions. The step writes then
         // keep the same displayed values, isolating inversion from the value change.
-        const directions = isArp ? [1, 1, 1, 1, -1, 1, 1, 1] : [1, 1, -1, 1];
+        // Keep KEYS on PLAY: BUILD shows chord inversion on track VOIC instead of the step's voicing.
+        const directions = isArp ? [1, 1, 1, 1, -1, 1, 1, 1] : [1, -1, -1, 1];
         const turns = isArp ? [2, 2, 2, 2, 2, 2, 2, 2] : [2, 2, 2, 6];
         for (const encoder of lockable) {
           for (let i = 0; i < turns[encoder]!; ++i) {
