@@ -77,6 +77,7 @@ def composed_frame(
         "_phrase_receive": 0,
         "_relay_receive": 0,
         "_tk_pool_receive": 0,
+        "_rattle_receive": 0,
     }
     if carrier:
         externs["_mi_envelope_next"] = 0
