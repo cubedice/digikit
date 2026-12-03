@@ -148,7 +148,7 @@ working-copy write. The typed entries after the track keyboard's `TKPT` record s
 ## Open [O]
 
 - Hardware.
-- The `runtimeAcceptance` records of core/rattle, core/sound-watch and test/rattle-probe, so that the Nx graph builds again (step 4b, above).
+- ~~The `runtimeAcceptance` records of core/rattle, core/sound-watch and test/rattle-probe~~: added in c0fd8f067 (with core/lock-watch, core/rattle and core/sound-watch among the fork adapters of `tools/nx/modules.mjs` and the owner-selected excludes of `tools/nx/runtime-areas.json`); `nx show project patchkit` builds the graph again.
 - A stock path that calls the Sound initializer, in the emulator.
-- The values on the card: step 4d.
+- The values on the card: step 4d, [finding 387](387-rattle-card-values.md).
 

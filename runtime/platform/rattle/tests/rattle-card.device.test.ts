@@ -490,7 +490,7 @@ describeOn('dt2', 'core/rattle values on the card: CANOPY tracks', () => {
       await session.client.call('card.overlay', { path: overlay });
       const trailerSectors = Array.from(overlayRecords(fs.readFileSync(overlay)))
         .filter((rec) => rec.data.subarray(0x5a, 0x5e).toString('latin1') === 'RTPR')
-        .map((rec) => ({ sector: rec.sector, slot: rec.sector / 8 - 0x2400, values: [...rec.data.subarray(0x5a + 7, 0x5a + 14)] }));
+        .map((rec) => ({ sector: rec.sector, slot: Math.floor(rec.sector / 8) - 0x2400, values: [...rec.data.subarray(0x5a + 7, 0x5a + 14)] }));
       report.preset = { info: afterSave, trailerSectors };
       save();
       expect(trailerSectors.length, 'a sector with the trailer').toBeGreaterThan(0);

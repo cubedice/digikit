@@ -586,6 +586,49 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
      pool across a save; a restart with `DKRT_SAVE_MODE` 2; a project opened on
      an image without core/rattle plays as stock. Risks: stock firmware saves
      keep stale tails (the seals catch a replaced Sound).
+     - **Done in the emulator** ([finding 387](../findings/387-rattle-card-values.md)).
+       core/rattle's `src/cf/card.c` and `card.s`: the payload and the three
+       entries as designed, `RTKT` (at most 155 bytes), `RTPL` (37 Sounds) and
+       the +Drive trailer `RTPR` (18 bytes at slot + 0x45a), each value set of a
+       taken record sealed with a 16-bit hash of the record as written. Hooks
+       (`ports/fw/project.toml`, `storage.toml`): the kit serializer's tail
+       store `0x400dbee4`; wrappers of the kit loader `0x400db898`, the pool
+       serializer `0x400dbd7c` and the project loader `0x400df95a`; the preset
+       slot's sector write (`0x40130a1e`) and read (`0x4012f91c`). `RTPL` is
+       written at the pool serializer's return, not before the project
+       serializer's header store: that store runs only with flag 0x40, and the
+       pool's mirror job (the working copy) calls the pool serializer alone.
+       Every caller of the kit serializer gives a record of 0x5800 bytes.
+     - **The preset slot's last sector.** The block write sends whole sectors,
+       so a stock save writes three sectors of the slot, the rest of the third
+       from leftover memory, and sectors 3..7 never. The trailer lies in that
+       rest: the hooks cost no sector, and the fallback (losing a CANOPY or
+       RELAY preset's values) is not needed.
+     - **The working copy.** A view's edit marks its kit or the pool; two
+       seconds after the last edit the image tick writes their records there.
+       Stock changes are left to the firmware's own mirror, which runs the
+       serializer hooks.
+     - **Reloads.** The kit reload and the track sound reload restore RATTLE
+       from Temp through the loader hooks (in the emulator: FUNC + NO on the
+       main screen, the pattern reload, whose kit path is the PATTERN menu's
+       kit reload `FUN_40044536`; TRK + TRIG + NO). The page reload's restore
+       stays with step 4g: it copies the page's stock parameters, and RAT kept
+       its value in the run. The temporary kit's Sounds have their values from
+       Temp (sealed temporaries) until `FUN_400484dc` releases the kit, before
+       it returns.
+     - Tests: host (`tests/cf.test.ts`, the card cases of the harness);
+       emulator (`tests/rattle-card.device.test.ts`, plain tracks 209 s, CANOPY
+       tracks 212 s): the working copy and a restart with `DKRT_SAVE_MODE` 2, the
+       pool, a +Drive preset of a plain and of a CANOPY Sound (the trailer read
+       back from the slot's third sector on the card), a project save, the kit
+       and track sound reloads, a cold boot and the stock load of plain and
+       CANOPY tracks, the project on an image without core/rattle (track 1's
+       parameters as with RATTLE, parameter 0 zero, no fault). `rattle-values`
+       now expects the +Drive load to take the payload.
+     - **Not done:** the page reload's restore (4g); the pool entry and a RELAY
+       Sound in the emulator (host only); hardware.
+     - Cost: cf.expansion 546,740 of 1,396,736 bytes with the owner's image set
+       (4c: 541,704). No seam changed; the image installs alone.
    - **4e. The DSP follows the Sound.** The ColdFire part (the copy client at
      `FUN_4002d438`, the due client, the UI pass for edits, the queue, the
      tail writer) and the kernel part (receiver, cook, step and glide) as
@@ -696,7 +739,9 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
   (finding 385), so 4d carries the RATTLE values of CANOPY and RELAY Sounds in a
   trailer there, through hooks on the slot writer's and reader's lengths. The
   loss of those values is the fallback only, if the file system's handling of
-  the slot's last sector rules the hooks out.
+  the slot's last sector rules the hooks out. Done in step 4d (finding 387):
+  the trailer sits in the rest of the slot's third sector, which a stock save
+  fills with leftover memory, so the fallback is not needed.
 - **Frame region.** Two words (one track a block) against three or four
   (two or three tracks a block, a smaller link chunk).
 - **Lockable controls.** Whether CAB and ROUT take locks: a ROUT lock passes

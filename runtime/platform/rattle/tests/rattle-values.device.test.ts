@@ -21,7 +21,7 @@ import { w2f } from './record.ts';
 // RATTLE's values with every Sound in RAM (docs/plans/rattle-track-fx.md step 4c) on the emulated DTII: the views edit the live kit's
 // Sound of the track; a track Sound copy and paste (TRK + TRIG + RECORD and STOP) carries the copy-time values; a machine change keeps
 // them; a pool save and a pool load onto another track carry them; a pattern copy, paste and undo carry each track's; the Track FX
-// page's copy, paste and clear carry H and randomize leaves it; a +Drive load replaces them with the record's (none before step 4d).
+// page's copy, paste and clear carry H and randomize leaves it; a +Drive load replaces them with the record's (its payload, step 4d).
 // The DSP follows the track's Sound. Screenshots and results: out/rattle-values/.
 
 const PATTERNS = 0x41776cb8;
@@ -326,7 +326,7 @@ describeOn('dt2', 'core/rattle values with every Sound', () => {
       report.pageOps = { ops: await mem.words(sym('rattle_page_ops'), 4) };
       save();
 
-      // ---- 7. a +Drive save of track 1 and its load onto track 2: the load takes the record's values, none before step 4d
+      // ---- 7. a +Drive save of track 1 and its load onto track 2: the load takes the record's values (the payload, step 4d)
       await selectTrack(1);
       await presetMenu(1);
       await keys('UP', 8);
@@ -345,7 +345,7 @@ describeOn('dt2', 'core/rattle values with every Sound', () => {
       await pollEmulated(session, () => info(), (i) => i.loads! > loadsBefore, { emulatedMs: 5000, message: 'the +Drive load went through the Sound loader' });
       report.drive = { t2: await kitSlot(0, 2), info: await info(), sw: await mem.words(planSymbol(image.plan, 'sw_info'), 4) };
       save();
-      expect(await kitSlot(0, 2), 'the +Drive load carries no values before step 4d').toMatchObject({ set: 0 });
+      expect(await kitSlot(0, 2), "the +Drive load carries the record's payload (step 4d)").toMatchObject({ rat: 20, drive: 90, set: 1 });
       expect(await kitSlot(0, 1), 'track 1 keeps its own').toMatchObject({ rat: 20, drive: 90 });
       await session.expectNoFault('RATTLE values with every Sound');
     } finally {
