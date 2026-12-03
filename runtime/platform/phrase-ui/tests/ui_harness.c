@@ -1184,6 +1184,45 @@ static void halo_icon(void)
             }
     }
 }
+/* H through a gap in the loop effect's status (the owner's XFAD that did not move with the knob, and an ARM that did not take,
+ * 2026-12-03): while the page still shows the loop (pu_loop keeps it for PU_LOOP_GONE passes), H turns the crossfader and its
+ * press arms. Before, both needed a status of this very pass, and did nothing in the gap while the page showed XFAD. */
+static void loop_gap(void)
+{
+    PhraseUi s;
+    PhrasePage p;
+    init(&s);
+    s.loop = &fake_home;
+    home_xfad = LP_MAX;
+    home_arms = 0;
+    raw[PH_P_INPT] = 1;
+    report(LS_LOOP | LS_TRACK, 1, 16, 16, 96000, 1.0f);
+    pu_loop(&s);
+    pu_loop(&s);
+    home_fresh = 0;
+    for (uint32_t pass = 0; pass < PU_LOOP_GONE / 2; ++pass)
+        pu_loop(&s);
+    pu_page(&s, &p);
+    same(p.cells[7].value, "LOOP");
+    assert(p.loop_ready);
+    assert(pu_turn(&s, 7, -8, 0) == PU_OWN && home_xfad == LP_MAX - 8);
+    tap(&s, PU_PUSH + 7);
+    assert(home_arms == 1);
+    /* the status back: the same */
+    report(LS_LOOP | LS_TRACK | LS_ARMED, 1, 16, 16, 96000, 0.9f);
+    pu_loop(&s);
+    assert(pu_turn(&s, 7, 8, 0) == PU_OWN && home_xfad == LP_MAX);
+    /* the loop effect gone for good: XFAD shows no loop, and H does nothing */
+    home_fresh = 0;
+    for (uint32_t pass = 0; pass <= PU_LOOP_GONE; ++pass)
+        pu_loop(&s);
+    pu_page(&s, &p);
+    same(p.cells[7].value, "--");
+    assert(pu_turn(&s, 7, -8, 0) == PU_OWN && home_xfad == LP_MAX);
+    tap(&s, PU_PUSH + 7);
+    assert(home_arms == 1);
+}
+
 int main(void)
 {
     encoders();
@@ -1201,6 +1240,7 @@ int main(void)
     repeat_icon();
     colour_icon();
     halo_icon();
+    loop_gap();
     puts("phrase ui: ok");
     return 0;
 }

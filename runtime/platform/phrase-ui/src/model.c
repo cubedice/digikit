@@ -83,6 +83,10 @@ uint32_t pu_has_loop(const PhraseUi *s)
 {
     return s->loop_fresh && (s->loop_status[LS_STATE] & LS_LOOP);
 }
+uint32_t pu_loop_shown(const PhraseUi *s)
+{
+    return s->loop && (s->loop_fresh || s->loop_had) ? s->loop_status[LS_STATE] : 0;
+}
 static void input(PhraseUi *s, uint32_t value)
 {
     if (dkrt_phrase_get(PH_P_INPT) != value) {
@@ -218,7 +222,9 @@ uint32_t pu_key(PhraseUi *s, uint32_t key, uint32_t flags)
             s->select = 1;
             ++s->revision;
         }
-        if (key == PU_PUSH + 7 && s->loop && s->loop_fresh) {
+        /* also through a gap in the loop effect's status: on the device its replies come late at times, and a press that
+         * did nothing while the page showed XFAD looked like an ARM that did not take (finding 392) */
+        if (key == PU_PUSH + 7 && s->loop && (s->loop_fresh || s->loop_known)) {
             s->loop->arm();
             ++s->revision;
         }
@@ -256,7 +262,8 @@ uint32_t pu_turn(PhraseUi *s, uint32_t encoder, int32_t delta, uint32_t fine)
     if (p == PH_P_SKEW && dkrt_phrase_get(PH_P_ROUTE) == PH_ROUTE_PONG)
         return PU_OWN;
     /* G and H: taken, so that the stock page does not turn a value under them. G is INPT's switch at any time (to the
-     * right LOOP, to the left LIVE); H, while there is a loop, the loop effect's crossfader, a step a tick. */
+     * right LOOP, to the left LIVE); H, while the page shows a loop (also through a gap in the loop effect's status), the loop
+     * effect's crossfader, a step a tick. */
     if (p >= PH_PARAM_COUNT) {
         if (!delta)
             return PU_OWN;
@@ -270,7 +277,7 @@ uint32_t pu_turn(PhraseUi *s, uint32_t encoder, int32_t delta, uint32_t fine)
             s->detent[encoder] = toward > 0 ? s->detent[encoder] + toward : 0;
             if (s->detent[encoder] >= PU_SWITCH_TICKS)
                 input(s, !dkrt_phrase_get(PH_P_INPT));
-        } else if (pu_has_loop(s)) {
+        } else if (pu_loop_shown(s) & LS_LOOP) {
             int32_t value = (int32_t)s->loop->get(LP_XFAD) + delta;
             if (value < 0)
                 value = 0;
