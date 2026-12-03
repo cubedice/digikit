@@ -366,7 +366,9 @@ def rtmidi_screenshot(mi: Any, mo: Any, wait: float = 3.0, seq: int = 1) -> byte
                     payload[: len(SCREEN_HEADER)] != SCREEN_HEADER
                     or len(payload) != len(SCREEN_HEADER) + 1024
                 ):
-                    raise ValueError(f"unexpected Screenshot reply ({len(payload)} bytes)")
+                    raise ValueError(
+                        f"unexpected Screenshot reply ({len(payload)} bytes)"
+                    )
                 return payload[len(SCREEN_HEADER) :]
     raise TimeoutError("no Screenshot reply from the device")
 

@@ -446,7 +446,13 @@ export function runtimeRig(
               // preset cards are built without a session: do it, then stop where the daemon would start
               const { presets, inventory } = resolved.cards;
               if (presets && inventory)
-                await presetBaselines(device, { presets, inventory }, parts.artifacts, parts.prepared);
+                await presetBaselines(
+                  device,
+                  { presets, inventory },
+                  parts.artifacts,
+                  parts.prepared,
+                  resolved.relaxFs,
+                );
               throw new SetupOnlyStop(`${scope} reusable rig`);
             }
             return env;
