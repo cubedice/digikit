@@ -25,6 +25,9 @@ import { w2f } from './record.ts';
 //   patterns: its RATTLE update with the step flag goes out in the frame whose OVER is A02's first. Track 2 has none: neither changes.
 // - Stopped: selecting A02 changes neither the stock mirror's OVER nor RATTLE's values; a TRIG key copies A02's Sound into both; a
 //   RAT turn applies at once (a glide).
+// - An edit after a pattern selection, before the track's next trig, stopped and playing: stock writes only the turned OVER into the
+//   track's mirror (BR, which differs between the two Sounds, waits for the trig); RATTLE takes only the turned RAT (DRIVE, which
+//   differs too, waits). The trig then copies the edited Sound whole into both.
 // - The DSP's state lost (records, state and the receiver's last updates zeroed): the round-robin refresh brings every track back.
 // - RATTLE's DSP stats rows (12 PRE, 13 POST) and the receiver's counts, idle and while turns send updates.
 // Results: out/rattle-follow/follow.json.
@@ -32,8 +35,10 @@ import { w2f } from './record.ts';
 const PATTERNS = 0x41776cb8;
 const PATTERN_BYTES = 0x1db8c;
 const SCHEDULED = 0x4316501c;
-const OVER = 67; // the Sound mirror index of OVER (finding 02)
-const RAW = (track: number) => 0x80003362 + track * 0x8e + 2 * OVER; // the raw mirror (FUN_4002d438)
+const BR = 64; // the Sound mirror indices of BR and OVER (finding 02)
+const OVER = 67;
+const MIRROR = (track: number, index: number) => 0x80003362 + track * 0x8e + 2 * index; // the raw mirror (FUN_4002d438)
+const RAW = (track: number) => MIRROR(track, OVER);
 /** the TX frame word whose low half is OVER of `track` (its track page at 0x80005348 + 0x60 t, indices 64..68 at + 0x130) */
 const TX_WORD = (track: number) => 0x80005348 + 0x60 * track + 0x134;
 const EXTENSION_PAGE = 36;
@@ -124,9 +129,18 @@ describeOn('dt2', 'core/rattle step 4e: the DSP follows the Sound as stock OVER 
           await waitEmulated(session, 400);
         }
       };
-      const over = async (direction: 1 | -1) => {
+      const over = async (direction: 1 | -1, encoder = 2) => {
         await fxPage(false);
-        for (let i = 0; i < 6; i++) await turn(2, 28 * direction);
+        for (let i = 0; i < 6; i++) await turn(encoder, 28 * direction);
+        await waitEmulated(session, 300);
+      };
+      /** DRIVE of the selected track in the RATTLE detail view (a click of H opens it, NO closes it), until it reaches `want` */
+      const drive = async (track: number, want: number) => {
+        await fxPage(true);
+        await tap('PUSH H');
+        await waitEmulated(session, 300);
+        for (let i = 0; i < 20 && (await settings(track)).drive < want; i++) await turn(1, 10);
+        await tap('NO');
         await waitEmulated(session, 300);
       };
       const rat = async (ticks: number) => {
@@ -152,13 +166,14 @@ describeOn('dt2', 'core/rattle step 4e: the DSP follows the Sound as stock OVER 
         }
       };
 
-      // ---- A01: track 1 trigs, OVER max, RAT up; track 2 OVER max and RAT up, no trigs. A02: track 1 trigs, OVER 0, no RAT;
-      // track 2 OVER 0, no RAT, no trigs. Then A01 again and a TRIG key on each track: both copy A01's Sounds.
+      // ---- A01: track 1 trigs, OVER max, RAT up; track 2 BR and OVER max and RAT up, no trigs. A02: track 1 trigs, OVER 0, no RAT;
+      // track 2 OVER 0, RAT 0, DRIVE up, no trigs. Then A01 again and a TRIG key on each track: both copy A01's Sounds.
       await selectTrack(1);
       await trigs();
       await over(1);
       await rat(120);
       await selectTrack(2);
+      await over(1, 1);
       await over(1);
       await rat(90);
       await selectPattern(2);
@@ -167,16 +182,27 @@ describeOn('dt2', 'core/rattle step 4e: the DSP follows the Sound as stock OVER 
       await over(-1);
       await selectTrack(2);
       await over(-1);
+      await drive(1, 70);
+      const a02Drive2 = (await settings(1)).drive;
       await selectPattern(1);
       await selectTrack(1);
       await audition(1);
       await audition(2);
-      const a01 = { over1: await mem.half(RAW(0)), over2: await mem.half(RAW(1)), t1: await settings(0), t2: await settings(1) };
+      const a01 = {
+        over1: await mem.half(RAW(0)),
+        over2: await mem.half(RAW(1)),
+        br2: await mem.half(MIRROR(1, BR)),
+        t1: await settings(0),
+        t2: await settings(1),
+        a02Drive2,
+      };
       report.a01 = a01;
       save();
       expect(a01.t1.rat, 'track 1 follows A01').toBeGreaterThan(30);
       expect(a01.t2.rat, 'track 2 follows A01').toBeGreaterThan(10);
       expect(a01.over1, 'A01 OVER of track 1').toBeGreaterThan(0x100);
+      expect(a01.br2, 'A01 BR of track 2').toBeGreaterThan(0x100);
+      expect(a02Drive2, "A02's DRIVE of track 2 differs from A01's").toBeGreaterThan(a01.t2.drive);
 
       // ---- stopped: selecting A02 changes nothing; a TRIG key copies A02's Sound; back to A01 the same way
       await selectPattern(2);
@@ -194,9 +220,66 @@ describeOn('dt2', 'core/rattle step 4e: the DSP follows the Sound as stock OVER 
       expect(trig.t1.flags, "RATTLE: the trig copied A02's (no values)").toBe(0);
       expect(trig.counters.copies - selected.counters.copies, 'a copy').toBeGreaterThanOrEqual(1);
       expect(trig.counters.steps - selected.counters.steps, 'sent as a step').toBeGreaterThanOrEqual(1);
+
+      // ---- an edit after the selection, before the track's next trig (finding 388): A02 is selected and track 2 still plays A01's
+      // Sound. OVER turned in A02's view: stock writes the turned OVER into the mirror at once and leaves BR (A01's) for the trig.
+      // RAT turned there: RATTLE takes the turned RAT at once and leaves DRIVE (A01's). A TRIG key then copies A02's Sound whole.
+      const look = async (label: string) => ({
+        label,
+        br2: await mem.half(MIRROR(1, BR)),
+        over2: await mem.half(RAW(1)),
+        t2: await settings(1),
+        record2: await record(1),
+        counters: await counters(),
+      });
+      /** OVER and RAT of track 2 turned in the live kit's (A02's) view until each moved: the states after each */
+      const turnBoth = async (from: Awaited<ReturnType<typeof look>>, prefix: string) => {
+        await fxPage(false);
+        for (let i = 0; i < 12 && (await mem.half(RAW(1))) === from.over2; i++) await turn(2, 10);
+        await waitEmulated(session, 200);
+        const overTurned = await look(`${prefix}: OVER turned`);
+        await fxPage(true);
+        for (let i = 0; i < 12 && (await settings(1)).rat === from.t2.rat; i++) await turn(8, 6);
+        await waitEmulated(session, 100);
+        const ratTurned = await look(`${prefix}: RAT turned`);
+        return { overTurned, ratTurned };
+      };
+      /** stock and RATTLE in the window, against A01's values `from` */
+      const expectWindow = (from: Awaited<ReturnType<typeof look>>, w: Awaited<ReturnType<typeof turnBoth>>, where: string) => {
+        expect(w.overTurned.over2, `${where}, stock: the turned OVER at once`).not.toBe(from.over2);
+        expect(w.overTurned.br2, `${where}, stock: BR waits for the trig`).toBe(from.br2);
+        expect(w.overTurned.t2, `${where}: an OVER turn leaves RATTLE`).toEqual(from.t2);
+        expect(w.ratTurned.t2.rat, `${where}, RATTLE: the turned RAT at once`).not.toBe(from.t2.rat);
+        expect(w.ratTurned.t2.drive, `${where}, RATTLE: DRIVE waits for the trig`).toBe(from.t2.drive);
+        expect(w.ratTurned.record2.mix, `${where}: the DSP took the RAT within 100 ms`).toBe(w.ratTurned.t2.rat);
+        expect(w.ratTurned.counters.glides, `${where}: as a glide`).toBeGreaterThan(from.counters.glides);
+        expect(w.ratTurned.br2, `${where}, stock: BR still waits`).toBe(from.br2);
+        expect(w.ratTurned.over2, `${where}: a RAT turn leaves OVER`).toBe(w.overTurned.over2);
+      };
+      await selectTrack(2);
+      const stoppedFrom = await look('stopped: A02 selected, track 2 plays A01');
+      const stoppedWindow = await turnBoth(stoppedFrom, 'stopped');
+      await audition(2);
+      await pollEmulated(session, () => settings(1), (s) => s.drive === a02Drive2, { emulatedMs: 2000, message: "the trig copied A02's Sound" });
+      const stoppedTrig = await look('stopped: a TRIG key on track 2');
+      report.window = { stopped: { from: stoppedFrom, ...stoppedWindow, trig: stoppedTrig } };
+      save();
+      expect(stoppedFrom.br2, "stopped: track 2 plays A01's BR").toBe(a01.br2);
+      expect(stoppedFrom.over2, "and A01's OVER").toBe(a01.over2);
+      expect(stoppedFrom.t2, "and A01's RATTLE values").toEqual(a01.t2);
+      expectWindow(stoppedFrom, stoppedWindow, 'stopped');
+      expect(stoppedWindow.ratTurned.counters.steps, 'stopped: no step before the trig').toBe(stoppedFrom.counters.steps);
+      expect(stoppedTrig.br2, "stopped, stock: the trig copied A02's BR").toBeLessThan(0x100);
+      expect(stoppedTrig.over2, "and A02's turned OVER").toBe(stoppedWindow.overTurned.over2);
+      expect(stoppedTrig.t2, "stopped, RATTLE: the trig copied A02's Sound").toEqual({ ...stoppedWindow.ratTurned.t2, drive: a02Drive2 });
+      expect(stoppedTrig.counters.steps - stoppedWindow.ratTurned.counters.steps, 'as a step').toBeGreaterThanOrEqual(1);
+
       await selectPattern(1);
+      await audition(2);
+      await selectTrack(1);
       await audition(1);
       await pollEmulated(session, () => record(0), (r) => r.mix === a01.t1.rat, { emulatedMs: 2000, message: 'A01 again' });
+      expect(await settings(1), "track 2 plays A01's Sound again").toEqual(a01.t2);
 
       // ---- a turn applies at once (a glide): RAT of track 1 down 20
       const beforeTurn = await counters();
@@ -232,7 +315,22 @@ describeOn('dt2', 'core/rattle step 4e: the DSP follows the Sound as stock OVER 
       await waitEmulated(session, 2500);
       const probe = await call<{ probes: { label: string; hits: Hit[] }[] }>('pc.probe.report');
       await call('pc.probe.set', { probes: [] });
+      // the window while A02 plays: track 2 has no trigs, so it plays A01's Sound until the end; OVER and RAT turned in A02's view
+      await selectTrack(2);
+      const playingFrom = await look('playing: A02 plays, track 2 plays A01');
+      const playingWindow = await turnBoth(playingFrom, 'playing');
+      await waitEmulated(session, 1000);
+      const playingLater = await look('playing: 1 s later, still no trig on track 2');
       await tap('STOP');
+      report.window = { ...(report.window as object), playing: { from: playingFrom, ...playingWindow, later: playingLater } };
+      save();
+      expect(playingFrom.br2, "playing: track 2 plays A01's BR").toBe(a01.br2);
+      expect(playingFrom.over2, "and A01's OVER").toBe(a01.over2);
+      expect(playingFrom.t2, "and A01's RATTLE values").toEqual(a01.t2);
+      expectWindow(playingFrom, playingWindow, 'playing');
+      expect(playingLater.br2, 'playing: no trig, BR still waits').toBe(a01.br2);
+      expect(playingLater.over2, 'and OVER stays the turned one').toBe(playingWindow.ratTurned.over2);
+      expect(playingLater.t2, 'and RATTLE keeps the turned RAT on A01 values').toEqual(playingWindow.ratTurned.t2);
       const hits = (probe.probes.find((p) => p.label === 'send')?.hits ?? []).map((h) => {
         const [o1, o2, w, p, n] = (h.words ?? []).map((x) => Number(x ?? 0) >>> 0);
         return { over1: o1! & 0xffff, over2: o2! & 0xffff, ...update(w!, p!), w: w!, p: p!, sent: n! };

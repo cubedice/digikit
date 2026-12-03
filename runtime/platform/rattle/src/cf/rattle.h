@@ -2,7 +2,7 @@
  *
  * Every Sound keeps its values (store.c, step 4c; card.c, step 4d); the views (ui.c, step 3) edit those of the track's Sound in the
  * live kit. rattle_settings is what each track's DSP has or gets with its next update: follow.c (step 4e) sets a track there from the
- * Sound the stock copies into its parameter mirror at a trig, or that an edit changes, and sends it in the block frame; the SHARC
+ * Sound the stock copies into its parameter mirror at a trig, or from the controls an edit changes, and sends it in the block frame; the SHARC
  * cooks it into the track's record (src/dsp/rattle.s, whose header has the layouts). cook.c is the ColdFire model of that cook. */
 #ifndef RATTLE_H
 #define RATTLE_H
@@ -132,8 +132,9 @@ void rattle_sound_values(u32 sound, RattleSettings *out);
 int rattle_sound_put(u32 sound, const RattleSettings *s);
 /* The Sound of a track in the live kit, or 0. */
 u32 rattle_track_sound(u32 track);
-/* A view's edit: kept with the track's Sound in the live kit, which the track follows from then on, and sent to the DSP at once as a
- * glide (follow.c). 1 when the values changed. */
+/* A view's edit: kept with the track's Sound in the live kit and sent to the DSP at once as a glide (follow.c). The track takes that
+ * Sound whole when it plays it unedited, else only the controls the edit changed (after a pattern selection, before the track's next
+ * trig, as stock OVER does). 1 when the values changed. */
 int rattle_edit(u32 track, const RattleSettings *s);
 
 /* The clients of the stock operations on whole Sounds: core/copy-watch (a copy, a fill of at least one Sound's length) and

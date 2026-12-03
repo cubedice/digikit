@@ -403,6 +403,10 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
        a trigless lock applies on top without a restore (the first,
        `0x4002e358`). An edit of the live kit's Sound, a reload, a load or a
        paste into it reaches the DSP at once, as the stock writes its mirror.
+       After a pattern selection, before the track's next trig, the live kit's
+       Sound is not the one the track plays: stock then writes only the turned
+       parameter into the mirror, and RATTLE takes only the turned control
+       (finding 388, owner 2026-12-02: "yes wait").
        Sound locks: the due event's Sound is the pool Sound (`+0x40`), so its
        values come from the pool slot.
      - *Ramps, as stock.* A change at a trig (another Sound, a lock, a lock's
@@ -661,9 +665,11 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
        `cf.param.hook.mirror_copy`) queues a trig's Sound as a step;
        `rattle_due` steps a glided track at its next note; the UI pass and
        the views' edits queue glides; a track follows the Sound its last trig
-       copied or its edit changed; the tail writer sends steps first, then
-       glides, else a round-robin refresh (16 blocks). SHARC: `_rattle_receive`
-       in core/pattern-position's early hook keeps an update whose check and
+       copied, and an edit of another Sound (after a pattern selection) gives
+       it only the turned control, as stock OVER; the tail writer sends steps
+       first, then glides, else a round-robin refresh (16 blocks). SHARC:
+       `_rattle_receive` in core/pattern-position's early hook keeps an update
+       whose check and
        range hold and that is new for its track; the PRE call cooks it
        (cook.c's arithmetic, bit for bit on the rig); a step takes the targets
        at the block (the mix linearly across it), a glide moves 3 % a block
@@ -675,15 +681,15 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
        a queued switch frame by frame, where RATTLE's step for track 1 is in
        the same frame as stock OVER's change, 592 frames after the boundary,
        and track 2 without trigs keeps both; stopped selections, a trig and a
-       turn; the DSP's state wiped and brought back by the refresh; the stats
-       rows). The kernel's device tests write records directly
+       turn; an edit after a selection, stopped and playing, against stock
+       OVER and BR; the DSP's state wiped and brought back by the refresh; the
+       stats rows). The kernel's device tests write records directly
        (`tests/dsp-record.ts`).
      - Cost: an idle block 159 rig instructions (122 before: the receiver's
        repeat is 41), a block with an update +611 (the publish was +482), the
        cook 214; cf.expansion 541,220 of 1,396,736 (546,740).
      - **Differs from the plan:** 48 bits instead of two words; only the
-       mix ramps inside a step block; an edit makes the track follow the
-       edited live-kit Sound; the DSP reset tested as RATTLE's DSP state
+       mix ramps inside a step block; the DSP reset tested as RATTLE's DSP state
        wiped (core/dsp-link stops sending after a real one). Window 5 was
        left in core/dsp-link without a user, then removed (owner, 2026-12-02).
    - **4f. Parameter locks.** The lane codes; a turn with trigs held writes

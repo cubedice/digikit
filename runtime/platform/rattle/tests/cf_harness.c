@@ -690,21 +690,60 @@ static void follow_cases(void)
     f = frame();
     CHECK(rattle_stats.refreshes == seen + 1); /* nothing pending */
 
-    /* an edit through the views: the live kit's Sound (kit 5 now), which track 6 follows from then on, glides at once */
-    s = custom(60, 99, 2);
+    /* an edit through the views after a pattern selection, before the track's next trig: the live kit's Sound (kit 5) is not the one
+     * track 6 plays (kit 3's, custom(12, 34, 0)). As stock writes only the turned parameter into the mirror, the track takes the
+     * control the edit changed on top of what it plays and glides at once; kit 5's other values wait for the trig */
+    s = custom(100, 50, -5);
+    rattle_sound_put(sound(5, 6), &s);
+    s.rat = 99; /* RAT turned */
     CHECK(rattle_edit(6, &s) && rattle_stats.edits == 1);
     CHECK(!rattle_edit(6, &s)); /* unchanged */
     f = frame();
-    CHECK(f.track == 6 && !f.step && f.drive == 60 && f.rat == 99);
-    CHECK(values_of(sound(5, 6)).rat == 99 && values_of(sound(3, 6)).rat == 34);
+    CHECK(f.track == 6 && !f.step && f.drive == 12 && f.rat == 99 && f.cors == (25u + 18u) * 2u);
+    CHECK(values_of(sound(5, 6)).rat == 99 && values_of(sound(5, 6)).drive == 100 &&
+          values_of(sound(3, 6)).rat == 34);
+    /* the pass keeps it: kit 3's Sound did not change */
     rattle_tick();
-    CHECK(rattle_settings[6].rat == 99); /* it follows kit 5's Sound now */
+    CHECK(rattle_settings[6].rat == 99 && rattle_settings[6].drive == 12);
+    /* a second edit there: again only the turned control */
+    s.out = 4;
+    CHECK(rattle_edit(6, &s));
+    CHECK(rattle_settings[6].out == 4 && rattle_settings[6].drive == 12 &&
+          rattle_settings[6].rat == 99);
+    /* the Sound it follows (kit 3's) is loaded over: it glides to that Sound's values, as before */
+    s = custom(22, 44, 0);
+    rattle_sound_put(sound(3, 6), &s);
+    rattle_tick();
+    f = frame();
+    CHECK(f.track == 6 && !f.step && f.drive == 22 && f.rat == 44);
+    /* the trig copies kit 5's Sound whole: a step */
+    rattle_mirror_copy(sound(5, 6), 6);
+    f = frame();
+    CHECK(f.track == 6 && f.step && f.drive == 100 && f.rat == 99 && f.cors == (25u + 22u) * 2u);
+    /* an edit of the Sound the track plays, as it was: the track takes it whole */
+    s = values_of(sound(5, 6));
+    s.drive = 60;
+    CHECK(rattle_edit(6, &s));
+    f = frame();
+    CHECK(f.track == 6 && !f.step && f.drive == 60 && f.rat == 99);
+    rattle_tick();
+    CHECK(rattle_settings[6].drive == 60);
     /* the Sound it follows is loaded over (a stock load, a paste, a reload): it glides at the next pass */
     rattle_values_replace(sound(5, 6), 0);
     rattle_tick();
     f = frame();
     CHECK(f.track == 6 && !f.step && f.rat == 0 && !(rattle_settings[6].flags & RATTLE_ON));
-    (void)d;
+    /* a track without values (track 7 follows kit 3's Sound, none) and an edit of kit 5's (none) after the selection: the initial
+     * values with the turned RAT */
+    s = values_of(sound(5, 7));
+    CHECK(!(s.flags & RATTLE_ON) && !(rattle_settings[7].flags & RATTLE_ON));
+    s.rat = 20;
+    CHECK(rattle_edit(7, &s));
+    CHECK(rattle_settings[7].flags & RATTLE_ON);
+    CHECK(rattle_settings[7].drive == d.drive && rattle_settings[7].tone == d.tone &&
+          rattle_settings[7].rat == 20);
+    f = frame();
+    CHECK(f.track == 7 && !f.step && f.rat == 20 && f.drive == d.drive);
     printf("ok\n");
 }
 

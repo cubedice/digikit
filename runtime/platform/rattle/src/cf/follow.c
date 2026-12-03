@@ -7,10 +7,12 @@
  *   values as a step;
  * - the due client (rattle_due, from core/lock-watch): a note trig after an edit's glide steps the track to its values, as a stock
  *   trig steps the parameters an edit marked;
- * - the UI pass (rattle_tick, an image tick) and the views' edits (rattle_edit): a change of the values of the Sound a track follows
- *   (an edit, a load, a paste, a reload) glides, as the stock smoother glides an encoder turn. A view's edit makes the track follow
- *   the live kit's Sound it edits.
- * A track without a trig keeps the values it has: a pattern selection changes nothing until the track's next trig copies.
+ * - the UI pass (rattle_tick, an image tick): a change of the values of the Sound a track follows (a load, a paste, a reload) glides,
+ *   as the stock smoother glides an encoder turn;
+ * - the views' edits (rattle_edit): the stock writes only the turned parameter into the track's mirror (finding 388, "An edit after a
+ *   pattern selection"), so the track takes only the controls an edit changed, on top of what it plays, and glides to them at once.
+ * A track without a trig keeps the values it has: a pattern selection changes nothing until the track's next trig copies. An edit in
+ * that window (the views edit the new pattern's Sound) changes only the turned control; the trig then copies the edited Sound whole.
  *
  * The tail writer (rattle_write_frame, called by core/dsp-link in the block interrupt as it sends the frame) puts one track's update
  * into the frame: tail word 18 and the pad halfword before the tail (finding 388), 48 bits (src/dsp/rattle.s has the layout). A step
@@ -44,7 +46,11 @@ RattleStats rattle_stats;
 /* For tests: the last update written (W, P) and the frames written. */
 volatile u32 rattle_frame_last[3];
 
-static u32 rt_sound[RATTLE_TRACKS]; /* the Sound each track follows: the trig's copy or the edited one; 0: not yet */
+/* the Sound each track follows: its last trig's copy (the live kit's at the boot); 0: not yet */
+static u32 rt_sound[RATTLE_TRACKS];
+/* that Sound's values as the track last took them: the UI pass glides when they change, not when an edit of another Sound (after a
+ * pattern selection) made the track's values differ from them */
+static RattleSettings rt_seen[RATTLE_TRACKS];
 static volatile u32 rt_pend;        /* tracks with an update to send */
 static volatile u32 rt_steps;       /* of those, the steps */
 static volatile u32 rt_glided;      /* tracks whose last update was a glide: their next note trig steps them */
@@ -87,9 +93,8 @@ static int same(const RattleSettings *a, const RattleSettings *b)
 }
 
 /* field by field: a struct copy is a call of memcpy, which no core object has */
-static void put(u32 track, const RattleSettings *s)
+static void copy(RattleSettings *d, const RattleSettings *s)
 {
-    RattleSettings *d = &rattle_settings[track];
     d->drive = s->drive;
     d->tone = s->tone;
     d->sag = s->sag;
@@ -99,6 +104,11 @@ static void put(u32 track, const RattleSettings *s)
     d->rat = s->rat;
     d->flags = s->flags;
     d->pattern = s->pattern;
+}
+
+static void put(u32 track, const RattleSettings *s)
+{
+    copy(&rattle_settings[track], s);
 }
 
 /* With interrupts masked or in the block interrupt. */
@@ -124,6 +134,7 @@ void rattle_mirror_copy(u32 sound, u32 track)
         return;
     rattle_sound_values(sound, &s);
     rt_sound[track] = sound;
+    copy(&rt_seen[track], &s);
     put(track, &s);
     queue(track, 1);
     ++rattle_stats.copies;
@@ -140,16 +151,37 @@ void rattle_due(u32 track, u32 event, u32 site)
     ++rattle_stats.due_steps;
 }
 
-/* The views (ui.c): an edit of the track's Sound in the live kit, which the track follows from now on; it glides at once. */
+/* The views (ui.c): an edit of the track's Sound in the live kit; it glides at once. A track that plays the Sound it follows, as it
+ * was, takes the edited Sound whole. Otherwise (the edited Sound is the new pattern's, after a selection and before the track's next
+ * trig, or the track already took such an edit) it takes only the controls the edit changed, on top of the values it plays, as the
+ * stock writes only the turned parameter into the mirror; it keeps following the Sound its last trig copied. */
 int rattle_edit(u32 track, const RattleSettings *s)
 {
-    RattleSettings v;
-    u32 sound = rattle_track_sound(track), sr;
+    RattleSettings before, after, v;
+    u32 sound = rattle_track_sound(track), sr, c;
+    rattle_sound_values(sound, &before);
     if (!rattle_sound_put(sound, s))
         return 0;
-    rattle_sound_values(sound, &v);
+    rattle_sound_values(sound, &after);
     sr = dkrt_irq_mask();
-    rt_sound[track] = sound;
+    if (sound == rt_sound[track] && same(&rattle_settings[track], &rt_seen[track])) {
+        copy(&v, &after);
+        copy(&rt_seen[track], &after);
+    } else {
+        /* a track without values plays the initial ones (RAT 0) */
+        if (rattle_settings[track].flags & RATTLE_ON) {
+            copy(&v, &rattle_settings[track]);
+        } else {
+            rattle_defaults(&v, rattle_settings[track].pattern);
+            v.flags = 0;
+        }
+        for (c = 0; c < RATTLE_CONTROLS; c++)
+            if (rattle_get(&before, c) != rattle_get(&after, c))
+                rattle_put(&v, c, rattle_get(&after, c));
+        v.flags |= after.flags & RATTLE_ON;
+        if (sound == rt_sound[track])
+            copy(&rt_seen[track], &after);
+    }
     put(track, &v);
     queue(track, 0);
     dkrt_irq_restore(sr);
@@ -157,8 +189,8 @@ int rattle_edit(u32 track, const RattleSettings *s)
     return 1;
 }
 
-/* The image tick, once per UI pass: a track whose Sound's values changed glides to them. A track that has not followed a Sound yet
- * (the boot) takes the live kit's. */
+/* The image tick, once per UI pass: a track whose followed Sound's values changed (a load, a paste, a reload) glides to them. A track
+ * that has not followed a Sound yet (the boot) takes the live kit's. */
 void rattle_tick(void)
 {
     u32 t;
@@ -169,10 +201,13 @@ void rattle_tick(void)
             sound = rt_sound[t] = rattle_track_sound(t);
         if (sound) {
             rattle_sound_values(sound, &s);
-            if (!same(&s, &rattle_settings[t])) {
-                put(t, &s);
-                queue(t, 0);
-                ++rattle_store_info.followed;
+            if (!same(&s, &rt_seen[t])) {
+                copy(&rt_seen[t], &s);
+                if (!same(&s, &rattle_settings[t])) {
+                    put(t, &s);
+                    queue(t, 0);
+                    ++rattle_store_info.followed;
+                }
             }
         }
         dkrt_irq_restore(sr);

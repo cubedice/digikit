@@ -108,9 +108,12 @@ RATTLE's update is refused; a CORS past 149 is refused too.
 - *The due client* `rattle_due` (core/lock-watch): a note trig of a track whose last update was a glide steps it to its values, as a stock
   trig steps the parameters an edit marked. Trigless locks wait for 4f.
 - *The UI pass* (the image tick `rattle_tick`): a track whose followed Sound's values changed (a load, a paste, a reload, a stock copy into
-  it) glides to them. A track follows the Sound its last trig copied, or the live kit's Sound it was edited in; until either happens
-  after a boot it follows the live kit's Sound it found.
-- *The edits* (`rattle_edit`, the views): the edited Sound is the live kit's; the track follows it from then on and glides at once.
+  it) glides to them. A track follows the Sound its last trig copied; until a trig copies one after a boot it follows the live kit's
+  Sound it found.
+- *The edits* (`rattle_edit`, the views): the edited Sound is the live kit's, and the track glides at once. A track that plays the Sound
+  it follows as it was takes the edited Sound whole. After a pattern selection, before the track's next trig, the edited Sound is the
+  new pattern's: the track then takes only the controls the edit changed, on top of what it plays, as stock OVER does (below, "An edit
+  after a pattern selection"; until 2026-12-02 it took all seven values of the edited Sound).
 - *The tail writer*: a pending step first, then a pending glide (round robin among the tracks), else the next track in turn: every track
   is refreshed every 16 blocks. k tracks queued in one block reach the DSP over k blocks.
 
@@ -141,8 +144,8 @@ RATTLE's update is refused; a CORS past 149 is refused too.
   state is wiped the next refresh brings the record back; a step puts the targets in place at the end of the block that takes it; a glide
   of DRIVE 40 to 100 is 3 % of the way after one block and 63 % after 33 blocks (22 ms), and settles after 271 blocks.
 - **Emulator** (`tests/rattle-follow.device.test.ts`, image core/rattle, core/pattern-position and core/health with `fx.dks`; 221 s;
-  `out/rattle-follow/follow.json`). A01: track 1 with trigs, OVER and RAT up; track 2 OVER and RAT up, no trigs. A02: track 1 with trigs,
-  OVER 0, no RAT; track 2 OVER 0.
+  `out/rattle-follow/follow.json`; 175 s with the window of the section below). A01: track 1 with trigs, OVER and RAT up; track 2 OVER
+  and RAT up (BR too since that section), no trigs. A02: track 1 with trigs, OVER 0, no RAT; track 2 OVER 0 (and DRIVE 70).
   - *A queued switch*, a PC probe at `dl_forward_frame` on every frame from the boundary: track 1's OVER in the TX frame went from 18432
     to 0 in frame 592 after the boundary (finding 384: 588), and RATTLE's update in that same frame was track 1's step to A02's values.
     Track 2's OVER stayed 18432 and its updates stayed A01's RAT, without a step, through the 3,759 frames.
@@ -166,6 +169,35 @@ RATTLE's update is refused; a CORS past 149 is refused too.
 The window-5 transfer also cost core/dsp-link's chunk handling and a UI-task transfer per change; the frame update costs the tail writer
 in the block interrupt every block (not measured on the ColdFire).
 
+## An edit after a pattern selection [D]
+
+2026-12-02, the owner's "yes wait": an edit made after a pattern selection and before the track's next trig must do what stock OVER does.
+The views edit the live kit's Sound, which after a selection is the new pattern's, while the track still plays the Sound its last trig
+copied.
+
+**Stock**, in the emulator (a scratch probe on the image of this test, then `tests/rattle-follow.device.test.ts`): track 2 has no trigs;
+A01's Sound has BR and OVER up, A02's has both at 0. After selecting A02 the track's raw mirror (`0x80003362 + 0x8e t`, indices 64 BR and
+67 OVER) and its TX frame keep A01's BR and OVER. An OVER turn in A02's view writes A02's turned value (the Sound's own, at Sound byte
++0x98) into the mirror and the frame at once; BR keeps A01's value until the track's next trig, and a TRIG key then copies A02's Sound
+whole.
+
+| | Stopped | Playing (A02 queued and started) |
+| --- | --- | --- |
+| Probe: OVER in the mirror and frame, A01's to the turned A02 value | 18432 to 2304 (Sound 0 to 0x900) | 18432 to 4608 (0x900 to 0x1200) |
+| Probe: BR after the turn | 18432 (A01's) until a TRIG key, then 0 | 18432, still 2.5 s later |
+| Test: OVER, BR after the turn | 27648 to 768; BR 23040 kept; the TRIG key gives BR 0 | 27648 to 1536; BR 23040 kept 1 s later |
+
+So the turned parameter is heard at once and the Sound's other parameters wait for the trig: possibility (b) of the owner's question,
+not (a). Before the change RATTLE took all seven of A02's values at a RAT turn (the probe: DRIVE 40 to A02's 50).
+
+**RATTLE now** (`src/cf/follow.c`): a track that plays the Sound it follows, as it was, takes the edited Sound whole, as before. Otherwise
+it takes only the controls the edit changed, on top of the values it plays (the initial values when it has none), glides to them at once
+and keeps following the Sound its last trig copied, until its next trig copies the edited Sound whole. The UI pass now compares the
+followed Sound with `rt_seen`, its values as the track last took them, so it still glides on a load, paste or reload of that Sound but
+leaves such an edit alone. In the test (track 2 plays A01's RAT 20 and DRIVE 40; A02's DRIVE is 70): stopped, a RAT turn gave RAT 2 with
+DRIVE 40 and the DSP's mix 2 within 100 ms, as a glide and no step; the TRIG key then gave DRIVE 70, RAT 2 as a step. Playing: RAT 4 with
+DRIVE 40, the same 1 s later. Host: `tests/cf_harness.c`'s follow cases.
+
 ## Step 4e: where it differs from the plan
 
 - **The update is 48 bits, not two words** (option 2 above): a 7-bit check instead of about 23 bits of tag and check, and the link's chunk
@@ -174,8 +206,8 @@ in the block interrupt every block (not measured on the ColdFire).
   boundary; the plan's optional linear ramp across that block (about 160 instructions a track) is not built for them.
 - **The glide** is 3 % a block for the mix and the five parameters alike, and settles at 0.02 % of the target (the mix at 1/2048), so the
   idle early-out comes back once a glide ends.
-- **An edit makes the track follow the edited Sound.** The views edit the live kit's Sound; the stock writes only the turned parameter
-  into the mirror, RATTLE takes all seven values of that Sound. They differ only after a pattern selection, before the track's next trig.
+- **An edit made the track follow the edited Sound** (fixed 2026-12-02, below): the stock writes only the turned parameter into the
+  mirror, RATTLE took all seven values of that Sound. They differed only after a pattern selection, before the track's next trig.
 - **`rattle_due`** steps a glided track at its next note and does nothing else until the locks of step 4f.
 - **The DSP reset** is tested as RATTLE's DSP state wiped: the emulator has no DSP reset of its own, and after a real one core/dsp-link
   revokes its sender for the rest of the ColdFire's boot (its README, "DSP reset revocation"), so no frame comes until a restart.
