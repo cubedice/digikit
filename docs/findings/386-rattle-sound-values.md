@@ -56,15 +56,31 @@ low byte and record bytes while the upper bytes differed. The callers test the l
 - The owner's image set (`patchkit apply` with the modules of the installed images) applies with the two modules, with and without
   core/rattle.
 
-**CANOPY's own device tests cannot run on this branch [O].** `persistence.device.test.ts` of
-`modules/machine/digikit/canopy/tests` fails before the move (fd5388e9b) and after it, at the first read of the instrument service's
-symbols. A boot of the same selection shows why: the runtime refuses `canopy.dkm` (result -73, boot detail E_MISSING with the name
-hash of `track-keyboard`), because the track keyboard service does not load beside `instrument.dks` and `machines.dks`. ARENA
-(442,656 bytes free) and STAGE (109,568 for a 99,628-byte file) have room. The service files and the port file rebuilt from this branch
-are byte-identical to the ones on the card, and the track keyboard service loads in RATTLE's tests without CANOPY. The cause is
-open. `canopy-plock` and `canopy-lock` of `tests/regression/runtime` need proof images (`out/patch/canopy-multi-release.syx`) that
-no longer exist. The CANOPY ColdFire tests of `tests/patchkit` (`test_canopy_sound_load`, `test_canopy_load_bracket_cf`,
-`test_canopy_copy_guard_cf`) pass with a `cf_script` built in this worktree.
+**CANOPY's own device tests booted a stale image.** They failed on this branch because they never ran on its image. CANOPY's tests
+take a ready-made image (`prepareRuntimePlanListedOffline`: the roots `core/instrument-play,core/track-keyboard,core/health` of
+`tests/regression/runtime/image-roots.json`, copied from `dist/bytes/images/dt2/fork-instrument-play-track-keyboard.syx`), and only
+`patchkit:device-images` (`tools/nx/device-images.mjs`) writes that file. In this worktree it dated from 2026-12-01 10:45, before
+this branch. Its `tk_image` table (core/track-keyboard) had seam version 12 and 71 words, but `services/track-keyboard.dks` needs
+version 14 and 107 words. The service's `setup` refused the table (`E_NO_REGISTRY`). The loader reports any failed `init` of a file
+as `E_INIT` (`loader/load.rs`), so the runtime's ring said `provider trac res -9 E_INIT`. It said so at every boot, also the first
+one with no module selected: the track keyboard did not run in any of these tests. CANOPY needs the service, so the boot refused
+`canopy.dkm` (-73, `E_MISSING` with the hash of `track-keyboard`). It then took down the instrument and machines services, which no
+other package needed, hence "service instrument is not in the load table". RATTLE's tests and `watch.device.test.ts` build their
+image when they run (`prepareRuntimePlanModulesOffline`), so they were not affected. After `node tools/nx/device-images.mjs` the
+same boot has the v14 table and loads the port file, machines, track keyboard, instrument and `canopy.dkm` (result 0). No source
+changed. `persistence`, `pattern-copy`, `copy-handoff`, `sound-transfer` and `track-keyboard` of `modules/machine/digikit/canopy/tests`
+then pass on this branch (2026-12-02, at 2769be496). `canopy-plock` and `canopy-lock` of `tests/regression/runtime` need proof
+images (`out/patch/canopy-multi-release.syx`) that no longer exist. The CANOPY ColdFire tests of `tests/patchkit`
+(`test_canopy_sound_load`, `test_canopy_load_bracket_cf`, `test_canopy_copy_guard_cf`) pass with a `cf_script` built in this worktree.
+
+**Why the images were stale.** The Nx project graph fails, so no `nx run` has reached `patchkit:device-images` since then. The cause is
+`tools/nx/modules.mjs`: it refuses a project whose device tests have no `metadata.runtimeAcceptance` record. On this branch three
+projects have none: `tests/fixtures/modules/rattle-probe` (since 6582ca47d), `runtime/platform/rattle` (since 25c206e9b; its
+two untracked tests count too) and `runtime/platform/sound-watch` (since fd4b3ca4f). In this worktree there are also three
+ignored files in `runtime/platform/track-keyboard/tests/out/` (2026-12-01 10:51). The plugin's test glob finds them although git
+ignores `out/`. With placeholder records for the three projects and that folder moved aside, `nx show project patchkit` builds the
+graph (both undone). Until the records exist, run `node tools/nx/device-images.mjs` after a change to an image module, and
+before a test that takes a listed image.
 
 ## Step 4c: the values with every Sound in RAM
 
@@ -132,7 +148,7 @@ working-copy write. The typed entries after the track keyboard's `TKPT` record s
 ## Open [O]
 
 - Hardware.
-- Why the track keyboard service does not load beside the instrument and machines services (step 4b, above).
+- The `runtimeAcceptance` records of core/rattle, core/sound-watch and test/rattle-probe, so that the Nx graph builds again (step 4b, above).
 - A stock path that calls the Sound initializer, in the emulator.
 - The values on the card: step 4d.
 
