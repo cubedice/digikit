@@ -592,6 +592,7 @@ doc = "The second filesystem word of the superblock copy in RAM (u32; set by 0x4
 [[fn]]
 name = "cf.storage.fn.mmcfs.read"
 cpu = "cf"
+codegen = false
 sig = "i32 (void *fs, u32 sector, u32 bytes, u8 *buf)"
 rule = { kind = "cf_func", hash = "21e29afd09803a9bb31de04a6d0e6431", offset = 0x0, len = 4 }
 mark = "D"

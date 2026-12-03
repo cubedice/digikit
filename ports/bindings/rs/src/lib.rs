@@ -1058,12 +1058,6 @@ pub mod storage {
     }
 
     unsafe extern "C" {
-        /// DT2 1.17 MmcFs sector read 0x4012ecd0: `bytes` into `buf` from `sector` in 64 KiB pieces through the block read (whole sectors into the block layer's bounce buffer when `bytes` is no multiple of 512 or `buf` is unaligned, then `bytes` copied out); 0 ok, 1 failed.
-        #[link_name = "cf.storage.fn.mmcfs.read"]
-        pub fn mmcfs_read(fs: *mut core::ffi::c_void, sector: u32, bytes: u32, buf: *mut u8) -> i32;
-    }
-
-    unsafe extern "C" {
         /// Close a successfully opened four-word handle; 0 succeeds. Takes the filesystem mutex internally (finding 105).
         #[link_name = "cf.storage.fn.path.close"]
         pub fn path_close(handle: *mut u32) -> i32;

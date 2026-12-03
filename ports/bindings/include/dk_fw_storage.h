@@ -58,8 +58,6 @@ uint8_t * dk_fw_storage_inode_get(uint32_t inode_id) __asm__("cf.storage.fn.inod
 void dk_fw_storage_inode_put(uint8_t *inode) __asm__("cf.storage.fn.inode.put");
 /* Inode write-back FUN_4015b868: reads the inode's 32 KiB card page, replaces the 0x80-byte inode and writes the page through (synchronous). No mutex (finding 120). */
 void dk_fw_storage_inode_write(uint8_t *inode) __asm__("cf.storage.fn.inode.write");
-/* DT2 1.17 MmcFs sector read 0x4012ecd0: `bytes` into `buf` from `sector` in 64 KiB pieces through the block read (whole sectors into the block layer's bounce buffer when `bytes` is no multiple of 512 or `buf` is unaligned, then `bytes` copied out); 0 ok, 1 failed. */
-int32_t dk_fw_storage_mmcfs_read(void *fs, uint32_t sector, uint32_t bytes, uint8_t *buf) __asm__("cf.storage.fn.mmcfs.read");
 /* Close a successfully opened four-word handle; 0 succeeds. Takes the filesystem mutex internally (finding 105). */
 int32_t dk_fw_storage_path_close(uint32_t *handle) __asm__("cf.storage.fn.path.close");
 /* Path open; 0 succeeds. Handle is four words (entry id, position, write mode, open). The sample adapter passes only mode r; task context, internal filesystem locking (finding 105). */

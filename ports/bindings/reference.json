@@ -24141,49 +24141,6 @@
       "at": {
         "dt2-1.17": [
           {
-            "addr": "0x4012ecd0",
-            "len": 4
-          }
-        ]
-      },
-      "bindings": {
-        "c": "dk_fw_storage_mmcfs_read",
-        "rust": "dkfw::storage::mmcfs_read"
-      },
-      "cpu": "cf",
-      "doc": "DT2 1.17 MmcFs sector read 0x4012ecd0: `bytes` into `buf` from `sector` in 64 KiB pieces through the block read (whole sectors into the block layer's bounce buffer when `bytes` is no multiple of 512 or `buf` is unaligned, then `bytes` copied out); 0 ok, 1 failed.",
-      "file": "devices/fw/storage.toml",
-      "kind": "fn",
-      "mark": "D",
-      "name": "cf.storage.fn.mmcfs.read",
-      "rule": {
-        "dn2": {
-          "kind": "cf_func",
-          "len": 4,
-          "offset": 0
-        },
-        "dt2": {
-          "kind": "cf_func",
-          "len": 4,
-          "offset": 0
-        },
-        "st": {
-          "kind": "cf_func",
-          "len": 4,
-          "offset": 0
-        }
-      },
-      "sig": "i32 (void *fs, u32 sector, u32 bytes, u8 *buf)",
-      "subsystem": "storage",
-      "users": [
-        "core/rattle"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "dt2-1.17": [
-          {
             "addr": "0x401588c0",
             "len": 4
           }
@@ -39013,7 +38970,7 @@
       "name": "samples"
     },
     {
-      "count": 61,
+      "count": 60,
       "cpu": "cf",
       "file": "devices/fw/storage.toml",
       "meaning": "block device reads and writes, the boot record",
