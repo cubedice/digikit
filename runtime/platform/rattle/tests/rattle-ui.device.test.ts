@@ -18,13 +18,14 @@ import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
 import { withSession } from '@digi/regression/session-handle.ts';
+import { LANE_INDEX, lockDecode, type Locks } from './lock-codes.ts';
 import { driveCurve, w2f } from './record.ts';
 
 // RATTLE's controls in the Track FX key's view (docs/plans/rattle-track-fx.md, step 3) on the emulated DTII: RAT on cell H of the
 // Track FX extension page with no send effect (the page is the fx service's; services/fx.dks is on the card, which the image asks the
 // boot for itself), its click to the RATTLE detail view, the edits that reach the DSP and break a playing track up, the view following a
-// track change and closing on a MIDI track, NO back to the page, and a trig-held turn that records no lock and sends no MIDI. The
-// screenshots are in out/rattle-ui/ (results: out/rattle-ui/rattle-ui.json). Track 1 of the live card is a 220 Hz sine.
+// track change and closing on a MIDI track, NO back to the page, and a trig-held turn that records a RAT lock (step 4f) and no MIDI.
+// The screenshots are in out/rattle-ui/ (results: out/rattle-ui/rattle-ui.json). Track 1 of the live card is a 220 Hz sine.
 
 /** the encoders of the detail view's cells (A DRIVE, D CAB, F ROUT, H RAT) */
 const ENC = { DRIVE: 1, CAB: 4, ROUT: 6, RAT: 8 } as const;
@@ -289,11 +290,25 @@ describeOn('dt2', 'core/rattle Track FX controls', () => {
       expect(closedOnMidi[DBG.CLOSED], 'the view closes on a MIDI track').toBe(open[DBG.CLOSED]! + 1);
       save();
 
-      // ---- a trig-held turn: grid recording, a trig on step 1 of track 1, held while turning. A stock knob records a lock (the
-      // control); RAT changes the track's amount, records nothing, sends no MIDI, and the trig stays (the step is marked edited).
+      // ---- a trig-held turn (step 4f): grid recording, a trig on step 1 of track 1, held while turning. A stock knob records a lock (the
+      // control); RAT records its lock on the step (lane 0 holds a RATTLE code), leaves the Sound's amount, sends no MIDI, and the trig
+      // stays (the step is marked edited).
       await selectTrack(1);
       const pattern = await mem.cf(0x4316501c);
-      const lockCount = async () => ((await mem.cf(pattern + 0x17e50 + 0x5510)) >>> 24) & 0xff; // track 0, step 0
+      const lanes = pattern + 0x17e50;
+      const lockCount = async (step = 0) => ((await mem.cf(lanes + 0x5510 + (step & ~3))) >>> (8 * (3 - (step & 3)))) & 0xff; // track 0
+      const byteAt = async (a: number) => ((await mem.cf(a & ~3)) >>> (8 * (3 - (a & 3)))) & 0xff;
+      /** RATTLE's locks of track 1's step `step` (0-based): its lanes 0, 69 and 70 decoded */
+      const ratLocks = async (step = 0) => {
+        const all: Locks = {};
+        for (const [k, index] of LANE_INDEX.entries()) {
+          const lane = await byteAt(lanes + 0x50a0 + index);
+          if (lane === 0xff) continue;
+          const v = ((await byteAt(lanes + lane * 0x102 + 2 + 2 * step)) << 8) | (await byteAt(lanes + lane * 0x102 + 3 + 2 * step));
+          Object.assign(all, lockDecode(k, (v << 16) >> 16) ?? {});
+        }
+        return all;
+      };
       await tap('FX');
       await waitEmulated(session, 300);
       if ((await debug())[DBG.PAGE] === EXTENSION_PAGE) await tap('FX');
@@ -331,13 +346,140 @@ describeOn('dt2', 'core/rattle Track FX controls', () => {
         await edge('TRIG 1', false);
       }
       await waitEmulated(session, 300);
-      const held = { ratBefore, ratAfter: (await settings(0)).rat, locks: await lockCount(), midi: ratMidi };
+      const held = { ratBefore, ratAfter: (await settings(0)).rat, locks: await lockCount(), lock: await ratLocks(), midi: ratMidi };
       report.trigHeld = held;
       await tap('RECORD');
       save();
-      expect(held.ratAfter, 'the held turn changes the amount').toBeLessThan(ratBefore);
-      expect(held.locks, 'and records no lock; the trig and its lock stay').toBe(1);
+      expect(held.ratAfter, 'the held turn leaves the amount').toBe(ratBefore);
+      expect(held.locks, 'and records a lock beside the stock one').toBe(2);
+      expect(held.lock.rat, 'RAT locked below the amount').toBeLessThan(ratBefore);
       expect(held.midi.replace(/\s/g, '').match(/(..)/g)?.filter((b) => parseInt(b, 16) < 0xf8) ?? [], 'no MIDI').toEqual([]);
+
+      // ---- step 4g: what a held trig shows. Unheld, H shows the Sound's RAT; with step 1 held it shows the lock's value with its value
+      // box inverted (rattle_ui_debug[8]: the cells drawn locked), and the header the lock's value while H's focus runs
+      const soundOf = async () => {
+        const [a, b] = await mem.words(sym('rattle_store'), 2); // kit 0, track 1
+        return { drive: a! >>> 24, tone: (a! >>> 16) & 0xff, rat: (b! >>> 8) & 0xff, set: b! & 0xff };
+      };
+      await tap('RECORD'); // grid recording again: a TRIG key held is a held trig
+      await waitEmulated(session, 3500);
+      const unheld = await shot('15-unheld');
+      const lockedOf = async () => (await mem.words(sym('rattle_ui_debug'), 10))[8]!;
+      await edge('TRIG 1', true);
+      let heldFrame: Buffer;
+      let heldLocked: number;
+      try {
+        await waitEmulated(session, 500);
+        heldFrame = await shot('16-held-lock-shown');
+        heldLocked = await lockedOf();
+      } finally {
+        await edge('TRIG 1', false);
+      }
+      await waitEmulated(session, 500);
+      const releasedLocked = await lockedOf();
+      // the detail view with step 1 held: DRIVE locked too, both drawn locked
+      await tap('PUSH H');
+      await waitEmulated(session, 300);
+      await edge('TRIG 1', true);
+      let detailLocked: number;
+      try {
+        await waitEmulated(session, 100);
+        for (let i = 0; i < 3; i++) await turn(ENC.DRIVE, -20);
+        await waitEmulated(session, 500);
+        await shot('17-detail-held-drive-rat');
+        detailLocked = await lockedOf();
+      } finally {
+        await edge('TRIG 1', false);
+      }
+      const bothLocked = await ratLocks();
+      // an encoder released with the trig held, not turned: its lock goes (DRIVE), RAT's stays
+      await edge('TRIG 1', true);
+      try {
+        await waitEmulated(session, 100);
+        await tap('PUSH A');
+      } finally {
+        await edge('TRIG 1', false);
+      }
+      await waitEmulated(session, 300);
+      const afterRelease = await ratLocks();
+      report.views = { heldLocked, releasedLocked, detailLocked, bothLocked, afterRelease };
+      save();
+      expect(heldLocked & (1 << 7), "H drawn locked while step 1 is held").not.toBe(0);
+      expect(releasedLocked, 'nothing drawn locked once it is released').toBe(0);
+      expect(body(heldFrame), 'the held frame differs').not.toBe(body(unheld));
+      expect(detailLocked & 0x81, 'DRIVE and RAT drawn locked in the detail view').toBe(0x81);
+      expect(bothLocked.drive, "DRIVE locked below the Sound's").toBeLessThan(wetSettings.drive);
+      expect(afterRelease, "the release cleared DRIVE's lock and kept RAT's").toEqual({ rat: held.lock.rat });
+
+      // ---- with trigs held the page key's RECORD, STOP and PLAY are the stock's trig copy, paste and clear: RATTLE's lanes go with the
+      // trig's other locks, and the Sound and RATTLE's page operations stay
+      const opsBefore = await mem.words(sym('rattle_page_ops'), 4);
+      const soundBefore = await soundOf();
+      const heldWith = async (keys: string[], key: string) => {
+        for (const k of keys) await edge(k, true);
+        try {
+          await waitEmulated(session, 100);
+          await tap(key);
+        } finally {
+          for (const k of [...keys].reverse()) await edge(k, false);
+        }
+        await waitEmulated(session, 400);
+      };
+      await heldWith(['TRIG 1', 'FX'], 'RECORD');
+      await heldWith(['TRIG 3', 'FX'], 'STOP');
+      await shot('18-trig-paste');
+      const pasted = await ratLocks(2);
+      await heldWith(['TRIG 3', 'FX'], 'PLAY');
+      const cleared = await ratLocks(2);
+      await tap('RECORD');
+      const trigOps = { pasted, cleared, ops: await mem.words(sym('rattle_page_ops'), 4), opsBefore, sound: await soundOf(), soundBefore };
+      report.trigOps = trigOps;
+      save();
+      expect(pasted, "the paste gave step 3 step 1's RAT lock").toEqual({ rat: held.lock.rat });
+      expect(cleared, 'the clear took it').toEqual({});
+      expect(trigOps.ops, "RATTLE's page operations did not run").toEqual(opsBefore);
+      expect(trigOps.sound, 'the Sound stayed').toEqual(soundBefore);
+
+      // ---- the page reload (FX + NO) from Temp. A project save (FUNC + SETTINGS, YES) puts the Sound into Temp; in the detail view DRIVE
+      // and TONE turned, then FX + NO gives all seven back; on the extension page DRIVE and RAT turned, FX + NO gives RAT back alone
+      await edge('FUNC', true);
+      try {
+        await waitEmulated(session, 100);
+        await tap('SETTINGS');
+      } finally {
+        await edge('FUNC', false);
+      }
+      await waitEmulated(session, 300);
+      await tap('YES');
+      await waitEmulated(session, 4000);
+      const savedSound = await soundOf();
+      expect((await debug())[DBG.PAGE], 'still the extension page').toBe(EXTENSION_PAGE);
+      await turnTo(ENC.DRIVE, 0, 'drive', 90);
+      await turnTo(2, 0, 'tone', 20);
+      const turnedDetail = await soundOf();
+      const reloads = (await mem.words(sym('rattle_ui_debug'), 10))[9]!;
+      await heldWith(['FX'], 'NO');
+      await shot('19-detail-page-reload');
+      const reloadedDetail = await soundOf();
+      await tap('NO');
+      await waitEmulated(session, 300);
+      await tap('PUSH H');
+      await waitEmulated(session, 300);
+      await turnTo(ENC.DRIVE, 0, 'drive', 70);
+      await tap('NO');
+      await waitEmulated(session, 300);
+      await turnTo(ENC.RAT, 0, 'rat', 5);
+      const turnedPage = await soundOf();
+      await heldWith(['FX'], 'NO');
+      await shot('20-page-reload');
+      const reloadedPage = await soundOf();
+      report.pageReload = { savedSound, turnedDetail, reloadedDetail, turnedPage, reloadedPage, reloads: (await mem.words(sym('rattle_ui_debug'), 10))[9]! - reloads };
+      save();
+      expect([turnedDetail.drive, turnedDetail.tone], 'the detail view turned DRIVE and TONE').toEqual([90, 20]);
+      expect(reloadedDetail, 'FX + NO in the detail view: all seven from Temp').toEqual(savedSound);
+      expect([turnedPage.drive, turnedPage.rat], 'DRIVE and RAT turned').toEqual([70, 5]);
+      expect(reloadedPage, 'FX + NO on the extension page: RAT from Temp, DRIVE as turned').toEqual({ ...savedSound, drive: 70 });
+      await session.expectNoFault('RATTLE views');
     } finally {
       save();
     }

@@ -121,10 +121,13 @@ size_t tk_record_entry(const uint8_t *record, const char *tag, uint8_t *data, si
         size_t n = (size_t)head[4] << 8 | head[5];
         if (at + TK_ENTRY_HEADER + n > end)
             return 0;
-        if (tk_bytes_equal(head, tag, 4))
+        if (tk_bytes_equal(head, tag, 4)) {
+            if (!data)
+                return n; /* the entry's length only */
             return n <= capacity && stream((uint8_t *)record, at + TK_ENTRY_HEADER, data, n, false)
                        ? n
                        : 0;
+        }
         at += TK_ENTRY_HEADER + n;
     }
     return 0;

@@ -15,8 +15,9 @@
  * entries in their native order. The tail's header is "TKR1" and the length of the track keyboard's
  * TKPT record, which opens the stream (0: none). Typed entries of other owners follow it: a tag of 4
  * bytes, a big-endian length of 2 and the payload; a zero tag or the end of the stream ends them
- * (RATTLE's "RTTL", finding 384). A reader that knows only the TKPT record reads the length the header
- * gives and nothing after it, and takes a length of 0 as no record. */
+ * (RATTLE's lock entry "RTLK", finding 389; its pattern entry "RTTL" of finding 384 is gone). A
+ * reader that knows only the TKPT record reads the length the header gives and nothing after it, and
+ * takes a length of 0 as no record. */
 #define TK_ENTRY_HEADER 6u
 
 bool tk_record_write(uint8_t *record, const uint8_t *data, size_t size);
@@ -26,7 +27,7 @@ bool tk_record_write_parts(uint8_t *record, const uint8_t *data, size_t size, co
                            size_t extra_size);
 size_t tk_record_read(const uint8_t *record, uint8_t *data, size_t capacity);
 /* The payload of the first entry with `tag`, at most `capacity` bytes: its length, or 0 when there is
- * none. */
+ * none. With `data` 0 its length only (core/rattle asks whether a record holds its RTLK entry). */
 size_t tk_record_entry(const uint8_t *record, const char *tag, uint8_t *data, size_t capacity);
 
 #endif

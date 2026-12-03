@@ -30,6 +30,7 @@ const SC_MODULE_REFERENCES = new Map([
   ['modules/fx/digikit/prism/project.json', ['digikit/canopy', 'digikit/overloop', 'digikit/remote']],
   ['runtime/platform/rattle/project.json', ['digikit/canopy']],
   ['runtime/platform/rattle/tests/rattle-card.device.test.ts', ['digikit/canopy']],
+  ['runtime/platform/rattle/tests/rattle-locks-canopy.device.test.ts', ['digikit/canopy']],
   ['tools/nx/layercheck/fixture-access.mjs', ['digikit/canopy']],
   [
     'tools/nx/layercheck/self-contained.mjs',

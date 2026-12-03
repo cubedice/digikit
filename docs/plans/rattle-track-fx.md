@@ -709,15 +709,74 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
      plays the pool Sound's values; CANOPY's packed locks beside RATTLE's; the
      80-lane refusal. Risk: a lane write that escapes both converted writers
      would turn a lane of 70 into an LFO1 SPEED lock.
+     - **Done in the emulator** ([finding 389](../findings/389-rattle-parameter-locks.md)).
+       RATTLE's locks are stock lock lanes of the track, (t, 0) RAT and DRIVE,
+       (t, 69) TONE and SAG, (t, 70) CAB, OUT and ROUT, each step a 15-bit code
+       whose low byte is never 0 (`src/cf/lock.c`). Both stock lane writers
+       write them as unused entries (a hook at the entry of `0x400dc94e`, a
+       replacement of `0x400dc804`) and leave their payloads to the track
+       keyboard's record stream, which carries the steps in a typed entry
+       `RTLK`; the pattern loader's hook rebuilds the lanes from it. A held
+       turn writes a lock on every held step through `0x40054ad4` (checked
+       first, rolled back on a full pattern: "Lock mem full!"); live recording
+       is the stock's (the Sound and the playing step); an encoder released
+       with trigs held clears its control's locks; the due client decodes them
+       at both due sites; the preset save of a held trig (`0x40047d00`) gives
+       the saved Sound its 0, 69 and 70 back and the trig's RATTLE values.
+     - Tests: host (`tests/cf.test.ts`); emulator (seven files
+       `tests/rattle-locks-*.device.test.ts` that Nx runs in parallel: held
+       turns and playback, trig copies, track and pattern copies, live
+       recording and 80 lanes, presets and the working copy, the cold boot,
+       beside CANOPY): every item above but the sound lock, which the host
+       covers (the stock PRESET POOL list took no panel turn in the emulator).
+     - Cost: cf.expansion 571,572 of 1,396,736 (main 553,892); `RTLK`'s
+       buffer is 11,626 bytes of bss.
+     - **Differs from the plan:** live recording changes the Sound, as the
+       stock's does; the clear is the encoder's release; `RTLK` is built with
+       interrupts masked (its time on the DTII: step 4h).
    - **4g. The views.** Held-trig values and the lock highlight on H and in
      the detail view; page copy, paste and clear with trigs held; the page
      reload (FX and NO) restores RAT on the extension page and all seven in
      the detail view from Temp, as the stock page reload. Tests:
      `rattle-ui.device.test.ts` and `rattle-ui-sends.device.test.ts`
      extended (frames; beside a send cell, a held trig shows no lock there).
+     - **Done in the emulator** ([finding 390](../findings/390-rattle-lock-views.md)).
+       With trigs held (or live recording, on the playing step) H and the
+       detail view show the first held trig's values, its locks over the
+       Sound's, and invert a locked cell's value box; the help header shows
+       the same value. RECORD, STOP and PLAY with a trig held are the stock's
+       trig copy, paste and clear, which carry RATTLE's lanes; RATTLE's own
+       page operations run only with no trig held. The page reload restores
+       RAT on the extension page and all seven values in the detail view from
+       the temporary kit's Sound, through a hook where `FUN_400484dc`
+       releases that kit (`0x40048726`, `cf.project.hook.reload_release`).
+     - Tests: `rattle-ui.device.test.ts` (the held frame and highlight, the
+       detail view, the release's clear, the trig operations, both page
+       reloads); `rattle-ui-sends.device.test.ts` (beside two send cells a
+       held trig with lanes 0, 69 and 70 draws A and B as with none held).
+       The sends test boots since the fix of the instrument seam's absent
+       registry reply ([finding 391](../findings/391-rattle-lock-cost.md)).
+     - Cost: cf.expansion 572,260 of 1,396,736.
+     - **Differs from the plan:** page copy, paste and clear with trigs held
+       are the stock's trig operations, not RATTLE's page operations.
    - **4h. Measure and record.** cf.expansion, bss, DSP PM and DM, cycles,
      the link's chunk size, a dense pattern; the owner's image set fits
      (`patchkit apply`); a finding; this plan.
+     - **Done** ([finding 391](../findings/391-rattle-lock-cost.md)). The
+       owner's image set fits: cf.expansion 595,540 of 1,396,736 (main
+       553,892), the container 442.9 KB free, `dsp.l1` and `dsp.l2` as main
+       (no DSP code in 4f to 4h), the chunk payload still 15 words. A dense
+       pattern (48 lanes, every step) is an `RTLK` of 11,626 bytes. Its build
+       took 1,040,100 instructions in the emulator with interrupts masked;
+       both writers of the track keyboard now build it before they mask them,
+       each in a buffer of its own (8,629 instructions left masked). The
+       install on the owner's DTII is rehearsed in the emulator.
+     - **Found on the way:** in an image with core/midi-events (so with
+       core/track-keyboard) and no `instrument.dks` loaded, no legacy DSP
+       part loaded: the fork's instrument seam answered -1 for the
+       unavailable registry reply, against the SDK's contract (0). Fixed in
+       this branch (`services/instrument/seam.toml`, then its generator).
+     - **Open:** the hardware measurements listed in finding 391.
    - **LFO and MIDI CC** (not requested). An LFO would need a fork destination
      in the LFO DEST list, the ColdFire LFO's output for that destination, an
      update a block for each modulated track (a wider frame region) and a cook
@@ -781,10 +840,11 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
   the lane conversion in both stock lane writers, core/track-keyboard
   required), or lane 0 alone (one RATTLE control locked per trig, no
   conversion). Step 4a found the three lanes harmless at playback (finding
-  385); what they cost is the conversion.
+  385); what they cost is the conversion. Decided: lanes 0, 69 and 70, built in step 4f
+  (finding 389).
 - **RAM lanes.** In RAM RATTLE's locks are stock lock structures that hold
   RATTLE's codes, as CANOPY's packed locks do; on the card nothing of them is
-  in a field stock reads. Confirm that this reading of the rule stands.
+  in a field stock reads. Confirm that this reading of the rule stands. Decided: it stands (step 4f).
 - **CANOPY and RELAY presets.** Decided 2026-12-02. The owner said "If there's
   no spare room it's fine". Each +Drive preset slot has 2,982 unused bytes
   (finding 385), so 4d carries the RATTLE values of CANOPY and RELAY Sounds in a
@@ -798,4 +858,5 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
   (finding 388): two words do not fit beside CANOPY's glide frame, so one
   word and the pad halfword before the tail, 48 bits.
 - **Lockable controls.** Whether CAB and ROUT take locks: a ROUT lock passes
-  through dry at each locked trig.
+  through dry at each locked trig. Decided: every control takes locks, CAB and
+  ROUT included (step 4f).

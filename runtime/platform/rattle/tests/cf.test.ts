@@ -150,6 +150,14 @@ test('the values on the card: payload, kit and pool entries, the preset trailer,
   expect(harness.run({ args: ['card'] }).lines).toEqual(['ok']);
 });
 
+// The parameter locks (src/cf/lock.c, step 4f), checked in the harness: the lane codes of every field combination, the due event's
+// locks, both lane writers with RATTLE's lanes as unused entries, RTLK sparse and dense and its rebuild (a stale entry, a taken
+// position, a refused CRC), the capacity of 48 dense lanes, the preset save of a held trig, and the due client's notes, trigless
+// locks and edits over a lock.
+test('parameter locks: codes, lane writers, RTLK and the rebuild, capacity, the snapshot, the due client (lock.c, step 4f)', () => {
+  expect(harness.run({ args: ['lock'] }).lines).toEqual(['ok']);
+});
+
 // The controls of the RATTLE view (src/cf/controls.c): what the Track FX cell and the detail view show and change (step 3).
 describe('controls', () => {
   const controls = (input: string[]) => harness.run({ args: ['controls'], input }).lines;

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { encoder, oledPng, repoRoot, word } from '@digi/test-support';
+import { button, encoder, oledPng, repoRoot, word } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
 import { FX, SINE } from '@digi/regression/runtime/fixtures.ts';
 import { inspectFxBoot } from '@digi/regression/runtime/fx-boot-inspection.ts';
@@ -26,6 +26,8 @@ const send2Card = {
   settings: [routeKey(FX), routeKey(`${FX}-2`)].map((key): [string, string] => [key, '01']),
 };
 const EXTENSION_PAGE = 36;
+/** A pixel of the decoded OLED frame (the layout of workbench-core's oled-frame.ts, which oledPng reads). */
+const oledPixel = (frame: Uint8Array, x: number, y: number) => ((frame[7 - (y >> 3) + 8 * x]! >> (y & 7)) & 1) === 1;
 
 describe('DT2 core/rattle beside the send cells', () => {
   const context = withPreparedFxSession('dt2', 'rattle cell beside the send cells', {
@@ -133,6 +135,79 @@ describe('DT2 core/rattle beside the send cells', () => {
         expect(sends, 'the send amounts stay').toEqual([40, 30]);
         expect(ratAfter).toBeGreaterThanOrEqual(30);
         await globalPages(runtime, 'send2');
+
+        // ---- step 4g: beside the send cells a held trig shows no lock there. RATTLE's locks on step 1 take lanes 0, 69 and 70, and 69 and
+        // 70 are the send cells' Sound indices, which the stock page asks the parameter class about and draws unlocked: with step 1 held, H
+        // shows its lock with its box inverted and cells A and B the Sound's amounts, pixel for pixel as with no trig held
+        const edge = async (key: string, down: boolean) => {
+          await bounded(() => runtime.session.client.inputButton(button(key, runtime.session.options.device), down));
+          await runtime.ui.wait({ ms: 100, why: SETTLE });
+        };
+        const turn = async (key: string, detents: number) => {
+          await bounded(() => runtime.session.client.inputTurn(encoder(key), detents));
+          await runtime.ui.wait({ ms: 150, why: SETTLE });
+        };
+        const tap = (key: string) => runtime.ui.tap(key, { until: { ms: 400, why: REDRAW } });
+        const frame = async (name: string) => {
+          await shot(runtime, name);
+          return Buffer.from((await bounded(() => runtime.session.client.framebufferGet({ hash: true, data: true }))).data_b64!, 'base64');
+        };
+        const region = (bytes: Buffer, x0: number, x1: number) => {
+          const px: number[] = [];
+          for (let y = 11; y < 64; y++) for (let x = x0; x <= x1; x++) px.push(oledPixel(bytes, x, y) ? 1 : 0);
+          return px.join('');
+        };
+        const heldDown = async (fn: () => Promise<void>) => {
+          await edge('TRIG 1', true);
+          try {
+            await fn();
+          } finally {
+            await edge('TRIG 1', false);
+          }
+          await runtime.ui.wait({ ms: 400, why: SETTLE });
+        };
+        await pageTwo(runtime);
+        await tap('RECORD');
+        await tap('TRIG 1');
+        // two turns each: the stock encoder filter swallows a lone burst after an idle time (its lead-in)
+        await heldDown(async () => {
+          for (let i = 0; i < 2; i++) await turn('ENC H', -30);
+        });
+        await tap('PUSH H');
+        await heldDown(async () => {
+          for (let i = 0; i < 2; i++) await turn('ENC B', 30); // TONE: lane 69
+          for (let i = 0; i < 2; i++) await turn('ENC E', -10); // OUT: lane 70 (CAB opens its list on a turn)
+        });
+        await tap('NO');
+        await runtime.ui.wait({ ms: 3500, why: SETTLE });
+        const lanes = (await word(runtime.session, 0x4316501c)) + 0x17e50;
+        const laneOf = async (index: number) => ((await word(runtime.session, (lanes + 0x50a0 + index) & ~3)) >>> (8 * (3 - ((lanes + 0x50a0 + index) & 3)))) & 0xff;
+        const unheld = await frame('sends-2-cells-unheld');
+        let held: Buffer;
+        let locked: number;
+        await edge('TRIG 1', true);
+        try {
+          await runtime.ui.wait({ ms: 500, why: REDRAW });
+          held = await frame('sends-2-cells-trig-held');
+          locked = await word(runtime.session, planSymbol(context.plan, 'rattle_ui_debug') + 32);
+        } finally {
+          await edge('TRIG 1', false);
+        }
+        await tap('RECORD');
+        const heldTrig = {
+          lanes: [await laneOf(0), await laneOf(69), await laneOf(70)],
+          locked,
+          sends: [await amountShown(runtime.session, profile, 0), await amountShown(runtime.session, profile, 0, 1)],
+          sendCellsSame: region(held, 23, 75) === region(unheld, 23, 75),
+          ratCellChanged: region(held, 100, 123) !== region(unheld, 100, 123),
+        };
+        report.heldTrig = heldTrig;
+        save();
+        expect(heldTrig.lanes.every((l) => l < 80), "RATTLE's lanes 0, 69 and 70 on track 1").toBe(true);
+        expect(heldTrig.locked & (1 << 7), 'H drawn locked').not.toBe(0);
+        expect(heldTrig.sends, 'the send amounts stay').toEqual([40, 30]);
+        expect(heldTrig.sendCellsSame, 'the send cells show no lock: the same pixels as with no trig held').toBe(true);
+        expect(heldTrig.ratCellChanged, "H shows its lock").toBe(true);
       }
     } finally {
       save();

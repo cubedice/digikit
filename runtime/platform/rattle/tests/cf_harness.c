@@ -20,6 +20,7 @@
 #include "../src/cf/store.c"
 #include "../src/cf/card.c"
 #include "../src/cf/follow.c"
+#include "../src/cf/lock.c"
 
 #define CHECK(c)                                                                                   \
     do {                                                                                           \
@@ -81,6 +82,31 @@ u32 dkrt_irq_mask(void)
 void dkrt_irq_restore(u32 sr)
 {
     (void)sr;
+}
+
+/* lock.c's host side: the save id tables' literals, the track keyboard's entry reader (a payload a case hands in) and its
+ * working-copy mark */
+volatile u32 rt_fw_lane_ids_lit, rt_fw_lane_ids_fx_lit;
+static const u8 *stub_entry;
+static u32 stub_entry_bytes, stub_dirty, stub_dirty_pattern;
+
+u32 tk_record_entry(const u8 *record, const char *tag, u8 *data, u32 capacity)
+{
+    (void)record;
+    if (!stub_entry || memcmp(tag, "RTLK", 4))
+        return 0;
+    if (!data)
+        return stub_entry_bytes;
+    if (stub_entry_bytes > capacity)
+        return 0;
+    memcpy(data, stub_entry, stub_entry_bytes);
+    return stub_entry_bytes;
+}
+
+void tk_pattern_fw_dirty(u32 address)
+{
+    ++stub_dirty;
+    stub_dirty_pattern = address;
 }
 
 u32 rattle_track_sound(u32 track)
@@ -761,6 +787,490 @@ static void follow_cases(void)
     printf("ok\n");
 }
 
+/* ---- lock.c (step 4f): the lane codes, the event's locks, the lane writers, RTLK and the rebuild, the snapshot, the due client ---- */
+
+#define LANES_A 0x42b00000u /* a pattern's lock lanes (pattern + 0x17e50) */
+#define LANES_B 0x42b08000u /* a second pattern's, the one a record loads into */
+#define RECORD 0x42b10000u  /* a pattern record (its lock entries at + 0x10a04) */
+#define ID_TABLE                                                                                   \
+    0x42b30000u /* the save id tables: index i's entry's low byte is 0x40 + i (the FX track's 0x80 + i) */
+#define ID_TABLE_FX 0x42b30200u
+#define EVENT 0x42b40000u /* a stock due event, and its lock list */
+#define EVENT_LIST 0x42b40100u
+#define SNAP_RESULT 0x42b50000u
+#define SNAP_SOUND 0x42b50100u
+
+static void lanes_clear(u32 lanes)
+{
+    u32 i, s;
+    for (i = 0; i < 80; i++) {
+        u8 *h = at(lanes + i * 0x102u);
+        h[0] = h[1] = 0xff;
+        for (s = 0; s < 128; s++)
+            h[2 + 2 * s] = h[3 + 2 * s] = 0xff;
+    }
+    memset(at(lanes + 0x50a0), 0xff, 16 * 71);
+    memset(at(lanes + 0x5510), 0, 16 * 128);
+}
+
+/* as the stock set-lock routine writes a value: the lane of (track, index), else the first free one; the count of the step */
+static void plant(u32 lanes, u32 track, u32 index, u32 step, int value)
+{
+    u8 *map = at(lanes + 0x50a0 + track * 71 + index), *h;
+    u32 lane = map[0];
+    if (lane == 0xff) {
+        for (lane = 0; lane < 80 && at(lanes + lane * 0x102u)[0] != 0xff; lane++)
+            ;
+        CHECK(lane < 80);
+        h = at(lanes + lane * 0x102u);
+        h[0] = (u8)index;
+        h[1] = (u8)track;
+        map[0] = (u8)lane;
+    }
+    h = at(lanes + lane * 0x102u);
+    if ((h[2 + 2 * step] & 0x80) && value >= 0)
+        ++at(lanes + 0x5510 + track * 128 + step)[0];
+    h[2 + 2 * step] = (u8)(value >> 8);
+    h[3 + 2 * step] = (u8)value;
+}
+
+static int value_at(u32 lanes, u32 lane, u32 step)
+{
+    const u8 *h = at(lanes + lane * 0x102u + 2 + 2 * step);
+    return (int)(int16_t)(u16)(h[0] << 8 | h[1]);
+}
+
+static RattleLocks locks_of(u32 mask, int drive, int tone, int sag, int cab, int out, int rout,
+                            int rat)
+{
+    RattleLocks l;
+    memset(&l, 0, sizeof l);
+    l.mask = (u8)mask;
+    l.v[RATTLE_CELL_DRIVE] = (u8)drive;
+    l.v[RATTLE_CELL_TONE] = (u8)tone;
+    l.v[RATTLE_CELL_SAG] = (u8)sag;
+    l.v[RATTLE_CELL_CAB] = (u8)cab;
+    l.v[RATTLE_CELL_OUT] = (u8)(s8)out;
+    l.v[RATTLE_CELL_ROUT] = (u8)rout;
+    l.v[RATTLE_CELL_RAT] = (u8)rat;
+    return l;
+}
+
+#define M(c) (1u << RATTLE_CELL_##c)
+
+static void lock_cases(void)
+{
+    u32 lane, n, i, s, seen;
+    int code, codes = 0;
+    RattleLocks l, back;
+    RattleSettings v;
+    u8 payload[12000];
+    Frame f;
+    memory_bytes = calloc(1, MEM_BYTES);
+    for (i = 0; i < MEM_BYTES; i++)
+        memory_bytes[i] = (u8)(i * 7u + (i >> 11));
+    rt_fw_kit_table_lit = KITS;
+    rt_fw_sound_pool_lit = POOL;
+    rt_fw_lane_ids_lit = ID_TABLE;
+    rt_fw_lane_ids_fx_lit = ID_TABLE_FX;
+    for (i = 0; i < 0x47; i++) {
+        at(ID_TABLE + 4 * i)[3] = (u8)(0x40 + i);
+        at(ID_TABLE_FX + 4 * i)[3] = (u8)(0x80 + i);
+    }
+
+    /* the lanes, their indices and cells */
+    /* RTLK's CRC-16 (CCITT, init 0xffff): the standard check value, and the nibble table against the bitwise form */
+    CHECK(rl_crc16((const u8 *)"123456789", 9) == 0x29b1);
+    {
+        u8 b[64];
+        u32 crc = 0xffffu, j, k;
+        for (j = 0; j < sizeof b; j++)
+            b[j] = (u8)(j * 37u + 11u);
+        for (j = 0; j < sizeof b; j++) {
+            crc ^= (u32)b[j] << 8;
+            for (k = 0; k < 8; k++)
+                crc = ((crc << 1) ^ ((crc & 0x8000u) ? 0x1021u : 0u)) & 0xffffu;
+        }
+        CHECK(rl_crc16(b, sizeof b) == crc);
+    }
+    CHECK(rattle_lane_index(0) == 0 && rattle_lane_index(1) == 69 && rattle_lane_index(2) == 70);
+    CHECK(rattle_lane_of_index(0) == 0 && rattle_lane_of_index(69) == 1 &&
+          rattle_lane_of_index(70) == 2 && rattle_lane_of_index(67) == -1);
+    CHECK(rattle_lane_cells(0) == (M(RAT) | M(DRIVE)) &&
+          rattle_lane_cells(1) == (M(TONE) | M(SAG)) &&
+          rattle_lane_cells(2) == (M(CAB) | M(OUT) | M(ROUT)));
+
+    /* the codes: every combination of lane 2's fields and a sweep of lanes 0 and 1 round-trip; no code has a zero low byte or is
+     * negative; nothing locked is no code */
+    for (lane = 0; lane < 3; lane++) {
+        l = locks_of(0, 0, 0, 0, 0, 0, 0, 0);
+        CHECK(rattle_lock_code(lane, &l) == -1);
+    }
+    for (i = 0; i < 4 * 26 * 3; i++) {
+        u32 cab = i / 78, out = i / 3 % 26, rout = i % 3;
+        l = locks_of((cab ? M(CAB) : 0) | (out ? M(OUT) : 0) | (rout ? M(ROUT) : 0), 0, 0, 0,
+                     (int)cab - 1, (int)out - 19, (int)rout - 1, 0);
+        code = rattle_lock_code(2, &l);
+        CHECK((code < 0) == (i == 0));
+        if (code < 0)
+            continue;
+        CHECK((code & 0xff) && code <= 0x7fff);
+        memset(&back, 0, sizeof back);
+        CHECK(rattle_lock_decode(2, code, &back) && back.mask == l.mask);
+        for (s = 0; s < RATTLE_CONTROLS; s++)
+            if (l.mask >> s & 1u)
+                CHECK(back.v[s] == l.v[s]);
+        ++codes;
+    }
+    for (lane = 0; lane < 2; lane++)
+        for (i = 0; i < 129; i++)
+            for (s = 0; s < 129; s += (i % 7) + 1) {
+                u32 hi = lane ? RATTLE_CELL_TONE : RATTLE_CELL_RAT,
+                    lo = lane ? RATTLE_CELL_SAG : RATTLE_CELL_DRIVE;
+                memset(&l, 0, sizeof l);
+                l.mask = (u8)((i ? 1u << hi : 0) | (s ? 1u << lo : 0));
+                l.v[hi] = (u8)(i - 1);
+                l.v[lo] = (u8)(s - 1);
+                code = rattle_lock_code(lane, &l);
+                CHECK((code < 0) == (!i && !s));
+                if (code < 0)
+                    continue;
+                CHECK((code & 0xff) && code <= 0x41ff);
+                memset(&back, 0, sizeof back);
+                CHECK(rattle_lock_decode(lane, code, &back) && back.mask == l.mask);
+                CHECK(!(l.mask >> hi & 1u) || back.v[hi] == l.v[hi]);
+                CHECK(!(l.mask >> lo & 1u) || back.v[lo] == l.v[lo]);
+                ++codes;
+            }
+    CHECK(codes > 4000);
+    /* refused: a stock value (low byte 0), past the lane's range, negative or none; a decode merges into what it is given */
+    memset(&back, 0, sizeof back);
+    CHECK(!rattle_lock_decode(0, 0x4000, &back) && !rattle_lock_decode(0, 0x7fff, &back) &&
+          !rattle_lock_decode(2, 0x0200, &back) && !rattle_lock_decode(1, -1, &back) &&
+          !rattle_lock_decode(1, 0, &back) && !rattle_lock_decode(3, 0x101, &back) && !back.mask);
+    l = locks_of(M(RAT), 0, 0, 0, 0, 0, 0, 100);
+    CHECK(rattle_lock_decode(0, rattle_lock_code(0, &l), &back));
+    l = locks_of(M(TONE), 0, 9, 0, 0, 0, 0, 0);
+    CHECK(rattle_lock_decode(1, rattle_lock_code(1, &l), &back));
+    CHECK(back.mask == (M(RAT) | M(TONE)) && back.v[RATTLE_CELL_RAT] == 100 &&
+          back.v[RATTLE_CELL_TONE] == 9);
+    /* applied over settings: a track without values plays the initial ones with the lock, RATTLE_ON */
+    rattle_defaults(&v, 4);
+    v.flags = 0;
+    v.rat = 0;
+    rattle_lock_apply(&v, &back);
+    CHECK(v.flags == RATTLE_ON && v.rat == 100 && v.tone == 9 && v.drive == 40 && v.pattern == 4);
+
+    /* the event's locks: entries of 0, 69 and 70 among stock ones (OVER 67), a stock value of index 0 ignored */
+    memset(at(EVENT), 0, 0x400);
+    at(EVENT + 0x54)[0] = EVENT_LIST >> 24;
+    at(EVENT + 0x55)[0] = (u8)(EVENT_LIST >> 16);
+    at(EVENT + 0x56)[0] = (u8)(EVENT_LIST >> 8);
+    at(EVENT + 0x57)[0] = (u8)EVENT_LIST;
+    {
+        int entries[4][2];
+        l = locks_of(M(RAT) | M(DRIVE), 90, 0, 0, 0, 0, 0, 100);
+        entries[0][0] = 67, entries[0][1] = 0x7f00;
+        entries[1][0] = 0, entries[1][1] = rattle_lock_code(0, &l);
+        l = locks_of(M(CAB) | M(OUT), 0, 0, 0, 2, -6, 0, 0);
+        entries[2][0] = 70, entries[2][1] = rattle_lock_code(2, &l);
+        entries[3][0] = 69, entries[3][1] = 0x2a00; /* not a code */
+        at(EVENT_LIST + 11)[0] = 4;
+        for (i = 0; i < 4; i++) {
+            u8 *e = at(EVENT_LIST + 0x14 + 8 * i);
+            e[1] = (u8)entries[i][0];
+            e[2] = (u8)(entries[i][1] >> 8);
+            e[3] = (u8)entries[i][1];
+        }
+    }
+    rattle_event_locks(EVENT, &l);
+    CHECK(l.mask == (M(RAT) | M(DRIVE) | M(CAB) | M(OUT)) && l.v[RATTLE_CELL_RAT] == 100 &&
+          l.v[RATTLE_CELL_DRIVE] == 90 && l.v[RATTLE_CELL_CAB] == 2 &&
+          (s8)l.v[RATTLE_CELL_OUT] == -6);
+    rattle_event_locks(0, &l);
+    CHECK(!l.mask);
+
+    /* a pattern's lanes: a stock OVER lane on track 0, RATTLE's lanes 0 (3 steps) and 69 (100 steps: dense) of track 1, lane 70 of
+     * track 2 and an FX track lane (16); a lane of index 0 on track 3 with a stock value stays the stock's */
+    lanes_clear(LANES_A);
+    plant(LANES_A, 0, 67, 4, 0x7f00);
+    l = locks_of(M(RAT), 0, 0, 0, 0, 0, 0, 100);
+    plant(LANES_A, 1, 0, 4, rattle_lock_code(0, &l));
+    l = locks_of(M(RAT) | M(DRIVE), 3, 0, 0, 0, 0, 0, 0);
+    plant(LANES_A, 1, 0, 9, rattle_lock_code(0, &l));
+    l = locks_of(M(DRIVE), 127, 0, 0, 0, 0, 0, 0);
+    plant(LANES_A, 1, 0, 127, rattle_lock_code(0, &l));
+    for (s = 0; s < 100; s++) {
+        l = locks_of(M(TONE) | M(SAG), 0, (int)s, 127 - (int)s, 0, 0, 0, 0);
+        plant(LANES_A, 1, 69, s, rattle_lock_code(1, &l));
+    }
+    l = locks_of(M(ROUT), 0, 0, 0, 0, 0, 1, 0);
+    plant(LANES_A, 2, 70, 0, rattle_lock_code(2, &l));
+    plant(LANES_A, 3, 0, 1, 0x0500);
+    {
+        u8 *h = at(LANES_A + 6 * 0x102u); /* the FX track's lane of index 0 */
+        CHECK(h[0] == 0xff);
+        h[0] = 0;
+        h[1] = 16;
+        h[2] = 0x12;
+        h[3] = 0x34;
+    }
+    rattle_step_locks(LANES_A, 1, 9, &l);
+    CHECK(l.mask == (M(RAT) | M(DRIVE) | M(TONE) | M(SAG)) && l.v[RATTLE_CELL_DRIVE] == 3 &&
+          l.v[RATTLE_CELL_TONE] == 9 && l.v[RATTLE_CELL_SAG] == 118);
+    rattle_step_locks(LANES_A, 3, 1, &l);
+    CHECK(!l.mask);
+
+    /* the all-lanes writer: RATTLE's lanes as unused entries with their payloads left alone, every other lane as stock writes it */
+    {
+        u32 dest = RECORD + 0x10a04;
+        u8 before[80 * 0x102];
+        for (i = 0; i < 80 * 0x102u; i++)
+            at(dest)[i] = (u8)(i * 5 + 1);
+        memcpy(before, at(dest), sizeof before);
+        CHECK(rattle_lanes_write(dest, LANES_A) == 1);
+        for (i = 0; i < 80; i++) {
+            const u8 *h = at(LANES_A + i * 0x102u), *e = at(dest + i * 0x102u);
+            int rattle =
+                (h[0] == 0 && h[1] == 1) || (h[0] == 69 && h[1] == 1) || (h[0] == 70 && h[1] == 2);
+            if (h[0] == 0xff || rattle) {
+                CHECK(e[0] == 0xff && e[1] == 0xff && !memcmp(e + 2, before + i * 0x102u + 2, 256));
+            } else {
+                CHECK(e[0] == (h[1] == 16 ? 0x80 : 0x40) + h[0] && e[1] == h[1] &&
+                      !memcmp(e + 2, h + 2, 256));
+            }
+        }
+        /* the one-lane writer: a RATTLE lane is RATTLE's; OVER's and the stock lane of index 0 go to the stock body */
+        at(dest + 1 * 0x102u)[0] = 0x11;
+        CHECK(rattle_lanes_write_one(dest, LANES_A, 0, 1) == 1 && at(dest + 1 * 0x102u)[0] == 0xff);
+        CHECK(!rattle_lanes_write_one(dest, LANES_A, 67, 0) &&
+              !rattle_lanes_write_one(dest, LANES_A, 0, 3) &&
+              !rattle_lanes_write_one(dest, LANES_A, 0, 9) &&
+              !rattle_lanes_write_one(dest, LANES_A, 69, 5));
+        CHECK(rattle_lock_info[10] == 1 && stub_dirty == 0); /* no working-copy record here */
+    }
+
+    /* RTLK: lane 0 sparse (3 locks: 1 + 1 + 1 + 3 x 3 bytes), lane 69 dense (2 + 240), lane 70 sparse (1 lock); the CRC */
+    n = rattle_lock_encode(LANES_A, payload, sizeof payload);
+    CHECK(n == 2 + (3 + 9) + (2 + 240) + (3 + 3) + 2);
+    CHECK(payload[0] == 1 && payload[1] == 3);
+    CHECK(payload[2] == 1 && payload[3] == (1 | 0 << 4) && payload[4] == 3);
+    CHECK(payload[14] == 2 && payload[15] == (1 | 1 << 4 | 0x80));
+    CHECK(payload[2 + 12 + 242] == 3 && payload[2 + 12 + 242 + 1] == (2 | 2 << 4) &&
+          payload[2 + 12 + 242 + 2] == 1);
+    /* the entry for the track keyboard: its tag and length */
+    {
+        const u8 *e;
+        u32 m = rattle_lock_entry(LANES_A - 0x17e50, 1, &e);
+        CHECK(m == n + 6 && !memcmp(e, "RTLK", 4) && (u32)(e[4] << 8 | e[5]) == n &&
+              !memcmp(e + 6, payload, n));
+        CHECK(rattle_lock_info[0] == 1 && rattle_lock_info[1] == 3);
+    }
+    /* the rebuild: a record whose entries of RATTLE's lanes are unused, into lanes as the stock loader leaves them (the stock lanes
+     * at their positions, the others free) */
+    lanes_clear(LANES_B);
+    memcpy(at(LANES_B), at(LANES_A), 0x102); /* OVER's lane 0 */
+    at(LANES_B + 0x50a0 + 0 * 71 + 67)[0] = 0;
+    at(LANES_B + 0x5510 + 0 * 128 + 4)[0] = 1;
+    memcpy(at(LANES_B + 4 * 0x102u), at(LANES_A + 4 * 0x102u),
+           0x102); /* track 3's stock lane of 0 */
+    at(LANES_B + 0x50a0 + 3 * 71 + 0)[0] = 4;
+    at(LANES_B + 0x5510 + 3 * 128 + 1)[0] = 1;
+    CHECK(rattle_lock_rebuild(LANES_B, RECORD, payload, n) == 3);
+    for (i = 0; i < 80; i++)
+        CHECK(!memcmp(at(LANES_B + i * 0x102u), at(LANES_A + i * 0x102u), 0x102) || i == 6);
+    CHECK(!memcmp(at(LANES_B + 0x50a0), at(LANES_A + 0x50a0), 16 * 71));
+    CHECK(!memcmp(at(LANES_B + 0x5510), at(LANES_A + 0x5510), 16 * 128));
+    /* refused: a broken CRC or version; a lane whose record entry a stock save reused is dropped, a lane whose position RAM uses
+     * moves to the first free one, a track that has the lane already keeps it */
+    seen = rattle_lock_info[12];
+    payload[5] ^= 1;
+    CHECK(rattle_lock_rebuild(LANES_B, RECORD, payload, n) == 0 &&
+          rattle_lock_info[12] == seen + 1);
+    payload[5] ^= 1;
+    lanes_clear(LANES_B);
+    at(RECORD + 0x10a04 + 1 * 0x102u)[0] = 0x21; /* lane 0 of track 1's entry: a stock lane now */
+    at(LANES_B + 2 * 0x102u)[0] = 33;            /* RAM's lane 2 taken */
+    at(LANES_B + 2 * 0x102u)[1] = 7;
+    seen = rattle_lock_info[4];
+    CHECK(rattle_lock_rebuild(LANES_B, RECORD, payload, n) == 2 && rattle_lock_info[4] == seen + 1);
+    CHECK(at(LANES_B + 0x50a0 + 1 * 71 + 0)[0] == 0xff &&
+          at(LANES_B + 0x50a0 + 1 * 71 + 69)[0] == 0 && at(LANES_B + 0x50a0 + 2 * 71 + 70)[0] == 3);
+    CHECK(!memcmp(at(LANES_B + 0 * 0x102u), at(LANES_A + 2 * 0x102u), 0x102));
+    CHECK(rattle_lock_rebuild(LANES_B, RECORD, payload, n) == 0); /* both lanes there already */
+    at(RECORD + 0x10a04 + 1 * 0x102u)[0] = 0xff;
+    /* the load through the track keyboard's entry reader */
+    lanes_clear(LANES_B);
+    {
+        u8 entry[12000];
+        memcpy(entry, payload, n);
+        stub_entry = entry;
+        stub_entry_bytes = n;
+        rattle_lock_load(LANES_B - 0x17e50, RECORD, 1);
+        CHECK(rattle_lock_info[2] == 1);
+        rattle_lock_load(LANES_B - 0x17e50, RECORD, 0); /* a failed load: nothing */
+        CHECK(rattle_lock_info[2] == 1);
+        stub_entry = 0;
+    }
+    CHECK(at(LANES_B + 0x50a0 + 1 * 71 + 0)[0] == 1 &&
+          value_at(LANES_B, 1, 4) == value_at(LANES_A, 1, 4));
+
+    /* capacity: 48 dense lanes (every RATTLE lane of 16 tracks, every step locked) fit the entry, and each lane takes no more than
+     * the 256 bytes its unused entry gives the stream; with 79 locks a lane is sparse, with 80 dense */
+    lanes_clear(LANES_A);
+    for (i = 0; i < 16; i++)
+        for (lane = 0; lane < 3; lane++)
+            for (s = 0; s < 128; s++) {
+                l = locks_of(rattle_lane_cells(lane), (int)s, (int)s, 127 - (int)s, (int)(s % 3),
+                             (int)(s % 25) - 18, (int)(s & 1), (int)(127 - s));
+                plant(LANES_A, i, rattle_lane_index(lane), s, rattle_lock_code(lane, &l));
+            }
+    {
+        const u8 *e;
+        u32 m = rattle_lock_entry(LANES_A - 0x17e50, 1, &e);
+        CHECK(m == 6 + 2 + 48 * 242 + 2 && m <= 6 + 48 * 256u);
+        CHECK(rattle_lock_encode(LANES_A, payload, m - 7) == 0); /* no room: no entry */
+        n = rattle_lock_encode(LANES_A, payload, sizeof payload);
+        CHECK(rattle_lanes_write(RECORD + 0x10a04,
+                                 LANES_A)); /* the save: every lane an unused entry */
+        lanes_clear(LANES_B);
+        CHECK(rattle_lock_rebuild(LANES_B, RECORD, payload, n) == 48);
+        CHECK(!memcmp(at(LANES_B), at(LANES_A), 80 * 0x102) &&
+              !memcmp(at(LANES_B + 0x5510), at(LANES_A + 0x5510), 16 * 128));
+    }
+    lanes_clear(LANES_A);
+    for (s = 0; s < 79; s++)
+        plant(LANES_A, 0, 0, s, 0x101);
+    n = rattle_lock_encode(LANES_A, payload, sizeof payload);
+    CHECK(n == 2 + 3 + 3 * 79 + 2 && !(payload[3] & 0x80));
+    plant(LANES_A, 0, 0, 79, 0x101);
+    n = rattle_lock_encode(LANES_A, payload, sizeof payload);
+    CHECK(n == 2 + 2 + 240 + 2 && (payload[3] & 0x80));
+
+    /* the 80-lane limit is the stock set-lock routine's: a pattern whose 80 lanes are taken has no free one for RATTLE */
+    lanes_clear(LANES_A);
+    for (i = 0; i < 80; i++)
+        plant(LANES_A, i / 5, 25 + i % 5, 0, 0x1000);
+    for (i = 0; i < 80 && !free_lane(LANES_A, i); i++)
+        ;
+    CHECK(i == 80);
+
+    /* the preset save of a held trig: the snapshot copied the track's Sound (its RATTLE values RAT 30, DRIVE 50) and wrote the step's
+     * locks into its parameters, RAT 100 in 0, TONE 9 in 69, OVER in 67; the Sound gets back its 0 and 69 and the locked values */
+    {
+        RattleSettings src = custom(50, 30, 0);
+        u32 from = sound(2, 4);
+        rattle_sound_put(from, &src);
+        at(from + 0x14)[0] = 0, at(from + 0x15)[0] = 0;
+        at(from + 0x14 + 2 * 69)[0] = 0x40, at(from + 0x14 + 2 * 69 + 1)[0] = 0;
+        stock_copy(SNAP_SOUND, from, 0x450);
+        l = locks_of(M(RAT), 0, 0, 0, 0, 0, 0, 100);
+        code = rattle_lock_code(0, &l);
+        at(SNAP_SOUND + 0x14)[0] = (u8)(code >> 8), at(SNAP_SOUND + 0x15)[0] = (u8)code;
+        l = locks_of(M(TONE), 0, 9, 0, 0, 0, 0, 0);
+        code = rattle_lock_code(1, &l);
+        at(SNAP_SOUND + 0x14 + 138)[0] = (u8)(code >> 8), at(SNAP_SOUND + 0x14 + 139)[0] = (u8)code;
+        at(SNAP_SOUND + 0x14 + 134)[0] = 0x7f; /* OVER */
+        at(SNAP_RESULT)[0] = SNAP_SOUND >> 24, at(SNAP_RESULT + 1)[0] = (u8)(SNAP_SOUND >> 16);
+        at(SNAP_RESULT + 2)[0] = (u8)(SNAP_SOUND >> 8), at(SNAP_RESULT + 3)[0] = (u8)SNAP_SOUND;
+        rattle_lock_snapshot(SNAP_RESULT, 0, 4, 0);
+        CHECK(!at(SNAP_SOUND + 0x14)[0] && !at(SNAP_SOUND + 0x15)[0] &&
+              at(SNAP_SOUND + 0x14 + 138)[0] == 0x40 && !at(SNAP_SOUND + 0x14 + 139)[0] &&
+              at(SNAP_SOUND + 0x14 + 134)[0] == 0x7f);
+        v = values_of(SNAP_SOUND);
+        CHECK(v.flags == RATTLE_ON && v.rat == 100 && v.tone == 9 && v.drive == 50 &&
+              rattle_lock_info[9] == 1);
+        /* the Sound writer saves them: the record's payload */
+        {
+            u8 p[14], w[8];
+            memset(at(CREC + 0x1c), 0, 0xb4);
+            rattle_sound_saved(CREC, SNAP_SOUND, 1);
+            gather(CREC, p);
+            CHECK(rattle_payload_decode(w, p) && w[6] == 100 && w[1] == 9 && w[0] == 50);
+        }
+    }
+
+    /* the due client: track 9 follows a Sound with DRIVE 40, RAT 20. A note with a RAT lock plays RAT 100 (a step, in the next frame);
+     * the next note without locks restores RAT 20; a trigless lock of DRIVE holds over what plays until the next note */
+    {
+        RattleSettings b = custom(40, 20, 0);
+        rattle_sound_put(sound(7, 9), &b);
+        rattle_mirror_copy(sound(7, 9), 9);
+        f = frame();
+        CHECK(f.track == 9 && f.step && f.rat == 20);
+        memset(at(EVENT_LIST), 0, 0x100);
+        l = locks_of(M(RAT), 0, 0, 0, 0, 0, 0, 100);
+        code = rattle_lock_code(0, &l);
+        at(EVENT_LIST + 11)[0] = 1;
+        at(EVENT_LIST + 0x14 + 2)[0] = (u8)(code >> 8), at(EVENT_LIST + 0x14 + 3)[0] = (u8)code;
+        seen = rattle_lock_info[8];
+        rattle_due(9, EVENT, 2);
+        CHECK(rattle_settings[9].rat == 100 && rattle_locked[9] == M(RAT) &&
+              rattle_lock_info[8] == seen + 1);
+        f = frame();
+        CHECK(f.track == 9 && f.step && f.rat == 100 && f.drive == 40);
+        rattle_due(9, EVENT, 2); /* the same locks again: nothing to send */
+        seen = rattle_stats.refreshes;
+        f = frame();
+        CHECK(rattle_stats.refreshes == seen + 1);
+        rattle_due(9, 0, 2); /* a note without locks */
+        f = frame();
+        CHECK(f.track == 9 && f.step && f.rat == 20 && !rattle_locked[9]);
+        l = locks_of(M(DRIVE), 99, 0, 0, 0, 0, 0, 0);
+        code = rattle_lock_code(0, &l);
+        at(EVENT_LIST + 0x14 + 2)[0] = (u8)(code >> 8), at(EVENT_LIST + 0x14 + 3)[0] = (u8)code;
+        rattle_due(9, EVENT, 1); /* a trigless lock */
+        f = frame();
+        CHECK(f.track == 9 && f.step && f.drive == 99 && f.rat == 20);
+        rattle_due(9, 0, 1); /* a trigless event without RATTLE locks changes nothing */
+        CHECK(rattle_settings[9].drive == 99);
+        rattle_due(9, 0, 2);
+        f = frame();
+        CHECK(f.track == 9 && f.step && f.drive == 40);
+        /* an edit while a lock plays: the turned control goes over it, the locked one stays until the next note */
+        at(EVENT_LIST + 11)[0] = 2;
+        l = locks_of(M(RAT), 0, 0, 0, 0, 0, 0, 100);
+        code = rattle_lock_code(0, &l);
+        at(EVENT_LIST + 0x14 + 2)[0] = (u8)(code >> 8), at(EVENT_LIST + 0x14 + 3)[0] = (u8)code;
+        l = locks_of(M(TONE), 0, 5, 0, 0, 0, 0, 0);
+        code = rattle_lock_code(1, &l);
+        at(EVENT_LIST + 0x1c + 1)[0] = 69;
+        at(EVENT_LIST + 0x1c + 2)[0] = (u8)(code >> 8), at(EVENT_LIST + 0x1c + 3)[0] = (u8)code;
+        live_kit = 7;
+        rattle_tick();
+        rattle_due(9, EVENT, 2);
+        CHECK(rattle_settings[9].rat == 100 && rattle_settings[9].tone == 5);
+        b.tone = 30;
+        CHECK(rattle_edit(9, &b));
+        CHECK(rattle_settings[9].tone == 30 && rattle_settings[9].rat == 100);
+        rattle_due(9, 0, 2);
+        CHECK(rattle_settings[9].tone == 30 && rattle_settings[9].rat == 20);
+    }
+
+    /* a sound lock: at the trig the firmware copies the pool Sound into the mirror (FUN_4002d438 with the event's +0x40, finding 385),
+     * so the track plays the pool Sound's values, the trig's RATTLE lock over them; the next plain trig copies the kit Sound back */
+    {
+        RattleSettings p = custom(33, 77, 0), k = custom(40, 20, 0);
+        rattle_sound_put(pool(2), &p);
+        rattle_sound_put(sound(7, 9), &k);
+        rattle_mirror_copy(pool(2), 9);
+        memset(at(EVENT_LIST), 0, 0x100);
+        l = locks_of(M(TONE), 0, 12, 0, 0, 0, 0, 0);
+        code = rattle_lock_code(1, &l);
+        at(EVENT_LIST + 11)[0] = 1;
+        at(EVENT_LIST + 0x14 + 1)[0] = 69;
+        at(EVENT_LIST + 0x14 + 2)[0] = (u8)(code >> 8), at(EVENT_LIST + 0x14 + 3)[0] = (u8)code;
+        rattle_due(9, EVENT, 2);
+        f = frame();
+        CHECK(f.track == 9 && f.step && f.drive == 33 && f.rat == 77 && f.tone == 12);
+        rattle_mirror_copy(sound(7, 9), 9);
+        rattle_due(9, 0, 2);
+        f = frame();
+        CHECK(f.track == 9 && f.step && f.drive == 40 && f.rat == 20 && f.tone != 12);
+    }
+    printf("ok\n");
+}
+
 /* "encode" mode: stdin lines "track step drive tone sag cab out rout rat flags", stdout "w p" in hex (the JS encoder of the rig tests
  * is compared with this one) */
 static void encode_lines(void)
@@ -847,6 +1357,10 @@ int main(int argc, char **argv)
     }
     if (!strcmp(argv[1], "controls")) {
         controls_lines();
+        return 0;
+    }
+    if (!strcmp(argv[1], "lock")) {
+        lock_cases();
         return 0;
     }
     while (fgets(line, sizeof line, stdin)) {

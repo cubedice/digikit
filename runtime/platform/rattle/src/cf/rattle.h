@@ -163,6 +163,10 @@ void rattle_project_loaded(u32 project, u32 image, u32 result);
 u32 rattle_preset_out(u32 buffer, u32 *length);
 u32 rattle_preset_in(u32 buffer, u32 *length);
 void rattle_preset_read(u32 buffer, u32 result);
+/* 1 when the kit loader's last load was into `kit` and succeeded (the reloads' temporary kit, step 4g). */
+int rattle_card_kit_ok(u32 kit);
+/* card.s: the stock reloads (FUN_400484dc) before they release their temporary kit: the page reload's RATTLE part (ui.c, step 4g). */
+void rattle_page_reload(u32 kit, u32 track, u32 list, u32 temp, u32 result);
 extern volatile u32 rattle_card_info[12];
 
 typedef struct RattleStoreInfo {
@@ -178,6 +182,65 @@ typedef struct RattleStoreInfo {
     u32 followed;   /* tracks whose followed Sound's values changed (the UI pass of follow.c) */
 } RattleStoreInfo;
 extern RattleStoreInfo rattle_store_info;
+
+/* ---- parameter locks (step 4f: lock.c) ------------------------------------------------------------------------------------------ */
+
+/* RATTLE's locks are stock lock lanes of the track: (t, 0) RAT and DRIVE, (t, 69) TONE and SAG, (t, 70) CAB, OUT and ROUT. A lane's
+ * value is a 15-bit mixed-radix code with "unlocked" in each field, whose low byte is never zero (a stock value is `x << 8`). On the
+ * card the lanes are unused entries (ff ff) and their steps an `RTLK` entry after the track keyboard's record. */
+#define RATTLE_LOCK_LANES 3u
+typedef struct RattleLocks {
+    u8 mask;               /* bit c: cell c (RATTLE_CELL_*) is locked */
+    u8 v[RATTLE_CONTROLS]; /* the locked values by cell (OUT as a signed byte) */
+} RattleLocks;
+
+/* The stock lock index of lane 0..2 (0, 69, 70), and back (-1: none); the cells a lane carries. */
+u32 rattle_lane_index(u32 lane);
+int rattle_lane_of_index(u32 index);
+u32 rattle_lane_cells(u32 lane);
+/* A lane's code for the cells of `l` it carries: -1 when none of them is locked. */
+int rattle_lock_code(u32 lane, const RattleLocks *l);
+/* 1 when `code` is a valid code of the lane: its locked cells merged into `l`; 0 leaves `l` alone. */
+int rattle_lock_decode(u32 lane, int code, RattleLocks *l);
+/* The locked cells of `l` over settings `s` (a lock gives a track without values RATTLE_ON). */
+void rattle_lock_apply(RattleSettings *s, const RattleLocks *l);
+/* The locks of a stock due event's lock list (event + 0x54; 0: none): the entries of indices 0, 69 and 70. */
+void rattle_event_locks(u32 event, RattleLocks *l);
+/* The RATTLE locks of `step` of `track` in lanes `lanes` (a pattern + 0x17e50). */
+void rattle_step_locks(u32 lanes, u32 track, u32 step, RattleLocks *l);
+
+/* The two stock lane writers (lock.s): one lane (0x400dc94e) and all lanes (0x400dc804) into a record's lock area. RATTLE's lanes go
+ * out as unused entries; the rest as stock writes them. */
+u32 rattle_lanes_write_one(u32 dest, u32 src, u32 index, u32 track);
+u32 rattle_lanes_write(u32 dest, u32 src);
+/* core/track-keyboard: the RTLK entry of a pattern's RATTLE lanes (tag, length and payload), 0 bytes for none, built with interrupts
+ * enabled in the buffer of writer 0 (the save hook) or 1 (the working-copy writer), which writes it with them masked. And the rebuild of
+ * the lanes from a loaded record. */
+u32 rattle_lock_entry(u32 pattern, u32 writer, const u8 **bytes);
+void rattle_lock_load(u32 pattern, u32 record, u32 result);
+/* The RTLK payload of `lanes` into `out` (at most `room` bytes): its length, 0 for none or no room; and its rebuild into `lanes` of a
+ * pattern whose record is `record` (its unused entries); the lanes rebuilt. Exposed for the host tests. */
+u32 rattle_lock_encode(u32 lanes, u8 *out, u32 room);
+u32 rattle_lock_rebuild(u32 lanes, u32 record, const u8 *payload, u32 n);
+/* The preset save of a held trig (lock.s, the return of 0x40047d00): the saved Sound gets back its 0, 69 and 70 and the trig's
+ * locked values as its RATTLE values. */
+void rattle_lock_snapshot(u32 result, u32 project, u32 track, u32 step);
+/* store.c: a copy of one Sound (the snapshot's source) */
+void rattle_lock_copy_seen(u32 to, u32 from, u32 bytes);
+
+/* The edits of held trigs and live recording (ui.c): every step of `steps` (a 128-bit mask) of `track` takes `value` for `cell`, or
+ * loses its lock of it (`clear`), through the stock lock routines. 1 written, 0 nothing to do, RATTLE_LOCKS_FULL when no lane is left
+ * (nothing written), RATTLE_LOCKS_FAILED when a write failed (the written ones rolled back). */
+#define RATTLE_LOCKS_FULL (-1)
+#define RATTLE_LOCKS_FAILED (-2)
+int rattle_lock_edit(u32 track, const u32 steps[4], u32 cell, int value, int clear);
+/* The lanes of the pattern the stock lock routines edit (the current one), 0 when none. */
+u32 rattle_lock_lanes(u32 track);
+
+/* For tests: [0] RTLK entries written, [1] lanes in them, [2] entries loaded, [3] lanes rebuilt, [4] lanes dropped (stale, taken, no
+ * room), [5] held or live edits written, [6] edits refused (80 lanes), [7] rollbacks, [8] due events with RATTLE locks, [9] snapshot
+ * fixes, [10] single-lane conversions, [11] whole-area writes, [12] RTLK entries refused (CRC, version), [13] working-copy marks. */
+extern volatile u32 rattle_lock_info[14];
 
 /* The seam between core/rattle and the fx service (services/fx.dks): the image table `rattle_fx`, an [[info]] entry of module.toml.
  * The service finds it by name when it starts. With this magic and version it offers the Track FX extension page (the second page

@@ -1,7 +1,7 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "core/rattle",
-  "implicitDependencies": ["core/services/fx", "dkrt-svc-fx", "core/sound-watch", "core/copy-watch", "core/fxview", "core/dsp-link", "core/pattern-position", "core/lock-watch"],
+  "implicitDependencies": ["core/services/fx", "dkrt-svc-fx", "core/sound-watch", "core/copy-watch", "core/fxview", "core/dsp-link", "core/pattern-position", "core/lock-watch", "core/track-keyboard", "core/ui"],
   "metadata": {
     "runtimeAcceptance": [
       {
@@ -53,6 +53,119 @@
           {
             "module": "core/services/track-keyboard",
             "reason": "loaded because CANOPY needs it; not asserted"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "the stock lock lanes and lock routines under held turns, a trigless lock trig and an encoder's clear, and the stock due events and TX frame at playback (the codes are host-tested: tests/cf.test.ts)",
+        "files": ["tests/rattle-locks-held.device.test.ts"],
+        "devices": ["dt2"],
+        "dsp": "sharc",
+        "modules": ["core/services/fx", "core/services/track-keyboard"],
+        "patchModules": ["core/rattle", "core/pattern-position", "core/health"],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/track-keyboard",
+            "reason": "the service file the image's track keyboard asks the boot for; RATTLE's lock entry is written by the image's record code, not the service"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "the stock trig copy, paste and undo of RATTLE's lane beside a stock OVER lock",
+        "files": ["tests/rattle-locks-copies.device.test.ts"],
+        "devices": ["dt2"],
+        "dsp": "sharc",
+        "modules": ["core/services/fx", "core/services/track-keyboard"],
+        "patchModules": ["core/rattle", "core/pattern-position", "core/health"],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/track-keyboard",
+            "reason": "the service file the image's track keyboard asks the boot for; RATTLE's lock entry is written by the image's record code, not the service"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "the stock track and pattern copy, paste and undo of RATTLE's lanes",
+        "files": ["tests/rattle-locks-pattern.device.test.ts"],
+        "devices": ["dt2"],
+        "modules": ["core/services/fx", "core/services/track-keyboard"],
+        "patchModules": ["core/rattle", "core/pattern-position", "core/health"],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/track-keyboard",
+            "reason": "the service file the image's track keyboard asks the boot for; RATTLE's lock entry is written by the image's record code, not the service"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "the stock live recording (RECORD + PLAY) of OVER and of RAT on the playing steps, and a pattern whose 80 lock lanes are taken",
+        "files": ["tests/rattle-locks-live.device.test.ts"],
+        "devices": ["dt2"],
+        "modules": ["core/services/fx", "core/services/track-keyboard"],
+        "patchModules": ["core/rattle", "core/pattern-position", "core/health"],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/track-keyboard",
+            "reason": "the service file the image's track keyboard asks the boot for; RATTLE's lock entry is written by the image's record code, not the service"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "the preset save of a held trig, the stock lane writers into the working copy and the boot record (RTLK and the rebuild are host-tested: tests/cf.test.ts)",
+        "files": ["tests/rattle-locks-store.device.test.ts"],
+        "devices": ["dt2"],
+        "modules": ["core/services/fx", "core/services/track-keyboard"],
+        "patchModules": ["core/rattle", "core/pattern-position", "core/health"],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/track-keyboard",
+            "reason": "the service file the image's track keyboard asks the boot for; RATTLE's lock entry is written by the image's record code, not the service"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "the pattern serializer of a project save, a cold boot of the written card and the stock project load (RTLK, the rebuild and a sound lock are host-tested: tests/cf.test.ts)",
+        "files": ["tests/rattle-locks-cold.device.test.ts"],
+        "devices": ["dt2"],
+        "modules": ["core/services/fx", "core/services/track-keyboard"],
+        "patchModules": ["core/rattle", "core/pattern-position", "core/health"],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/track-keyboard",
+            "reason": "the service file the image's track keyboard asks the boot for; RATTLE's lock entry is written by the image's record code, not the service"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "CANOPY's packed lock beside RATTLE's on one trig of a CANOPY track: the stock lock lanes, the due event both captures read, a project save, CLEAR LOCKS and the pattern reload from Temp",
+        "files": ["tests/rattle-locks-canopy.device.test.ts"],
+        "devices": ["dt2"],
+        "dsp": "sharc",
+        "modules": ["core/services/fx", "core/services/track-keyboard", "digikit/canopy", "core/services/instrument", "core/services/machines"],
+        "patchModules": ["core/rattle", "core/pattern-position", "core/health", "core/instrument-play", "core/track-keyboard"],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/track-keyboard",
+            "reason": "the service file the image's track keyboard asks the boot for; RATTLE's lock entry is written by the image's record code, not the service"
+          },
+          {
+            "module": "digikit/canopy",
+            "reason": "makes a CANOPY track whose packed lock sits beside RATTLE's on one trig; CANOPY's lane, capture and reload are read, CANOPY itself is not tested"
+          },
+          {
+            "module": "core/services/instrument",
+            "reason": "CANOPY's host for the CANOPY half; not asserted"
+          },
+          {
+            "module": "core/services/machines",
+            "reason": "the machine host CANOPY needs; not asserted"
           }
         ]
       },

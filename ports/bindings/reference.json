@@ -20193,6 +20193,72 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400dc804"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "RATTLE's copy of the writer, with RATTLE's lanes as unused entries; the stock body never runs.",
+      "file": "devices/fw/project.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.project.hook.lanes_write_all",
+      "regs": {
+        "clobbers": [
+          "d0-d1",
+          "a0-a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "site": "cf.project.site.lanes_write_all",
+      "subsystem": "project",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400dc94e"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "RATTLE writes its own lane as an unused entry and returns 1; any other lane runs the stock body (the displaced prologue replayed).",
+      "file": "devices/fw/project.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.project.hook.lanes_write_one",
+      "regs": {
+        "clobbers": [
+          "d0-d1",
+          "a0-a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "site": "cf.project.site.lanes_write_one",
+      "subsystem": "project",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x400f6dba"
@@ -20394,6 +20460,42 @@
         "in": []
       },
       "site": "cf.project.site.project_load",
+      "subsystem": "project",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40048726"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "RATTLE restores its page reload's values from the temporary kit's Sound, then the hook replays the release and resumes after it.",
+      "file": "devices/fw/project.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.project.hook.reload_release",
+      "regs": {
+        "clobbers": [
+          "d0-d1",
+          "a0-a1",
+          "ccr"
+        ],
+        "in": [
+          "d2",
+          "a6"
+        ]
+      },
+      "site": "cf.project.site.reload_release",
       "subsystem": "project",
       "users": [
         "core/rattle"
@@ -20727,6 +20829,68 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400dc804",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 all-lanes writer 0x400dc804 (dest, src): the 80 lanes into the lock entries, an unused lane (index or track -1) as ff ff with its payload left alone, any other with its id (save table 0x40213a50, the FX track's 0x40213880 for track 16), track and 128 values. The pattern serializer 0x400dc894 and PatternParamLocks::vfunc_17 call it.",
+      "file": "devices/fw/project.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.project.site.lanes_write_all",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 0
+        }
+      },
+      "subsystem": "project",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400dc94e",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 one-lane writer 0x400dc94e (dest, src, -, index, track): the lane of (track, index) of the lock lanes `src` into the lock entries `dest`, its id through the save table 0x40213a50; a track with no lane of the index writes all lanes (branches to 0x400dc804). PatternParamLocks::vfunc_17 calls it into the working copy at every lock change.",
+      "file": "devices/fw/project.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.project.site.lanes_write_one",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 0
+        }
+      },
+      "subsystem": "project",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x400f6dba",
@@ -20928,6 +21092,37 @@
           "kind": "cf_func",
           "len": 8,
           "offset": 0
+        }
+      },
+      "subsystem": "project",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40048726",
+            "len": 10
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 the reloads FUN_400484dc (project, from Temp, kit, track, parameter list; finding 384) at 0x40048726: `pea -4(a6); jsr` the release of the temporary kit loaded from the card (-8(a6)), on every path after the load. The page reload has a list of the page's parameters and copies them a halfword at a time from the temporary kit's Sound; the sound reload has none and copies the whole Sound. d2 is the result.",
+      "file": "devices/fw/project.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.project.site.reload_release",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 10,
+          "offset": 586
         }
       },
       "subsystem": "project",
@@ -28860,6 +29055,41 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x40047d00"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Run the snapshot whole (its displaced link and moveq replayed), then RATTLE gives the saved Sound back its 0, 69 and 70 and the trig's RATTLE values.",
+      "file": "devices/fw/track-steps.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.track_steps.hook.lock_snapshot",
+      "regs": {
+        "clobbers": [
+          "d0-d1",
+          "a0-a1",
+          "ccr"
+        ],
+        "in": [
+          "a0"
+        ]
+      },
+      "site": "cf.track_steps.site.lock_snapshot",
+      "subsystem": "track_steps",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x4005a1e0"
           }
         ]
@@ -29050,6 +29280,37 @@
       "subsystem": "track_steps",
       "users": [
         "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40047d00",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 0x40047d00 (a0 the result; project, track, step): the Sound of a held trig for SAVE P-LOCK AS PRESET, a copy of the track's Sound (or the step's pool Sound) with the step's lock of every index 0..70 written into its parameters (0x40047ea8; finding 385).",
+      "file": "devices/fw/track-steps.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_steps.site.lock_snapshot",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 0
+        }
+      },
+      "subsystem": "track_steps",
+      "users": [
+        "core/rattle"
       ],
       "was": []
     },
@@ -38887,7 +39148,7 @@
       "name": "peer"
     },
     {
-      "count": 35,
+      "count": 41,
       "cpu": "cf",
       "file": "devices/fw/project.toml",
       "meaning": "the project object, kits, tracks, serialisation",
@@ -38950,7 +39211,7 @@
       "name": "track_sequence"
     },
     {
-      "count": 20,
+      "count": 22,
       "cpu": "cf",
       "file": "devices/fw/track-steps.toml",
       "meaning": "native trig clipboard and individual step editing",

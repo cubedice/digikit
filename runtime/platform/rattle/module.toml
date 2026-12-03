@@ -7,12 +7,13 @@ role = "adapter"
 type = "framework"
 author = "digikit"
 status = "experimental"
-summary = "The RATTLE small-amp breakup insert on each audio track, before or after the filter machine (docs/plans/rattle-track-fx.md); DSP kernel and its records (step 2), RAT on the Track FX extension page and the RATTLE detail view (step 3), the values with every Sound in RAM (step 4c) and on the card (step 4d), the DSP following the Sound in the block frame (step 4e)."
+summary = "The RATTLE small-amp breakup insert on each audio track, before or after the filter machine (docs/plans/rattle-track-fx.md); DSP kernel and its records (step 2), RAT on the Track FX extension page and the RATTLE detail view (step 3), the values with every Sound in RAM (step 4c) and on the card (step 4d), the DSP following the Sound in the block frame (step 4e), parameter locks (step 4f) and the held-trig views (step 4g)."
 # core/fxview calls the views of ui.c (its `rattle` page adapter); the page itself is the fx service's (boot_need_fx below).
 # core/copy-watch and core/sound-watch carry the values with the stock whole-Sound copies, fills, loads and initializations (store.c).
 # core/lock-watch calls rattle_due at the due events; core/dsp-link calls rattle_write_frame with every frame, and core/pattern-position
-# calls the DSP receiver _rattle_receive in its early block hook (step 4e).
-requires = ["core/dsp-link", "core/pattern-position", "core/lock-watch", "core/fxview", "core/copy-watch", "core/sound-watch"]
+# calls the DSP receiver _rattle_receive in its early block hook (step 4e). core/track-keyboard writes RATTLE's lock entry RTLK after
+# its record and calls the lanes' rebuild when a pattern loads (step 4f, lock.c); core/ui shows the refusal of a full pattern.
+requires = ["core/dsp-link", "core/pattern-position", "core/lock-watch", "core/fxview", "core/copy-watch", "core/sound-watch", "core/track-keyboard", "core/ui"]
 conflicts = ["test/rattle-probe"]
 ports = ["dt2-1.17"]
 
@@ -42,11 +43,13 @@ devices = ["dt2"]
 # service). Step 4c: the values with every Sound in RAM (store.c, bss). Step 4d: the values with the Sound on the card (card.c,
 # card.s): a payload in the Sound record, the kit record's tail (RTKT), the gap after the pool (RTPL), a +Drive preset's trailer (RTPR)
 # and the working copy (finding 387). Step 4e: the DSP follows the Sound (follow.c, follow.s): the copy client at the stock mirror
-# copy, the due client, the UI pass (the image tick rattle_tick) and the tail writer of the frame update (finding 388). cook.c is the
-# host model of the SHARC's cook, not in the image.
+# copy, the due client, the UI pass (the image tick rattle_tick) and the tail writer of the frame update (finding 388). Step 4f: the
+# parameter locks (lock.c, lock.s): the lane codes, both stock lane writers with RATTLE's lanes as unused entries, the RTLK entry and
+# the rebuild, the held trigs' and live recording's edits through the stock lock routines, the preset save of a held trig (finding
+# 389). cook.c is the host model of the SHARC's cook, not in the image.
 [[object]]
 path = "build/rattle-cf.dko.json"
-sources = ["src/cf/follow.c", "src/cf/follow.s", "src/cf/controls.c", "src/cf/ui.c", "src/cf/store.c", "src/cf/card.c", "src/cf/card.s"]
+sources = ["src/cf/follow.c", "src/cf/follow.s", "src/cf/controls.c", "src/cf/ui.c", "src/cf/store.c", "src/cf/card.c", "src/cf/card.s", "src/cf/lock.c", "src/cf/lock.s"]
 place = "cf.expansion"
 devices = ["dt2"]
 
@@ -72,6 +75,21 @@ rt_project_load_resume = "hook.cf.project.site.project_load.return"
 rt_preset_write_resume = "hook.cf.storage.site.preset_write.return"
 rt_fw_fs_read = "cf.storage.fn.mmcfs.read"
 rt_preset_read_done = "cf.storage.site.preset_read_done"
+# step 4f (lock.c, lock.s): where the one-lane writer's and the snapshot's hooks resume, the literals of the all-lanes writer's save id
+# tables, the stock lock routines of a track's editor, and the sequencer's live recording and current step (as CANOPY reads them)
+rt_lanes_one_resume = "hook.cf.project.site.lanes_write_one.return"
+rt_snapshot_resume = "hook.cf.track_steps.site.lock_snapshot.return"
+rt_fw_lane_ids_lit = "cf.project.site.lane_ids_lit"
+rt_fw_lane_ids_fx_lit = "cf.project.site.lane_ids_fx_lit"
+rt_fw_pattern_editors = "cf.track_steps.fn.pattern_editors"
+rt_fw_track_editor = "cf.track_steps.fn.track_editor"
+rt_fw_lock_set = "cf.track_steps.fn.lock_set"
+rt_fw_lock_clear = "cf.track_steps.fn.lock_clear"
+rt_fw_live_record = "cf.page.site.instrument_live_record"
+rt_fw_seq_step = "cf.page.site.instrument_seq_step"
+# step 4g (card.s): where the reloads' release hook resumes, and the release it replays
+rt_page_reload_resume = "hook.cf.project.site.reload_release.return"
+rt_fw_sp_release = "cf.string.fn.shared_ptr.release"
 
 # The runtime calls rattle_tick once per UI pass (an image tick, `platform::image_ticks`): the UI pass of follow.c.
 [[info]]
@@ -134,6 +152,28 @@ to = "rt_preset_write_site"
 op = "hook"
 hook = "cf.storage.hook.preset_read"
 to = "rt_preset_read_site"
+
+# Step 4f's hooks (lock.s; ports/fw/project.toml and track-steps.toml): the two lane writers and the preset save of a held trig.
+[[op]]
+op = "hook"
+hook = "cf.project.hook.lanes_write_one"
+to = "rt_lanes_one_entry"
+
+[[op]]
+op = "hook"
+hook = "cf.project.hook.lanes_write_all"
+to = "rt_lanes_all_entry"
+
+[[op]]
+op = "hook"
+hook = "cf.track_steps.hook.lock_snapshot"
+to = "rt_snapshot_entry"
+
+# Step 4g's page reload (card.s; ports/fw/project.toml): before the stock reloads release their temporary kit.
+[[op]]
+op = "hook"
+hook = "cf.project.hook.reload_release"
+to = "rt_page_reload_site"
 
 # Step 4e's copy client (follow.s; ports/fw/param.toml).
 [[op]]
