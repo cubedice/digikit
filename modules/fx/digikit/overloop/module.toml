@@ -35,13 +35,13 @@ place = "cf.expansion"
 
 # The load cell boots the patch set with core/loop-storage and core/loop-display. The rig's effect suite does not run the effect: its
 # DSP reads the buffers of core/loop-storage and the position of core/pattern-position, which the suite does not place;
-# tests/loop.rig.test.ts runs it on the rig with stand-ins for both (tests/provider.s) and holds every block to dsp_cost_fx of [uses.dt2].
+# tests/loop.rig.test.ts runs it on the rig with stand-ins for both (tests/provider.s) and holds every block to "fx.cost" of [uses.dt2].
 [conformance]
 patch_set = "overloop"
 rig_skip = "reads core/loop-storage and core/pattern-position data the rig does not place"
 
 # One effect record (0x1a4, its page and params inline) after the 16-byte header: no machine, param or page rows.
-# dsp_cost_fx: the costliest hook call (core/fx and the effect) of the cases in tests/loop.rig.test.ts, in instructions.
+# "fx.cost": the costliest hook call (core/fx and the effect) of the cases in tests/loop.rig.test.ts, in instructions.
 [uses.dt2]
 "machines.param_rows" = 0
 "machines.page_rows" = 0

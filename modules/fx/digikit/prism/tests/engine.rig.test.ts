@@ -48,7 +48,7 @@ const HZ = 220;
 // below the limiter's knee also with the repeats on top of it, so a steady stretch is a clean tone
 const TONE = sine(HZ, 0.08);
 const DECLARED = Number(
-  /^dsp_cost_fx\s*=\s*(\d+)/m.exec(readFileSync(path.join(import.meta.dirname, '../module.toml'), 'utf8'))?.[1],
+  /^"fx\.cost"\s*=\s*(\d+)/m.exec(readFileSync(path.join(import.meta.dirname, '../module.toml'), 'utf8'))?.[1],
 );
 
 /**
@@ -1521,7 +1521,7 @@ describe('PRISM repeater engine: cost', () => {
       await rig.run(600, TONE);
       return [plain, Math.max(...(await rig.run(20, TONE)).instructions)];
     });
-    note(`a block at rest: ${rest[0]} instructions, with HALO ${rest[1]}; declared dsp_cost_fx ${DECLARED}`);
+    note(`a block at rest: ${rest[0]} instructions, with HALO ${rest[1]}; declared fx.cost ${DECLARED}`);
     expect(PrismRig.worst).toBeLessThanOrEqual(DECLARED);
     // the declared cost is a measurement, not a ceiling picked with room: it is the heaviest block seen
     expect(PrismRig.worst).toBeGreaterThan(DECLARED * 0.95);
