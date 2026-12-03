@@ -3831,6 +3831,16 @@ mark = "D"
 rule = "fw/project:cf_window_hash"
 
 [[anchor]]
+name = "cf.project.site.reload_release"
+cpu = "cf"
+kind = "code"
+addr = 0x40048726
+len = 10
+sha256 = "fc3fcf15bb114b508ad344198989f6cb596a7a7e68e59ac1562b7ed180143a68"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
 name = "cf.project.site.save_exit"
 cpu = "cf"
 kind = "code"
@@ -7354,6 +7364,12 @@ clobbers = ["d0-d1", "a0-a1", "ccr"]
 [[hook]]
 name = "cf.project.hook.project_load"
 site = "cf.project.site.project_load"
+mode = "replace"
+clobbers = ["d0-d1", "a0-a1", "ccr"]
+
+[[hook]]
+name = "cf.project.hook.reload_release"
+site = "cf.project.site.reload_release"
 mode = "replace"
 clobbers = ["d0-d1", "a0-a1", "ccr"]
 

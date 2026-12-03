@@ -326,12 +326,22 @@ void rattle_kit_saved(u32 record, u32 kit)
     entry_close(e, "RTKT", n - 6);
 }
 
+/* The kit the loader loaded last, and whether that load succeeded (the reloads' temporary kit, step 4g). */
+static u32 rc_last_kit, rc_last_ok;
+
+int rattle_card_kit_ok(u32 kit)
+{
+    return kit && kit == rc_last_kit && rc_last_ok;
+}
+
 /* The kit loader's return (card.s): the taken records' values from the entry, where their seals hold. */
 void rattle_kit_loaded(u32 kit, u32 record, u32 result)
 {
     const u8 *e;
     u8 v[RATTLE_VALUES];
     u32 body, mask, t, at = 9;
+    rc_last_kit = kit;
+    rc_last_ok = result & 0xffu;
     if (!(result & 0xffu) || !kit || !record || !rattle_store_ready())
         return;
     e = rt_native(record + RC_KIT_TAIL);

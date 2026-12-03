@@ -20468,6 +20468,42 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40048726"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "RATTLE restores its page reload's values from the temporary kit's Sound, then the hook replays the release and resumes after it.",
+      "file": "devices/fw/project.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.project.hook.reload_release",
+      "regs": {
+        "clobbers": [
+          "d0-d1",
+          "a0-a1",
+          "ccr"
+        ],
+        "in": [
+          "d2",
+          "a6"
+        ]
+      },
+      "site": "cf.project.site.reload_release",
+      "subsystem": "project",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x4004027e"
@@ -21056,6 +21092,37 @@
           "kind": "cf_func",
           "len": 8,
           "offset": 0
+        }
+      },
+      "subsystem": "project",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40048726",
+            "len": 10
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 the reloads FUN_400484dc (project, from Temp, kit, track, parameter list; finding 384) at 0x40048726: `pea -4(a6); jsr` the release of the temporary kit loaded from the card (-8(a6)), on every path after the load. The page reload has a list of the page's parameters and copies them a halfword at a time from the temporary kit's Sound; the sound reload has none and copies the whole Sound. d2 is the result.",
+      "file": "devices/fw/project.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.project.site.reload_release",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 10,
+          "offset": 586
         }
       },
       "subsystem": "project",
@@ -39081,7 +39148,7 @@
       "name": "peer"
     },
     {
-      "count": 39,
+      "count": 41,
       "cpu": "cf",
       "file": "devices/fw/project.toml",
       "meaning": "the project object, kits, tracks, serialisation",

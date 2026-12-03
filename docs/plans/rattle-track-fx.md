@@ -738,6 +738,25 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
      the detail view from Temp, as the stock page reload. Tests:
      `rattle-ui.device.test.ts` and `rattle-ui-sends.device.test.ts`
      extended (frames; beside a send cell, a held trig shows no lock there).
+     - **Done in the emulator** ([finding 390](../findings/390-rattle-lock-views.md)).
+       With trigs held (or live recording, on the playing step) H and the
+       detail view show the first held trig's values, its locks over the
+       Sound's, and invert a locked cell's value box; the help header shows
+       the same value. RECORD, STOP and PLAY with a trig held are the stock's
+       trig copy, paste and clear, which carry RATTLE's lanes; RATTLE's own
+       page operations run only with no trig held. The page reload restores
+       RAT on the extension page and all seven values in the detail view from
+       the temporary kit's Sound, through a hook where `FUN_400484dc`
+       releases that kit (`0x40048726`, `cf.project.hook.reload_release`).
+     - Tests: `rattle-ui.device.test.ts` (the held frame and highlight, the
+       detail view, the release's clear, the trig operations, both page
+       reloads); `rattle-ui-sends.device.test.ts` (beside two send cells a
+       held trig with lanes 0, 69 and 70 draws A and B as with none held).
+       The sends test boots only with a fix of core/midi-events outside this
+       step ([finding 391](../findings/391-rattle-lock-cost.md)).
+     - Cost: cf.expansion 572,260 of 1,396,736.
+     - **Differs from the plan:** page copy, paste and clear with trigs held
+       are the stock's trig operations, not RATTLE's page operations.
    - **4h. Measure and record.** cf.expansion, bss, DSP PM and DM, cycles,
      the link's chunk size, a dense pattern; the owner's image set fits
      (`patchkit apply`); a finding; this plan.

@@ -14,10 +14,15 @@
  * show the new pattern's after a pattern change, as the stock Track FX cells do; every change goes to rattle_edit, which keeps it with
  * that Sound and sends it, so the DSP follows as the encoders turn.
  *
+ * With trigs held the cells show what the first held trig plays: its locks over the Sound's values, a locked cell's value box inverted
+ * as a stock lock shows (step 4g), and the header shows that value while H turns.
+ *
  * The page operations of the Track FX page carry H (the FX key held and RECORD, STOP or PLAY: the stock handler then copies, pastes or
  * clears the page's stock parameters): a copy takes the track's RAT, a paste sets it (repeated, it undoes), a clear sets RAT to its
- * initial value (repeated, it undoes). Randomize (FX and YES) leaves RATTLE alone: RAT is no parameter row. The page reload (FX and NO)
- * leaves it as well until step 4g restores it from the saved Sound.
+ * initial value (repeated, it undoes). With a trig held the same keys copy, paste and clear the trigs (the stock's "PASTE 1 TRIG"),
+ * RATTLE's lanes with the other locks, and the Sound stays. Randomize (FX and YES) leaves RATTLE alone: RAT is no parameter row. The
+ * page reload (FX and NO) restores RAT on the extension page and all seven values in the detail view from the saved Sound (Temp), as
+ * the stock page reload restores the page's parameters (rattle_page_reload, from card.s's hook in FUN_400484dc).
  *
  * The page is the fx service's: its key list offers it while a send effect has a cell or RATTLE is in the image, and the service writes
  * the page's code into the seam table `rattle_fx` when it starts (rattle.h). Before that (no fx service, or one that does not know this
@@ -86,8 +91,8 @@ static const uint16_t stock_parameter[RATTLE_CONTROLS] = {0x102, 0x31,  0x25, 0x
                                                           0x25,  0x103, 0,    0x25};
 
 /* Diagnostics for the device tests: 0 draws of the page, 1 turns taken, 2 keys taken, 3 detail views opened, 4 closed, 5 edits,
- * 6 the page code of the last view seen, 7 the track of the last view seen. */
-uint32_t rattle_ui_debug[8];
+ * 6 the page code of the last view seen, 7 the track of the last view seen, 8 the cells drawn locked, 9 page reloads that restored. */
+uint32_t rattle_ui_debug[10];
 /* the page operations that carried H: copies, pastes, clears, undos */
 uint32_t rattle_page_ops[4];
 
@@ -190,10 +195,32 @@ static int draw_graphic(uint8_t *view, uint8_t *bitmap, uint32_t cell, uint32_t 
     return 1;
 }
 
+static int trig_held(uint8_t *view);
+static uint32_t lock_steps(uint8_t *view, uint32_t track, u32 steps[4]);
+
+/* What the views show (step 4g): the values of the track's Sound, or with trigs held what the first held trig plays, its locks over
+ * the Sound's values; the cells it locks. */
+static uint32_t shown_values(uint8_t *view, uint32_t track, RattleSettings *s)
+{
+    u32 steps_mask[4];
+    uint32_t first;
+    RattleLocks l;
+    settings(track, s, 0);
+    if (!trig_held(view))
+        return 0;
+    first = lock_steps(view, track, steps_mask);
+    if (first >= 128)
+        return 0;
+    rattle_step_locks(rattle_lock_lanes(track), track, first, &l);
+    rattle_lock_apply(s, &l);
+    return l.mask;
+}
+
 /* A cell as the stock pages draw theirs: the graphic, and under it the caption, or a knob's value while its focus runs or FUNC shows
- * the values (a choice keeps its caption: its text is its graphic). Coordinates as the firmware's: x from the left, y from the bottom;
- * fxv_text's are from the top. */
-static void draw_cell(uint8_t *view, uint8_t *bitmap, uint32_t cell, int value, int shown)
+ * the values (a choice keeps its caption: its text is its graphic). A locked cell's value box is inverted, as a stock lock's (and as
+ * CANOPY's cells show theirs). Coordinates as the firmware's: x from the left, y from the bottom; fxv_text's are from the top. */
+static void draw_cell(uint8_t *view, uint8_t *bitmap, uint32_t cell, int value, int shown,
+                      int locked)
 {
     const RattleControl *c = rattle_control(cell);
     int x = 24 + 26 * (int)(cell % 4u), y = cell < 4u ? 27 : 0;
@@ -212,6 +239,8 @@ static void draw_cell(uint8_t *view, uint8_t *bitmap, uint32_t cell, int value, 
     }
     if (!drawn) /* a text value on the stock text graphic's rows */
         fxv_text(bitmap, x + 9, 59 - (y + 13), text, 1);
+    if (locked)
+        dk_fw_draw_fill_rect(bitmap, x - 1, y + 6, x + 21, y + 24, -1);
 }
 
 static uint32_t focus_mask(uint8_t *view)
@@ -225,12 +254,13 @@ static uint32_t focus_mask(uint8_t *view)
 
 int rattle_fxv_draw(uint8_t *view, uint8_t *bitmap, int header_only)
 {
-    uint32_t track, i, focus;
+    uint32_t track, i, focus, locked;
     RattleSettings s;
     int values;
     if (header_only || !context(view, &track))
         return 0;
-    settings(track, &s, 0);
+    locked = shown_values(view, track, &s);
+    rattle_ui_debug[8] = locked;
     ++rattle_ui_debug[0];
     values = fxv_values_shown(view);
     focus = focus_mask(view);
@@ -239,11 +269,13 @@ int rattle_fxv_draw(uint8_t *view, uint8_t *bitmap, int header_only)
         /* the page's cells give way to the view's: the grid area, not the level column or the page marks */
         dk_fw_draw_fill_rect(bitmap, 23, 0, 122, 52, 0);
         for (i = 0; i < RATTLE_CONTROLS; i++)
-            draw_cell(view, bitmap, i, rattle_get(&s, i), values || (focus >> i & 1u));
+            draw_cell(view, bitmap, i, rattle_get(&s, i), values || (focus >> i & 1u),
+                      locked >> i & 1u);
     } else {
         /* H over the stock frame of an empty cell */
         dk_fw_draw_fill_rect(bitmap, 101, 0, 122, 26, 0);
-        draw_cell(view, bitmap, RATTLE_CELL_RAT, s.rat, values || (focus >> RATTLE_CELL_RAT & 1u));
+        draw_cell(view, bitmap, RATTLE_CELL_RAT, s.rat, values || (focus >> RATTLE_CELL_RAT & 1u),
+                  locked >> RATTLE_CELL_RAT & 1u);
     }
     return 1;
 }
@@ -281,7 +313,7 @@ void rattle_help_draw(uint8_t *help, uint8_t *bitmap)
     RattleSettings s;
     if (!view || !context(view, &track))
         return;
-    settings(track, &s, 0);
+    (void)shown_values(view, track, &s); /* with trigs held, what the first held trig plays */
     out = append(out, RATTLE_NAME);
     if (detail < RATTLE_TRACKS) {
         *out++ = ' ';
@@ -453,11 +485,14 @@ static void edit(uint8_t *view, uint32_t track, uint32_t cell, const uint8_t *ev
     dk_fw_view_invalidate(view);
 }
 
-/* The page operations of the Track FX page on H (the stock handler runs after, on the page's stock parameters). */
+/* The page operations of the Track FX page on H (the stock handler runs after, on the page's stock parameters). With a trig held the
+ * keys are the stock's trig copy, paste and clear, which take RATTLE's lanes with the trig's other locks: the Sound stays. */
 static void page_operation(uint8_t *view, uint32_t track, uint32_t key)
 {
     RattleSettings s;
     uint32_t sound, kind;
+    if (trig_held(view))
+        return;
     settings(track, &s, &sound);
     if (!sound)
         return;
@@ -486,6 +521,35 @@ static void page_operation(uint8_t *view, uint32_t track, uint32_t key)
         ++rattle_page_ops[kind];
     }
     rattle_edit(track, &s);
+    dk_fw_view_invalidate(view);
+}
+
+/* card.s, in the stock reloads FUN_400484dc (kit k, track, the page's parameter list, the temporary kit, the result) before it releases
+ * the temporary kit it loaded from Temp: the page reload (a list of the page's parameters; the sound reload has none and copies the
+ * whole Sound, values included) of the Track FX extension page restores RAT, and in the detail view all seven values, from the
+ * temporary kit's Sound, as the stock copies the page's parameters from it. The temporary kit's Sounds have their values from Temp
+ * through the kit loader's hooks while its load succeeded (card.c). */
+void rattle_page_reload(u32 kit, u32 track, u32 list, u32 temp, u32 result)
+{
+    uint8_t *view;
+    uint32_t t, c;
+    RattleSettings now, saved;
+    (void)kit;
+    (void)result;
+    if (!list || !temp || track >= RATTLE_TRACKS ||
+        word((const uint8_t *)(uintptr_t)list, 0) == word((const uint8_t *)(uintptr_t)list, 4))
+        return;
+    view = rattle_fx.page ? fxv_visible_param_view() : 0;
+    if (!view || !context(view, &t) || t != track || !rattle_card_kit_ok(temp))
+        return;
+    settings(track, &now, 0);
+    rattle_sound_values(temp + 0x34u + track * 0x450u, &saved);
+    for (c = 0; c < RATTLE_CONTROLS; c++)
+        if (detail < RATTLE_TRACKS || c == RATTLE_CELL_RAT)
+            rattle_put(&now, c, rattle_get(&saved, c));
+    if (rattle_edit(track, &now))
+        ++rattle_ui_debug[9];
+    undo.armed = 0;
     dk_fw_view_invalidate(view);
 }
 
@@ -544,10 +608,12 @@ int rattle_fxv_key(uint8_t *view, uint8_t *event)
     }
     if (!here)
         return 0;
-    /* the page key held: a page operation, H's part here and the page's stock parameters in the stock handler */
-    if (kind == FXV_PRESS && (key == KEY_RECORD || key == KEY_STOP || key == KEY_PLAY) &&
+    /* the page key held: a page operation, H's part here and the page's stock parameters in the stock handler; NO is the page reload,
+     * the stock's in the detail view too (rattle_page_reload restores RATTLE's part) */
+    if ((key == KEY_RECORD || key == KEY_STOP || key == KEY_PLAY || key == FXV_NO) &&
         dk_fw_input_key_down(word(view, VIEW_PAGE_KEY))) {
-        page_operation(view, track, key);
+        if (kind == FXV_PRESS && key != FXV_NO)
+            page_operation(view, track, key);
         return 0;
     }
     if (detail < RATTLE_TRACKS) {

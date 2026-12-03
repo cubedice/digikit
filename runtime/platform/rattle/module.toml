@@ -87,6 +87,9 @@ rt_fw_lock_set = "cf.track_steps.fn.lock_set"
 rt_fw_lock_clear = "cf.track_steps.fn.lock_clear"
 rt_fw_live_record = "cf.page.site.instrument_live_record"
 rt_fw_seq_step = "cf.page.site.instrument_seq_step"
+# step 4g (card.s): where the reloads' release hook resumes, and the release it replays
+rt_page_reload_resume = "hook.cf.project.site.reload_release.return"
+rt_fw_sp_release = "cf.string.fn.shared_ptr.release"
 
 # The runtime calls rattle_tick once per UI pass (an image tick, `platform::image_ticks`): the UI pass of follow.c.
 [[info]]
@@ -165,6 +168,12 @@ to = "rt_lanes_all_entry"
 op = "hook"
 hook = "cf.track_steps.hook.lock_snapshot"
 to = "rt_snapshot_entry"
+
+# Step 4g's page reload (card.s; ports/fw/project.toml): before the stock reloads release their temporary kit.
+[[op]]
+op = "hook"
+hook = "cf.project.hook.reload_release"
+to = "rt_page_reload_site"
 
 # Step 4e's copy client (follow.s; ports/fw/param.toml).
 [[op]]

@@ -96,3 +96,21 @@ rt_preset_read_site:
     addq.l #8,%sp
     move.l (%sp)+,%d0
     jmp rt_preset_read_done
+
+/* The stock reloads FUN_400484dc (project, from Temp, kit, track, parameter list), where they release the temporary kit they loaded
+ * from the card (`pea -4(a6); jsr` the shared_ptr release): RATTLE's page reload (rattle_page_reload, ui.c, step 4g) reads the
+ * temporary kit's Sound first. a6 is the stock frame: the kit at 16(a6), the track at 20(a6), the list at 24(a6), the temporary kit
+ * at -8(a6); d2 is the result. d0, d1, a0 and a1 are dead here (the release clobbers them). The hook replays the release and resumes
+ * after it. */
+    .globl rt_page_reload_site
+rt_page_reload_site:
+    move.l %d2,-(%sp)
+    move.l -8(%a6),-(%sp)
+    move.l 24(%a6),-(%sp)
+    move.l 20(%a6),-(%sp)
+    move.l 16(%a6),-(%sp)
+    jsr rattle_page_reload
+    lea 20(%sp),%sp
+    pea -4(%a6)
+    jsr rt_fw_sp_release
+    jmp rt_page_reload_resume

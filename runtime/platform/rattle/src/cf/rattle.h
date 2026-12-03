@@ -163,6 +163,10 @@ void rattle_project_loaded(u32 project, u32 image, u32 result);
 u32 rattle_preset_out(u32 buffer, u32 *length);
 u32 rattle_preset_in(u32 buffer, u32 *length);
 void rattle_preset_read(u32 buffer, u32 result);
+/* 1 when the kit loader's last load was into `kit` and succeeded (the reloads' temporary kit, step 4g). */
+int rattle_card_kit_ok(u32 kit);
+/* card.s: the stock reloads (FUN_400484dc) before they release their temporary kit: the page reload's RATTLE part (ui.c, step 4g). */
+void rattle_page_reload(u32 kit, u32 track, u32 list, u32 temp, u32 result);
 extern volatile u32 rattle_card_info[12];
 
 typedef struct RattleStoreInfo {

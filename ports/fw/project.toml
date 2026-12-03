@@ -469,3 +469,24 @@ rule = { kind = "cf_func", hash = "58b9814e8ed874884a83b71a7bb202c5", offset = 0
 mark = "D"
 users = ["core/rattle"]
 doc = "DT2 1.17 literal of the all-lanes writer's `lea table,a4`: the save id table of the FX track's lanes (track 16)."
+
+# core/rattle (docs/plans/rattle-track-fx.md, step 4g): the stock reloads from Temp, before they release their temporary kit.
+[[site]]
+name = "cf.project.site.reload_release"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "81250e78f0aa2b1a6bdbfa99726b2903", offset = 0x24a, len = 10 }
+mark = "D"
+users = ["core/rattle"]
+doc = "DT2 1.17 the reloads FUN_400484dc (project, from Temp, kit, track, parameter list; finding 384) at 0x40048726: `pea -4(a6); jsr` the release of the temporary kit loaded from the card (-8(a6)), on every path after the load. The page reload has a list of the page's parameters and copies them a halfword at a time from the temporary kit's Sound; the sound reload has none and copies the whole Sound. d2 is the result."
+
+[[hook]]
+name = "cf.project.hook.reload_release"
+site = "cf.project.site.reload_release"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = ["d2", "a6"], clobbers = ["d0-d1", "a0-a1", "ccr"] }
+mark = "D"
+users = ["core/rattle"]
+doc = "RATTLE restores its page reload's values from the temporary kit's Sound, then the hook replays the release and resumes after it."
