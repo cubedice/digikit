@@ -158,70 +158,70 @@
   },
   {
    "addend": 72,
-   "offset": 68,
+   "offset": 66,
    "section": ".text.send_window",
    "symbol": ".sec..bss.dl_link",
    "type": "cf.32"
   },
   {
    "addend": 72,
-   "offset": 82,
+   "offset": 80,
    "section": ".text.send_window",
    "symbol": ".sec..bss.dl_link",
    "type": "cf.32"
   },
   {
    "addend": 4,
-   "offset": 96,
+   "offset": 94,
    "section": ".text.send_window",
    "symbol": ".sec..bss.dl_link",
    "type": "cf.32"
   },
   {
    "addend": 68,
-   "offset": 102,
+   "offset": 100,
    "section": ".text.send_window",
    "symbol": ".sec..bss.dl_link",
    "type": "cf.32"
   },
   {
    "addend": 8,
-   "offset": 112,
+   "offset": 110,
    "section": ".text.send_window",
    "symbol": ".sec..bss.dl_link",
    "type": "cf.32"
   },
   {
    "addend": 32,
-   "offset": 120,
+   "offset": 118,
    "section": ".text.send_window",
    "symbol": ".sec..bss.dl_link",
    "type": "cf.32"
   },
   {
    "addend": 12,
-   "offset": 126,
+   "offset": 124,
    "section": ".text.send_window",
    "symbol": ".sec..bss.dl_link",
    "type": "cf.32"
   },
   {
    "addend": 56,
-   "offset": 138,
+   "offset": 136,
    "section": ".text.send_window",
    "symbol": ".sec..bss.dl_link",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 144,
+   "offset": 142,
    "section": ".text.send_window",
    "symbol": ".sec..bss.dl_link",
    "type": "cf.32"
   },
   {
    "addend": 16,
-   "offset": 150,
+   "offset": 148,
    "section": ".text.send_window",
    "symbol": ".sec..bss.dl_link",
    "type": "cf.32"
@@ -616,13 +616,6 @@
    "offset": 68,
    "section": ".text.dl_send_tagged",
    "symbol": ".sec..text.dl_send_win",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 72,
-   "section": ".text.dl_send_buf",
-   "symbol": ".sec..text.dl_send_tagged",
    "type": "cf.32"
   },
   {
@@ -1308,10 +1301,10 @@
   },
   {
    "align": 2,
-   "hex": "2f022f2f00084eb900000000588f4a8066000088222f000c74045381b481657e7203c2af00184a8166744aaf0018676e222f00100c810002000064624aaf0014675c22390000000074ffb4816750528123c100000000222f000c242f001442b90000000023c100000000222f001023c200000000740442b90000000023c100000000222f0018e48942b90000000023c20000000023c100000000241f4e7570fe60f8",
+   "hex": "2f022f2f00084eb900000000588f4a8066000086222f000c5381e489667e7203c2af00184a8166744aaf0018676e222f00100c810002000064624aaf0014675c22390000000074ffb4816750528123c100000000222f000c242f001442b90000000023c100000000222f001023c200000000740442b90000000023c100000000222f0018e48942b90000000023c20000000023c100000000241f4e7570fe60f8",
    "kind": "text",
    "name": ".text.send_window",
-   "size": 162
+   "size": 160
   },
   {
    "align": 2,
@@ -1406,13 +1399,6 @@
   },
   {
    "align": 2,
-   "hex": "598f222f0008701f206f000c2eaf0010b0816538b1fc00000fff6230203c00001000908871c0e588b0af0014651e700ce1a920082f57001080812f40000c70052f400008588f4ef90000000070fe588f4e75",
-   "kind": "text",
-   "name": ".text.dl_send_buf",
-   "size": 82
-  },
-  {
-   "align": 2,
    "hex": "222f0004202f00084a81660470ff4e75b2b90000000066f44a8067f02f004eb900000000588f5580e288661420390000000080b90000000057c07100448060ce428060ca",
    "kind": "text",
    "name": ".text.dl_poll_tagged",
@@ -1489,7 +1475,7 @@
    "size": 102
   }
  ],
- "source_sha256": "89482335b9930fa524f474cd0c1e07eb778e5bf4dadca8fb4a78ebf7b9274201",
+ "source_sha256": "d4a54a3d451060dd31c55792a9d36fd1d384fb790818c044fbcd9430bba374ba",
  "symbols": [
   {
    "global": false,
@@ -1543,12 +1529,6 @@
    "global": false,
    "name": ".sec..text.dl_send",
    "section": ".text.dl_send",
-   "value": 0
-  },
-  {
-   "global": false,
-   "name": ".sec..text.dl_send_tagged",
-   "section": ".text.dl_send_tagged",
    "value": 0
   },
   {
@@ -1687,12 +1667,6 @@
    "global": true,
    "name": "dl_send",
    "section": ".text.dl_send",
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "dl_send_buf",
-   "section": ".text.dl_send_buf",
    "value": 0
   },
   {
@@ -1868,8 +1842,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "1078",
-  "isa_check": "350127f90ccc68e406e0a3db98546a5c7746114f11216a1d9627b7ef0a9f0a57",
+  "instructions_redecoded": "1049",
+  "isa_check": "017cdd9d8d6fb35fe41e3b11f67c07d78c374520cc8f561fb93d80dcc219acff",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

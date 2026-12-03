@@ -1,6 +1,6 @@
 """core/dsp-link (docs/findings/31-dsp-link.md): static checks of the module against the two stock images, the
-ColdFire half (dl_send, dl_poll, dl_tick) on the native ColdFire core, and the window dispatch of the DSP half (windows 3,
-4 and 5) on the SHARC core. The whole channel runs in the coupled emulator: `uv run python -m tools.patchkit.pk_dsplink
+ColdFire half (dl_send, dl_poll, dl_tick) on the native ColdFire core, and the window dispatch of the DSP half (windows 3
+and 4) on the SHARC core. The whole channel runs in the coupled emulator: `uv run python -m tools.patchkit.pk_dsplink
 proof` (tools/patchkit/pk_dsplink.py).
 
 Skips what needs a stock firmware or the m68k toolchain when they are absent."""
@@ -798,7 +798,7 @@ def test_window_transfers_carry_the_window_and_refuse_bad_arguments(machine, bui
     assert (w[1] & 0x1FFFF, (w[1] >> 17) & 0xFF, (w[1] >> 25) & 1) == (5, 2, 1)
     bad = [
         [0, 0, src, 8],  # window 0 is dl_send's
-        [6, 0, src, 8],  # no window 6 (5, the module buffers, is the last)
+        [5, 0, src, 8],  # no window 5 (4, the V2 registration data, is the last)
         [1, 0, src, 0],
         [1, 0, src, 6],
         [1, 0x20000, src, 4],
@@ -816,8 +816,8 @@ def wire_window(w0: int) -> int:
 def test_both_sides_agree_on_the_idx_and_window_bits():
     c = (MOD / "src/cf/dsp-link.c").read_text()
     s = (MOD / "src/dsp/dsp-link.inc").read_text()
-    # the sender: 13 idx bits (at most 8192 chunks), windows up to 5, bit 29 the window's third bit
-    assert define(c, "DL_MAX_CHUNKS") == 1 << 13 and define(c, "DL_WIN_LAST") == 5
+    # the sender: 13 idx bits (at most 8192 chunks), windows up to 4, bit 29 the window's third bit
+    assert define(c, "DL_MAX_CHUNKS") == 1 << 13 and define(c, "DL_WIN_LAST") == 4
     assert "((l->win & 3u) << 30) | ((l->win >> 2) << 29)" in c
     # the receiver: the same fields
     assert "R13 = FEXT R10 BY 16:13;" in s
@@ -831,7 +831,6 @@ def test_both_sides_agree_on_the_idx_and_window_bits():
     [
         (3, 3 << 30),  # the stats control: upstream's header, bit 29 clear
         (4, 1 << 29),  # the V2 registration data: bit 29 alone
-        (5, 1 << 30 | 1 << 29),  # the module buffers: bits 29 and 30
     ],
 )
 @pytest.mark.parametrize("entry", ["dl_send_win", "dl_send_tagged"])
@@ -856,15 +855,15 @@ def test_stats_and_v2_windows_have_headers_of_their_own(
 
 @pytest.mark.integration
 @needs_gcc
-def test_no_entry_takes_a_window_past_the_module_buffers(machine, built):
+def test_no_entry_takes_a_window_past_the_v2_window(machine, built):
     src, lease, ticket = DATA + 0x4000, DATA + 0x5000, DATA + 0x5100
     calls = [call(built, "dl_claim", [lease])]
-    for win in (6, 7, 8, 0xFFFFFFFF):
+    for win in (5, 6, 7, 8, 0xFFFFFFFF):
         calls += [
             call(built, "dl_send_owned", [1, win, 0, src, 4, ticket], [(ticket, 4)]),
         ]
     calls.append(call(built, "dl_release", [1]))
-    for win in (6, 7, 8):
+    for win in (5, 7, 8):
         calls += [
             call(built, "dl_send_win", [win, 0, src, 4]),
             call(built, "dl_send_tagged", [win, 0, src, 4, ticket], [(ticket, 4)]),
@@ -873,8 +872,8 @@ def test_no_entry_takes_a_window_past_the_module_buffers(machine, built):
         call(built, "dl_send_tagged", [4, 0, src, 4, ticket], [(ticket, 4)])
     )  # the last window, so the refusals above consumed no identity
     r = run(machine, built, {src: b"abcd", ticket: b"\xcc" * 4}, calls)
-    assert r[0].d0 == 0 and r[5].d0 == 0
-    refused = r[1:5] + r[6:-1]
+    assert r[0].d0 == 0 and r[6].d0 == 0
+    refused = r[1:6] + r[7:-1]
     assert [x.d0 for x in refused] == [0xFFFFFFFE] * len(refused)
     assert all(x.reads[0] == b"\xcc" * 4 for x in refused if x.reads)
     assert r[-1].d0 == 0 and r[-1].reads[0] == struct.pack(">I", 1)
@@ -882,36 +881,7 @@ def test_no_entry_takes_a_window_past_the_module_buffers(machine, built):
 
 @pytest.mark.integration
 @needs_gcc
-def test_a_module_buffer_send_names_the_buffer_and_the_word(machine, built):
-    """dl_send_buf: window 5, the buffer in bits 12-16 of the destination and the word in bits 0-11; the DSP checks the rest."""
-    ln, src, ticket = built.symbols["dl_link"], DATA + 0x4000, DATA + 0x5000
-    tick = call(built, "dl_tick", [0x802, 0, 0xABC, 0], [(ln, 72), (TXQ, 0x55E * 4)])
-    data = struct.pack("<2I", 0x11223344, 0x55667788)
-    r = run(
-        machine,
-        built,
-        {src: data, ticket: b"\xcc" * 4},
-        [call(built, "dl_send_buf", [2, 3, src, 8, ticket], [(ticket, 4)]), tick],
-    )
-    assert r[0].d0 == 0 and r[0].reads[0] == struct.pack(">I", 1)
-    assert link_of(built, r[1])["win"] == 5
-    w = tail_words(r[1].reads[1], 0x402, 174)
-    assert wire_window(w[0]) == 5
-    assert (w[1] & 0x1FFFF, (w[1] >> 17) & 0xFF) == (2 << 12 | 3, 2)
-    assert w[2:4] == [0x11223344, 0x55667788]
-    bad = [
-        [32, 0, src, 4, ticket],  # 32 buffers: 5 bits
-        [0, 4096, src, 4, ticket],  # 4096 words: 12 bits
-        [0, 4095, src, 8, ticket],  # the second word would be past them
-        [0, 0, src, 4, 0],  # no ticket output
-    ]
-    res = run(machine, built, {}, [call(built, "dl_send_buf", a) for a in bad])
-    assert [x.d0 & 0xFFFFFFFF for x in res] == [0xFFFFFFFE] * len(bad)
-
-
-@pytest.mark.integration
-@needs_gcc
-@pytest.mark.parametrize("window", [0, 3, 4, 5])
+@pytest.mark.parametrize("window", [0, 3, 4])
 def test_the_last_chunk_number_leaves_bit_29_to_the_window(machine, built, window):
     """idx is 13 bits: chunk 8191, the last one a transfer may have, does not reach bit 29."""
     ln, src = built.symbols["dl_link"], DATA + 0x4000
@@ -1165,7 +1135,7 @@ def test_tagged_rejections_preserve_identity_and_caller_output(machine, built):
     src, ticket, output = DATA + 0x4000, DATA + 0x5000, DATA + 0x5100
     calls = [
         call(built, "dl_send_tagged", [3, 0, src, 4, 0]),
-        call(built, "dl_send_tagged", [6, 0, src, 4, ticket], [(ticket, 4)]),
+        call(built, "dl_send_tagged", [5, 0, src, 4, ticket], [(ticket, 4)]),
         call(built, "dl_poll_tagged", [0, output], [(output, 28)]),
         call(built, "dl_send_tagged", [0, AREA, src, 4, ticket], [(ticket, 4)]),
         call(built, "dl_send_tagged", [3, 0, src, 4, ticket], [(ticket, 4)]),
@@ -1529,8 +1499,6 @@ def test_stats_pages_in_the_acknowledgement_slot_go_to_the_runtime_feed(machine,
 RX, REPLY, FRAME, ROWS, BACK = 0x20010000, 0x20020000, 0x20030000, 0x20040000, 0xB9F000
 # the provider's word count constant (`_dl_iwords` holds its address)
 COUNT_AT = ROWS + 0x100
-# the table of the module buffers (`_dl_win5_base`): a row of 2 words a buffer, its byte address and its word count
-BUFS = ROWS + 0x200
 SENTINEL = 0xDEADBEEF
 
 
@@ -1564,10 +1532,9 @@ def dsp_tail(request):
     return dev, obj, syms, initial, externs
 
 
-def dsp_chunk(dsp_tail, win, off, payload, rows=ROWS, count=16, bufs=()):
+def dsp_chunk(dsp_tail, win, off, payload, rows=ROWS, count=16):
     """One block of the tail with a single chunk (transfer 1, chunk 0, not the last) into window `win` in the ring. The image has a V2 provider:
-    its rows at `rows` (0: none), its word count `count` (None: `_dl_iwords` is 0), and the module buffers `bufs` ((byte address, words) each).
-    Returns the reads and the data symbols."""
+    its rows at `rows` (0: none), its word count `count` (None: `_dl_iwords` is 0). Returns the reads and the data symbols."""
     from tools.patchkit import pk_sharc
 
     dev, obj, syms, initial, externs = dsp_tail
@@ -1576,7 +1543,6 @@ def dsp_chunk(dsp_tail, win, off, payload, rows=ROWS, count=16, bufs=()):
         0xB90000,
         externs
         | {"_dl_irows": rows, "_dl_iwords": 0 if count is None else COUNT_AT}
-        | {"_dl_win5_base": BUFS if bufs else 0, "_dl_win5_rows": len(bufs)}
         | syms,
     )
     w0 = MAGIC | (win & 3) << 30 | (win >> 2) << 29
@@ -1589,8 +1555,6 @@ def dsp_chunk(dsp_tail, win, off, payload, rows=ROWS, count=16, bufs=()):
     dm.update({ROWS // 4 - 1 + i: SENTINEL for i in range(18)})
     if count is not None:
         dm[COUNT_AT // 4] = count
-    for i, (base, words_of) in enumerate(bufs):
-        dm[BUFS // 4 + 2 * i], dm[BUFS // 4 + 2 * i + 1] = base, words_of
     word = {
         n: syms[n] // 4 for n in ("_dl_stctl", "_dl_stptr", "_dl_status", "_dl_cum")
     }
@@ -1677,43 +1641,11 @@ def test_stats_window_keeps_its_three_control_words_beside_a_v2_provider(
     assert r["stptr"] == [syms["_dk_stats"] if expected[0] & 1 else 0]
 
 
-# two module buffers over the rows: buffer 0 is their words 0 to 3, buffer 1 their words 4 to 11
-TABLE = [(ROWS, 4), (ROWS + 0x10, 8)]
-
-
 @pytest.mark.integration
-@pytest.mark.parametrize(
-    "table,buf,word,n,at",
-    [
-        (TABLE, 0, 2, 2, 2),  # the last two words of buffer 0
-        (TABLE, 0, 3, 2, None),  # one word past buffer 0
-        (TABLE, 1, 6, 2, 10),  # buffer 1 starts 4 words on
-        (TABLE, 1, 7, 2, None),  # one word past buffer 1
-        (TABLE, 2, 0, 1, None),  # no buffer 2
-        (TABLE, 31, 0, 1, None),  # the last number the offset can carry
-        ([], 0, 0, 1, None),  # no module buffers in the image
-        ([(0, 8)], 0, 0, 1, None),  # a row without an address
-    ],
-)
-def test_module_buffer_window_writes_only_inside_the_named_buffer(
-    dsp_tail, table, buf, word, n, at
-):
-    payload = [0x11223344 + i for i in range(n)]
-    r, _ = dsp_chunk(dsp_tail, 5, buf << 12 | word, payload, bufs=table)
-    expected = [SENTINEL] * 18
-    if at is not None:
-        expected[1 + at : 1 + at + n] = payload
-    assert r["rows"] == expected
-    assert r["status"] == [0 if at is not None else 3]
-    assert r["cum"] == [1 if at is not None else 0]
-    assert r["stctl"] == [0, 0, 0] and r["stptr"] == [0]
-
-
-@pytest.mark.integration
-@pytest.mark.parametrize("win", [6, 7])
-def test_windows_past_the_module_buffers_refuse_every_write(dsp_tail, win):
+@pytest.mark.parametrize("win", [5, 6, 7])
+def test_windows_past_the_v2_window_refuse_every_write(dsp_tail, win):
     """Window 7 has bits 30-31 of window 3: it is neither the stats control nor the V2 rows."""
-    r, _ = dsp_chunk(dsp_tail, win, 0, [1, 7, 0], bufs=TABLE)
+    r, _ = dsp_chunk(dsp_tail, win, 0, [1, 7, 0])
     assert r["status"] == [3] and r["cum"] == [0]
     assert r["rows"] == [SENTINEL] * 18
     assert r["stctl"] == [0, 0, 0] and r["stptr"] == [0]

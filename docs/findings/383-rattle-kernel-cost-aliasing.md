@@ -439,7 +439,7 @@ placement" below keeps its layout in a real region).
 - **What moves.** It places the records, the state, the work buffers and the SIMD register save (4,560 bytes) in L1 block 2
   at `0x310000`. Finding 100 shows that block free below its cache, from `0x300000` to `0x31c000`, in the stock image; no
   DSP source of the device image's tree names an address there, and modules load into the L2 area.
-- **What stays in L2.** The stage stays, since window 5 takes a buffer the module exports, and so do the scalars and the
+- **What stays in L2.** The stage stays, since window 5 took a buffer the module exports (both went with step 4e, finding 388), and so do the scalars and the
   cabinet coefficients.
 - **Start-up.** Nothing loads L1, so the first call zeroes the range once (`_rt_l1_zero`, `_rt_l1_ready`).
 - **The question.** A device run against the L2 build tells how much of the full path's 3.1 cycles an instruction is

@@ -391,8 +391,6 @@ pub enum FKind {
     U32,
     Cstr,
     Sym,
-    /// A symbol that the entry's own module exports (checked in `apply`): a module names its own data, never another's.
-    Own,
 }
 
 impl FKind {
@@ -403,16 +401,15 @@ impl FKind {
             "u32" => FKind::U32,
             "cstr" => FKind::Cstr,
             "sym" => FKind::Sym,
-            "own" => FKind::Own,
             k => {
                 return Err(err!(
-                    "field {}: kind {k:?} is not u8, u16, u32, cstr, sym or own",
+                    "field {}: kind {k:?} is not u8, u16, u32, cstr or sym",
                     f.name
                 ));
             }
         })
     }
-    /// Bytes in a row (a cstr, a sym and an own are 32-bit words).
+    /// Bytes in a row (a cstr and a sym are 32-bit words).
     pub fn size(self) -> usize {
         match self {
             FKind::U8 => 1,
@@ -472,7 +469,7 @@ pub struct Active<'a> {
 
 impl ActiveReg<'_> {
     /// The text of a field of an entry: its value, else the field's default.
-    pub(crate) fn text(&self, fi: usize, e: &ActiveEntry) -> Result<String> {
+    fn text(&self, fi: usize, e: &ActiveEntry) -> Result<String> {
         let f = &self.def.field[fi];
         let v = e.def.fields.get(&f.name).or(f.default.as_ref()).ok_or_else(|| {
             err!(

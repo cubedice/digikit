@@ -240,6 +240,8 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
      image tick cooks the 7 settings into records, with a makeup gain linked
      to DRIVE, and sends them into `_rt_stage`. In the emulator, DRIVE 40 sits
      +5.1 dB over the dry level of a quiet sine (+22 dB before the makeup).
+     Historical: 4e replaced this link, and window 5 and the `own` kind were
+     removed from core/dsp-link and patchkit on 2026-12-02.
    - **Still open.** A helper track's blocks take the owner's record (step 1b:
      the kernel reads the track keyboard's pool map at PRE, which needs its
      words exported). The makeup's reference level (a block peak of 0.25) for
@@ -682,8 +684,8 @@ SHARC rig against the 1,040-cycle share. Neither waits for the UI.
      - **Differs from the plan:** 48 bits instead of two words; only the
        mix ramps inside a step block; an edit makes the track follow the
        edited live-kit Sound; the DSP reset tested as RATTLE's DSP state
-       wiped (core/dsp-link stops sending after a real one); window 5 stays
-       in core/dsp-link without a user.
+       wiped (core/dsp-link stops sending after a real one). Window 5 was
+       left in core/dsp-link without a user, then removed (owner, 2026-12-02).
    - **4f. Parameter locks.** The lane codes; a turn with trigs held writes
      them through `0x40054ad4` for every held step (validated first, rolled
      back on a full pattern) and marks the step edited; live recording on the

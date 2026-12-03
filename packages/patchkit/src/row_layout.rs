@@ -39,7 +39,7 @@ fn offsets(m: &Module, registry: &str) -> Result<(Vec<(String, u32)>, u32)> {
     if let Some(f) = reg
         .field
         .iter()
-        .find(|f| f.kind != "u32" && f.kind != "cstr" && f.kind != "own")
+        .find(|f| f.kind != "u32" && f.kind != "cstr")
     {
         return Err(err!(
             "{}: registry `{registry}` field `{}` is not one word (`{}`): the assembly reads whole words",

@@ -473,56 +473,6 @@ fn registry_rows_symbols_indices_and_strings() {
     assert_eq!(sym(&out, "t/a", "toys.alpha.index"), first);
 }
 
-/// The object of a content module: `rts` and the global symbol `_h`.
-fn own_obj() -> serde_json::Value {
-    json!({
-        "format": 1, "arch": "cf", "source_sha256": "0".repeat(64),
-        "sections": [{"name": ".text", "kind": "text", "align": 2, "size": 2, "hex": "4e75"}],
-        "symbols": [{"name": "_h", "section": ".text", "value": 0, "global": true}],
-        "relocs": []
-    })
-}
-
-#[test]
-fn an_own_field_takes_only_a_symbol_of_the_entry_s_module() {
-    need_image!(DT2);
-    let fw = FW.replace("kind = \"sym\"", "kind = \"own\"");
-    let obj = "[[object]]\npath = \"a.json\"\nplace = \"cf.expansion\"\n";
-    let lib = library(vec![
-        module("t/fw", "", &fw, Some(cf_obj())),
-        module(
-            "t/a",
-            "requires = [\"t/fw\"]",
-            &format!("{obj}{}", entry("alpha", "label = \"A\"\nfn = \"_h\"")),
-            Some(own_obj()),
-        ),
-        module(
-            "t/b",
-            "requires = [\"t/fw\"]",
-            &entry("gamma", "label = \"\"\nfn = \"_g\""),
-            None,
-        ),
-        module(
-            "t/c",
-            "requires = [\"t/fw\"]",
-            &entry("delta", "label = \"\"\nfn = \"_h\""),
-            None,
-        ),
-    ]);
-    let out = run(&lib, &["t/a", "t/fw"]).unwrap();
-    let t = read_cf(&out, sym(&out, "t/fw", "toys.rows"), 16);
-    assert_eq!(be32(&t[8..]) as u64, sym(&out, "t/a", "_h"));
-    // the framework's symbol and another content module's symbol are refused
-    expect_err(
-        run(&lib, &["t/b", "t/fw"]),
-        "\"_g\" is not a symbol that t/b exports",
-    );
-    expect_err(
-        run(&lib, &["t/c", "t/a", "t/fw"]),
-        "\"_h\" is not a symbol that t/c exports",
-    );
-}
-
 #[test]
 fn a_terminator_registry_has_a_zero_row_behind_the_entries() {
     need_image!(DT2);

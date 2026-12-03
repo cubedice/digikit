@@ -22,8 +22,7 @@
 //
 // Wire format of a chunk (little-endian words of the ring; the ColdFire writes the halves, low half first):
 //   w0  bits 0-15 DL_MAGIC, bits 16-28 idx (chunk number, 0 for the first of a transfer; a transfer has at most 8192 chunks), bits 29-31 win
-//       (the window: bits 30-31 its low two bits, bit 29 its third; windows 0 to 3 leave bit 29 clear, window 4 is bit 29 alone,
-//       window 5 bits 29 and 30)
+//       (the window: bits 30-31 its low two bits, bit 29 its third; windows 0 to 3 leave bit 29 clear, window 4 is bit 29 alone)
 //   w1  bits 0-16 off (destination, in words from the start of the window), bits 17-24 n (payload words),
 //       bit 25 LAST, bit 26 END (stop acknowledging), bits 27-31 xid (transfer id, 1..31)
 // Windows: 0 is the slot block `_dl_slots` (words 0 to 15, DK_SLOTS of sdk/dsp/contract/dk_stub.inc) followed by _dl_area (DL_AREA_WORDS - DK_SLOTS words, from word 16; a chunk that starts in the slots must end there; the window is DL_AREA_WORDS long); 1 is the first row registry (_dl_win1_base, 24 * _dl_win1_rows words: a row is 24 words), which the digikit
@@ -32,9 +31,7 @@
 // when their registry is not in the image (the externs are 0). Window 3 is the stats control (P8d, below): 3 words, `_dl_stctl`.
 // Window 4 is the optional V2 registration data (core/instrument-registry): `_dl_irows` is its 4-aligned byte address, `_dl_iwords` the address of
 // its word count (1 to DL_AREA_WORDS). An absent or invalid provider refuses every write. A transfer ACK confirms the bytes only, not V2 initialization.
-// Window 5 is the module buffers: a module sends into a DSP buffer that it exports itself. `_dl_win5_base` is the table of the registry `link_buffers`
-// (patchkit; a row of 2 words a buffer: its byte address and its word count), `_dl_win5_rows` the number of buffers (0: none in the image). Bits 12-16
-// of off are the buffer, bits 0-11 the word in it; a chunk must end inside the buffer. Windows 6 and 7 refuse every write.
+// Windows 5 to 7 refuse every write.
 //   w2 ... w(n+1)  the payload
 //   w(n+2)  check = s1 XOR s2 over w0 ... w(n+1), where s1 += w and s2 += s1 for each word w (both start at 0)
 // A chunk is taken when xid and magic are right, idx equals the number of chunks taken so far (cum) and the check holds.
@@ -115,8 +112,6 @@
 .EXTERN _dl_win1_rows;
 .EXTERN _dl_win2_base;
 .EXTERN _dl_win2_rows;
-.EXTERN _dl_win5_base;
-.EXTERN _dl_win5_rows;
 .EXTERN _dl_irows;
 .EXTERN _dl_iwords;
 .EXTERN _dv_diag;
@@ -237,28 +232,10 @@ _dl_win3:
     R3 = DL_STATS_CTL_WORDS;              // window 3: the stats control words
     R4 = _dl_stctl;
     JUMP _dl_wdone;
-_dl_win5:
-    R3 = 5;
-    COMP(R0, R3);
-    IF NE JUMP _dl_range;                 // windows 6 and 7: none
-    R3 = FEXT R6 BY 12:5;                 // window 5, the module buffers: off bits 12-16 the buffer
-    R4 = _dl_win5_rows;                   // the buffers of the image (0: none)
-    COMP(R3, R4);
-    IF GE JUMP _dl_range;
-    R3 = LSHIFT R3 BY 3;                  // a row is 8 bytes: the buffer's byte address, its word count
-    R4 = _dl_win5_base;
-    R3 = R3 + R4;
-    I2 = R3;
-    R4 = DM(I2, M6);                      // the buffer (M6 = 1: one word on)
-    R3 = DM(I2, M5);                      // its words
-    R6 = FEXT R6 BY 0:12;                 // the word in the buffer: the chunk must end inside it (below)
-    R4 = PASS R4;
-    IF EQ JUMP _dl_range;
-    JUMP _dl_wdone;
 _dl_win4:
     R3 = 4;
     COMP(R0, R3);
-    IF NE JUMP _dl_win5;
+    IF NE JUMP _dl_range;                 // windows 5 to 7: none
     R3 = _dl_iwords;                      // window 4: the V2 registration data (0 when core/instrument-registry is not in the image)
     R3 = PASS R3;
     IF EQ JUMP _dl_range;

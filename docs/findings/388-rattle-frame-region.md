@@ -126,7 +126,8 @@ RATTLE's update is refused; a CORS past 149 is refused too.
   change passes a wet track through dry at RT_STEP a block, both ways. State words 25..31 hold the parameters now, their motion and the
   pass through dry.
 - *Removed:* RATTLE's window-5 buffer `_rt_stage` and its `link_buffers` entry, the publish (`_rt_ready`, `_rt_publish`), `src/cf/link.c` and
-  the ColdFire cook in the image. Window 5 stays in core/dsp-link, now without a user.
+  the ColdFire cook in the image. Window 5 stayed in core/dsp-link without a user until the owner had it removed (2026-12-02): the
+  registry `link_buffers`, `dl_send_buf`, the DSP's window-5 dispatch and patchkit's field kind `own` are gone (finding 382's note).
 
 ## Step 4e: proof [D]
 

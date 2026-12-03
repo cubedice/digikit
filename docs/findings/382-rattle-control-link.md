@@ -10,7 +10,14 @@ Digitakt II OS 1.17, 2026-12-01. Tested on the host, on the ColdFire and SHARC c
 the emulator with the SHARC core. Nothing here ran on hardware. Marks as in `docs/FINDINGS.md`: every result is **[D]**
 unless it is marked **[O]**.
 
-## Module buffers: core/dsp-link window 5
+> **Historical (2026-12-02).** This control link is gone. core/rattle's step 4e ([finding 388](388-rattle-frame-region.md))
+> sends a track's values in the block frame and cooks them on the SHARC, so the window-5 link, `_rt_stage`, `src/cf/link.c`
+> and the ColdFire cooking were removed there. No other module used window 5, so on the owner's word ("remove") core/dsp-link
+> lost it as well: the registry `link_buffers`, `dl_send_buf`, the DSP's window-5 dispatch and its `_dl_win5_base` /
+> `_dl_win5_rows` externs, and patchkit's field kind `own`. Windows 5 to 7 are refused again, as before this finding. The
+> sections below describe the code as it was; the byte-order and makeup results still hold.
+
+## Module buffers: core/dsp-link window 5 (removed)
 
 The four windows of the link were all taken, and a module could not send into its own DSP data. Window 5 is the module
 buffers:
@@ -121,7 +128,7 @@ change count moved; everything after that is the image's own code.
 
 ## Open **[O]**
 
-- **The runtime's own poll.** The runtime's link queue polls the untagged state. A module transfer that starts after a
+- **The runtime's own poll** (moot since window 5 was removed). The runtime's link queue polls the untagged state. A module transfer that starts after a
   runtime transfer has drained, but before the runtime's next poll, is read by the runtime as its own. Only a module
   transfer that fails would then fail the runtime's request, and that needs a link that has stopped anyway. A tagged
   poll in the runtime's transport would close it.
