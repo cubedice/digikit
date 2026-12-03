@@ -29819,7 +29819,7 @@
   },
   {
    "align": 2,
-   "hex": "518f2f0a2f022448206f001420504a8867444aaf001c672a428072e1b2af001c637a4a80661c202f001c06800000001f74f0c4802f42000c2f024e90588f4a80665e70012540000270013480200a241f245f508f4e754a2f001b6736223c00064020203c0006e0204aaf001c67d4b2af001c65ce0680000000002f4000084a80675c242f00082542000225410006424060b8223c0006e020428060cc70016082220006810000000f74f0c4812f420008d0af000c90822f0042a72f024eb9000000004fef000c4a826714222f001c06810000000f70f0c280b2af001c64a47202254100026000ff62",
+   "hex": "518f2f0a2f022448206f001420504a8867444aaf001c672a428072e1b2af001c637a4a80661c202f001c06800000001f74f0c4802f42000c2f024e90588f4a80665e70012540000270013480200a241f245f508f4e754a2f001b6736223c00072020203c0006e0204aaf001c67d4b2af001c65ce0680000000002f4000084a80675c242f00082542000225410006424060b8223c0006e020428060cc70016082220006810000000f74f0c4812f420008d0af000c90822f0042a72f024eb9000000004fef000c4a826714222f001c06810000000f70f0c280b2af001c64a47202254100026000ff62",
    "kind": "text",
    "name": ".text._RNvMNtNtCs5oQtMhJX9PG_4dkrt6memory14runtime_memoryINtB2_13RuntimeMemoryNtNtB4_13device_source12DeviceSourceE3fitB6_",
    "size": 232
@@ -33357,7 +33357,7 @@
    "hex": "",
    "kind": "bss",
    "name": ".bss.DKRT_RESERVE",
-   "size": 860224
+   "size": 917568
   },
   {
    "align": 1,
@@ -35075,7 +35075,7 @@
    "size": 24
   }
  ],
- "source_sha256": "7ba320ed1f7ccbff0f1b015d4fe1385dff429c1ac8c90732a57bf839db50f126",
+ "source_sha256": "1b94efa03c3b16eef6cdd42832449b6bc5aa7793e035b1593961a6ef8dcbc855",
  "symbols": [
   {
    "global": false,
@@ -41393,7 +41393,7 @@
  "toolchain": {
   "exports": "DKRT_AUX_TASK DKRT_BOOT DKRT_CARD DKRT_CRASH DKRT_DSP_STOPPED DKRT_HEALTH DKRT_HOST_DIR DKRT_INSTRUMENT_BINDING DKRT_INSTRUMENT_FILE DKRT_INSTRUMENT_LOAD DKRT_INSTRUMENT_SESSION DKRT_INSTRUMENT_WORDS DKRT_IO_TASK DKRT_LOG DKRT_LOG_COUNT DKRT_MAILBOX DKRT_MEM DKRT_MENUS DKRT_MENU_OBJS DKRT_MODULE_RUNTIME DKRT_PATHS DKRT_PD_CUT DKRT_POLLS DKRT_POLL_OWNER DKRT_RESERVE DKRT_SAVE_MODE DKRT_SDK_BUF DKRT_SECBUF DKRT_SESSION_IDLE DKRT_SET DKRT_SETTINGS DKRT_SETTINGS_HDR DKRT_STABLE_BLOCKS DKRT_STAGE DKRT_STATE DKRT_STORE_CAP DKRT_STORE_FP DKRT_STORE_PEEK DKRT_UI_START DKRT_UNLOAD_OBSERVERS DKRT_UPLOAD_BUF DKRT_UPLOAD_COUNT DKRT_UPLOAD_CUT DKRT_UPLOAD_DROPPED DKRT_UPLOAD_FLIP DKRT_UPLOAD_LAST DKRT_UPLOAD_TEAR DKRT_UPLOAD_WRITES dk_debug_log_sink_set dk_log_event dk_sink_set dk_span_sink_set dkrt_aux_run dkrt_aux_wait dkrt_blocks dkrt_boot dkrt_boot_info dkrt_boot_name dkrt_capacity dkrt_ctx_owner dkrt_diag dkrt_exc dkrt_fit dkrt_fx dkrt_health dkrt_heap_refresh dkrt_image_file_abort dkrt_image_file_close dkrt_image_file_create dkrt_image_file_write dkrt_instrument_generation dkrt_instrument_type dkrt_io_post_image dkrt_io_wake dkrt_job_cancel dkrt_job_post dkrt_live dkrt_live_state dkrt_load dkrt_menu_built dkrt_menu_release dkrt_midi_rx dkrt_module dkrt_module_header dkrt_phase dkrt_poll_add dkrt_poll_remove dkrt_record_name dkrt_restart dkrt_scan dkrt_scan_reads dkrt_selection_get dkrt_selection_set dkrt_service_query dkrt_settings_flush dkrt_settings_get dkrt_settings_put dkrt_speed_flags dkrt_status dkrt_store_lease dkrt_store_read dkrt_store_stat dkrt_store_unlease dkrt_tick dkrt_ui_settings_rows dkrt_unload_observer_add dkrt_unload_observer_remove",
   "instructions_redecoded": "38882",
-  "isa_check": "aa82ba000417013b244829c387ebda2cf982dfeaa86297cf2e89cf221a86e0d6",
+  "isa_check": "ca5c0bb5d176fe51b2dd4826f044fb89212911741ce9c09e38aacccb6417e95f",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",
