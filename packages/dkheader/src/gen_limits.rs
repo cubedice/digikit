@@ -331,10 +331,10 @@ pub const RES_DSP_COST_FX: u32 = 6;
 pub const POOL_DSP_COST_FX: (u32, u32) = (0x4d22c733, 0xe85c3338);
 pub const RES_INSTRUMENT_ROWS: u32 = 7;
 /// The pool `instrument.rows` that `INSTRUMENT_ROWS` claims in header table version 4: (`name_hash` of the owner, of the pool name).
-pub const POOL_INSTRUMENT_ROWS: (u32, u32) = (crate::name_hash("instrument"), crate::name_hash("rows"));
+pub const POOL_INSTRUMENT_ROWS: (u32, u32) = (0x9a67fb30, 0x2a37b398);
 pub const RES_INSTRUMENT_TRACKS: u32 = 8;
 /// The pool `instrument.tracks` that `INSTRUMENT_TRACKS` claims in header table version 4: (`name_hash` of the owner, of the pool name).
-pub const POOL_INSTRUMENT_TRACKS: (u32, u32) = (crate::name_hash("instrument"), crate::name_hash("tracks"));
+pub const POOL_INSTRUMENT_TRACKS: (u32, u32) = (0x9a67fb30, 0x50b1805d);
 /// The resources of a module's `uses` in the order of their ids: (id, name).
 pub const RESOURCES: [(u32, &str); 8] = [
     (RES_MACHINE_ROWS, "machine_rows"),

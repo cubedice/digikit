@@ -1241,6 +1241,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkmidi-host"
+version = "0.1.0"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "dkprof"
 version = "0.1.0"
 dependencies = [
@@ -1311,6 +1318,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-svc-instrument"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+]
+
+[[package]]
 name = "dkrt-svc-lfo"
 version = "0.1.0"
 dependencies = [
@@ -1344,6 +1359,14 @@ dependencies = [
  "dkrt-sdk",
  "dkrt-svc-rt",
  "dkrt-test-support",
+]
+
+[[package]]
+name = "dkrt-svc-relay"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
 ]
 
 [[package]]
@@ -1385,6 +1408,14 @@ dependencies = [
  "dkrt-svc-rows",
  "dkrt-svc-rt",
  "dkrt-test-support",
+]
+
+[[package]]
+name = "dkrt-svc-track-keyboard"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
 ]
 
 [[package]]

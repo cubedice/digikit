@@ -3,7 +3,7 @@
 //! the card packed with a port file; there is no bind), and the checks of the link. The tests skip without the m68k-elf toolchain or the Rust-for-ColdFire
 //! toolchain.
 
-use dkneeds::keys::{Keys, name_hash};
+use dkheader::{PackageHeader, name_hash};
 use patchkit::build::toolchain::{Env, TempDir};
 use patchkit::build::{self, BuildOptions, rust};
 use patchkit::dkm::Dkm;
@@ -129,7 +129,7 @@ fn a_service_object_with_c_and_assembler_sources_builds_packs_and_checks_against
     let bytes = std::fs::read(&out).unwrap();
     let dkm = Dkm::parse(&bytes).unwrap();
     assert_eq!(dkm.role, 1);
-    let k = Keys::parse(&dkm.register).unwrap();
+    let k = PackageHeader::parse(&dkm.register).unwrap();
     assert_eq!(
         k.provides().collect::<Vec<_>>(),
         vec![(name_hash("svc-test"), dkm.version)]

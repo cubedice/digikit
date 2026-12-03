@@ -83,7 +83,7 @@
     "dn2": {
       "id": 2,
       "limits": {
-        "arena_bytes": 524288,
+        "arena_bytes": 450560,
         "dsp_area_bytes": 327680,
         "dsp_tail_off": 2688,
         "dsp_tail_words": 15,
@@ -106,14 +106,14 @@
         "shortcut_bindings": 16,
         "span_clock": 4228317196,
         "span_clock_hz": 132000000,
-        "stage_bytes": 131072,
+        "stage_bytes": 109568,
         "tracks": 16
       }
     },
     "dt2": {
       "id": 1,
       "limits": {
-        "arena_bytes": 524288,
+        "arena_bytes": 450560,
         "dsp_area_bytes": 524288,
         "dsp_tail_off": 2052,
         "dsp_tail_words": 174,
@@ -136,14 +136,14 @@
         "shortcut_bindings": 16,
         "span_clock": 4228317196,
         "span_clock_hz": 132000000,
-        "stage_bytes": 131072,
+        "stage_bytes": 109568,
         "tracks": 16
       }
     },
     "st": {
       "id": 3,
       "limits": {
-        "arena_bytes": 524288,
+        "arena_bytes": 450560,
         "dsp_voices": 0,
         "fx_slots": 0,
         "id": 3,
@@ -163,7 +163,7 @@
         "shortcut_bindings": 16,
         "span_clock": 4228349964,
         "span_clock_hz": 132000000,
-        "stage_bytes": 131072,
+        "stage_bytes": 109568,
         "tracks": 12
       }
     }
@@ -259,6 +259,41 @@
       ],
       "service": "fx",
       "version": "0.9.0"
+    },
+    {
+      "hash": "0x9a67fb30",
+      "manifest": "services/instrument/dks/module.toml",
+      "pools": [
+        {
+          "aggregate": "sum",
+          "capacity": null,
+          "draws_from": null,
+          "hash": "0x2a37b398",
+          "id": "instrument.rows",
+          "label": "INST",
+          "limit": 8,
+          "limit_kind": "budget",
+          "name": "rows",
+          "scale": null,
+          "unit": "types"
+        },
+        {
+          "aggregate": "sum",
+          "capacity": null,
+          "draws_from": null,
+          "hash": "0x50b1805d",
+          "id": "instrument.tracks",
+          "label": "ITRK",
+          "limit": 4,
+          "limit_kind": "budget",
+          "name": "tracks",
+          "scale": null,
+          "unit": "tracks"
+        }
+      ],
+      "records": [],
+      "service": "instrument",
+      "version": "0.1.0"
     },
     {
       "hash": "0x5768d068",
@@ -437,6 +472,14 @@
       "version": "0.13.6"
     },
     {
+      "hash": "0x16b481c2",
+      "manifest": "services/relay/dks/module.toml",
+      "pools": [],
+      "records": [],
+      "service": "relay",
+      "version": "0.1.0"
+    },
+    {
       "hash": "0x5c26f3bc",
       "manifest": "services/samples/dks/module.toml",
       "pools": [],
@@ -475,6 +518,14 @@
       ],
       "service": "shortcuts",
       "version": "0.10.5"
+    },
+    {
+      "hash": "0x7db3e75a",
+      "manifest": "services/track-keyboard/dks/module.toml",
+      "pools": [],
+      "records": [],
+      "service": "track-keyboard",
+      "version": "0.1.0"
     }
   ],
   "tables": [

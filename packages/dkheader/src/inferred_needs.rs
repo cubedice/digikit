@@ -123,7 +123,7 @@ pub fn arena_block(n: u32) -> Option<u32> {
     (n.checked_add(15)? & !15).checked_add(ARENA_HDR)
 }
 
-fn word<B: Bytes>(src: &mut B, at: u32) -> Result<u32, Error> {
+pub(crate) fn word<B: Bytes>(src: &mut B, at: u32) -> Result<u32, Error> {
     let mut b = [0u8; 4];
     if !src.read(at, &mut b) {
         return Err(Error::Unreadable);
@@ -132,7 +132,7 @@ fn word<B: Bytes>(src: &mut B, at: u32) -> Result<u32, Error> {
 }
 
 /// `off + len` lies in `size` (the loader's `in_file`), without overflow.
-fn inside(off: u32, len: u32, size: u32) -> bool {
+pub(crate) fn inside(off: u32, len: u32, size: u32) -> bool {
     off <= size && len <= size - off
 }
 

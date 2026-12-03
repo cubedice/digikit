@@ -83,7 +83,7 @@ pub unsafe fn capacity() -> ((u32, u32, u32), (u32, u32)) {
 /// The machines file's export `dk_machines_planned_ids(selection, out)`: the `[key, number]` pairs it planned for the module at index `selection`; how many
 /// (none without the file).
 unsafe fn planned_ids(selection: u32, out: &mut [[u32; 2]; 8]) -> usize {
-    match crate::package::loader::export_addr(dkneeds::keys::name_hash("dk_machines_planned_ids")) {
+    match crate::package::loader::export_addr(dkheader::name_hash("dk_machines_planned_ids")) {
         Some(a) => {
             let f: unsafe extern "C" fn(u32, *mut u32) -> u32 = core::mem::transmute(a as usize);
             (f(selection, out.as_mut_ptr() as *mut u32) as usize).min(out.len())
@@ -94,7 +94,7 @@ unsafe fn planned_ids(selection: u32, out: &mut [[u32; 2]; 8]) -> usize {
 
 /// The machines file's export `dk_machines_id_taken(id)`: whether it has machine type `id` taken in its rows (not taken without the file).
 unsafe fn id_taken(id: u32) -> bool {
-    match crate::package::loader::export_addr(dkneeds::keys::name_hash("dk_machines_id_taken")) {
+    match crate::package::loader::export_addr(dkheader::name_hash("dk_machines_id_taken")) {
         Some(a) => {
             let f: unsafe extern "C" fn(u32) -> u32 = core::mem::transmute(a as usize);
             f(id) != 0

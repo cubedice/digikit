@@ -11,11 +11,11 @@ fn put(bytes: &mut [u8], at: usize, value: u32) {
     bytes[at..at + 4].copy_from_slice(&value.to_be_bytes());
 }
 
-/// The canonical section (`dkneeds::fixtures::v2_section`) with an image of `image_len` bytes and the relocations `fixups` (offset, flags) in
+/// The canonical section (`dkheader::fixtures::v2_section`) with an image of `image_len` bytes and the relocations `fixups` (offset, flags) in
 /// the given order. A second text range covers the image after the descriptor (64..), where the fixups are. Returns the bytes and where the
 /// image starts in them.
 fn build(image_len: usize, fixups: &[(u32, u32)]) -> (Vec<u8>, usize) {
-    let old = dkneeds::fixtures::v2_section();
+    let old = dkheader::fixtures::v2_section();
     let records = 112 + fixups.len() * 8;
     let text = records + 16;
     let image_at = (text + 16 + 15) & !15;

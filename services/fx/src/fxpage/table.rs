@@ -6,7 +6,7 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_sdk::*;
 
-/// `dkneeds::keys::name_hash` as a `const fn`: the hashes of the info entries the service looks up (`image`, `crate::phrase`).
+/// `dkheader::name_hash` as a `const fn`: the hashes of the info entries the service looks up (`image`, `crate::phrase`).
 pub(crate) const fn fnv1a(s: &[u8]) -> u32 {
     let mut h: u32 = 0x811c_9dc5;
     let mut i = 0;

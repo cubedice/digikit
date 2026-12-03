@@ -77,5 +77,5 @@ record-rules = ["dep:dkrt-svc-lfo", "dep:dkrt-svc-shortcuts", "dep:dkrt-svc-fx",
 [dev-dependencies]
 dkrt-svc-rows = { path = "../../services/rows" }
 machine = { path = "../emulator/machine" }
-# the canonical V2 instrument section of dkneeds (the packer tests of the fork's instrument sections)
-dkneeds = { path = "../dkneeds", features = ["fixtures"] }
+# the canonical V2 instrument section of dkheader (the packer tests of the fork's instrument sections)
+dkheader = { path = "../dkheader", features = ["fixtures"] }

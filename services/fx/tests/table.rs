@@ -329,7 +329,7 @@ fn the_owner_finds_the_optional_functions_of_the_image_at_its_start() {
         "phrase_sends",
     ] {
         core.info_tables
-            .push((dkneeds::keys::name_hash(name), std::vec![0]));
+            .push((dkheader::name_hash(name), std::vec![0]));
     }
     assert!(dkrt_test_support::start_boxed::<Fx>(&core).is_ok());
     assert_ne!(paint(), 0, "the painter is the hook's to call");
@@ -387,7 +387,7 @@ fn rattle_s_table_gets_the_send_page_and_the_key_list_offers_it_without_a_send_e
         let mut core = core_with_blocks(1);
         if let Some(w) = words {
             core.info_tables
-                .push((dkneeds::keys::name_hash("rattle_fx"), w.to_vec()));
+                .push((dkheader::name_hash("rattle_fx"), w.to_vec()));
         }
         assert_eq!(fxpage::bind_facts(&core, &facts(cells), [0, 0]), OK);
         rattle::setup(&core);

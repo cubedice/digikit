@@ -331,7 +331,7 @@ pub(super) fn boot_need_hash(name: &[u8]) -> Option<u32> {
         b[BOOT_NEED_PREFIX.len() + i] = if name[i] == b'-' { b'_' } else { name[i] };
         i += 1;
     }
-    Some(dkneeds::keys::name_hash_bytes(&b[..len]))
+    Some(dkheader::name_hash_bytes(&b[..len]))
 }
 
 /// Add to `out[..n]` each service of the SDK's list (`gen_services::ORDER`) that the image asks for with an info entry `boot_need_<name>`, once; the new count.
@@ -351,7 +351,7 @@ pub(crate) unsafe fn boot_needs<P: PackagePlatform>(
         if p.info(h).is_null() {
             continue;
         }
-        let svc = dkneeds::keys::name_hash_bytes(name.as_bytes());
+        let svc = dkheader::name_hash_bytes(name.as_bytes());
         if out[..n].contains(&svc) || n >= WANT_MAX {
             continue;
         }

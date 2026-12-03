@@ -205,7 +205,7 @@ instruments cannot share one DSP section. The historical rollout notes below
 describe the initial host implementation, before live registration was added.
 
 The host packer emits version 8 for V2 instruments and can still read version 7. The shipped runtime
-does not yet support it. The experimental `dkneeds::needs_of_v2` entry point can
+does not yet support it. The experimental `dkheader::needs_of_v2` entry point can
 account for its memory requirements. The outer DKM requests **machine contract 2.0**;
 the runtime still advertises 1.0, so its contract check rejects these files before
 allocation. Public module packing remains disabled pending registration/dispatch.
@@ -251,12 +251,12 @@ contents or device-specific cycle/stack admission limits. It is not a load check
 Its arena figure is the loader's V2 allocation: one block for the module's image and bss, copies of its keys table and
 of the whole DSP section, and the output buffer of the relocated DSP image, each rounded to 16; the block stays while the
 module is loaded and `arena_xfer` is 0 (CANOPY on the DT2: 279 600 bytes of arena, 150 016 of DSP area). The rules of the
-format are defined once, in `dkneeds::instrument`: the header's tables and their order, the limits, the twelve words of a
+format are defined once, in `dkheader::instrument`: the header's tables and their order, the limits, the twelve words of a
 descriptor (its flag word is 0, 1, 3 or 7), a text range and a callback. The loader's validator
 (`dkrt_sdk::instrument_section`) takes them from there and adds what only a device judges (the device word, imports,
 relocations, admission limits); it refuses a version 7 section and V1 voices or effects beside instruments, which the needs
-reader still takes. A test of the SDK crate edits every word of the canonical section (`dkneeds::fixtures::v2_section`,
-also used by the tests of `dkneeds` and patchkit) and holds both readers to one answer. The runtime's scan (the MODULES page of the DIGIKIT menu) and the
+reader still takes. A test of the SDK crate edits every word of the canonical section (`dkheader::fixtures::v2_section`,
+also used by the tests of `dkheader` and patchkit) and holds both readers to one answer. The runtime's scan (the MODULES page of the DIGIKIT menu) and the
 hosts read with it: `patchkit needs` and `dump`, the wasm `pk_needs`, and through them `dk run`, `module:check` and the
 Transfer page give a V2 file its needs. The types and the track instances of its instruments are resources like the rows:
 `INSTRUMENT_ROWS` and `INSTRUMENT_TRACKS` are fields of `Needs`, CAPACITY kinds 18 and 19 (`[capacity.kinds]`) and resources 7

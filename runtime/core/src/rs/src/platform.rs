@@ -738,7 +738,7 @@ pub unsafe fn image_ticks() {
         return;
     }
     let n = read_volatile(table.add(1));
-    if n > dkneeds::INFO_MAX {
+    if n > dkheader::INFO_MAX {
         return;
     }
     let mut i = 0;

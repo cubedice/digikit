@@ -4,7 +4,7 @@
 use crate::instrument_admission::Packed;
 use crate::instrument_descriptor::{self as descriptor, Record};
 use crate::instrument_load::MemoryRequest;
-use dkneeds::instrument as format;
+use dkheader::instrument as format;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
@@ -41,8 +41,8 @@ impl<'a> Section<'a> {
     /// address validity, exclusive ownership or callback budget enforcement.
     pub fn parse(bytes: &'a [u8], device: u32, limits: descriptor::Limits) -> Result<Self, Error> {
         if bytes.len() < format::SECTION_HEADER as usize
-            || word(bytes, 0) != dkneeds::DSP_MAGIC
-            || word(bytes, dkneeds::DSP_H_VERSION as usize) != 8
+            || word(bytes, 0) != dkheader::DSP_MAGIC
+            || word(bytes, dkheader::DSP_H_VERSION as usize) != 8
             || word(bytes, format::H_RESERVED as usize) != 0
         {
             return Err(Error::Header);

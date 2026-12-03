@@ -20,8 +20,8 @@ fn held_values_come_from_the_adapter_and_never_from_the_kit() {
     }
     let _g = crate::test_lock::hold();
     // the names the image's info table has for the functions (the assembly test of the runtime reads the table)
-    assert_eq!(HELD_HASH, dkneeds::keys::name_hash("fx_held_values"));
-    assert_eq!(PAINT_HASH, dkneeds::keys::name_hash("loop_ui_paint"));
+    assert_eq!(HELD_HASH, dkheader::name_hash("fx_held_values"));
+    assert_eq!(PAINT_HASH, dkheader::name_hash("loop_ui_paint"));
     unsafe {
         set_held(adapter as *const () as usize);
         let held = held_values(0xca1b, 15).expect("the adapter holds this effect");

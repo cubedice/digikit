@@ -8,7 +8,8 @@
 //! refuses both until it can admit them (`instrument_section::Error::Header`, `Mixed`).
 //!
 //! No allocation and no `match` on dense integers (a jump table is not ColdFire code). The rules take decoded words: each reader decodes its own bytes.
-use super::{inside, word, Bytes, Error};
+use crate::inferred_needs::{inside, word};
+use crate::{Bytes, Error};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InstrumentNeeds {

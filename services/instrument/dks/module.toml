@@ -28,6 +28,25 @@ slot = "midi_vec"
 entry = "midi_vec_table"
 when = { sample_pool = "stock" }
 
+# What the service owns (docs/plans/extensibility.md section 6): the pools of the persistent V2 instruments that a module's DSP section holds. The packer
+# writes a module's claims from its DSP section (`instrument.rows`: its instrument types, `instrument.tracks`: their track instances) and the ledger refuses
+# a shortage before the load. The limits are the host's own: the registry's rows (`dkrt_sdk::instrument_registry::MAX_ROWS`) and the instances the firmware
+# adapter's policy admits (`IP_INSTANCES` of core/instrument-play, word 2 of `instrument_runtime_policy`); a host test holds them equal. That one boot takes
+# one file of instruments stays the host's own check (`pending::occupied`, the loader's V2 admission).
+[[service.resource]]
+name = "rows"           # types of persistent V2 instruments
+limit = 8
+limit_kind = "budget"
+label = "INST"
+unit = "types"
+
+[[service.resource]]
+name = "tracks"         # their track instances
+limit = 4
+limit_kind = "budget"
+label = "ITRK"
+unit = "tracks"
+
 
 # Rust glue (src/lib.rs, src/seam.rs) with the C of the two adapters that left the image, and the generated seam (src/seam.s: the
 # vector tables, the thunks into the image, the copy of the image table). The C stays where it was, so its host tests do not move;

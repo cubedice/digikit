@@ -32,7 +32,6 @@ patch_set = "relay-track"
 rig_skip = "reads the tapes and read heads of core/relay-storage (_rtm_tracks, _rtm_tapes, _relay_pool), which the rig does not place; tests/*.rig.test.ts run it with them"
 
 [uses.dt2]
-machine_rows = 1
-param_rows = 0
-page_rows = 0
-record_bytes = 124
+"machines.param_rows" = 0
+"machines.page_rows" = 0
+"core.arena" = 124

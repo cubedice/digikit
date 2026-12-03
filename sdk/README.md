@@ -127,7 +127,7 @@ capabilities reject the load. The first supported port is DTII 1.17; these exper
 headers do not imply availability on other devices or firmware.
 
 The effect is otherwise an ordinary effect of the framework: its input and its route are
-the ones its record declares (`dk_fx_routes`), and it writes the wet signal. Its level is the
+the ones its record declares (`dk_fx_set_routes`), and it writes the wet signal. Its level is the
 control word `PH_C_MIX`; the framework keeps the row's own MIX at unity. The engine checks
 the mailbox (magic, version, size, the sequence at both ends, the owner generation) before
 it uses a word, and publishes coherent, generation-tagged status. The storage descriptor

@@ -2177,12 +2177,12 @@ pub(crate) mod tests {
         let f = pack_keys(
             Some(&object()),
             &[],
-            &dkneeds::fixtures::v2_section(),
+            &dkheader::fixtures::v2_section(),
             &opts(),
         )
         .unwrap();
-        // the canonical V2 section (dkneeds::fixtures): the reader without instruments refuses the section; this one gives what the loader's V2 path takes
-        assert!(dkneeds::needs_of(&mut &f[..]).is_err());
+        // the canonical V2 section (dkheader::fixtures): the reader without instruments refuses the section; this one gives what the loader's V2 path takes
+        assert!(dkheader::needs_of(&mut &f[..]).is_err());
         let n = needs_v2(&f).unwrap();
         assert_eq!(needs(&f).unwrap(), n.base);
         // align64(image 64 + bss 8 + two states of align8(12)); the instrument is no voice row
@@ -2193,7 +2193,7 @@ pub(crate) mod tests {
         assert_eq!(j["INSTRUMENT_TRACKS"], 2);
         // the packer wrote them as uses of the module, for the boot plan
         let parsed = Dkm::parse(&f).unwrap();
-        let table = dkneeds::keys::Keys::parse(&parsed.register).unwrap();
+        let table = dkheader::PackageHeader::parse(&parsed.register).unwrap();
         assert_eq!((table.instrument_rows(), table.instrument_tracks()), (1, 2));
         assert_eq!(j["INSTRUMENT_STATE"], 32);
         assert!(
@@ -2209,7 +2209,7 @@ pub(crate) mod tests {
         assert!(j.get("INSTRUMENT_STATE").is_none());
         assert!(!needs_text(&needs_v2(&old).unwrap()).contains("instrument_state"));
         let parsed = Dkm::parse(&old).unwrap();
-        let table = dkneeds::keys::Keys::parse(&parsed.register).unwrap();
+        let table = dkheader::PackageHeader::parse(&parsed.register).unwrap();
         assert_eq!(table.instrument_rows(), 0);
     }
 

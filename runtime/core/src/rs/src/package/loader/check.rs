@@ -346,9 +346,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         // (`service_check` refuses a DSP section).
         c.v2 = dsp_size >= 8
             && in_file(dsp_off, dsp_size, size)
-            && rd32(f.add(dsp_off as usize + dkneeds::DSP_H_MAGIC as usize)) == dkneeds::DSP_MAGIC
-            && dkneeds::instrument::is_instrument_version(rd32(
-                f.add(dsp_off as usize + dkneeds::DSP_H_VERSION as usize),
+            && rd32(f.add(dsp_off as usize + dkheader::DSP_H_MAGIC as usize)) == dkheader::DSP_MAGIC
+            && dkheader::instrument::is_instrument_version(rd32(
+                f.add(dsp_off as usize + dkheader::DSP_H_VERSION as usize),
             ));
         if c.v2 {
             let bytes = core::slice::from_raw_parts(f.add(dsp_off as usize), dsp_size as usize);

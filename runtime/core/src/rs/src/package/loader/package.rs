@@ -146,10 +146,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if j >= self.provider_count() || self.found.table_len[j] == 0 {
             return false;
         }
-        let Ok(keys) = dkneeds::keys::Keys::parse(self.found.table(j)) else {
+        let Ok(keys) = dkheader::PackageHeader::parse(self.found.table(j)) else {
             return false;
         };
-        let Some((service, _, _)) = keys.words(dkneeds::keys::tag::PROVIDES, 0) else {
+        let Some((service, _, _)) = keys.words(dkheader::tag::PROVIDES, 0) else {
             return false;
         };
         let mut want = [0u32; super::plan::WANT_MAX];

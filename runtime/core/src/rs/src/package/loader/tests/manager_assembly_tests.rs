@@ -521,13 +521,13 @@ fn a_service_the_image_asks_for_comes_up_with_an_empty_selection() {
             );
             let rec = boot_record(&[]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot_with(&rec, &capacity(&l.p));
+            rt.boot(&rec);
             assert_eq!(records::module(MAX_MODULES).used, 0, "{}", dev.name);
             clean_state();
 
             let (mut l, _plan) = planned(dev, &image, &[], &[], &[SVC_TEST]);
             let h = crate::package::loader::plan::boot_need_hash(SVC_TEST.leaf.as_bytes()).unwrap();
-            assert_eq!(h, dkneeds::keys::name_hash("boot_need_svc_test"));
+            assert_eq!(h, dkheader::name_hash("boot_need_svc_test"));
             l.p.info_entries.borrow_mut().push((h, vec![0]));
             l.reset_plan();
             l.find_providers(0);
@@ -548,7 +548,7 @@ fn a_service_the_image_asks_for_comes_up_with_an_empty_selection() {
             );
             let rec = boot_record(&[]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot_with(&rec, &capacity(&l.p));
+            rt.boot(&rec);
             assert_eq!(
                 records::module(MAX_MODULES + own[0]).used,
                 1,

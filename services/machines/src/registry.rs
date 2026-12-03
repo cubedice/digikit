@@ -37,8 +37,8 @@ pub fn set_types<C: CoreApi>(core: &C, types: RowTable) {
 /// # Safety
 /// `inf` is the registry's table; `t` is a type of its rows.
 pub(crate) unsafe fn row_used<C: CoreApi>(core: &C, types: &RowTable, inf: *const u32, t: u32, k: usize) -> bool {
-    // the name the machine row shows, read through the table that owns the row
-    let name = types.word(core, t, iw(inf, w::O_NAME) as usize / 4);
+    let row = iw(inf, w::M_ROWS) + (t - iw(inf, w::M_FIRST)) * iw(inf, w::M_ROW_SIZE);
+    let name = core.rd(row + iw(inf, w::O_NAME));
     mach_owner(core, types, k) != 0 || (name != 0 && core.rd8(name) != 0)
 }
 

@@ -4,7 +4,7 @@
 use core::mem::MaybeUninit;
 use dkheader::name_hash;
 use dkrt_abi::provider::Provider;
-use dkrt_sdk::{E_FORMAT, E_NO_REGISTRY};
+use dkrt_sdk::E_NO_REGISTRY;
 use dkrt_svc_machines::ext_info::{self, DKRT_MF_EXT};
 use dkrt_svc_machines::info::{self, w, DKRT_MF_TAB};
 use dkrt_svc_machines::machines::Machines;

@@ -74,6 +74,17 @@ impl<'a> PackageHeader<'a> {
     pub fn dsp_cost_fx(&self) -> u32 {
         self.claim_of_pool(crate::POOL_DSP_COST_FX)
     }
+
+    /// The fork's persistent V2 instruments of the module's DSP section: their types, a claim on the instrument service's pool `instrument.rows` (the
+    /// packer counts them; 0: none).
+    pub fn instrument_rows(&self) -> u32 {
+        self.claim_of_pool(crate::POOL_INSTRUMENT_ROWS)
+    }
+
+    /// Their track instances, a claim on `instrument.tracks`.
+    pub fn instrument_tracks(&self) -> u32 {
+        self.claim_of_pool(crate::POOL_INSTRUMENT_TRACKS)
+    }
 }
 
 #[cfg(test)]

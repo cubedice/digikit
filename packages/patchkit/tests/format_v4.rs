@@ -25,6 +25,7 @@ fn options(service: Option<Provided>) -> Options {
         stereo: false,
         gate: false,
         service,
+        served: vec![],
     }
 }
 

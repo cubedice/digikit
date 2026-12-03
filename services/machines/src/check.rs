@@ -1,6 +1,6 @@
 //! The load check of a `register` section: the seven steps of `Records::check` (counts, actions, native pages, device, records, owners, rows).
 use crate::native_page::{record, PageSet};
-use crate::registry::{mach_owner, row_used, KNOBS, KNOB_PARAM, MAX_MACH, MAX_PAGE, MAX_PARAM};
+use crate::registry::{mach_owner, KNOBS, KNOB_PARAM, MAX_MACH, MAX_PAGE, MAX_PARAM};
 use crate::validate::{body_len, Acc};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::{iw, rd32};

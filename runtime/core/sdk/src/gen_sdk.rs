@@ -98,7 +98,7 @@ pub mod limits {
     pub const MACHINE_ROWS: usize = 8;
     pub const PARAM_ROWS: usize = 48;
     pub const PAGE_ROWS: usize = 16;
-    pub const STAGE_BYTES: usize = 131072;
+    pub const STAGE_BYTES: usize = 109568;
     pub const PAGE_KNOBS: usize = 8;
 }
 
@@ -235,14 +235,22 @@ pub mod records {
     pub const RES_DSP_COST_FX: u32 = 6;
     /// The pool `fx.cost` that `DSP_COST_FX` claims in header table version 4: (`name_hash` of the owner, of the pool name).
     pub const POOL_DSP_COST_FX: (u32, u32) = (0x4d22c733, 0xe85c3338);
+    pub const RES_INSTRUMENT_ROWS: u32 = 7;
+    /// The pool `instrument.rows` that `INSTRUMENT_ROWS` claims in header table version 4: (`name_hash` of the owner, of the pool name).
+    pub const POOL_INSTRUMENT_ROWS: (u32, u32) = (0x9a67fb30, 0x2a37b398);
+    pub const RES_INSTRUMENT_TRACKS: u32 = 8;
+    /// The pool `instrument.tracks` that `INSTRUMENT_TRACKS` claims in header table version 4: (`name_hash` of the owner, of the pool name).
+    pub const POOL_INSTRUMENT_TRACKS: (u32, u32) = (0x9a67fb30, 0x50b1805d);
     /// The resources of a module's `uses` in the order of their ids: (id, name).
-    pub const RESOURCES: [(u32, &str); 6] = [
+    pub const RESOURCES: [(u32, &str); 8] = [
         (RES_MACHINE_ROWS, "machine_rows"),
         (RES_PARAM_ROWS, "param_rows"),
         (RES_PAGE_ROWS, "page_rows"),
         (RES_RECORD_BYTES, "record_bytes"),
         (RES_DSP_COST_VOICE, "dsp_cost_voice"),
         (RES_DSP_COST_FX, "dsp_cost_fx"),
+        (RES_INSTRUMENT_ROWS, "instrument_rows"),
+        (RES_INSTRUMENT_TRACKS, "instrument_tracks"),
     ];
 }
 
@@ -443,9 +451,11 @@ pub mod proto {
     pub const CAPK_DSP_COST: u8 = 15;
     pub const CAPK_DSP_VOICES: u8 = 16;
     pub const CAPK_PACKAGE: u8 = 17;
-    pub const CAPK_HEAP: u8 = 18;
+    pub const CAPK_INSTRUMENT_ROWS: u8 = 18;
+    pub const CAPK_INSTRUMENT_TRACKS: u8 = 19;
+    pub const CAPK_HEAP: u8 = 20;
     /// Every CAPACITY kind in the order of its number: the runtime answers each one.
-    pub const CAP_KINDS: [u8; 18] = [
+    pub const CAP_KINDS: [u8; 20] = [
         CAPK_MODULES,
         CAPK_SELECTION,
         CAPK_ARENA,
@@ -463,10 +473,12 @@ pub mod proto {
         CAPK_DSP_COST,
         CAPK_DSP_VOICES,
         CAPK_PACKAGE,
+        CAPK_INSTRUMENT_ROWS,
+        CAPK_INSTRUMENT_TRACKS,
         CAPK_HEAP,
     ];
     /// The `name_hash` of `cap_<kind>` (the kind name in lower case) for each kind of `CAP_KINDS`: the name of the `[[info]]` entry of the image's info table that gives the kind's limit when no service answers (docs/PATCHING.md).
-    pub const CAP_INFO_HASHES: [u32; 18] = [
+    pub const CAP_INFO_HASHES: [u32; 20] = [
         0x88b64095,
         0x4905a3e2,
         0x60285193,
@@ -484,10 +496,12 @@ pub mod proto {
         0x4ebaf5d9,
         0xcb8f5ab7,
         0xb6dc3d64,
+        0x94edfcc3,
+        0x662ef4ea,
         0x4192a7ea,
     ];
     /// The pool of the resource ledger each kind of `CAP_KINDS` reports, as (`name_hash` of the owner, `name_hash` of the pool name); (0, 0): a kind with no pool. The owner is a service, or `core`.
-    pub const CAP_POOLS: [(u32, u32); 18] = [
+    pub const CAP_POOLS: [(u32, u32); 20] = [
         (0xdd5e607e, 0x5e3126aa),
         (0xdd5e607e, 0x4364e615),
         (0xdd5e607e, 0x65bba5e8),
@@ -506,6 +520,8 @@ pub mod proto {
         (0x00000000, 0x00000000),
         (0x00000000, 0x00000000),
         (0x00000000, 0x00000000),
+        (0x00000000, 0x00000000),
+        (0x00000000, 0x00000000),
     ];
     /// The most a kind's limit may report (`ceiling` of the kind, a key of `[limits.max]`): the size of the arrays that hold its rows. `u32::MAX`: none.
     pub const CAPMAX_MACHINE_ROWS: u32 = 8;
@@ -515,7 +531,7 @@ pub mod proto {
     pub const CAPMAX_FX_SLOTS: u32 = 4;
     pub const CAPMAX_MAP_ENTRIES: u32 = 8;
     pub const CAPMAX_SEND_SLOTS: u32 = 2;
-    pub const CAP_CEILING: [u32; 18] = [
+    pub const CAP_CEILING: [u32; 20] = [
         4294967295,
         4294967295,
         4294967295,
@@ -534,9 +550,11 @@ pub mod proto {
         4294967295,
         4294967295,
         4294967295,
+        4294967295,
+        4294967295,
     ];
     /// The resources a fit looks at: name, kind and what a person calls it.
-    pub const CAP_FIT: [(&str, u8, &str); 12] = [
+    pub const CAP_FIT: [(&str, u8, &str); 14] = [
         ("MODULES", CAPK_MODULES, "module records"),
         ("SELECTION", CAPK_SELECTION, "selection paths"),
         ("ARENA", CAPK_ARENA, "CPU memory"),
@@ -549,6 +567,8 @@ pub mod proto {
         ("FX_SLOTS", CAPK_FX_SLOTS, "effect slots"),
         ("DSP_COST", CAPK_DSP_COST, "DSP load"),
         ("DSP_VOICES", CAPK_DSP_VOICES, "DSP voices"),
+        ("INSTRUMENT_ROWS", CAPK_INSTRUMENT_ROWS, "instrument rows"),
+        ("INSTRUMENT_TRACKS", CAPK_INSTRUMENT_TRACKS, "instrument tracks"),
     ];
     /// The command ranges a module may register, as (first, last).
     pub const RANGES: [(u8, u8); 13] = [

@@ -163,7 +163,7 @@ pub const CAP_INFO_HASHES: [u32; 20] = [
     0x4192a7ea,
 ];
 /// The pool of the resource ledger each kind of `CAP_KINDS` reports, as (`name_hash` of the owner, `name_hash` of the pool name); (0, 0): a kind with no pool. The owner is a service, or `core`.
-pub const CAP_POOLS: [(u32, u32); 18] = [
+pub const CAP_POOLS: [(u32, u32); 20] = [
     (0xdd5e607e, 0x5e3126aa),
     (0xdd5e607e, 0x4364e615),
     (0xdd5e607e, 0x65bba5e8),
@@ -179,6 +179,8 @@ pub const CAP_POOLS: [(u32, u32); 18] = [
     (0x00000000, 0x00000000),
     (0x4d22c733, 0x2e5ef27d),
     (0xdd5e607e, 0xaf9953a0),
+    (0x00000000, 0x00000000),
+    (0x00000000, 0x00000000),
     (0x00000000, 0x00000000),
     (0x00000000, 0x00000000),
     (0x00000000, 0x00000000),

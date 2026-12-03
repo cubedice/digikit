@@ -2,9 +2,9 @@
 //! are dereferenced, allocations made, or runtime capabilities enabled. Decoded
 //! callbacks are image offsets, NOT proof of executable instruction boundaries.
 //!
-//! The format rules (the descriptor's words, a text range, a callback, the limits) are `dkneeds::instrument`'s: the host tools and the
+//! The format rules (the descriptor's words, a text range, a callback, the limits) are `dkheader::instrument`'s: the host tools and the
 //! runtime's scan read a file with the same ones. This module adds the admission limits of the device and the refusal of each fault.
-use dkneeds::instrument as format;
+use dkheader::instrument as format;
 
 pub const MAGIC: u32 = format::DESCRIPTOR_MAGIC;
 pub const VERSION: u32 = format::DESCRIPTOR_VERSION;

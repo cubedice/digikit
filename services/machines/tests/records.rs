@@ -489,7 +489,10 @@ fn a_machine_type_is_taken_when_a_module_owns_its_row_or_its_row_has_a_name() {
         core.wr(name_of(DYN0 + 1), 0);
         core.wr(name_of(DYN0 + 2), NAMES + 4);
     }
-    set_mach_owner(&core, 3, 2);
+    // the machine-type table the service opens in its start, kept for the query
+    let types = types(&core);
+    dkrt_svc_machines::registry::set_types(&core, types);
+    own(&core, &types, 3, 2);
     let taken = |t: u32| unsafe { Machines::id_taken(&core, t) };
     assert!(!taken(DYN0), "an empty name");
     assert!(!taken(DYN0 + 1), "no name");
@@ -500,8 +503,11 @@ fn a_machine_type_is_taken_when_a_module_owns_its_row_or_its_row_has_a_name() {
     assert!(taken(DYN0 - 1));
     assert!(taken(M_FIRST));
     assert!(taken(DYN0 + 8));
-    set_mach_owner(&core, 3, 0);
+    own(&core, &types, 3, 0);
     assert!(!taken(DYN0 + 3), "its module went");
+    // no service holds the table: nothing can be placed
+    dkrt_svc_machines::registry::set_types(&core, RowTable::CLOSED);
+    assert!(taken(DYN0));
     // an image without the registry: nothing can be placed
     assert!(unsafe { Machines::id_taken(&FakeCore::new(), DYN0) });
 }

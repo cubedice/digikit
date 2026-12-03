@@ -12,6 +12,10 @@ mod firmware;
 mod gen_limits;
 mod hooks;
 mod inferred_needs;
+/// The fork's persistent V2 instruments of a DSP section (versions 7 and 8): the rules of the format.
+pub mod instrument;
+#[cfg(any(test, feature = "fixtures"))]
+pub mod fixtures;
 mod keys;
 mod labels;
 mod name_hash;
@@ -33,7 +37,8 @@ pub use firmware::*;
 /// `MAX_CF_IMPORTS`, `MAX_VOICES`, `MAX_FX`, `MAX_STATE_VOICES`, `MAX_STATE_BYTES`, `GRANULE`, `DSP_SLACK`, `ARENA_HDR`).
 pub use gen_limits::*;
 pub use hooks::*;
-pub use inferred_needs::{arena_block, needs_of, Needs};
+pub use inferred_needs::{arena_block, instrument_section_needs, needs_of, needs_of_v2, Needs, V2Needs};
+pub use instrument::InstrumentNeeds;
 pub use keys::{Group, GroupRef, KeyId, KeyList, GROUP_HEAD};
 pub use labels::{Label, LABEL_BYTES};
 pub use name_hash::{name_hash, name_hash_bytes};

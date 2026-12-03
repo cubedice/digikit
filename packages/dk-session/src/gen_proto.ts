@@ -89,6 +89,8 @@ export const RESOURCE_POOL = {
   RECORD_BYTES: [0xdd5e607e, 0x65bba5e8],
   DSP_COST_VOICE: [0x55408fa7, 0x339de593],
   DSP_COST_FX: [0x4d22c733, 0xe85c3338],
+  INSTRUMENT_ROWS: [0x9a67fb30, 0x2a37b398],
+  INSTRUMENT_TRACKS: [0x9a67fb30, 0x50b1805d],
 } as const;
 
 export const CMD = {

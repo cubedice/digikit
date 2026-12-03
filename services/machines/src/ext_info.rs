@@ -6,7 +6,7 @@
 //! The table is optional: an image without it (a device whose core/machines has no `src-pages.c`) leaves every word 0, and the hooks keep the one-page rule and
 //! the registry's parameter mapping. A table is taken whole or not at all, so a half-usable one never reaches the hooks.
 use core::ptr::{addr_of_mut, read_volatile, write_volatile};
-use dkneeds::keys::name_hash;
+use dkheader::name_hash;
 use dkrt_abi::core_api::CoreApi;
 
 /// `MFX1`.

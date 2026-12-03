@@ -341,7 +341,7 @@ pub(crate) unsafe fn check_rows<C: CoreApi>(core: &C, sec: &DspSec) -> Result<()
 /// The route word of a row at its claim, before `fxsend::apply` has read the settings: the master (0), or run by neither route (2) for a
 /// record whose flags do not allow the master (`FXF_NOMASTER`).
 pub fn claim_route(flags: u32) -> u32 {
-    if flags & dkneeds::FXF_NOMASTER != 0 {
+    if flags & dkheader::FXF_NOMASTER != 0 {
         2
     } else {
         0
