@@ -7,8 +7,9 @@
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_lifecycle::Api;
 
-/// The most capabilities: the names of `HANDLE_SERVICES`, the platform modules of an image and room.
-const PLATFORM_MAX: usize = 32;
+/// The most capabilities: the names of `HANDLE_SERVICES`, the platform modules of an image and room (`PLATFORM_MAX` of abi.toml; `patchkit apply` refuses an image whose
+/// `platform_set` does not fit, so no platform module is dropped).
+const PLATFORM_MAX: usize = dkrt_sdk::PLATFORM_MAX;
 
 /// The capabilities of the image, as the package graph meets the needs of the core with them.
 pub struct PlatformSet {

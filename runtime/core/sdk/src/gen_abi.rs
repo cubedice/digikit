@@ -30,6 +30,8 @@ pub const CAP_MAX: usize = 32;
 pub const POOL_MAX: usize = 64;
 /// Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value.
 pub const CLAIM_MAX: usize = 128;
+/// Most capabilities of the flashed image in the package graph: the services built into the runtime (HANDLE_SERVICES), then the platform modules of the image's platform_set entry. A budget value: patchkit apply refuses an image whose platform modules do not fit.
+pub const PLATFORM_MAX: usize = 64;
 /// The 440 KiB module arena. It comes from the firmware heap or the static reserve according to the device profile. The device files' [limits] arena_bytes equal this size.
 pub const ARENA_BYTES: usize = 450560;
 /// The 456 KiB system package block on devices using the static reserve. On heap devices, stage 1 allocates the block from the package's placed size. The block is outside the module arena.

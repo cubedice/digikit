@@ -1236,6 +1236,23 @@ impl<'a> AnchorView<'a> {
     }
 }
 
+/// The capabilities the runtime keeps of an image (`PLATFORM_MAX`) hold its built-in services (`HANDLE_SERVICES`) and then the image's platform modules: an image with more
+/// would have the last of them dropped, and a module that requires one would be refused (`E_MISSING`) on a boot.
+pub fn platform_set_fits(platform_modules: usize, dev: &str) -> Result<()> {
+    let room = platform_set_room();
+    if platform_modules > room {
+        return Err(err!(
+            "{platform_modules} platform modules (adapters) on {dev}, over the {room} the runtime keeps (PLATFORM_MAX in runtime/core/abi.toml, less the runtime's built-in services)"
+        ));
+    }
+    Ok(())
+}
+
+/// The platform modules an image may list in its `platform_set` entry: `PLATFORM_MAX` less the runtime's built-in services.
+pub fn platform_set_room() -> usize {
+    dkrt_sdk::PLATFORM_MAX - dkrt_sdk::records::HANDLE_SERVICES.len()
+}
+
 pub fn apply_with(
     fw_bytes: &[u8],
     reg: &Registry,
@@ -1521,6 +1538,7 @@ pub fn apply_with(
         .filter(|m| m.manifest.module.role == Some(crate::module::ModuleRole::Adapter))
         .map(|m| (m.id(), m.manifest.module.version.as_str()))
         .collect();
+    platform_set_fits(platform_set.len(), &dev)?;
     // The runtime needs `fw_id` to match its port file even when no adapter declares an entry. Keep the existing owner for tables with adapter entries.
     let info_owner = slot_defs
         .first()

@@ -98,6 +98,12 @@ value = 128
 doc = "Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value."
 
 [[const]]
+name = "PLATFORM_MAX"
+type = "usize"
+value = 64
+doc = "Most capabilities of the flashed image in the package graph: the services built into the runtime (HANDLE_SERVICES), then the platform modules of the image's platform_set entry. A budget value: patchkit apply refuses an image whose platform modules do not fit."
+
+[[const]]
 name = "ARENA_BYTES"
 type = "usize"
 value = 450560
