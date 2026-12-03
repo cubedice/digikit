@@ -3,7 +3,8 @@
  * The kit loader, the pool serializer and the project loader are wrapped as core/track-keyboard wraps the pattern serializer: the
  * displaced prologue is replayed, the stock body runs, and RATTLE's client gets the first two arguments and the stock result, which
  * the wrapper returns unchanged. The kit serializer's site sits before its tail magic's store. The preset slot's writer and reader
- * sites replace the push of the length 0x45a and the call of the sector write or read. */
+ * sites replace the push of the length 0x45a and of the sector. A hook returns to the end of the whole instructions it displaces
+ * (`hook.<site>.return`), which is not always the site's declared length: here six bytes of the twelve. */
     .text
     .even
 
@@ -51,9 +52,9 @@ rt_kit_save_site:
     move.l #0xbacef00c,%d1
     jmp rt_kit_save_resume
 
-/* The preset slot writer: 0(sp) is the buffer (d3), d0 the slot's sector, a2 the MmcFs. RATTLE answers the buffer and the length to
- * write (rattle_preset_out); the stack then holds the stock call's six arguments again. d1, a0 and a1 are dead (the stock call
- * clobbers them). */
+/* The preset slot writer, in place of `pea (0x45a).w; move.l d0,-(sp)`: 0(sp) is the buffer (d3), d0 the slot's sector. RATTLE answers
+ * the buffer and the length to write (rattle_preset_out); the buffer argument is replaced, the length and the sector pushed, and the
+ * stock pushes the MmcFs and calls the sector write at site+6. d1, a0 and a1 are dead (that call clobbers them). */
     .globl rt_preset_write_site
 rt_preset_write_site:
     move.l %d0,-(%sp)
@@ -67,13 +68,12 @@ rt_preset_write_site:
     move.l (%sp)+,%d0
     move.l %d1,-(%sp)
     move.l %d0,-(%sp)
-    move.l %a2,-(%sp)
-    jsr rt_fw_fs_write
     jmp rt_preset_write_resume
 
-/* The preset slot reader: 0(sp) is the caller's buffer (d3), d0 the slot's sector, d2 the MmcFs. The read goes into the buffer RATTLE
- * answers (rattle_preset_in), then rattle_preset_read copies the record into the caller's buffer and keeps the trailer. The read's
- * result is d0 at the resume, as after the stock call. */
+/* The preset slot reader, in place of `pea (0x45a).w; move.l d0,-(sp)`: 0(sp) is the caller's buffer (d3), d0 the slot's sector, d2 the
+ * MmcFs. The hook calls the sector read itself, into the buffer RATTLE answers (rattle_preset_in); rattle_preset_read then copies the
+ * record into the caller's buffer and keeps the trailer. It leaves after the stock call's place (cf.storage.site.preset_read_done) with
+ * the read's result in d0 and the call's five arguments on the stack, as the stock call leaves them. */
     .globl rt_preset_read_site
 rt_preset_read_site:
     move.l %d0,-(%sp)
@@ -95,4 +95,4 @@ rt_preset_read_site:
     jsr rattle_preset_read
     addq.l #8,%sp
     move.l (%sp)+,%d0
-    jmp rt_preset_read_resume
+    jmp rt_preset_read_done

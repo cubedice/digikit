@@ -4471,16 +4471,6 @@ mark = "D"
 rule = "fw/storage:cf_func"
 
 [[anchor]]
-name = "cf.storage.fn.mmcfs.write"
-cpu = "cf"
-kind = "code"
-addr = 0x4012ff92
-len = 4
-sha256 = "3f2a7a23497cd06e30629c3e1ea8ba643f614ea616aba5feafae54b013ae9750"
-mark = "D"
-rule = "fw/storage:cf_func"
-
-[[anchor]]
 name = "cf.storage.fn.path.close"
 cpu = "cf"
 kind = "code"
@@ -4687,6 +4677,16 @@ kind = "code"
 addr = 0x4012f91c
 len = 12
 sha256 = "ef091f4f4f90d06faf255a64065ac5f3a02eb8a0bc6d077e26cc6235032df4c7"
+mark = "D"
+rule = "fw/storage:cf_func"
+
+[[anchor]]
+name = "cf.storage.site.preset_read_done"
+cpu = "cf"
+kind = "code"
+addr = 0x4012f928
+len = 4
+sha256 = "7a1cfd69c7b679fb4ed7c0fbaa398f8c4eba1d0020f7d28d81baf9fc189035de"
 mark = "D"
 rule = "fw/storage:cf_func"
 
@@ -7313,7 +7313,7 @@ clobbers = ["d0-d1", "a0-a1", "ccr"]
 name = "cf.storage.hook.preset_write"
 site = "cf.storage.site.preset_write"
 mode = "replace"
-clobbers = ["d0-d1", "a0-a1", "ccr"]
+clobbers = ["d1", "a0-a1", "ccr"]
 
 [[hook]]
 name = "cf.test.hook.kit_vfunc_12"

@@ -60,15 +60,15 @@ rt_fw_mark_edited = "cf.page.site.instrument_lock_mark_edited"
 # literals of stock code: the live kit table and the Sound pool (the store's slots, as CANOPY's sound-assoc.c has them)
 rt_fw_kit_table_lit = "cf.project.site.kit_table_lit"
 rt_fw_sound_pool_lit = "cf.project.site.sound_pool_lit"
-# step 4d (card.s): where each hook resumes, and the MmcFs sector write and read of the preset slot
+# step 4d (card.s): where each hook resumes (the end of the whole instructions it displaces), and the preset slot reader's sector read
+# and the place after its call
 rt_kit_save_resume = "hook.cf.project.site.kit_save_tail.return"
 rt_kit_load_resume = "hook.cf.project.site.kit_load.return"
 rt_pool_save_resume = "hook.cf.project.site.pool_save.return"
 rt_project_load_resume = "hook.cf.project.site.project_load.return"
 rt_preset_write_resume = "hook.cf.storage.site.preset_write.return"
-rt_preset_read_resume = "hook.cf.storage.site.preset_read.return"
-rt_fw_fs_write = "cf.storage.fn.mmcfs.write"
 rt_fw_fs_read = "cf.storage.fn.mmcfs.read"
+rt_preset_read_done = "cf.storage.site.preset_read_done"
 
 # The staged records: 16 tracks of 16 words. Only this module's ColdFire object writes them (`base` is of kind own).
 [[entry]]

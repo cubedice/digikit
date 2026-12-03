@@ -24151,7 +24151,7 @@
         "rust": "dkfw::storage::mmcfs_read"
       },
       "cpu": "cf",
-      "doc": "DT2 1.17 MmcFs sector read 0x4012ecd0: `bytes` into `buf` from `sector` in 64 KiB pieces through the block read (a length that is no multiple of 512 goes through the bounce buffer); 0 ok, 1 failed.",
+      "doc": "DT2 1.17 MmcFs sector read 0x4012ecd0: `bytes` into `buf` from `sector` in 64 KiB pieces through the block read (whole sectors into the block layer's bounce buffer when `bytes` is no multiple of 512 or `buf` is unaligned, then `bytes` copied out); 0 ok, 1 failed.",
       "file": "devices/fw/storage.toml",
       "kind": "fn",
       "mark": "D",
@@ -24174,49 +24174,6 @@
         }
       },
       "sig": "i32 (void *fs, u32 sector, u32 bytes, u8 *buf)",
-      "subsystem": "storage",
-      "users": [
-        "core/rattle"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "dt2-1.17": [
-          {
-            "addr": "0x4012ff92",
-            "len": 4
-          }
-        ]
-      },
-      "bindings": {
-        "c": "dk_fw_storage_mmcfs_write",
-        "rust": "dkfw::storage::mmcfs_write"
-      },
-      "cpu": "cf",
-      "doc": "DT2 1.17 MmcFs sector write 0x4012ff92: `bytes` from `buf` at `sector` in 64 KiB pieces through the block write (whole sectors: the rest of the last one comes from memory after `buf`, or from the block layer's bounce buffer for an unaligned `buf`); 0 ok, 1 failed, 2 refused.",
-      "file": "devices/fw/storage.toml",
-      "kind": "fn",
-      "mark": "D",
-      "name": "cf.storage.fn.mmcfs.write",
-      "rule": {
-        "dn2": {
-          "kind": "cf_func",
-          "len": 4,
-          "offset": 0
-        },
-        "dt2": {
-          "kind": "cf_func",
-          "len": 4,
-          "offset": 0
-        },
-        "st": {
-          "kind": "cf_func",
-          "len": 4,
-          "offset": 0
-        }
-      },
-      "sig": "i32 (void *fs, u32 sector, u32 bytes, const u8 *buf, void *progress, u8 flag)",
       "subsystem": "storage",
       "users": [
         "core/rattle"
@@ -24773,7 +24730,7 @@
       "devices": [
         "dt2"
       ],
-      "doc": "Read 0x45a bytes and RATTLE's trailer into RATTLE's buffer, copy the 0x45a bytes into the caller's and keep the trailer; resume at site+12 with the read's result in d0.",
+      "doc": "Read 0x46c bytes into RATTLE's buffer with the sector read, copy the 0x45a into the caller's and keep the trailer, then leave at cf.storage.site.preset_read_done with the read's result in d0 and the stock call's five arguments on the stack.",
       "file": "devices/fw/storage.toml",
       "kind": "hook",
       "mark": "D",
@@ -24810,7 +24767,7 @@
       "devices": [
         "dt2"
       ],
-      "doc": "Push the length and buffer RATTLE gives (0x45a and the stock buffer, or the record and a trailer in its own buffer) and call the sector write; resume at site+12 with its result in d0.",
+      "doc": "Push the length and the sector, and put the buffer RATTLE gives in place of the stock one (0x45a and the stock buffer, or 0x46c and its own buffer with the record and a trailer); resume at site+6, d0 still the sector.",
       "file": "devices/fw/storage.toml",
       "kind": "hook",
       "mark": "D",
@@ -24818,14 +24775,13 @@
       "name": "cf.storage.hook.preset_write",
       "regs": {
         "clobbers": [
-          "d0-d1",
+          "d1",
           "a0-a1",
           "ccr"
         ],
         "in": [
           "d0",
-          "d3",
-          "a2"
+          "d3"
         ]
       },
       "site": "cf.storage.site.preset_write",
@@ -25549,7 +25505,7 @@
       "devices": [
         "dt2"
       ],
-      "doc": "DT2 1.17 preset slot reader 0x4012f8c0: `pea (0x45a).w; move.l d0,-(sp); move.l d2,-(sp); jsr 0x4012ecd0` with the buffer (d3, the caller's 0x45a bytes) at 0(sp), d0 the slot's sector and d2 the MmcFs; the call returns to site+12.",
+      "doc": "DT2 1.17 preset slot reader 0x4012f8c0: `pea (0x45a).w; move.l d0,-(sp); move.l d2,-(sp); jsr 0x4012ecd0` with the buffer (d3, the caller's 0x45a bytes) at 0(sp), d0 the slot's sector and d2 the MmcFs.",
       "file": "devices/fw/storage.toml",
       "kind": "site",
       "mark": "D",
@@ -25571,6 +25527,37 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x4012f928",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 preset slot reader 0x4012f8c0: the instruction after the sector read's call (`move.l d4,-(sp); move.l d0,d6`), where cf.storage.hook.preset_read leaves. The address, not code to patch.",
+      "file": "devices/fw/storage.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.storage.site.preset_read_done",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 104
+        }
+      },
+      "subsystem": "storage",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x40130a1e",
             "len": 12
           }
@@ -25580,7 +25567,7 @@
       "devices": [
         "dt2"
       ],
-      "doc": "DT2 1.17 preset slot writer 0x401309a6: `pea (0x45a).w; move.l d0,-(sp); move.l a2,-(sp); jsr 0x4012ff92` with the buffer (d3) at 0(sp), d0 the slot's sector and a2 the MmcFs; the call returns to site+12.",
+      "doc": "DT2 1.17 preset slot writer 0x401309a6: `pea (0x45a).w; move.l d0,-(sp); move.l a2,-(sp); jsr 0x4012ff92` with the buffer (d3) at 0(sp), d0 the slot's sector and a2 the MmcFs. The MmcFs sector write 0x4012ff92 sends whole sectors (block write 0x4012e39c): the rest of the last one is memory after a 16-byte aligned buffer, or the bounce buffer 0x4fe69300's earlier content.",
       "file": "devices/fw/storage.toml",
       "kind": "site",
       "mark": "D",

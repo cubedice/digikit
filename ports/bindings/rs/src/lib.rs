@@ -1058,15 +1058,9 @@ pub mod storage {
     }
 
     unsafe extern "C" {
-        /// DT2 1.17 MmcFs sector read 0x4012ecd0: `bytes` into `buf` from `sector` in 64 KiB pieces through the block read (a length that is no multiple of 512 goes through the bounce buffer); 0 ok, 1 failed.
+        /// DT2 1.17 MmcFs sector read 0x4012ecd0: `bytes` into `buf` from `sector` in 64 KiB pieces through the block read (whole sectors into the block layer's bounce buffer when `bytes` is no multiple of 512 or `buf` is unaligned, then `bytes` copied out); 0 ok, 1 failed.
         #[link_name = "cf.storage.fn.mmcfs.read"]
         pub fn mmcfs_read(fs: *mut core::ffi::c_void, sector: u32, bytes: u32, buf: *mut u8) -> i32;
-    }
-
-    unsafe extern "C" {
-        /// DT2 1.17 MmcFs sector write 0x4012ff92: `bytes` from `buf` at `sector` in 64 KiB pieces through the block write (whole sectors: the rest of the last one comes from memory after `buf`, or from the block layer's bounce buffer for an unaligned `buf`); 0 ok, 1 failed, 2 refused.
-        #[link_name = "cf.storage.fn.mmcfs.write"]
-        pub fn mmcfs_write(fs: *mut core::ffi::c_void, sector: u32, bytes: u32, buf: *const u8, progress: *mut core::ffi::c_void, flag: u8) -> i32;
     }
 
     unsafe extern "C" {
