@@ -21,7 +21,7 @@ provider below.
 | 0x802..0x804 | a halfword | none: the pad before the first whole word (wire halfword 0x401) | none |
 | 0x804..0x850 | 19 | core/dsp-link's chunks while a transfer runs (2 header words, at most 16 payload words, a check); while the link is idle, CANOPY's glide frame (`ip_write_glide_frame`, core/instrument-play `glide.c`): a magic word, 8 words of pitch deltas, 4 of target tags, 4 of live gestures, a check, 18 words | the link's receiver; `_iv_portamento_frame` (`glide.s`, at 0x804, checks the magic and the XOR of 16 words) |
 | 0x850..0x864 | 5 | core/track-keyboard `tk_pool_link_write`: the stock-chord shape word, the pool map (4) | `_tk_pool_receive` (`TK_CHORD_SUFFIX` 0x850) |
-| 0x864..0x8b4 | 20 | core/relay-track `relay_write_frame`: 4 timing words, 16 command or file words | `_relay_receive` |
+| 0x864..0x8b4 | 20 | core/relay-track `relay_write_frame`: 4 timing words (word 0, unused before, carries the stock note edges since main's #56, written by `dl_tick`), 16 command or file words | `_relay_receive` |
 | 0x8b4..0x9b4 | 64 | core/phrase-control or core/loop-control `phrase_write_frame` (`PH_CONTROL_WORDS` 64) | `_phrase_receive` |
 | 0x9b4..0x9fc | 18 | core/instrument-play `instrument_write_lock_frame` (`ML_WORDS` 18) | `_iv_lock_stage` |
 | 0x9fc..0xa7c | 32 | core/midi-events `instrument_write_frame` (`MT_WORDS` 32) | midi-events `block.s` |
@@ -212,7 +212,8 @@ DRIVE 40, the same 1 s later. Host: `tests/cf_harness.c`'s follow cases.
 - **The DSP reset** is tested as RATTLE's DSP state wiped: the emulator has no DSP reset of its own, and after a real one core/dsp-link
   revokes its sender for the rest of the ColdFire's boot (its README, "DSP reset revocation"), so no frame comes until a restart.
 - **The cook** is 214 instructions, not about 150.
-- **Window 5 stays** in core/dsp-link, now without a user; only RATTLE's buffer, its entry and link.c went.
+- **Window 5 stayed** in core/dsp-link without a user; only RATTLE's buffer, its entry and link.c went with step 4e. The owner then had
+  window 5 removed (2026-12-02, finding 382's note).
 
 ## Step 4e: open [O]
 
