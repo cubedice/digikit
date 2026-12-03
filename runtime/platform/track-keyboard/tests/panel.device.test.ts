@@ -411,9 +411,8 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
         );
         await capture(`${stem}-released`);
         if (isArp) {
-          // AUG is the last choice. The previous choice has four glyphs
-          // and exercises the rightmost cell with a longer chord reading.
-          await turn(8, -4);
+          // Move from BUILD past AUG to the four-glyph MAJ7, exercising the rightmost cell.
+          await turn(8, -8);
           await hold('PAGE TRIG', async () => {
             await pollEmulated(
               session,
@@ -423,12 +422,12 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
             );
             // the chord is CHRD's text graphic, on the stock text rows 46 to 50
             const reading = await pixels();
+            await capture(`${stem}-right-edge`);
             const width = Array.from({ length: 22 }, (_, i) => 101 + i).filter((x) =>
               crop(reading, x, 46, x, 50).includes(1),
             ).length;
             expect(width, `${stem} renders a four-glyph chord at the right edge`).toBeGreaterThan(13);
             expect(crop(reading, 123, 46, 125, 50).includes(1), `${stem} preserves the right margin`).toBe(false);
-            await capture(`${stem}-right-edge`);
           });
           await turn(8, 12);
         }
