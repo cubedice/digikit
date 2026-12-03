@@ -67,20 +67,26 @@ describe('RATTLE kernel', () => {
     expect(out[10]!.some((x, n) => x !== Math.fround(stereo(0.3, 3)(10, n))), 'track 5 is engaged at POST').toBe(true);
   });
 
-  it('ramps an engaged track from dry over 15 blocks and touches only its two blocks at its own site', async () => {
+  it('engages a track with a step in one block, with a glide over about 33 blocks, and touches only its two blocks at its own site', async () => {
     kernel = await Kernel.open();
     kernel.set(3, { drive: 6 });
     const first = await kernel.block('pre', sine(0.3, 220, 0));
-    const dry = sine(0.3, 220, 0);
     for (let v = 0; v < 32; v++) {
-      const delta = Math.max(...first.out[v]!.map((x, n) => Math.abs(x - Math.fround(dry(v, n)))));
-      if (v === 6 || v === 7) expect(delta, 'the first block is nearly dry').toBeLessThan(0.07);
+      const delta = Math.max(...first.out[v]!.map((x, n) => Math.abs(x - Math.fround(sine(0.3, 220, 0)(v, n)))));
+      if (v === 6 || v === 7) expect(delta, 'the step: wet within the first block').toBeGreaterThan(0.01);
       else expect(delta, `voice block ${v} untouched`).toBe(0);
     }
-    for (let b = 1; b < 15; b++) await kernel.block('pre', sine(0.3, 220, b));
-    expect(w2f((await kernel.state(3))[0]!), 'the mix after 15 blocks').toBeCloseTo(1, 5);
-    const post = await kernel.block('post', sine(0.3, 220, 15));
-    expect(post.out[6]!.map((x, n) => x - Math.fround(sine(0.3, 220, 15)(6, n))).every((d) => d === 0), 'POST leaves a PRE track alone').toBe(true);
+    expect(w2f((await kernel.state(3))[0]!), 'the mix at the end of the step block').toBe(1);
+    const post = await kernel.block('post', sine(0.3, 220, 1));
+    expect(post.out[6]!.map((x, n) => x - Math.fround(sine(0.3, 220, 1)(6, n))).every((d) => d === 0), 'POST leaves a PRE track alone').toBe(true);
+    kernel.set(4, { drive: 6 }, 1, 'glide');
+    const mixes: number[] = [];
+    for (let b = 0; b < 40; b++) {
+      await kernel.block('pre', sine(0.3, 220, b));
+      mixes.push(w2f((await kernel.state(4))[0]!));
+    }
+    expect(mixes[0], 'a glide: 3 % of the way in the first block').toBeCloseTo(0.03, 6);
+    expect(mixes[32], 'about 63 % after 33 blocks (22 ms)').toBeCloseTo(1 - 0.97 ** 33, 4);
   });
 
   it('matches the float model sample by sample: both blocks of a stereo track, ramps, sag, a cabinet change, a partial mix, silence', async () => {
@@ -105,7 +111,7 @@ describe('RATTLE kernel', () => {
         const { out } = await kernel.block('pre', input);
         const a = Array.from({ length: N }, (_, n) => Math.fround(input(2 * t, n)));
         const b = Array.from({ length: N }, (_, n) => Math.fround(input(2 * t + 1, n)));
-        const [ma, mb] = model.block(modelRecord(step.s), a, b);
+        const [ma, mb] = model.block(modelRecord(step.s), a, b, i === 0);
         if (model.skipped) skipped++;
         for (let n = 0; n < N; n++) {
           worst = Math.max(worst, Math.abs(out[2 * t]![n]! - ma[n]!), Math.abs(out[2 * t + 1]![n]! - mb[n]!));
@@ -234,13 +240,13 @@ describe('RATTLE kernel', () => {
   it('costs this much with all 16 tracks engaged', async () => {
     kernel = await Kernel.open();
     const cost: Record<string, number> = {};
-    // the first PRE call publishes (nothing came yet) and scans; after it both calls take the idle early-out
+    // the first PRE call scans (as after the boot); after it both calls take the idle early-out
     cost.firstPre = (await kernel.block('pre', stereo(0.3, 0))).call.instructions;
     cost.idlePost = (await kernel.block('post', stereo(0.3, 0))).call.instructions;
     cost.idlePre = (await kernel.block('pre', stereo(0.3, 0))).call.instructions;
-    // a PRE call that publishes and scans 16 tracks with nothing to do (the idle call before the early-out): the base of the
+    // a PRE call that scans 16 tracks with nothing to do (the idle call before the early-out, as after an update): the base of the
     // costs a voice block below
-    kernel.link();
+    kernel.wake();
     cost.scanPre = (await kernel.block('pre', stereo(0.3, 0))).call.instructions;
     const engaged = async (s: Settings, input: (b: number) => (v: number, n: number) => number, blocks: number, sequence: number) => {
       for (let t = 0; t < 16; t++) kernel!.set(t, s, sequence);
@@ -280,37 +286,8 @@ describe('RATTLE kernel', () => {
     writeFileSync(path.resolve(import.meta.dirname, '../../../../out/rattle-cost.json'), `${JSON.stringify({ ...cost, passes })}\n`);
     expect(cost.worst, 'instructions a voice block, stereo, 16 tracks (the plan allows about 1,040 cycles)').toBeLessThan(1040);
     expect(cost.silent, 'a silent block after the tail (the silent path)').toBeLessThan(70);
-    expect(cost.scanPre, 'a PRE call that publishes and scans with nothing to do').toBeLessThan(600);
+    expect(cost.scanPre, 'a PRE call that scans with nothing to do').toBeLessThan(600);
     expect(cost.idlePre, 'an idle PRE call (the early-out)').toBeLessThan(80);
     expect(cost.idlePost, 'an idle POST call (the early-out)').toBeLessThan(80);
-  });
-
-  it('publishes a staged record only when it is whole, new and its own track', async () => {
-    kernel = await Kernel.open();
-    const quiet = () => 0;
-    const torn = record(2, { drive: 3 }, 7);
-    torn[15] = (torn[15]! + 1) >>> 0;
-    kernel.stage(2, torn);
-    await kernel.block('pre', quiet);
-    expect((await kernel.published(2))[0], 'a torn record waits').toBe(0);
-    kernel.stage(2, record(2, { drive: 3 }, 7));
-    await kernel.block('pre', quiet);
-    expect(await kernel.published(2), 'a whole record is taken').toEqual(record(2, { drive: 3 }, 7).slice(0, 10));
-    kernel.stage(2, record(2, { drive: 5 }, 7));
-    await kernel.block('pre', quiet);
-    expect(w2f((await kernel.published(2))[3]!), 'the same sequence is not taken again').toBe(3);
-    kernel.stage(5, record(5, { drive: 4 }, 9, 6));
-    await kernel.block('pre', quiet);
-    expect((await kernel.published(5))[0], "a record naming another track waits").toBe(0);
-    kernel.stage(2, record(2, { drive: 5, version: 0 }, 8));
-    await kernel.block('pre', quiet);
-    expect((await kernel.published(2))[0], 'a cleared record (version 0) is taken').toBe(8);
-    for (let b = 0; b < 16; b++) await kernel.block('pre', quiet); // the mix ramps to dry (at most 15 blocks)
-    const { out } = await kernel.block('pre', sine(0.3, 220, 3));
-    expect(out[4]!.every((x, n) => x === Math.fround(sine(0.3, 220, 3)(4, n))), 'and resolves to zero mix').toBe(true);
-    await kernel.block('post', quiet);
-    kernel.stage(3, record(3, { drive: 3 }, 1));
-    await kernel.block('post', quiet);
-    expect((await kernel.published(3))[0], 'POST does not publish').toBe(0);
   });
 });

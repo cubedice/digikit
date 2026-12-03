@@ -3,26 +3,37 @@
 // post-filter one, before AMP). Each runs once a block with I5 = the table of the 32 voice block pointers; track t is voice blocks
 // 2t and 2t + 1, 32 samples each. Every address here is a byte address: a DM(n, Ia) offset and an M step count words.
 //
-// Records, 16 words a track. The control link writes _rt_stage; at the start of a block (the PRE call) after core/dsp-link
-// took a chunk (_rt_ready), a staged record whose head and tail sequence words agree, differ from the published one and name
-// its own track is copied to _rt_rec: a torn, repeated or misdirected record waits for the next chunk.
-//   0 version << 24 | sequence (the head); version 1, any other is an absent record (zero mix)
+// The update (step 4e, finding 388): the ColdFire sends one track's seven values a block in the frame, in tail word 18 (ring
+// byte 0x84c) and the pad halfword before the tail (the high half of ring word 0x200), which no stock code reads:
+//   W = DRIVE << 25 | TONE << 18 | SAG << 11 | RAT << 4 | track
+//   P = (CORS << 1 | step) << 7 | check, CORS = (CAB * 25 + OUT + 18) * 2 + ROUT (0..149)
+//   check = ((W ^ (P >> 7) << 23 ^ RT_SALT) * RT_HASH) >> 25 (the top 7 bits; an all-zero W and P fail it)
+// _rattle_receive (core/pattern-position's early hook, before the block renders) keeps an update whose check and CORS hold and
+// that differs from its track's last; the PRE call of the same block cooks it into the track's record (_rt_cook, cook.c's model).
+// The ColdFire sends a track at a trig's Sound copy and due event with the step flag (in the frame of the stock values of the
+// same event), an edit without it, and every track in turn while nothing is due (a refresh every 16 blocks).
+// Records, _rt_rec, 16 words a track: the targets.
+//   0 version << 24 (the head); version 1, any other is an absent record (zero mix): 0 until the track's first update
 //   1 flags: bit 0 the route (0 PRE, 1 POST), bits 1-2 the cabinet (0 OPEN, 1 BOX, 2 RADIO)
 //   2 mix 0..1, 3 drive gain, 4 bias, 5 sag depth, 6 (low gain - high gain) * out, 7 high gain * out (floats)
-//   8 owner: pattern << 8 | track (the DSP checks the track; the sender checks the pattern)
-//   9 pre-emphasis k (float; the cooking lowers it as DRIVE rises, finding 383); 15 the tail, equal to word 0
+//   8 the track
+//   9 pre-emphasis k (float; the cooking lowers it as DRIVE rises, finding 383)
 // State, _rt_state, 32 words a track:
 //   0 mix now, 1 sag envelope, 2 drive gain now, 3 route now, 4 cabinet now, 5 next cabinet, 6 crossfade 0..1,
 //   7 live (0: the next engaged block clears the filters); 8-23 the filters as pairs, block 2t then block 2t + 1:
 //   8 pre-emphasis x1, 10 DC blocker out, 12 tilt lp, 14 z1, 16 z2 (cabinet now), 18 DC blocker in, 20 z1, 22 z2 (next cabinet).
 //   The DC blocker and the tilt run at sqrt(0.5) scale (the stages' scale); out folds sqrt(2) back into the tilt gains.
 //   24 quiet: 1 once the filters have decayed (below 1e-7) on a silent block, 0 again when the track is processed or cleared.
+//   25-29 the record's words 6, 7, 9, 5 and 3 now (tilt gains, pre-emphasis, sag depth, drive); 30 their motion (0 settled,
+//   1 a step is due, 2 a glide); 31 the route passes through dry.
 //
 // Per block and track: the target mix is the record's, or 0 while the record's route is not the route now (the route
-// switches, and the filters clear, at mix 0). The mix moves at most RT_STEP a block, linearly across the block; a track
-// at mix 0 with target 0 costs a few tests and no sample loop. A cabinet change runs both cabinets and crossfades them
-// over 8 blocks. The drive gain is the record's divided by (1 + sag depth * envelope), smoothed per block; the envelope is
-// the previous block's input peak with a 0.97-a-block release.
+// switches, and the filters clear, at mix 0). A step takes the targets at the block (the mix linearly across that block, as
+// the stock OVER stage takes a new value); a glide moves the mix and the parameters 3 % of the way a block (a one-pole of
+// 0.97 a block, about 22 ms, as the stock smoother glides an encoder turn); the route's pass through dry moves the mix at most
+// RT_STEP a block, both ways. A track at mix 0 with target 0 costs a few tests and no sample loop. A cabinet change runs both
+// cabinets and crossfades them over 8 blocks. The drive gain is the drive now divided by (1 + sag depth * envelope), smoothed
+// per block; the envelope is the previous block's input peak with a 0.97-a-block release.
 // Per sample: e = x + k (x - x1); u = clip(g e + b, 1); y = u (1.5 - 0.5 u^2); the same on y + b; d = y - dcx +
 // 0.995 dcy; tilt lp += a (d - lp), v = th d + (tl - th) lp; cabinet biquad (transposed direct form II); out = x + m (w - x).
 //
@@ -33,19 +44,20 @@
 // A silent block (every input word +0 or -0) of a quiet track is left as it is, and its test reads the input in place: no
 // copy, no gain, no filters (the silent path). A mix settled at full copies the wet pairs. While core/dsp-link's stats are
 // on, each call adds itself and its path counts to the stats window (_rt_stats1).
-// Idle (finding 383): the publish runs only when the link took a chunk since the last PRE call (_rt_ready), and the scan only
-// when the last scan saw a track with a target, a mix or live filters, or a publish ran (_rt_busy): with every track dry and
-// settled a call costs its entry, a few tests and its exit.
+// Idle (finding 383): the cook runs only when the receiver kept an update, and the scan only when the last scan saw a track
+// with a target, a mix or live filters, or an update came (_rt_busy): with every track dry and settled a call costs its
+// entry, a few tests and its exit.
 // In SIMD, a single PM move transfers lane x only in the rig (a dual DM/PM move transfers both): the single moves here are DM.
+#define RT_SALT 0x2c1b3c6d
+#define RT_HASH 0x9e3779b1
 .SECTION/PM seg_pmco;
 .GLOBAL _rt_pre;
 .GLOBAL _rt_post;
+.GLOBAL _rattle_receive;
 .EXTERN _rt_pre_next;
 .EXTERN _rt_post_next;
 .EXTERN _dl_stctl;               // core/dsp-link's stats control words (on, clear generation, period)
 .EXTERN _dk_stats;               // core/dsp-link's stats window (PROFILE_DSP): 4 header words, 16 rows of 6
-.EXTERN _dl_xid;                 // core/dsp-link's transfer in progress and the chunks it took (_rt_ready)
-.EXTERN _dl_cum;
 // The stats rows RATTLE adds to while stats are on (finding 383): row 12 the PRE calls, 13 the POST calls, 14 the tracks that
 // took the silent path, 15 those that took the full path. The effect rows count up from 8 in the fx registry order, so these
 // are taken only with 5 effects or more. RT_STATS_BYTES is the byte offset of the first in the window: 16 + 24 x 12.
@@ -53,8 +65,8 @@
 #define RT_STATS_BYTES 304
 #endif
 // The records, the state, the work buffers and the SIMD register save are in L1 (src/dsp/rattle-l1.s, the region dsp.l1: block 2
-// below its cache), where a track's path costs about 30 % fewer cycles on the device than from L2 (finding 383). The stage
-// (core/dsp-link's window 5 takes a buffer of L2), the scalars and the cabinets stay here.
+// below its cache), where a track's path costs about 30 % fewer cycles on the device than from L2 (finding 383). The receiver's
+// words, the scalars and the tables stay here.
 .EXTERN _rt_rec;
 .EXTERN _rt_state;
 .EXTERN _rt_xb;
@@ -112,7 +124,7 @@ _rt_run:
     R1 = R1 + R2;
     DM(_rt_calls) = R1;
     R0 = PASS R0;
-    IF EQ CALL _rt_ready;       // PRE: publish what the link brought (once a block, before either site reads a record)
+    IF EQ CALL _rt_take;        // PRE: cook what the receiver kept (once a block, before either site reads a record)
     R1 = DM(_rt_busy);
     R1 = PASS R1;
     IF EQ JUMP _rt_done;        // the idle early-out: the last scan left every track dry and settled, and nothing came since
@@ -214,25 +226,9 @@ _rt_stats1:
     DM(11, I0) = R3;
     RTS;
 
-// PRE: the publish runs only when core/dsp-link took a chunk since the last PRE call. Each chunk it takes changes _dl_xid (the
-// first chunk of a transfer) or _dl_cum (each further one), and its hook takes at most one chunk a block, so a write into the
-// stage between two PRE calls always changes this signature (cum << 5 | xid; xid has 5 bits). The bench's clear generation
-// comes through the link too (window 3). A publish makes the scan run once (_rt_busy).
-_rt_ready:
-    R1 = DM(_dl_cum);
-    R1 = LSHIFT R1 BY 5;
-    R2 = DM(_dl_xid);
-    R1 = R1 OR R2;
-    R2 = DM(_rt_sig);
-    COMP(R1, R2);
-    IF EQ RTS;                  // nothing came
-    DM(_rt_sig) = R1;
-    R1 = 1;
-    DM(_rt_busy) = R1;
-    JUMP _rt_publish;           // its RTS returns to _rt_run
-
-// Publish the staged records (the header): words 0..9 of each that is whole, new and its own track's.
-_rt_publish:
+// PRE, once a block: the update the receiver kept in this block's early hook is cooked into its track's record, and the scan
+// runs (_rt_busy). The cook needs the work's registers, so it saves them (_rt_save) as the first track with work does.
+_rt_take:
 #ifdef RATTLE_BENCH
     R1 = DM(_dl_stctl + 4);     // core/dsp-link's stats clear generation (window 3, word 1)
     R2 = 1;
@@ -241,99 +237,279 @@ _rt_publish:
     COMP(R1, R2);
     IF NE CALL _rt_bench;
 #endif
-    I0 = _rt_stage;
-    I3 = _rt_rec;
-    R4 = 0;                     // the track
-_rt_pub_t:
-    R1 = DM(0, I0);             // the staged head
-    R2 = DM(0, I3);             // the published one
-    COMP(R1, R2);
-    IF EQ JUMP _rt_pub_next;    // nothing new
-    R2 = DM(15, I0);            // the tail
-    COMP(R1, R2);
-    IF NE JUMP _rt_pub_next;    // torn: the sender is still writing it
-    R2 = DM(8, I0);
-    R3 = 255;
-    R2 = R2 AND R3;
-    COMP(R2, R4);
-    IF NE JUMP _rt_pub_next;    // another track's record
-    R2 = DM(1, I0);
-    DM(1, I3) = R2;
-    R2 = DM(2, I0);
-    DM(2, I3) = R2;
-    R2 = DM(3, I0);
-    DM(3, I3) = R2;
-    R2 = DM(4, I0);
-    DM(4, I3) = R2;
-    R2 = DM(5, I0);
-    DM(5, I3) = R2;
-    R2 = DM(6, I0);
-    DM(6, I3) = R2;
-    R2 = DM(7, I0);
-    DM(7, I3) = R2;
-    R2 = DM(8, I0);
-    DM(8, I3) = R2;
-    R2 = DM(9, I0);
-    DM(9, I3) = R2;
-    DM(0, I3) = R1;
-_rt_pub_next:
-    MODIFY(I0, 64);
-    MODIFY(I3, 64);
-    R3 = 1;
-    R4 = R4 + R3;
-    R3 = 16;
-    COMP(R4, R3);
-    IF LT JUMP _rt_pub_t;
-    RTS;
+    R1 = DM(_rt_in_new);
+    R1 = PASS R1;
+    IF EQ RTS;                  // nothing came
+    R1 = 0;
+    DM(_rt_in_new) = R1;
+    R1 = 1;
+    DM(_rt_busy) = R1;
+    R1 = DM(_rt_heavy);
+    R1 = PASS R1;
+    IF EQ CALL _rt_save;
+    JUMP _rt_cook;              // its RTS returns to _rt_run
 
 #ifdef RATTLE_BENCH
-// The bench build (finding 383; not the production object): the parity R1 of the stats clear generation changed. Stage a record
-// for each of the 16 tracks, which the publish below takes in this same call: odd, the bench record (version 1, a new sequence);
-// even, an all-zero record, absent as at boot. The ramps, the clears and the route switch then run as for any record.
+// The bench build (finding 383; not the production object): the parity R1 of the stats clear generation changed. Every track's
+// record becomes the bench record (odd) or absent (even), as a step: the ramps, the clears and the route switch then run as
+// for any update.
 _rt_bench:
     DM(_rt_bench_par) = R1;
-    I3 = _rt_bench_zero;
-    R2 = 0;                     // the head of an absent record
-    R1 = PASS R1;
-    IF EQ JUMP _rt_bench_h;
-    I3 = _rt_bench_rec;
-    R2 = DM(_rt_bench_seq);
-    R3 = 1;
-    R2 = R2 + R3;
-    DM(_rt_bench_seq) = R2;
-    R3 = 0x1000000;             // version 1
-    R2 = R2 OR R3;
-_rt_bench_h:
-    I0 = _rt_stage;
+    I0 = _rt_rec;
+    I1 = _rt_state;
     R4 = 0;                     // the track
 _rt_bench_t:
-    DM(0, I0) = R2;
-    R3 = DM(0, I3);
+    R2 = 0;
+    DM(0, I0) = R2;             // absent
+    R1 = PASS R1;
+    IF EQ JUMP _rt_bench_n;
+    R3 = DM(_rt_bench_rec);
     DM(1, I0) = R3;
-    R3 = DM(1, I3);
+    R3 = DM(_rt_bench_rec + 4);
     DM(2, I0) = R3;
-    R3 = DM(2, I3);
+    R3 = DM(_rt_bench_rec + 8);
     DM(3, I0) = R3;
-    R3 = DM(3, I3);
+    R3 = DM(_rt_bench_rec + 12);
     DM(4, I0) = R3;
-    R3 = DM(4, I3);
+    R3 = DM(_rt_bench_rec + 16);
     DM(5, I0) = R3;
-    R3 = DM(5, I3);
+    R3 = DM(_rt_bench_rec + 20);
     DM(6, I0) = R3;
-    R3 = DM(6, I3);
+    R3 = DM(_rt_bench_rec + 24);
     DM(7, I0) = R3;
-    DM(8, I0) = R4;             // the owner: pattern 0, this track
-    R3 = DM(7, I3);
+    DM(8, I0) = R4;
+    R3 = DM(_rt_bench_rec + 28);
     DM(9, I0) = R3;
-    DM(15, I0) = R2;
+    R2 = 0x1000000;             // version 1
+    DM(0, I0) = R2;
+_rt_bench_n:
+    R2 = 1;
+    DM(30, I1) = R2;            // a step
     MODIFY(I0, 64);
-    R3 = 1;
-    R4 = R4 + R3;
+    MODIFY(I1, 128);
+    R4 = R4 + 1;
     R3 = 16;
     COMP(R4, R3);
     IF LT JUMP _rt_bench_t;
+    R2 = 1;
+    DM(_rt_busy) = R2;
     RTS;
 #endif
+
+// The update of this block's frame (the header: W in tail word 18, ring byte 0x84c; P in the pad, the high half of ring word
+// 0x200), kept when its check and CORS hold and it is not its track's last again. Called from core/pattern-position's early
+// hook inside its saved-register envelope (R0-R5, I0, I1, L0 = L1 = 0, PEYEN and ALUSAT clear); I3 is the receive ring.
+// _rt_rx counts [0] the updates kept, [1] the repeats (a refresh of unchanged values, or a frame that came twice), [2] the
+// refused (a bad check or CORS: no update in the frame, or a frame of another sender).
+_rattle_receive:
+    R0 = I3;
+    R0 = PASS R0;
+    IF EQ RTS;
+    R1 = 0x800;
+    R0 = R0 + R1;
+    I0 = R0;
+    R1 = DM(0, I0);             // ring word 0x200: stock halfword 0x400 and the pad
+    R2 = DM(19, I0);            // ring word 0x213: W
+    R1 = LSHIFT R1 BY -16;      // P
+    R3 = LSHIFT R1 BY -7;       // CORS << 1 | step
+    R4 = LSHIFT R3 BY 23;
+    R4 = R4 XOR R2;
+    R5 = RT_SALT;
+    R4 = R4 XOR R5;
+    R5 = RT_HASH;
+    R4 = R4 * R5 (UUI);
+    R4 = LSHIFT R4 BY -25;      // the check of W and P
+    R5 = 127;
+    R5 = R1 AND R5;
+    COMP(R4, R5);
+    IF NE JUMP _rt_rx_bad;
+    R4 = LSHIFT R3 BY -1;
+    R5 = 149;
+    COMP(R4, R5);
+    IF GT JUMP _rt_rx_bad;      // CORS out of range
+    R4 = 15;
+    R4 = R2 AND R4;             // the track
+    R4 = LSHIFT R4 BY 3;
+    R5 = _rt_last;
+    R4 = R4 + R5;
+    I1 = R4;                    // its last update
+    R4 = DM(0, I1);
+    COMP(R4, R2);
+    IF NE JUMP _rt_rx_new;
+    R4 = DM(1, I1);
+    COMP(R4, R1);
+    IF EQ JUMP _rt_rx_same;
+_rt_rx_new:
+    DM(0, I1) = R2;
+    DM(1, I1) = R1;
+    DM(_rt_in_w) = R2;
+    DM(_rt_in_p) = R1;
+    R4 = 1;
+    DM(_rt_in_new) = R4;
+    R4 = DM(_rt_rx);
+    R4 = R4 + 1;
+    DM(_rt_rx) = R4;
+    RTS;
+_rt_rx_same:
+    R4 = DM(_rt_rx + 4);
+    R4 = R4 + 1;
+    DM(_rt_rx + 4) = R4;
+    RTS;
+_rt_rx_bad:
+    R4 = DM(_rt_rx + 8);
+    R4 = R4 + 1;
+    DM(_rt_rx + 8) = R4;
+    RTS;
+
+// Cook the kept update (_rt_in_w, _rt_in_p) into its track's record: src/cf/cook.c's arithmetic, operation for operation in its
+// order (the rig compares them):
+//   mix RAT / 127; x = DRIVE / 127, drive 2^(x (8 - 3 x)), pre-emphasis 0.5 - 0.38 x x; bias 0.12; sag SAG 8 / 127;
+//   t = (TONE - 64) / 63 (at least -1), high 2^(1.5 t), low 2^(-t); gain 2^((OUT + makeup(DRIVE)) / (20 log10 2));
+//   word 6 (low - high) gain, word 7 high gain.
+// A step makes the track take the targets at the next block (state word 30 = 1), any other update glides (2). The work's mode
+// and registers (_rt_save).
+_rt_cook:
+    R8 = DM(_rt_in_w);
+    R9 = DM(_rt_in_p);
+    R10 = 15;
+    R10 = R8 AND R10;           // the track
+    R1 = LSHIFT R10 BY 6;
+    R2 = _rt_rec;
+    R1 = R1 + R2;
+    I0 = R1;                    // its record
+    R1 = LSHIFT R10 BY 7;
+    R2 = _rt_state;
+    R1 = R1 + R2;
+    I1 = R1;                    // its state
+    DM(8, I0) = R10;
+    R15 = LSHIFT R9 BY -8;      // CORS
+    R1 = 1;
+    R2 = R15 AND R1;            // ROUT
+    R3 = LSHIFT R15 BY -1;      // CAB * 25 + OUT + 18
+    R4 = 0;                     // CAB
+    R5 = 25;
+    COMP(R3, R5);
+    IF GE R4 = R4 + 1;
+    R5 = 50;
+    COMP(R3, R5);
+    IF GE R4 = R4 + 1;
+    R5 = 25;
+    R5 = R4 * R5 (SSI);
+    R3 = R3 - R5;
+    R5 = 18;
+    R13 = R3 - R5;              // OUT
+    R5 = LSHIFT R4 BY 1;
+    R5 = R5 OR R2;
+    DM(1, I0) = R5;             // the flags
+    R5 = 0x1000000;
+    DM(0, I0) = R5;             // version 1
+    R5 = FEXT R8 BY 4:7;        // RAT
+    F5 = FLOAT R5;
+    R6 = 0x3c010204;            // 1 / 127
+    F5 = F5 * F6;
+    DM(2, I0) = F5;             // mix
+    R5 = FEXT R8 BY 11:7;       // SAG
+    F5 = FLOAT R5;
+    R6 = 0x3d810204;            // 8 / 127
+    F5 = F5 * F6;
+    DM(5, I0) = F5;             // sag depth
+    R5 = 0x3df5c28f;            // 0.12
+    DM(4, I0) = R5;             // bias
+    R11 = LSHIFT R8 BY -25;     // DRIVE
+    F7 = FLOAT R11;
+    R6 = 0x3c010204;
+    F7 = F7 * F6;               // x
+    R6 = 0x3ec28f5c;            // 0.38
+    F5 = F6 * F7;
+    F5 = F5 * F7;
+    R6 = 0x3f000000;            // 0.5
+    F5 = F6 - F5;
+    DM(9, I0) = F5;             // the pre-emphasis k
+    R6 = 0x40400000;            // 3
+    F0 = F6 * F7;
+    R6 = 0x41000000;            // 8
+    F0 = F6 - F0;
+    F0 = F7 * F0;
+    CALL _rt_exp2;
+    DM(3, I0) = F0;             // drive
+    R5 = FEXT R8 BY 18:7;       // TONE
+    R6 = 64;
+    R5 = R5 - R6;
+    F5 = FLOAT R5;
+    R6 = 0x3c820821;            // 1 / 63
+    F12 = F5 * F6;              // t
+    R6 = 0xbf800000;            // -1
+    F12 = MAX(F12, F6);
+    R6 = 0x3fc00000;            // 1.5
+    F0 = F6 * F12;
+    CALL _rt_exp2;
+    F14 = PASS F0;              // high
+    F0 = -F12;
+    CALL _rt_exp2;
+    F15 = PASS F0;              // low
+    // the makeup of the DRIVE: table k = DRIVE >> 4 and the next, f = (DRIVE & 15) / 16
+    R5 = LSHIFT R11 BY -4;
+    R5 = LSHIFT R5 BY 2;
+    R6 = _rt_makeup;
+    R5 = R5 + R6;
+    I2 = R5;
+    R5 = 15;
+    R5 = R11 AND R5;
+    F5 = FLOAT R5;
+    R6 = 0x3d800000;            // 0.0625
+    F5 = F5 * F6;               // f
+    F1 = DM(0, I2);
+    F2 = DM(1, I2);
+    F2 = F2 - F1;
+    F2 = F5 * F2;
+    F1 = F1 + F2;               // the makeup in dB
+    F0 = FLOAT R13;             // OUT
+    F0 = F0 + F1;
+    R6 = 0x3e2a152d;            // 1 / (20 log10 2)
+    F0 = F0 * F6;
+    CALL _rt_exp2;              // the gain
+    F1 = F15 - F14;
+    F1 = F1 * F0;
+    DM(6, I0) = F1;             // (low - high) gain
+    F1 = F14 * F0;
+    DM(7, I0) = F1;             // high gain
+    R1 = LSHIFT R9 BY -7;
+    R2 = 1;
+    R1 = R1 AND R2;             // the step flag
+    R2 = 2;
+    R1 = R2 - R1;               // 1 a step, 2 a glide
+    DM(30, I1) = R1;
+    RTS;
+
+// F0 = 2^F0 for |F0| < 64, as cook.c's rattle_exp2: i = the floor, f = F0 - i, a fifth-order series for 2^f, i added to the
+// exponent. Uses R1-R4.
+_rt_exp2:
+    R1 = 0x42800000;            // 64
+    F1 = F0 + F1;
+    R1 = TRUNC F1;
+    R2 = 64;
+    R1 = R1 - R2;               // i
+    F2 = FLOAT R1;
+    F2 = F0 - F2;               // f
+    R3 = 0x3aaec401;
+    F4 = F2 * F3;
+    R3 = 0x3c1d955b;
+    F4 = F3 + F4;
+    F4 = F2 * F4;
+    R3 = 0x3d635847;
+    F4 = F3 + F4;
+    F4 = F2 * F4;
+    R3 = 0x3e75fdf0;
+    F4 = F3 + F4;
+    F4 = F2 * F4;
+    R3 = 0x3f317218;
+    F4 = F3 + F4;
+    F4 = F2 * F4;
+    R3 = 0x3f800000;
+    F4 = F3 + F4;               // 2^f
+    R1 = LSHIFT R1 BY 23;
+    R0 = R4 + R1;
+    RTS;
 
 // A track with a record, a mix, the POST route or live filters (I1 = its state, I3 = its record, I0 = its block pointers):
 // the target mix, the route switch, the site; the work when it is this site's and not dry and settled. Uses R1-R4.
@@ -359,7 +535,11 @@ _rt_decide:
     R2 = R3 - R3;               // fade to dry before the route changes
     R4 = DM(0, I1);
     R4 = PASS R4;
-    IF NE JUMP _rt_routed;
+    IF EQ JUMP _rt_switch;
+    R4 = 1;
+    DM(31, I1) = R4;            // a wet track passes through dry: RT_STEP a block, down and up again
+    JUMP _rt_routed;
+_rt_switch:
     DM(3, I1) = R1;             // switch at mix 0; the filters clear when the track engages
     R3 = PASS R1;
     DM(7, I1) = R2;
@@ -478,13 +658,58 @@ _rt_one:
     IF EQ CALL _rt_clear;       // the first engaged block after a dry spell or a route switch
     F8 = DM(_rt_k_tgt);
     F7 = DM(0, I1);             // the mix now
-    // the mix of this block: from F7 to F7 clamped toward F8 by RT_STEP
+    // the mix at the end of this block (it moves linearly across the block from F7 to F9); a settled track with nothing due
+    // keeps it as it is (the common case: 7 instructions, as the RT_STEP clamp before)
+    F9 = PASS F7;
+    R1 = DM(30, I1);
+    R2 = DM(31, I1);
+    R2 = R1 OR R2;
+    IF NE JUMP _rt_mix_law;
+    COMP(F7, F8);
+    IF EQ JUMP _rt_mix_kept;
+_rt_mix_law:
+    R1 = DM(31, I1);
+    R1 = PASS R1;
+    IF NE JUMP _rt_mix_route;
+    R1 = DM(30, I1);
+    R2 = 1;
+    COMP(R1, R2);
+    IF EQ JUMP _rt_mix_step;
+    F1 = F8 - F7;               // a glide: 3 % of the way a block, settled within 1/2048
+    F2 = 0.03;
+    F1 = F1 * F2;
+    F9 = F7 + F1;
+    F1 = F8 - F9;
+    F1 = ABS F1;
+    F2 = 0.00048828125;
+    COMP(F1, F2);
+    IF LT F9 = PASS F8;
+    JUMP _rt_mix_set;
+_rt_mix_step:
+    F9 = PASS F8;               // a step: the target at the end of this block
+    JUMP _rt_mix_set;
+_rt_mix_route:
     F1 = 0.0666667;             // RT_STEP: 15 blocks (10 ms) from dry to full
     F2 = F7 + F1;
     F3 = F7 - F1;
     F9 = MIN(F8, F2);
-    F9 = MAX(F9, F3);           // the mix at the end of the block
+    F9 = MAX(F9, F3);
+    COMP(F9, F8);
+    IF NE JUMP _rt_mix_set;
+    R1 = DM(1, I3);
+    R2 = 1;
+    R1 = R1 AND R2;
+    R2 = DM(3, I1);
+    COMP(R1, R2);
+    IF NE JUMP _rt_mix_set;     // dry, before the switch
+    R1 = 0;
+    DM(31, I1) = R1;            // back at the target on the new route
+_rt_mix_set:
     DM(0, I1) = F9;
+    R1 = DM(30, I1);
+    R1 = PASS R1;
+    IF NE CALL _rt_params;
+_rt_mix_kept:
     // The silent path (finding 383): a quiet track (state word 24: its filters have decayed) with no crossfade and no new
     // cabinet whose two input blocks are all zero is left as it is. Only the mix ramp above and the envelope's release run:
     // no copy of the input, no gain, no filters. The input is read in place.
@@ -575,8 +800,8 @@ _rt_sound:
     R1 = DM(_rt_n_full);
     R1 = R1 + 1;
     DM(_rt_n_full) = R1;
-    // the drive gain: record gain / (1 + sag depth * envelope), half way toward it a block (a silent block leaves it as it is)
-    F1 = DM(5, I3);
+    // the drive gain: the drive now / (1 + sag depth now * envelope), half way toward it a block (a silent block leaves it as it is)
+    F1 = DM(28, I1);
     F2 = DM(1, I1);
     F1 = F1 * F2;
     F2 = 1.0;
@@ -589,7 +814,7 @@ _rt_sound:
     F5 = F1 * F0;
     F5 = F2 - F5;
     F0 = F0 * F5;               // 1 / d
-    F1 = DM(3, I3);
+    F1 = DM(29, I1);
     F0 = F0 * F1;
     F1 = DM(2, I1);
     F0 = F0 - F1;
@@ -658,6 +883,117 @@ _rt_env:
     DM(6, I1) = R1;
     RTS;
 
+// The parameters now (state words 25-29) toward the record's (words 6, 7, 9, 5, 3); I1 = the state, I3 = the record. A step
+// takes them at once, the drive gain too; a glide moves each 3 % of the way a block and settles within 0.02 % of its target.
+// Uses R0-R3 and R10-R12; keeps R4-R9.
+_rt_params:
+    R1 = DM(30, I1);
+    R2 = 1;
+    COMP(R1, R2);
+    IF NE JUMP _rt_glide;
+    R1 = DM(6, I3);
+    DM(25, I1) = R1;
+    R1 = DM(7, I3);
+    DM(26, I1) = R1;
+    R1 = DM(9, I3);
+    DM(27, I1) = R1;
+    R1 = DM(5, I3);
+    DM(28, I1) = R1;
+    R1 = DM(3, I3);
+    DM(29, I1) = R1;
+    DM(2, I1) = R1;             // the drive gain
+    R1 = 0;
+    DM(30, I1) = R1;
+    RTS;
+_rt_glide:
+    R0 = 0;                     // the parameters still moving
+    F10 = 0.03;
+    F11 = 0.0002;
+    F1 = DM(6, I3);
+    F2 = DM(25, I1);
+    F3 = F1 - F2;
+    F3 = F3 * F10;
+    F2 = F2 + F3;
+    F3 = F1 - F2;
+    F3 = ABS F3;
+    F12 = ABS F1;
+    F12 = F12 * F11;
+    COMP(F3, F12);
+    IF GT JUMP _rt_gl1;
+    F2 = PASS F1;
+    R0 = R0 - 1;
+_rt_gl1:
+    R0 = R0 + 1;
+    DM(25, I1) = F2;
+    F1 = DM(7, I3);
+    F2 = DM(26, I1);
+    F3 = F1 - F2;
+    F3 = F3 * F10;
+    F2 = F2 + F3;
+    F3 = F1 - F2;
+    F3 = ABS F3;
+    F12 = ABS F1;
+    F12 = F12 * F11;
+    COMP(F3, F12);
+    IF GT JUMP _rt_gl2;
+    F2 = PASS F1;
+    R0 = R0 - 1;
+_rt_gl2:
+    R0 = R0 + 1;
+    DM(26, I1) = F2;
+    F1 = DM(9, I3);
+    F2 = DM(27, I1);
+    F3 = F1 - F2;
+    F3 = F3 * F10;
+    F2 = F2 + F3;
+    F3 = F1 - F2;
+    F3 = ABS F3;
+    F12 = ABS F1;
+    F12 = F12 * F11;
+    COMP(F3, F12);
+    IF GT JUMP _rt_gl3;
+    F2 = PASS F1;
+    R0 = R0 - 1;
+_rt_gl3:
+    R0 = R0 + 1;
+    DM(27, I1) = F2;
+    F1 = DM(5, I3);
+    F2 = DM(28, I1);
+    F3 = F1 - F2;
+    F3 = F3 * F10;
+    F2 = F2 + F3;
+    F3 = F1 - F2;
+    F3 = ABS F3;
+    F12 = ABS F1;
+    F12 = F12 * F11;
+    COMP(F3, F12);
+    IF GT JUMP _rt_gl4;
+    F2 = PASS F1;
+    R0 = R0 - 1;
+_rt_gl4:
+    R0 = R0 + 1;
+    DM(28, I1) = F2;
+    F1 = DM(3, I3);
+    F2 = DM(29, I1);
+    F3 = F1 - F2;
+    F3 = F3 * F10;
+    F2 = F2 + F3;
+    F3 = F1 - F2;
+    F3 = ABS F3;
+    F12 = ABS F1;
+    F12 = F12 * F11;
+    COMP(F3, F12);
+    IF GT JUMP _rt_gl5;
+    F2 = PASS F1;
+    R0 = R0 - 1;
+_rt_gl5:
+    R0 = R0 + 1;
+    DM(29, I1) = F2;
+    R0 = PASS R0;
+    IF NE RTS;
+    DM(30, I1) = R0;            // every one settled
+    RTS;
+
 // Clear the track's filters (I1 = its state) and take the record's cabinet (R4 = its flags) without a crossfade.
 _rt_clear:
     R1 = 0;
@@ -688,6 +1024,15 @@ _rt_clear:
     DM(5, I1) = R2;
     R1 = DM(3, I3);
     DM(2, I1) = R1;             // the drive gain starts at the record's
+    DM(29, I1) = R1;            // and so do the parameters: no glide from a dry spell
+    R1 = DM(6, I3);
+    DM(25, I1) = R1;
+    R1 = DM(7, I3);
+    DM(26, I1) = R1;
+    R1 = DM(9, I3);
+    DM(27, I1) = R1;
+    R1 = DM(5, I3);
+    DM(28, I1) = R1;            // (a step or glide that is due still decides the mix's motion)
     R1 = 1;
     DM(7, I1) = R1;
     RTS;
@@ -795,7 +1140,7 @@ _rt_shape:
     F0 = DM(_rt_k_g);
     F1 = 0.70710677;            // sqrt(0.5)
     F0 = F0 * F1;               // sqrt(0.5) g
-    F1 = DM(9, I3);             // k, the record's pre-emphasis: e = (1 + k) x - k x1
+    F1 = DM(27, I1);            // k, the pre-emphasis now: e = (1 + k) x - k x1
     F5 = F0 * F1;               // k sqrt(0.5) g
     F4 = F0 + F5;               // G1 = (1 + k) sqrt(0.5) g
     F5 = -F5;                   // G2 = -k sqrt(0.5) g
@@ -843,10 +1188,10 @@ _rt_sh:
 // d = y' - dcx + 0.995 d1; lp = (1 - a) lp + a d; v = th' d + tld' lp. Pipelined so that no instruction reads the float
 // result of the one before: pass n takes d and lp of pair n, e and 0.995 d of pair n + 1, v of pair n - 1.
 _rt_tilt:
-    F2 = DM(6, I3);             // (tl - th) out
+    F2 = DM(25, I1);            // (tl - th) out, now
     F1 = 1.41421356;            // the stages' scale back
     F2 = F2 * F1;               // tld'
-    F6 = DM(7, I3);             // th out
+    F6 = DM(26, I1);            // th out, now
     F6 = F6 * F1;               // th'
     S2 = R2;
     S6 = R6;
@@ -991,8 +1336,6 @@ _rt_mx:
 // The cabinets at 48 kHz, b0 b1 b2 a1 a2 each, every coefficient twice (a SIMD pair): OPEN a 7.5 kHz lowpass (Q 0.707), BOX a
 // 2.2 kHz lowpass (Q 2, +6 dB at 2.2 kHz), RADIO a 1.8 kHz bandpass (Q 1, 0 dB at the peak).
 .PKHEX _rt_cabs, 314a0f3e314a0f3e314a8f3e314a8f3e314a0f3e314a0f3e781f33bf781f33bf52d3843e52d3843ee97d9d3ce97d9d3ce97d1d3de97d1d3de97d9d3ce97d9d3c522fe5bf522fe5bf620e5e3f620e5e3fe90fd63de90fd63d0000000000000000e90fd6bde90fd6bd83e8debf83e8debf067c4a3f067c4a3f;
-.GLOBAL _rt_stage;
-.VAR _rt_stage[256];
 .VAR _rt_calls;
 .VAR _rt_site;
 .VAR _rt_heavy;
@@ -1013,8 +1356,19 @@ _rt_mx:
 .VAR _rt_k_c0;                  // the cycle counter at the start of this call
 .VAR _rt_n_quiet;               // the tracks of this call that took the silent path
 .VAR _rt_n_full;                // and the full path
-.VAR _rt_sig = -1;              // the link's signature at the last publish (_rt_ready); -1: none yet, the first PRE publishes
-.VAR _rt_busy;                  // nonzero: the next call scans (a track had work ahead at the last scan, or a publish ran)
+.VAR _rt_busy = 1;              // nonzero: the next call scans (a track had work ahead at the last scan, or an update came)
+// The receiver (_rattle_receive): the update it kept for this block's PRE call, each track's last update (W, P), and its counts
+// (kept, repeated, refused).
+.GLOBAL _rt_in_w;
+.VAR _rt_in_w;
+.VAR _rt_in_p;
+.VAR _rt_in_new;
+.GLOBAL _rt_last;
+.VAR _rt_last[32];
+.GLOBAL _rt_rx;
+.VAR _rt_rx[4];
+// cook.c's makeup table: the makeup gain in dB at DRIVE 0, 16, ..., 128 (float)
+.PKHEX _rt_makeup, 3333b3c0666626c19a9951c19a9961c1666666c19a9969c133336bc133336bc133336bc1;
 .PKDATA _rt_sv_r0, 8;
 .PKDATA _rt_sv_r1, 8;
 .PKDATA _rt_sv_r2, 8;
@@ -1053,7 +1407,5 @@ _rt_mx:
 #else
 .PKHEX _rt_bench_rec, 020000000000803f014e1a418fc2f53d8542a13f000000003d1e433e4c97ce3e;
 #endif
-.VAR _rt_bench_zero[8];
 .VAR _rt_bench_par;
-.VAR _rt_bench_seq;
 #endif

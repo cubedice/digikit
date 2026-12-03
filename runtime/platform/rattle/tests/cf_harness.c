@@ -1,10 +1,11 @@
-/* core/rattle on the host: the cooking (cook.c), the control link (link.c, included for its state) over a fake core/dsp-link, and
- * the values with every Sound (store.c, included without its firmware side) over fake native memory, reached through the
- * dispatch of core/copy-watch (copy-watch.c) and core/sound-watch (sound-watch.c) as in the image, without CANOPY.
+/* core/rattle on the host: the cooking model (cook.c), the values with every Sound (store.c, included without its firmware side) over
+ * fake native memory, reached through the dispatch of core/copy-watch (copy-watch.c) and core/sound-watch (sound-watch.c) as in the
+ * image, without CANOPY, the card format (card.c) and the DSP following the Sound (follow.c).
  *
  *   harness cook    stdin lines "drive tone sag cab out rout rat flags pattern track seq": one line of 16 hex words each
  *   harness exp2    stdin lines "x": one line "x 2^x" each
- *   harness link    the link's cases, checked here: prints "ok"
+ *   harness encode  stdin lines "track step drive tone sag cab out rout rat flags": one line "w p" (hex) each, the frame update
+ *   harness follow  follow.c's cases (step 4e), checked here: prints "ok"
  *   harness store   the store's cases, checked here: prints "ok"
  *   harness card    the card format's cases (card.c, step 4d), checked here: prints "ok" */
 #include <stdint.h>
@@ -12,53 +13,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../src/cf/link.c"
 /* the dispatch first: its weak declarations of RATTLE's clients precede their definitions in store.c */
 #include "../../copy-watch/src/cf/copy-watch.c"
 #include "../../sound-watch/src/cf/sound-watch.c"
 #define RATTLE_HOST
 #include "../src/cf/store.c"
 #include "../src/cf/card.c"
-
-const u8 rt_stage_buf = 0;
-
-/* the fake link: what dl_send_buf was given, and what the next calls answer */
-static struct {
-    u32 calls;
-    u32 buf, word, len;
-    const void *src;
-    int send_result; /* the answer of dl_send_buf */
-    int poll_result; /* the answer of dl_poll_tagged */
-    u32 poll_state;
-    u32 ticket;
-} fk;
-
-int dl_send_buf(u32 buf, u32 word, const void *src, u32 len, u32 *ticket)
-{
-    fk.calls++;
-    fk.buf = buf;
-    fk.word = word;
-    fk.src = src;
-    fk.len = len;
-    if (fk.send_result == 0)
-        *ticket = ++fk.ticket;
-    return fk.send_result;
-}
-
-int dl_poll_tagged(u32 ticket, DlStatus *s)
-{
-    if (ticket != fk.ticket)
-        return -1;
-    s->state = fk.poll_state;
-    return fk.poll_result;
-}
-
-/* word k of a track's record as the DSP reads it */
-static u32 wire(u32 track, u32 k)
-{
-    const u8 *b = rt_wire[track] + 4u * k;
-    return (u32)b[0] | (u32)b[1] << 8 | (u32)b[2] << 16 | (u32)b[3] << 24;
-}
+#include "../src/cf/follow.c"
 
 #define CHECK(c)                                                                                   \
     do {                                                                                           \
@@ -67,93 +28,6 @@ static u32 wire(u32 track, u32 k)
             exit(1);                                                                               \
         }                                                                                          \
     } while (0)
-
-static RattleSettings on(u8 rat)
-{
-    RattleSettings s;
-    memset(&s, 0, sizeof s);
-    s.drive = 40;
-    s.tone = 64;
-    s.sag = 20;
-    s.cab = 1;
-    s.rat = rat;
-    s.flags = RATTLE_ON;
-    s.pattern = 3;
-    return s;
-}
-
-static void link_cases(void)
-{
-    RattleSettings s = on(100);
-    u8 snapshot[4u * RATTLE_REC_WORDS];
-    CHECK(sizeof(RattleSettings) == 12);
-    /* nothing changed: nothing is sent */
-    rattle_tick();
-    CHECK(fk.calls == 0);
-    CHECK(rattle_set(16, &s) == -2 && rattle_set(0, 0) == -2);
-    /* one track: its record, at its words */
-    CHECK(rattle_set(3, &s) == 0);
-    rattle_tick();
-    CHECK(fk.calls == 1 && fk.word == 48 && fk.len == 64 && fk.src == rt_wire[3]);
-    CHECK(wire(3, 0) == (1u << 24 | 1u) && wire(3, 15) == wire(3, 0) &&
-          wire(3, 8) == (3u << 8 | 3u));
-    CHECK(rattle_stats.cooked == 1 && rattle_stats.sent == 1);
-    /* in flight: a change waits, the bytes on the wire stay as they are */
-    memcpy(snapshot, rt_wire[3], sizeof snapshot);
-    s.rat = 50;
-    rattle_set(3, &s);
-    rattle_set(5, &s);
-    rattle_tick();
-    CHECK(fk.calls == 1 && memcmp(snapshot, rt_wire[3], sizeof snapshot) == 0 &&
-          rattle_stats.cooked == 1);
-    /* done: both are cooked and go as one span, tracks 3 to 5 */
-    fk.poll_result = 1;
-    fk.poll_state = DL_DONE;
-    rattle_tick();
-    CHECK(rattle_stats.confirmed == 1 && rattle_stats.cooked == 3);
-    CHECK(fk.calls == 2 && fk.word == 48 && fk.len == 3 * 64 && fk.src == rt_wire[3]);
-    CHECK(wire(3, 0) == (1u << 24 | 2u) && wire(5, 0) == (1u << 24 | 1u));
-    CHECK(wire(4, 0) == 0 &&
-          wire(4, 15) == 0); /* a track never set: a zero record, which the DSP never publishes */
-    /* an error: the same records go again, not cooked again */
-    fk.poll_state = 3;
-    memcpy(snapshot, rt_wire[3], sizeof snapshot);
-    rattle_tick();
-    CHECK(rattle_stats.again == 1 && rattle_stats.cooked == 3);
-    CHECK(fk.calls == 3 && fk.word == 48 && fk.len == 3 * 64 &&
-          memcmp(snapshot, rt_wire[3], sizeof snapshot) == 0);
-    /* another sender's transfer came after ours (a stale ticket): ours goes again */
-    fk.ticket += 7;
-    fk.poll_state = DL_DONE;
-    rattle_tick();
-    CHECK(rattle_stats.again == 2 && fk.calls == 4 && fk.len == 3 * 64);
-    /* the link is busy: kept, and sent at the next tick */
-    rattle_tick(); /* the transfer of the last tick is done */
-    CHECK(rattle_stats.confirmed == 2 && fk.calls == 4);
-    s.rat = 0;
-    rattle_set(9, &s);
-    fk.send_result = -1;
-    rattle_tick();
-    CHECK(fk.calls == 5 && rattle_stats.busy == 1 && rt_dirty == 1u << 9 && !rt_ticket);
-    fk.send_result = 0;
-    rattle_tick();
-    CHECK(fk.calls == 6 && fk.word == 144 && fk.len == 64 && rattle_stats.sent == 5 &&
-          rattle_stats.cooked == 4);
-    /* an invalid start is counted, and the record stays dirty */
-    rattle_tick();
-    rattle_set(15, &s);
-    fk.send_result = -2;
-    rattle_tick();
-    CHECK(rattle_stats.refused == 1 && rt_dirty == 1u << 15);
-    /* a cleared track: version 0, still its own track and pattern */
-    fk.send_result = 0;
-    s.flags = 0;
-    rattle_set(15, &s);
-    rattle_tick();
-    CHECK(fk.calls == 8 && fk.word == 240 && wire(15, 0) == 2u && wire(15, 15) == 2u);
-    CHECK(wire(15, 2) == 0 && wire(15, 8) == (3u << 8 | 15u));
-    printf("ok\n");
-}
 
 /* ---- store.c's host side: native memory around the kit table and the pool (at their DTII 1.17 addresses), the literals, the mask */
 #define MEM_BASE 0x42600000u
@@ -176,7 +50,7 @@ static void link_cases(void)
 #define ARENA_BYTES 0xdd9714u
 static u8 *memory_bytes, *arena_bytes;
 volatile u32 rt_fw_kit_table_lit, rt_fw_sound_pool_lit;
-/* the live kit of rattle_track_sound: 0 is none (the link's cases run without one) */
+/* the live kit of rattle_track_sound: none until a case sets one */
 static u32 live_kit = 0xffffffffu;
 static u32 fake_blocks = 100;
 
@@ -278,7 +152,7 @@ static RattleSettings custom(u8 drive, u8 rat, s8 out)
 static void store_cases(void)
 {
     RattleSettings s = custom(90, 100, -6), d;
-    u32 i, gen;
+    u32 i;
     memory_bytes = calloc(1, MEM_BYTES);
     for (i = 0; i < MEM_BYTES; i++)
         memory_bytes[i] = (u8)(i * 31u + (i >> 9));
@@ -403,20 +277,10 @@ static void store_cases(void)
     stock_copy(sound(10, 1), 0x42980000u + RT_SOUND * RT_TEMPS, RT_SOUND);
     CHECK(values_of(sound(10, 1)).rat == 20);
 
-    /* the DSP follows the live kit's Sound of each track: a change sends, no change sends nothing, the owner byte is the kit */
-    live_kit = 3;
-    gen = rattle_gen[2];
-    rattle_follow();
-    CHECK(rattle_gen[2] == gen + 1 && rattle_settings[2].rat == 20 &&
-          rattle_settings[2].pattern == 3 && rattle_settings[2].flags == RATTLE_ON);
-    rattle_follow();
-    CHECK(rattle_gen[2] == gen + 1);
-    live_kit = 7; /* another pattern's kit: track 2 has none there */
-    rattle_follow();
-    CHECK(rattle_gen[2] == gen + 2 && !rattle_settings[2].flags);
-    /* a view's edit goes into the live kit's Sound and to the DSP at once */
+    /* a view's edit goes into the live kit's Sound (follow.c sends it: the follow cases) */
+    live_kit = 7;
     s = custom(64, 77, 2);
-    CHECK(rattle_edit(2, &s) && rattle_gen[2] == gen + 3 && rattle_settings[2].rat == 77);
+    CHECK(rattle_edit(2, &s) && rattle_settings[2].rat == 77);
     CHECK(values_of(sound(7, 2)).rat == 77 && values_of(sound(3, 2)).rat == 20);
     CHECK(!rattle_edit(2, &s)); /* unchanged */
     printf("ok\n");
@@ -704,6 +568,171 @@ static void card_cases(void)
     printf("ok\n");
 }
 
+/* ---- follow.c (step 4e): the frame update, the copy and due clients, the UI pass, the edits, the tail writer ------------------- */
+
+/* a stand-in for the stock driver's queue (4 bytes an entry, the data in the low half): the pad's entry and tail word 18's */
+#define QUEUE (CARD + 0x60000u)
+#define PAD_ENTRY 0x401u
+#define WORD_ENTRY (0x402u + 36u)
+
+static u32 half_at(u32 entry)
+{
+    return *(const u16 *)at(QUEUE + 4u * entry + 2u);
+}
+
+/* one frame: the update the tail writer put in (W, P), and its fields */
+typedef struct {
+    u32 w, p, track, step, drive, tone, sag, rat, cors;
+} Frame;
+
+static Frame frame(void)
+{
+    Frame f;
+    rattle_write_frame(QUEUE, PAD_ENTRY, WORD_ENTRY);
+    f.w = half_at(WORD_ENTRY) | half_at(WORD_ENTRY + 1u) << 16;
+    f.p = half_at(PAD_ENTRY);
+    f.track = f.w & 15u;
+    f.rat = f.w >> 4 & 127u;
+    f.sag = f.w >> 11 & 127u;
+    f.tone = f.w >> 18 & 127u;
+    f.drive = f.w >> 25;
+    f.step = f.p >> 7 & 1u;
+    f.cors = f.p >> 8;
+    CHECK((f.p & 127u) == rattle_frame_check(f.w, f.p >> 7));
+    CHECK(f.w == rattle_frame_last[0] && f.p == rattle_frame_last[1]);
+    return f;
+}
+
+static void follow_cases(void)
+{
+    RattleSettings s, d;
+    Frame f;
+    u32 t, w, p, seen;
+    memory_bytes = calloc(1, MEM_BYTES);
+    for (t = 0; t < MEM_BYTES; t++)
+        memory_bytes[t] = (u8)(t * 13u + (t >> 7));
+    rattle_defaults(&d, 0);
+    rt_fw_kit_table_lit = KITS;
+    rt_fw_sound_pool_lit = POOL;
+
+    /* the update's encoding: W and P fields, CORS = (CAB 25 + OUT + 18) 2 + ROUT, settings without RATTLE_ON as the initial values
+     * with RAT 0; an all-zero W and P never pass the check */
+    s = custom(90, 100, -7);
+    s.tone = 20;
+    s.sag = 127;
+    s.cab = 2;
+    s.rout = 1;
+    rattle_frame_encode(&w, &p, 9, 1, &s);
+    CHECK(w == (90u << 25 | 20u << 18 | 127u << 11 | 100u << 4 | 9u));
+    CHECK(p >> 8 == (2u * 25u + 11u) * 2u + 1u && (p >> 7 & 1u) == 1u && (p & 127u) == rattle_frame_check(w, p >> 7));
+    s.flags = 0;
+    rattle_frame_encode(&w, &p, 3, 0, &s);
+    CHECK(w == (40u << 25 | 64u << 18 | 20u << 11 | 0u << 4 | 3u) && p >> 8 == (25u + 18u) * 2u);
+    CHECK(rattle_frame_check(0, 0) != 0);
+
+    /* boot: nothing followed yet; a track glides to its live kit Sound's values when they differ from what its DSP has (no values:
+     * the initial values, RAT 0, as the DSP starts); with nothing pending the frames refresh the tracks in turn */
+    s = custom(70, 50, 0);
+    rattle_sound_put(sound(3, 1), &s);
+    s = custom(30, 20, 3);
+    rattle_sound_put(sound(3, 6), &s);
+    s = custom(110, 127, -3);
+    rattle_sound_put(sound(5, 1), &s); /* the next pattern's kit */
+    live_kit = 3;
+    rattle_tick();
+    CHECK(rattle_stats.glides == 2 && rattle_settings[1].rat == 50 && rattle_settings[6].drive == 30);
+    CHECK(!(rattle_settings[0].flags & RATTLE_ON));
+    f = frame();
+    CHECK(f.track == 1 && !f.step && f.rat == 50 && f.drive == 70);
+    f = frame();
+    CHECK(f.track == 6 && !f.step);
+    rattle_tick();
+    CHECK(rattle_stats.glides == 2); /* nothing changed */
+    for (t = 0; t < 16; t++) {
+        f = frame();
+        CHECK(f.track == t && !f.step); /* the refresh, every track in turn */
+    }
+    CHECK(rattle_stats.refreshes == 16 && f.rat == 0 && f.cors == (25u + 18u) * 2u);
+
+    /* a queued pattern switch: the live kit moves to kit 5, and a track without a trig keeps the values it has */
+    live_kit = 5;
+    rattle_tick();
+    CHECK(rattle_settings[1].rat == 50 && rattle_stats.glides == 2);
+    /* the trig on track 1 copies kit 5's Sound: a step with its values, ahead of the refresh */
+    rattle_mirror_copy(sound(5, 1), 1);
+    CHECK(rattle_stats.copies == 1 && rattle_stats.steps == 1);
+    f = frame();
+    CHECK(f.track == 1 && f.step && f.drive == 110 && f.rat == 127 && f.cors == (25u + 15u) * 2u);
+    rattle_tick();
+    CHECK(rattle_settings[1].rat == 127 && rattle_stats.glides == 2); /* the track follows kit 5's Sound now */
+    /* two copies in one block reach the frame over two blocks, steps before a pending glide */
+    s = custom(12, 34, 0);
+    rattle_sound_put(sound(3, 6), &s); /* the Sound track 6 follows (kit 3) changes: a glide at the next pass */
+    rattle_tick();
+    rattle_mirror_copy(sound(5, 2), 2);
+    rattle_mirror_copy(sound(5, 3), 3);
+    f = frame();
+    CHECK(f.track == 2 && f.step);
+    f = frame();
+    CHECK(f.track == 3 && f.step);
+    f = frame();
+    CHECK(f.track == 6 && !f.step && f.drive == 12 && f.rat == 34);
+    /* the due client: a note trig after a glide steps the track; another note without a glide since does nothing */
+    rattle_due(6, 0, 1);
+    CHECK(rattle_stats.due_steps == 0); /* a trigless lock: step 4f */
+    rattle_due(6, 0, 2);
+    CHECK(rattle_stats.due_steps == 1);
+    f = frame();
+    CHECK(f.track == 6 && f.step && f.rat == 34);
+    rattle_due(6, 0, 2);
+    CHECK(rattle_stats.due_steps == 1);
+    seen = rattle_stats.refreshes;
+    f = frame();
+    CHECK(rattle_stats.refreshes == seen + 1); /* nothing pending */
+
+    /* an edit through the views: the live kit's Sound (kit 5 now), which track 6 follows from then on, glides at once */
+    s = custom(60, 99, 2);
+    CHECK(rattle_edit(6, &s) && rattle_stats.edits == 1);
+    CHECK(!rattle_edit(6, &s)); /* unchanged */
+    f = frame();
+    CHECK(f.track == 6 && !f.step && f.drive == 60 && f.rat == 99);
+    CHECK(values_of(sound(5, 6)).rat == 99 && values_of(sound(3, 6)).rat == 34);
+    rattle_tick();
+    CHECK(rattle_settings[6].rat == 99); /* it follows kit 5's Sound now */
+    /* the Sound it follows is loaded over (a stock load, a paste, a reload): it glides at the next pass */
+    rattle_values_replace(sound(5, 6), 0);
+    rattle_tick();
+    f = frame();
+    CHECK(f.track == 6 && !f.step && f.rat == 0 && !(rattle_settings[6].flags & RATTLE_ON));
+    (void)d;
+    printf("ok\n");
+}
+
+/* "encode" mode: stdin lines "track step drive tone sag cab out rout rat flags", stdout "w p" in hex (the JS encoder of the rig tests
+ * is compared with this one) */
+static void encode_lines(void)
+{
+    char line[256];
+    int v[10];
+    while (fgets(line, sizeof line, stdin)) {
+        RattleSettings s;
+        u32 w, p;
+        if (sscanf(line, "%d %d %d %d %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9]) != 10)
+            exit(3);
+        memset(&s, 0, sizeof s);
+        s.drive = (u8)v[2];
+        s.tone = (u8)v[3];
+        s.sag = (u8)v[4];
+        s.cab = (u8)v[5];
+        s.out = (s8)v[6];
+        s.rout = (u8)v[7];
+        s.rat = (u8)v[8];
+        s.flags = (u8)v[9];
+        rattle_frame_encode(&w, &p, (u32)v[0], (u32)v[1], &s);
+        printf("%08x %04x\n", w, p);
+    }
+}
+
 /* the model of the view's controls (controls.c), one stdin line each:
  *   t CELL VALUE STEPS   -> the value after the turn
  *   x CELL VALUE         -> the value's text
@@ -746,8 +775,12 @@ int main(int argc, char **argv)
     char line[256];
     if (argc < 2)
         return 2;
-    if (!strcmp(argv[1], "link")) {
-        link_cases();
+    if (!strcmp(argv[1], "follow")) {
+        follow_cases();
+        return 0;
+    }
+    if (!strcmp(argv[1], "encode")) {
+        encode_lines();
         return 0;
     }
     if (!strcmp(argv[1], "store")) {

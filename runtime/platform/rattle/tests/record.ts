@@ -1,4 +1,4 @@
-/** The RATTLE record as the control link stages it (the layout is in the header of src/dsp/rattle.s). */
+/** The RATTLE record as the cook writes it, and the frame update the ColdFire sends (the layouts are in the header of src/dsp/rattle.s). */
 
 export const f2w = (x: number) => new Uint32Array(new Float32Array([x]).buffer)[0]!;
 export const w2f = (w: number | null) => new Float32Array(new Uint32Array([w ?? 0]).buffer)[0]!;
@@ -44,4 +44,29 @@ export function record(track: number, s: Settings, sequence = 1, owner = track):
 export function driveCurve(drive: number, first = false): { drive: number; pre: number } {
   const x = Math.min(Math.max(drive, 0), 127) / 127;
   return first ? { drive: 2 ** (8 * x), pre: 0.5 } : { drive: 2 ** (x * (8 - 3 * x)), pre: 0.5 - 0.38 * x * x };
+}
+
+/** The seven values of a Sound, as the view shows them. */
+export interface Values {
+  drive: number;
+  tone: number;
+  sag: number;
+  cab: number;
+  out: number;
+  rout: number;
+  rat: number;
+}
+export const INITIAL: Values = { drive: 40, tone: 64, sag: 20, cab: 1, out: 0, rout: 0, rat: 0 };
+
+export const FRAME_SALT = 0x2c1b3c6d;
+export const FRAME_HASH = 0x9e3779b1;
+/** The 7-bit check of an update's W and the 9 bits CORS << 1 | step (src/cf/follow.c rattle_frame_check, src/dsp/rattle.s). */
+export const frameCheck = (w: number, body: number) => (Math.imul((w ^ (body << 23) ^ FRAME_SALT) >>> 0, FRAME_HASH) >>> 25) & 127;
+
+/** One track's update in the frame: W (tail word 18) and P (the pad halfword), as src/cf/follow.c encodes it. */
+export function frameUpdate(track: number, step: boolean, v: Values): { w: number; p: number } {
+  const cors = (v.cab * 25 + v.out + 18) * 2 + v.rout;
+  const body = (cors << 1) | (step ? 1 : 0);
+  const w = ((v.drive << 25) | (v.tone << 18) | (v.sag << 11) | (v.rat << 4) | (track & 15)) >>> 0;
+  return { w, p: ((body << 7) | frameCheck(w, body)) & 0xffff };
 }

@@ -20,8 +20,8 @@
  * large buffers often, and a store without that filter starved CANOPY's boot (finding 351). Every store update runs with interrupts
  * masked; the hooks run in any task and in interrupts.
  *
- * The views (ui.c) edit the live kit's Sound of a track (rattle_track_sound: *0x80004704 + 0x34 + 0x450 t). Until the DSP follows the Sound itself (step 4e), the
- * link tick sends each track the values of that Sound (rattle_follow). card.c carries the values to the card and back (step 4d). */
+ * The views (ui.c) edit the live kit's Sound of a track (rattle_track_sound: *0x80004704 + 0x34 + 0x450 t). follow.c sends each
+ * track's DSP the values of the Sound it follows (step 4e); card.c carries the values to the card and back (step 4d). */
 #if defined(__m68k__) && defined(__GNUC__)
 /* No implicit memcpy/memset calls: this object links without libc. */
 #pragma GCC optimize("no-tree-loop-distribute-patterns")
@@ -634,50 +634,3 @@ u32 rattle_track_sound(u32 track)
     return ram(kit) ? kit + RT_KIT_FIRST + track * RT_SOUND : 0;
 }
 #endif
-
-/* What the follow sent last for each track: the 8 bytes of its values (zero: none) and the Sound's slot + 1 (0: none). Until a
- * track's values change, the follow leaves rattle_settings as it is (a direct writer, such as a device test, keeps what it set). */
-static u8 rt_sent[RATTLE_TRACKS][RATTLE_VALUES];
-static u32 rt_sent_slot[RATTLE_TRACKS];
-
-/* Send a track whose Sound's values differ from those it sent last. The owner byte of the record is the Sound's kit. */
-static void follow_track(u32 track)
-{
-    RattleSettings w;
-    u8 v[RATTLE_VALUES];
-    u32 sound = rattle_track_sound(track), j, slot1;
-    int index, same = 1;
-    if (!sound)
-        return;
-    rattle_sound_get(sound, v);
-    index = rattle_sound_slot(sound);
-    slot1 = index >= 0 ? (u32)index + 1u : 0;
-    for (j = 0; j < RATTLE_VALUES; j++)
-        if (rt_sent[track][j] != v[j])
-            same = 0;
-    if (v[RT_SET] && rt_sent_slot[track] != slot1)
-        same = 0;
-    if (same)
-        return;
-    copy8(rt_sent[track], v);
-    rt_sent_slot[track] = slot1;
-    rattle_unpack(&w, v, owner(index));
-    rattle_set(track, &w);
-    ++rattle_store_info.followed;
-}
-
-/* At the start of the link tick (link.c): every track whose Sound's values differ from those sent last is set. */
-void rattle_follow(void)
-{
-    u32 t;
-    for (t = 0; t < RATTLE_TRACKS; t++)
-        follow_track(t);
-}
-
-int rattle_edit(u32 track, const RattleSettings *s)
-{
-    if (!rattle_sound_put(rattle_track_sound(track), s))
-        return 0;
-    follow_track(track); /* the DSP at once */
-    return 1;
-}

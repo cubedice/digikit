@@ -2470,6 +2470,16 @@ mark = "D"
 rule = "fw/param:cf_func"
 
 [[anchor]]
+name = "cf.param.site.mirror_copy"
+cpu = "cf"
+kind = "code"
+addr = 0x4002d46c
+len = 6
+sha256 = "1e24b998be9e57bd82bd22bfc610652faa0fb61e93768c857afb261aeb9de87b"
+mark = "D"
+rule = "fw/param:cf_func"
+
+[[anchor]]
 name = "cf.param.sites.descriptor_table.bound.0"
 cpu = "cf"
 kind = "code"
@@ -7105,6 +7115,12 @@ clobbers = ["d0", "d1", "a0", "ccr"]
 len = 6
 kind = "raw"
 check = "35f57655f91d71a8"
+
+[[hook]]
+name = "cf.param.hook.mirror_copy"
+site = "cf.param.site.mirror_copy"
+mode = "replace"
+clobbers = ["d0-d1", "a0-a1", "ccr"]
 
 [[hook]]
 name = "cf.param.hook.value_class"

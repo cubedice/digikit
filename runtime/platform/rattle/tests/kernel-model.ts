@@ -1,8 +1,8 @@
 /**
  * A float32 model of one engaged RATTLE track (src/dsp/rattle.s) at its own site, operation for operation in the kernel's order,
  * for the rig test that compares the kernel with it sample by sample. Only the decisions an engaged track makes are modelled
- * (the record published, the route that of the site); RECIPS and RSQRTS are taken as exact, so the gain and the envelope differ
- * from the kernel's in the last bits.
+ * (records that come as steps, the route that of the site; a glide's motion is the rig test's own), and RECIPS and RSQRTS are taken
+ * as exact, so the gain and the envelope differ from the kernel's in the last bits.
  */
 import { w2f } from './record.ts';
 
@@ -59,8 +59,8 @@ export class TrackModel {
     this.cabs = cabs;
   }
 
-  /** One block of the two voice blocks of the track; returns the two output blocks. */
-  block(r: ModelRecord, a: number[], b: number[]): [number[], number[]] {
+  /** One block of the two voice blocks of the track (`step`: the record came as a step before it); returns the two output blocks. */
+  block(r: ModelRecord, a: number[], b: number[], step = false): [number[], number[]] {
     const recCab = Math.min((r.flags >> 1) & 3, 2);
     if (!this.live) {
       this.lanes = [lane(), lane()];
@@ -69,9 +69,14 @@ export class TrackModel {
       this.gain = f(r.drive);
       this.live = true;
     }
-    const step = f(0.0666667);
+    // a step: the target at the end of this block, and the drive gain at the record's; otherwise a glide of 3 % a block
     const m7 = this.mix;
-    const m9 = Math.max(Math.min(f(r.mix), f(m7 + step)), f(m7 - step));
+    let m9 = f(r.mix);
+    if (step) this.gain = f(r.drive);
+    else {
+      m9 = f(m7 + f(f(f(r.mix) - m7) * f(0.03)));
+      if (Math.abs(f(f(r.mix) - m9)) < 0.00048828125) m9 = f(r.mix);
+    }
     this.mix = m9;
     const ms = f(f(m9 - m7) * 0.03125);
     let x3 = this.xf;

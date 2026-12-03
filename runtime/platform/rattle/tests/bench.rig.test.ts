@@ -1,7 +1,7 @@
 /**
  * The bench build of the RATTLE kernel (rattle.s with RATTLE_BENCH, finding 383) on the SHARC-only rig: the parity of core/dsp-link's
- * stats clear generation (`_dl_stctl` word 1) switches every track between the bench record (odd) and absent (even), through the
- * ordinary publish, ramps and route switch. RATTLE_BENCH_POST routes the bench record to POST.
+ * stats clear generation (`_dl_stctl` word 1) switches every track between the bench record (odd) and absent (even), as a step,
+ * through the ordinary ramps and route switch. RATTLE_BENCH_POST routes the bench record to POST.
  */
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -21,10 +21,9 @@ afterEach(async () => {
 async function open(defines: string[]): Promise<Kernel> {
   return Kernel.open(variant(['RATTLE_BENCH', ...defines]));
 }
-/** A new clear generation, written through window 3 as the runtime writes it (a chunk of the link). */
+/** A new clear generation, written through window 3 as the runtime writes it; each PRE call reads it. */
 const generation = (k: Kernel, g: number) => {
   k.rig.poke(STCTL / 4 + 1, g);
-  k.link();
 };
 /** Each voice block against its dry input: the largest difference. */
 const moved = (out: number[][], b: number) => out.map((block, v) => Math.max(...block.map((x, n) => Math.abs(x - Math.fround(stereo(0.3, b)(v, n))))));
@@ -72,8 +71,7 @@ describe('RATTLE bench build', () => {
       if (dry < 0 && Math.max(...moved(pre.out, b - 1)) === 0) dry = i;
     }
     for (let i = 1; i < mixes.length; i++) expect(mixes[i]!, 'the mix ramps down').toBeLessThanOrEqual(mixes[i - 1]!);
-    expect(dry, 'even again: dry after the 15-block ramp').toBeGreaterThan(10);
-    expect(dry).toBeLessThanOrEqual(16);
+    expect(dry, 'even again: a step to dry, dry from the next block').toBe(1);
     expect((await kernel.published(0))[0], 'an absent record, as at boot').toBe(0);
     const back = (await kernel.block('pre', stereo(0.3, b++))).call.instructions;
     expect(back, 'and the idle cost of boot').toBe(idle);

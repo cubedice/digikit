@@ -7,10 +7,12 @@ role = "adapter"
 type = "framework"
 author = "digikit"
 status = "experimental"
-summary = "The RATTLE small-amp breakup insert on each audio track, before or after the filter machine (docs/plans/rattle-track-fx.md); DSP kernel, per-track records and their control link (step 2), RAT on the Track FX extension page and the RATTLE detail view (step 3), the values with every Sound in RAM (step 4c) and on the card (step 4d)."
+summary = "The RATTLE small-amp breakup insert on each audio track, before or after the filter machine (docs/plans/rattle-track-fx.md); DSP kernel and its records (step 2), RAT on the Track FX extension page and the RATTLE detail view (step 3), the values with every Sound in RAM (step 4c) and on the card (step 4d), the DSP following the Sound in the block frame (step 4e)."
 # core/fxview calls the views of ui.c (its `rattle` page adapter); the page itself is the fx service's (boot_need_fx below).
 # core/copy-watch and core/sound-watch carry the values with the stock whole-Sound copies, fills, loads and initializations (store.c).
-requires = ["core/dsp-link", "core/fxview", "core/copy-watch", "core/sound-watch"]
+# core/lock-watch calls rattle_due at the due events; core/dsp-link calls rattle_write_frame with every frame, and core/pattern-position
+# calls the DSP receiver _rattle_receive in its early block hook (step 4e).
+requires = ["core/dsp-link", "core/pattern-position", "core/lock-watch", "core/fxview", "core/copy-watch", "core/sound-watch"]
 conflicts = ["test/rattle-probe"]
 ports = ["dt2-1.17"]
 
@@ -35,21 +37,22 @@ sources = ["src/dsp/rattle-l1.s"]
 place = "dsp.l1"
 devices = ["dt2"]
 
-# ColdFire: the control link (link.c: rattle_set, the image tick rattle_tick) and the cooking of the seven settings into a record (cook.c).
-# The tick sends the records into `_rt_stage`, this module's own DSP buffer, through core/dsp-link's window 5 (finding 382).
-# The controls (step 3): the model of the seven controls (controls.c) and the views in the Track FX key's view (ui.c: cell H of the
-# Track FX extension page and the RATTLE detail view, core/fxview's `rattle` page adapter; the seam table `rattle_fx` of the fx service).
-# Step 4c: the values with every Sound in RAM (store.c, bss), which the tick sends for each track's Sound in the live kit.
-# Step 4d: the values with the Sound on the card (card.c, card.s): a payload in the Sound record, the kit record's tail (RTKT), the gap
-# after the pool (RTPL), a +Drive preset's trailer (RTPR) and the working copy (finding 387).
+# ColdFire. The controls (step 3): the model of the seven controls (controls.c) and the views in the Track FX key's view (ui.c: cell H
+# of the Track FX extension page and the RATTLE detail view, core/fxview's `rattle` page adapter; the seam table `rattle_fx` of the fx
+# service). Step 4c: the values with every Sound in RAM (store.c, bss). Step 4d: the values with the Sound on the card (card.c,
+# card.s): a payload in the Sound record, the kit record's tail (RTKT), the gap after the pool (RTPL), a +Drive preset's trailer (RTPR)
+# and the working copy (finding 387). Step 4e: the DSP follows the Sound (follow.c, follow.s): the copy client at the stock mirror
+# copy, the due client, the UI pass (the image tick rattle_tick) and the tail writer of the frame update (finding 388). cook.c is the
+# host model of the SHARC's cook, not in the image.
 [[object]]
 path = "build/rattle-cf.dko.json"
-sources = ["src/cf/link.c", "src/cf/cook.c", "src/cf/controls.c", "src/cf/ui.c", "src/cf/store.c", "src/cf/card.c", "src/cf/card.s"]
+sources = ["src/cf/follow.c", "src/cf/follow.s", "src/cf/controls.c", "src/cf/ui.c", "src/cf/store.c", "src/cf/card.c", "src/cf/card.s"]
 place = "cf.expansion"
 devices = ["dt2"]
 
 [object.externs]
-rt_stage_buf = "link_buffers.rattle_stage.index"
+# step 4e (follow.s): where the copy client's hook resumes (after the displaced lea)
+rt_mirror_copy_resume = "hook.cf.param.site.mirror_copy.return"
 # a track in MIDI mode, the value class of a stock parameter and the stock encoder filter (the cells turn as the stock knobs)
 rt_fw_midi_mode = "cf.track_keys.fn.midi_mode"
 rt_fw_param_class = "cf.page.site.param_class"
@@ -70,14 +73,7 @@ rt_preset_write_resume = "hook.cf.storage.site.preset_write.return"
 rt_fw_fs_read = "cf.storage.fn.mmcfs.read"
 rt_preset_read_done = "cf.storage.site.preset_read_done"
 
-# The staged records: 16 tracks of 16 words. Only this module's ColdFire object writes them (`base` is of kind own).
-[[entry]]
-registry = "link_buffers"
-id = "rattle_stage"
-base = "_rt_stage"
-words = 256
-
-# The runtime calls rattle_tick once per UI pass (an image tick, `platform::image_ticks`).
+# The runtime calls rattle_tick once per UI pass (an image tick, `platform::image_ticks`): the UI pass of follow.c.
 [[info]]
 name = "tick_rattle"
 symbol = "rattle_tick"
@@ -138,6 +134,12 @@ to = "rt_preset_write_site"
 op = "hook"
 hook = "cf.storage.hook.preset_read"
 to = "rt_preset_read_site"
+
+# Step 4e's copy client (follow.s; ports/fw/param.toml).
+[[op]]
+op = "hook"
+hook = "cf.param.hook.mirror_copy"
+to = "rt_mirror_copy_site"
 
 [[op]]
 op = "hook"

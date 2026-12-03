@@ -1,12 +1,14 @@
 /**
  * The RATTLE kernel (src/dsp/rattle.s) on the SHARC-only rig, as the chain driver reaches it: the two hook entries called with
- * I5 = the table of the 32 voice block pointers and R15 = 32, records staged as the control link will write them.
+ * I5 = the table of the 32 voice block pointers and R15 = 32. Records come either as the frame brings them (`frame`, `update`: the
+ * receiver `_rattle_receive` with a ring, then the next PRE call cooks) or written as cooked targets (`set`: the kernel's dynamics
+ * without the cook).
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect } from 'vitest';
 import { applyConditionals, RawRig } from '@digi/sharc-rig-kit';
-import { record, w2f, f2w, type Settings } from './record.ts';
+import { frameUpdate, record, w2f, f2w, type Settings, type Values } from './record.ts';
 
 const raw = readFileSync(path.resolve(import.meta.dirname, '../src/dsp/rattle.s'), 'utf8').replaceAll('\r\n', '\n');
 /** The production kernel, and the source with the build options `defines` (RATTLE_BENCH, RATTLE_BENCH_POST). */
@@ -23,9 +25,8 @@ const BLOCKS = 0x200c1000; // voice block v at BLOCKS + 0x80 v (32 floats)
 /** Stand-ins for core/dsp-link's stats control words (`_dl_stctl`: on, clear generation, period) and stats window (`_dk_stats`, 104 words). */
 export const STCTL = 0x200c3000;
 export const STATS = 0x200c3100;
-/** Stand-ins for core/dsp-link's transfer words `_dl_xid` and `_dl_cum`: the kernel publishes only when they changed (`link`). */
-export const XID = 0x200c3300;
-export const CUM = 0x200c3304;
+/** A receive ring of the stock frame (0xabc bytes): the update in word 0x213 (byte 0x84c) and the high half of word 0x200. */
+export const RING = 0x200c4000;
 export const RATE = 48_000;
 export const N = 32;
 
@@ -44,29 +45,50 @@ export class Kernel {
         { text, base: 0xb90000 },
         { text: l1Source, base: 0xb98000, ...(l1 === null ? {} : { dataBase: l1 }) },
       ],
-      externs: { _rt_pre_next: PRE_NEXT, _rt_post_next: POST_NEXT, _dl_stctl: STCTL, _dk_stats: STATS, _dl_xid: XID, _dl_cum: CUM, ...externs },
+      externs: { _rt_pre_next: PRE_NEXT, _rt_post_next: POST_NEXT, _dl_stctl: STCTL, _dk_stats: STATS, ...externs },
       returnSw: PRE_NEXT,
       breaks: [PRE_NEXT, POST_NEXT],
     });
     for (let v = 0; v < 32; v++) rig.poke(TABLE / 4 + v, BLOCKS + 0x80 * v);
     for (let i = 0; i < 3; i++) rig.poke(STCTL / 4 + i, 0); // stats off
     for (let i = 0; i < 104; i++) rig.poke(STATS / 4 + i, 0);
-    rig.poke(XID / 4, 0);
-    rig.poke(CUM / 4, 0);
+    for (let i = 0; i < 0xabc / 4; i++) rig.poke(RING / 4 + i, 0);
     return new Kernel(rig);
   }
-  private chunks = 0;
-  /** core/dsp-link took a chunk (a write into the stage, or window 3's clear generation): the next PRE call publishes. */
-  link(): void {
-    this.rig.poke(CUM / 4, ++this.chunks);
+  /**
+   * Write a track's targets as the cook writes them (`record`'s words 0..9) and make the next calls take them as a step (a trig) or
+   * a glide (an edit), as an update would: the kernel's dynamics without the receiver and the cook.
+   */
+  set(track: number, s: Settings, _sequence = 1, motion: 'step' | 'glide' = 'step'): void {
+    const words = record(track, s).slice(0, 10);
+    words[0] = ((s.version ?? 1) << 24) >>> 0;
+    words.forEach((w, i) => this.rig.poke(this.rig.data._rt_rec! / 4 + 16 * track + i, w));
+    this.rig.poke(this.rig.data._rt_state! / 4 + 32 * track + 30, motion === 'step' ? 1 : 2);
+    this.rig.poke(this.rig.data._rt_busy! / 4, 1);
   }
-  /** Stage a record as the link writes it; the next PRE call publishes it. */
-  set(track: number, s: Settings, sequence = 1): void {
-    this.stage(track, record(track, s, sequence));
+  /** The next PRE call scans (as after an update, or the boot). */
+  wake(): void {
+    this.rig.poke(this.rig.data._rt_busy! / 4, 1);
   }
-  stage(slot: number, words: number[]): void {
-    words.forEach((w, i) => this.rig.poke(this.rig.data._rt_stage! / 4 + 16 * slot + i, w));
-    this.link();
+  /** The frame of a block: W into ring word 0x213, P into the high half of ring word 0x200 (stock halfword 0x400 below it). */
+  frame(w: number, p: number, stock = 0x0001): void {
+    this.rig.poke(RING / 4 + 0x213, w >>> 0);
+    this.rig.poke(RING / 4 + 0x200, (((p & 0xffff) << 16) | (stock & 0xffff)) >>> 0);
+  }
+  /** The receiver on the ring, as core/pattern-position's early hook calls it (I3 = the ring); its instructions. */
+  async receive(): Promise<number> {
+    const call = await this.rig.call('_rattle_receive', { I3: RING, L0: 0, L1: 0, MODE1: 0 });
+    return call.instructions;
+  }
+  /** An update of seven values for a track in the frame and through the receiver (the next PRE call cooks it). */
+  async update(track: number, v: Values, step: boolean): Promise<number> {
+    const { w, p } = frameUpdate(track, step, v);
+    this.frame(w, p);
+    return this.receive();
+  }
+  /** The receiver's counts: kept, repeated, refused. */
+  async received(): Promise<number[]> {
+    return (await this.rig.peek(this.rig.data._rt_rx! / 4, 3)).map((w) => w ?? 0);
   }
   async published(track: number): Promise<number[]> {
     return (await this.rig.peek(this.rig.data._rt_rec! / 4 + 16 * track, 10)).map((w) => w ?? 0);

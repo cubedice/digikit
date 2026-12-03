@@ -1,10 +1,11 @@
-// core/rattle's ColdFire side on the host: the cooking of the seven settings into a record (src/cf/cook.c) against the formulas in its
-// header, the control link (src/cf/link.c) over a fake core/dsp-link (tests/cf_harness.c checks the link's cases itself), the values
-// with every Sound (src/cf/store.c through core/copy-watch's and core/sound-watch's dispatch, checked in the harness too), and the
-// model of the view's controls (src/cf/controls.c).
+// core/rattle's ColdFire side on the host: the cooking model of the seven settings into a record (src/cf/cook.c, which the SHARC's
+// cook equals: tests/follow.rig.test.ts) against the formulas in its header, the DSP following the Sound (src/cf/follow.c: the frame
+// update, the copy and due clients, the UI pass, the tail writer; tests/cf_harness.c checks its cases itself), the values with every
+// Sound (src/cf/store.c through core/copy-watch's and core/sound-watch's dispatch, checked in the harness too), and the model of the
+// view's controls (src/cf/controls.c).
 import { buildCHarness } from '@digi/test-support/c-harness';
 import { describe, expect, test } from 'vitest';
-import { w2f } from './record.ts';
+import { frameUpdate, w2f } from './record.ts';
 
 const harness = buildCHarness({
   sources: ['runtime/platform/rattle/tests/cf_harness.c', 'runtime/platform/rattle/src/cf/cook.c', 'runtime/platform/rattle/src/cf/controls.c'],
@@ -119,8 +120,23 @@ describe('cooking', () => {
   });
 });
 
-test('the control link sends spans of dirty tracks, waits while in flight, and sends again what it could not confirm', () => {
-  expect(harness.run({ args: ['link'] }).lines).toEqual(['ok']);
+test('the DSP follows the Sound: boot, a queued switch, copies, steps before glides, the due client, edits, loads (follow.c, step 4e)', () => {
+  expect(harness.run({ args: ['follow'] }).lines).toEqual(['ok']);
+});
+
+test("the frame update's encoding is the rig's (record.ts frameUpdate), every control at its edges", () => {
+  const rows: number[][] = [];
+  for (const drive of [0, 1, 64, 127])
+    for (const tone of [0, 64, 127])
+      for (const cab of [0, 1, 2])
+        for (const out of [-18, 0, 6])
+          for (const rout of [0, 1]) rows.push([(drive + tone) & 15, (drive >> 1) & 1, drive, tone, 127 - drive, cab, out, rout, tone, 1]);
+  const lines = harness.run({ args: ['encode'], input: rows.map((r) => r.join(' ')) }).lines;
+  for (const [i, r] of rows.entries()) {
+    const [track, step, drive, tone, sag, cab, out, rout, rat] = r as [number, number, number, number, number, number, number, number, number];
+    const { w, p } = frameUpdate(track, step === 1, { drive, tone, sag, cab, out, rout, rat });
+    expect(lines[i], JSON.stringify(r)).toBe(`${w.toString(16).padStart(8, '0')} ${p.toString(16).padStart(4, '0')}`);
+  }
 });
 
 test('every Sound keeps its values: slots, sealed temporaries, copies, fills, init, loads, a type change keeps them (store.c, step 4c)', () => {

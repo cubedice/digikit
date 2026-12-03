@@ -1,9 +1,9 @@
-/* core/rattle, ColdFire: the settings of the RATTLE insert and their records (docs/plans/rattle-track-fx.md, step 2).
+/* core/rattle, ColdFire: the settings of the RATTLE insert (docs/plans/rattle-track-fx.md).
  *
- * Every Sound keeps its values (store.c, step 4c); the views (ui.c, step 3) edit those of the track's Sound in the live kit.
- * rattle_settings is what the DSP is sent: the store sets a track there with rattle_set whenever the values of that Sound change,
- * and the image tick (link.c) cooks them into the track's record and sends it into the DSP's `_rt_stage` through core/dsp-link's
- * window 5. The record layout is the header of src/dsp/rattle.s. */
+ * Every Sound keeps its values (store.c, step 4c; card.c, step 4d); the views (ui.c, step 3) edit those of the track's Sound in the
+ * live kit. rattle_settings is what each track's DSP has or gets with its next update: follow.c (step 4e) sets a track there from the
+ * Sound the stock copies into its parameter mirror at a trig, or that an edit changes, and sends it in the block frame; the SHARC
+ * cooks it into the track's record (src/dsp/rattle.s, whose header has the layouts). cook.c is the ColdFire model of that cook. */
 #ifndef RATTLE_H
 #define RATTLE_H
 
@@ -34,7 +34,8 @@ typedef struct RattleSettings {
     u8 pad[3];
 } RattleSettings;
 
-/* Cook settings into a record of RATTLE_REC_WORDS words for `track` with the sequence number `seq` (1 .. 2^24 - 1). */
+/* The model of the SHARC's cook (src/dsp/rattle.s _rt_cook, which the rig compares with it): settings into a record of
+ * RATTLE_REC_WORDS words for `track` with the sequence number `seq` (1 .. 2^24 - 1). Host tests only; not in the image. */
 void rattle_cook(u32 *rec, const RattleSettings *s, u32 track, u32 seq);
 
 /* The makeup gain of a DRIVE in dB (cook.c): the wet level of a sine at the nominal level back to the dry level. */
@@ -43,21 +44,33 @@ float rattle_makeup_db(u32 drive);
 /* 2^x for |x| < 64. */
 float rattle_exp2(float x);
 
-/* link.c: the settings, the change counts and the counters of the link. */
+/* follow.c (step 4e): what each track's DSP has or gets, and the counters. */
 extern RattleSettings rattle_settings[RATTLE_TRACKS];
-extern volatile u32 rattle_gen[RATTLE_TRACKS];
-int rattle_set(u32 track, const RattleSettings *s);
 void rattle_tick(void);
 
 typedef struct RattleStats {
-    u32 cooked;    /* records cooked */
-    u32 sent;      /* transfers started */
-    u32 confirmed; /* transfers the DSP took (DONE) */
-    u32 again;     /* transfers that failed or whose end was not seen: their records go again */
-    u32 refused;   /* starts the link refused as invalid (-2) */
-    u32 busy;      /* starts the link refused as busy (-1) */
+    u32 copies;    /* trigs that copied another Sound (rattle_mirror_copy) */
+    u32 due_steps; /* note trigs that stepped a glided track (rattle_due) */
+    u32 steps;     /* updates queued as steps */
+    u32 glides;    /* updates queued as glides (the UI pass and the edits) */
+    u32 edits;     /* view edits that changed a Sound's values */
+    u32 sent;      /* updates written into a frame, refreshes included */
+    u32 refreshes; /* frames that carried a refresh (nothing was pending) */
 } RattleStats;
 extern RattleStats rattle_stats;
+extern volatile u32 rattle_frame_last[3];
+
+/* The frame update (finding 388; src/dsp/rattle.s): W = DRIVE << 25 | TONE << 18 | SAG << 11 | RAT << 4 | track in tail word 18, and
+ * P = (CORS << 1 | step) << 7 | check in the pad halfword, CORS = (CAB * 25 + OUT + 18) * 2 + ROUT; the check is the top 7 bits of
+ * (W ^ (P >> 7) << 23 ^ RATTLE_FRAME_SALT) * RATTLE_FRAME_HASH. Settings without RATTLE_ON go as the initial values with RAT 0. */
+#define RATTLE_FRAME_SALT 0x2c1b3c6du
+#define RATTLE_FRAME_HASH 0x9e3779b1u
+u32 rattle_frame_check(u32 w, u32 body);
+void rattle_frame_encode(u32 *w, u32 *p, u32 track, u32 step, const RattleSettings *s);
+/* The clients: the stock mirror copy (follow.s), core/lock-watch's due events, core/dsp-link's frame (all in the block interrupt). */
+void rattle_mirror_copy(u32 sound, u32 track);
+void rattle_due(u32 track, u32 event, u32 site);
+void rattle_write_frame(u32 queue, u32 pad, u32 word);
 
 /* ---- the controls (step 3: controls.c is the model, ui.c the views in the firmware's Track FX view) ---------------------------- */
 
@@ -119,10 +132,9 @@ void rattle_sound_values(u32 sound, RattleSettings *out);
 int rattle_sound_put(u32 sound, const RattleSettings *s);
 /* The Sound of a track in the live kit, or 0. */
 u32 rattle_track_sound(u32 track);
-/* A view's edit: kept with the track's Sound in the live kit and sent to the DSP at once. 1 when the values changed. */
+/* A view's edit: kept with the track's Sound in the live kit, which the track follows from then on, and sent to the DSP at once as a
+ * glide (follow.c). 1 when the values changed. */
 int rattle_edit(u32 track, const RattleSettings *s);
-/* At the start of the link tick: every track whose Sound's values differ from those sent last is set (rattle_set). */
-void rattle_follow(void);
 
 /* The clients of the stock operations on whole Sounds: core/copy-watch (a copy, a fill of at least one Sound's length) and
  * core/sound-watch (the initializer, the loader around its stock body; `keep` is RATTLE's 16 bytes of the loader's frame). */
@@ -162,7 +174,7 @@ typedef struct RattleStoreInfo {
     u32 evictions;  /* temporaries given up for a newer one */
     u32 puts;       /* view edits that changed a Sound's values */
     u32 passed;     /* long copies and fills away from every Sound */
-    u32 followed;   /* tracks sent because their Sound's values changed */
+    u32 followed;   /* tracks whose followed Sound's values changed (the UI pass of follow.c) */
 } RattleStoreInfo;
 extern RattleStoreInfo rattle_store_info;
 

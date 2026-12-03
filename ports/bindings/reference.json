@@ -15393,6 +15393,42 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4002d46c"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "RATTLE queues the Sound's values for the track as a step (they go out in the frame of the trig's stock values), then the hook replays the lea and resumes at its end.",
+      "file": "devices/fw/param.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.param.hook.mirror_copy",
+      "regs": {
+        "clobbers": [
+          "d0-d1",
+          "a0-a1",
+          "ccr"
+        ],
+        "in": [
+          "a2",
+          "d2"
+        ]
+      },
+      "site": "cf.param.site.mirror_copy",
+      "subsystem": "param",
+      "users": [
+        "core/rattle"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x400c241c"
@@ -15583,6 +15619,37 @@
       "subsystem": "param",
       "users": [
         "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4002d46c",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 the frame handler's mirror copy FUN_4002d438 (sound, track), 0x4002d46c, after both checks: `lea 0x80003340,a0` before the Sound goes into the track's table (0x8000470c + 4 t) and its parameters into the track's mirror (0x80003362 + 0x8e t; finding 384). a2 is the Sound, d2 the track; d0, d1, a0 and a1 are dead or set next.",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.mirror_copy",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 52
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/rattle"
       ],
       "was": []
     },
@@ -38928,7 +38995,7 @@
       "name": "page"
     },
     {
-      "count": 22,
+      "count": 24,
       "cpu": "cf",
       "file": "devices/fw/param.toml",
       "meaning": "parameter tables, references and bounds",
