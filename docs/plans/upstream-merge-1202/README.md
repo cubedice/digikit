@@ -108,6 +108,8 @@ The 65 commits past stage 1: #948 (`7f4e21b2f`, 31 commits) and the 34 after it 
 | `7fcbbeb95` | Keep every platform module of the fork's image in the package graph |
 | `f6127b852` | Claim no voice row for a V2 instrument's machine record |
 | `0869831f7` | Read the view stack in the fork's `sessionRt` |
+| `be7222efa` | Take the instrument's voice row out where machine records claim it (narrows `f6127b852`) |
+| `659abaa60` | Wait for RELAY's tape region after a LEN turn, bounded |
 
 ### The merge of #948 (`2459959b2`)
 
@@ -176,15 +178,25 @@ The package at the branch head: **454,888 bytes placed** (image 360,296, bss 94,
 - `f6127b852`: under upstream's ledger every machine record claims a voice row (`machines.voice_rows`) except a peer voice's. CANOPY's
   machine record plays in core/instrument-play and takes none, so the claim showed a voice row CANOPY does not use and kept it from
   another module (CANOPY's needs device test: `VOICE_ROWS` 1 used, 0 needed). The packer writes a claim of 0 for a DSP section of V2
-  instruments, which replaces the record's claim; a claim of 0 is not written.
+  instruments, which replaces the record's claim; a claim of 0 is not written. `be7222efa` narrows it (below).
 - `0869831f7`: upstream's menu flows (stage 1, `d41ce548b`) end a view-changing key on the firmware's view stack; the fork's `sessionRt`
   (the wait API over a session a test started itself) now has the view stack reader `withWaitApi` has, so CANOPY's needs test opens the
   DIGIKIT menu again.
+- `be7222efa`: `f6127b852` also stopped `table_with_needs` from writing any claim of 0, which upstream writes. The voice row now leaves
+  where it is made: the header table's derived `machines.voice_rows` claim counts a module's machines less its V2 instruments
+  (`instrument = true`), and `merged_claims` leaves out a 0 as it always did; `table_with_needs` is upstream's again. A stated 0 never
+  reached the table of a module in either version (upstream's `merged_claims` drops every 0 before the writer), and a written 0 would be
+  a want of 0 units on a declared pool (`pool_sheet.rs`): it fits, starts no service and adds nothing to the capacity report. Packs of
+  tb303, the fadedlimes analog, pd and bd, pluck, shot, freqshift, ascend, CANOPY, RELAY, Overloop and PRISM are byte for byte what
+  `f6127b852`'s packer made, and their header tables equal those of upstream `362bc6df4`'s packer (`patchkit decode --json`; their
+  ColdFire images differ from upstream's by the fork's linker, as before this integration).
+- `659abaa60`: the RELAY pages test waited a fixed 35 ms (120 ms for the page-2 trim and the restore) after a LEN turn before it read
+  the tape's region word, and failed under load (below). It now waits for the word, bounded at 500 ms.
 
 ### Checks (2026-12-03, DT2 1.17 emulator; nothing ran on a device)
 
-- **The PR job** at `0869831f7`: `DIGI_GATE_BASE=origin/main DIGI_NX_REMOTE=0 BENCHLOCK=0 node tools/nx/gate.mjs --level test` passes
-  (77 affected tasks, then the Rust tests; 2.9 min). `pnpm lint` passes. The first runs found what `45f149e65` fixes (rustfmt, the
+- **The PR job** at `659abaa60`: `DIGI_GATE_BASE=origin/main DIGI_NX_REMOTE=0 BENCHLOCK=0 node tools/nx/gate.mjs --level test` passes
+  (77 affected tasks, then the Rust tests; 2.6 min). `pnpm lint` passes. The first runs found what `45f149e65` fixes (rustfmt, the
   machines start test) and two device names in new test lines (folded into their commits).
 - **Device tests** (one Nx run, 35 files in parallel; the times are each file's tests under that load): every RATTLE, CANOPY,
   track-keyboard and RELAY device test, sound-watch and modules-capacity.
@@ -224,7 +236,7 @@ The package at the branch head: **454,888 bytes placed** (image 360,296, bss 94,
   | track keyboard track-clipboard | pass | 13 s |
   | track keyboard trig-clipboard | pass | 15 s |
   | track keyboard working-copy | pass | 148 s |
-  | RELAY pages (3 tests) | **2 of 3 under load; 3 of 3 alone, twice** | 263 s |
+  | RELAY pages (3 tests) | 2 of 3 under load; 3 of 3 alone, twice; 3 of 3 after `659abaa60` (below) | 263 s |
   | `core/runtime-tests` modules-capacity (dt2) | **fails: upstream's test** (below) | 44 s |
 
   The CANOPY files ran again after `f6127b852` (with the RELAY and capacity files): all pass but needs, which then stopped on the view
@@ -232,8 +244,15 @@ The package at the branch head: **454,888 bytes placed** (image 360,296, bss 94,
   (CANOPY) is packed.
 
   - **RELAY pages**: "records on the first SRC page and shares controls with the larger waveform" failed in both parallel runs at the
-    same check ("LEN sets the playback region during capture": the tape's region word read 0, not 32768, right after the LEN turn) and
-    passed both times alone; stage 1's parallel run (14 files) passed it. Open: a timing margin under load or a slower LEN write in stage 2.
+    same check ("LEN sets the playback region during capture": the tape's region word read 0, not 32768, 35 ms after the LEN turn) and
+    passed both times alone. Measured with a probe that polls every emulated millisecond and traces RELAY's command queue: RELAY's
+    control takes a turn at the UI task's next pass, and the DSP takes the command it queues within 1 ms. The passes are about 37 ms
+    apart, so a turn takes 2 to 37 ms by where it falls. Turns after the same delays (0, then 4 to 28 ms) take the same time on stage 1
+    (`cd216043e`) and stage 2: 2/37, 29, 26, 21, 17, 14, 9, 5 against 34/33, 29, 26, 21, 17, 14, 9, 5 ms. The capture turn: stage 1
+    alone 2 and 8 ms; stage 2 alone 34 and 34 ms, and 34 ms in the 35-file run. The page-2 trim 23, 23 against 19, 19, 19 ms; the
+    restore 14, 13 against 14, 14, 14 ms. Nothing is slower: the capture turn lands just after a pass on stage 2, and 35 ms is under
+    the 37 a turn can take. After `659abaa60`: the 35-file run passes every file but modules-capacity, CANOPY's eleven and RELAY's
+    among them, and two runs of the CANOPY, track-keyboard and RELAY files (24 in parallel) pass every file.
   - **modules-capacity**: upstream's test, unchanged by the fork, expects the `MACHINE_ROWS` limit to be the device file's `machine_rows`
     (8), but upstream's `6388759c9` (in this stage) limits the machines `types` pool by `machine_type_rows`, 16 on the DT2. The test,
     the device file and the pool are upstream's as they are at `362bc6df4`; left as upstream's, as earlier integrations left upstream's
@@ -257,15 +276,14 @@ The package at the branch head: **454,888 bytes placed** (image 360,296, bss 94,
   | this branch | 440 KiB | 6 of 7: `debug.dkm` `E_NOMEM` | 390,160 / 37,264 | 454,896 / 454,888 | 6,966,832 / 16,777,216 |
   | this branch, 464 KiB overlay | 464 KiB | 7, 0 faults | 437,088 / 13,168 | 454,896 / 454,888 | 6,966,832 / 16,777,216 |
 
-  The branch rows are at `0869831f7`. The heap took the package: the capacity report's `PACKAGE` limit is `package_block_bytes`,
-  non-zero and the placed size rounded up to 16 in every boot. The `HEAP` row (the health report's last heap walk: 32 MiB in all,
-  about 26.59 MB free) reads the same within 544 bytes on `main` and here, and the same at 440 and 464 KiB, so the walk does not count
-  the runtime's arena and package block; the block's growth is 49,344 bytes. In every boot CANOPY published its machine type (16), the
-  RELAY machine its type (17), the track keyboard bound, no module faulted and the settings entries were the device's. The 464 KiB
-  arena was the overlay of
-  `install-candidate-464/metadata/arena-overlay.diff` (`ARENA_BYTES` and the device files' `arena_bytes` 450,560 to 475,136) in a throwaway
-  worktree, patchkit rebuilt there; it is not committed. `main` at 464 KiB is the rehearsal of the RATTLE install
-  (`dt2-install-20261202-rattle-main/rehearsal.json`).
+  The branch rows are at `0869831f7`; the 464 KiB boot at `659abaa60` gives the same figures. The heap took the package: the capacity
+  report's `PACKAGE` limit is `package_block_bytes`, non-zero and the placed size rounded up to 16 in every boot. The `HEAP` row (the
+  health report's last heap walk: 32 MiB in all, about 26.59 MB free) reads the same within 544 bytes on `main` and here, and the same at
+  440 and 464 KiB, so the walk does not count the runtime's arena and package block; the block's growth is 49,344 bytes. In every boot
+  CANOPY published its machine type (16), the RELAY machine its type (17), the track keyboard bound, no module faulted and the settings
+  entries were the device's. The 464 KiB arena was the overlay of `install-candidate-464/metadata/arena-overlay.diff` (`ARENA_BYTES` and
+  the device files' `arena_bytes` 450,560 to 475,136) in a throwaway worktree, patchkit rebuilt there; it is not committed. `main` at 464
+  KiB is the rehearsal of the RATTLE install (`dt2-install-20261202-rattle-main/rehearsal.json`).
 - **Hardware fit** (`patchkit apply` of the 14 hardware modules, then `preflight`): PREFLIGHT OK, container 1,638,976 of 2,096,640 bytes,
   446.9 KB free (`main` 447.3 KB, stage 1 447.0 KB); runtime 0.15.0; the same with the 464 KiB overlay.
 - **What an install changes against the device** (the store of the RATTLE install): the image and every file of the install set:
@@ -295,6 +313,5 @@ From the emulator boots of the seven modules on the device's store, against `mai
 
 ## Left open
 
-- The RELAY pages test under parallel load (above).
 - Upstream's modules-capacity test on the DT2 (above).
 - Nothing is installed. An install is every card file of the install set plus the image (above), staged and flashed together.
