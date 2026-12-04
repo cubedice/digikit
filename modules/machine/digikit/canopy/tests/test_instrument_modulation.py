@@ -92,6 +92,37 @@ def test_extended_sync_mirrors_modulate_only_their_lane(
     assert changed_words == ({2, word} if lane == 0 else {word})
 
 
+@pytest.mark.parametrize("family", (2, 3, 4))
+@pytest.mark.parametrize("lane", (3, 4, 5))
+def test_fold_bank_modulates_independent_signed_biases(playback, family, lane):
+    controls = bank(family) if family != 4 else extended_sync(60)
+    controls[29] |= 0x8000 | 1 | ((-2 & 31) << 5) | (3 << 10)
+    shift = 5 * (lane - 3)
+    base = (1, -2, 3)[lane - 3]
+    mask = 31 << shift
+    for raw, delta in ((0, -30), (0x3000, -7), (0x5000, 7), (0x7F00, 29)):
+        frame(playback, lane, raw)
+        _, values = effective(playback, controls)
+        expected = min(15, max(-15, base + delta)) & 31
+        assert values[29] == (controls[29] & ~mask) | (expected << shift)
+        assert values[:29] + values[30:] == controls[:29] + controls[30:]
+    frame(playback)
+    pointer, values = effective(playback, controls)
+    assert pointer == playback[-1]["_test_values"] and values == controls
+
+
+@pytest.mark.parametrize("family", range(5))
+def test_fold_bank_keeps_shared_and_legacy_mod_lanes(playback, family):
+    controls = bank(family) if family != 4 else extended_sync(60)
+    lane = 4 if family < 2 else 2
+    frame(playback, lane, 0x6000)
+    _, standard = effective(playback, controls)
+    controls[29] |= 0x8000
+    _, folded = effective(playback, controls)
+    standard[29] |= 0x8000
+    assert folded == standard
+
+
 def test_native_modulation_is_applied_on_top_of_the_step_lock(playback):
     call, put, get, _, _, _, symbols = playback
     controls = bank(0)
@@ -284,12 +315,17 @@ def test_detail_rewrite_has_bounded_cost_and_neutral_fast_path(
     record_property("native_mod_status_detail_instructions", active)
 
 
-@pytest.mark.parametrize("family", [0, 2, 3])
+@pytest.mark.parametrize(
+    "family,lane,fold_bank", [(0, 0, False), (2, 0, False), (3, 0, False), (2, 3, True)]
+)
 def test_native_modulation_changes_sounding_pcm_without_config_revision_or_note_retrigger(
-    playback, family
+    playback, family, lane, fold_bank
 ):
     call, put, get, reset, configure, events, _ = playback
     controls = bank(family)
+    if fold_bank:
+        controls[28] |= 127
+        controls[29] |= 0x8000
     assert reset() == 1
     call(0)
     assert configure(values=controls) == 1
@@ -301,7 +337,7 @@ def test_native_modulation_changes_sounding_pcm_without_config_revision_or_note_
     call(0)
     baseline = get("_iv_output", 32)
     put("_test_state", state)
-    frame(playback, 0, 0x7000)
+    frame(playback, lane, 0x7000)
     call(0)
     changed = get("_iv_output", 32)
     assert baseline != changed

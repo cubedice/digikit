@@ -247,6 +247,32 @@ static void test_record(void)
         b[bit / 8] ^= (uint8_t)(1u << (bit % 8));
     }
     same_preset(&waveforms, &got);
+    waveforms.control[CP_FOLD] = 0;
+    uint16_t packed = cp_fold_bias_set(CP_FOLD_MOD_BANK, 0, -15);
+    packed = cp_fold_bias_set(packed, 1, 7);
+    packed = cp_fold_bias_set(packed, 2, 15);
+    waveforms.control[CP_FOLD_BIAS] = packed;
+    assert(!cp_encode(&waveforms, preset) && preset[4] == 10);
+    assert(!cp_decode(&got, preset, sizeof(preset)));
+    same_preset(&waveforms, &got);
+    assert(!sr_encode(&waveforms, b) && b[0] == SR_FOLD_BIAS_FORMAT);
+    sr_scatter(record, b);
+    assert(record[0x60] == 0x40 && record[0x61] == (packed >> 8));
+    assert(record[0x62] == 0x40 && record[0x63] == (uint8_t)packed);
+    sr_gather(record, back);
+    assert(!memcmp(back, b, sizeof(b)) && !sr_decode(&got, back));
+    same_preset(&waveforms, &got);
+    for (uint32_t i = SR_TAIL_BYTES; i < SR_BYTES; ++i) {
+        back[i] ^= 1;
+        assert(sr_decode(&got, back) < 0);
+        back[i] ^= 1;
+    }
+    record[0x60] = 0x41;
+    sr_gather(record, back);
+    assert(!sr_present(back) && sr_decode(&got, back) < 0);
+    waveforms.control[CP_FOLD_BIAS] = cp_fold_bias_set(packed, 2, -16);
+    assert(!cp_valid(&waveforms));
+    waveforms.control[CP_FOLD_BIAS] = packed;
     waveforms.sync_waveform.source_pw = -46;
     assert(!cp_valid(&waveforms));
 }

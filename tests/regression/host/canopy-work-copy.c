@@ -29,7 +29,7 @@ int main(void)
 
     /* The record round-trips; after a decode the stored tracks, and only they, have a boot copy. */
     cw_encode(&w, record);
-    assert(record[0] == 'C' && record[1] == 'W' && record[2] == 2 && record[3] == CW_TRACKS);
+    assert(record[0] == 'C' && record[1] == 'W' && record[2] == 3 && record[3] == CW_TRACKS);
     CwStore r;
     assert(!cw_decode(&r, record, sizeof(record)) && !r.dirty);
     cw_encode(&r, again);
@@ -58,6 +58,14 @@ int main(void)
     assert(!memcmp(out, b, SR_LEGACY_BYTES));
     for (uint32_t i = SR_LEGACY_BYTES; i < SR_BYTES; ++i)
         assert(out[i] == 0);
+
+    uint8_t previous[CW_TAIL_BYTES] = {'C', 'W', 2, CW_TRACKS};
+    entry = previous + CW_HEADER + 10 * (1 + SR_TAIL_BYTES);
+    entry[0] = 1;
+    memcpy(entry + 1, b, SR_TAIL_BYTES);
+    assert(!cw_decode(&r, previous, sizeof(previous)) && cw_boot(&r, 10, out));
+    assert(!memcmp(out, b, SR_TAIL_BYTES));
+    assert(!out[SR_TAIL_BYTES] && !out[SR_TAIL_BYTES + 1]);
 
     /* A truncated record is refused. */
     assert(cw_decode(&r, record, sizeof(record) - 1) < 0 && !r.present[3]);

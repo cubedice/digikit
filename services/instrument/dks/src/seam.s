@@ -233,4 +233,4 @@ dl_reset_quiesce:
     .bss
     .balign 4
     .globl ip_img
-ip_img: .space 296
+ip_img: .space 308

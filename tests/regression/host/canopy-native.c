@@ -502,13 +502,13 @@ int main(int argc, char **argv)
              {"", "", "", "", "", "", "MIX", ""}},
             {{"WAVE", "POS", "DEP", "HZ", "SHAP", "CLK", "RST", "DRFT"},
              {"ATK", "REL", "", "PENV", "FM", "RAT", "VEL", "FENV"},
-             {"", "FOLD", "", "", "", "", "MIX", ""}},
+             {"", "FOLD", "BIA1", "BIA2", "BIA3", "MOD", "MIX", ""}},
             {{"WAVE", "ALG", "BAL", "RTA", "RTB", "FDBK", "", "DRFT"},
              {"ATK", "DEC", "SUS", "REL", "DEP", "ENV", "VEL", ""},
-             {"", "FOLD", "", "", "", "", "MIX", ""}},
+             {"", "FOLD", "BIA1", "BIA2", "BIA3", "MOD", "MIX", ""}},
             {{"WAVE", "SYNC", "CARR", "SRC", "CPW", "SPW", "CTUN", "DRFT"},
              {"ATK", "DEC", "SUS", "REL", "ENV", "WIND", "", ""},
-             {"", "FOLD", "", "", "", "", "MIX", ""}}};
+             {"", "FOLD", "BIA1", "BIA2", "BIA3", "MOD", "MIX", ""}}};
         compact_envelope_pixels();
         CvDisplay preview = {.family = CP_FAMILY_SYNC};
         assert(sync_sample(&preview, 4, 64) == 2);
@@ -626,9 +626,14 @@ int main(int argc, char **argv)
                 v[0x190 / 4] = 0x01010101;
                 clear_paint(canvas);
                 ip_src_draw((uint8_t *)v, canvas);
-                if (source >= CP_FAMILY_WT && page == CS_DETAIL)
+                if (source >= CP_FAMILY_WT && page == CS_DETAIL) {
                     assert(!strcmp(label_text[1], "73") && (graph_mask & 2) &&
                            graph_value[1] == 73);
+                    for (unsigned i = 2; i <= 4; ++i)
+                        assert(!strcmp(label_text[i], "0") && (graph_mask & (1u << i)) &&
+                               graph_value[i] == 64);
+                    assert(!strcmp(label_text[5], "MOD") && !strcmp(body_text[5], "VOICE"));
+                }
                 if (source == 2 && page == CS_VOICE) {
                     assert(!strcmp(label_text[1], "3.33") && !strcmp(label_text[2], "45%") &&
                            !strcmp(label_text[3], "1.32") && !strcmp(label_text[4], "SINE"));

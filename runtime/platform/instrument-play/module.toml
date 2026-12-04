@@ -88,6 +88,9 @@ ip_mod_sync_amount = "params.ip_mod_sync_amount.index"
 ip_mod_sync_source_pw = "params.ip_mod_sync_source_pw.index"
 ip_mod_sync_carrier_pw = "params.ip_mod_sync_carrier_pw.index"
 ip_mod_sync_carrier_tune = "params.ip_mod_sync_carrier_tune.index"
+ip_mod_fold_bias_1 = "params.ip_mod_fold_bias_1.index"
+ip_mod_fold_bias_2 = "params.ip_mod_fold_bias_2.index"
+ip_mod_fold_bias_3 = "params.ip_mod_fold_bias_3.index"
 ip_mod_track_type = "cf.machine.site.instrument_mod_type_row_literal"
 ip_mod_split_next = "hook.cf.machine.site.instrument_mod_split.return"
 ip_mod_split_skip = "cf.machine.site.instrument_mod_split_skip"
@@ -466,6 +469,39 @@ registry = "params"
 id = "ip_mod_sync_carrier_tune"
 name = "Sync carrier tune"
 short = "CTUN"
+template = 0xd1
+slot = 6
+min = 0
+max = 0x7f00
+default = 0x4000
+
+[[entry]]
+registry = "params"
+id = "ip_mod_fold_bias_1"
+name = "Fold bias 1"
+short = "BIA1"
+template = 0xd1
+slot = 4
+min = 0
+max = 0x7f00
+default = 0x4000
+
+[[entry]]
+registry = "params"
+id = "ip_mod_fold_bias_2"
+name = "Fold bias 2"
+short = "BIA2"
+template = 0xd1
+slot = 5
+min = 0
+max = 0x7f00
+default = 0x4000
+
+[[entry]]
+registry = "params"
+id = "ip_mod_fold_bias_3"
+name = "Fold bias 3"
+short = "BIA3"
 template = 0xd1
 slot = 6
 min = 0

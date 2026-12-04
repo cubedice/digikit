@@ -2,8 +2,8 @@
 #define DK_INSTRUMENT_SRC_MOD_H
 #include <stdint.h>
 /* UI task publication. Native LFO destinations remain six stable Sound slots;
- * their synthesis meanings follow the requested CANOPY family. */
-void instrument_mod_publish(uint32_t family);
+ * their synthesis meanings follow the requested CANOPY family and Sound's MOD bank. */
+void instrument_mod_publish(uint32_t family, uint32_t fold_packed);
 /* Core/machines parameter-code callback. UINT32_MAX means stock fallback. */
 uint32_t instrument_mod_param(uint32_t type, uint32_t mirror);
 /* Only the admitted CANOPY Sound is passed here, before its stock refresh.

@@ -7,7 +7,7 @@
  * the boot window is open. After the window (or once taken) a track follows its Sound as before, so a project loaded
  * later brings its own settings.
  *
- * Record: 'C' 'W', version 1 or 2, the number of tracks, then per track one byte (1 present) and the extension. */
+ * Record: 'C' 'W', version 1, 2 or 3, the number of tracks, then per track one byte (1 present) and the extension. */
 #ifndef DK_CANOPY_WORK_COPY_H
 #define DK_CANOPY_WORK_COPY_H
 #include <stdint.h>
@@ -16,6 +16,7 @@ enum {
     CW_TRACKS = 16,
     CW_HEADER = 4,
     CW_LEGACY_BYTES = CW_HEADER + CW_TRACKS * (1 + SR_LEGACY_BYTES),
+    CW_TAIL_BYTES = CW_HEADER + CW_TRACKS * (1 + SR_TAIL_BYTES),
     CW_ENTRY = 1 + SR_BYTES,
     CW_BYTES = CW_HEADER + CW_TRACKS * CW_ENTRY
 };
@@ -47,7 +48,9 @@ static inline int cw_decode(CwStore *w, const uint8_t *in, uint32_t n)
     uint32_t length;
     if (in[2] == 1 && n == CW_LEGACY_BYTES)
         length = SR_LEGACY_BYTES;
-    else if (in[2] == 2 && n == CW_BYTES)
+    else if (in[2] == 2 && n == CW_TAIL_BYTES)
+        length = SR_TAIL_BYTES;
+    else if (in[2] == 3 && n == CW_BYTES)
         length = SR_BYTES;
     else
         return -1;
@@ -64,7 +67,7 @@ static inline void cw_encode(const CwStore *w, uint8_t out[CW_BYTES])
 {
     out[0] = 'C';
     out[1] = 'W';
-    out[2] = 2;
+    out[2] = 3;
     out[3] = CW_TRACKS;
     for (uint32_t t = 0; t < CW_TRACKS; ++t) {
         uint8_t *e = out + CW_HEADER + t * CW_ENTRY;

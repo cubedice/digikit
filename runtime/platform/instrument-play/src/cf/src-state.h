@@ -10,6 +10,10 @@ enum {
     CS_WAVE = 34,
     CS_CLOCK = 35,
     CS_BPM = 36,
+    CS_FOLD_BIAS1 = 37,
+    CS_FOLD_BIAS2,
+    CS_FOLD_BIAS3,
+    CS_FOLD_MOD,
     CS_NONE = 255,
     CS_SHARED_KEYBOARD = 8,
     CS_FAMILY_MASK = 0x70,
@@ -42,6 +46,10 @@ _Static_assert(sizeof(CsState) == 192, "stable SRC state stride");
 static inline uint32_t cs_family(const CsState *s)
 {
     return (s->metadata & CS_FAMILY_MASK) >> 4;
+}
+static inline int cs_is_fold_bias(uint32_t control)
+{
+    return control >= CS_FOLD_BIAS1 && control <= CS_FOLD_BIAS3;
 }
 /* Change the family and displayed bank in a held-lock view, without making
  * a live edit or issuing a new revision. The caller has validated wave. */

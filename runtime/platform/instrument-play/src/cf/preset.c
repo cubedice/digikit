@@ -1,7 +1,7 @@
 #include "preset.h"
-static const uint16_t maximum[CP_CONTROLS] = {11, 3,   127, 127, 500, 127, 8,   4,   6,    100, 75,
-                                              2,  127, 0,   127, 127, 4,   700, 100, 1000, 2,   2,
-                                              1,  200, 127, 127, 200, 200, 100, 15,  200,  200};
+static const uint16_t maximum[CP_CONTROLS] = {
+    11, 3,   127, 127,  500, 127, 8, 4,   6,   100, 75,  2,   127, 65535, 127, 127,
+    4,  700, 100, 1000, 2,   2,   1, 200, 127, 127, 200, 200, 100, 15,    200, 200};
 static const uint16_t minimum[CP_CONTROLS] = {0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0,
                                               0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0};
 void cp_wavetable_defaults(uint16_t controls[CP_CONTROLS])
@@ -26,6 +26,8 @@ int cp_valid(const CpPreset *p)
     for (i = 0; i < CP_CONTROLS; ++i)
         if (p->control[i] < minimum[i] || p->control[i] > maximum[i])
             return 0;
+    if (!cp_fold_bias_valid(p->control[CP_FOLD_BIAS]))
+        return 0;
     static const uint16_t fm_max[13] = {127, 3,   100, 15,  15,  100, 127,
                                         127, 100, 127, 200, 200, 200};
     for (i = 0; i < 13; ++i)
@@ -71,7 +73,9 @@ int cp_encode(const CpPreset *p, uint8_t b[CP_RECORD_BYTES])
     b[2] = 'S';
     b[3] = 'T';
     int sync = p->family == CP_FAMILY_SYNC || p->sync_amount;
-    if (p->control[CP_FOLD])
+    if (p->control[CP_FOLD_BIAS])
+        b[4] = 10;
+    else if (p->control[CP_FOLD])
         b[4] = 9;
     else if (cp_has_sync_waveforms(p))
         b[4] = 8;
@@ -136,7 +140,7 @@ int cp_decode(CpPreset *out, const uint8_t *b, uint32_t length)
     int sync = extended || (wtfm && b[4] == 6);
     uint8_t version = b[4], controls = b[5];
     int recognized = legacy ? (version == 1 || version == 2) && controls == 16
-                     : wtfm ? version >= 5 && version <= 9 && controls == 32
+                     : wtfm ? version >= 5 && version <= 10 && controls == 32
                             : version == (fm ? 4 : 3) && controls == 28;
     if (!recognized || b[6] || b[7] || b[43])
         return -1;
@@ -182,6 +186,8 @@ int cp_decode(CpPreset *out, const uint8_t *b, uint32_t length)
             return -1;
         p.control[CP_FOLD] = 0;
     }
+    if (version < 10 && p.control[CP_FOLD_BIAS])
+        return -1;
     if (!legacy)
         for (uint32_t i = 0; i < 12; ++i)
             p.control[16 + i] = (uint16_t)((uint32_t)b[64 + 2 * i] * 256 + b[65 + 2 * i]);

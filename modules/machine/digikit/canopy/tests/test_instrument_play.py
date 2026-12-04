@@ -363,6 +363,7 @@ def test_wave_lock_carries_the_remembered_fm_bank_without_changing_base(playback
     base = wavetable_fm_controls()
     base[0] = (base[0] & ~255) | 11
     base[1] = 2
+    base[29] |= 0x8321
     fm = fm_controls()
     source = [fm[2]] + [word >> 16 for word in fm[16:32]]
     packet = wire_packet([(1, 1, 60, 100, 0, 0)], generation=1, revision=1, track=0)
@@ -394,19 +395,24 @@ def test_wave_lock_carries_the_remembered_fm_bank_without_changing_base(playback
     effective = get("_iv_lock_controls", 32)
     assert effective[1] == 3 and effective[2] == source[0]
     assert [word >> 16 for word in effective[16:32]] == source[1:]
+    assert effective[29] & 65535 == base[29] & 65535
     assert get("_test_values", 32) == base
 
 
 def test_sound_lock_overlay_uses_pool_bank_before_step_locks_and_retires_it(playback):
     call, put, get, _, _, _, symbols = playback
     base = wavetable_fm_controls()
-    base[0] |= 0x4000 << 16
+    base[0] = (base[0] & ~255) | (0x4000 << 16) | 11
     base[1] = 2
+    base[29] |= 0x8321
     put("_test_values", base)
     packet = wire_packet([(1, 1, 60, 100, 0, 0)], generation=1, revision=1, track=0)
     packet[1] |= 0x1000
 
-    def stage(source, wave, tune, pairs=(), *, reserved=0):
+    def stage(source, wave, tune, pairs=(), *, reserved=0, bias=0):
+        source = source.copy()
+        source[5] |= (bias & 255) << 8
+        source[6] |= bias & 0xFF00
         controls = wave | (91 << 3) | (19 << 10) | (102 << 17) | (125 << 24)
         side = [
             0x434C4B31,
@@ -431,11 +437,13 @@ def test_sound_lock_overlay_uses_pool_bank_before_step_locks_and_retires_it(play
 
     fm = fm_controls()
     source = [fm[2]] + [word >> 16 for word in fm[16:32]]
-    assert stage(source, 7, 0x7C00) == 1
+    fold_bias = 0x8000 | (17 << 10) | (14 << 5) | 30  # -2, +14, -15
+    assert stage(source, 7, 0x7C00, bias=fold_bias) == 1
     call(10)
     assert call(12, R4=symbols["_test_values"]) == symbols["_iv_lock_controls"]
     effective = get("_iv_lock_controls", 32)
     assert effective[0] >> 16 == 0x7C00
+    assert effective[29] & 65535 == fold_bias
     assert effective[1:7] == [3, source[0], 91, 19, 102, 125]
     assert [word >> 16 for word in effective[16:32]] == source[1:]
     assert [effective[i] & 65535 for i in (18, 19, 21, 30, 31)] == [
@@ -450,6 +458,8 @@ def test_sound_lock_overlay_uses_pool_bank_before_step_locks_and_retires_it(play
     assert stage(source, 6, 0x400, pairs) == 0
     assert stage(source, 7, 0x3FF, pairs) == 0
     assert stage(source, 7, 0x400, pairs, reserved=1 << 31) == 0
+    for stage_index in range(3):
+        assert stage(source, 7, 0x400, pairs, bias=16 << (5 * stage_index)) == 0
     call(10)
     assert call(12, R4=symbols["_test_values"]) == symbols["_iv_lock_controls"]
     assert get("_iv_lock_controls", 32) == effective
@@ -458,6 +468,7 @@ def test_sound_lock_overlay_uses_pool_bank_before_step_locks_and_retires_it(play
     call(12, R4=symbols["_test_values"])
     overridden = get("_iv_lock_controls", 32)
     assert overridden[0] >> 16 == 0x400
+    assert overridden[29] & 65535 == 0
     assert overridden[2:4] == [98, 12]
     assert [overridden[i] & 65535 for i in (18, 19)] == [98, 12]
     assert get("_test_values", 32) == base

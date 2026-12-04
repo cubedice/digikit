@@ -1465,6 +1465,16 @@ _iv_extension_range_ready:
     COMP(R0, R1);
     IF LT JUMP _iv_wt_reject;
     R1 = DM(I3, M6);
+    // CPSB's word 29 lower half carries three biases and the MOD map.
+    R2 = 3;
+    COMP(R6, R2);
+    IF NE JUMP _iv_wt_bias_bound_ready;
+    R2 = DM(_iv_extension_version);
+    R3 = 11;
+    COMP(R2, R3);
+    R2 = 65535;
+    IF EQ R1 = R2;
+_iv_wt_bias_bound_ready:
     COMP(R0, R1);
     IF GT JUMP _iv_wt_reject;
     R2 = DM(I6, M6);

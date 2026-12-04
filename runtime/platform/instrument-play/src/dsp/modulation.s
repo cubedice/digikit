@@ -123,6 +123,13 @@ _iv_mod_sync_bank:
 _iv_mod_wt:
     R11 = _iv_mod_wavetable;
 _iv_mod_begin:
+    I0 = _iv_mod_controls;
+    R9 = DM(29, I0);
+    R9 = FEXT R9 BY 15:1; // Fold MOD bank choice travels with the Sound.
+    R0 = DM(1, I0);
+    R1 = 2;
+    COMP(R0, R1);
+    IF LT R9 = R9 XOR R9; // Velvet and Reed retain their own destinations.
     R10 = 0;
 _iv_mod_lane:
     R0 = LSHIFT R10 BY 2;
@@ -132,6 +139,12 @@ _iv_mod_lane:
     R8 = DM(0, I0);
     R8 = PASS R8;
     IF EQ JUMP _iv_mod_next;
+    R9 = PASS R9;
+    IF EQ JUMP _iv_mod_family_lane;
+    R0 = 3;
+    COMP(R10, R0);
+    IF GE JUMP _iv_mod_fold_bias;
+_iv_mod_family_lane:
     I0 = R11;
     R4 = DM(0, I0); // packed control word
     R5 = DM(1, I0); // bit shift (0 or16)
@@ -226,6 +239,38 @@ _iv_mod_next:
     IF LT JUMP _iv_mod_lane;
     R0 = _iv_mod_controls;
     RTS;
+
+_iv_mod_fold_bias:
+    // Lanes 3..5 address the three signed five-bit fields of CPSB word 29.
+    // Preserve the selected bank flag and the WT FM ratio in the high half.
+    R5 = 3;
+    R5 = R10 - R5;
+    R2 = 5;
+    R5 = R5 * R2 (SSI);
+    I0 = _iv_mod_controls;
+    R12 = DM(29, I0);
+    R0 = -R5;
+    R1 = LSHIFT R12 BY R0;
+    R1 = LSHIFT R1 BY 27;
+    R1 = ASHIFT R1 BY -27;
+    F8 = FLOAT R8;
+    F2 = 0.0018310546875; // signed span 30 at the native 1/16384 scale
+    F8 = F8 * F2;
+    R8 = TRUNC F8;
+    R1 = R1 + R8;
+    R2 = -15;
+    R1 = MAX(R1, R2);
+    R2 = 15;
+    R1 = MIN(R1, R2);
+    R2 = 31;
+    R1 = R1 AND R2;
+    R2 = LSHIFT R2 BY R5;
+    R2 = NOT R2;
+    R12 = R12 AND R2;
+    R1 = LSHIFT R1 BY R5;
+    R12 = R12 OR R1;
+    DM(29, I0) = R12;
+    JUMP _iv_mod_next;
 
 // External note scheduling only. Apply the lane mask after lock and MOD
 // overlays, while preserving the Sound's blend when both lanes are active.

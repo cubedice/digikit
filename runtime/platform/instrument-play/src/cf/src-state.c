@@ -1,9 +1,9 @@
 #include "src-state.h"
 static const uint16_t low[CP_CONTROLS] = {0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0,
                                           0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0};
-static const uint16_t high[CP_CONTROLS] = {11, 3,   127, 127, 500, 127, 8,   4,   6,    100, 75,
-                                           2,  127, 0,   127, 127, 4,   700, 100, 1000, 2,   2,
-                                           1,  200, 127, 127, 200, 200, 100, 15,  200,  200};
+static const uint16_t high[CP_CONTROLS] = {
+    11, 3,   127, 127,  500, 127, 8, 4,   6,   100, 75,  2,   127, UINT16_MAX, 127, 127,
+    4,  700, 100, 1000, 2,   2,   1, 200, 127, 127, 200, 200, 100, 15,         200, 200};
 static const uint16_t fm_high[12] = {3, 100, 15, 15, 100, 127, 127, 100, 127, 200, 200, 200};
 uint32_t cs_pages(const CsState *s)
 {
@@ -91,6 +91,10 @@ static uint32_t range_max(const CsState *s, uint32_t id)
         return sync_high[id - CP_SYNC_SHAPE];
     if (source == CP_FAMILY_FM && id >= 16 && id < 28)
         return fm_high[id - 16];
+    if (cs_is_fold_bias(id))
+        return 2 * CP_FOLD_BIAS_MAX;
+    if (id == CS_FOLD_MOD)
+        return 1;
     return id < CP_CONTROLS ? high[id] : 0;
 }
 static void list_reset(CsState *s)
@@ -102,7 +106,7 @@ static void list_reset(CsState *s)
 }
 static int is_list(const CsState *s, uint32_t control)
 {
-    if (control == CS_WAVE)
+    if (control == CS_WAVE || control == CS_FOLD_MOD)
         return 1;
     if (cs_family(s) == CP_FAMILY_SYNC)
         return control == CP_SYNC_SHAPE || control == CP_SYNC_SOURCE_SHAPE;
@@ -195,6 +199,8 @@ uint32_t cs_context(CsState *s, uint32_t track, uint32_t generation, int visible
 }
 void cs_sync(CsState *s, const uint16_t values[CP_CONTROLS])
 {
+    if (!cp_fold_bias_valid(values[CP_FOLD_BIAS]))
+        return;
     uint32_t changed = 0;
     for (uint32_t i = 0; i < CP_CONTROLS; ++i) {
         if (values[i] < minimum(s, i) || values[i] > range_max(s, i))
@@ -232,13 +238,13 @@ uint32_t cs_mapped_control(const CsState *s, uint32_t encoder)
          CP_FM_VELOCITY, CS_NONE},
         {CP_SYNC_ATTACK, CP_SYNC_DECAY, CP_SYNC_SUSTAIN, CP_SYNC_RELEASE, CP_SYNC_ENV,
          CP_SYNC_WINDOW, CS_NONE, CS_NONE}};
-    static const uint8_t detail[8] = {CS_TUNE, CP_FOLD, CS_NONE,    CS_NONE,
-                                      CS_NONE, CS_NONE, CP_ARP_MIX, CS_LEVEL};
+    static const uint8_t detail[8] = {CS_TUNE,       CP_FOLD,     CS_FOLD_BIAS1, CS_FOLD_BIAS2,
+                                      CS_FOLD_BIAS3, CS_FOLD_MOD, CP_ARP_MIX,    CS_LEVEL};
     uint32_t bank = source >= CP_FAMILY_WT && source <= CP_FAMILY_SYNC ? source - 1 : 0;
     if (page == CS_VOICE)
         return voice[bank][encoder];
     if (page == CS_DETAIL)
-        return encoder == 1 && !bank ? CS_NONE : detail[encoder];
+        return !bank && encoder >= 1 && encoder <= 5 ? CS_NONE : detail[encoder];
     return page == CS_FM_ENV && bank ? envelopes[bank - 1][encoder] : CS_NONE;
 }
 uint32_t cs_choice_value(const CsState *s, uint32_t control)
@@ -254,6 +260,11 @@ uint32_t cs_choice_value(const CsState *s, uint32_t control)
                : f == CP_FAMILY_WT ? 2u + s->value[CP_WT_TABLE]
                                    : f;
     }
+    if (cs_is_fold_bias(control))
+        return (uint32_t)(cp_fold_bias(s->value[CP_FOLD_BIAS], control - CS_FOLD_BIAS1) +
+                          CP_FOLD_BIAS_MAX);
+    if (control == CS_FOLD_MOD)
+        return !!(s->value[CP_FOLD_BIAS] & CP_FOLD_MOD);
     return control < CP_CONTROLS ? s->value[control] : 0;
 }
 uint32_t cs_choice_max(const CsState *s, uint32_t control)
@@ -421,7 +432,16 @@ int cs_edit(CsState *s, uint32_t token, uint32_t encoder, int32_t detents, uint3
         s->visible = 0;
         return CS_READONLY;
     }
-    if (control < CP_CONTROLS) {
+    uint32_t changed = control;
+    if (cs_is_fold_bias(control)) {
+        s->value[CP_FOLD_BIAS] = cp_fold_bias_set(s->value[CP_FOLD_BIAS], control - CS_FOLD_BIAS1,
+                                                  (int)next - CP_FOLD_BIAS_MAX);
+        changed = CP_FOLD_BIAS;
+    } else if (control == CS_FOLD_MOD) {
+        s->value[CP_FOLD_BIAS] =
+            (uint16_t)((s->value[CP_FOLD_BIAS] & ~CP_FOLD_MOD) | (next ? CP_FOLD_MOD : 0));
+        changed = CP_FOLD_BIAS;
+    } else if (control < CP_CONTROLS) {
         s->value[control] = (uint16_t)next;
         if (cs_family(s) == 2 && control == CP_WT_CLOCK) {
             s->value[CP_WT_RATE] = (uint16_t)(next ? 3 : 10);
@@ -442,7 +462,7 @@ int cs_edit(CsState *s, uint32_t token, uint32_t encoder, int32_t detents, uint3
     if (discrete && (next == maximum || next == minimum(s, control)))
         s->list_delta[encoder] = 0;
     ++s->revision;
-    s->pending |= control >= CP_CONTROLS ? UINT32_MAX : 1u << control;
+    s->pending |= changed >= CP_CONTROLS ? UINT32_MAX : 1u << changed;
     return CS_EDIT;
 }
 int cs_focused(const CsState *s, uint32_t now)

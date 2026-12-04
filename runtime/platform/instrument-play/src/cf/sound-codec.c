@@ -18,8 +18,8 @@ static uint16_t crc(const uint8_t *p)
 }
 int sc_encode(const CpPreset *p, uint8_t out[SC_BYTES])
 {
-    if (!p || !out || !cp_valid(p) || p->control[CP_FOLD] || p->clock != CP_ARP_CLOCK ||
-        p->bpm != CP_ARP_BPM_RESERVED)
+    if (!p || !out || !cp_valid(p) || p->control[CP_FOLD] || p->control[CP_FOLD_BIAS] ||
+        p->clock != CP_ARP_CLOCK || p->bpm != CP_ARP_BPM_RESERVED)
         return -1;
     uint8_t b[SC_BYTES];
     for (uint32_t i = 0; i < SC_BYTES; ++i)

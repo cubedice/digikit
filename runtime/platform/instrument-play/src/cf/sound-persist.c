@@ -147,13 +147,21 @@ void ip_sa_load_begin(uint32_t destination, uint32_t record, uint8_t *keep)
  * none). A failed load wrote nothing and changes nothing. */
 void ip_sa_load_end(uint32_t destination, uint32_t result, const uint8_t *keep)
 {
-    if (!(result & 0xffu) || !destination || !ip_sa_ready)
+    if (!(result & 0xffu) || !destination)
         return;
     int present = sr_present(keep);
     uint32_t sr = dkrt_irq_mask();
-    sa_replaced(&store, destination, present ? keep : 0);
-    if (present)
-        ++ip_sa_info[4];
+    if (keep[0] == SR_FOLD_BIAS_FORMAT) {
+        /* The stock loader has copied the packed low bytes. Neutralize the
+         * carriers in the live Sound before reopening instrument admission. */
+        volatile uint16_t *base = (volatile uint16_t *)(uintptr_t)(destination + 0x14);
+        base[SR_FOLD_MIRROR] = base[SR_FOLD_MIRROR + 1] = 0x4000;
+    }
+    if (ip_sa_ready) {
+        sa_replaced(&store, destination, present ? keep : 0);
+        if (present)
+            ++ip_sa_info[4];
+    }
     dkrt_irq_restore(sr);
 }
 

@@ -106,8 +106,15 @@ more upper harmonics, especially in the bass and midrange. The DSP reduces
 the fold on higher notes and wider-band sounds to control aliasing.
 
 FOLD ranges from 0 to 127 and is shared when you switch among those three
-voices. At zero the oscillator output passes through unchanged. Hold SRC
-to show the value. You can save FOLD with the Sound or set it on a trig.
+voices. At zero the oscillator output passes through unchanged. **C–E /
+BIA1–3** add a signed offset at each stage's input. Each ranges from −15
+to +15. Zero keeps the stage's original bias. The offsets bend the positive
+and negative peaks differently, so they can bring out even harmonics and
+change which peaks fold. Hold SRC to see their values.
+
+FOLD, the three biases and their MOD mapping save with the Sound. FOLD can
+also be set on a trig. Older Sounds load with zero added bias and the
+original MOD mapping.
 [Full encoder map](../../../../docs/design/dt2-track-arpeggiator.md#canopy-src-after-moving-keyboard-controls)
 
 ### Hard sync
@@ -149,8 +156,8 @@ holds it. Older presets load with their former latch setting discarded.
 
 ## Stock MOD destinations
 
-The stock MOD page offers six CANOPY SRC targets. Their names follow the current
-WAVE sound type; no extra assignment menu is needed.
+The stock MOD page offers six CANOPY SRC targets. By default their names
+follow the current WAVE sound type.
 
 | Sound type | Six SRC targets |
 | --- | --- |
@@ -158,6 +165,11 @@ WAVE sound type; no extra assignment menu is needed.
 | Wavetable | POSITION, SCAN DEPTH, SCAN RATE, TIMBRE ENV, WT FM DEPTH, WT FM ENVELOPE |
 | FM | FM DEPTH, FM BALANCE, FM FEEDBACK, FM ENVELOPE, FM ATTACK, FM RELEASE |
 | Sync | SYNC, DRFT, MIX, SPW, CPW, CTUN |
+
+On Wavetable, FM or Sync, set **SRC page 3 F / MOD** to **FOLD** to
+replace the last three destinations in that row with **BIA1**, **BIA2**
+and **BIA3**. **VOICE** restores the default row. Switching this choice
+changes where any LFO already assigned to those three slots goes.
 
 Choose a target with MOD's DEST control, then set its LFO depth and timing as
 usual. Modulation is added to the knob value within that parameter's range;

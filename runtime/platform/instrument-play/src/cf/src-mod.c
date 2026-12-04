@@ -32,14 +32,19 @@ ROW(sync_amount);
 ROW(sync_source_pw);
 ROW(sync_carrier_pw);
 ROW(sync_carrier_tune);
+ROW(fold_bias_1);
+ROW(fold_bias_2);
+ROW(fold_bias_3);
 #undef ROW
 #ifdef DK_SERVICE
 /* The service build: the registry codes are words of the image table (seam.h); ip_seam_rows fills the rows once the
  * service's setup has copied it. */
 #define CODE(n) 0
+static uint32_t fold_rows[3];
 static uint32_t rows[4][6] = {
 #else
 #define CODE(n) ((uint32_t)(uintptr_t)&ip_mod_##n)
+static const uint32_t fold_rows[3] = {CODE(fold_bias_1), CODE(fold_bias_2), CODE(fold_bias_3)};
 static const uint32_t rows[4][6] = {
 #endif
     {CODE(color), CODE(drift), CODE(mix), CODE(strum), CODE(gate), CODE(swing)},
@@ -79,17 +84,22 @@ void ip_seam_rows(void)
                                 IP_VALUE(ip_mod_sync_carrier_tune)};
     for (uint32_t i = 0; i < 24; ++i)
         rows[i / 6][i % 6] = codes[i];
+    fold_rows[0] = IP_VALUE(ip_mod_fold_bias_1);
+    fold_rows[1] = IP_VALUE(ip_mod_fold_bias_2);
+    fold_rows[2] = IP_VALUE(ip_mod_fold_bias_3);
 }
 #endif
 static const uint8_t mirrors[6] = {26, 27, 28, 31, 32, 33};
-static uint32_t published_family;
+static uint32_t published_selection;
 extern uint32_t rtm_mod_param(uint32_t type, uint32_t mirror) __attribute__((weak));
 extern int rtm_mod_carrier(uint32_t type) __attribute__((weak));
 
-void instrument_mod_publish(uint32_t family)
+void instrument_mod_publish(uint32_t family, uint32_t fold_packed)
 {
-    if (family <= CP_FAMILY_SYNC)
-        published_family = family;
+    if (family <= CP_FAMILY_SYNC) {
+        uint32_t fold_bank = family >= CP_FAMILY_WT ? fold_packed & CP_FOLD_MOD_BANK : 0;
+        published_selection = family | fold_bank;
+    }
 }
 
 uint32_t instrument_mod_param(uint32_t type, uint32_t mirror)
@@ -99,11 +109,12 @@ uint32_t instrument_mod_param(uint32_t type, uint32_t mirror)
     /* Native sampler bank/slot aliases have no meaning for this instrument. */
     if (mirror == 29 || mirror == 30)
         return 0;
-    uint32_t family = published_family;
+    uint32_t selection = published_selection;
+    uint32_t family = selection & ~CP_FOLD_MOD_BANK;
     uint32_t bank = family >= CP_FAMILY_WT ? family - 1u : 0;
     for (uint32_t i = 0; i < 6; ++i)
         if (mirror == mirrors[i])
-            return rows[bank][i];
+            return i >= 3 && (selection & CP_FOLD_MOD_BANK) ? fold_rows[i - 3] : rows[bank][i];
     return UINT32_MAX;
 }
 

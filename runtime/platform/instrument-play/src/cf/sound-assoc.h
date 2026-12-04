@@ -34,7 +34,7 @@ enum {
 };
 typedef struct {
     uint32_t seq;
-    uint8_t present, pad[3];
+    uint8_t present, pad;
     uint8_t payload[SR_BYTES];
 } SaSlot;
 typedef struct {

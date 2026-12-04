@@ -311,6 +311,7 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
     const family = async () => (await dsp('_iv_shared_controls', 4, 4))?.readUInt32LE(0);
     const tune = async () => (await dsp('_iv_shared_controls', 0, 4))?.readUInt16LE(2);
     const fold = async () => (await dsp('_iv_shared_controls', 28 * 4, 4))?.readUInt16LE(0);
+    const foldBias = async () => (await dsp('_iv_shared_controls', 29 * 4, 4))?.readUInt16LE(0);
     const nativeTune = async () => {
       const sound = await cf('ip_admission', 1);
       expect(sound, 'CANOPY is editing an admitted native Sound').toBeGreaterThanOrEqual(0x40000000);
@@ -339,6 +340,18 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
       emulatedMs: 5000,
       message: 'DETAIL B sends FOLD to the wavetable renderer',
     });
+    await turn(3, 5);
+    await turn(4, -6);
+    await turn(5, 7);
+    await turn(6, 8);
+    const poolFoldBias = await pollEmulated(
+      session,
+      foldBias,
+      (value) => value !== undefined && (value & 31) > 0 && (value & 31) < 16 &&
+        ((value >> 5) & 31) > 16 && ((value >> 10) & 31) > 0 && ((value >> 10) & 31) < 16 &&
+        (value & 0x8000) === 0x8000,
+      { emulatedMs: 5000, message: 'DETAIL C–F set independent fold biases and opt into Fold MOD' },
+    );
     await captureSrc('wavetable-detail');
     await nextSrcPage(0);
     await turn(1, 20); // First wavetable to FM, five WAVE increments.
@@ -444,6 +457,7 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
     );
     await captureSrc('hard-sync-envelope');
     expect(await fold(), 'the Sync voice retains the track FOLD amount').toBe(poolFold);
+    expect(await foldBias(), 'the fold biases and route choice survive changing voices').toBe(poolFoldBias);
     const activeSound = await cf('ip_admission', 1);
     await panel.poolSave(1);
     const poolSound = 0x4291377a;
@@ -452,8 +466,8 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
     await panel.poolLoad(1, 2);
     await pollEmulated(
       session,
-      async () => ({ family: await family(), tune: await nativeTune(), fold: await fold() }),
-      (state) => state.family === 0 && state.tune === baseTune && state.fold === 0,
+      async () => ({ family: await family(), tune: await nativeTune(), fold: await fold(), bias: await foldBias() }),
+      (state) => state.family === 0 && state.tune === baseTune && state.fold === 0 && state.bias === 0,
       { emulatedMs: 5000, message: 'the base Sound is Velvet again with its original TUNE' },
     );
     const soundLock = pattern + 0x400 + lockedStep;
@@ -466,13 +480,14 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
         family: await family(),
         sync: await syncAmount(),
         fold: await fold(),
+        bias: await foldBias(),
         ...await syncControls(),
         tune: await tune(),
         cutoff: await cutoff(),
         hits: await cf('tk_sequence_audio_hits'),
       }),
       (state) => state.family === 4 && state.sync === poolSync && state.fold === poolFold && state.tune === poolTune &&
-        state.cutoff === lockedCutoff && state.shape === poolSyncControls.shape &&
+        state.bias === poolFoldBias && state.cutoff === lockedCutoff && state.shape === poolSyncControls.shape &&
         state.source === poolSyncControls.source && state.sourceWidth === poolSyncControls.sourceWidth &&
         state.carrierWidth === poolSyncControls.carrierWidth && state.carrierTune === poolSyncControls.carrierTune &&
         state.window === poolSyncControls.window && state.envelope === poolSyncControls.envelope,

@@ -73,6 +73,7 @@ typedef struct {
     uint8_t sync_amount, sync_shape, sync_window;
     int8_t sync_env;
     CpSyncWaveform sync_waveform;
+    uint16_t fold_bias;
     int arp_mix, arp_bpm, arp_rate, arp_gate;
     int arp_order, arp_octaves, arp_swing, arp_clock, arp_restart, pad_strum;
     int wt[12], fm[13], wtfm[4];
@@ -126,6 +127,7 @@ static void instance_defaults(IpInst *in)
     in->pad_color = 64;
     in->pad_drift = 0;
     in->pad_fold = 0;
+    in->fold_bias = 0;
     in->pad_attack = 5;
     in->pad_release = 15;
     in->arp_mix = 0;
@@ -525,22 +527,13 @@ static int quarantined(const IpInst *in)
 static void preset_snapshot(const IpInst *in, CpPreset *p)
 {
     uint32_t sr = dkrt_irq_mask();
-    uint16_t v[16] = {(uint16_t)in->type,
-                      (uint16_t)in->voicing,
-                      (uint16_t)in->pad_color,
-                      (uint16_t)in->pad_drift,
-                      (uint16_t)in->pad_strum,
-                      (uint16_t)in->arp_mix,
-                      (uint16_t)in->arp_rate,
-                      (uint16_t)in->arp_order,
-                      (uint16_t)(in->arp_octaves + 3),
-                      (uint16_t)in->arp_gate,
-                      (uint16_t)in->arp_swing,
-                      (uint16_t)in->arp_restart,
-                      (uint16_t)in->pad_fold,
-                      0,
-                      (uint16_t)in->pad_attack,
-                      (uint16_t)in->pad_release};
+    uint16_t v[16] = {
+        (uint16_t)in->type,       (uint16_t)in->voicing,   (uint16_t)in->pad_color,
+        (uint16_t)in->pad_drift,  (uint16_t)in->pad_strum, (uint16_t)in->arp_mix,
+        (uint16_t)in->arp_rate,   (uint16_t)in->arp_order, (uint16_t)(in->arp_octaves + 3),
+        (uint16_t)in->arp_gate,   (uint16_t)in->arp_swing, (uint16_t)in->arp_restart,
+        (uint16_t)in->pad_fold,   in->fold_bias,           (uint16_t)in->pad_attack,
+        (uint16_t)in->pad_release};
     for (uint32_t i = 0; i < 16; ++i)
         p->control[i] = v[i];
     for (uint32_t i = 0; i < 12; ++i)
@@ -630,6 +623,12 @@ static int src_encoder_raw(uint32_t token, uint32_t encoder, int32_t detents, ui
         break;
     case CP_FOLD:
         cur->pad_fold = v;
+        break;
+    case CS_FOLD_BIAS1:
+    case CS_FOLD_BIAS2:
+    case CS_FOLD_BIAS3:
+    case CS_FOLD_MOD:
+        cur->fold_bias = s->value[CP_FOLD_BIAS];
         break;
     case CP_ARP_MIX:
         cur->arp_mix = v;
@@ -932,6 +931,7 @@ static void preset_apply_locked(IpInst *in, const CpPreset *p)
     in->pad_color = p->control[CP_COLOR];
     in->pad_drift = p->control[CP_DRIFT];
     in->pad_fold = p->control[CP_FOLD];
+    in->fold_bias = p->control[CP_FOLD_BIAS];
     in->pad_strum = p->control[CP_STRUM];
     in->arp_mix = p->control[CP_ARP_MIX];
     in->arp_rate = p->control[CP_RATE];
@@ -1707,10 +1707,10 @@ static void tick_instance(uint32_t i, const IpInst *ui)
      * The same revision owns SRC pending markers and the audio configuration. */
     CpPreset current;
     src_requested(in, &current);
-    if (in == ui)
-        instrument_mod_publish(current.family);
     const CsState *s = SRC(in);
     const uint16_t *v = s->value;
+    if (in == ui)
+        instrument_mod_publish(current.family, v[CP_FOLD_BIAS]);
     uint32_t values[32] = {11 | ((uint32_t)current.mode << 8) | (s->native_tune << 16),
                            current.family,
                            v[CP_COLOR],
