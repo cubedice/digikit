@@ -38,15 +38,21 @@ def bank(family):
     return controls
 
 
-def frame(playback, lane=None, raw=0x4000, machine=20, track=0):
+def frame(playback, lane=None, raw=0x4000, machine=20, track=0, routes=None):
     """Stock frame copy: type halfword 74 + track, parameters 48 halfwords per track."""
     put = playback[1]
     words = [0] * 512
     words[(74 + track) // 2] |= machine << (16 * ((74 + track) & 1))
     for index, halfword in enumerate(MIRRORS):
-        value = raw if lane is None or lane == index else 0x4000
+        value = raw[index] if isinstance(raw, tuple) else raw
+        if lane is not None and lane != index:
+            value = 0x4000
         halfword += 48 * track
         words[halfword // 2] |= value << (16 * (halfword & 1))
+    if routes is not None:
+        row = 48 * track
+        words[(113 + row) // 2] |= (0xCA00 | (routes >> 16)) << 16
+        words[(114 + row) // 2] |= routes & 65535
     put("_iv_mod_frame", words)
 
 
@@ -373,3 +379,81 @@ def test_bound_track_reads_its_own_frame_row(playback):
     pointer, values = effective(playback, controls)
     assert pointer == symbols["_iv_mod_controls"]
     assert values[17] >> 16 != controls[17] >> 16
+
+
+def test_expanded_destination_routes_use_three_carriers_and_keep_controls_canonical(
+    playback,
+):
+    call, _, get, reset, configure, events, _ = playback
+    controls = bank(2)
+    # POSITION, WT FM DEPTH and BIA2 are available together. The other
+    # legacy lanes are deliberately non-neutral to prove they aren't read.
+    routes = 11 | (18 << 6) | (9 << 12)
+    wire = controls.copy()
+    wire[1] |= routes << 8
+    assert reset() == 1
+    call(0)
+    assert configure(values=wire) == 1
+    assert get("_iv_mod_routes") == [routes]
+    assert get("_iv_controls", 32) == controls
+    assert events([(1, 1, 60, 100, 0, 0)]) == 1
+    frame(playback, raw=0x6000)
+    call(0)
+    call(0)
+    assert get("_iv_result") == [0]
+    effective = get("_iv_mod_controls", 32)
+    expected = controls.copy()
+    expected[17] = (controls[17] & 65535) | (min(700, (controls[17] >> 16) + 350) << 16)
+    expected[28] = (controls[28] & 65535) | (min(100, (controls[28] >> 16) + 50) << 16)
+    expected[29] = (controls[29] & ~(31 << 5)) | (15 << 5)
+    assert effective == expected
+
+    # A corrupt route revision cannot replace the active bank.
+    wire[1] = 2 | (37 << 8)
+    assert configure(values=wire, revision=2) == 0
+    assert get("_iv_mod_routes") == [routes]
+    assert get("_iv_controls", 32) == controls
+
+
+def test_expanded_destination_sum_does_not_clamp_each_lfo_individually(playback):
+    _, put, _, _, _, _, _ = playback
+    controls = bank(2)
+    controls[17] = (650 << 16) | (controls[17] & 65535)
+    put("_iv_mod_routes", [11 | (11 << 6)])
+    frame(playback, raw=(0x6000, 0x2000, 0x4000, 0x4000, 0x4000, 0x4000))
+    # Individually clamping the first LFO to 700 would make the second
+    # lower the position, even though the two offsets cancel exactly.
+    assert effective(playback, controls)[1] == controls
+
+
+def test_expanded_destination_for_inactive_voice_does_not_retarget(playback):
+    _, put, _, _, _, _, _ = playback
+    controls = bank(3)
+    # Position's packed word is FM balance on an FM voice.
+    put("_iv_mod_routes", [11])
+    frame(playback, lane=0, raw=0x7F00)
+    assert effective(playback, controls)[1] == controls
+
+
+def test_stamped_destination_locks_override_sound_routes_and_keep_legacy_slots(
+    playback,
+):
+    _, put, _, _, _, _, _ = playback
+    controls = bank(2)
+    controls[29] |= 0x8000  # legacy slot 31 means BIA1 on this Sound
+    put("_iv_mod_routes", [20])  # stale Sound setting must not win over the frame
+    frame(playback, raw=0x6000, routes=43 | (18 << 6) | (11 << 12))
+    _, values = effective(playback, controls)
+    expected = controls.copy()
+    expected[29] = (controls[29] & ~31) | 15
+    expected[28] = (controls[28] & 65535) | (min(100, (controls[28] >> 16) + 50) << 16)
+    expected[17] = (controls[17] & 65535) | (min(700, (controls[17] >> 16) + 350) << 16)
+    assert values == expected
+
+    # A lock that replaces the last expanded target restores the original
+    # layout instead of falling back to the Sound's stored expanded route.
+    frame(playback, lane=0, raw=0x6000, routes=0)
+    _, values = effective(playback, controls)
+    expected[29] = controls[29]
+    expected[28] = controls[28]
+    assert values == expected

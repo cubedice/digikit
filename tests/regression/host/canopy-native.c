@@ -502,13 +502,13 @@ int main(int argc, char **argv)
              {"", "", "", "", "", "", "MIX", ""}},
             {{"WAVE", "POS", "DEP", "HZ", "SHAP", "CLK", "RST", "DRFT"},
              {"ATK", "REL", "", "PENV", "FM", "RAT", "VEL", "FENV"},
-             {"", "FOLD", "BIA1", "BIA2", "BIA3", "MOD", "MIX", ""}},
+             {"", "FOLD", "BIA1", "BIA2", "BIA3", "", "MIX", ""}},
             {{"WAVE", "ALG", "BAL", "RTA", "RTB", "FDBK", "", "DRFT"},
              {"ATK", "DEC", "SUS", "REL", "DEP", "ENV", "VEL", ""},
-             {"", "FOLD", "BIA1", "BIA2", "BIA3", "MOD", "MIX", ""}},
+             {"", "FOLD", "BIA1", "BIA2", "BIA3", "", "MIX", ""}},
             {{"WAVE", "SYNC", "CARR", "SRC", "CPW", "SPW", "CTUN", "DRFT"},
              {"ATK", "DEC", "SUS", "REL", "ENV", "WIND", "", ""},
-             {"", "FOLD", "BIA1", "BIA2", "BIA3", "MOD", "MIX", ""}}};
+             {"", "FOLD", "BIA1", "BIA2", "BIA3", "", "MIX", ""}}};
         compact_envelope_pixels();
         CvDisplay preview = {.family = CP_FAMILY_SYNC};
         assert(sync_sample(&preview, 4, 64) == 2);
@@ -632,7 +632,7 @@ int main(int argc, char **argv)
                     for (unsigned i = 2; i <= 4; ++i)
                         assert(!strcmp(label_text[i], "0") && (graph_mask & (1u << i)) &&
                                graph_value[i] == 64);
-                    assert(!strcmp(label_text[5], "MOD") && !strcmp(body_text[5], "VOICE"));
+                    assert(!label_text[5][0] && !body_text[5][0]);
                 }
                 if (source == 2 && page == CS_VOICE) {
                     assert(!strcmp(label_text[1], "3.33") && !strcmp(label_text[2], "45%") &&

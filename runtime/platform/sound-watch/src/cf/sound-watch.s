@@ -7,15 +7,15 @@
     .even
 
 /* Sound loader, C ABI (destination, record), with the boolean result in d0. The stock result and every callee-saved register are
- * kept, and the whole call is bracketed. The 64 bytes at sp+16 hold each client's copy of the record's payload from before the
- * stock body until its result is known: 48 bytes for CANOPY at sp+16, then 16 for RATTLE at sp+64. The original eight-byte
+ * kept, and the whole call is bracketed. The 68 bytes at sp+16 hold each client's copy of the record's payload from before the
+ * stock body until its result is known: 52 bytes for CANOPY at sp+16, then 16 for RATTLE at sp+68. The original eight-byte
  * prologue is replayed only by sw_load_original. */
     .globl sw_load_entry
 sw_load_entry:
-    lea -80(%sp),%sp
+    lea -84(%sp),%sp
     movem.l %d2-%d3/%a2-%a3,(%sp)
-    move.l 84(%sp),%a2
-    move.l 88(%sp),%a3
+    move.l 88(%sp),%a2
+    move.l 92(%sp),%a3
     pea 16(%sp)
     move.l %a3,-(%sp)
     move.l %a2,-(%sp)
@@ -35,7 +35,7 @@ sw_load_entry:
     lea 16(%sp),%sp
     move.l %d3,%d0
     movem.l (%sp),%d2-%d3/%a2-%a3
-    lea 80(%sp),%sp
+    lea 84(%sp),%sp
     rts
 sw_load_original:
     lea -32(%sp),%sp

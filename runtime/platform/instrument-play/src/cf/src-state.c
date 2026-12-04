@@ -93,8 +93,6 @@ static uint32_t range_max(const CsState *s, uint32_t id)
         return fm_high[id - 16];
     if (cs_is_fold_bias(id))
         return 2 * CP_FOLD_BIAS_MAX;
-    if (id == CS_FOLD_MOD)
-        return 1;
     return id < CP_CONTROLS ? high[id] : 0;
 }
 static void list_reset(CsState *s)
@@ -106,7 +104,7 @@ static void list_reset(CsState *s)
 }
 static int is_list(const CsState *s, uint32_t control)
 {
-    if (control == CS_WAVE || control == CS_FOLD_MOD)
+    if (control == CS_WAVE)
         return 1;
     if (cs_family(s) == CP_FAMILY_SYNC)
         return control == CP_SYNC_SHAPE || control == CP_SYNC_SOURCE_SHAPE;
@@ -238,8 +236,8 @@ uint32_t cs_mapped_control(const CsState *s, uint32_t encoder)
          CP_FM_VELOCITY, CS_NONE},
         {CP_SYNC_ATTACK, CP_SYNC_DECAY, CP_SYNC_SUSTAIN, CP_SYNC_RELEASE, CP_SYNC_ENV,
          CP_SYNC_WINDOW, CS_NONE, CS_NONE}};
-    static const uint8_t detail[8] = {CS_TUNE,       CP_FOLD,     CS_FOLD_BIAS1, CS_FOLD_BIAS2,
-                                      CS_FOLD_BIAS3, CS_FOLD_MOD, CP_ARP_MIX,    CS_LEVEL};
+    static const uint8_t detail[8] = {CS_TUNE,       CP_FOLD, CS_FOLD_BIAS1, CS_FOLD_BIAS2,
+                                      CS_FOLD_BIAS3, CS_NONE, CP_ARP_MIX,    CS_LEVEL};
     uint32_t bank = source >= CP_FAMILY_WT && source <= CP_FAMILY_SYNC ? source - 1 : 0;
     if (page == CS_VOICE)
         return voice[bank][encoder];
@@ -263,8 +261,6 @@ uint32_t cs_choice_value(const CsState *s, uint32_t control)
     if (cs_is_fold_bias(control))
         return (uint32_t)(cp_fold_bias(s->value[CP_FOLD_BIAS], control - CS_FOLD_BIAS1) +
                           CP_FOLD_BIAS_MAX);
-    if (control == CS_FOLD_MOD)
-        return !!(s->value[CP_FOLD_BIAS] & CP_FOLD_MOD);
     return control < CP_CONTROLS ? s->value[control] : 0;
 }
 uint32_t cs_choice_max(const CsState *s, uint32_t control)
@@ -436,10 +432,6 @@ int cs_edit(CsState *s, uint32_t token, uint32_t encoder, int32_t detents, uint3
     if (cs_is_fold_bias(control)) {
         s->value[CP_FOLD_BIAS] = cp_fold_bias_set(s->value[CP_FOLD_BIAS], control - CS_FOLD_BIAS1,
                                                   (int)next - CP_FOLD_BIAS_MAX);
-        changed = CP_FOLD_BIAS;
-    } else if (control == CS_FOLD_MOD) {
-        s->value[CP_FOLD_BIAS] =
-            (uint16_t)((s->value[CP_FOLD_BIAS] & ~CP_FOLD_MOD) | (next ? CP_FOLD_MOD : 0));
         changed = CP_FOLD_BIAS;
     } else if (control < CP_CONTROLS) {
         s->value[control] = (uint16_t)next;

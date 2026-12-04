@@ -56,47 +56,46 @@ void cv_note(char out[6], uint32_t note, int valid)
         out[at++] = (char)('0' + note / 12 - 1);
     out[at] = 0;
 }
-static const char *const labels[CS_FOLD_MOD + 1] = {"CHORD",
-                                                    "VOICING",
-                                                    "COLOR",
-                                                    "DRIFT",
-                                                    "STRUM",
-                                                    "ARP MIX",
-                                                    "RATE",
-                                                    "ORDER",
-                                                    "OCTAVES",
-                                                    "GATE",
-                                                    "SWING",
-                                                    "RESTART",
-                                                    "WAVEFOLD",
-                                                    "SOURCE",
-                                                    "ATTACK",
-                                                    "RELEASE",
-                                                    "WAVE",
-                                                    "POSITION",
-                                                    "SCAN DEPTH",
-                                                    "SCAN RATE",
-                                                    "SCAN SHAPE",
-                                                    "SCAN RESTART",
-                                                    "SCAN CLOCK",
-                                                    "TIMBRE ENV",
-                                                    "TIMBRE ATTACK",
-                                                    "TIMBRE RELEASE",
-                                                    "VELOCITY",
-                                                    "MOD WHEEL",
-                                                    "WT FM DEPTH",
-                                                    "WT FM RATIO",
-                                                    "WT FM ENVELOPE",
-                                                    "WT FM MOD WHEEL",
-                                                    "TUNE",
-                                                    "LEVEL",
-                                                    "WAVE",
-                                                    "",
-                                                    "",
-                                                    "FOLD BIAS 1",
-                                                    "FOLD BIAS 2",
-                                                    "FOLD BIAS 3",
-                                                    "MOD TARGETS"};
+static const char *const labels[CS_FOLD_BIAS3 + 1] = {"CHORD",
+                                                      "VOICING",
+                                                      "COLOR",
+                                                      "DRIFT",
+                                                      "STRUM",
+                                                      "ARP MIX",
+                                                      "RATE",
+                                                      "ORDER",
+                                                      "OCTAVES",
+                                                      "GATE",
+                                                      "SWING",
+                                                      "RESTART",
+                                                      "WAVEFOLD",
+                                                      "SOURCE",
+                                                      "ATTACK",
+                                                      "RELEASE",
+                                                      "WAVE",
+                                                      "POSITION",
+                                                      "SCAN DEPTH",
+                                                      "SCAN RATE",
+                                                      "SCAN SHAPE",
+                                                      "SCAN RESTART",
+                                                      "SCAN CLOCK",
+                                                      "TIMBRE ENV",
+                                                      "TIMBRE ATTACK",
+                                                      "TIMBRE RELEASE",
+                                                      "VELOCITY",
+                                                      "MOD WHEEL",
+                                                      "WT FM DEPTH",
+                                                      "WT FM RATIO",
+                                                      "WT FM ENVELOPE",
+                                                      "WT FM MOD WHEEL",
+                                                      "TUNE",
+                                                      "LEVEL",
+                                                      "WAVE",
+                                                      "",
+                                                      "",
+                                                      "FOLD BIAS 1",
+                                                      "FOLD BIAS 2",
+                                                      "FOLD BIAS 3"};
 static const char *const fm_labels[12] = {
     "ALGORITHM", "CARRIER BALANCE", "PAIR A RATIO", "PAIR B RATIO", "FEEDBACK",    "FM ATTACK",
     "FM DECAY",  "FM SUSTAIN",      "FM RELEASE",   "FM ENVELOPE",  "FM VELOCITY", "FM MOD WHEEL"};
@@ -126,7 +125,7 @@ uint8_t cv_lock_mask(const CsState *s, const IlpSnapshot *locks)
 }
 static int pending(const CsState *s, uint32_t id)
 {
-    if (cs_is_fold_bias(id) || id == CS_FOLD_MOD)
+    if (cs_is_fold_bias(id))
         return !!(s->pending & (1u << CP_FOLD_BIAS));
     return id == CS_WAVE   ? !!s->pending
            : id == CS_TUNE ? !!s->native_tune_pending
@@ -211,10 +210,6 @@ static void value(char out[8], const CsState *s, uint32_t id, const char *tune, 
         if (bias)
             *out++ = bias < 0 ? '-' : '+';
         number(out, (uint32_t)(bias < 0 ? -bias : bias));
-        return;
-    }
-    if (id == CS_FOLD_MOD) {
-        text(out, 8, cs_choice_value(s, id) ? "FOLD" : "VOICE");
         return;
     }
     uint32_t n = s->value[id];
@@ -429,7 +424,7 @@ void cv_build_owner(CvDisplay *d, const CsState *s, const IsStatus *status, uint
         d->raw[i] = s->value[i];
     for (uint32_t i = 0; i < 8; ++i) {
         uint32_t id = cs_mapped_control(s, i);
-        if (id > CS_FOLD_MOD)
+        if (id > CS_FOLD_BIAS3)
             continue;
         static const char *const short_labels[] = {
             "CHRD", "VOIC", "COLR", "DRFT", "STRM", "MIX",  "RATE", "ORDR", "OCTS", "GATE", "SWNG",
@@ -559,7 +554,7 @@ void cv_build_owner(CvDisplay *d, const CsState *s, const IsStatus *status, uint
         d->focused = 1;
         d->highlight = 0;
         uint32_t id = s->focus_id;
-        if (id <= CS_FOLD_MOD) {
+        if (id <= CS_FOLD_BIAS3) {
             text(d->heading, 22, label(s, id));
             uint32_t at = length(d->heading, 21);
             d->heading[at++] = ' ';

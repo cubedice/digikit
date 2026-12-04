@@ -391,20 +391,20 @@
   },
   {
    "align": 2,
-   "hex": "4fefffd02f0e2f022f2f00484def000e2f0e2f2f00482f2f00484eb9000000004fef00104a8067164281206f0044742843f61800119118005281b48166ec241f2c5f4fef00304e75",
+   "hex": "4fefffcc2f0e2f022f2f004c4def000f2f0e2f2f004c2f2f004c4eb9000000004fef00104a8067164281206f0048742843f61800119118005281b48166ec241f2c5f4fef00344e75",
    "kind": "text",
    "name": ".text.rtm_sa_get_legacy",
    "size": 72
   },
   {
    "align": 2,
-   "hex": "4fefffd042802f0a226f00404a89673641ef000645f108007228119208005280b28066f04201118108005280722eb28066f22f082f2f00402f2f00404eb9000000004fef000c245f4fef00304e75",
+   "hex": "4fefffcc42802f0a226f00444a89673641ef000745f108007228119208005280b28066f042011181080052807231b28066f22f082f2f00442f2f00444eb9000000004fef000c245f4fef00344e75",
    "kind": "text",
    "name": ".text.rtm_sa_put_legacy",
    "size": 78
   }
  ],
- "source_sha256": "ed6eb144ea059db6f302ae16e91d82f03c3c31243506af101e14bbfba111df7d",
+ "source_sha256": "c2e46bae58bcd1386b92b9827fa2bd8e45442f1d094a9f526e20e3f0f211e05a",
  "symbols": [
   {
    "global": true,
@@ -724,7 +724,7 @@
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
   "instructions_redecoded": "157",
-  "isa_check": "a67f63e6f57e0c5b20656b2b12055671a921881b817f4441fbad355dfbf53e65",
+  "isa_check": "a3546e63287e3d767bf943c95ffab831a608f163cd52636e80278a5e60b62a03",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

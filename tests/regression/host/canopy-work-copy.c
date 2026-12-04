@@ -29,7 +29,7 @@ int main(void)
 
     /* The record round-trips; after a decode the stored tracks, and only they, have a boot copy. */
     cw_encode(&w, record);
-    assert(record[0] == 'C' && record[1] == 'W' && record[2] == 3 && record[3] == CW_TRACKS);
+    assert(record[0] == 'C' && record[1] == 'W' && record[2] == 4 && record[3] == CW_TRACKS);
     CwStore r;
     assert(!cw_decode(&r, record, sizeof(record)) && !r.dirty);
     cw_encode(&r, again);
@@ -66,6 +66,15 @@ int main(void)
     assert(!cw_decode(&r, previous, sizeof(previous)) && cw_boot(&r, 10, out));
     assert(!memcmp(out, b, SR_TAIL_BYTES));
     assert(!out[SR_TAIL_BYTES] && !out[SR_TAIL_BYTES + 1]);
+
+    uint8_t bias_copy[CW_FOLD_BIAS_BYTES] = {'C', 'W', 3, CW_TRACKS};
+    entry = bias_copy + CW_HEADER + 10 * (1 + SR_FOLD_BIAS_BYTES);
+    entry[0] = 1;
+    memcpy(entry + 1, b, SR_FOLD_BIAS_BYTES);
+    assert(!cw_decode(&r, bias_copy, sizeof(bias_copy)) && cw_boot(&r, 10, out));
+    assert(!memcmp(out, b, SR_FOLD_BIAS_BYTES));
+    for (uint32_t i = SR_FOLD_BIAS_BYTES; i < SR_BYTES; ++i)
+        assert(!out[i]);
 
     /* A truncated record is refused. */
     assert(cw_decode(&r, record, sizeof(record) - 1) < 0 && !r.present[3]);

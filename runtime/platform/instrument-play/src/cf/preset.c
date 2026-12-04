@@ -1,4 +1,9 @@
 #include "preset.h"
+#include "src-mod.h"
+
+_Static_assert((uint32_t)CP_MOD_LFOS == (uint32_t)IM_LFOS &&
+                   (uint32_t)CP_MOD_TARGET_BITS == (uint32_t)IM_ROUTE_BITS,
+               "The Sound and the LFO router must use the same packed format");
 static const uint16_t maximum[CP_CONTROLS] = {
     11, 3,   127, 127,  500, 127, 8, 4,   6,   100, 75,  2,   127, 65535, 127, 127,
     4,  700, 100, 1000, 2,   2,   1, 200, 127, 127, 200, 200, 100, 15,    200, 200};
@@ -26,8 +31,11 @@ int cp_valid(const CpPreset *p)
     for (i = 0; i < CP_CONTROLS; ++i)
         if (p->control[i] < minimum[i] || p->control[i] > maximum[i])
             return 0;
-    if (!cp_fold_bias_valid(p->control[CP_FOLD_BIAS]))
+    if (!cp_fold_bias_valid(p->control[CP_FOLD_BIAS]) || p->mod_targets > CP_MOD_TARGETS_MAX)
         return 0;
+    for (i = 0; i < IM_LFOS; ++i)
+        if (instrument_mod_route(p->mod_targets, i) >= IM_TARGET_COUNT)
+            return 0;
     static const uint16_t fm_max[13] = {127, 3,   100, 15,  15,  100, 127,
                                         127, 100, 127, 200, 200, 200};
     for (i = 0; i < 13; ++i)
@@ -73,7 +81,9 @@ int cp_encode(const CpPreset *p, uint8_t b[CP_RECORD_BYTES])
     b[2] = 'S';
     b[3] = 'T';
     int sync = p->family == CP_FAMILY_SYNC || p->sync_amount;
-    if (p->control[CP_FOLD_BIAS])
+    if (p->mod_targets)
+        b[4] = 11;
+    else if (p->control[CP_FOLD_BIAS])
         b[4] = 10;
     else if (p->control[CP_FOLD])
         b[4] = 9;
@@ -82,6 +92,9 @@ int cp_encode(const CpPreset *p, uint8_t b[CP_RECORD_BYTES])
     else
         b[4] = cp_has_sync_controls(p) ? 7 : sync ? 6 : 5;
     b[5] = CP_CONTROLS;
+    b[6] = (uint8_t)(p->mod_targets >> 16);
+    b[138] = (uint8_t)(p->mod_targets >> 8);
+    b[139] = (uint8_t)p->mod_targets;
     for (uint32_t i = 0; i < 16; ++i) {
         b[8 + 2 * i] = (uint8_t)(p->control[i] >> 8);
         b[9 + 2 * i] = (uint8_t)p->control[i];
@@ -140,9 +153,9 @@ int cp_decode(CpPreset *out, const uint8_t *b, uint32_t length)
     int sync = extended || (wtfm && b[4] == 6);
     uint8_t version = b[4], controls = b[5];
     int recognized = legacy ? (version == 1 || version == 2) && controls == 16
-                     : wtfm ? version >= 5 && version <= 10 && controls == 32
+                     : wtfm ? version >= 5 && version <= 11 && controls == 32
                             : version == (fm ? 4 : 3) && controls == 28;
-    if (!recognized || b[6] || b[7] || b[43])
+    if (!recognized || (version < 11 && b[6]) || b[7] || b[43])
         return -1;
     for (uint32_t i = 51; i < (legacy ? 60 : 64); ++i)
         if (b[i])
@@ -161,7 +174,11 @@ int cp_decode(CpPreset *out, const uint8_t *b, uint32_t length)
     if (wtfm) {
         if (b[128] != CP_WTFM_VERSION)
             return -1;
-        uint32_t first_reserved = waveform ? 138 : extended ? 133 : sync ? 130 : 129;
+        uint32_t first_reserved = version == 11 ? 140
+                                  : waveform    ? 138
+                                  : extended    ? 133
+                                  : sync        ? 130
+                                                : 129;
         for (uint32_t i = first_reserved; i < 140; ++i)
             if (b[i])
                 return -1;
@@ -227,6 +244,11 @@ int cp_decode(CpPreset *out, const uint8_t *b, uint32_t length)
         } else if (p.sync_shape > 1) {
             return -1;
         }
+    }
+    if (version == 11) {
+        p.mod_targets = (uint32_t)b[6] << 16 | (uint32_t)b[138] << 8 | b[139];
+        if (!p.mod_targets)
+            return -1;
     }
     p.mode = b[41];
     p.clock = b[42];

@@ -196,28 +196,26 @@ native Sound/pattern persistence. Those Stage 5 acceptance tasks remain open.
 
 ## Stock MOD integration
 
-CANOPY's six native custom SRC slots are fixed per source family. Mirrors
-26/27/28/31/32/33 map to COLOR/DRIFT/ARP MIX/STRUM/GATE/SWING for Velvet/Reed;
-POSITION/SCAN DEPTH/SCAN RATE/TIMBRE ENV/WT FM DEPTH/WT FM ENVELOPE for
-wavetables; and FM DEPTH/FM BALANCE/FM FEEDBACK/FM ENVELOPE/FM ATTACK/FM RELEASE
-for FM. The optional `instrument_mod_param` hook supplies native destination
-descriptors only for the admitted instrument type and a live generation. Other
-machines retain their normal lookup. The hook that calls it (`mf_typearg`) is in the machines service file
-(`machines.dks`), which reaches the function through the info table `machines_ext_info` of core/machines (the word
-is 0 without this adapter). Family labels publish with the control
-snapshot; the SRC knob pages remain independent of these six carrier slots.
+The DTII's native MOD destination picker lists CANOPY's available SRC controls
+for the current voice. CANOPY keeps the native three LFOs and uses mirrors
+26–28 as their private carriers when an explicit target is active. Saved
+target IDs are independent of the firmware's logical parameter registry. The
+stock Tune, Level and other native destinations keep their existing mappings.
 
-Admission initializes the six unused Sound mirrors at their neutral `0x4000`.
-The stock MOD engine produces the movement. Before each callback, the adapter
-reads the completed stock frame, verifies the carrier type, and applies bounded
-offsets to a scratch copy of a CPSB bank. Its revision and schema stay unchanged;
-the acknowledged base bank and preset values are never edited. A neutral frame
-uses the original bank directly. Scalar duplicates, the sync scan-rate range
-and GRID's no-swing constraint remain valid. No new content-module ABI or
-persistent configuration fields are required.
+Older Sounds keep the six legacy carrier meanings for their voice and saved
+MOD bank. A frame with any explicit route normalizes the other custom
+destinations in that frame to their private carriers. The ISR sends the
+three effective target IDs after stock LFO evaluation. This lets a native
+DEST trig lock affect that block, including a lock back to a legacy carrier
+or a stock destination.
 
-Native TUNE/LEVEL modulation remains stock. Custom Sound/project persistence,
-parameter locks and arbitrary target reassignment are outside this change.
+The DSP reads the completed stock frame and overlays bounded offsets on a
+scratch copy of the effective CPSB bank. Duplicate destinations sum before
+clamping. A neutral frame uses the original bank directly. Preset and SRC
+values reflect the base controls. See
+[the DTII 1.17 findings](../../../docs/findings/393-canopy-mod-destinations.md)
+for the picker, persistence and frame details.
+
 
 ## Pad sound setup (Stage 3, historical)
 

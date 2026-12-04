@@ -37,6 +37,10 @@ instrument_vec_table:
     .long ip_src_turn
     .long ip_src_update
     .long ip_help_draw
+    .long instrument_mod_sound_family
+    .long instrument_mod_code
+    .long instrument_mod_target
+    .long instrument_mod_available
     .globl midi_vec_table
 midi_vec_table:
     .long mi_legacy_channel_message
@@ -233,4 +237,4 @@ dl_reset_quiesce:
     .bss
     .balign 4
     .globl ip_img
-ip_img: .space 308
+ip_img: .space 352

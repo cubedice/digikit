@@ -24,7 +24,7 @@ _Static_assert(4u * PW_CHOICES * PW_CHOICES * TUNE_CHOICES <= (1u << WAVEFORM_BI
 static int uses_tail(uint8_t format)
 {
     return format == SR_SYNC_WAVEFORMS_FORMAT || format == SR_FOLD_FORMAT ||
-           format == SR_FOLD_BIAS_FORMAT;
+           format == SR_FOLD_BIAS_FORMAT || format == SR_MOD_FORMAT;
 }
 static uint16_t crc_bytes(uint16_t crc, const uint8_t *p, uint32_t count)
 {
@@ -35,13 +35,14 @@ static uint16_t crc_bytes(uint16_t crc, const uint8_t *p, uint32_t count)
     }
     return crc;
 }
+static uint32_t payload_end(uint8_t format)
+{
+    return uses_tail(format) ? SR_TAIL_BYTES + sr_carrier_count(format) : SR_LEGACY_BYTES;
+}
 static uint16_t crc(const uint8_t *p)
 {
     uint16_t sum = crc_bytes(0xffff, p, CRC_AT);
-    if (!uses_tail(p[0]))
-        return sum;
-    uint32_t end = p[0] == SR_FOLD_BIAS_FORMAT ? SR_BYTES : SR_TAIL_BYTES;
-    return crc_bytes(sum, p + SR_LEGACY_BYTES, end - SR_LEGACY_BYTES);
+    return crc_bytes(sum, p + SR_LEGACY_BYTES, payload_end(p[0]) - SR_LEGACY_BYTES);
 }
 
 static void write_tail(uint8_t *b, uint32_t packed)
@@ -122,17 +123,21 @@ int sr_encode(const CpPreset *p, uint8_t out[SR_BYTES])
         b[i] = 0;
     uint32_t at = 0;
     uint16_t bias = p->control[CP_FOLD_BIAS];
-    if (bias || p->control[CP_FOLD] || cp_has_sync_controls(p)) {
+    if (p->mod_targets || bias || p->control[CP_FOLD] || cp_has_sync_controls(p)) {
         int waveforms = cp_has_sync_waveforms(p);
-        b[0] = bias                  ? SR_FOLD_BIAS_FORMAT
+        b[0] = p->mod_targets        ? SR_MOD_FORMAT
+               : bias                ? SR_FOLD_BIAS_FORMAT
                : p->control[CP_FOLD] ? SR_FOLD_FORMAT
                : waveforms           ? SR_SYNC_WAVEFORMS_FORMAT
                                      : SR_SYNC_CONTROLS_FORMAT;
         canopy_write_compact(b + DATA_AT, &at, p);
-        if (bias || p->control[CP_FOLD]) {
+        if (p->mod_targets || bias || p->control[CP_FOLD]) {
             write_fold(b, &at, p);
             b[SR_TAIL_BYTES] = (uint8_t)(bias >> 8);
             b[SR_TAIL_BYTES + 1] = (uint8_t)bias;
+            b[SR_FOLD_BIAS_BYTES] = (uint8_t)(p->mod_targets >> 16);
+            b[SR_FOLD_BIAS_BYTES + 1] = (uint8_t)(p->mod_targets >> 8);
+            b[SR_FOLD_BIAS_BYTES + 2] = (uint8_t)p->mod_targets;
         } else if (waveforms) {
             write_waveforms(b, p);
         }
@@ -167,8 +172,9 @@ int sr_decode(CpPreset *out, const uint8_t in[SR_BYTES])
         (in[0] != SR_FORMAT && in[0] != SR_SYNC_FORMAT && in[0] != SR_SYNC_CONTROLS_FORMAT &&
          !uses_tail(in[0])))
         return -1;
-    if (in[0] != SR_FOLD_BIAS_FORMAT && (in[SR_TAIL_BYTES] || in[SR_TAIL_BYTES + 1]))
-        return -1;
+    for (uint32_t i = payload_end(in[0]); i < SR_BYTES; ++i)
+        if (in[i])
+            return -1;
     uint16_t sum = crc(in);
     if (in[CRC_AT] != (uint8_t)(sum >> 8) || in[CRC_AT + 1] != (uint8_t)sum)
         return -1;
@@ -180,15 +186,21 @@ int sr_decode(CpPreset *out, const uint8_t in[SR_BYTES])
         if (!canopy_read_compact(&p, in + DATA_AT, &at) ||
             (in[0] == SR_SYNC_WAVEFORMS_FORMAT && !read_waveforms(&p, in)))
             return -1;
-        if (in[0] == SR_FOLD_FORMAT || in[0] == SR_FOLD_BIAS_FORMAT) {
+        if (in[0] == SR_FOLD_FORMAT || sr_carrier_count(in[0])) {
             if (!read_fold(&p, in, &at))
                 return -1;
             if (in[0] == SR_FOLD_FORMAT && !p.control[CP_FOLD])
                 return -1;
-            if (in[0] == SR_FOLD_BIAS_FORMAT) {
+            if (sr_carrier_count(in[0]))
                 p.control[CP_FOLD_BIAS] =
                     (uint16_t)(in[SR_TAIL_BYTES] << 8 | in[SR_TAIL_BYTES + 1]);
-                if (!p.control[CP_FOLD_BIAS])
+            if (in[0] == SR_FOLD_BIAS_FORMAT && !p.control[CP_FOLD_BIAS])
+                return -1;
+            if (in[0] == SR_MOD_FORMAT) {
+                p.mod_targets = (uint32_t)in[SR_FOLD_BIAS_BYTES] << 16 |
+                                (uint32_t)in[SR_FOLD_BIAS_BYTES + 1] << 8 |
+                                in[SR_FOLD_BIAS_BYTES + 2];
+                if (!p.mod_targets)
                     return -1;
             }
         }
@@ -242,16 +254,17 @@ void sr_gather(const uint8_t *record, uint8_t out[SR_BYTES])
         out[2 * i] = used ? record[at] : 0;
         out[2 * i + 1] = used ? record[at + 1] : 0;
     }
-    out[SR_TAIL_BYTES] = out[SR_TAIL_BYTES + 1] = 0;
-    if (out[0] != SR_FOLD_BIAS_FORMAT)
-        return;
-    uint32_t at = 0x1c + 2 * SR_FOLD_RECORD_POSITION;
-    if (record[at] != 0x40 || record[at + 2] != 0x40) {
-        out[0] = 0;
-        return;
+    for (uint32_t i = SR_TAIL_BYTES; i < SR_BYTES; ++i)
+        out[i] = 0;
+    uint32_t carriers = sr_carrier_count(out[0]);
+    for (uint32_t i = 0; i < carriers; ++i) {
+        uint32_t at = 0x1c + 2 * (8 + sr_carrier_mirror(i));
+        if (record[at] != 0x40) {
+            out[0] = 0;
+            return;
+        }
+        out[SR_TAIL_BYTES + i] = record[at + 1];
     }
-    out[SR_TAIL_BYTES] = record[at + 1];
-    out[SR_TAIL_BYTES + 1] = record[at + 3];
 }
 void sr_scatter(uint8_t *record, const uint8_t in[SR_BYTES])
 {
@@ -261,10 +274,9 @@ void sr_scatter(uint8_t *record, const uint8_t in[SR_BYTES])
         record[at] = in[2 * i];
         record[at + 1] = in[2 * i + 1];
     }
-    if (in[0] != SR_FOLD_BIAS_FORMAT)
-        return;
-    for (uint32_t i = 0; i < 2; ++i) {
-        uint32_t at = 0x1c + 2 * (SR_FOLD_RECORD_POSITION + i);
+    uint32_t carriers = sr_carrier_count(in[0]);
+    for (uint32_t i = 0; i < carriers; ++i) {
+        uint32_t at = 0x1c + 2 * (8 + sr_carrier_mirror(i));
         record[at] = 0x40;
         record[at + 1] = in[SR_TAIL_BYTES + i];
     }

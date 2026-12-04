@@ -66,7 +66,7 @@ beforeAll(() => {
     { timeout: 20000 },
   );
 });
-test('the Fold MOD bank remaps only the last three CANOPY destinations on supported voices', () => {
+test('each CANOPY voice offers its destinations and legacy routes retain their meaning', () => {
   execFileSync(modBinary, { timeout: 2000 });
 });
 test('the KEYBOARD view gives CANOPY tracks to the track keyboard and records them through the stock note action', () => {

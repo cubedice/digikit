@@ -58,7 +58,7 @@ to = "_mi_velocity_entry"
 path = "build/play-cf.dko.json"
 optional = ["tk_capture_note_list_commit", "tk_capture_panel_press", "tk_capture_panel_release", "tk_panel_cancel", "tk_panel_focus", "tk_panel_native_record_on", "tk_panel_off", "tk_panel_on", "tk_panel_record_audition", "tk_panel_retrig", "tk_pattern_cleared", "tk_pattern_copied", "tk_runtime_init", "tk_midi_channel_message", "rtm_can_save", "rtm_mod_carrier", "rtm_mod_param", "rtm_src", "dl_reset_begin", "dl_reset_quiesce"]
 # The image part (docs/plans/fork-image-diet.md): the Sound persistence path, the hook entries that stay, the pure codecs, and the generated forwarders (seam.s) and image table (seam-table.s). Everything else runs from services/instrument.dks.
-sources = ["src/cf/image.c", "src/cf/glide.c", "src/cf/preset.c", "src/cf/sound-record.c", "src/cf/sound-assoc.c", "src/cf/sound-persist.c", "src/cf/src-mod.s", "src/cf/src-pages.c", "src/cf/src-ext.s", "src/cf/seam.s", "src/cf/seam-table.s"]
+sources = ["src/cf/image.c", "src/cf/glide.c", "src/cf/preset.c", "src/cf/sound-record.c", "src/cf/sound-assoc.c", "src/cf/sound-persist.c", "src/cf/src-mod.s", "src/cf/native-mod-picker.c", "src/cf/native-mod-picker.s", "src/cf/src-pages.c", "src/cf/src-ext.s", "src/cf/seam.s", "src/cf/seam-table.s"]
 include_dirs = ["build/gen", "src", "../keyboard-panel/src/cf"]
 place = "cf.expansion"
 devices = ["dt2"]
@@ -91,7 +91,35 @@ ip_mod_sync_carrier_tune = "params.ip_mod_sync_carrier_tune.index"
 ip_mod_fold_bias_1 = "params.ip_mod_fold_bias_1.index"
 ip_mod_fold_bias_2 = "params.ip_mod_fold_bias_2.index"
 ip_mod_fold_bias_3 = "params.ip_mod_fold_bias_3.index"
+ip_mod_fold = "params.ip_mod_fold.index"
+ip_mod_wt_attack = "params.ip_mod_wt_attack.index"
+ip_mod_wt_release = "params.ip_mod_wt_release.index"
+ip_mod_wt_velocity = "params.ip_mod_wt_velocity.index"
+ip_mod_wtfm_ratio = "params.ip_mod_wtfm_ratio.index"
+ip_mod_fm_ratio_a = "params.ip_mod_fm_ratio_a.index"
+ip_mod_fm_ratio_b = "params.ip_mod_fm_ratio_b.index"
+ip_mod_fm_decay = "params.ip_mod_fm_decay.index"
+ip_mod_fm_sustain = "params.ip_mod_fm_sustain.index"
+ip_mod_fm_velocity = "params.ip_mod_fm_velocity.index"
+ip_mod_sync_window = "params.ip_mod_sync_window.index"
 ip_mod_track_type = "cf.machine.site.instrument_mod_type_row_literal"
+ip_dest_turn_return = "cf.lfo.site.canopy_dest_turn_return"
+ip_dest_group_return = "cf.lfo.site.canopy_dest_group_return"
+ip_dest_random_return = "cf.lfo.site.canopy_dest_random_return"
+ip_dest_stock_map = "cf.lfo.fn.canopy_dest_stock_map"
+ip_dest_mirror = "cf.lfo.fn.canopy_dest_mirror"
+ip_dest_vector_push = "cf.lfo.fn.canopy_dest_vector_push"
+ip_dest_vector_release = "cf.lfo.fn.canopy_dest_vector_release"
+ip_dest_weak_empty = "cf.lfo.fn.canopy_dest_weak_empty"
+ip_dest_popup_construct_stock = "cf.lfo.fn.canopy_dest_popup_construct_stock"
+ip_dest_append_tail = "hook.cf.lfo.site.canopy_dest_append.tail"
+ip_dest_validate_tail = "hook.cf.lfo.site.canopy_dest_validate.tail"
+ip_dest_turn_lookup_next = "cf.lfo.site.canopy_dest_turn_lookup_next"
+ip_dest_popup_lookup_next = "cf.lfo.site.canopy_dest_popup_lookup_next"
+ip_dest_popup_construct_next = "hook.cf.lfo.site.canopy_dest_popup_construct.return"
+ip_dest_cancel_next = "cf.lfo.site.canopy_dest_cancel_next"
+ip_dest_label_lookup_next = "cf.lfo.site.canopy_dest_label_lookup_next"
+ip_dest_group_lookup_next = "cf.lfo.site.canopy_dest_group_lookup_next"
 ip_mod_split_next = "hook.cf.machine.site.instrument_mod_split.return"
 ip_mod_split_skip = "cf.machine.site.instrument_mod_split_skip"
 ip_mod_recombine_next = "hook.cf.machine.site.instrument_mod_recombine.return"
@@ -181,6 +209,66 @@ to = "ip_mod_split"
 op = "hook"
 hook = "cf.machine.hook.instrument_mod_recombine"
 to = "ip_mod_recombine"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_append"
+to = "ip_dest_append_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_turn_lookup"
+to = "ip_dest_turn_lookup_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_turn_encode"
+to = "ip_dest_turn_encode_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_validate"
+to = "ip_dest_validate_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_popup_lookup"
+to = "ip_dest_popup_lookup_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_popup_construct"
+to = "ip_dest_popup_construct_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_cancel"
+to = "ip_dest_cancel_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_label_lookup"
+to = "ip_dest_label_lookup_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_group_lookup"
+to = "ip_dest_group_lookup_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_group_encode"
+to = "ip_dest_group_encode_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_group_stay"
+to = "ip_dest_group_stay_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_random_encode"
+to = "ip_dest_random_encode_hook"
 
 # Replace only the relevant primary/interface entries, preserving RTTI and all
 # other SourcePageView virtual methods. Stock handlers remain callable.
@@ -335,8 +423,8 @@ default = 0x4000
 [[entry]]
 registry = "params"
 id = "ip_mod_timbre_env"
-name = "Timbre envelope"
-short = "ENV"
+name = "Position envelope"
+short = "PENV"
 template = 0xd1
 slot = 4
 min = 0
@@ -401,7 +489,7 @@ default = 0x4000
 [[entry]]
 registry = "params"
 id = "ip_mod_fm_env"
-name = "FM envelope"
+name = "Timbre envelope"
 short = "ENV"
 template = 0xd1
 slot = 4
@@ -412,7 +500,7 @@ default = 0x4000
 [[entry]]
 registry = "params"
 id = "ip_mod_fm_attack"
-name = "FM attack"
+name = "Timbre envelope attack"
 short = "ATK"
 template = 0xd1
 slot = 5
@@ -423,7 +511,7 @@ default = 0x4000
 [[entry]]
 registry = "params"
 id = "ip_mod_fm_release"
-name = "FM release"
+name = "Timbre envelope release"
 short = "REL"
 template = 0xd1
 slot = 6
@@ -504,6 +592,127 @@ name = "Fold bias 3"
 short = "BIA3"
 template = 0xd1
 slot = 6
+min = 0
+max = 0x7f00
+default = 0x4000
+
+[[entry]]
+registry = "params"
+id = "ip_mod_fold"
+name = "Wavefold"
+short = "FOLD"
+template = 0xd1
+slot = 1
+min = 0
+max = 0x7f00
+default = 0x4000
+
+[[entry]]
+registry = "params"
+id = "ip_mod_wt_attack"
+name = "Position envelope attack"
+short = "ATK"
+template = 0xd1
+slot = 1
+min = 0
+max = 0x7f00
+default = 0x4000
+
+[[entry]]
+registry = "params"
+id = "ip_mod_wt_release"
+name = "Position envelope release"
+short = "REL"
+template = 0xd1
+slot = 1
+min = 0
+max = 0x7f00
+default = 0x4000
+
+[[entry]]
+registry = "params"
+id = "ip_mod_wt_velocity"
+name = "Position velocity"
+short = "VEL"
+template = 0xd1
+slot = 1
+min = 0
+max = 0x7f00
+default = 0x4000
+
+[[entry]]
+registry = "params"
+id = "ip_mod_wtfm_ratio"
+name = "WT FM ratio"
+short = "RAT"
+template = 0xd1
+slot = 1
+min = 0
+max = 0x7f00
+default = 0x4000
+
+[[entry]]
+registry = "params"
+id = "ip_mod_fm_ratio_a"
+name = "FM ratio A"
+short = "RTA"
+template = 0xd1
+slot = 1
+min = 0
+max = 0x7f00
+default = 0x4000
+
+[[entry]]
+registry = "params"
+id = "ip_mod_fm_ratio_b"
+name = "FM ratio B"
+short = "RTB"
+template = 0xd1
+slot = 1
+min = 0
+max = 0x7f00
+default = 0x4000
+
+[[entry]]
+registry = "params"
+id = "ip_mod_fm_decay"
+name = "Timbre envelope decay"
+short = "DEC"
+template = 0xd1
+slot = 1
+min = 0
+max = 0x7f00
+default = 0x4000
+
+[[entry]]
+registry = "params"
+id = "ip_mod_fm_sustain"
+name = "Timbre envelope sustain"
+short = "SUS"
+template = 0xd1
+slot = 1
+min = 0
+max = 0x7f00
+default = 0x4000
+
+[[entry]]
+registry = "params"
+id = "ip_mod_fm_velocity"
+name = "FM velocity"
+short = "VEL"
+template = 0xd1
+slot = 1
+min = 0
+max = 0x7f00
+default = 0x4000
+
+[[entry]]
+registry = "params"
+id = "ip_mod_sync_window"
+name = "Sync window"
+short = "WIN"
+template = 0xd1
+slot = 1
 min = 0
 max = 0x7f00
 default = 0x4000

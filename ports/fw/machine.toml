@@ -69,6 +69,15 @@ users = ["core/instrument-play", "core/services/instrument"]
 doc = "DT2 1.17 frame ISR lea operand: load the operand value, then dereference the current track-zero type byte in the SRAM machine row. It is not a selected UI track."
 
 [[fn]]
+name = "cf.machine.fn.mod_mirror_set"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 94, len = 94, sha256 = "a5cb98d8754995d8fc347e10c738a84d01f76c7b044d2b27967a8750e07e91b2" }
+mark = "D"
+users = ["core/services/instrument"]
+doc = "Write a single raw word to a stock live track mirror and invalidate a foreign cached Sound. Arguments are value, track, native mirror index."
+
+[[fn]]
 name = "cf.machine.fn.refresh_track"
 cpu = "cf"
 devices = ["dt2"]

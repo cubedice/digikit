@@ -50,6 +50,8 @@ def test_extension_positions_are_zero_filled_and_never_loaded_into_a_live_parame
     # The format-6 byte lanes are loaded into CANOPY's two neutral MOD
     # carriers. Their actual LFO routing is stored in other parameters.
     assert save[26:28] == (34, 35) and load[34:36] == (26, 27)
+    # Format 7 adds route IDs in three additional neutral CANOPY lanes.
+    assert save[31:34] == (39, 40, 41) and load[39:42] == (31, 32, 33)
     to_param0 = [p for p, v in enumerate(load) if v == 0]
     assert to_param0 == [0, 4, 8, 12, 16, 20, 24, 28, 32]
     # Position 32 is the last write to parameter 0 and stays zero, so stock

@@ -9,8 +9,8 @@
  * The hooks may run in any task and in interrupts. Each client serializes its own store. */
 #include <stdint.h>
 
-/* The loader's payload area of sound-watch.s: CANOPY's 48 bytes, then RATTLE's 16. */
-enum { SW_CANOPY_KEEP = 48, SW_RATTLE_KEEP = 16 };
+/* The loader's payload area of sound-watch.s: CANOPY's 52 bytes, then RATTLE's 16. */
+enum { SW_CANOPY_KEEP = 52, SW_RATTLE_KEEP = 16 };
 
 /* core/instrument-play (sound-persist.c; ip_sound_begin and ip_sound_end are forwarders into services/instrument.dks) */
 extern void ip_sa_load_begin(uint32_t destination, uint32_t record, uint8_t *keep)

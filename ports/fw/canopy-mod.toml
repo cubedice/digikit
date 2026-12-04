@@ -1,0 +1,379 @@
+# Native CANOPY destinations in the DTII MOD page.
+
+[[site]]
+name = "cf.lfo.site.canopy_dest_append"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "2ebc8a7cd71e8c78c146a577717fe905", offset = 0xa0, len = 6 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Before sorting the native destination vector, add the current CANOPY voice's logical parameter descriptors. A3 owns the vector and A5 is its parameter set."
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_append"
+site = "cf.lfo.site.canopy_dest_append"
+cpu = "cf"
+devices = ["dt2"]
+mode = "before"
+regs = { in = ["a3", "a5"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+context = "ui"
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Before sorting the native destination vector, add the current CANOPY voice's logical parameter descriptors. A3 owns the vector and A5 is its parameter set."
+
+[[site]]
+name = "cf.lfo.site.canopy_dest_turn_lookup"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "3dd59c3f5d631824402c26ae4efa5bd7", ordinal = 0, offset = 0x1a, len = 14 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Resolve the live DEST word to its parameter descriptor before walking the list. D0 contains the unshifted word and A2 the parameter set."
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_turn_lookup"
+site = "cf.lfo.site.canopy_dest_turn_lookup"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = ["d0", "a2"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+context = "ui"
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Resolve the live DEST word to its parameter descriptor before walking the list. D0 contains the unshifted word and A2 the parameter set."
+
+[[site]]
+name = "cf.lfo.site.canopy_dest_turn_encode"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "3dd59c3f5d631824402c26ae4efa5bd7", ordinal = 0, offset = 0x90, len = 26 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Convert the iterator's chosen descriptor into a complete DEST word. A0 points to the chosen descriptor and A6 identifies the LFO mask."
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_turn_encode"
+site = "cf.lfo.site.canopy_dest_turn_encode"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = ["a0", "a6"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+context = "ui"
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Convert the iterator's chosen descriptor into a complete DEST word. A0 points to the chosen descriptor and A6 identifies the LFO mask."
+
+[[site]]
+name = "cf.lfo.site.canopy_dest_validate"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "53e47eb6d1b1a0a04d14bea3a1732bc4", ordinal = 0, offset = 0x0, len = 8 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "At SoundParameterSet's destination validator, recognize a CANOPY destination carrying a stable target in the low byte."
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_validate"
+site = "cf.lfo.site.canopy_dest_validate"
+cpu = "cf"
+devices = ["dt2"]
+mode = "before"
+regs = { in = [], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+context = "ui"
+mark = "D"
+users = ["core/instrument-play"]
+doc = "At SoundParameterSet's destination validator, recognize a CANOPY destination carrying a stable target in the low byte."
+
+[[site]]
+name = "cf.lfo.site.canopy_dest_popup_lookup"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "34cb127c9cdf4ae8e568bf0764c2c26e", offset = 0x84, len = 34 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Use the complete DEST word to select the current popup row and remember the raw value for cancellation. D0 has the raw selector and D3 the DEST parameter."
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_popup_lookup"
+site = "cf.lfo.site.canopy_dest_popup_lookup"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = ["d0", "d3", "a2", "a3", "a6"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+context = "ui"
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Use the complete DEST word to select the current popup row and remember the raw value for cancellation. D0 has the raw selector and D3 the DEST parameter."
+
+[[site]]
+name = "cf.lfo.site.canopy_dest_popup_construct"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "34cb127c9cdf4ae8e568bf0764c2c26e", offset = 0x24a, len = 6 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Commit the popup's opening value on the branch that constructs a new grouped destination view."
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_popup_construct"
+site = "cf.lfo.site.canopy_dest_popup_construct"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = [], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+context = "ui"
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Commit the popup's opening value on the branch that constructs a new grouped destination view."
+
+[[site]]
+name = "cf.lfo.site.canopy_dest_cancel"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "3e7e4a44f875df6ff6276afa6c35629c", offset = 0xe, len = 26 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Restore the original popup selector through the stock setter. A2 points to its native parameter and track context."
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_cancel"
+site = "cf.lfo.site.canopy_dest_cancel"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = ["a2", "d2"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+context = "ui"
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Restore the original popup selector through the stock setter. A2 points to its native parameter and track context."
+
+[[site]]
+name = "cf.lfo.site.canopy_dest_label_lookup"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "0a98aefed6d3aa872a815441d23ef350", offset = 0x48, len = 14 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Resolve the full DEST word for the current MOD encoder cell. D0 is the raw word and A2 the parameter set."
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_label_lookup"
+site = "cf.lfo.site.canopy_dest_label_lookup"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = ["d0", "a2"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+context = "ui"
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Resolve the full DEST word for the current MOD encoder cell. D0 is the raw word and A2 the parameter set."
+
+[[site]]
+name = "cf.lfo.site.canopy_dest_group_lookup"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "fb8df0baf1771fd05dda816fbd548aac", offset = 0x42, len = 12 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Find the current descriptor for FUNC plus DEST group jumps using the full raw word."
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_group_lookup"
+site = "cf.lfo.site.canopy_dest_group_lookup"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = ["a2", "a6"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+context = "ui"
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Find the current descriptor for FUNC plus DEST group jumps using the full raw word."
+
+[[site]]
+name = "cf.lfo.site.canopy_dest_group_encode"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "fb8df0baf1771fd05dda816fbd548aac", offset = 0x1a0, len = 14 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Encode a group jump's chosen descriptor as a full DEST word. A0 points to the descriptor and A6 holds the LFO mask."
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_group_encode"
+site = "cf.lfo.site.canopy_dest_group_encode"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = ["a0", "a6"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+context = "ui"
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Encode a group jump's chosen descriptor as a full DEST word. A0 points to the descriptor and A6 holds the LFO mask."
+
+[[site]]
+name = "cf.lfo.site.canopy_dest_group_stay"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "fb8df0baf1771fd05dda816fbd548aac", offset = 0x140, len = 8 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Keep the original full DEST word when a group jump cannot move farther."
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_group_stay"
+site = "cf.lfo.site.canopy_dest_group_stay"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = ["a6"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+context = "ui"
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Keep the original full DEST word when a group jump cannot move farther."
+
+[[site]]
+name = "cf.lfo.site.canopy_dest_random_encode"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "2f5c230d1f2850085a8499aa99b7a461", offset = 0x104, len = 18 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Encode the destination chosen by the stock parameter randomizer. A0 points to the logical-parameter vector and D3 is its chosen index."
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_random_encode"
+site = "cf.lfo.site.canopy_dest_random_encode"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = ["a0", "a6", "d2", "d3"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+context = "ui"
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Encode the destination chosen by the stock parameter randomizer. A0 points to the logical-parameter vector and D3 is its chosen index."
+
+[[site]]
+name = "cf.lfo.site.canopy_dest_turn_return"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "3dd59c3f5d631824402c26ae4efa5bd7", ordinal = 0, offset = 0xac, len = 2 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "The stock DEST encoder iterator's common epilogue."
+
+[[site]]
+name = "cf.lfo.site.canopy_dest_group_return"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "fb8df0baf1771fd05dda816fbd548aac", offset = 0x1de, len = 2 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "The stock FUNC plus DEST group iterator's shared-vector cleanup."
+
+[[site]]
+name = "cf.lfo.site.canopy_dest_random_return"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "2f5c230d1f2850085a8499aa99b7a461", offset = 0x118, len = 2 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "The stock parameter randomizer's shared-vector cleanup."
+
+[[fn]]
+name = "cf.lfo.fn.canopy_dest_stock_map"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "b8c04ea25d7d69a7e61ca25287842671", offset = 0x0, len = 2 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "SoundParameterSet virtual method 20, which maps a native mirror to the parameter descriptor for the Sound."
+
+[[fn]]
+name = "cf.lfo.fn.canopy_dest_mirror"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "55585a0413fb97a6aa4a8034a9d6a322", offset = 0x0, len = 2 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Map a logical parameter descriptor to its native Sound-array mirror."
+
+[[fn]]
+name = "cf.lfo.fn.canopy_dest_vector_push"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "928fb4d8f45cac5280f7c31bd8e0607b", ordinal = 1, offset = 0x0, len = 2 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Push a logical parameter descriptor into a native vector, growing the allocation when needed."
+
+[[fn]]
+name = "cf.lfo.fn.canopy_dest_vector_release"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "0954f69b11d0dbb94c5a49d17e143a3f", offset = 0x0, len = 2 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Release the stock shared ownership of a temporary descriptor vector."
+
+[[fn]]
+name = "cf.lfo.fn.canopy_dest_weak_empty"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "eb96ab663c1866d59199004e8e4d76fd", offset = 0x0, len = 2 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Test whether the native destination view's weak pointer is empty."
+
+[[fn]]
+name = "cf.lfo.fn.canopy_dest_popup_construct_stock"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "1ccf6692f33e80ddffd64a46eb0ee82b", offset = 0x0, len = 2 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "Construct the stock shared grouped modulation destination popup."
+
+[[site]]
+name = "cf.lfo.site.canopy_dest_turn_lookup_next"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "3dd59c3f5d631824402c26ae4efa5bd7", ordinal = 0, offset = 0x28, len = 2 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "The native MOD turn lookup continuation after resolving the complete selector word."
+
+[[site]]
+name = "cf.lfo.site.canopy_dest_popup_lookup_next"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "34cb127c9cdf4ae8e568bf0764c2c26e", offset = 0xa6, len = 2 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "The native MOD popup lookup continuation after resolving the complete selector word."
+
+[[site]]
+name = "cf.lfo.site.canopy_dest_cancel_next"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "3e7e4a44f875df6ff6276afa6c35629c", offset = 0x28, len = 2 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "The native MOD cancel continuation after resolving the complete selector word."
+
+[[site]]
+name = "cf.lfo.site.canopy_dest_label_lookup_next"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "0a98aefed6d3aa872a815441d23ef350", offset = 0x56, len = 2 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "The native MOD label lookup continuation after resolving the complete selector word."
+
+[[site]]
+name = "cf.lfo.site.canopy_dest_group_lookup_next"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "fb8df0baf1771fd05dda816fbd548aac", offset = 0x4e, len = 2 }
+mark = "D"
+users = ["core/instrument-play"]
+doc = "The native MOD group lookup continuation after resolving the complete selector word."

@@ -13,7 +13,6 @@ enum {
     CS_FOLD_BIAS1 = 37,
     CS_FOLD_BIAS2,
     CS_FOLD_BIAS3,
-    CS_FOLD_MOD,
     CS_NONE = 255,
     CS_SHARED_KEYBOARD = 8,
     CS_FAMILY_MASK = 0x70,

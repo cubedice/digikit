@@ -17,7 +17,7 @@
 
 #include "../src/cf/sound-watch.c"
 
-static uint8_t keep[64];
+static uint8_t keep[SW_CANOPY_KEEP + SW_RATTLE_KEEP];
 
 static __attribute__((unused)) long at(const uint8_t *p)
 {

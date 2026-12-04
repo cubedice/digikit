@@ -607,7 +607,6 @@
   "runtime/platform/instrument-play/src/cf/sound.c": 1,
   "runtime/platform/instrument-play/src/cf/src-lock-capture.c": 1,
   "runtime/platform/instrument-play/src/cf/src-lock-event.h": 1,
-  "runtime/platform/instrument-play/src/cf/src-mod.c": 1,
   "runtime/platform/instrument-play/src/cf/src-mod.s": 1,
   "runtime/platform/instrument-play/src/cf/src-native.c": 1,
   "runtime/platform/instrument-registry/module.toml": 1,

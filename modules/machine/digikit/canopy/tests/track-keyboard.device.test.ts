@@ -343,14 +343,12 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
     await turn(3, 5);
     await turn(4, -6);
     await turn(5, 7);
-    await turn(6, 8);
     const poolFoldBias = await pollEmulated(
       session,
       foldBias,
       (value) => value !== undefined && (value & 31) > 0 && (value & 31) < 16 &&
-        ((value >> 5) & 31) > 16 && ((value >> 10) & 31) > 0 && ((value >> 10) & 31) < 16 &&
-        (value & 0x8000) === 0x8000,
-      { emulatedMs: 5000, message: 'DETAIL C–F set independent fold biases and opt into Fold MOD' },
+        ((value >> 5) & 31) > 16 && ((value >> 10) & 31) > 0 && ((value >> 10) & 31) < 16,
+      { emulatedMs: 5000, message: 'DETAIL C–E set independent fold biases' },
     );
     await captureSrc('wavetable-detail');
     await nextSrcPage(0);
@@ -457,7 +455,7 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
     );
     await captureSrc('hard-sync-envelope');
     expect(await fold(), 'the Sync voice retains the track FOLD amount').toBe(poolFold);
-    expect(await foldBias(), 'the fold biases and route choice survive changing voices').toBe(poolFoldBias);
+    expect(await foldBias(), 'the fold biases survive changing voices').toBe(poolFoldBias);
     const activeSound = await cf('ip_admission', 1);
     await panel.poolSave(1);
     const poolSound = 0x4291377a;

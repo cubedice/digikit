@@ -36,6 +36,7 @@ _Static_assert(offsetof(PeerMachineList, track) == 0x200, "PeerMachineList.track
 int32_t dk_fw_machine_current_track_type(uint8_t *view) __asm__("cf.machine.fn.current_track_type");
 /* cf.machine.fn.dispatch: no sig yet */
 /* cf.machine.fn.list.entry: no sig yet */
+/* cf.machine.fn.mod_mirror_set: no sig yet */
 /* cf.machine.fn.name.long: no sig yet */
 /* cf.machine.fn.permit: no sig yet */
 /* cf.machine.fn.refresh_track: no sig yet */

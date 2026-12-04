@@ -56,6 +56,26 @@ int main(void)
             assert(instrument_mod_param(RELAY_TYPE, 31) == RELAY_CODE);
         }
     }
+    for (uint32_t target = 1; target < IM_TARGET_COUNT; ++target) {
+        uint32_t code = instrument_mod_code(target);
+        assert(code && instrument_mod_target(code) == target);
+    }
+    assert(instrument_mod_available(CP_FAMILY_WT, IM_WT_FM_DEPTH));
+    assert(instrument_mod_available(CP_FAMILY_WT, IM_BIA2));
+    assert(!instrument_mod_available(CP_FAMILY_WT, IM_FM_RATIO_A));
+    assert(instrument_mod_available(CP_FAMILY_FM, IM_FM_RATIO_A));
+    assert(instrument_mod_available(CP_FAMILY_SYNC, IM_TIMBRE_SUSTAIN));
+    assert(instrument_mod_available(CP_FAMILY_SYNC, IM_SYNC_SOURCE_PW));
+    assert(!instrument_mod_available(0, IM_BIA2));
+    /* Both kinds of route can coexist in the picker and differ in the
+     * parameter low byte, even when the native carrier is the same. */
+    uint16_t position = instrument_mod_raw(0, IM_WT_POS);
+    uint16_t bias = instrument_mod_raw(0, IM_BIA2);
+    assert(position != bias && (position >> 8) == (bias >> 8));
+    assert(instrument_mod_raw_target(0, position) == IM_WT_POS);
+    assert(instrument_mod_raw_target(0, bias) == IM_BIA2);
+    assert(instrument_mod_raw_target(1, bias) == IM_NONE);
+    assert(instrument_mod_raw_target(0, position & 0xff00) == IM_NONE);
     generation = 0;
     assert(instrument_mod_param(CANOPY_TYPE, 31) == UINT32_MAX);
     return 0;

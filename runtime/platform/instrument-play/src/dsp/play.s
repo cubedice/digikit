@@ -39,6 +39,7 @@
 .EXTERN _iv_shared_keyboard;
 .EXTERN _iv_mod_status;
 .EXTERN _iv_mod_ready;
+.EXTERN _iv_mod_routes;
 .EXTERN _dv_rec;
 .EXTERN _iv_portamento_frame;
 .EXTERN _iv_portamento;
@@ -335,6 +336,7 @@ _iv_native_put:
 _iv_quiet:
     R0 = 0;
     DM(_iv_mod_ready) = R0;
+    DM(_iv_mod_routes) = R0;
     DM(_iv_glide_target) = R0;
     DM(_iv_input + 136) = R0;
     DM(_iv_input + 140) = R0;
@@ -480,6 +482,8 @@ _iv_slot_load_controls:
     CALL _iv_copy;
     R0 = DM(0, I1);
     DM(_iv_glide_target) = R0;
+    R0 = DM(1, I1);
+    DM(_iv_mod_routes) = R0;
     // A never-configured slot starts from the legacy one-word bank (count 1,
     // value 1), exactly as the single-instance adapter's initial data did.
     R0 = DM(_iv_control_count);
@@ -540,6 +544,8 @@ _iv_slot_store_controls:
     CALL _iv_copy_out;
     R0 = DM(_iv_glide_target);
     DM(0, I2) = R0;
+    R0 = DM(_iv_mod_routes);
+    DM(1, I2) = R0;
     RTS;
 // The native pitch target advances inside the sequencer interrupt before
 // its note reaches the module's ordered event transport. Keep the previous
@@ -1041,6 +1047,7 @@ _iv_reset_owned:
     CALL _iv_lock_clear;
     R0 = 0;
     DM(_iv_mod_ready) = R0;
+    DM(_iv_mod_routes) = R0;
     DM(_iv_glide_target) = R0;
     DM(_iv_input + 136) = R0;
     DM(_iv_input + 140) = R0;
@@ -1355,7 +1362,33 @@ _iv_wavetable_controls:
     IF GT JUMP _iv_no;
 _iv_extended_controls:
     R0 = DM(1, I1);
+    R1 = DM(0, I1);
+    R1 = FEXT R1 BY 0:8;
+    R2 = 11;
+    COMP(R1, R2);
+    IF NE JUMP _iv_family_bounds;
+    // CPSB's wire-only upper bits carry the three native MOD routes.
+    // Reject malformed route IDs before accepting the revision.
+    R1 = LSHIFT R0 BY -26;
+    R1 = PASS R1;
+    IF NE JUMP _iv_no;
+    R2 = 36;
+    R1 = FEXT R0 BY 8:6;
+    COMP(R1, R2);
+    IF GT JUMP _iv_no;
+    R1 = FEXT R0 BY 14:6;
+    COMP(R1, R2);
+    IF GT JUMP _iv_no;
+    R1 = FEXT R0 BY 20:6;
+    COMP(R1, R2);
+    IF GT JUMP _iv_no;
+    R0 = FEXT R0 BY 0:8;
+_iv_family_bounds:
     R1 = 4;
+    COMP(R0, R1);
+    IF GT JUMP _iv_no;
+    R0 = PASS R0;
+    IF LT JUMP _iv_no;
     COMP(R0, R1);
     IF NE JUMP _iv_extension_family_ready;
     R0 = DM(0, I1);
@@ -1392,8 +1425,11 @@ _iv_extension_family_ready:
     L6 = 0;
     I2 = _iv_wt_scalar_min;
     I3 = _iv_wt_scalar_max;
-    MODIFY(I1, 1) (NW);
-    R6 = 15;
+    // The family/route word has its own validation above.
+    MODIFY(I1, 2) (NW);
+    MODIFY(I2, 1) (NW);
+    MODIFY(I3, 1) (NW);
+    R6 = 14;
 _iv_wt_scalar:
     R0 = DM(I1, M6);
     R1 = DM(I2, M6);
@@ -1411,6 +1447,7 @@ _iv_wt_scalar:
     R0 = DM(_iv_values);
     I0 = R0;
     R0 = DM(1, I0);
+    R0 = FEXT R0 BY 0:8;
     R1 = 4;
     COMP(R0, R1);
     IF NE JUMP _iv_try_fm_ranges;
@@ -1516,6 +1553,7 @@ _iv_wt_extension:
     IF NE JUMP _iv_wt_reject;
 _iv_wt_clock:
     R0 = DM(1, I1);
+    R0 = FEXT R0 BY 0:8;
     R1 = 3;
     COMP(R0, R1);
     IF EQ JUMP _iv_wt_valid;
@@ -1729,6 +1767,27 @@ _iv_config_word:
     DM(I2, M6) = R0;
     R2 = R2 - 1;
     IF NE JUMP _iv_config_word;
+    // Unpack route metadata before the module or per-trig lock overlay sees
+    // the bank. The family stays the canonical scalar in every consumer.
+    I1 = _iv_controls;
+    R0 = DM(0, I1);
+    R1 = FEXT R0 BY 0:8;
+    R2 = 11;
+    COMP(R1, R2);
+    R2 = 0;
+    IF NE JUMP _iv_config_routes;
+    R0 = DM(1, I1);
+    R1 = FEXT R0 BY 0:8;
+    DM(1, I1) = R1;
+    R2 = FEXT R0 BY 8:18;
+_iv_config_routes:
+    R1 = DM(_iv_mod_routes);
+    COMP(R1, R2);
+    IF EQ JUMP _iv_config_routes_ready;
+    DM(_iv_mod_routes) = R2;
+    R0 = 0;
+    DM(_iv_mod_ready) = R0;
+_iv_config_routes_ready:
     // The CF flags the instance on its selected track: only that slot's
     // status reaches the link. The flag is not part of the module's bank.
     R0 = DM(_iv_controls);
@@ -1830,6 +1889,7 @@ _iv_reset_row:
     CALL _iv_lock_clear;
     R0 = 0;
     DM(_iv_mod_ready) = R0;
+    DM(_iv_mod_routes) = R0;
     DM(_iv_glide_target) = R0;
     DM(_iv_input + 136) = R0;
     DM(_iv_input + 140) = R0;

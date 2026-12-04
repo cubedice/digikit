@@ -296,3 +296,43 @@ ip_help_draw:
     jmp (%a1)
 1:
     rts
+    .globl instrument_mod_sound_family
+instrument_mod_sound_family:
+    move.l slot.instrument_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 124(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #-1,%d0
+    rts
+    .globl instrument_mod_code
+instrument_mod_code:
+    move.l slot.instrument_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 128(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl instrument_mod_target
+instrument_mod_target:
+    move.l slot.instrument_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 132(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl instrument_mod_available
+instrument_mod_available:
+    move.l slot.instrument_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 136(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts

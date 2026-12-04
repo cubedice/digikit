@@ -20,11 +20,11 @@ describe('core/sound-watch dispatch', () => {
   test('CANOPY and RATTLE: CANOPY first, the instrument bracket outermost, RATTLE keeps its own 16 bytes and no type write', () => {
     expect(run(harness(['WITH_CANOPY', 'WITH_RATTLE']), calls)).toEqual([
       'ip_sa_load_begin 1000 2000 0',
-      'rattle_sound_load_begin 1000 2000 48',
+      'rattle_sound_load_begin 1000 2000 52',
       'ip_sound_begin 1000 2000',
       '= 7001',
       'ip_sa_load_end 1000 1 0',
-      'rattle_sound_load_end 1000 1 48',
+      'rattle_sound_load_end 1000 1 52',
       'ip_sound_end 7001',
       'ip_sa_saved 3000 1000 1',
       'rattle_sound_saved 3000 1000 101',
@@ -58,9 +58,9 @@ describe('core/sound-watch dispatch', () => {
 
   test('RATTLE alone: no token, the stock result, and nothing on a machine change', () => {
     expect(run(harness(['WITH_RATTLE']), calls)).toEqual([
-      'rattle_sound_load_begin 1000 2000 48',
+      'rattle_sound_load_begin 1000 2000 52',
       '= 0',
-      'rattle_sound_load_end 1000 1 48',
+      'rattle_sound_load_end 1000 1 52',
       'rattle_sound_saved 3000 1000 1',
       '= 1',
       'rattle_sound_saved dead 1000 1',

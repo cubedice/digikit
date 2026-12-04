@@ -105,7 +105,7 @@ With the Track Keyboard adapter, **SRC** cycles **VOICE → FM ENV → DETAIL** 
 | FM ENV · wavetable | ATK | REL | PENV | FENV | FM depth | RAT | VEL | envelope guide |
 | FM ENV · FM | ATK | DEC | SUS | REL | FM depth | ENV | VEL | envelope guide |
 | DETAIL · Velvet / Reed | TUNE | — | — | — | — | — | MIX | LEV |
-| DETAIL · wavetable / FM / Sync | TUNE | FOLD | BIA1 | BIA2 | BIA3 | MOD | MIX | LEV |
+| DETAIL · wavetable / FM / Sync | TUNE | FOLD | BIA1 | BIA2 | BIA3 | — | MIX | LEV |
 
 For Velvet, Reed and hard sync, FM ENV points to AMP. The wavetable attack and release shape both position and FM depth, with PENV and FENV setting their signed amounts. VEL uses strike velocity to offset wavetable position or FM depth, depending on the engine. The FM envelope uses ADSR for modulation depth. Both curves use the stock AMP graph renderer and update as you turn the timing knobs. DETAIL keeps native TUNE and source LEV around the pad/arp blend. ARP rate and reset live on TRIG 3. Show-values, focus and held-step lock inversion use the native interaction. Stored presets, step-lock IDs and wheel setup retain their existing meanings. DETAIL's **MOD** selector defaults to **VOICE**, with the six usual destinations. **FOLD** assigns the last three to the stage biases. [CANOPY parameter definitions](canopy-ui-review.md)
 
