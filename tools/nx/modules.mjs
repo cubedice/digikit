@@ -160,10 +160,15 @@ export const createNodesV2 = [
           const owners = [].concat(entry.projects ?? []);
           const m = /^(.+):pack$/.exec(named);
           const ids = m ? [m[1]] : named === 'pack' ? owners : [];
-          // a pattern (`core/services/*`) names every module whose id matches: a new service needs no line in the project
+          // A wildcard pack dependency covers shared modules. Package-local test data is built by its owning tests,
+          // so an implicit pack must not overwrite a shared fixture with the same leaf.
           for (const id of ids)
-            for (const have of byId.keys())
-              if (have === id || (id.includes('*') && matchesGlob(have, id))) packable.add(have);
+            for (const [have, { file }] of byId)
+              if (
+                have === id ||
+                (id.includes('*') && matchesGlob(have, id) && !matchesGlob(file, 'packages/*/tests/data/**'))
+              )
+                packable.add(have);
         }
       }
     }

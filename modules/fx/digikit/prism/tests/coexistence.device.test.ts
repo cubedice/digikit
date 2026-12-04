@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { encoder } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { bounded, word } from '@digi/regression/runtime/guest-access.ts';
 import { captureNote } from '@digi/regression/runtime/note-capture.ts';
@@ -225,12 +224,7 @@ describeOn('dt2', 'DTII PRISM alongside CANOPY and Overloop', () => {
     const loopAudio = await audio('loop-alone', false);
 
     // The crossfader half way, so that the live side (PRISM's return on the FX return) is heard beside the loop; then PRISM holds.
-    for (let attempt = 0; attempt < 16 && (await cf('loop_ui_values', LOOP.LP_XFAD!)) > 64; attempt++) {
-      const delta = Math.max(-8, 64 - (await cf('loop_ui_values', LOOP.LP_XFAD!)));
-      await bounded(() => session.client.inputTurn(encoder('ENC H'), delta));
-      await advance(session, 60);
-    }
-    expect(await cf('loop_ui_values', LOOP.LP_XFAD!)).toBe(64);
+    await setPrism(session, planSymbol(plan, 'loop_ui_values'), LOOP.LP_XFAD!, 'ENC H', 64);
     await openPrismPage(session, planSymbol(plan, 'phrase_ui_debug'));
     await tap(session, 'PUSH C', 120);
     expect(await cf('phrase_ui_values', PH.PH_P_HOLD!), 'HOLD on the press of C').toBe(1);
