@@ -214,7 +214,8 @@ export function usageOf(n: Record<string, number>): Usage {
 
 /**
  * The modules that, behind the reference modules REFS (loaded first), use every limit at once, followed by three that do not fit:
- * M takes the machine types, parameter rows and page rows the references leave; V the voice rows (pinned types, behind the references' hashed ones);
+ * M takes the machine types and parameter rows the references leave, plus one page row per machine on page-row devices. V takes the voice rows
+ * (pinned types, behind the references' hashed ones).
  * D the DSP area, to its last whole granule; F the arena, to the last byte. F takes the largest free block `arenaLargest` (payload bytes) that a boot of the
  * references, M, V and D leaves (the providers they load, the references' and V's and D's blocks and the arena copies of their DSP images are all in it: a
  * ColdFire-only rig keeps those until a transfer that never comes), less the `Collect` block of its own load. Then X (a raw module larger than the largest free block: E_NOMEM), Y (a voice: E_DSP_ROWS) and
@@ -239,12 +240,13 @@ export function fullSet(
   const typesLeft = g.machineRows - sum('machines');
   const rowsLeft = g.machineRows - sum('rows');
   const paramsLeft = g.paramRows - sum('params');
+  const machinePages = g.pageRows > 0 ? typesLeft : 0;
   const pagesLeft = g.pageRows - sum('pages');
   if (machines) {
     if (rowsLeft > MAX_VOICES || rowsLeft < 1 || typesLeft < 1)
       throw new Error(`the references leave ${rowsLeft} rows and ${typesLeft} types`);
-    if (pagesLeft > typesLeft)
-      throw new Error(`${pagesLeft} page rows left, but only ${typesLeft} machines to put them on`);
+    if (machinePages > pagesLeft)
+      throw new Error(`the remaining ${typesLeft} machines need ${machinePages} page rows, but only ${pagesLeft} are free`);
   }
   const firstPinned = g.typeFirst + sum('rows');
   // the DSP area: references, then V (one granule), then D takes every whole granule left (first fit from the area's start, each range at the
@@ -272,7 +274,7 @@ export function fullSet(
   if (modules > g.modules) throw new Error(`the full set needs ${modules} modules, the device has ${g.modules}`);
   const machineSet: { spec: SynthSpec; want: Want }[] = machines
     ? [
-        { spec: { name: 'cap/full-m', machines: typesLeft, params: paramsLeft, pages: pagesLeft }, want: LOADED },
+        { spec: { name: 'cap/full-m', machines: typesLeft, params: paramsLeft, pages: machinePages }, want: LOADED },
         {
           spec: {
             name: 'cap/full-v',
