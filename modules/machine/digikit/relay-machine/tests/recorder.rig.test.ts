@@ -95,5 +95,15 @@ it('records track 16, overdubs, undoes, and keeps an independent take with track
     row=await block(9,2);
     expect([row[5],row[7]!&1]).toEqual([0,0]);
     expect(unsaved(row)&0x9004).toBe(0x9004);
+    // A saved take may share pool pages with another track. Clearing its owner
+    // frees that track's reference while the other track can still read its PCM.
+    expect((await transfer(9,1,12,0))[2]).toBe(32);
+    expect((await transfer(10,3,0,1))[2]).toBe(0);
+    expect((await block(12,2,12))[5]).toBe(32);
+    row=await block(9,12);
+    expect([row[5],row[7]!&1,row[8]!>>>16]).toEqual([0,0,0x8004]);
+    expect((await transfer(11,1,2,0))[2]).toBe(32);
+    expect((await transfer(12,2,0,1)).slice(2)).toEqual([1,0xf0006000]);
+    expect((await transfer(13,3,0,0))[2]).toBe(0);
   } finally {await rig.close();}
 },90000);

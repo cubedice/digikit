@@ -1,10 +1,11 @@
 // Stock Sound records carry the settings and the source +Drive folder/number.
 // The asynchronous file job must finish before a new reference is published.
-enum { RELAY_FINE_RATE_AT = 22, RELAY_TONE_AT = 24, RELAY_TRIGGER_AT = 25,
+enum { RELAY_FINE_RATE_AT = 22, RELAY_TONE_AT = 24, RELAY_TRIGGER_AT = 25, RELAY_GAIN_DB_AT = 26,
        RELAY_CRC_AT = SR_LEGACY_BYTES - 2 };
+_Static_assert(RELAY_GAIN_DB_AT < RELAY_CRC_AT, "gain belongs inside the checked Sound payload");
 struct TapeRecord {
     unsigned source, take, grid, input, gain, feedback, mix, spacing, hits, sensitivity, loop_q16;
-    unsigned tone, throw_mode;
+    unsigned tone, throw_mode, gain_db_code;
     int rate;
 };
 struct TapeBinding {
@@ -54,9 +55,11 @@ static int decode_tape(const u8 *p, struct TapeRecord *v)
     v->rate = fine_rate ? (int)fine_rate - RATE_LIMIT - 1 : ((int)get16(p + 13) - 200) * 10;
     v->tone = 100u - p[RELAY_TONE_AT];
     v->throw_mode = p[RELAY_TRIGGER_AT];
+    v->gain_db_code = p[RELAY_GAIN_DB_AT];
     v->spacing = p[15] ? 65536 : get16(p + 16);
     return v->source < 16 && v->take <= 9999 && v->grid <= 1024 && v->input <= RT_INPUT_MAIN && v->hits <= 1 &&
-           v->sensitivity <= 8 && v->gain <= 100 && v->feedback <= 100 && v->mix <= 100 &&
+           v->sensitivity <= 8 && v->gain <= 100 && v->gain_db_code <= RT_GAIN_DB_STEPS &&
+           v->feedback <= 100 && v->mix <= 100 &&
            v->rate >= -RATE_LIMIT && v->rate <= RATE_LIMIT && v->tone <= 100 && v->throw_mode <= 1;
 }
 static void publish_sound(unsigned t)
@@ -89,6 +92,7 @@ static void publish_sound(unsigned t)
     put16(bytes + RELAY_FINE_RATE_AT, (unsigned)(s->rate + RATE_LIMIT + 1));
     bytes[RELAY_TONE_AT] = 100 - s->tone;
     bytes[RELAY_TRIGGER_AT] = s->throw_mode;
+    bytes[RELAY_GAIN_DB_AT] = s->gain_db_code;
     put16(bytes + RELAY_CRC_AT, record_check(bytes));
     u32 sr = dkrt_irq_mask();
     if (sa_seq(store, b->sound) == b->sequence) {
@@ -157,6 +161,7 @@ static int restore_controls(unsigned t)
     s->hits = r->hits;
     s->sensitivity = r->sensitivity;
     s->gain = r->gain;
+    s->gain_db_code = r->gain_db_code;
     s->feedback = r->feedback;
     s->mix = r->mix;
     s->spacing = r->spacing;
@@ -166,6 +171,7 @@ static int restore_controls(unsigned t)
     s->throw_mode = r->throw_mode;
     if (!send_to(t, RT_SETTINGS, 0, r->grid))
         return 0;
+    s->write_offset = s->play_offset = 0;
     b->folder = r->source;
     b->take = r->take;
     b->grid = r->grid;
@@ -204,23 +210,43 @@ int rtm_load_current(unsigned t)
            ip_current_machine_sound(t, relay_type) == binding[t].sound && ip_sa_store() &&
            binding[t].sequence == sa_seq(ip_sa_store(), binding[t].sound);
 }
+static void clear_tape(unsigned accepted)
+{
+    static unsigned generation, revision;
+    struct TapeBinding *b = binding + track;
+    if (writing_here())
+        say("END WRITE FIRST");
+    else if (file_track == track || b->pending || (save_requests & (1u << track)))
+        say("FILE BUSY");
+    else if (status[4] != track || !status[5])
+        say("TAPE EMPTY");
+    else if (!accepted) {
+        generation = b->generation;
+        revision = status[9];
+        confirm = CONFIRM_CLEAR;
+        redraw = 1;
+    } else if (b->generation != generation || status[9] != revision)
+        say("TAPE CHANGED");
+    else
+        send(RT_CLEAR, 0, 0);
+}
 static unsigned recall_choice(unsigned key)
 {
     if (track >= 16)
         return 0;
     struct TapeBinding *b = binding + track;
     if (key == 14 || key == 15) {
-        confirm = 3 + (confirm - 3 + (key == 14 ? 2 : 1)) % 3;
+        confirm = RECALL_CANCEL + (confirm - RECALL_CANCEL + (key == 14 ? 2 : 1)) % 3;
         return 1;
     }
-    if (key == 12 || (key == 10 && confirm == 3)) {
+    if (key == 12 || (key == 10 && confirm == RECALL_CANCEL)) {
         b->pending = b->discard = confirm = 0;
         publish_sound(track);
         return 1;
     }
     if (key != 10)
         return 0;
-    if (confirm == 4) {
+    if (confirm == RECALL_SAVE) {
         if (!save_tape(track, 0, 1)) {
             say("FILE BUSY");
             return 1;
@@ -299,7 +325,7 @@ static void tape_sound_tick(void)
             incoming.spacing = 65536;
             incoming.rate = RATE_ONE;
             incoming.tone = 100;
-            incoming.throw_mode = 0;
+            incoming.throw_mode = incoming.gain_db_code = 0;
             int valid = has && decode_tape(payload, &incoming);
             if (has && !valid) {
                 say("SOUND DATA ERROR");
@@ -375,7 +401,7 @@ static void tape_sound_tick(void)
         }
     }
     if (b->pending == 2 && track == t && !confirm)
-        confirm = 3;
+        confirm = RECALL_CANCEL;
     if ((save_requests & (1u << t)) && file_track >= 16 && !b->pending)
         save_tape(t, 0, 1);
 }

@@ -93,6 +93,8 @@ _rt_clock_stopped:
     R1 = PASS R1;
     IF NE CALL _rt_stop;
 _rt_still_stopped:
+    // The first valid step after PLAY counts even when the stopped clock already showed it.
+    R0 = -1; DM(_rt_edge) = R0;
     R0 = 1;
     DM(_rt_beat) = R0; DM(_rt_first) = R0;
     JUMP _rt_control;
@@ -158,12 +160,17 @@ _rt_control:
     R1 = RT_CLEAR; COMP(R6,R1); IF EQ JUMP _rt_cmd_clear;
     R1 = RT_PREVIEW; COMP(R6,R1); IF EQ JUMP _rt_cmd_preview;
     JUMP _rt_schedule;
-_rt_panel_stop: CALL _rt_stop; JUMP _rt_schedule;
+_rt_panel_stop:
+    R0 = DM(_rt_running); R0 = PASS R0; IF EQ CALL _rt_stop;
+    JUMP _rt_schedule;
 _rt_view: R0 = R8 + 1; DM(_rt_display) = R0;
 _rt_schedule:
     R0 = DM(_rt_armed); R0 = PASS R0;
     IF EQ JUMP _rt_record_block;
     R8 = DM(_rt_writer); CALL _rt_row;
+    CALL _tape_row; R0 = DM(T_ACTIVE,I5); R0 = PASS R0; IF EQ JUMP _rt_schedule_mode;
+    R0 = DM(_rt_running); R0 = PASS R0; IF EQ JUMP _rt_record_block;
+_rt_schedule_mode:
     R0 = DM(_rt_mode); R1 = 1;
     COMP(R0,R1); IF EQ JUMP _rt_first_boundary;
     R1 = 2; COMP(R0,R1); IF NE JUMP _rt_other_boundary;
@@ -402,7 +409,7 @@ _rt_toggle:
 _rt_cancel:
     CALL _rt_abort; JUMP _rt_schedule;
 _rt_cmd_play:
-    CALL _tape_row; R0 = DM(T_ACTIVE,I5); R0 = PASS R0; IF NE JUMP _tape_play;
+    CALL _tape_row; R0 = DM(T_ACTIVE,I5); R0 = PASS R0; IF NE JUMP _rt_schedule;
     R0 = DM(RT_LENGTH,I4); R0 = PASS R0; IF EQ JUMP _rt_schedule;
     R0 = DM(RT_ARM_PLAY,I4); R1 = 1; R0 = R0 XOR R1; DM(RT_ARM_PLAY,I4) = R0;
     JUMP _rt_schedule;
@@ -534,15 +541,16 @@ _rt_start_tracks:
 _rt_start_one:
     CALL _rt_row; CALL _tape_row;
     R0 = DM(T_ACTIVE,I5); R0 = PASS R0; IF EQ JUMP _rt_start_next;
-    R0 = DM(RT_LENGTH,I4); R0 = PASS R0; IF EQ JUMP _rt_start_next;
+    R0 = DM(RT_LENGTH,I4); R0 = PASS R0; IF NE CALL _rt_start_motor;
+_rt_start_next:
+    R8 = R8 + 1; R1 = 16; COMP(R8,R1); IF LT JUMP _rt_start_one;
+    RTS;
+_rt_start_motor:
     CALL _tape_transition;
     R0 = DM(_rt_writer); COMP(R0,R8); IF EQ CALL _rt_wave_reset;
     R0 = 0; DM(RT_POS,I4) = R0; DM(T_FRAC,I5) = R0; DM(T_SLIP,I5) = R0; DM(T_STOPPED,I5) = R0;
     DM(RT_PREVIEW_END,I4) = R0;
-    R0 = 1; DM(RT_PLAYING,I4) = R0; DM(RT_LAUNCH,I4) = R0;
-_rt_start_next:
-    R8 = R8 + 1; R1 = 16; COMP(R8,R1); IF LT JUMP _rt_start_one;
-    RTS;
+    R0 = 1; DM(RT_PLAYING,I4) = R0; DM(RT_LAUNCH,I4) = R0; RTS;
 _rt_stop:
     R0 = 0; DM(_rtm_note_gate) = R0;
     R0 = DM(_rt_mode); R0 = PASS R0; IF EQ JUMP _rt_stop_tracks;
@@ -593,7 +601,8 @@ _rt_report_row: CALL _rt_row;
     R1 = DM(_rt_gate_mask); R1 = LSHIFT R1 BY 16; R1 = R1 OR R8; R2 = LSHIFT R2 BY -16; R2 = LSHIFT R2 BY 8; R1 = R1 OR R2; DM(4,I3) = R1;
     R0 = DM(RT_LENGTH,I4); DM(5,I3) = R0;
     R0 = DM(RT_POS,I4); DM(6,I3) = R0;
-    R0 = DM(RT_PLAYING,I4); R1 = DM(_rt_launch_mask); R1 = LSHIFT R1 BY 16;
+    R0 = DM(RT_PLAYING,I4); R1 = DM(_rt_running); R0 = R0 OR R1;
+    R1 = DM(_rt_launch_mask); R1 = LSHIFT R1 BY 16;
     R0 = R0 OR R1; DM(7,I3) = R0;
     R1 = DM(_rt_tape_mask); R1 = LSHIFT R1 BY 16; R0 = DM(RT_LANES,I4); R0 = R0 OR R1;
     R1 = DM(RT_AUDITION,I4); R1 = LSHIFT R1 BY 2; R0 = R0 OR R1; DM(8,I3) = R0;

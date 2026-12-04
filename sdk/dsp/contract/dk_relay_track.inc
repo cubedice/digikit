@@ -41,8 +41,11 @@
 #define RT_SEEK_WRITE 17
 #define RT_HOME_READ 18
 #define RT_INPUT_MAIN 19
-// RT_SETTINGS argument: head spacing in bits 0–16, tone loss in 17–23.
+// RT_SETTINGS argument: spacing in bits 0–16, tone loss in 17–23, throw in 24.
 #define RT_THROW_SHIFT 24
+// Bits 25–29: zero uses the source word's legacy percent gain; 1..25 select -18..+6 dB.
+#define RT_GAIN_DB_SHIFT 25
+#define RT_GAIN_DB_STEPS 25
 #define T_STRIDE_SHIFT 9
 #define T_ACTIVE 0
 #define T_RATE 1

@@ -61,6 +61,15 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     rig.poke(params + 58, packed(values[4]!, values[5]!));
   }
   let sequence = 0;
+  const clock = (status + 1024) / 4;
+  let clockSequence = 0;
+  function patternStart(steps = 16) {
+    rig.poke(clock, 0x50504f53);
+    rig.poke(clock + 3, ++clockSequence);
+    rig.poke(clock + 5, 3);
+    rig.poke(clock + 7, 0);
+    rig.poke(clock + 8, steps);
+  }
   function input(hit = false) {
     for (let i = 0; i < 32; ++i) {
       rig.poke(ext / 4 + i, f2w(hit && !i ? 0.5 : 0));
@@ -121,7 +130,14 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     expect(idle.reads[0]).toEqual(Array(14).fill(0));
     await controls(65536, 4096);
     input(true);
-    let b = await block(1, 0, 0, 512, 16);
+    rig.poke(clock, 0x50504f53);
+    let b = await block(15, 0, 0, 512, 16);
+    expect(b.status[2]! & 31).toBe(17);
+    expect((await block()).status[5]).toBe(0);
+    expect((await block(15)).status[2]! & 31).toBe(0); // Second WRITE cancels a stopped arm.
+    await block(15, 0, 0, 512, 16);
+    patternStart();
+    b = await block(); // No track trig is needed.
     expect(b.status[5]).toBe(512);
     expect(b.status[12]).toBe(0);
     expect(wave(b.status)).toBe(0xc060); // −0.25 from the right and +0.5 from the left.
@@ -139,7 +155,7 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     expect(b.status[2]! & 15).toBe(0);
     expect(b.status[11]! >>> 8).toBe(16);
     expect(wave(b.status)).toBe(0x00ff);
-    // A panel launch binds the voice first. A played note is an independent reset.
+    // A transport launch binds the voice first. A played note is an independent reset.
     await reset();
     await controls(65536, 65536, 0);
     await reset();
@@ -185,31 +201,30 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     expect(await sample(32)).toBe(0x2000f000);
     // Move the native position destination by 1/8 lap (64 frames). A
     // known stereo impulse must arrive 64 samples earlier at the output.
-    await block(14);
     rig.poke(modFrame + 37 + (track >> 1), 21 << 16);
     setLanes([0x4000, 0x4000, 0x4000, 0x4000, 0x4000, 0x4800]);
-    await block(11, (21 << 26) | (100 << 5) | (100 << 19), 65536, 65536);
+    const modControls = (speed: number) => block(11, (21 << 26) | (100 << 5) | (100 << 19), speed, 65536);
+    await modControls(0);
     await block(18, 0, 0, 0, 512);
     await block(16, 0, 0, -80, 512);
     input();
-    b = await block(3);
+    b = await modControls(65536);
     expect(b.audio[16]).toBeCloseTo(0.5, 5);
     expect(b.audio[48]).toBeCloseTo(-0.25, 5);
     await reset();
     // Play the recorded impulse from an independently moved reader. Placing
     // the impulse 16 samples after launch also clears the seek crossfade.
-    await controls(65536, 65536, 0);
-    await block(14);
+    await controls(0, 65536, 0);
     b = await block(18, 0, 0, 0, 512);
     const originalWriter = b.status[6]!;
     await block(16, 0, 0, -16, 512);
     b = await block(17, 0, 0, 32, 512);
     expect(b.status[6]).toBe((originalWriter + 32) % 512);
     input();
-    b = await block(3);
+    b = await controls(65536, 65536, 0);
     expect(b.audio[16]).toBeCloseTo(0.5, 5);
     expect(b.audio[48]).toBeCloseTo(-0.25, 5);
-    // Acknowledge the panel launch before testing the next musical reset.
+    // Reset from a real track note before the next punch.
     await reset();
     // At zero distance the wet monitor hears the frame just written.
     input();
@@ -241,7 +256,7 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     b = await block(1);
     expect(b.audio[0]).toBeCloseTo(0.5, 5);
     expect(b.audio[32]).toBeCloseTo(-0.25, 5);
-    // PLAY leaves an open punch alone. Once WRITE closes it, pausing a
+    // The retired local PLAY cannot affect an open punch. Transport STOP on a
     // sustained stereo take still fades the final wet block to zero.
     for (let i = 0; i < 32; ++i) {
       rig.poke(ext / 4 + i, f2w(0.5));
@@ -254,14 +269,13 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     b = await block(15);
     expect(b.status[2]! & 15).toBe(0);
     input();
-    b = await block(3);
+    rig.poke(clock + 5, 0);
+    b = await block();
     expect(b.status[7]! & 1).toBe(0);
     expect(b.audio[0]).toBeCloseTo(0.5, 5);
     expect(b.audio[8]).toBeCloseTo(0.25, 5);
     expect(b.audio[16]).toBe(0);
     expect(b.audio[40]).toBeCloseTo(-0.125, 5);
-    const clock = (status + 1024) / 4;
-    rig.poke(clock, 0x50504f53);
     await reset();
     b = await block(13);
     expect(b.status[7]! & 1).toBe(0);
@@ -298,7 +312,7 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     b = await block(18, 0, 0, 0, 512);
     expect((b.status[6]! + slip(b.status)) % 512).toBe(0);
     expect(b.status[7]! & 1).toBe(0);
-    await block(3);
+    expect((await block(3)).status[7]! & 3).toBe(0);
     b = await block(14);
     expect(b.status[7]! & 1).toBe(0);
     // All six mirrors come from this track of the completed native frame.
@@ -326,6 +340,36 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     await block();
     expect(await effective()).toEqual(neutral);
 
+    // The dB trim takes precedence over the legacy 50% field, including with neutral MOD.
+    const trimSettings = (db: number, feedback = 0, mix = 0) =>
+      block(11, (21 << 26) | (50 << 5) | (feedback << 12) | (mix << 19), 65536, ((db + 19) << 25) | 65536);
+    for (let db = -18; db <= 6; ++db) {
+      const gain = Math.fround(10 ** (db / 20));
+      b = await trimSettings(db);
+      expect(b.audio[0], `left monitor at ${db} dB`).toBe(0.5 * gain);
+      expect(b.audio[32], `right monitor at ${db} dB`).toBe(-0.25 * gain);
+    }
+    const boost = Math.fround(10 ** (6 / 20));
+    setLanes([0x4000, 0x4000, 0x7f00, 0x7f00, 0x7f00, 0x4000]);
+    await trimSettings(6, 100, 100);
+    expect((await effective()).slice(2, 5)).toEqual([f2w(1), f2w(1), f2w(boost)]);
+    setLanes(Array(6).fill(0x4000));
+    rig.poke(clock + 5, 0);
+    await block(14);
+    await block(9);
+    rig.poke(timing / 4 + 1, 64);
+    await trimSettings(6);
+    rig.poke(ext / 4 + 1, f2w(0.75));
+    rig.poke(ext / 4 + 33, f2w(-0.75));
+    patternStart();
+    await block(15, 0, 0, 64, 16);
+    b = await block();
+    expect(b.status[5]).toBe(64);
+    const printed = await sample(0);
+    expect((printed >> 16) / 32768).toBeCloseTo(0.5 * boost, 4);
+    expect(((printed << 16) >> 16) / 32768).toBeCloseTo(-0.25 * boost, 4);
+    expect(await sample(1), 'stereo PCM saturates at full scale under boost').toBe(0x7fff8000);
+
     // A half-speed first pass keeps its exact duration, downsampling each
     // pair of arrivals instead of overwriting the first with the second.
     rig.poke(clock + 5, 0);
@@ -337,6 +381,7 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
       rig.poke(ext / 4 + i, f2w(i % 2 === 0 ? 0.5 : 0));
       rig.poke(ext / 4 + 32 + i, f2w(i % 2 === 0 ? 0 : -0.25));
     }
+    patternStart();
     b = await block(1, 0, 0, 65, 16);
     expect(b.status[5]).toBe(65);
     expect(b.audio.slice(0, 2)).toEqual([0.5, 0]);
@@ -382,6 +427,7 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     expect(await sample(12)).toBe(0x2000f000);
 
     // MAIN captures the final stereo tap. It is never passed back through dry monitoring.
+    rig.poke(clock + 5, 0);
     await block(14);
     await block(9);
     input(true);
@@ -393,6 +439,7 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     b = await block(11, main, 65536, 65536);
     expect(b.audio.every((sample) => sample === 0)).toBe(true);
     expect((await block(3, 19)).status[5]).toBe(0); // PLAY with no take is a no-op.
+    patternStart();
     b = await block(15, 19, 0, 65, 16);
     expect(b.status[2]! & 15).toBe(1);
     b = await block(3, 19);
@@ -416,6 +463,7 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     expect(await sample(64)).toBe(0x1000e000);
 
     // A shorter LEN during the first pass only takes effect once the full take is printed.
+    rig.poke(clock + 5, 0);
     await block(14);
     await block(9);
     const captureFrames = 256,
@@ -426,6 +474,7 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     await block(11, plain, slowQ16, 65536);
     input();
     for (let i = 0; i < 32; ++i) rig.poke(ext / 4 + i, f2w(0.25));
+    patternStart(8);
     b = await block(1, 0, 0, captureFrames, 8);
     expect(b.status[2]! & 15).toBe(1);
     b = await block(16, 0, 0, -16, captureFrames);
@@ -459,12 +508,14 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
 
     // THROW arms a moving tape. Stock note edges admit the input, and closing
     // that gate still prints feedback at the independent playback head.
+    rig.poke(clock + 5, 0);
     await block(14);
     await block(9);
     const noteGate = rig.data._rtm_note_gate! / 4;
     const throwSettings = (1 << 24) | 8192; // Playback 32 frames behind on this 256-frame tape.
     await block(11, plain | (50 << 12), 65536, throwSettings);
     input(true);
+    patternStart(8);
     b = await block(15, 0, 0, captureFrames, 8);
     expect(b.status[2]! & 15).toBe(1);
     expect(b.status[11]! & 2).toBe(0);
@@ -499,6 +550,30 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     expect(b.status[2]! & 15).toBe(0);
     expect(b.status[9]).toBe(revision);
     expect(await sample(64)).toBe(0x4000e000);
+
+    // Cue blank tape in pattern steps before opening WRITE. The reader uses
+    // the eventual LEN even while the recorder runs across the full take.
+    rig.poke(clock + 5, 0);
+    await block(14);
+    await block(9);
+    rig.poke(timing / 4 + 1, 512);
+    await block(11, plain, 65536, 16384, 32768 << 16);
+    await block(17, 0, 0, 8192);
+    b = await block(16, 0, 0, 32768);
+    expect(b.status[5], 'cueing leaves the tape empty').toBe(0);
+    input(true);
+    patternStart(8);
+    b = await block(15, 0, 0, 512, 8);
+    expect(b.status[6], 'first block starts printing at frame 64').toBe(96);
+    expect((b.status[6]! + slip(b.status)) % 512, 'reader starts at frame 128').toBe(160);
+    input();
+    for (let i = 1; i < 16; ++i) b = await block();
+    expect(b.status[2]! & 15).toBe(0);
+    expect(b.status[5], 'one full cycle is retained').toBe(512);
+    expect(await sample(0)).toBe(0);
+    expect(await sample(64)).toBe(0x4000e000);
+    b = await block();
+    expect((b.status[6]! + slip(b.status)) % 256, 'the PLAY cue survives the shorter playback wrap').toBe(160);
   } finally {
     await rig.close();
   }

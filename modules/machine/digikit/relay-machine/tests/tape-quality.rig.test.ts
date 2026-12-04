@@ -41,8 +41,16 @@ async function openTape() {
   const trackRow = rig.data._rtm_tracks! / 4 + track * 16;
   let sequence = 0;
   let peakInstructions = 0;
-  async function block(op = 0, source = 0, rate = 0, arg = 0, end = 0) {
-    [0, ++sequence, op, track, source, rate, arg, end].forEach((v, i) => rig.poke(command / 4 + i, v >>> 0));
+  async function block(op = 0, source = 0, rate = 0, arg = 0, end = 0, target = track) {
+    if (op === 1 && end) {
+      const clock = (status + 1024) / 4;
+      rig.poke(clock, 0x50504f53);
+      rig.poke(clock + 3, sequence + 1);
+      rig.poke(clock + 5, 3);
+      rig.poke(clock + 7, 0);
+      rig.poke(clock + 8, end);
+    }
+    [0, ++sequence, op, target, source, rate, arg, end].forEach((v, i) => rig.poke(command / 4 + i, v >>> 0));
     const result = await rig.call('_rtm_block', { M6: 1, M5: 0 }, { maxSteps: 300000, reads: [[tape + 32, 64]] });
     expect(result.halt, `command ${op}, PC ${result.final_pc.toString(16)}`).toBe('breakpoint');
     peakInstructions = Math.max(peakInstructions, result.instructions);
@@ -50,8 +58,143 @@ async function openTape() {
   }
   // Initialize the input and link mailboxes, including the transport header.
   for (let i = 0; i < 480; ++i) rig.poke(external / 4 + i, 0);
-  return { rig, block, external, timing, tape, trackRow, peakInstructions: () => peakInstructions };
+  return { rig, block, external, timing, status, tape, trackRow, peakInstructions: () => peakInstructions };
 }
+
+it('retains each in-range head and resets each outside head before reading the shortened loop', async () => {
+  const { rig, block, external, timing, status, tape, trackRow } = await openTape();
+  const full = 256, short = 128;
+  const settings = (rate: number, span: number) =>
+    block(11, (100 << 5) | (100 << 19), rate, 0, span === full ? 0 : 32768 << 16);
+  const heads = async (span: number) => {
+    const [writer] = await rig.peek(trackRow + 1);
+    const [offset] = await rig.peek(tape + 25);
+    return [writer!, (writer! + offset!) % span];
+  };
+  const wrap = (frame: number) => (frame + short) % short;
+  try {
+    rig.poke(timing / 4 + 1, full);
+    await settings(q16, full);
+    for (let start = 0; start < full; start += 32) {
+      for (let i = 0; i < 32; ++i) {
+        const value = (start + i + 1) / 512;
+        rig.poke(external / 4 + i, f2w(value));
+        rig.poke(external / 4 + 32 + i, f2w(-value));
+      }
+      if (start === 0) await block(1, 0, 0, full, 16);
+      else await block();
+    }
+    for (const [writer, reader, direction] of [[199, 37, 1], [41, 200, -1], [128, 222, 1], [127, 56, -1]]) {
+      await settings(0, full);
+      const [previousWriter] = await heads(full);
+      await block(17, 0, 0, writer! - previousWriter!, full);
+      await block(18, 0, 0, 0, full);
+      await block(16, 0, 0, reader, full);
+      expect(await heads(full)).toEqual([writer, reader]);
+      const newWriter = writer! < short ? writer! : 0, newReader = reader! < short ? reader! : 0;
+      const audio = await settings(direction! * q16, short);
+      expect(await heads(short)).toEqual([wrap(newWriter + 32 * direction!), wrap(newReader + 32 * direction!)]);
+      for (let i = 16; i < 32; ++i) {
+        const expected = (wrap(newReader + i * direction!) + 1) / 512;
+        expect(audio[i]).toBe(expected);
+        expect(audio[32 + i]).toBe(-expected);
+      }
+    }
+    await settings(0, full);
+    const [writerBeforeFraction] = await heads(full);
+    await block(17, 0, 0, 199 - writerBeforeFraction!, full);
+    await block(18, 0, 0, 0, full);
+    await block(16, 0, 0, 37, full);
+    await settings(q16 / 64, full); // Advance both heads by one half-frame.
+    expect((await rig.peek(tape + 2))[0]).toBe(q16 / 2);
+    const fractional = await settings(q16 / 2, short);
+    expect(await heads(short)).toEqual([16, 53]);
+    expect((await rig.peek(tape + 2))[0]).toBe(q16 / 2);
+    expect(fractional[16]).toBe((37.5 + 8 + 1) / 512);
+    rig.poke((status + 1024) / 4 + 5, 0);
+    await block();
+    await settings(q16, full);
+    const [previousWriter] = await heads(full);
+    await block(17, 0, 0, 177 - previousWriter!, full);
+    await block(18, 0, 0, 0, full);
+    await block(16, 0, 0, 38, full);
+    await settings(q16, short);
+    expect(await heads(short)).toEqual([0, 38]);
+  } finally {
+    await rig.close();
+  }
+});
+
+it('starts restored takes on the stock transport, including a second offscreen restore during playback', async () => {
+  const { rig, block, status } = await openTape();
+  const request = (status + 256) / 4, response = (status + 512) / 4, clock = (status + 1024) / 4;
+  const row = (track: number) => rig.data._rtm_tracks! / 4 + 16 * track;
+  const tape = (track: number) => rig.data._rtm_tapes! / 4 + 128 * track;
+  const tracks = [3, 10];
+  const mask = (1 << 3) | (1 << 10);
+  let packet = 0;
+  async function transfer(op: number, arg: number, length: number, words: number[] = []) {
+    [0x524c5831, ++packet, op, arg, length, ...words].forEach((v, i) => rig.poke(request + i, v));
+    await block();
+    const [id, result] = await rig.peek(response + 1, 2);
+    expect(id).toBe(packet);
+    expect(result).not.toBe(0xffffffff);
+  }
+  async function load(track: number, word: number) {
+    const frames = 96;
+    await transfer(4, track, frames);
+    for (let i = 0; i < frames; i += 8) await transfer(5, i, 8, Array(8).fill(word));
+    await transfer(6, 0, 0);
+  }
+  try {
+    rig.poke(clock, 0x50504f53);
+    for (const track of tracks) await block(11, (100 << 5) | (100 << 19), q16, 0, 0, track);
+    await block(13, 0, 0, 0, 0, 1); // View a different track throughout.
+    await load(3, 0x4000e000);
+    expect(await rig.peek(row(3), 4)).toEqual([96, 0, 12, 0]);
+    rig.poke(clock + 5, 3);
+    await block();
+    expect(await rig.peek(row(3), 4)).toEqual([96, 32, 12, 1]);
+    expect((await rig.peek(tape(3) + 32 + 16))[0]).toBe(f2w(0.5));
+    await load(10, 0x2000f000);
+    expect(await rig.peek(row(10), 4)).toEqual([96, 32, 19, 1]);
+    expect((await rig.peek(tape(10) + 32 + 16))[0]).toBe(f2w(0.25));
+    const [view, , , flags] = await rig.peek(status / 4 + 4, 4);
+    expect(view! & 255).toBe(1);
+    expect(view! >>> 16).toBe(mask); // Native AMP gate for both, independent of track trigs.
+    expect(flags! >>> 16).toBe(mask);
+    expect(flags! & 3).toBe(2); // Global PLAY on a blank displayed track.
+    rig.poke(clock + 5, 0);
+    await block();
+    const stopped = await Promise.all(tracks.map(track => rig.peek(row(track) + 1, 3)));
+    await block();
+    expect(await Promise.all(tracks.map(track => rig.peek(row(track) + 1, 3)))).toEqual(stopped);
+    for (const track of tracks) {
+      expect((await rig.peek(row(track) + 3))[0]).toBe(0);
+      // A parked track need not overwrite its output cache again. The stop fade
+      // reached zero on the stop block, then the native carrier gate dropped.
+      expect((await rig.peek(tape(track) + 32 + 31))[0]).toBe(0);
+    }
+    const [stoppedView, , , stoppedFlags] = await rig.peek(status / 4 + 4, 4);
+    expect(stoppedView! >>> 16).toBe(0);
+    expect(stoppedFlags).toBe(0);
+    await block(15); // Arm a punch on populated track 3 while track 1 is on screen.
+    expect((await rig.peek(status / 4 + 2))[0]! & 31).toBe(18);
+    expect((await rig.peek(row(3) + 3))[0]).toBe(0);
+    rig.poke(clock + 5, 3);
+    await block();
+    expect((await rig.peek(status / 4 + 2))[0]! & 31).toBe(2);
+    expect((await rig.peek(status / 4 + 7))[0]! >>> 16).toBe(mask);
+    expect((await rig.peek(row(3) + 1))[0]).toBe(32);
+    await block(14); // A delayed second-STOP command cannot override a newer native PLAY.
+    expect((await rig.peek(row(3) + 3))[0]).toBe(1);
+    await block(15);
+    expect((await rig.peek(status / 4 + 2))[0]! & 31).toBe(0);
+    expect((await rig.peek(row(3) + 3))[0]).toBe(1);
+  } finally {
+    await rig.close();
+  }
+});
 
 it('reconstructs a recorded stereo take at reduced rates through storage and loop boundaries', async () => {
   const { rig, block, external, timing, tape, trackRow, peakInstructions } = await openTape();

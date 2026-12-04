@@ -11,6 +11,10 @@
 #define T_TONE_ALPHA 98
 #define T_TONE_L 99
 #define T_TONE_R 100
+#define T_CUE_WRITE 102
+#define T_CUE_READ 103
+// Float32 amplitude at +6 dB.
+#define T_GAIN_MAX 0x3fff64c1
 _tape_row:
     R2 = LSHIFT R8 BY T_STRIDE_SHIFT; R3 = _rtm_tapes; R2 = R2 + R3; I5 = R2; RTS;
 _tape_settings:
@@ -28,8 +32,17 @@ _tape_spacing_ready:
     DM(T_SPACING,I5) = R3;
     R2 = DM(6,I0); R2 = FEXT R2 BY RT_THROW_SHIFT:1;
     DM(T_THROW,I5) = R2;
-    R1 = 127; R2 = LSHIFT R0 BY -5; R2 = R2 AND R1; F2 = FLOAT R2;
-    R3 = 0x3c23d70a; F2 = F2 * F3; DM(T_GAIN,I5) = R2; DM(T_EFF_GAIN,I5) = R2;
+    R3 = 0x3c23d70a;
+    R2 = DM(6,I0); R2 = FEXT R2 BY RT_GAIN_DB_SHIFT:5; R2 = PASS R2;
+    IF EQ JUMP _tape_legacy_gain;
+    R1 = RT_GAIN_DB_STEPS; R2 = MIN(R2,R1); R2 = R2 - 1; R2 = LSHIFT R2 BY 2;
+    R1 = _t_gain_db; R2 = R1 + R2; I1 = R2; R2 = DM(0,I1);
+    JUMP _tape_gain_ready;
+_tape_legacy_gain:
+    R2 = FEXT R0 BY 5:7; F2 = FLOAT R2; F2 = F2 * F3;
+_tape_gain_ready:
+    DM(T_GAIN,I5) = R2; DM(T_EFF_GAIN,I5) = R2;
+    R1 = 127;
     R2 = LSHIFT R0 BY -12; R2 = R2 AND R1; F2 = FLOAT R2; F2 = F2 * F3; DM(T_FEEDBACK,I5) = R2;
     R2 = LSHIFT R0 BY -19; R2 = R2 AND R1;
     F2 = FLOAT R2; F2 = F2 * F3; DM(T_MIX,I5) = R2;
@@ -48,14 +61,29 @@ _tape_tone_set:
     R0 = 1; DM(T_ACTIVE,I5) = R0;
     R0 = DM(7,I0); R1 = FEXT R0 BY 0:16; R1 = PASS R1; IF GT DM(T_GRID,I5) = R1;
     R0 = LSHIFT R0 BY -16; R1 = DM(T_LOOP_Q16,I5); COMP(R0,R1); IF EQ JUMP _rt_schedule;
-    DM(T_LOOP_Q16,I5) = R0;
+    R7 = R0; CALL _tape_length; DM(T_LOOP_Q16,I5) = R7;
     // First-pass record and monitor still span the full tape.
     R0 = DM(_rt_mode); R1 = 1; COMP(R0,R1); IF NE JUMP _tape_resize;
     R0 = DM(_rt_writer); COMP(R0,R8); IF EQ JUMP _rt_schedule;
 _tape_resize:
-    CALL _tape_transition;
-    R0 = 0; DM(T_SLIP,I5) = R0;
+    R3 = PASS R3; IF GT CALL _tape_fit_heads;
     JUMP _rt_schedule;
+// R3 is the previous wrap length. Preserve each head's absolute frame
+// independently. The reader is stored as an offset from the moving writer.
+_tape_fit_heads:
+    R1 = DM(RT_POS,I4); R2 = DM(T_READ_OFFSET,I5); R2 = R2 + R1; CALL _tape_fold; R7 = R2;
+    CALL _tape_length; CALL _tape_transition;
+    R0 = 0; R1 = DM(RT_POS,I4); COMP(R1,R3); IF LT JUMP _tape_fit_reader;
+    DM(RT_POS,I4) = R0;
+    // Both heads ride one tape phase. An in-range reader keeps its interpolation.
+    COMP(R7,R3); IF GE DM(T_FRAC,I5) = R0;
+_tape_fit_reader:
+    COMP(R7,R3); IF GE R7 = PASS R0;
+    R1 = DM(RT_POS,I4); R2 = R7 - R1; CALL _tape_fold; R7 = R2;
+    R0 = DM(T_EFF_RATE,I5); R1 = DM(T_EFF_SPACING,I5); CALL _tape_rate_offset;
+    F0 = DM(T_EFF_POSITION,I5); F1 = FLOAT R3; F0 = F0 * F1; R0 = FIX F0;
+    R2 = R2 + R0; CALL _tape_fold;
+    R2 = R7 - R2; CALL _tape_fold; DM(T_SLIP,I5) = R2; RTS;
 _tape_transition:
     R1 = 0; DM(T_WRITE_COUNT,I5) = R1;
     R1 = 16; DM(T_RESET,I5) = R1;
@@ -79,8 +107,16 @@ _tape_prepare:
     R0 = DM(_rt_goal); DM(RT_LENGTH,I4) = R0;
     R0 = RLY_WRITER; DM(RT_SLOT,I4) = R0;
     R0 = 0; DM(_rt_armed) = R0; DM(RT_PREVIEW_END,I4) = R0;
-    R1 = DM(RT_PLAYING,I4); R0 = 1; R1 = R1 XOR R0;
-    DM(RT_LAUNCH,I4) = R1; DM(RT_PLAYING,I4) = R0;
+    // A transport start and an armed punch can share this block. Keep the
+    // pending native voice launch until its note-on acknowledges it.
+    R1 = DM(RT_PLAYING,I4); R0 = 1; R1 = PASS R1; IF EQ DM(RT_LAUNCH,I4) = R0;
+    DM(RT_PLAYING,I4) = R0;
+    R0 = DM(_rt_mode); R1 = 1; COMP(R0,R1); IF NE JUMP _rt_advance;
+    R1 = DM(T_CUE_WRITE,I5); R0 = DM(T_CUE_READ,I5); R0 = R0 OR R1; IF EQ JUMP _rt_advance;
+    // Capture still runs for the full latched duration. Only its write origin moves.
+    R3 = DM(RT_LENGTH,I4); CALL _tape_cue_frames; DM(RT_POS,I4) = R2;
+    CALL _tape_length; R1 = DM(T_CUE_READ,I5); CALL _tape_cue_frames;
+    R3 = DM(RT_LENGTH,I4); CALL _tape_place_read;
     JUMP _rt_advance;
 _tape_finish_write:
     // An arm with no throw leaves the previous tape revision intact.
@@ -90,11 +126,13 @@ _tape_close:
     // Publish the complete private tape even for a punch lasting one frame.
     R8 = DM(_rt_writer); CALL _rt_row; CALL _tape_row;
     CALL _tape_slow_close;
-    // The first wrap at shortened playback length must not inherit a full-tape seek.
+    // A shortened playback region cannot inherit an offset in full-tape coordinates.
     R0 = DM(_rt_mode); R1 = 1; COMP(R0,R1); IF NE JUMP _tape_publish;
     R0 = DM(T_LOOP_Q16,I5); R0 = PASS R0; IF EQ JUMP _tape_publish;
-    CALL _tape_transition;
-    R0 = 0; DM(T_SLIP,I5) = R0;
+    R3 = DM(RT_LENGTH,I4); CALL _tape_fit_heads;
+    R1 = DM(T_CUE_WRITE,I5); R0 = DM(T_CUE_READ,I5); R0 = R0 OR R1; IF EQ JUMP _tape_publish;
+    CALL _tape_length; R1 = DM(RT_POS,I4); COMP(R1,R3); R0 = 0; IF GE DM(RT_POS,I4) = R0;
+    R1 = DM(T_CUE_READ,I5); CALL _tape_cue_frames; CALL _tape_place_read;
 _tape_publish:
     R0 = DM(RT_POS,I4); DM(_t_resume_pos) = R0;
     R0 = DM(_rt_goal); DM(_rt_written) = R0; CALL _rt_commit;
@@ -143,8 +181,21 @@ _tape_length:
     R2 = FEXT R3 BY 0:16; R2 = R2 * R1 (SSI); R2 = LSHIFT R2 BY -16;
     R3 = LSHIFT R3 BY -16; R3 = R3 * R1 (SSI); R3 = R3 + R2;
     R3 = MAX(R3,R0); RTS;
+// Scale the length in R3 by the Q16 cue in R1. Return frames in R2.
+_tape_cue_frames:
+    R2 = FEXT R3 BY 0:16; R2 = R2 * R1 (SSI); R2 = LSHIFT R2 BY -16;
+    R0 = LSHIFT R3 BY -16; R0 = R0 * R1 (SSI); R2 = R2 + R0; RTS;
+// Place the reader at R2 without changing the writer. R3 is the wrap length.
+_tape_place_read:
+    R1 = DM(RT_POS,I4); R2 = R2 - R1; CALL _tape_fold; R4 = R2;
+    CALL _tape_base_offset; R2 = R4 - R2; CALL _tape_fold; DM(T_SLIP,I5) = R2; RTS;
+// Seek end=0 carries an absolute blank-tape cue. Positive end is a live span.
 _tape_seek:
-    CALL _tape_row; CALL _tape_active_length;
+    CALL _tape_row;
+    R1 = RT_HOME_READ; COMP(R6,R1); IF EQ JUMP _tape_seek_live;
+    R0 = DM(7,I0); R0 = PASS R0; IF EQ JUMP _tape_stage_cue;
+_tape_seek_live:
+    CALL _tape_active_length;
     R3 = PASS R3; IF LE JUMP _rt_schedule;
     R1 = DM(7,I0); COMP(R1,R3); IF NE JUMP _rt_schedule;
     R1 = DM(RT_PREVIEW_END,I4); R1 = PASS R1; IF NE JUMP _rt_schedule;
@@ -161,15 +212,13 @@ _tape_home:
     R2 = -R2; CALL _tape_fold;
 _tape_store_slip:
     DM(T_SLIP,I5) = R2; CALL _tape_transition; JUMP _rt_schedule;
-_tape_play:
-    // WRITE is the only recorder toggle. An armed or open writer keeps rolling.
-    CALL _rt_busy_local; R0 = PASS R0; IF NE JUMP _rt_schedule;
-    R0 = DM(RT_LENGTH,I4); R0 = PASS R0; IF EQ JUMP _rt_schedule;
-    CALL _tape_transition;
-    R1 = DM(RT_PLAYING,I4); DM(T_STOPPED,I5) = R1;
-    R0 = 1; R1 = R1 XOR R0; DM(RT_PLAYING,I4) = R1; DM(RT_LAUNCH,I4) = R1;
-    JUMP _rt_schedule;
-
+_tape_stage_cue:
+    R0 = DM(RT_LENGTH,I4); R0 = PASS R0; IF NE JUMP _rt_schedule;
+    R0 = DM(6,I0); R0 = FEXT R0 BY 0:16;
+    R1 = RT_SEEK_WRITE; COMP(R6,R1); IF NE JUMP _tape_stage_read;
+    DM(T_CUE_WRITE,I5) = R0; JUMP _rt_schedule;
+_tape_stage_read:
+    DM(T_CUE_READ,I5) = R0; JUMP _rt_schedule;
 // Resolve one 256-frame window, shared by both heads. R12 is in range.
 // Four playback taps can span three windows at the join of a short tail.
 _tape_address:
@@ -213,9 +262,10 @@ _tape_mod_delta:
     R1 = 65535; R0 = R0 AND R1; R1 = 32512; COMP(R0,R1);
     R1 = 16384; IF GT R0 = R1; R0 = R0 - R1;
     F0 = FLOAT R0; R1 = 0x38800000; F0 = F0 * F1; RTS;
-_tape_mod_percent:
+// Add the bipolar lane to its linear base (F4), bounded by the control's maximum (F3).
+_tape_mod_level:
     CALL _tape_mod_delta; F0 = F0 + F4;
-    R1 = 0; F0 = MAX(F0,F1); R1 = 0x3f800000; F0 = MIN(F0,F1); RTS;
+    R1 = 0; F0 = MAX(F0,F1); F0 = MIN(F0,F3); RTS;
 _tape_modulate:
     R0 = DM(T_RATE,I5); DM(T_EFF_RATE,I5) = R0;
     R0 = DM(T_SPACING,I5); DM(T_EFF_SPACING,I5) = R0;
@@ -240,13 +290,24 @@ _tape_mod_current:
     R0 = DM(55,I0); R0 = LSHIFT R0 BY -16; CALL _tape_mod_delta;
     R1 = 0x47800000; F0 = F0 * F1; R0 = FIX F0; R1 = DM(T_SPACING,I5); R0 = R0 + R1;
     R1 = 0; R0 = MAX(R0,R1); R1 = 65536; R0 = MIN(R0,R1); DM(T_EFF_SPACING,I5) = R0;
-    R0 = DM(56,I0); F4 = DM(T_FEEDBACK,I5); CALL _tape_mod_percent; DM(T_EFF_FEEDBACK,I5) = R0;
+    R3 = 0x3f800000;
+    R0 = DM(56,I0); F4 = DM(T_FEEDBACK,I5); CALL _tape_mod_level; DM(T_EFF_FEEDBACK,I5) = R0;
     R0 = DM(57,I0); R0 = LSHIFT R0 BY -16;
-    F4 = DM(T_MIX,I5); CALL _tape_mod_percent; DM(T_EFF_MIX,I5) = R0;
-    R0 = DM(58,I0); F4 = DM(T_GAIN,I5); CALL _tape_mod_percent; DM(T_EFF_GAIN,I5) = R0;
+    F4 = DM(T_MIX,I5); CALL _tape_mod_level; DM(T_EFF_MIX,I5) = R0;
+    R3 = T_GAIN_MAX;
+    R0 = DM(58,I0); F4 = DM(T_GAIN,I5); CALL _tape_mod_level; DM(T_EFF_GAIN,I5) = R0;
     R0 = DM(58,I0); R0 = LSHIFT R0 BY -16; CALL _tape_mod_delta; DM(T_EFF_POSITION,I5) = R0; RTS;
 _tape_track:
     DM(_t_track) = R8;
+    // Loading, sharing or enabling a tape can finish between transport edges.
+    R0 = DM(_rt_running); R0 = PASS R0; IF EQ JUMP _tape_stopped;
+    R0 = DM(RT_PLAYING,I4); R0 = PASS R0; IF NE JUMP _tape_motor_ready;
+    R0 = DM(RT_LENGTH,I4); R0 = PASS R0; IF NE CALL _rt_start_motor;
+    JUMP _tape_motor_ready;
+_tape_stopped:
+    R0 = 0; DM(RT_PLAYING,I4) = R0;
+    R0 = 1; DM(T_STOPPED,I5) = R0;
+_tape_motor_ready:
     CALL _tape_modulate;
     R0 = DM(T_EFF_RATE,I5); DM(_t_rate) = R0;
     R0 = DM(RT_PREVIEW_END,I4); R0 = PASS R0; IF NE JUMP _tape_slice_offset;
@@ -531,4 +592,11 @@ _tape_tone_sample:
 .VAR _t_word;
 .VAR _t_read;
 .VAR _t_resume_pos;
+// Linear amplitude 10^(dB/20), rounded to float32, from -18 through +6 dB.
+.VAR _t_gain_db[RT_GAIN_DB_STEPS] =
+    0x3e00e9f9, 0x3e10a4d3, 0x3e224b06, 0x3e361887, 0x3e4c509b,
+    0x3e653ebb, 0x3e809bcc, 0x3e904d1c, 0x3ea1e89b, 0x3eb5aa1a,
+    0x3ecbd4b4, 0x3ee4b3b6, 0x3f004dce, 0x3f0ff59a, 0x3f21866c,
+    0x3f353bef, 0x3f4b5918, 0x3f642905, 0x3f800000, 0x3f8f9e4d,
+    0x3fa12478, 0x3fb4ce08, 0x3fcaddc8, 0x3fe39ea9, T_GAIN_MAX;
 .SECTION/PM seg_pmco;
