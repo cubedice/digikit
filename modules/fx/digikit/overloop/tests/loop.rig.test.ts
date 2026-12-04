@@ -27,7 +27,7 @@ import {
 } from './loop-rig.ts';
 
 const DECLARED = Number(
-  /^dsp_cost_fx\s*=\s*(\d+)/m.exec(readFileSync(path.join(import.meta.dirname, '../module.toml'), 'utf8'))?.[1],
+  /^"fx\.cost"\s*=\s*(\d+)/m.exec(readFileSync(path.join(import.meta.dirname, '../module.toml'), 'utf8'))?.[1],
 );
 
 /** The numbers of this run, printed at the end and kept in out/runs/overloop-engine/measures.txt. */
@@ -1171,7 +1171,7 @@ describe('Overloop engine: cost', () => {
       const take = await rig.run(blocks(CYCLE), SOUND_A);
       return Math.max(...take.instructions);
     });
-    note(`a block without a loop: at most ${idle} instructions; declared dsp_cost_fx ${DECLARED}`);
+    note(`a block without a loop: at most ${idle} instructions; declared fx.cost ${DECLARED}`);
     expect(LoopRig.worst).toBeLessThanOrEqual(DECLARED);
     expect(LoopRig.worst, 'the declared cost is the measured one').toBe(DECLARED);
   });

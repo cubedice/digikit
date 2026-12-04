@@ -62,7 +62,8 @@
           "digikit/remote",
           "core/services/fx",
           "core/services/machines",
-          "core/services/instrument"
+          "core/services/instrument",
+          "core/services/track-keyboard"
         ],
         "patchModules": [
           "core/input",
@@ -70,6 +71,7 @@
           "core/loop-storage",
           "core/loop-display",
           "core/phrase-ui",
+          "core/track-keyboard",
           "core/health"
         ],
         "plusdrive": true,
@@ -89,6 +91,10 @@
           {
             "module": "core/services/instrument",
             "reason": "loaded beside PRISM to prove the owner's hardware selection coexists (all load, PRISM's page and sends work); its own behaviour is not asserted here"
+          },
+          {
+            "module": "core/services/track-keyboard",
+            "reason": "loaded because CANOPY needs it (its module.toml requires core/track-keyboard); not asserted here"
           }
         ]
       },
