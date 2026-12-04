@@ -16,6 +16,8 @@ import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { cardAfter, overlayRecords } from '@digi/regression/runtime/write-safety.ts';
 import { canopyPanel } from './canopy-panel.ts';
 import { seedModules } from '@digi/regression/runtime/card-seed.ts';
+import { acknowledgedPanel } from '@digi/regression/runtime/panel-ack.ts';
+import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 
 describeOn('dt2', 'CANOPY Sound transfer on the DT2', () => {
   // CANOPY Sound persistence through the stock preset transfers (finding 351):
@@ -108,6 +110,60 @@ describeOn('dt2', 'CANOPY Sound transfer on the DT2', () => {
     // +Drive library: save track 2 (changed first), change it again, load the saved Sound onto track 1.
     const c = await p.edit(2, 0, 20);
     expect(c).not.toEqual(a);
+    const bias = async (track: number) => {
+      const own = await Promise.all(Array.from({ length: 4 }, (_, i) => p.cf('ip_tracks', i)));
+      const slot = own.indexOf(track - 1);
+      expect(slot, 'CANOPY owns the track').toBeGreaterThanOrEqual(0);
+      // The low half of state word 13 is the packed fold biases.
+      return (await p.cf('src_state', slot * 48 + 13)) & 0xffff;
+    };
+    const nativeDest = async (track: number, lfo: number) => {
+      const own = await Promise.all(Array.from({ length: 4 }, (_, i) => p.cf('ip_tracks', i)));
+      const slot = own.indexOf(track - 1);
+      expect(slot, 'CANOPY owns the route on this track').toBeGreaterThanOrEqual(0);
+      const sound = await p.cf('ip_admission', slot * 8 + 1);
+      expect(sound).toBeGreaterThan(0);
+      const word = await session.client.memPeek(sound + 0x1c + 0x10 * lfo);
+      if (word === null) throw new Error('Missing native LFO destination');
+      return (word >>> 16) & 0xffff;
+    };
+    await p.voicePage(2);
+    const { tap, turn } = acknowledgedPanel(session);
+    const browseDest = async (lfo: number, raw: number) => {
+      await turn(4, 1);
+      for (let i = 0; i < 70 && (await nativeDest(2, lfo)) !== raw; i++) await tap('DOWN');
+      expect(await nativeDest(2, lfo), 'the native destination picker previews the target').toBe(raw);
+    };
+    await turn(1, 8); // Velvet to the first wavetable.
+    await p.key('SRC');
+    await p.key('SRC');
+    await expect.poll(() => p.cf('ip_src_debug', 1), { timeout: 30_000 }).toBe(2);
+    await turn(3, -13);
+    await turn(4, 14);
+    await turn(5, 10);
+    await expect.poll(() => bias(2), { timeout: 30_000 }).toBeGreaterThan(0);
+    const savedBias = await bias(2);
+    // Both groups of targets are available in the same native picker.
+    // Cancel a preview, then confirm a voice target and an independent bias.
+    await tap('MOD');
+    const original = await nativeDest(2, 0);
+    const position = 0x1a0b;
+    await browseDest(0, position);
+    await tap('NO');
+    await pollEmulated(session, () => nativeDest(2, 0), (raw) => raw === original, {
+      emulatedMs: 3000,
+      message: 'NO restores the exact original native destination',
+    });
+    await browseDest(0, position);
+    await tap('YES');
+    await tap('MOD');
+    const bias2 = 0x1b09;
+    await browseDest(1, bias2);
+    await tap('YES');
+    expect(await nativeDest(2, 0)).toBe(position);
+    expect(await nativeDest(2, 1)).toBe(bias2);
+    await p.voicePage(2);
+    await turn(1, -8); // Return to Velvet while keeping the saved fold controls.
     await p.driveSave(2);
     log.afterDriveSave = await p.persistence();
     const d = await p.edit(2, 4, 0);
@@ -115,6 +171,7 @@ describeOn('dt2', 'CANOPY Sound transfer on the DT2', () => {
     await p.driveLoad(1);
     await expect.poll(() => p.sound(1), { timeout: 30_000, message: '+Drive Sound loaded onto track 1' }).toEqual(c);
     expect(await p.sound(2), 'loading onto track 1 leaves track 2').toEqual(d);
+    await expect.poll(() => bias(1), { timeout: 30_000, message: '+Drive restores all fold controls' }).toBe(savedBias);
     log.afterDriveLoad = await p.persistence();
     log.values = { a2, c, d };
     await session.expectNoFault('CANOPY +Drive save and load');
@@ -142,6 +199,12 @@ describeOn('dt2', 'CANOPY Sound transfer on the DT2', () => {
     await expect
       .poll(() => p.sound(3), { timeout: 30_000, message: '+Drive Sound after a power cycle' })
       .toEqual(c);
+    await expect.poll(() => bias(3), { timeout: 30_000, message: 'fold offsets survive a cold +Drive recall' }).toBe(savedBias);
+    await pollEmulated(session, () => nativeDest(3, 0), (raw) => raw === position, {
+      emulatedMs: 4000,
+      message: 'the cold Sound restores the wavetable destination ID',
+    });
+    expect(await nativeDest(3, 1), 'the cold Sound also restores its independent fold route').toBe(bias2);
     log.afterColdDriveLoad = await p.persistence();
     await session.expectNoFault('CANOPY +Drive load after power cycle');
   });

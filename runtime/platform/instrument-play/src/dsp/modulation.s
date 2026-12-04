@@ -1,5 +1,6 @@
-// Native MOD consumes the stock six SRC mirrors once per audio block. Base
-// configuration and presets are immutable. The callback sees a scratch bank
+// Native MOD consumes the stock SRC mirrors once per audio block. Expanded
+// routes use the first three mirrors, one per LFO. Legacy Sounds keep all six.
+// Base configuration and presets are immutable. The callback sees a scratch bank
 // with bounded effective values and the ordinary unchanged revision/schema.
 // R4=base controls, R8=count. R0=base or scratch. Clobbers R0..15/I0..2.
 // The completed stock frame is the same stable copy used by V1 instruments.
@@ -57,13 +58,18 @@ _iv_mod_invalid:
     RTS;
 _iv_mod_current:
     DM(_iv_mod_base) = R4;
-    I0 = _iv_mod_mirrors;
-    I1 = _iv_mod_delta;
-    R10 = 6;
-    R11 = 0;
     R12 = DM(_iv_track);
     R13 = 48; // stock frame parameters: 48 halfwords (0x60 bytes) per track
     R12 = R12 * R13 (SSI);
+    R15 = DM(_iv_mod_routes);
+    CALL _iv_mod_frame_routes;
+    I0 = _iv_mod_mirrors;
+    I1 = _iv_mod_delta;
+    R15 = PASS R15;
+    R10 = 6;
+    R0 = 3;
+    IF NE R10 = R0;
+    R11 = 0;
 _iv_mod_read:
     R2 = DM(I0, M6);
     R2 = R2 + R12;
@@ -99,6 +105,8 @@ _iv_mod_copy:
     DM(I1, M6) = R1;
     R2 = R2 - 1;
     IF NE JUMP _iv_mod_copy;
+    R15 = PASS R15;
+    IF NE JUMP _iv_mod_expanded;
     I0 = _iv_mod_controls;
     R0 = DM(1, I0);
     R1 = 2;
@@ -123,6 +131,13 @@ _iv_mod_sync_bank:
 _iv_mod_wt:
     R11 = _iv_mod_wavetable;
 _iv_mod_begin:
+    I0 = _iv_mod_controls;
+    R9 = DM(29, I0);
+    R9 = FEXT R9 BY 15:1; // Fold MOD bank choice travels with the Sound.
+    R0 = DM(1, I0);
+    R1 = 2;
+    COMP(R0, R1);
+    IF LT R9 = R9 XOR R9; // Velvet and Reed retain their own destinations.
     R10 = 0;
 _iv_mod_lane:
     R0 = LSHIFT R10 BY 2;
@@ -132,11 +147,18 @@ _iv_mod_lane:
     R8 = DM(0, I0);
     R8 = PASS R8;
     IF EQ JUMP _iv_mod_next;
+    R9 = PASS R9;
+    IF EQ JUMP _iv_mod_family_lane;
+    R0 = 3;
+    COMP(R10, R0);
+    IF GE JUMP _iv_mod_legacy_bias;
+_iv_mod_family_lane:
     I0 = R11;
     R4 = DM(0, I0); // packed control word
     R5 = DM(1, I0); // bit shift (0 or16)
     R6 = DM(2, I0); // minimum
     R7 = DM(3, I0); // maximum
+    R13 = DM(4, I0); // duplicate scalar word, or -1
     // Synchronized scan rate is a bounded discrete choice (1..7), not Hz.
     I0 = _iv_mod_controls;
     R0 = DM(1, I0);
@@ -201,9 +223,7 @@ _iv_mod_apply:
     R12 = R12 OR R2;
     DM(0, I1) = R12;
     // Legacy/FM depth controls also have scalar copies in the wire contract.
-    I0 = R11;
-    R2 = DM(4, I0);
-    R2 = PASS R2;
+    R2 = PASS R13;
     IF LT JUMP _iv_mod_next;
     R0 = 15;
     COMP(R2, R0);
@@ -218,6 +238,8 @@ _iv_mod_duplicate:
     I0 = R2;
     DM(0, I0) = R1;
 _iv_mod_next:
+    R15 = PASS R15;
+    IF NE JUMP _iv_mod_expanded_next;
     R0 = 20;
     R11 = R11 + R0;
     R10 = R10 + 1;
@@ -226,6 +248,239 @@ _iv_mod_next:
     IF LT JUMP _iv_mod_lane;
     R0 = _iv_mod_controls;
     RTS;
+
+
+// Read the exact native selectors from the same completed frame as their
+// LFO values. Older frames carry no stamp and retain the Sound-side route
+// fallback. A stamped zero deliberately selects the legacy mirror layout.
+_iv_mod_frame_routes:
+    R0 = 112; // halfword 113 = mirror 29, above carrier 28 in the same word
+    R0 = R0 + R12;
+    R0 = LSHIFT R0 BY 1;
+    R1 = _iv_mod_frame;
+    R0 = R0 + R1;
+    I2 = R0;
+    R0 = DM(0, I2);
+    R1 = FEXT R0 BY 18:14;
+    R2 = 0x3280; // 0xca00 >> 2
+    COMP(R1, R2);
+    IF NE RTS;
+    R0 = FEXT R0 BY 16:2;
+    R1 = DM(1, I2); // halfword 114 = mirror 30
+    R0 = LSHIFT R0 BY 16;
+    R1 = FEXT R1 BY 0:16;
+    R15 = R0 OR R1;
+    R1 = 0x20820; // bit 5 in each of the three packed selector IDs
+    R0 = R15 AND R1;
+    R0 = PASS R0;
+    IF EQ RTS;
+    // Tokens 40..45 denote the old six SRC slots. Resolve them against
+    // the effective family and legacy Fold bank before combining duplicates.
+    I0 = R4;
+    R0 = DM(1, I0);
+    R1 = 1;
+    R2 = R0 - 1;
+    COMP(R0, R1);
+    R0 = 0;
+    IF GT R0 = R2;
+    R0 = LSHIFT R0 BY 3;
+    R1 = _iv_mod_legacy_ids;
+    R0 = R0 + R1;
+    I2 = R0;
+    R11 = DM(0, I2);
+    R14 = DM(1, I2);
+    R0 = DM(1, I0);
+    R1 = 2;
+    COMP(R0, R1);
+    IF LT JUMP _iv_mod_resolve_ids;
+    R0 = DM(29, I0);
+    R0 = FEXT R0 BY 15:1;
+    R0 = PASS R0;
+    R1 = 0xa248; // BIA1, BIA2, BIA3
+    IF NE R14 = R1;
+_iv_mod_resolve_ids:
+    R8 = PASS R15;
+    R15 = 0;
+    R9 = 0;
+_iv_mod_resolve_id:
+    R0 = FEXT R8 BY 0:6;
+    R1 = 40;
+    COMP(R0, R1);
+    IF LT JUMP _iv_mod_resolved_id;
+    R2 = 45;
+    COMP(R0, R2);
+    IF GT JUMP _iv_mod_resolved_id;
+    R0 = R0 - R1;
+    R2 = 3;
+    R3 = PASS R11;
+    COMP(R0, R2);
+    IF GE JUMP _iv_mod_resolve_high;
+    JUMP _iv_mod_legacy_id;
+_iv_mod_resolve_high:
+    R0 = R0 - R2;
+    R3 = PASS R14;
+_iv_mod_legacy_id:
+    R1 = -6;
+    R0 = R0 * R1 (SSI);
+    R0 = LSHIFT R3 BY R0;
+    R0 = FEXT R0 BY 0:6;
+_iv_mod_resolved_id:
+    R0 = LSHIFT R0 BY R9;
+    R15 = R15 OR R0;
+    R8 = LSHIFT R8 BY -6;
+    R1 = 6;
+    R9 = R9 + R1;
+    R0 = 18;
+    COMP(R9, R0);
+    IF LT JUMP _iv_mod_resolve_id;
+    RTS;
+
+_iv_mod_legacy_bias:
+    R5 = 3;
+    R5 = R10 - R5;
+    JUMP _iv_mod_fold_bias;
+
+_iv_mod_expanded:
+    R10 = 0;
+_iv_mod_expanded_lane:
+    R0 = LSHIFT R10 BY 2;
+    R1 = _iv_mod_delta;
+    R0 = R0 + R1;
+    I0 = R0;
+    R8 = DM(0, I0);
+    R8 = PASS R8;
+    IF EQ JUMP _iv_mod_expanded_next;
+    R1 = 6;
+    R0 = R10 * R1 (SSI);
+    R0 = -R0;
+    R14 = LSHIFT R15 BY R0;
+    R14 = FEXT R14 BY 0:6;
+    R0 = 36;
+    COMP(R14, R0);
+    IF GT JUMP _iv_mod_expanded_next;
+    R14 = PASS R14;
+    IF EQ JUMP _iv_mod_expanded_next;
+    // Combine repeated destinations before applying parameter bounds.
+    R3 = R10 + 1;
+_iv_mod_expanded_sum:
+    R0 = 3;
+    COMP(R3, R0);
+    IF GE JUMP _iv_mod_expanded_target;
+    R1 = 6;
+    R0 = R3 * R1 (SSI);
+    R0 = -R0;
+    R0 = LSHIFT R15 BY R0;
+    R0 = FEXT R0 BY 0:6;
+    COMP(R0, R14);
+    IF NE JUMP _iv_mod_expanded_sum_next;
+    R0 = LSHIFT R3 BY 2;
+    R1 = _iv_mod_delta;
+    R0 = R0 + R1;
+    I0 = R0;
+    R0 = DM(0, I0);
+    R8 = R8 + R0;
+    R0 = 0;
+    DM(0, I0) = R0;
+_iv_mod_expanded_sum_next:
+    R3 = R3 + 1;
+    JUMP _iv_mod_expanded_sum;
+_iv_mod_expanded_target:
+    R8 = PASS R8;
+    IF EQ JUMP _iv_mod_expanded_next;
+    R0 = LSHIFT R14 BY 2;
+    R1 = _iv_mod_catalog;
+    R0 = R0 + R1;
+    I0 = R0;
+    R0 = DM(0, I0);
+    I0 = _iv_mod_controls;
+    R2 = DM(1, I0); // family may have changed in this trig's lock overlay
+    R1 = FEXT R0 BY 11:5;
+    R3 = 1;
+    R3 = LSHIFT R3 BY R2;
+    R1 = R1 AND R3;
+    R1 = PASS R1;
+    IF EQ JUMP _iv_mod_expanded_next;
+    R4 = FEXT R0 BY 0:5;
+    R5 = FEXT R0 BY 5:1;
+    R5 = LSHIFT R5 BY 4;
+    R6 = FEXT R0 BY 27:3;
+    R7 = FEXT R0 BY 16:11;
+    R13 = FEXT R0 BY 6:5;
+    R13 = R13 - 1;
+    // Sync timbre and pulse widths require their respective extensions.
+    R1 = FEXT R0 BY 30:2;
+    R3 = 4;
+    COMP(R2, R3);
+    IF NE JUMP _iv_mod_expanded_limits;
+    R3 = DM(16, I0);
+    R3 = FEXT R3 BY 24:2;
+    R3 = R3 AND R1;
+    COMP(R3, R1);
+    IF NE JUMP _iv_mod_expanded_next;
+_iv_mod_expanded_limits:
+    R0 = 13;
+    COMP(R14, R0);
+    IF NE JUMP _iv_mod_expanded_swing;
+    R0 = DM(22, I0);
+    R0 = LSHIFT R0 BY -16;
+    R0 = PASS R0;
+    R1 = 7;
+    IF NE R7 = R1;
+    JUMP _iv_mod_apply;
+_iv_mod_expanded_swing:
+    R0 = 6;
+    COMP(R14, R0);
+    IF NE JUMP _iv_mod_expanded_bias;
+    R0 = DM(13, I0);
+    R1 = 1;
+    COMP(R0, R1);
+    IF EQ JUMP _iv_mod_expanded_next;
+    JUMP _iv_mod_apply;
+_iv_mod_expanded_bias:
+    R0 = 8;
+    COMP(R14, R0);
+    IF LT JUMP _iv_mod_apply;
+    R1 = 10;
+    COMP(R14, R1);
+    IF GT JUMP _iv_mod_apply;
+    R5 = R14 - R0;
+    JUMP _iv_mod_fold_bias;
+_iv_mod_expanded_next:
+    R10 = R10 + 1;
+    R0 = 3;
+    COMP(R10, R0);
+    IF LT JUMP _iv_mod_expanded_lane;
+    R0 = _iv_mod_controls;
+    RTS;
+
+_iv_mod_fold_bias:
+    // Signed five-bit fields occupy CPSB word 29 below the WT FM ratio.
+    R2 = 5;
+    R5 = R5 * R2 (SSI);
+    I0 = _iv_mod_controls;
+    R12 = DM(29, I0);
+    R0 = -R5;
+    R1 = LSHIFT R12 BY R0;
+    R1 = LSHIFT R1 BY 27;
+    R1 = ASHIFT R1 BY -27;
+    F8 = FLOAT R8;
+    F2 = 0.0018310546875; // signed span 30 at the native 1/16384 scale
+    F8 = F8 * F2;
+    R8 = TRUNC F8;
+    R1 = R1 + R8;
+    R2 = -15;
+    R1 = MAX(R1, R2);
+    R2 = 15;
+    R1 = MIN(R1, R2);
+    R2 = 31;
+    R1 = R1 AND R2;
+    R2 = LSHIFT R2 BY R5;
+    R2 = NOT R2;
+    R12 = R12 AND R2;
+    R1 = LSHIFT R1 BY R5;
+    R12 = R12 OR R1;
+    DM(29, I0) = R12;
+    JUMP _iv_mod_next;
 
 // External note scheduling only. Apply the lane mask after lock and MOD
 // overlays, while preserving the Sound's blend when both lanes are active.
@@ -357,6 +612,7 @@ _iv_mod_status_store:
 
 .SECTION/DM seg_dmda;
 .PKBSS _iv_mod_ready, 4;
+.PKBSS _iv_mod_routes, 4;
 .PKBSS _iv_mod_base, 4;
 .PKBSS _iv_mod_delta, 24;
 .PKBSS _iv_mod_controls, 128;
@@ -368,6 +624,13 @@ _iv_mod_status_store:
 .VAR _iv_mod_mirrors_3 = 115;
 .VAR _iv_mod_mirrors_4 = 116;
 .VAR _iv_mod_mirrors_5 = 117;
+// Legacy tables contain two three-ID groups per family in slot order.
+#define MOD_TRIPLE(a, b, c) ((a) + 64 * (b) + 4096 * (c))
+.VAR _iv_mod_legacy_ids[8] = MOD_TRIPLE(1, 2, 3), MOD_TRIPLE(4, 5, 6),
+    MOD_TRIPLE(11, 12, 13), MOD_TRIPLE(14, 18, 20),
+    MOD_TRIPLE(21, 22, 25), MOD_TRIPLE(26, 27, 30),
+    MOD_TRIPLE(32, 2, 3), MOD_TRIPLE(34, 35, 36);
+
 .VAR _iv_mod_pad = 18;
 .VAR _iv_mod_pad_1 = 0;
 .VAR _iv_mod_pad_2 = 0;
@@ -489,3 +752,53 @@ _iv_mod_status_store:
 .VAR _iv_mod_sync_27 = 0;
 .VAR _iv_mod_sync_28 = 1536;
 .VAR _iv_mod_sync_29 = 0xffffffff;
+
+// Stable DEST IDs, in index order. Packed row:
+// control word (5), upper-half flag (1), duplicate scalar plus one (5),
+// family mask (5), maximum (11), minimum (3), Sync marker mask (2).
+// Bias IDs use the signed path. Their row holds only the family mask.
+#define MOD_ROW(family, word, upper, scalar, lo, hi, sync) ((word) + 32 * (upper) + 64 * (scalar) + 2048 * (family) + 65536 * (hi) + 0x08000000 * (lo) + 0x40000000 * (sync))
+#define MOD_PAD 3
+#define MOD_WT 4
+#define MOD_FM 8
+#define MOD_SYNC 16
+#define MOD_TIMBRE 24
+#define MOD_FOLD 28
+#define MOD_ALL 31
+.VAR _iv_mod_catalog = 0;
+.VAR _iv_mod_catalog_color = MOD_ROW(MOD_PAD, 18, 0, 3, 0, 127, 0);
+.VAR _iv_mod_catalog_drift = MOD_ROW(MOD_ALL, 19, 0, 4, 0, 127, 0);
+.VAR _iv_mod_catalog_mix = MOD_ROW(MOD_ALL, 21, 0, 7, 0, 127, 0);
+.VAR _iv_mod_catalog_strum = MOD_ROW(MOD_PAD, 20, 0, 16, 0, 500, 0);
+.VAR _iv_mod_catalog_gate = MOD_ROW(MOD_PAD, 25, 0, 10, 1, 100, 0);
+.VAR _iv_mod_catalog_swing = MOD_ROW(MOD_PAD, 26, 0, 13, 0, 75, 0);
+.VAR _iv_mod_catalog_fold = MOD_ROW(MOD_FOLD, 28, 0, 0, 0, 127, 0);
+.VAR _iv_mod_catalog_bias_1 = MOD_ROW(MOD_FOLD, 29, 0, 0, 0, 0, 0);
+.VAR _iv_mod_catalog_bias_2 = MOD_ROW(MOD_FOLD, 29, 0, 0, 0, 0, 0);
+.VAR _iv_mod_catalog_bias_3 = MOD_ROW(MOD_FOLD, 29, 0, 0, 0, 0, 0);
+.VAR _iv_mod_catalog_wt_pos = MOD_ROW(MOD_WT, 17, 1, 0, 0, 700, 0);
+.VAR _iv_mod_catalog_wt_scan_depth = MOD_ROW(MOD_WT, 18, 1, 0, 0, 100, 0);
+.VAR _iv_mod_catalog_wt_scan_rate = MOD_ROW(MOD_WT, 19, 1, 0, 1, 1000, 0);
+.VAR _iv_mod_catalog_wt_env = MOD_ROW(MOD_WT, 23, 1, 0, 0, 200, 0);
+.VAR _iv_mod_catalog_wt_attack = MOD_ROW(MOD_WT, 24, 1, 0, 0, 127, 0);
+.VAR _iv_mod_catalog_wt_release = MOD_ROW(MOD_WT, 25, 1, 0, 0, 127, 0);
+.VAR _iv_mod_catalog_wt_velocity = MOD_ROW(MOD_WT, 26, 1, 0, 0, 200, 0);
+.VAR _iv_mod_catalog_wt_fm_depth = MOD_ROW(MOD_WT, 28, 1, 0, 0, 100, 0);
+.VAR _iv_mod_catalog_wt_fm_ratio = MOD_ROW(MOD_WT, 29, 1, 0, 0, 15, 0);
+.VAR _iv_mod_catalog_wt_fm_env = MOD_ROW(MOD_WT, 30, 1, 0, 0, 200, 0);
+.VAR _iv_mod_catalog_fm_depth = MOD_ROW(MOD_FM, 18, 0, 3, 0, 127, 0);
+.VAR _iv_mod_catalog_fm_bal = MOD_ROW(MOD_FM, 17, 1, 0, 0, 100, 0);
+.VAR _iv_mod_catalog_fm_ratio_a = MOD_ROW(MOD_FM, 18, 1, 0, 0, 15, 0);
+.VAR _iv_mod_catalog_fm_ratio_b = MOD_ROW(MOD_FM, 19, 1, 0, 0, 15, 0);
+.VAR _iv_mod_catalog_fm_feedback = MOD_ROW(MOD_FM, 20, 1, 0, 0, 100, 0);
+.VAR _iv_mod_catalog_timbre_env = MOD_ROW(MOD_TIMBRE, 25, 1, 0, 0, 200, 2);
+.VAR _iv_mod_catalog_timbre_attack = MOD_ROW(MOD_TIMBRE, 21, 1, 0, 0, 127, 2);
+.VAR _iv_mod_catalog_timbre_decay = MOD_ROW(MOD_TIMBRE, 22, 1, 0, 0, 127, 2);
+.VAR _iv_mod_catalog_timbre_sustain = MOD_ROW(MOD_TIMBRE, 23, 1, 0, 0, 100, 2);
+.VAR _iv_mod_catalog_timbre_release = MOD_ROW(MOD_TIMBRE, 24, 1, 0, 0, 127, 2);
+.VAR _iv_mod_catalog_fm_velocity = MOD_ROW(MOD_FM, 26, 1, 0, 0, 200, 0);
+.VAR _iv_mod_catalog_sync_amount = MOD_ROW(MOD_SYNC, 18, 0, 3, 0, 127, 0);
+.VAR _iv_mod_catalog_sync_window = MOD_ROW(MOD_SYNC, 17, 1, 0, 0, 127, 2);
+.VAR _iv_mod_catalog_sync_source_pw = MOD_ROW(MOD_SYNC, 19, 1, 0, 5, 95, 1);
+.VAR _iv_mod_catalog_sync_carrier_pw = MOD_ROW(MOD_SYNC, 20, 1, 0, 5, 95, 1);
+.VAR _iv_mod_catalog_sync_carrier_tune = MOD_ROW(MOD_SYNC, 26, 1, 0, 0, 1536, 1);

@@ -17,7 +17,8 @@ enum {
     CP_SWING = 10,
     CP_RESTART = 11,
     CP_FOLD = 12,
-    CP_SOURCE = 13,
+    CP_FOLD_BIAS = 13, /* Formerly the reserved source slot, always zero. */
+    CP_SOURCE = CP_FOLD_BIAS,
     CP_ATTACK = 14,
     CP_RELEASE = 15,
     CP_WT_TABLE = 16,
@@ -85,6 +86,25 @@ enum {
 };
 /* Preserve CPST/CPS storage positions for older sounds, but never restore the
  * retired local-tempo or grid-clock modes into a live CANOPY instance. */
+enum { CP_FOLD_BIAS_MAX = 15, CP_FOLD_MOD_BANK = 0x8000, CP_FOLD_MOD = CP_FOLD_MOD_BANK };
+/* The low 15 bits are three signed five-bit offsets. The high bit selects
+ * the Fold MOD mapping. Zero keeps every pre-bias Sound byte-compatible. */
+static inline int cp_fold_bias(uint32_t packed, uint32_t stage)
+{
+    int value = (packed >> (stage * 5u)) & 31u;
+    return value < 16 ? value : value - 32;
+}
+static inline uint16_t cp_fold_bias_set(uint32_t packed, uint32_t stage, int bias)
+{
+    uint32_t shift = stage * 5u;
+    return (uint16_t)((packed & ~(31u << shift)) | (((uint32_t)bias & 31u) << shift));
+}
+static inline int cp_fold_bias_valid(uint32_t packed)
+{
+    return packed <= 65535u && cp_fold_bias(packed, 0) >= -CP_FOLD_BIAS_MAX &&
+           cp_fold_bias(packed, 1) >= -CP_FOLD_BIAS_MAX &&
+           cp_fold_bias(packed, 2) >= -CP_FOLD_BIAS_MAX;
+}
 enum { CP_FAMILY_WT = 2, CP_FAMILY_FM = 3, CP_FAMILY_SYNC = 4 };
 enum { CP_WAVE_FM = 7, CP_WAVE_SYNC = 8 };
 enum { CP_ARP_CLOCK = 2, CP_ARP_BPM_RESERVED = 120 };
@@ -106,13 +126,23 @@ typedef struct {
     uint8_t sync_amount, sync_shape, sync_window;
     int8_t sync_env;
     CpSyncWaveform sync_waveform;
+    /* Three 6-bit IDs (LFO 1 in the low bits). Zero leaves native routing. */
+    uint32_t mod_targets;
 } CpPreset;
+enum {
+    CP_MOD_LFOS = 3,
+    CP_MOD_TARGET_BITS = 6,
+    CP_MOD_TARGET_MASK = (1u << CP_MOD_TARGET_BITS) - 1,
+    CP_MOD_TARGETS_MAX = (1u << (CP_MOD_LFOS * CP_MOD_TARGET_BITS)) - 1
+};
 /* OCTAVES stores signed spread with a +3 bias: 0..6 means -3..+3 additional
  * octaves in one direction. V1 stored total upward octaves (1..3).
  * SOURCE=keyboard only until the sequencer event owner is implemented. Swing
  * retains CPS5's extra-delay percentage, not an incorrectly labelled 50..75%.
  * CPST v9 interprets slot 12 as fold. Earlier presets discard the latch
- * value in that slot. CPSB uses the low halfword of word 28 for fold. */
+ * value in that slot. CPST v10 uses the previously reserved slot 13
+ * for offsets and MOD bank. CPSB carries them in word 29 low, after fold.
+ * CPST v11 additionally carries explicit LFO destination IDs. */
 int cp_valid(const CpPreset *p);
 static inline uint32_t cp_wave_family(uint32_t wave)
 {

@@ -74,16 +74,19 @@ int main(int argc, char **argv)
               CP_DRIFT},
              {CP_WT_ATTACK, CP_WT_RELEASE, CS_NONE, CP_WT_ENV, CP_WTFM_DEPTH, CP_WTFM_RATIO,
               CP_WT_VELOCITY, CP_WTFM_ENV},
-             {CS_TUNE, CP_FOLD, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CP_ARP_MIX, CS_LEVEL}},
+             {CS_TUNE, CP_FOLD, CS_FOLD_BIAS1, CS_FOLD_BIAS2, CS_FOLD_BIAS3, CS_NONE, CP_ARP_MIX,
+              CS_LEVEL}},
             {{CS_WAVE, CP_FM_ALG, CP_FM_BAL, CP_FM_RTA, CP_FM_RTB, CP_FM_FB, CS_NONE, CP_DRIFT},
              {CP_FM_ATTACK, CP_FM_DECAY, CP_FM_SUSTAIN, CP_FM_RELEASE, CP_COLOR, CP_FM_ENV,
               CP_FM_VELOCITY, CS_NONE},
-             {CS_TUNE, CP_FOLD, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CP_ARP_MIX, CS_LEVEL}},
+             {CS_TUNE, CP_FOLD, CS_FOLD_BIAS1, CS_FOLD_BIAS2, CS_FOLD_BIAS3, CS_NONE, CP_ARP_MIX,
+              CS_LEVEL}},
             {{CS_WAVE, CP_SYNC_AMOUNT, CP_SYNC_SHAPE, CP_SYNC_SOURCE_SHAPE, CP_SYNC_CARRIER_PW,
               CP_SYNC_SOURCE_PW, CP_SYNC_CARRIER_TUNE, CP_DRIFT},
              {CP_SYNC_ATTACK, CP_SYNC_DECAY, CP_SYNC_SUSTAIN, CP_SYNC_RELEASE, CP_SYNC_ENV,
               CP_SYNC_WINDOW, CS_NONE, CS_NONE},
-             {CS_TUNE, CP_FOLD, CS_NONE, CS_NONE, CS_NONE, CS_NONE, CP_ARP_MIX, CS_LEVEL}}};
+             {CS_TUNE, CP_FOLD, CS_FOLD_BIAS1, CS_FOLD_BIAS2, CS_FOLD_BIAS3, CS_NONE, CP_ARP_MIX,
+              CS_LEVEL}}};
         /* the track keyboard's layout is the only one */
         assert(cs_shared_keyboard(&ui) && cs_pages(&ui) == 3 && ui.value[CP_CHORD] == 0);
         for (unsigned family = 0; family <= CP_FAMILY_SYNC; ++family) {
@@ -141,6 +144,42 @@ int main(int argc, char **argv)
         cs_context(&ui, 0, 12, 1, CS_VOICE, KB_ROOT, 0, 0, 0);
         assert(cv_lock_mask(&ui, &locks) == 0x06); /* ALG and BAL on VOICE B and C. */
         assert(ui.wavetable[CP_WT_RATE - 16] == 11);
+    } else if (!strcmp(scenario, "fold-bias")) {
+        CvDisplay display;
+        cs_metadata(&ui, CP_FAMILY_WT << 4);
+        token = cs_context(&ui, 0, 12, 1, CS_DETAIL, KB_PLAY, 0, 0, 0);
+        cv_build(&display, &ui, &status, 0, "0", "100", 0);
+        for (uint32_t i = 2; i <= 4; ++i) {
+            const char *labels[] = {"BIA1", "BIA2", "BIA3"};
+            assert(!strcmp(display.label[i], labels[i - 2]) && !strcmp(display.value[i], "0"));
+            assert(display.knob[i] == 64 && (display.rotary & (1u << i)));
+        }
+        assert(cs_mapped_control(&ui, 5) == CS_NONE);
+        ui.pending = 0;
+        assert(cs_edit(&ui, token, 2, INT32_MIN, 0, &id) == CS_EDIT && id == CS_FOLD_BIAS1);
+        assert(cs_edit(&ui, token, 3, INT32_MAX, 0, &id) == CS_EDIT && id == CS_FOLD_BIAS2);
+        assert(cs_edit(&ui, token, 4, -7, 0, &id) == CS_EDIT && id == CS_FOLD_BIAS3);
+        assert(ui.pending == (1u << CP_FOLD_BIAS));
+        cv_build(&display, &ui, &status, 0, "0", "100", 0);
+        assert(!strcmp(display.value[2], "-15") && display.knob[2] == 0);
+        assert(!strcmp(display.value[3], "+15") && display.knob[3] == 127);
+        assert(!strcmp(display.value[4], "-7"));
+        uint32_t applied[CP_CONTROLS] = {0};
+        cs_applied(&ui, ui.generation, ui.revision, applied, ui.native_tune);
+        assert(ui.pending & (1u << CP_FOLD_BIAS));
+        applied[CP_FOLD_BIAS] = ui.value[CP_FOLD_BIAS];
+        cs_applied(&ui, ui.generation, ui.revision, applied, ui.native_tune);
+        assert(!ui.pending);
+        cs_use_wave(&ui, CP_WAVE_FM);
+        cs_use_wave(&ui, 0);
+        assert(cs_mapped_control(&ui, 2) == CS_NONE && cs_mapped_control(&ui, 5) == CS_NONE);
+        cs_use_wave(&ui, CP_WAVE_SYNC);
+        assert(cs_choice_value(&ui, CS_FOLD_BIAS3) == 8);
+        uint16_t values[CP_CONTROLS];
+        memcpy(values, ui.value, sizeof(values));
+        values[CP_FOLD_BIAS] = 16; /* Invalid -16. */
+        cs_sync(&ui, values);
+        assert(ui.value[CP_FOLD_BIAS] == applied[CP_FOLD_BIAS]);
     } else if (!strcmp(scenario, "lock-indicators")) {
         IlpSnapshot locks = {0};
         locks.count = 3;
@@ -217,7 +256,7 @@ int main(int argc, char **argv)
         assert(!strcmp(d.value[3], "1/16"));
         assert(cs_edit(&ui, token, 5, -4, 0, &id) == CS_EDIT && ui.value[CP_WT_RATE] == 10);
         token = cs_context(&ui, 0, 12, 1, CS_DETAIL, KB_PLAY, 0, 0, 0);
-        assert(cs_mapped_control(&ui, 3) == CS_NONE && ui.value[CP_WT_POS] == 350 &&
+        assert(cs_mapped_control(&ui, 3) == CS_FOLD_BIAS2 && ui.value[CP_WT_POS] == 350 &&
                ui.value[CP_COLOR] == 64);
         assert(cs_edit(&ui, token, 0, 1, 0, &id) == CS_NATIVE &&
                cs_edit(&ui, token, 7, 1, 0, &id) == CS_NATIVE);

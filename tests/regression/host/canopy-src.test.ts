@@ -37,6 +37,7 @@ test.each([
   'controls',
   'wavetable-clock',
   'shared-keyboard-layout',
+  'fold-bias',
   'pattern-tempo-import',
   'trig-lock-edit',
   'lock-indicators',

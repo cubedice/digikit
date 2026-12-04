@@ -247,6 +247,58 @@ static void test_record(void)
         b[bit / 8] ^= (uint8_t)(1u << (bit % 8));
     }
     same_preset(&waveforms, &got);
+    waveforms.control[CP_FOLD] = 0;
+    uint16_t packed = cp_fold_bias_set(CP_FOLD_MOD_BANK, 0, -15);
+    packed = cp_fold_bias_set(packed, 1, 7);
+    packed = cp_fold_bias_set(packed, 2, 15);
+    waveforms.control[CP_FOLD_BIAS] = packed;
+    assert(!cp_encode(&waveforms, preset) && preset[4] == 10);
+    assert(!cp_decode(&got, preset, sizeof(preset)));
+    same_preset(&waveforms, &got);
+    assert(!sr_encode(&waveforms, b) && b[0] == SR_FOLD_BIAS_FORMAT);
+    sr_scatter(record, b);
+    assert(record[0x60] == 0x40 && record[0x61] == (packed >> 8));
+    assert(record[0x62] == 0x40 && record[0x63] == (uint8_t)packed);
+    sr_gather(record, back);
+    assert(!memcmp(back, b, sizeof(b)) && !sr_decode(&got, back));
+    same_preset(&waveforms, &got);
+    for (uint32_t i = SR_TAIL_BYTES; i < SR_BYTES; ++i) {
+        back[i] ^= 1;
+        assert(sr_decode(&got, back) < 0);
+        back[i] ^= 1;
+    }
+    /* A Sound and a standalone preset both carry each explicit target,
+     * including IDs above 31, alongside the saved fold controls. */
+    waveforms.mod_targets = 1u | (33u << 6) | (36u << 12);
+    assert(!cp_encode(&waveforms, preset) && preset[4] == 11);
+    assert(!cp_decode(&got, preset, sizeof(preset)));
+    same_preset(&waveforms, &got);
+    assert(!sr_encode(&waveforms, b) && b[0] == SR_MOD_FORMAT);
+    sr_scatter(record, b);
+    assert(record[0x6a] == 0x40 && record[0x6b] == (waveforms.mod_targets >> 16));
+    assert(record[0x6c] == 0x40 && record[0x6d] == (uint8_t)(waveforms.mod_targets >> 8));
+    assert(record[0x6e] == 0x40 && record[0x6f] == (uint8_t)waveforms.mod_targets);
+    sr_gather(record, back);
+    assert(!memcmp(back, b, sizeof(b)) && !sr_decode(&got, back));
+    same_preset(&waveforms, &got);
+    back[SR_BYTES - 1] ^= 1;
+    assert(sr_decode(&got, back) < 0);
+    same_preset(&waveforms, &got);
+    waveforms.mod_targets = CP_MOD_TARGETS_MAX + 1;
+    assert(!cp_valid(&waveforms) && sr_encode(&waveforms, b) < 0 &&
+           cp_encode(&waveforms, preset) < 0);
+    waveforms.mod_targets = 40u; /* Transient legacy frame tag, never a saved target. */
+    assert(!cp_valid(&waveforms));
+    waveforms.mod_targets = 0;
+    p.mod_targets = 1;
+    assert(!sr_encode(&p, b) && b[0] == SR_MOD_FORMAT && !sr_decode(&got, b));
+    same_preset(&p, &got);
+    record[0x60] = 0x41;
+    sr_gather(record, back);
+    assert(!sr_present(back) && sr_decode(&got, back) < 0);
+    waveforms.control[CP_FOLD_BIAS] = cp_fold_bias_set(packed, 2, -16);
+    assert(!cp_valid(&waveforms));
+    waveforms.control[CP_FOLD_BIAS] = packed;
     waveforms.sync_waveform.source_pw = -46;
     assert(!cp_valid(&waveforms));
 }

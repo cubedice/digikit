@@ -73,6 +73,8 @@ typedef struct {
     uint8_t sync_amount, sync_shape, sync_window;
     int8_t sync_env;
     CpSyncWaveform sync_waveform;
+    uint16_t fold_bias;
+    uint32_t mod_targets;
     int arp_mix, arp_bpm, arp_rate, arp_gate;
     int arp_order, arp_octaves, arp_swing, arp_clock, arp_restart, pad_strum;
     int wt[12], fm[13], wtfm[4];
@@ -126,6 +128,8 @@ static void instance_defaults(IpInst *in)
     in->pad_color = 64;
     in->pad_drift = 0;
     in->pad_fold = 0;
+    in->fold_bias = 0;
+    in->mod_targets = 0;
     in->pad_attack = 5;
     in->pad_release = 15;
     in->arp_mix = 0;
@@ -180,6 +184,20 @@ static IpInst *owner(uint32_t track)
             return &inst[i];
     return 0;
 }
+uint32_t instrument_mod_sound_family(const void *native_sound)
+{
+    uintptr_t sound = (uintptr_t)native_sound;
+    if (sound) {
+        for (uint32_t i = 0; i < IP_INSTANCES; ++i) {
+            volatile const uint32_t *admission = &ip_admission[i * 8];
+            if (admission[0] && !admission[6] && admission[1] == sound &&
+                inst[i].track < MI_TRACKS && inst[i].track == ip_tracks[i])
+                return (uint32_t)inst[i].pad_family;
+        }
+    }
+    return UINT32_MAX;
+}
+
 int instrument_track_owned(uint32_t track)
 {
     return for_track(track) != 0;
@@ -525,22 +543,13 @@ static int quarantined(const IpInst *in)
 static void preset_snapshot(const IpInst *in, CpPreset *p)
 {
     uint32_t sr = dkrt_irq_mask();
-    uint16_t v[16] = {(uint16_t)in->type,
-                      (uint16_t)in->voicing,
-                      (uint16_t)in->pad_color,
-                      (uint16_t)in->pad_drift,
-                      (uint16_t)in->pad_strum,
-                      (uint16_t)in->arp_mix,
-                      (uint16_t)in->arp_rate,
-                      (uint16_t)in->arp_order,
-                      (uint16_t)(in->arp_octaves + 3),
-                      (uint16_t)in->arp_gate,
-                      (uint16_t)in->arp_swing,
-                      (uint16_t)in->arp_restart,
-                      (uint16_t)in->pad_fold,
-                      0,
-                      (uint16_t)in->pad_attack,
-                      (uint16_t)in->pad_release};
+    uint16_t v[16] = {
+        (uint16_t)in->type,       (uint16_t)in->voicing,   (uint16_t)in->pad_color,
+        (uint16_t)in->pad_drift,  (uint16_t)in->pad_strum, (uint16_t)in->arp_mix,
+        (uint16_t)in->arp_rate,   (uint16_t)in->arp_order, (uint16_t)(in->arp_octaves + 3),
+        (uint16_t)in->arp_gate,   (uint16_t)in->arp_swing, (uint16_t)in->arp_restart,
+        (uint16_t)in->pad_fold,   in->fold_bias,           (uint16_t)in->pad_attack,
+        (uint16_t)in->pad_release};
     for (uint32_t i = 0; i < 16; ++i)
         p->control[i] = v[i];
     for (uint32_t i = 0; i < 12; ++i)
@@ -556,6 +565,7 @@ static void preset_snapshot(const IpInst *in, CpPreset *p)
     p->sync_window = in->sync_window;
     p->sync_env = in->sync_env;
     p->sync_waveform = in->sync_waveform;
+    p->mod_targets = in->mod_targets;
     p->mode = (uint8_t)in->mode;
     p->clock = CP_ARP_CLOCK;
     p->shape.count = in->shape.count;
@@ -630,6 +640,11 @@ static int src_encoder_raw(uint32_t token, uint32_t encoder, int32_t detents, ui
         break;
     case CP_FOLD:
         cur->pad_fold = v;
+        break;
+    case CS_FOLD_BIAS1:
+    case CS_FOLD_BIAS2:
+    case CS_FOLD_BIAS3:
+        cur->fold_bias = s->value[CP_FOLD_BIAS];
         break;
     case CP_ARP_MIX:
         cur->arp_mix = v;
@@ -932,6 +947,8 @@ static void preset_apply_locked(IpInst *in, const CpPreset *p)
     in->pad_color = p->control[CP_COLOR];
     in->pad_drift = p->control[CP_DRIFT];
     in->pad_fold = p->control[CP_FOLD];
+    in->fold_bias = p->control[CP_FOLD_BIAS];
+    in->mod_targets = p->mod_targets;
     in->pad_strum = p->control[CP_STRUM];
     in->arp_mix = p->control[CP_ARP_MIX];
     in->arp_rate = p->control[CP_RATE];
@@ -994,8 +1011,9 @@ static int same_state(const CpPreset *a, const CpPreset *b)
         if (a->fm[n] != b->fm[n])
             return 0;
     if (a->family != b->family || a->mode != b->mode || a->shape.count != b->shape.count ||
-        a->sync_amount != b->sync_amount || a->sync_shape != b->sync_shape ||
-        a->sync_window != b->sync_window || a->sync_env != b->sync_env ||
+        a->mod_targets != b->mod_targets || a->sync_amount != b->sync_amount ||
+        a->sync_shape != b->sync_shape || a->sync_window != b->sync_window ||
+        a->sync_env != b->sync_env ||
         a->sync_waveform.source_shape != b->sync_waveform.source_shape ||
         a->sync_waveform.source_pw != b->sync_waveform.source_pw ||
         a->sync_waveform.carrier_pw != b->sync_waveform.carrier_pw ||
@@ -1014,6 +1032,57 @@ static int sa_owned(uint32_t i, uintptr_t sound)
     return sound && a[0] && !a[6] && a[1] == sound && type &&
            *(const volatile uint8_t *)(sound + 0xa2) == type;
 }
+extern void ip_mod_mirror_set(int32_t value, uint32_t track, uint32_t index);
+
+static volatile uint16_t *mod_dest(uintptr_t sound, uint32_t lfo)
+{
+    return (volatile uint16_t *)(sound + 0x14 + 2u * instrument_mod_dest_index(lfo));
+}
+
+/* Change just the native LFO parameter; a full Sound refresh also writes
+ * unrelated values that might have active sequencer locks. */
+static void mod_write(uintptr_t sound, uint32_t track, uint32_t lfo, uint16_t raw)
+{
+    *mod_dest(sound, lfo) = raw;
+    ip_mod_mirror_set(raw, track, instrument_mod_dest_index(lfo));
+}
+
+static void mod_restore(uint32_t i, uintptr_t sound, uint32_t routes)
+{
+    if (!sa_owned(i, sound))
+        return;
+    for (uint32_t lfo = 0; lfo < IM_LFOS; ++lfo) {
+        uint32_t target = instrument_mod_route(routes, lfo);
+        uint16_t raw = *mod_dest(sound, lfo);
+        uint16_t next = raw;
+        if (target && target < IM_TARGET_COUNT)
+            next = instrument_mod_raw(lfo, target);
+        else if (instrument_mod_raw_target(lfo, raw))
+            next = 0; /* None */
+        if (next != raw)
+            mod_write(sound, inst[i].track, lfo, next);
+    }
+}
+
+/* The native picker owns the raw DEST parameter (including preview/cancel).
+ * Follow its explicit target IDs in the Sound association. Legacy native
+ * assignments retain their raw words and are interpreted per audio frame. */
+static void mod_follow_locked(uint32_t i, uintptr_t sound)
+{
+    if (!sa_owned(i, sound))
+        return;
+    IpInst *in = &inst[i];
+    uint32_t targets = 0;
+    for (uint32_t lfo = 0; lfo < IM_LFOS; ++lfo) {
+        uint32_t target = instrument_mod_raw_target(lfo, *mod_dest(sound, lfo));
+        targets = instrument_mod_replace(targets, lfo, target);
+    }
+    if (in->mod_targets != targets) {
+        in->mod_targets = targets;
+        cs_touch(SRC(in));
+    }
+}
+
 /* Publish instance i's state to its bound Sound if it changed and nothing
  * else has replaced that Sound since. owned: still admitted on it (else the
  * instance is leaving it, and the Sound must still carry the type). */
@@ -1049,8 +1118,12 @@ void instrument_sound_flush(uintptr_t lo, uintptr_t hi)
         return;
     for (uint32_t i = 0; i < IP_INSTANCES; ++i) {
         const IpSaBind *b = &sa_bind[i];
-        if (b->bound && b->sound >= lo && b->sound + SA_SOUND <= hi)
+        if (b->bound && b->sound >= lo && b->sound + SA_SOUND <= hi) {
+            uint32_t sr = dkrt_irq_mask();
+            mod_follow_locked(i, b->sound);
+            dkrt_irq_restore(sr);
             sa_publish(i, 1);
+        }
     }
 }
 /* UI task, after the admission step of instance i. */
@@ -1069,6 +1142,10 @@ static void sa_follow(uint32_t i)
     if (!owned || sa_slot(s, sound) < 0)
         return;
     if (same) {
+        sr = dkrt_irq_mask();
+        if (sa_seq(s, sound) == seq)
+            mod_follow_locked(i, sound);
+        dkrt_irq_restore(sr);
         sa_publish(i, 1);
         return;
     }
@@ -1090,9 +1167,11 @@ static void sa_follow(uint32_t i)
     preset_snapshot(&inst[i], &now);
     if (decoded && !same_state(&want, &now)) {
         sr = dkrt_irq_mask();
-        if (sa_owned(i, sound) && sa_seq(s, sound) == seq)
+        if (sa_owned(i, sound) && sa_seq(s, sound) == seq) {
             preset_apply_locked(&inst[i], &want);
-        else
+            if (from_work)
+                mod_restore(i, sound, want.mod_targets);
+        } else
             decoded = -1;
         dkrt_irq_restore(sr);
         if (decoded < 0)
@@ -1421,8 +1500,13 @@ static void preset_load(void *ctx, int32_t value)
     else
 #endif
         preset_apply_locked(in, &p);
-    if (!result)
+    if (!result) {
+#if defined(__m68k__)
+        uint32_t i = IDX(in);
+        mod_restore(i, ip_admission[i * 8 + 1], p.mod_targets);
+#endif
         preset_pending = 0;
+    }
     dkrt_irq_restore(sr);
     dk_ui_toast(ui(), result ? "LOAD REFUSED - RETRY" : "PRESET LOADED - PRESS NEW KEYS");
     if (preset_menu)
@@ -1703,16 +1787,50 @@ static void tick_instance(uint32_t i, const IpInst *ui)
     IpInst *in = &inst[i];
     cur = in;
     in->track = ip_tracks[i];
+    if (in->track >= MI_TRACKS) {
+        /* Freed: release the old track; keep the sound for the next track. */
+        if (in->phase) {
+            instrument_sound_suspend(i);
+            in->phase = 0;
+        }
+        return;
+    }
+    if (!healthy || quarantined(in)) {
+        if (in->phase == 2 || in->phase == 3)
+            instrument_sound_suspend(i);
+        return;
+    }
+    if (!in->phase)
+        in->phase = 1;
+    /* Another track's reset can cancel an in-flight configuration. If that
+     * happens while this instance is in phase 2, its commit will never arrive;
+     * restart the handshake rather than waiting forever for an applied bank. */
+    uint32_t reset_sr = dkrt_irq_mask();
+    if ((in->phase == 2 || in->phase == 3) &&
+        (mi_ledger.reset_mask || in->bound != in->track ||
+         (in->phase == 3 && !mi_transport.applied[in->bound]) ||
+         (in->phase == 2 && !mi_transport.applied[in->bound] &&
+          (!mi_transport.config_active || mi_transport.config_track != in->bound))))
+        instrument_sound_suspend(i);
+    dkrt_irq_restore(reset_sr);
+    {
+        int result = instrument_sound_prepare(i, in->phase == 1 && !mi_ledger.reset_mask);
+        if (result < 0)
+            instrument_sound_suspend(i);
+        else
+            in->prepared = (uint32_t)result;
+    }
+    sa_follow(i);
     /* The DSP bank and its presentation values come from one locked snapshot.
      * The same revision owns SRC pending markers and the audio configuration. */
     CpPreset current;
     src_requested(in, &current);
-    if (in == ui)
-        instrument_mod_publish(current.family);
     const CsState *s = SRC(in);
     const uint16_t *v = s->value;
+    if (in == ui)
+        instrument_mod_publish(current.family, v[CP_FOLD_BIAS]);
     uint32_t values[32] = {11 | ((uint32_t)current.mode << 8) | (s->native_tune << 16),
-                           current.family,
+                           current.family | (current.mod_targets << 8),
                            v[CP_COLOR],
                            v[CP_DRIFT],
                            v[CP_ATTACK],
@@ -1757,40 +1875,6 @@ static void tick_instance(uint32_t i, const IpInst *ui)
         if (track_keyboard_lanes[in->track])
             values[0] |= 0x2000u | (uint32_t)track_keyboard_lanes[in->track] << 11;
     }
-    if (in->track >= MI_TRACKS) {
-        /* Freed: release the old track; keep the sound for the next track. */
-        if (in->phase) {
-            instrument_sound_suspend(i);
-            in->phase = 0;
-        }
-        return;
-    }
-    if (!healthy || quarantined(in)) {
-        if (in->phase == 2 || in->phase == 3)
-            instrument_sound_suspend(i);
-        return;
-    }
-    if (!in->phase)
-        in->phase = 1;
-    /* Another track's reset can cancel an in-flight configuration. If that
-     * happens while this instance is in phase 2, its commit will never arrive;
-     * restart the handshake rather than waiting forever for an applied bank. */
-    uint32_t reset_sr = dkrt_irq_mask();
-    if ((in->phase == 2 || in->phase == 3) &&
-        (mi_ledger.reset_mask || in->bound != in->track ||
-         (in->phase == 3 && !mi_transport.applied[in->bound]) ||
-         (in->phase == 2 && !mi_transport.applied[in->bound] &&
-          (!mi_transport.config_active || mi_transport.config_track != in->bound))))
-        instrument_sound_suspend(i);
-    dkrt_irq_restore(reset_sr);
-    {
-        int result = instrument_sound_prepare(i, in->phase == 1 && !mi_ledger.reset_mask);
-        if (result < 0)
-            instrument_sound_suspend(i);
-        else
-            in->prepared = (uint32_t)result;
-    }
-    sa_follow(i);
     /* Bind DSP slot i to the instance's track before its first configuration
      * there. The reset ACK gates the submission below; the old track was
      * already released by the suspension that preceded this change. */

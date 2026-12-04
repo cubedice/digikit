@@ -70,6 +70,18 @@ pub mod input {
 }
 
 pub mod lfo {
+    // cf.lfo.fn.canopy_dest_mirror: no sig yet
+
+    // cf.lfo.fn.canopy_dest_popup_construct_stock: no sig yet
+
+    // cf.lfo.fn.canopy_dest_stock_map: no sig yet
+
+    // cf.lfo.fn.canopy_dest_vector_push: no sig yet
+
+    // cf.lfo.fn.canopy_dest_vector_release: no sig yet
+
+    // cf.lfo.fn.canopy_dest_weak_empty: no sig yet
+
     unsafe extern "C" {
         /// the edge-value table of mode 3, negative direction (7 longs, 28 bytes): DT2 0x402227b8, DN2 0x4020b7dc. core/lfo-table copies it with the added waves appended.
         #[link_name = "cf.lfo.data.edge_mode3_neg"]
@@ -197,6 +209,8 @@ pub mod machine {
     // cf.machine.fn.dispatch: no sig yet
 
     // cf.machine.fn.list.entry: no sig yet
+
+    // cf.machine.fn.mod_mirror_set: no sig yet
 
     // cf.machine.fn.name.long: no sig yet
 

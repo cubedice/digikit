@@ -6,7 +6,7 @@
 # (d0 = 0), `minus1` (d0 = -1) or `jmp:SYMBOL` (the stock handler or an image function, with the caller's arguments).
 # Changing the order or the count changes the layout: bump `version`.
 # Match the shared CpPreset Sound and track-keyboard layout.
-version = 8
+version = 10
 
 [[vector]]
 slot = "instrument_vec"
@@ -49,6 +49,11 @@ entries = [
     # core/fxview: the help view's draw (the header of a CANOPY track's SRC page while SRC is held: the source where a
     # sample's name would stand)
     ["ip_help_draw", "rts"],
+    # Native MOD destination picker and labels.
+    ["instrument_mod_sound_family", "minus1"],
+    ["instrument_mod_code", "zero"],
+    ["instrument_mod_target", "zero"],
+    ["instrument_mod_available", "zero"],
 ]
 
 [[vector]]
@@ -107,4 +112,7 @@ values = [
     "ip_mod_position", "ip_mod_scan_depth", "ip_mod_scan_rate", "ip_mod_timbre_env", "ip_mod_wtfm_depth", "ip_mod_wtfm_env",
     "ip_mod_fm_depth", "ip_mod_balance", "ip_mod_feedback", "ip_mod_fm_env", "ip_mod_fm_attack", "ip_mod_fm_release",
     "ip_mod_sync_amount", "ip_mod_sync_source_pw", "ip_mod_sync_carrier_pw", "ip_mod_sync_carrier_tune",
+    "ip_mod_fold_bias_1", "ip_mod_fold_bias_2", "ip_mod_fold_bias_3",
+    "ip_mod_fold", "ip_mod_wt_attack", "ip_mod_wt_release", "ip_mod_wt_velocity", "ip_mod_wtfm_ratio",
+    "ip_mod_fm_ratio_a", "ip_mod_fm_ratio_b", "ip_mod_fm_decay", "ip_mod_fm_sustain", "ip_mod_fm_velocity", "ip_mod_sync_window",
 ]

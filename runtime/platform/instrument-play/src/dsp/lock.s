@@ -209,7 +209,7 @@ _iv_lock_source_copy:
     IF EQ JUMP _iv_lock_source_sound_fold;
     R2 = 2;
     COMP(R5, R2);
-    IF GE JUMP _iv_lock_source_has;
+    IF GE JUMP _iv_lock_source_sound_extended;
     R0 = DM(8, I1);
     R5 = PASS R5;
     IF NE JUMP _iv_lock_source_sound_high;
@@ -229,6 +229,16 @@ _iv_lock_source_sound_fold:
     R2 = R2 OR R3;
     DM(6, I2) = R2;
     R0 = FEXT R0 BY 0:7;
+    JUMP _iv_lock_source_has;
+_iv_lock_source_sound_extended:
+    // Sound-only bytes in source[5] and source[6] are separate from timbre.
+    R2 = 5;
+    R2 = R5 - R2;
+    IF LT JUMP _iv_lock_source_has;
+    R3 = 1;
+    COMP(R2, R3);
+    IF GT JUMP _iv_lock_source_has;
+    R0 = FEXT R0 BY 0:8;
 _iv_lock_source_has:
     R1 = DM(_iv_lock_source_flag);
     R1 = PASS R1;
@@ -327,6 +337,33 @@ _iv_lock_source_store:
     R0 = 17;
     COMP(R5, R0);
     IF LT JUMP _iv_lock_source_copy;
+    R0 = DM(_iv_lock_sound_flag);
+    R0 = PASS R0;
+    IF EQ JUMP _iv_lock_stage_done;
+    // The last private source word's high half is discarded by wave-bank
+    // copying. Store the biases there without growing the slot or wire.
+    R2 = DM(10, I1);
+    R2 = FEXT R2 BY 24:8;
+    R3 = DM(11, I1);
+    R3 = FEXT R3 BY 8:8;
+    R3 = LSHIFT R3 BY 8;
+    R2 = R2 OR R3;
+    // Only -15..+15 are valid. Refuse the unused -16 code in each field.
+    R1 = 16;
+    R3 = FEXT R2 BY 0:5;
+    COMP(R3, R1);
+    IF EQ JUMP _iv_lock_bad;
+    R3 = FEXT R2 BY 5:5;
+    COMP(R3, R1);
+    IF EQ JUMP _iv_lock_bad;
+    R3 = FEXT R2 BY 10:5;
+    COMP(R3, R1);
+    IF EQ JUMP _iv_lock_bad;
+    R2 = LSHIFT R2 BY 16;
+    R3 = DM(0, I2);
+    R3 = R3 OR R2;
+    DM(0, I2) = R3;
+_iv_lock_stage_done:
     R0 = 1;
     DM(_iv_lock_staged) = R0;
 _iv_lock_ok:
@@ -432,6 +469,8 @@ _iv_lock_overlay_sound:
     R10 = FEXT R0 BY 4:7;
     // Sound-wide controls are the final word after 17 source values.
     R9 = DM(18, I0);
+    R11 = DM(17, I0);
+    R11 = LSHIFT R11 BY -16;
     I0 = _iv_lock_controls;
     R0 = DM(0, I0);
     R1 = FEXT R0 BY 0:8;
@@ -443,6 +482,11 @@ _iv_lock_overlay_sound:
     R1 = LSHIFT R1 BY 16;
     R1 = R1 OR R10;
     DM(28, I0) = R1;
+    R1 = DM(29, I0);
+    R1 = LSHIFT R1 BY -16;
+    R1 = LSHIFT R1 BY 16;
+    R1 = R1 OR R11;
+    DM(29, I0) = R1;
 _iv_lock_overlay_sound_tune:
     R0 = FEXT R0 BY 0:16;
     R8 = LSHIFT R8 BY 16;

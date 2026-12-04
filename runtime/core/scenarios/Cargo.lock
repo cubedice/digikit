@@ -68,6 +68,9 @@ dependencies = [
 [[package]]
 name = "dkrt-sdk"
 version = "0.1.0"
+dependencies = [
+ "dkheader",
+]
 
 [[package]]
 name = "dkrt-svc-bitmap"

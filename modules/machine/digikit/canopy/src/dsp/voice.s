@@ -1860,8 +1860,11 @@ _cp_post_ramp_last:
 .VAR _cp_render_count = 6;
 
 
-// CPSB word 28 low half holds FOLD. The active bank follows engine fades.
-// Controller word 63 (instance word 127) keeps the previous block endpoint.
+// CPSB word 28 low half holds FOLD. Word 29 low holds three signed
+// five-bit stage biases, plus the MOD bank selector in bit 15.
+// The active bank follows engine fades.
+// Controller words 61 and 63 (instance words 125 and 127) remember the
+// previous bias and FOLD endpoints for the current instrument.
 .SECTION/PM seg_pmco;
 .GLOBAL _cp_fold_prepare;
 .GLOBAL _cp_fold_block;
@@ -1895,15 +1898,70 @@ _cp_fold_prepare:
     DM(_cp_fold_active) = R2;
     DM(_cp_fold_start) = F1;
     DM(_cp_fold_end) = F0;
+    R7 = DM(29,I1);
+    R7 = FEXT R7 BY 0:15;
+    R8 = DM(125,I0);
+    DM(125,I0) = R7;
+    R9 = PASS R9; // quiet blocks remember settings without building a ramp
+    IF NE RTS;
+    CALL _cp_fold_unpack_bias;
+    I0 = _cp_fold_bias;
+    DM(0,I0) = F0;
+    DM(1,I0) = F1;
+    DM(2,I0) = F2;
+    R0 = 0;
+    DM(_cp_fold_slew) = R0;
+    COMP(R7,R8);
+    IF EQ RTS;
+
+    // All voices share one ramp. FM reads all 64 rows at 2x.
+    // The 1x sources read the second row of each pair.
+    R0 = 1;
+    DM(_cp_fold_slew) = R0;
+    R7 = R8;
+    CALL _cp_fold_unpack_bias;
+    F3 = DM(0,I0);
+    F4 = DM(1,I0);
+    F5 = DM(2,I0);
+    F3 = F3 - F0;
+    F4 = F4 - F1;
+    F5 = F5 - F2;
+    F6 = 0.015625;
+    F3 = F3 * F6;
+    F4 = F4 * F6;
+    F5 = F5 * F6;
+    F0 = F0 + F3;
+    I0 = _cp_fold_bias_ramp;
+    LCNTR = 64, DO _cp_fold_bias_last UNTIL LCE;
+    F1 = F1 + F4, DM(I0,M6) = F0;
+    F2 = F2 + F5, DM(I0,M6) = F1;
+_cp_fold_bias_last:
+    F0 = F0 + F3, DM(I0,M6) = F2;
+    RTS;
+
+_cp_fold_unpack_bias:
+    R3 = -15; // reserve -16 without allowing excess bias at a reflection
+    R4 = -6; // 1/64 of the normalized input per step
+    R0 = LSHIFT R7 BY 27; R0 = ASHIFT R0 BY -27;
+    R0 = MAX(R0,R3);
+    F0 = FLOAT R0 BY R4;
+    R1 = LSHIFT R7 BY 22; R1 = ASHIFT R1 BY -27;
+    R1 = MAX(R1,R3);
+    F1 = FLOAT R1 BY R4;
+    R2 = LSHIFT R7 BY 17; R2 = ASHIFT R2 BY -27;
+    R2 = MAX(R2,R3);
+    F2 = FLOAT R2 BY R4;
     RTS;
 
 _cp_fold_clear:
+    DM(125,I0) = R0;
     DM(127,I0) = R0;
     RTS;
 
 // Fold one voice before amplitude and summing. I1/M4 walk the raw samples,
 // R1 counts them, F2 is 1/R1, and F0 is the oscillator bandwidth estimate
-// in cycles per render sample. Caller owns the DAG and selects 1x or 2x.
+// in cycles per render sample. Caller owns the sample DAG and selects 1x
+// or 2x. I0 is scratch (L0=0).
 // Taper depth from roughly 0.009 to 0.045 cycles/sample and bypass the
 // pass above that range. FM runs at double rate with its existing halfband after FOLD.
 _cp_fold_block:
@@ -1925,13 +1983,29 @@ _cp_fold_block:
     F5 = F5 * F0;
     F5 = F5 * F2;
 
+    R0 = M0;
+    DM(_cp_fold_keep_m0) = R0;
+    R0 = DM(_cp_fold_slew);
+    R0 = PASS R0;
+    IF NE JUMP _cp_fold_ramped;
+    I0 = _cp_fold_bias;
+    M0 = 0;
+    JUMP _cp_fold_bias_ready;
+_cp_fold_ramped:
+    I0 = _cp_fold_bias_ramp;
+    M0 = 3;
+    R0 = 64;
+    COMP(R1,R0);
+    IF EQ JUMP _cp_fold_bias_ready;
+    MODIFY(I0,3) (NW);
+    M0 = 6;
+_cp_fold_bias_ready:
+    MODIFY(I0,2) (NW);
     F3 = 0.0125; // first stage input bias follows the shared drive
     F2 = 1.25; // include BLEP overshoot without leaving the first reflection range
     F6 = 0.5;
-    F8 = -1.0;
     F9 = 0.29;
     F10 = 0.1175;
-    F11 = -1.25;
     F12 = 0.2175;
     F15 = 3.0;
     LCNTR = R1, DO _cp_fold_last UNTIL LCE;
@@ -1940,15 +2014,14 @@ _cp_fold_block:
     // A single reflection has the transfer 2 * clamp(x, -1, 1) - x.
     // Round the peaks with x * (3 - x*x) / 2. The next gain includes
     // the factor of 1/2 so each stage stays normalized.
-    F0 = F4 * F9;
-    F0 = F0 + F7;
-    F14 = MAX(F13,F11);
-    F14 = MIN(F14,F2);
+    F0 = F4 * F9, F1 = DM(-2,I0);
+    F0 = F0 + F7, F8 = DM(-1,I0);
+    F14 = CLIP F13 BY F2;
     F0 = F0 * F14;
-    F14 = F4 * F3;
+    F14 = F4 * F3, F11 = DM(I0,M0);
     F0 = F0 + F14;
-    F14 = MIN(F0,F7);
-    F14 = MAX(F14,F8);
+    F0 = F0 + F1;
+    F14 = CLIP F0 BY F7;
     F14 = F14 + F14;
     F0 = F14 - F0;
     F14 = F0 * F0;
@@ -1960,16 +2033,16 @@ _cp_fold_block:
     F14 = F4 * F10;
     F14 = F14 + F6;
     F0 = F0 * F14;
-    F14 = MIN(F0,F7);
-    F14 = MAX(F14,F8);
+    F0 = F0 + F8;
+    F14 = CLIP F0 BY F7;
     F14 = F14 + F14;
     F0 = F14 - F0;
 
     F14 = F4 * F12;
     F14 = F14 + F7;
     F0 = F0 * F14;
-    F14 = MIN(F0,F7);
-    F14 = MAX(F14,F8);
+    F0 = F0 + F11;
+    F14 = CLIP F0 BY F7;
     F14 = F14 + F14;
     F0 = F14 - F0;
     F14 = F0 * F0;
@@ -1985,9 +2058,15 @@ _cp_fold_block:
     F0 = F0 + F13;
 _cp_fold_last:
     DM(I1,M4) = F0;
+    R0 = DM(_cp_fold_keep_m0);
+    M0 = R0;
     RTS;
 
 .SECTION/DM seg_dmda;
 .VAR _cp_fold_active = 0;
 .VAR _cp_fold_start = 0;
 .VAR _cp_fold_end = 0;
+.PKBSS _cp_fold_bias, 12;
+.PKBSS _cp_fold_bias_ramp, 768;
+.VAR _cp_fold_slew = 0;
+.VAR _cp_fold_keep_m0 = 0;

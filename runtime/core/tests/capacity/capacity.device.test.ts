@@ -35,9 +35,9 @@ import {
  * inferred-needs; port of tools/patchkit/pk_digikit_capacity.py and tools/patchkit/pk_capacity.py). The pure limit logic is unit-tested in dkrt-sdk
  * (capacity.rs, sticky.rs); these tests load synthetic modules (`patchkit synth-dkm`) and real ones through the real loader:
  *
- * - full set: one module per limit takes it to the last unit (machine types, parameter and page rows, voice rows, the DSP area to its last whole granule,
- *   the arena to the last byte), and the next module of each kind is refused with the limit's own code. ColdFire only, then coupled with a real reference
- *   module whose DSP bytes in L2 are compared with its packed image.
+ * - full set: one module per limit takes it to the last unit (machine types, parameter rows, voice rows, the DSP area to its last whole granule,
+ *   the arena to the last byte), and the next module of each kind is refused with the limit's own code. Page-row devices use a page per machine.
+ *   The coupled run compares a reference module's DSP bytes in L2 with its packed image.
  * - files and arena: a file of the staging buffer's size loads and one 4 bytes over does not (a repeated module name, E_LOADED, is a host test: `loader/tests.rs`); a bss that fills the arena, one above it.
  */
 
@@ -55,7 +55,7 @@ async function synthEntries(rig: CardRig, tag: string, mods: { spec: SynthSpec; 
 
 // ---- the full set: every limit used at once ------------------------------------------------------------------------------------
 
-/** Every voice row has an owner, every machine type is in use, every row of CAPACITY is used up, and no whole DSP granule is free. */
+/** Every machine and voice row is in use. The fixture claims each machine's page row and fills parameter rows and DSP space. */
 function expectFull(
   g: Geometry,
   mods: DkModule[],
@@ -77,8 +77,8 @@ function expectFull(
   ).toEqual(Array.from({ length: g.machineRows }, (_, i) => g.typeFirst + i));
   expect(
     ['MACHINE_ROWS', 'VOICE_ROWS', 'PARAM_ROWS', 'PAGE_ROWS'].map((k) => cap[k]!.used),
-    'CAPACITY counts every machine, voice, parameter and page row as used',
-  ).toEqual([g.machineRows, g.machineRows, g.paramRows, g.pageRows]);
+    'CAPACITY counts the full machine, voice and parameter rows, and one page row per machine where supported',
+  ).toEqual([g.machineRows, g.machineRows, g.paramRows, g.pageRows > 0 ? g.machineRows : 0]);
   expect(cap.DSP_AREA!.largest, 'the DSP area is full but for the range the services leave').toBeLessThanOrEqual(dspLargest);
 }
 
@@ -192,7 +192,7 @@ const REFERENCE = 'test/dyn-fx-gain';
 
 cardRigs('capacity, coupled', { dsp: 'sharc', roots: COUPLED_ROOTS, hold: true, symbols: SYMBOLS }, (rig) => {
   test(
-    'full set behind a real module: the reference keeps its ranges and its DSP bytes in L2, every row is used up',
+    'full set behind a real module: fill machine and voice rows and preserve the reference DSP bytes in L2',
     async () => {
       await rig.first();
       const refFile = moduleArtifact(rig.device, REFERENCE);

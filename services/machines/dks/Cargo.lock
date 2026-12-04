@@ -30,7 +30,7 @@ dependencies = [
 name = "dkrt-sdk"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
 ]
 
 [[package]]

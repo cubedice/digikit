@@ -1613,6 +1613,670 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400da03c",
+            "len": 2
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_lfo_canopy_dest_mirror",
+        "rust": "dkfw::lfo::canopy_dest_mirror"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Map a logical parameter descriptor to its native Sound-array mirror.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.lfo.fn.canopy_dest_mirror",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 0
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x401b1314",
+            "len": 2
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_lfo_canopy_dest_popup_construct_stock",
+        "rust": "dkfw::lfo::canopy_dest_popup_construct_stock"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Construct the stock shared grouped modulation destination popup.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.lfo.fn.canopy_dest_popup_construct_stock",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 0
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003a928",
+            "len": 2
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_lfo_canopy_dest_stock_map",
+        "rust": "dkfw::lfo::canopy_dest_stock_map"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "SoundParameterSet virtual method 20, which maps a native mirror to the parameter descriptor for the Sound.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.lfo.fn.canopy_dest_stock_map",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 0
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x401a4b80",
+            "len": 2
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_lfo_canopy_dest_vector_push",
+        "rust": "dkfw::lfo::canopy_dest_vector_push"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Push a logical parameter descriptor into a native vector, growing the allocation when needed.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.lfo.fn.canopy_dest_vector_push",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 0
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40197d26",
+            "len": 2
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_lfo_canopy_dest_vector_release",
+        "rust": "dkfw::lfo::canopy_dest_vector_release"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Release the stock shared ownership of a temporary descriptor vector.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.lfo.fn.canopy_dest_vector_release",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 0
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x401b11d4",
+            "len": 2
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_lfo_canopy_dest_weak_empty",
+        "rust": "dkfw::lfo::canopy_dest_weak_empty"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Test whether the native destination view's weak pointer is empty.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.lfo.fn.canopy_dest_weak_empty",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 0
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003da42"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Before sorting the native destination vector, add the current CANOPY voice's logical parameter descriptors. A3 owns the vector and A5 is its parameter set.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "before",
+      "name": "cf.lfo.hook.canopy_dest_append",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "a3",
+          "a5"
+        ]
+      },
+      "site": "cf.lfo.site.canopy_dest_append",
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400694f2"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Restore the original popup selector through the stock setter. A2 points to its native parameter and track context.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.lfo.hook.canopy_dest_cancel",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "a2",
+          "d2"
+        ]
+      },
+      "site": "cf.lfo.site.canopy_dest_cancel",
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400c90b0"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Encode a group jump's chosen descriptor as a full DEST word. A0 points to the descriptor and A6 holds the LFO mask.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.lfo.hook.canopy_dest_group_encode",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "a0",
+          "a6"
+        ]
+      },
+      "site": "cf.lfo.site.canopy_dest_group_encode",
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400c8f52"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Find the current descriptor for FUNC plus DEST group jumps using the full raw word.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.lfo.hook.canopy_dest_group_lookup",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "a2",
+          "a6"
+        ]
+      },
+      "site": "cf.lfo.site.canopy_dest_group_lookup",
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400c9050"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Keep the original full DEST word when a group jump cannot move farther.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.lfo.hook.canopy_dest_group_stay",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "a6"
+        ]
+      },
+      "site": "cf.lfo.site.canopy_dest_group_stay",
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400c8b7e"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Resolve the full DEST word for the current MOD encoder cell. D0 is the raw word and A2 the parameter set.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.lfo.hook.canopy_dest_label_lookup",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "d0",
+          "a2"
+        ]
+      },
+      "site": "cf.lfo.site.canopy_dest_label_lookup",
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4006ca14"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Commit the popup's opening value on the branch that constructs a new grouped destination view.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.lfo.hook.canopy_dest_popup_construct",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "site": "cf.lfo.site.canopy_dest_popup_construct",
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4006c84e"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Use the complete DEST word to select the current popup row and remember the raw value for cancellation. D0 has the raw selector and D3 the DEST parameter.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.lfo.hook.canopy_dest_popup_lookup",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "d0",
+          "d3",
+          "a2",
+          "a3",
+          "a6"
+        ]
+      },
+      "site": "cf.lfo.site.canopy_dest_popup_lookup",
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003dcde"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Encode the destination chosen by the stock parameter randomizer. A0 points to the logical-parameter vector and D3 is its chosen index.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.lfo.hook.canopy_dest_random_encode",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "a0",
+          "a6",
+          "d2",
+          "d3"
+        ]
+      },
+      "site": "cf.lfo.site.canopy_dest_random_encode",
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003def4"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Convert the iterator's chosen descriptor into a complete DEST word. A0 points to the chosen descriptor and A6 identifies the LFO mask.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.lfo.hook.canopy_dest_turn_encode",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "a0",
+          "a6"
+        ]
+      },
+      "site": "cf.lfo.site.canopy_dest_turn_encode",
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003de7e"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Resolve the live DEST word to its parameter descriptor before walking the list. D0 contains the unshifted word and A2 the parameter set.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.lfo.hook.canopy_dest_turn_lookup",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "d0",
+          "a2"
+        ]
+      },
+      "site": "cf.lfo.site.canopy_dest_turn_lookup",
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003dd88"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "At SoundParameterSet's destination validator, recognize a CANOPY destination carrying a stable target in the low byte.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "before",
+      "name": "cf.lfo.hook.canopy_dest_validate",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "site": "cf.lfo.site.canopy_dest_validate",
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x4010ded0"
@@ -1735,6 +2399,626 @@
       "subsystem": "lfo",
       "users": [
         "core/services/lfo"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003da42",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Before sorting the native destination vector, add the current CANOPY voice's logical parameter descriptors. A3 owns the vector and A5 is its parameter set.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.canopy_dest_append",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 160
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400694f2",
+            "len": 26
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Restore the original popup selector through the stock setter. A2 points to its native parameter and track context.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.canopy_dest_cancel",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 26,
+          "offset": 14
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4006950c",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The native MOD cancel continuation after resolving the complete selector word.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.canopy_dest_cancel_next",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 40
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400c90b0",
+            "len": 14
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Encode a group jump's chosen descriptor as a full DEST word. A0 points to the descriptor and A6 holds the LFO mask.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.canopy_dest_group_encode",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 14,
+          "offset": 416
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400c8f52",
+            "len": 12
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Find the current descriptor for FUNC plus DEST group jumps using the full raw word.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.canopy_dest_group_lookup",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 12,
+          "offset": 66
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400c8f5e",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The native MOD group lookup continuation after resolving the complete selector word.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.canopy_dest_group_lookup_next",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 78
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400c90ee",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The stock FUNC plus DEST group iterator's shared-vector cleanup.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.canopy_dest_group_return",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 478
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400c9050",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Keep the original full DEST word when a group jump cannot move farther.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.canopy_dest_group_stay",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 320
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400c8b7e",
+            "len": 14
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Resolve the full DEST word for the current MOD encoder cell. D0 is the raw word and A2 the parameter set.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.canopy_dest_label_lookup",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 14,
+          "offset": 72
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400c8b8c",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The native MOD label lookup continuation after resolving the complete selector word.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.canopy_dest_label_lookup_next",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 86
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4006ca14",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Commit the popup's opening value on the branch that constructs a new grouped destination view.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.canopy_dest_popup_construct",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 586
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4006c84e",
+            "len": 34
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Use the complete DEST word to select the current popup row and remember the raw value for cancellation. D0 has the raw selector and D3 the DEST parameter.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.canopy_dest_popup_lookup",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 34,
+          "offset": 132
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4006c870",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The native MOD popup lookup continuation after resolving the complete selector word.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.canopy_dest_popup_lookup_next",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 166
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003dcde",
+            "len": 18
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Encode the destination chosen by the stock parameter randomizer. A0 points to the logical-parameter vector and D3 is its chosen index.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.canopy_dest_random_encode",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 18,
+          "offset": 260
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003dcf2",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The stock parameter randomizer's shared-vector cleanup.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.canopy_dest_random_return",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 280
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003def4",
+            "len": 26
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Convert the iterator's chosen descriptor into a complete DEST word. A0 points to the chosen descriptor and A6 identifies the LFO mask.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.canopy_dest_turn_encode",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 26,
+          "offset": 144
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003de7e",
+            "len": 14
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Resolve the live DEST word to its parameter descriptor before walking the list. D0 contains the unshifted word and A2 the parameter set.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.canopy_dest_turn_lookup",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 14,
+          "offset": 26
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003de8c",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The native MOD turn lookup continuation after resolving the complete selector word.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.canopy_dest_turn_lookup_next",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 40
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003df10",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The stock DEST encoder iterator's common epilogue.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.canopy_dest_turn_return",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 172
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003dd88",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "At SoundParameterSet's destination validator, recognize a CANOPY destination carrying a stable target in the low byte.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.canopy_dest_validate",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 0
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/instrument-play"
       ],
       "was": []
     },
@@ -3430,6 +4714,40 @@
         "cf.machine.fn.list_entry",
         "cf.machines.list_entry"
       ]
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4002d7a4",
+            "len": 94
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_machine_mod_mirror_set",
+        "rust": "dkfw::machine::mod_mirror_set"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Write a single raw word to a stock live track mirror and invalidate a foreign cached Sound. Arguments are value, track, native mirror index.",
+      "file": "devices/fw/machine.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.machine.fn.mod_mirror_set",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 94
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/services/instrument"
+      ],
+      "was": []
     },
     {
       "at": {
@@ -39078,9 +40396,9 @@
       "name": "input"
     },
     {
-      "count": 23,
+      "count": 61,
       "cpu": "cf",
-      "file": "devices/fw/lfo.toml",
+      "file": "devices/fw/canopy-mod.toml",
       "meaning": "the LFO tick, its wave function table and the wave parameter readers",
       "name": "lfo"
     },
@@ -39092,7 +40410,7 @@
       "name": "link"
     },
     {
-      "count": 112,
+      "count": 113,
       "cpu": "cf",
       "file": "devices/fw/machine.toml",
       "meaning": "the machine framework: dispatch, names, per-type tables, the run-time registry",

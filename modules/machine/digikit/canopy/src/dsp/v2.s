@@ -478,12 +478,14 @@ _cv_effective_controls:
     IF LT JUMP _cv_bad;
     COMP(R0, R1);
     IF GT JUMP _cv_bad;
+    // Older schemas still require zero in the unused low halfword.
     R0 = DM(29, I0);
+    R1 = 11;
+    COMP(R2, R1);
+    IF EQ JUMP _cv_fold_controls;
     R0 = PASS R0;
-    IF LT JUMP _cv_bad;
-    R1 = 0;
-    COMP(R0, R1);
-    IF GT JUMP _cv_bad;
+    IF NE JUMP _cv_bad;
+_cv_fold_controls:
     R0 = DM(18, I0);
     R1 = DM(2, I0);
     COMP(R0, R1);
@@ -967,8 +969,6 @@ _cv_seeded:
     R8 = DM(_cv_input);
     CALL _wt_prepare;
     R4 = DM(_cv_state);
-    CALL _cp_fold_prepare;
-    R4 = DM(_cv_state);
     R8 = DM(_cv_input);
     CALL _cs_prepare;
     // Prove both lanes empty after events and strum. Delayed voices can
@@ -1015,6 +1015,7 @@ _cv_seeded:
     IF NE JUMP _cv_render_voices;
     R9 = 1;
     DM(_cv_quiet) = R9;
+    CALL _cp_fold_prepare;
     CALL _cp_post_init;
     R0 = DM(_cv_input);
     I2 = R0;
@@ -1026,6 +1027,7 @@ _cv_quiet_last:
     DM(_cv_pad_active) = R0;
     JUMP _cv_render_arp;
 _cv_render_voices:
+    CALL _cp_fold_prepare;
     CALL _cp_post_init;
     R4 = DM(_cv_state);
     CALL _ca_prepare;

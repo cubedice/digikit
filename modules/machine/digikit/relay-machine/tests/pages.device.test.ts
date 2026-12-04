@@ -435,7 +435,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     expect(await motor(),'C on SETUP cannot stop the tape').toBe(1);
     await transport('STOP','stock STOP parks the tape on SETUP');
     await rt.ui.wait({
-      state: screenRows, done: rows => rows.slice(35, 40).every(row => !row.slice(57, 82).includes('1')),
+      state: screenRows, done: (rows: string[]) => rows.slice(35, 40).every(row => !row.slice(57, 82).includes('1')),
       what: 'the second page keeps the space between the knob rows clear', withinMs: 1000,
     });
     await shot(session,artifacts,'setup');

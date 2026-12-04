@@ -6,8 +6,8 @@
 #define DK_INSTRUMENT_SEAM_H
 #include <stdint.h>
 #define IP_SEAM_MAGIC 0x49505331u
-#define IP_SEAM_VERSION 8u
-#define IP_SEAM_WORDS 74u
+#define IP_SEAM_VERSION 10u
+#define IP_SEAM_WORDS 88u
 #define IPX_cp_decode 3u
 #define IPX_cp_encode 4u
 #define IPX_cp_fm_defaults 5u
@@ -79,6 +79,20 @@
 #define IPX_ip_mod_sync_source_pw 71u
 #define IPX_ip_mod_sync_carrier_pw 72u
 #define IPX_ip_mod_sync_carrier_tune 73u
+#define IPX_ip_mod_fold_bias_1 74u
+#define IPX_ip_mod_fold_bias_2 75u
+#define IPX_ip_mod_fold_bias_3 76u
+#define IPX_ip_mod_fold 77u
+#define IPX_ip_mod_wt_attack 78u
+#define IPX_ip_mod_wt_release 79u
+#define IPX_ip_mod_wt_velocity 80u
+#define IPX_ip_mod_wtfm_ratio 81u
+#define IPX_ip_mod_fm_ratio_a 82u
+#define IPX_ip_mod_fm_ratio_b 83u
+#define IPX_ip_mod_fm_decay 84u
+#define IPX_ip_mod_fm_sustain 85u
+#define IPX_ip_mod_fm_velocity 86u
+#define IPX_ip_mod_sync_window 87u
 #ifdef DK_SERVICE
 extern volatile uint32_t ip_img[IP_SEAM_WORDS];
 #define IP_HAVE(f) (ip_img[IPX_##f] != 0)

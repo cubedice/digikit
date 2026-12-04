@@ -6,6 +6,12 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+/* cf.lfo.fn.canopy_dest_mirror: no sig yet */
+/* cf.lfo.fn.canopy_dest_popup_construct_stock: no sig yet */
+/* cf.lfo.fn.canopy_dest_stock_map: no sig yet */
+/* cf.lfo.fn.canopy_dest_vector_push: no sig yet */
+/* cf.lfo.fn.canopy_dest_vector_release: no sig yet */
+/* cf.lfo.fn.canopy_dest_weak_empty: no sig yet */
 /* the edge-value table of mode 3, negative direction (7 longs, 28 bytes): DT2 0x402227b8, DN2 0x4020b7dc. core/lfo-table copies it with the added waves appended. */
 extern const uint8_t dk_fw_lfo_edge_mode3_neg __asm__("cf.lfo.data.edge_mode3_neg");
 /* the edge-value table of mode 3, positive direction (7 longs, 28 bytes): DT2 0x4022279c, DN2 0x4020b7c0. core/lfo-table copies it with the added waves appended. */

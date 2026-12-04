@@ -14,6 +14,7 @@
 #include <stdint.h>
 #include "instances.h"
 #include "sound-persist.h"
+#include "src-mod.h"
 extern uint32_t dkrt_instrument_type(void);
 extern uint32_t dkrt_irq_mask(void);
 extern void dkrt_irq_restore(uint32_t);
@@ -23,7 +24,7 @@ extern void fw_free(uint8_t *);
 extern volatile uint32_t ip_kit_table_lit, ip_sound_pool_lit;
 
 /* Keep space for the original temporary pool after the native payload grows. */
-enum { SA_MEMORY = 0x23000 };
+enum { SA_MEMORY = 0x25a00 };
 static SaStore store;
 /* Nonzero once the store exists; the assembly hooks test it first. */
 volatile uint32_t ip_sa_ready;
@@ -130,8 +131,8 @@ void ip_sa_tick(void)
     dkrt_irq_restore(sr);
 }
 
-/* core/sound-watch's loader entry reserves 48 bytes for this payload (sound-watch.s). */
-_Static_assert(SR_BYTES <= 48, "Sound payload must fit the assembly loader frame");
+/* core/sound-watch reserves SR_CANOPY_KEEP bytes for this payload (sound-watch.s). */
+_Static_assert(SR_BYTES <= SR_CANOPY_KEEP, "Sound payload must fit the assembly loader frame");
 
 /* Sound loader: before the stock body, keep the record's extension. */
 void ip_sa_load_begin(uint32_t destination, uint32_t record, uint8_t *keep)
@@ -147,13 +148,35 @@ void ip_sa_load_begin(uint32_t destination, uint32_t record, uint8_t *keep)
  * none). A failed load wrote nothing and changes nothing. */
 void ip_sa_load_end(uint32_t destination, uint32_t result, const uint8_t *keep)
 {
-    if (!(result & 0xffu) || !destination || !ip_sa_ready)
+    if (!(result & 0xffu) || !destination)
         return;
     int present = sr_present(keep);
     uint32_t sr = dkrt_irq_mask();
-    sa_replaced(&store, destination, present ? keep : 0);
-    if (present)
-        ++ip_sa_info[4];
+    /* The stock loader has copied the packed low bytes. Neutralize the
+     * carriers in the live Sound before reopening instrument admission. */
+    uint32_t carriers = sr_carrier_count(keep[0]);
+    volatile uint16_t *base = (volatile uint16_t *)(uintptr_t)(destination + 0x14);
+    for (uint32_t i = 0; i < carriers; ++i)
+        base[sr_carrier_mirror(i)] = 0x4000;
+    if (keep[0] == SR_MOD_FORMAT) {
+        CpPreset saved;
+        if (!sr_decode(&saved, keep)) {
+            for (uint32_t lfo = 0; lfo < IM_LFOS; ++lfo) {
+                uint32_t target = instrument_mod_route(saved.mod_targets, lfo);
+                uint32_t dest = instrument_mod_dest_index(lfo);
+                /* The stock loader remaps the high byte and clears the low
+                 * one. Restore its tag only on our saved physical carrier. */
+                if (target && target < IM_TARGET_COUNT &&
+                    base[dest] == instrument_mod_raw(lfo, IM_NONE))
+                    base[dest] = instrument_mod_raw(lfo, target);
+            }
+        }
+    }
+    if (ip_sa_ready) {
+        sa_replaced(&store, destination, present ? keep : 0);
+        if (present)
+            ++ip_sa_info[4];
+    }
     dkrt_irq_restore(sr);
 }
 

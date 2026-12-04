@@ -56,43 +56,46 @@ void cv_note(char out[6], uint32_t note, int valid)
         out[at++] = (char)('0' + note / 12 - 1);
     out[at] = 0;
 }
-static const char *const labels[37] = {"CHORD",
-                                       "VOICING",
-                                       "COLOR",
-                                       "DRIFT",
-                                       "STRUM",
-                                       "ARP MIX",
-                                       "RATE",
-                                       "ORDER",
-                                       "OCTAVES",
-                                       "GATE",
-                                       "SWING",
-                                       "RESTART",
-                                       "WAVEFOLD",
-                                       "SOURCE",
-                                       "ATTACK",
-                                       "RELEASE",
-                                       "WAVE",
-                                       "POSITION",
-                                       "SCAN DEPTH",
-                                       "SCAN RATE",
-                                       "SCAN SHAPE",
-                                       "SCAN RESTART",
-                                       "SCAN CLOCK",
-                                       "TIMBRE ENV",
-                                       "TIMBRE ATTACK",
-                                       "TIMBRE RELEASE",
-                                       "VELOCITY",
-                                       "MOD WHEEL",
-                                       "WT FM DEPTH",
-                                       "WT FM RATIO",
-                                       "WT FM ENVELOPE",
-                                       "WT FM MOD WHEEL",
-                                       "TUNE",
-                                       "LEVEL",
-                                       "WAVE",
-                                       "",
-                                       ""};
+static const char *const labels[CS_FOLD_BIAS3 + 1] = {"CHORD",
+                                                      "VOICING",
+                                                      "COLOR",
+                                                      "DRIFT",
+                                                      "STRUM",
+                                                      "ARP MIX",
+                                                      "RATE",
+                                                      "ORDER",
+                                                      "OCTAVES",
+                                                      "GATE",
+                                                      "SWING",
+                                                      "RESTART",
+                                                      "WAVEFOLD",
+                                                      "SOURCE",
+                                                      "ATTACK",
+                                                      "RELEASE",
+                                                      "WAVE",
+                                                      "POSITION",
+                                                      "SCAN DEPTH",
+                                                      "SCAN RATE",
+                                                      "SCAN SHAPE",
+                                                      "SCAN RESTART",
+                                                      "SCAN CLOCK",
+                                                      "TIMBRE ENV",
+                                                      "TIMBRE ATTACK",
+                                                      "TIMBRE RELEASE",
+                                                      "VELOCITY",
+                                                      "MOD WHEEL",
+                                                      "WT FM DEPTH",
+                                                      "WT FM RATIO",
+                                                      "WT FM ENVELOPE",
+                                                      "WT FM MOD WHEEL",
+                                                      "TUNE",
+                                                      "LEVEL",
+                                                      "WAVE",
+                                                      "",
+                                                      "",
+                                                      "FOLD BIAS 1",
+                                                      "FOLD BIAS 2",
+                                                      "FOLD BIAS 3"};
 static const char *const fm_labels[12] = {
     "ALGORITHM", "CARRIER BALANCE", "PAIR A RATIO", "PAIR B RATIO", "FEEDBACK",    "FM ATTACK",
     "FM DECAY",  "FM SUSTAIN",      "FM RELEASE",   "FM ENVELOPE",  "FM VELOCITY", "FM MOD WHEEL"};
@@ -122,6 +125,8 @@ uint8_t cv_lock_mask(const CsState *s, const IlpSnapshot *locks)
 }
 static int pending(const CsState *s, uint32_t id)
 {
+    if (cs_is_fold_bias(id))
+        return !!(s->pending & (1u << CP_FOLD_BIAS));
     return id == CS_WAVE   ? !!s->pending
            : id == CS_TUNE ? !!s->native_tune_pending
                            : id < CP_CONTROLS && !!(s->pending & (1u << id));
@@ -198,6 +203,13 @@ static void value(char out[8], const CsState *s, uint32_t id, const char *tune, 
                                             "ORGAN", "METAL", "FM",   "SYNC"};
         uint32_t wave = cs_choice_value(s, id);
         text(out, 8, wave <= CP_WAVE_SYNC ? waves[wave] : "--");
+        return;
+    }
+    if (cs_is_fold_bias(id)) {
+        int bias = cp_fold_bias(s->value[CP_FOLD_BIAS], id - CS_FOLD_BIAS1);
+        if (bias)
+            *out++ = bias < 0 ? '-' : '+';
+        number(out, (uint32_t)(bias < 0 ? -bias : bias));
         return;
     }
     uint32_t n = s->value[id];
@@ -412,13 +424,13 @@ void cv_build_owner(CvDisplay *d, const CsState *s, const IsStatus *status, uint
         d->raw[i] = s->value[i];
     for (uint32_t i = 0; i < 8; ++i) {
         uint32_t id = cs_mapped_control(s, i);
-        if (id > CS_WAVE)
+        if (id > CS_FOLD_BIAS3)
             continue;
         static const char *const short_labels[] = {
-            "CHRD", "VOIC", "COLR", "DRFT", "STRM", "MIX",  "RATE", "ORDR", "OCTS",
-            "GATE", "SWNG", "RST",  "FOLD", "SRC",  "ATK",  "REL",  "TABL", "POS",
-            "DEP",  "RATE", "SHAP", "RST",  "CLK",  "ENV",  "ATK",  "REL",  "VEL",
-            "WHEL", "DEP",  "RAT",  "ENV",  "WHEL", "TUNE", "LEV",  "WAVE"};
+            "CHRD", "VOIC", "COLR", "DRFT", "STRM", "MIX",  "RATE", "ORDR", "OCTS", "GATE", "SWNG",
+            "RST",  "FOLD", "SRC",  "ATK",  "REL",  "TABL", "POS",  "DEP",  "RATE", "SHAP", "RST",
+            "CLK",  "ENV",  "ATK",  "REL",  "VEL",  "WHEL", "DEP",  "RAT",  "ENV",  "WHEL", "TUNE",
+            "LEV",  "WAVE", "",     "",     "BIA1", "BIA2", "BIA3", "MOD"};
         static const char *const fm_short[] = {"ALG", "BAL", "RTA", "RTB", "FDBK", "ATK",
                                                "DEC", "SUS", "REL", "ENV", "VEL",  "WHEL"};
         const char *short_label = d->family == CP_FAMILY_SYNC ? sync_label(id, 1) : 0;
@@ -441,16 +453,21 @@ void cv_build_owner(CvDisplay *d, const CsState *s, const IsStatus *status, uint
         if ((id < CS_TUNE || id >= CS_WAVE) &&
             (!fresh || !is_detail_confirmed(status, now) || pending(s, id)))
             d->pending |= (uint8_t)(1u << i);
-        if (id == CP_COLOR || id == CP_DRIFT || id == CP_ARP_MIX || id == CP_FOLD ||
-            (d->family == CP_FAMILY_SYNC &&
-             (id == CP_SYNC_WINDOW || id == CP_SYNC_CARRIER_TUNE || id == CP_SYNC_SOURCE_PW ||
-              id == CP_SYNC_CARRIER_PW || (id >= CP_SYNC_ATTACK && id <= CP_SYNC_ENV))) ||
-            (d->family == CP_FAMILY_WT &&
-             (id == CP_WT_POS || id == CP_WT_DEPTH || id == CP_WT_ATTACK || id == CP_WT_RELEASE ||
-              id == CP_WT_ENV || id == CP_WT_VELOCITY || id == CP_WTFM_DEPTH || id == CP_WTFM_ENV ||
-              id == CP_WTFM_WHEEL)) ||
-            (fm_mode(s) && id >= 16 && id < 28 && id != CP_FM_ALG && id != CP_FM_RTA &&
-             id != CP_FM_RTB)) {
+        if (cs_is_fold_bias(id)) {
+            d->rotary |= (uint8_t)(1u << i);
+            d->knob[i] = (uint8_t)((cs_choice_value(s, id) * 127 + CP_FOLD_BIAS_MAX) /
+                                   (2 * CP_FOLD_BIAS_MAX));
+        } else if (id == CP_COLOR || id == CP_DRIFT || id == CP_ARP_MIX || id == CP_FOLD ||
+                   (d->family == CP_FAMILY_SYNC &&
+                    (id == CP_SYNC_WINDOW || id == CP_SYNC_CARRIER_TUNE ||
+                     id == CP_SYNC_SOURCE_PW || id == CP_SYNC_CARRIER_PW ||
+                     (id >= CP_SYNC_ATTACK && id <= CP_SYNC_ENV))) ||
+                   (d->family == CP_FAMILY_WT &&
+                    (id == CP_WT_POS || id == CP_WT_DEPTH || id == CP_WT_ATTACK ||
+                     id == CP_WT_RELEASE || id == CP_WT_ENV || id == CP_WT_VELOCITY ||
+                     id == CP_WTFM_DEPTH || id == CP_WTFM_ENV || id == CP_WTFM_WHEEL)) ||
+                   (fm_mode(s) && id >= 16 && id < 28 && id != CP_FM_ALG && id != CP_FM_RTA &&
+                    id != CP_FM_RTB)) {
             uint32_t max = id >= CP_WT_TABLE ? cs_choice_max(s, id) : 127;
             uint32_t min =
                 d->family == CP_FAMILY_SYNC && (id == CP_SYNC_SOURCE_PW || id == CP_SYNC_CARRIER_PW)
@@ -537,7 +554,7 @@ void cv_build_owner(CvDisplay *d, const CsState *s, const IsStatus *status, uint
         d->focused = 1;
         d->highlight = 0;
         uint32_t id = s->focus_id;
-        if (id <= CS_WAVE) {
+        if (id <= CS_FOLD_BIAS3) {
             text(d->heading, 22, label(s, id));
             uint32_t at = length(d->heading, 21);
             d->heading[at++] = ' ';

@@ -2,7 +2,7 @@
 /// The name of the image table (`[[info]]` of core/track-keyboard).
 pub const INFO: &str = "tk_image";
 pub const MAGIC: u32 = 0x544b5331;
-pub const VERSION: u32 = 15;
+pub const VERSION: u32 = 16;
 /// Words of the table: magic, version, count, then one per name.
 pub const WORDS: usize = 110;
 /// The words that must not be 0 (functions and data of the adapter itself).

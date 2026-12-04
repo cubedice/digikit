@@ -214,6 +214,11 @@ static void load_preset_source(IsnSnapshot *snapshot, const CpPreset *saved, uin
     /* Every family's third upper halfword fits in seven bits. Its spare
      * bits carry the Sound's fold through the unchanged trigger sideband. */
     snapshot->source[3] |= (uint16_t)(saved->control[CP_FOLD] << 7);
+    /* Source slots 5 and 6 fit in a byte for all three voice families. The
+     * upper bytes carry the fold biases and MOD bank for a locked Sound. */
+    uint16_t bias = p[CP_FOLD_BIAS];
+    snapshot->source[5] |= (uint16_t)(bias << 8);
+    snapshot->source[6] |= bias & 0xff00u;
 }
 
 static bool prepare_seed(uint8_t track, TkParams *params, TkRecipe *recipe, TkSeed *seed,

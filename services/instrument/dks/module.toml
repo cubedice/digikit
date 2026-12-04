@@ -85,6 +85,7 @@ place = "cf.expansion"
 # The firmware names of the moved C (the aliases core/instrument-play used), as imports `patchkit bind` resolves for the user's firmware.
 [object.externs]
 ip_kit = "cf.project.fn.active_kit"
+ip_mod_mirror_set = "cf.machine.fn.mod_mirror_set"
 ip_lock_clear = "cf.page.site.instrument_lock_clear"
 ip_lock_get = "cf.page.site.instrument_lock_get"
 ip_lock_mark_edited = "cf.page.site.instrument_lock_mark_edited"

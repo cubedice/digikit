@@ -92,9 +92,10 @@ uint32_t instrument_src_now(void)
 {
     return 100;
 }
-void instrument_mod_publish(uint32_t family)
+void instrument_mod_publish(uint32_t family, uint32_t fold_packed)
 {
     (void)family;
+    (void)fold_packed;
 }
 void ip_view_build(uint32_t view)
 {

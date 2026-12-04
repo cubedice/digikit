@@ -341,6 +341,266 @@ mark = "D"
 rule = "fw/lfo:cf_words"
 
 [[anchor]]
+name = "cf.lfo.fn.canopy_dest_mirror"
+cpu = "cf"
+kind = "code"
+addr = 0x400da03c
+len = 2
+sha256 = "3be065a4a96aa0ffce95bad5a91153ac4c8b659b77cffb03bd98615ccf1e34ce"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.fn.canopy_dest_popup_construct_stock"
+cpu = "cf"
+kind = "code"
+addr = 0x401b1314
+len = 2
+sha256 = "879f726747ef3fdd65f7b0f6df0d6384c0a9445c2a9b31cea51d5645e9ad4ca9"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.fn.canopy_dest_stock_map"
+cpu = "cf"
+kind = "code"
+addr = 0x4003a928
+len = 2
+sha256 = "f465c3739385890c221dff1a05e578c6cae0d0430e46996d319db7439f884336"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.fn.canopy_dest_vector_push"
+cpu = "cf"
+kind = "code"
+addr = 0x401a4b80
+len = 2
+sha256 = "f465c3739385890c221dff1a05e578c6cae0d0430e46996d319db7439f884336"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.fn.canopy_dest_vector_release"
+cpu = "cf"
+kind = "code"
+addr = 0x40197d26
+len = 2
+sha256 = "f465c3739385890c221dff1a05e578c6cae0d0430e46996d319db7439f884336"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.fn.canopy_dest_weak_empty"
+cpu = "cf"
+kind = "code"
+addr = 0x401b11d4
+len = 2
+sha256 = "3be065a4a96aa0ffce95bad5a91153ac4c8b659b77cffb03bd98615ccf1e34ce"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.canopy_dest_append"
+cpu = "cf"
+kind = "code"
+addr = 0x4003da42
+len = 6
+sha256 = "dc43353842785caf2902b05c147c9b733da0cb4c39756b1faaed9494740fc566"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.canopy_dest_cancel"
+cpu = "cf"
+kind = "code"
+addr = 0x400694f2
+len = 26
+sha256 = "6f4923a42e16bc0fc150555ccd1fea8b727a2b4f9bc3a87d3597d5e0bfb56187"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.canopy_dest_cancel_next"
+cpu = "cf"
+kind = "code"
+addr = 0x4006950c
+len = 2
+sha256 = "ade0274f84b828b0980112609bb51775d0a4e39bf4728f21dcdd04a627abb92a"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.canopy_dest_group_encode"
+cpu = "cf"
+kind = "code"
+addr = 0x400c90b0
+len = 14
+sha256 = "94f46abfd0c78bc8b83865921e1ddf98c2ab56bb694f4a17b0a3d9fd4fd6c484"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.canopy_dest_group_lookup"
+cpu = "cf"
+kind = "code"
+addr = 0x400c8f52
+len = 12
+sha256 = "931e4bad6b49763ae9882c8875dfdfbbabbc1c057c463f781de53c3d6fbe30f8"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.canopy_dest_group_lookup_next"
+cpu = "cf"
+kind = "code"
+addr = 0x400c8f5e
+len = 2
+sha256 = "a5e260e5a708e9bc7beceb8338f3705e6249bccb6c5df38f624e9ae58ea118de"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.canopy_dest_group_return"
+cpu = "cf"
+kind = "code"
+addr = 0x400c90ee
+len = 2
+sha256 = "24b9f542d200ba5bee13867f87c5d274ffa4cd172de2d4579c7f1c1aa8e6c6cc"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.canopy_dest_group_stay"
+cpu = "cf"
+kind = "code"
+addr = 0x400c9050
+len = 8
+sha256 = "1dfa3fa4833c2ce6821b0e96cfd160710d220a4c18d1f983a10477ea22702be2"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.canopy_dest_label_lookup"
+cpu = "cf"
+kind = "code"
+addr = 0x400c8b7e
+len = 14
+sha256 = "500d794da84b87b267d4d428fb80961cc3965d67a2bce77d28be80c16df59724"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.canopy_dest_label_lookup_next"
+cpu = "cf"
+kind = "code"
+addr = 0x400c8b8c
+len = 2
+sha256 = "ff94fe54203a912ee5ed2b3372fdc137d11a53d9c4cf2e7e342139ff365c95a6"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.canopy_dest_popup_construct"
+cpu = "cf"
+kind = "code"
+addr = 0x4006ca14
+len = 6
+sha256 = "86bc3607cf0ed4c1c7191aa719b5f582df7b1dcb165d524645bdab88f012ca5c"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.canopy_dest_popup_lookup"
+cpu = "cf"
+kind = "code"
+addr = 0x4006c84e
+len = 34
+sha256 = "07e861d732ca274f45fd6f13913c7eded9374acde171ecb9af81602d56ca85aa"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.canopy_dest_popup_lookup_next"
+cpu = "cf"
+kind = "code"
+addr = 0x4006c870
+len = 2
+sha256 = "4d6bafdd7afa9cb77a9839a0fbb88707155bd9f2b42a6340f16ec6abc9bbe2da"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.canopy_dest_random_encode"
+cpu = "cf"
+kind = "code"
+addr = 0x4003dcde
+len = 18
+sha256 = "ab8068001e6f150ebb1ba46caa00f750bf49d1c59b5c9fdbc362c0cef252f26c"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.canopy_dest_random_return"
+cpu = "cf"
+kind = "code"
+addr = 0x4003dcf2
+len = 2
+sha256 = "24b9f542d200ba5bee13867f87c5d274ffa4cd172de2d4579c7f1c1aa8e6c6cc"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.canopy_dest_turn_encode"
+cpu = "cf"
+kind = "code"
+addr = 0x4003def4
+len = 26
+sha256 = "5a83fe15850ccd04ecbb47aea0d81913a6b03adedc8c38a65e7d0d1da9818e6a"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.canopy_dest_turn_lookup"
+cpu = "cf"
+kind = "code"
+addr = 0x4003de7e
+len = 14
+sha256 = "500d794da84b87b267d4d428fb80961cc3965d67a2bce77d28be80c16df59724"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.canopy_dest_turn_lookup_next"
+cpu = "cf"
+kind = "code"
+addr = 0x4003de8c
+len = 2
+sha256 = "a5e260e5a708e9bc7beceb8338f3705e6249bccb6c5df38f624e9ae58ea118de"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.canopy_dest_turn_return"
+cpu = "cf"
+kind = "code"
+addr = 0x4003df10
+len = 2
+sha256 = "3da5c199770b6698291ece54d9da2d5168b04db7638739527d8bb69881e15985"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.canopy_dest_validate"
+cpu = "cf"
+kind = "code"
+addr = 0x4003dd88
+len = 8
+sha256 = "9cfe3b3509961e040b303aa950f2282e274ece48bd00d8b492734484a545eb32"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
 name = "cf.lfo.site.edge_mode3_neg.ref.1"
 cpu = "cf"
 kind = "code"
@@ -613,6 +873,16 @@ len = 8
 sha256 = "3df2a4fe58f85e06d5e747d7222e4f771af0e1b77b0543ac228c30636a57aecc"
 mark = "D"
 rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.fn.mod_mirror_set"
+cpu = "cf"
+kind = "code"
+addr = 0x4002d7a4
+len = 94
+sha256 = "a5cb98d8754995d8fc347e10c738a84d01f76c7b044d2b27967a8750e07e91b2"
+mark = "D"
+rule = "fw/machine:cf_window_hash"
 
 [[anchor]]
 name = "cf.machine.fn.name.long"
@@ -6948,6 +7218,78 @@ name = "cf.input.hook.key_event"
 site = "cf.input.site.key_event_walk"
 mode = "before"
 clobbers = ["ccr"]
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_append"
+site = "cf.lfo.site.canopy_dest_append"
+mode = "before"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_cancel"
+site = "cf.lfo.site.canopy_dest_cancel"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_group_encode"
+site = "cf.lfo.site.canopy_dest_group_encode"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_group_lookup"
+site = "cf.lfo.site.canopy_dest_group_lookup"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_group_stay"
+site = "cf.lfo.site.canopy_dest_group_stay"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_label_lookup"
+site = "cf.lfo.site.canopy_dest_label_lookup"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_popup_construct"
+site = "cf.lfo.site.canopy_dest_popup_construct"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_popup_lookup"
+site = "cf.lfo.site.canopy_dest_popup_lookup"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_random_encode"
+site = "cf.lfo.site.canopy_dest_random_encode"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_turn_encode"
+site = "cf.lfo.site.canopy_dest_turn_encode"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_turn_lookup"
+site = "cf.lfo.site.canopy_dest_turn_lookup"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.lfo.hook.canopy_dest_validate"
+site = "cf.lfo.site.canopy_dest_validate"
+mode = "before"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
 
 [[hook]]
 name = "cf.lfo.hook.graph_vec"
