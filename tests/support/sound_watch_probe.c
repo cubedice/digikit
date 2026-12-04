@@ -10,7 +10,7 @@ extern volatile uint32_t sw_info[4];
 #define STOCK_LOAD 0x400db3b2u
 #define STOCK_SAVE 0x400dba94u
 
-enum { SOUND_WORDS = 0x450 / 4, RECORD_WORDS = 0x460 / 4, LOG = 32 };
+enum { SOUND_WORDS = 0x450 / 4, RECORD_WORDS = 0x460 / 4, CANOPY_KEEP = 52, LOG = 32 };
 static uint32_t sound_a[SOUND_WORDS], sound_b[SOUND_WORDS], record_a[RECORD_WORDS],
     record_b[RECORD_WORDS];
 
@@ -29,7 +29,7 @@ static void note(uint32_t id, uint32_t a, uint32_t b, uint32_t c)
 
 void ip_sa_load_begin(uint32_t d, uint32_t r, uint8_t *k)
 {
-    for (uint32_t i = 0; i < 48; ++i)
+    for (uint32_t i = 0; i < CANOPY_KEEP; ++i)
         k[i] = 0xc1; /* CANOPY's area is its own: RATTLE's must stay apart */
     note(1, d, r, (uint32_t)k);
 }
@@ -119,7 +119,7 @@ uint32_t sw_load_case(uint32_t kind)
     if (log_words[0][0] != 1 || log_words[0][1] != s || log_words[0][2] != r)
         return 4;
     if (log_words[1][0] != 7 || log_words[1][1] != s || log_words[1][2] != r ||
-        log_words[1][3] != keep + 48)
+        log_words[1][3] != keep + CANOPY_KEEP)
         return 5;
     if (log_words[2][0] != 3 || log_words[2][1] != s || log_words[2][2] != r)
         return 6;
@@ -127,8 +127,8 @@ uint32_t sw_load_case(uint32_t kind)
         log_words[3][3] != keep)
         return 7;
     if (log_words[4][0] != 8 || log_words[4][1] != s || log_words[4][2] != got ||
-        log_words[4][3] != keep + 48)
-        return 8; /* RATTLE's 16 bytes survived CANOPY's 48 and the stock body */
+        log_words[4][3] != keep + CANOPY_KEEP)
+        return 8; /* RATTLE's bytes survived CANOPY's write and the stock body */
     if (log_words[5][0] != 4 || log_words[5][1] != 0x5a5a0001u)
         return 9;
     return 0;

@@ -101,8 +101,6 @@ pub use live::{live_check_load, reload_check, retire_index, take_refusal};
 pub(crate) use plan::live_settle_ctx;
 use plan::settle_ctx;
 #[cfg(test)]
-pub(crate) use plan::table_keys;
-#[cfg(test)]
 pub(crate) use plan::test_accept;
 pub use plan::{capture, find_providers, keys_of, reset_plan};
 use plan::{parse_provs, service_import_owner, table_of_file, table_span};
@@ -211,8 +209,6 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     /// Whether the module at each selection index stays (set by `number_boot_keys`, and by a live load): `keys_of` gives the keys of such a module only, so a module that
     /// was refused (a repeated key, no room, a missing need) takes no number from a service.
     accepted: [bool; SEL_MAX],
-    /// The DSP load of the packages admitted so far: (load, largest per-voice cost), which `dkrt_capacity` reports as used and largest of
-    /// `CAPK_DSP_COST`; the module set is fixed per session, so the admission is the load.
     /// The providers the boot's search found: their paths and tables. Provider `j` is record `MAX_MODULES + j`.
     found: Found,
     /// The name part of the module id (after the `/`, 12 bytes: the log's width, NUL padded) of the file at each selection index, kept by `capture` for a plan refusal; all zero: no header was read.

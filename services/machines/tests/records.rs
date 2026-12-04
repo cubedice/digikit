@@ -205,8 +205,11 @@ fn click(owner: &mut Machines, core: &FakeCore, code: i32, track: u32, enc: u32)
     let event = |flags: u32| [0u32, 0, 0, 0, flags]; // the key code at +0xc, the flags at +0x10
     let mut press = event(slots::F_PRESS);
     let mut release = event(slots::F_RELEASE);
-    press[3] = slots::FIRST_CODE + enc;
-    release[3] = slots::FIRST_CODE + enc;
+    // the owner of a test has no start, so it takes the click id of encoder 0 here (the Digitone II's)
+    let first = 41;
+    owner.clicks().bind_encoders(first);
+    press[3] = first + enc;
+    release[3] = first + enc;
     unsafe {
         // the view's track reference word (`view + 0x74`) is read before the page is asked: a block of words stands in for the view
         let view = [0u32; 0x40];
@@ -314,10 +317,6 @@ fn apply_fills_the_parameter_rows_and_arms_the_click_and_remove_gives_them_back(
         owner.reg().params.consumers::<_, 3>(&core),
         [OWNER, OWNER, 0]
     );
-    assert_eq!(
-        Describe::cap(&*owner, &core, dkrt_sdk::proto::CAPK_PARAM_ROWS),
-        Some((16, 2))
-    );
     // the first parameter has no action: the stock click, nothing is queued
     assert_eq!(
         owner.reg().params.consumers::<_, 3>(&core),
@@ -353,10 +352,6 @@ fn apply_fills_the_parameter_rows_and_arms_the_click_and_remove_gives_them_back(
     assert_eq!(owner.clicks().pending().callback, 0);
     let p = click(&mut owner, &core, (P_DYN0 + 1) as i32, 6, 2);
     assert_eq!(p.callback, 0, "no action is armed any more");
-    assert_eq!(
-        Describe::cap(&*owner, &core, dkrt_sdk::proto::CAPK_PARAM_ROWS),
-        Some((16, 0))
-    );
 }
 
 #[test]
@@ -414,35 +409,11 @@ fn a_native_page_record_registers_its_page_in_the_owner_and_other_kinds_do_nothi
 }
 
 #[test]
-fn the_capacity_counts_need_a_registry_and_the_ui_pass_runs_the_click_last() {
+fn the_ui_pass_with_no_click_queued_runs_nothing() {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut core = FakeCore::new();
     let mut owner = Box::new(Machines::new());
-    for kind in [
-        dkrt_sdk::proto::CAPK_MACHINE_ROWS,
-        dkrt_sdk::proto::CAPK_PARAM_ROWS,
-        dkrt_sdk::proto::CAPK_PAGE_ROWS,
-    ] {
-        assert_eq!(
-            Describe::cap(&*owner, &core, kind),
-            Some((0, 0)),
-            "no registry"
-        );
-    }
-    assert_eq!(
-        Describe::cap(&*owner, &core, 0xff),
-        None,
-        "a kind another service counts"
-    );
     core.set_rows_info(table());
-    assert_eq!(
-        Describe::cap(&*owner, &core, dkrt_sdk::proto::CAPK_MACHINE_ROWS),
-        Some((8, 0))
-    );
-    assert_eq!(
-        Describe::cap(&*owner, &core, dkrt_sdk::proto::CAPK_PAGE_ROWS),
-        Some((4, 0))
-    );
     // no click is queued: the pass in any phase runs nothing
     Ticker::tick(&mut *owner, &core, tick_phase::LAST);
 }

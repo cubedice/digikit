@@ -8,11 +8,12 @@ MAX_REQUEST_WIRE = 40960
 MAX_REPLY_WIRE = 1024
 QUERY_REQUEST_MAX = 149
 QUERY_REPLY_MAX = 870
+POOL_ENTRY_BYTES = 24
+POOL_PAGE_MAX = 36
 
 # the .dkm loader's format limits ([limits.format])
 DKM_HEADER = 160
 DSP_HEADER = 64
-MAX_RECORDS = 32
 MAX_RELOCS = 4096
 MAX_IMPORTS = 32
 MAX_CF_IMPORTS = 128
@@ -44,6 +45,7 @@ H_ROLE = 56
 RECORD_KIND: dict[str, int] = {
     "EFFECT": 1,
     "LFO_SHAPE": 1,
+    "LOCAL_COUNT_ITEM": 1,
     "PARAM": 1,
     "MACHINE": 2,
     "PAGE": 3,
@@ -57,6 +59,7 @@ RECORD_KIND: dict[str, int] = {
 RECORD_SERVICE: dict[str, int] = {
     "EFFECT": 0x4D22C733,
     "LFO_SHAPE": 0x5768D068,
+    "LOCAL_COUNT_ITEM": 0x01930F86,
     "PARAM": 0x55408FA7,
     "MACHINE": 0x55408FA7,
     "PAGE": 0x55408FA7,
@@ -74,8 +77,10 @@ RESOURCE: dict[str, int] = {
     "RECORD_BYTES": 4,
     "DSP_COST_VOICE": 5,
     "DSP_COST_FX": 6,
-    "INSTRUMENT_ROWS": 7,
-    "INSTRUMENT_TRACKS": 8,
+    "VOICE_ROWS": 7,
+    "FX_SLOTS": 8,
+    "INSTRUMENT_ROWS": 9,
+    "INSTRUMENT_TRACKS": 10,
 }
 
 # the pool (owner hash, name hash) each resource is in header table version 4: a USES item names a pool
@@ -86,6 +91,8 @@ RESOURCE_POOL: dict[str, tuple[int, int]] = {
     "RECORD_BYTES": (0xDD5E607E, 0x65BBA5E8),
     "DSP_COST_VOICE": (0x55408FA7, 0x339DE593),
     "DSP_COST_FX": (0x4D22C733, 0xE85C3338),
+    "VOICE_ROWS": (0x55408FA7, 0x05FD1BD7),
+    "FX_SLOTS": (0x4D22C733, 0x3CFEC826),
     "INSTRUMENT_ROWS": (0x9A67FB30, 0x2A37B398),
     "INSTRUMENT_TRACKS": (0x9A67FB30, 0x50B1805D),
 }
@@ -360,6 +367,16 @@ CAP: dict[str, int] = {
     "MODULE_UI": 20,
     "MODULE_SECTIONS": 21,
     "MODULE_QUERIES": 22,
+    "POOLS": 23,
+    "SERVICE_LIST": 24,
+}
+
+# why a pool's limit is what it is: the `limit kind` byte of a CAPACITY entry (dkheader::limit_kind)
+LIMIT_KIND: dict[str, int] = {
+    "FORMAT": 0,
+    "PHYSICAL": 1,
+    "BUDGET": 2,
+    "SLOTS": 3,
 }
 
 RANGES: dict[str, tuple[int, int]] = {
@@ -376,29 +393,6 @@ RANGES: dict[str, tuple[int, int]] = {
     "ui_views_test": (0x0F, 0x0F),
     "usb_echo_test": (0x2C, 0x2F),
     "usb_fast": (0x36, 0x37),
-}
-
-CAPACITY_KINDS: dict[str, int] = {
-    "MODULES": 1,
-    "SELECTION": 2,
-    "ARENA": 3,
-    "STAGE": 4,
-    "DSP_AREA": 5,
-    "MACHINE_ROWS": 6,
-    "VOICE_ROWS": 7,
-    "PARAM_ROWS": 8,
-    "PAGE_ROWS": 9,
-    "FX_SLOTS": 10,
-    "MAP_ENTRIES": 11,
-    "STORE": 12,
-    "SETTINGS": 13,
-    "SEND_SLOTS": 14,
-    "DSP_COST": 15,
-    "DSP_VOICES": 16,
-    "PACKAGE": 17,
-    "INSTRUMENT_ROWS": 18,
-    "INSTRUMENT_TRACKS": 19,
-    "HEAP": 20,
 }
 
 SETTINGS_SECTORS = 16  # one copy of the settings record

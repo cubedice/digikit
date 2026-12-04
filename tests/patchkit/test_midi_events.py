@@ -20,6 +20,7 @@ pytestmark = pytest.mark.integration
 
 ROOT = REPO_ROOT
 MOD = ROOT / "runtime/platform/midi-events"
+PLATFORM_CF = ROOT / "runtime/platform/platform/src/cf"
 FIRMWARE = ROOT / "firmware/Digitakt_II_OS1.17.syx"
 
 
@@ -1043,10 +1044,17 @@ def test_usb_din_trampolines_consume_owned_notes(tmp_path):
         [
             *(
                 MOD / f"src/cf/{name}"
-                for name in ("ownership.c", "transport.c", "adapter.c", "din.s")
+                for name in (
+                    "ownership.c",
+                    "transport.c",
+                    "adapter.c",
+                    "image.c",
+                    "din.s",
+                )
             ),
             runtime / "src/cf/tramp.s",
-            runtime / "src/cf/midi_dispatch.c",
+            PLATFORM_CF / "platform.s",
+            PLATFORM_CF / "midi_dispatch.c",
             ROOT / "tests/support/midi_ingress_probe.c",
             ROOT / "tests/support/midi_ingress_probe.s",
         ],
@@ -1054,7 +1062,11 @@ def test_usb_din_trampolines_consume_owned_notes(tmp_path):
         dict.fromkeys(
             (
                 "instrument_keyboard_events",
-                "instrument_midi_ready",
+                "instrument_lock_take",
+                "instrument_lock_discard",
+                "instrument_lock_source",
+                "instrument_track_keyboard_routed",
+                "tk_midi_channel_message",
                 "dl_reset_begin",
                 "dl_reset_quiesce",
                 "fx_controls_tick",
@@ -1064,6 +1076,9 @@ def test_usb_din_trampolines_consume_owned_notes(tmp_path):
                 "dkrt_boot",
                 "dkrt_boot_next",
                 "dkrt_exc",
+                "dkrt_dev",
+                "dkrt_fw_block_write",
+                "exc_hook_lit",
             ),
             0,
         ),
@@ -1138,7 +1153,8 @@ void *memset(void *d, int c, unsigned n) {
             MOD / "host/tests/ownership.c",
             MOD / "host/tests/transport.c",
             MOD / "host/tests/dispatch.c",
-            ROOT / "runtime/platform/platform/src/cf/midi_dispatch.c",
+            MOD / "src/cf/image.c",
+            PLATFORM_CF / "midi_dispatch.c",
             memory,
         ],
         0x47E00000,
@@ -1149,6 +1165,8 @@ void *memset(void *d, int c, unsigned n) {
             "instrument_lock_take": 0,
             "instrument_lock_discard": 0,
             "instrument_lock_source": 0,
+            "instrument_track_keyboard_routed": 0,
+            "tk_midi_channel_message": 0,
         },
         [MOD / "src/cf"],
     )

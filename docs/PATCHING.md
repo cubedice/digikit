@@ -544,13 +544,7 @@ The manifest has `[module]`, `[targets]`, `[[object]]`, `[[op]]`, `[[claim]]`, `
   service file). An entry named `boot_need_<service>`, with each `-` of the service's name written `_` (`boot_need_track_keyboard`), makes the boot
   search the card for `services/<service>.dks` and load it as for a module's hard need, whether or not a selected module needs it (its address
   is not read).
-- **Capacity limits in the info table.** An image adapter that reserves a capacity exports its limit as an `[[info]]` entry named
-  `cap_<kind>` (the kind name of `[capacity.kinds]` in `sdk/sdk.toml` in lower case, e.g. `cap_machine_rows`, `cap_param_rows`,
-  `cap_page_rows`, `cap_voice_rows`, `cap_fx_slots`, `cap_send_slots`). `symbol` is the address of a u32 word that holds the limit
-  (for example `rows_info + 32`, the word `M_DYN_N` of the table). `dkrt_capacity` reports per kind: the answer of a loaded service
-  (it wins and owns `used`), else the `cap_<kind>` entry as the limit with `used` 0, else zeros. The planner therefore knows the
-  limits before any service file is loaded. The runtime names no adapter or service: it builds the entry name from the generic
-  kind table (`CAP_INFO_HASHES`).
+- **Capacity limits.** An image adapter that reserves a capacity declares it as a `[limits]` key and a core or platform pool; the ledger reports it (CAPACITY v2, docs/plans/extensibility.md section 6.4). The `cap_<kind>` info entries are gone.
 - **Platform tables.** A platform module declares each firmware table the runtime fills for a service with `[[table]]` (`name`, `limit`, `first`, `readers`, `grace`, `shared`, optional `fill` and `vacate`
   functions, `devices`, and one `[[table.column]]` per firmware array: `base`, `origin`, `bytes`, `vacant`, `vacant_word`; every value that names an address is an expression over the image's symbols, like an `[[info]]`
   `symbol`). `limit` names a key of the device's `[limits]` (times `per`); a device with no such key, or 0, has no such table. `patchkit apply` writes one flashed descriptor for each table (`dk_table_desc`,

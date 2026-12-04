@@ -11,6 +11,7 @@ import { dspWords, FREE_PC, frames, rows, runFrames } from '@digi/regression/run
 import { expectGainRow, inspect } from '@digi/regression/runtime/fx-evidence.ts';
 import { slotsFor } from '@digi/regression/runtime/device-data.ts';
 import { GAIN, RT, SINE, triggerFrame } from '@digi/regression/runtime/fixtures.ts';
+import { needPool, poolHash, poolOf } from '@digi/dk-session';
 import { chainCheck, fxExpectations } from '@digi/regression/runtime/dkm.ts';
 import { inspectFxBoot, selectSine, withPreparedFxSession } from '@digi/regression/runtime/fx-session.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
@@ -157,11 +158,11 @@ for (const device of DEVICES) {
         const full = await fixture.reload(context.baseline('full'));
         const fullState = await inspectFxBoot(full, plan, [SINE, ...effects.slice(0, slots)], artifacts, 'full-boot', [
           ...Array(1 + slots).fill(0),
-          -34,
+          loadCode('E_PLAN_FIT'), // the plan refuses the effect past the pool `fx.slots` (limit fx_slots) before the loader's DSP row check (-34) is reached
         ]);
         rememberEpoch(fullState.epoch);
         expect(fullState.modules).toHaveLength(1 + slots);
-        expect(fullState.capacity.FX_SLOTS).toEqual({ limit: slots, used: slots, largest: 0 });
+        expect(needPool(fullState.capacity, 'fx.slots')).toMatchObject({ limit: slots, used: slots, largest: 0 });
         const chain = await rows(full.session, plan, slots);
         const effectFiles = effects.map((_, index) => seed(index + 1));
         for (const [index, effect] of fullState.modules.slice(1).entries()) {
@@ -182,13 +183,14 @@ for (const device of DEVICES) {
         record(artifacts, 'full-events', events);
         expect(events.map((event) => event.kind)).not.toContain(LOG_KIND.TABLE_BAD);
         expect(fit.live.each[0]).toMatchObject({
-          resource: 'FX_SLOTS',
+          owner: poolHash('fx'),
+          pool: poolHash('slots'),
           need: 1,
           free: 0,
-          describe: 'effect slots 1 needed, 0 free',
+          describe: 'effects in the chain 1 needed, 0 free',
           text: 'FX 1 > 0 FREE',
         });
-        expect(fit.empty.set).toMatchObject({ index: slots, resource: 'FX_SLOTS', need: 1, free: 0 });
+        expect(fit.empty.set).toMatchObject({ index: slots, owner: poolHash('fx'), pool: poolHash('slots'), need: 1, free: 0 });
         const fullPcm = await capture(full, context, 'full');
         // Retained tolerances: <=2 ULPs, <0.001 dB, and <=128 onset samples.
         await compare(dryPcm, fullPcm, 0.5 ** slots, artifacts, 'full');
@@ -202,7 +204,7 @@ for (const device of DEVICES) {
           noServices: ['fx'],
         });
         rememberEpoch(state.epoch);
-        expect(state.capacity.FX_SLOTS?.used ?? 0, 'no effect row is in use').toBe(0);
+        expect(poolOf(state.capacity, 'fx.slots')?.used ?? 0, 'no effect row is in use').toBe(0);
         expect((await rows(nofx.session, plan, slots)).map((row) => row[0]), 'every free row stays free').toEqual(
           Array(slots).fill(FREE_PC),
         );

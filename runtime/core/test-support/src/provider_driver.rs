@@ -1,7 +1,7 @@
 //! The provider side of the contract suite: an owner object driven through the part tables of its `ProviderRow`, as the runtime calls them (`ProviderHandle`), over a
 //! `FakeCore`. `RowBuilder` makes the row the way `service!` does (the parts a service adopts, each table from `of::<P, FakeCore>()`), and [`ProviderDriver`] is the
 //! [`Driver`] of the suite over it. The old static-callback suite and this one are one body (`contract::run`).
-use crate::contract::{run, Fixture};
+use crate::contract::{locked, run, Fixture};
 use crate::driver::{Driver, Subject};
 use crate::service_tables::{rows_after_stop, starting, SERVICE_PACKAGE};
 use crate::subject::SubjectGuard;
@@ -227,6 +227,8 @@ pub trait Recipe {
 /// The cases of the contract for the provider `R` describes, on the profile of `f`.
 pub fn provider_contract<R: Recipe>(f: &Fixture) {
     run::<Provided<R>>(f);
+    // The remaining cases also bind the service's statics. run takes the lock for its own cases.
+    let _g = locked();
     state_round_trip::<R>(f);
     rows_after_stop::<R>(f);
 }
@@ -415,9 +417,6 @@ impl<R: Recipe> Driver for ProviderDriver<R> {
             core.tables()
                 .vacate(dkrt_abi::package::PackageId(owner.wrapping_sub(1)), false);
         }
-    }
-    unsafe fn cap(&self, core: &FakeCore, kind: u8) -> Option<(u32, u32)> {
-        self.handle().cap(cptr(core), kind)
     }
     unsafe fn attribute(&self, core: &FakeCore, site: u32, id: u32) -> Option<usize> {
         self.handle().attribute(cptr(core), site, id)

@@ -31,7 +31,7 @@ pub struct StateOf<A> {
     pub modules: [Module; MAX_MODULES],
     pub log: [LogEntry; LOG_ENTRIES],
     /// The bytes the system package takes in its block (`BodyHeader::placed_bytes`): stage 1 sets it when it places the package and clears it when the block is given back, so it is 0
-    /// with no package. The capacity report (`CAPK_PACKAGE`) reads it. Appended at the end: the offsets before it do not move.
+    /// with no package. The capacity report reads it for the system package pool. Appended at the end: the offsets before it do not move.
     pub package_bytes: u32,
 }
 

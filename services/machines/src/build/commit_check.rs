@@ -2,6 +2,7 @@
 use super::*;
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::mem::iw;
+use dkrt_sdk::records::{KIND_MACHINE, SERVICE_MACHINE};
 use dkrt_sdk::*;
 use dkrt_svc_rows::rows_info::w;
 
@@ -28,7 +29,7 @@ pub fn check_commit(b: &Build, p: &Profile, keys: &KeysCopy, free: &Free) -> i32
     // every machine index of a builder call is a row of the keys table
     let mut i = 0;
     while i < b.nm {
-        if b.machines[i].index as usize >= keys.nm {
+        if b.machines[i].index as usize >= keys.keys_of(SERVICE_MACHINE, KIND_MACHINE).len() {
             return E_DECL_ID;
         }
         i += 1;
@@ -63,6 +64,6 @@ pub unsafe fn free_rows<C: dkrt_abi::core_api::CoreApi>(
             iw(inf, w::M_DYN_N),
         ),
         param_rows: s.params.free(core),
-        page_rows: capacity::free_rows(&s.page_owner, iw(inf, w::PG_DYN_N)),
+        page_rows: s.pages.free(core),
     }
 }

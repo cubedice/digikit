@@ -72,8 +72,8 @@ pub use gen_sdk::keys;
 pub use gen_sdk::records;
 pub use gen_sdk::sample_pool;
 
-// `DkrtStatus`, `DkrtCap`, `DkrtHealth`, `DkrtStoreEntry`, `DkrtModule`, `DkrtFx`, `DkrtSelection`, `DkrtBootInfo`, `DkrtDiag` and the scan and fit
-// structs, with `STATE_*`, `MOD_*`, `CAP_MAX`, `HEALTH_*`, `SEL_PATH`, `SAFE_*`, `CARD_*` and `DIAG_MAGIC`, are in `gen_abi`.
+// `DkrtStatus`, `DkrtPool`, `DkrtHealth`, `DkrtStoreEntry`, `DkrtModule`, `DkrtFx`, `DkrtSelection`, `DkrtBootInfo`, `DkrtDiag` and the scan and fit
+// structs, with `STATE_*`, `MOD_*`, `HEALTH_*`, `SEL_PATH`, `SAFE_*`, `CARD_*` and `DIAG_MAGIC`, are in `gen_abi`.
 
 /// The module and sample store, version 3 (docs/design/digikit-store.md).
 pub mod store;

@@ -76,6 +76,7 @@ function build(device: 'dt2' | 'dn2', withoutStats: boolean) {
     _relay_response: 0,
     _tk_pool_receive: 0,
     _tk_pool_quiet_reply: 0,
+    _rattle_receive: 0,
     ...layout.data,
   };
   const linked = link(object, CODE_BASE, externs);

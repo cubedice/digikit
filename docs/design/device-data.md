@@ -132,7 +132,7 @@ A module that reads a table of the device file declares it in `[module] needs_de
 `ui-<dev>.inc` holds the ids of its four keys and the flag bits). Every device file with a patch set that includes the module (as a root or through `requires`; a device with no
 `[digikit]` too) must have the table, or `patchkit gen`, `patchkit build`, `patchkit pack` and the module's own generator refuse, naming the device, the patch
 set, the module and the table. A module id in a patch set that the library lacks is an error. `[input.keys]` must name YES, NO, RIGHT and LEVEL_PUSH (the second YES key) for core/ui; `patchkit gen` refuses a device that names keys
-without one of them. `[input.key_flags]` (required with `[input]`) gives the bit numbers (0 to 31, all different) of a key event's flags word by meaning: `press`
+without one of them. `[input.click] first_encoder` (every device that has page clicks; the same field on all devices) is the firmware key id of encoder A's push, with B to H following; only the `machines` service reads it, from its own table that `patchkit gen` (kind `rust-click-ids`) writes, so it is not a logical key and changes no shared profile. `[input.key_flags]` (required with `[input]`) gives the bit numbers (0 to 31, all different) of a key event's flags word by meaning: `press`
 (set on a press, clear on a release), `func` (FUNC held), `repeat` (a held key repeating) and `release` (set on a release). Services and core/ui read them
 (`DeviceProfile.key_flags`, `KEY_FLAG_*` of the generated constants); no code holds a flag literal.
 
@@ -151,7 +151,7 @@ cannot differ). The sizes of the runtime's static arrays (`ARENA_BYTES`, `STAGE_
 | --- | --- |
 | `recipe` | One entry per native row word, up to 15 entries: how a row is made from the template's row (0 to 0x3c copy that word of the template; 0x100 min, 0x101 max, 0x102 default, 0x103 name pointer, 0x104 short pointer; 0x105 to 0x108 computed words) |
 | `reservation` | Optional overrides of `[limits]` keys for this image reservation only. They do not change runtime profile limits or DSP voice capacity. |
-| `caps` | 4 `[limits]` keys whose effective values are the capacity words the admission reads, in the order of the module's `cap_<kind>` info entries |
+| `caps` | 4 `[limits]` keys whose effective values are the capacity words the admission reads, in the order of the words at the end of `rows_info` |
 | `[[rows.block]]` | exactly 3 blocks, in order: `owner` (the number the owner is known by), `limit` (a `[limits]` key), `per` (factor, default 1; rows = `per * limit`), `template` (the stock code whose row a free row copies) |
 
 The block sizes have one source: a reservation `count` in a manifest reads them as `rows_b1`, `rows_b2`, `rows_b3` (the same `per * limit`), so the entries and `rows_info` cannot differ. The order is the owners' meaning: block 1 holds the machine parameters, block 2 the effect knobs and block 3 the send knobs. The fx service finds blocks 2 and 3 by the owner numbers that `patchkit gen` writes into its facts table (`knob_block`, `send_block`), not by a constant of its own.
