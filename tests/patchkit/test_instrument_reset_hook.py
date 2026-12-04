@@ -159,7 +159,12 @@ def test_revoked_frame_hook_never_rearms_stock_dma(tmp_path):
 frame_probe:
     move.l 4(%sp),%d0
     move.l %d0,dl_link+84
+    clr.l -(%sp)
+    move.l #0xabc,-(%sp)
+    clr.l -(%sp)
+    move.l #0x802,-(%sp)
     jsr dl_frame_hook
+    lea 16(%sp),%sp
     move.l ticks,%d0
     lsl.l #8,%d0
     or.l sends,%d0
@@ -176,10 +181,11 @@ dl_link: .space 96
 ticks: .long 0
 sends: .long 0
 """)
+    link = REPO_ROOT / "runtime/platform/dsp-link/src/cf"
     linked = patchkit.cf_link(
-        [REPO_ROOT / "runtime/platform/dsp-link/src/cf/tramp.s", probe],
+        [link / "tramp.s", link / "forward.c", probe],
         0x47E00000,
-        {},
+        {"rtm_gate_frame": 0, "tk_pool_link_project": 0},
         [REPO_ROOT / "ports/bindings/inc"],
     )
     ops = [
