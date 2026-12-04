@@ -1,6 +1,6 @@
 # RELAY · Digitakt II stereo tape loop
 
-**DTII OS 1.17.** Each RELAY track records one pattern of stereo audio. Its record and playback heads share a motor and can move independently. Move the playback head behind WRITE for an echo, turn up feedback to record the echo back to tape, or place note trigs to reset the phrase. SRC opens on the WAVE timeline. Tap SRC again for SETUP. C plays or pauses a completed tape on either page.
+**DTII OS 1.17.** Each RELAY track records one pattern of stereo audio. Its record and playback heads share a motor and can move independently. Move the playback head behind WRITE for an echo, turn up feedback to record the echo back to tape, or place note trigs to reset the phrase. SRC opens on the WAVE timeline. Tap SRC again for SETUP. The transport starts and stops playback.
 
 ## What you hear
 

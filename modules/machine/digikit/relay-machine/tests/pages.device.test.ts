@@ -26,13 +26,13 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     const selected=async()=>((await word(session,ctx.profile.track_type_word+12*0x450))>>>8)&255;
     for(const down of [7,8,6]){await pickSine(runtime,down,12);if(await selected()===want)break;}
     expect(await selected()).toBe(want);
-    // The sample seed uses a factory pattern. Start with silent sequencer
-    // lanes so only this test's panel notes and deliberately placed trigs fire.
-    const pattern=(await session.client.memPeek(0x4316501c))!;
-    const noTrigs='0000'.repeat(128);
-    for(let track=0;track<16;++track)
-      await session.client.call('mem.cf.write',{addr:pattern+track*0x6a5,hex:noTrigs});
     const tap=(key:string,ms=200)=>rt.ui.tap(key,{until:{ms,why:REDRAW}});
+    // The seeded factory pattern has T13 trigs. Clear the track through Grid
+    // Recording so the stock sequencer updates its cached events as well.
+    await tap('RECORD');
+    await rt.ui.tap('PLAY', {held:'FUNC', until:{drained:true}});
+    await tap('RECORD');
+    expect(await selected(), 'clearing the test sequence preserves the RELAY Sound').toBe(want);
     return {plan,artifacts,runtime,session,rt,tap,want};
   }
   test('sets RATE on WAVE, edits input gain, tone and trig mode on SETUP, and performs throws', async () => {
@@ -289,15 +289,14 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     expect(readFrame(moved)).not.toBe(parked);
     await expectHeads(moved, 'turning F moves only the lower pointer');
     const playValue = await focusedValue(1, 'home');
-    await turn('ENC E',-2);
+    await turn('ENC E',2);
     const written=await status();
     expect(written[6]).not.toBe(parked);
     expect(readFrame(written)).toBe(readFrame(moved));
     await expectHeads(written, 'turning E moves only the upper pointer');
     const writeValue = await focusedValue(0, 'write');
-    // Retain the same head offsets for comparison with the stock all-values view.
+    // Compare the focused and held-SRC readouts at the same tape length.
     await lenTurn(-2,49152,'LEN shortens the four-step loop by one step');
-    await lenTurn(2,0,'LEN restores the full loop');
     const lengthValue = await focusedValue(2, 'len');
     await turn('ENC H',-2);
     const mixValue = await focusedValue(3, 'mix');
@@ -311,6 +310,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
       expect(await captions(), 'all four focused captions match their stock held-SRC values').toEqual(allValues);
       await shot(session, artifacts, 'wave-values');
     });
+    await lenTurn(2,0,'LEN restores the full loop');
     await turn('ENC H',2);
     const beforeHome = await status();
     if (readFrame(beforeHome) === 0) await turn('ENC F',2);
