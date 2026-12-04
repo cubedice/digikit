@@ -163,11 +163,11 @@ _TEST_ROOTS = ("packages/", "modules/", "runtime/", "services/", "ports/bindings
 
 
 def is_not_build_input(name: str) -> bool:
-    """Whether no build reads the repository file NAME: a unit-test source below a project root, Markdown or an Nx project file.
+    """Whether no build reads the repository file NAME: a unit-test source below a project root, Markdown, an Nx project file or a service surface baseline (surface.toml).
     The same files tools/nx/not-build-inputs.mjs leaves out of the Nx build inputs, so the Nx task and the store key agree."""
     return (
         name.endswith(".md")
-        or name.rsplit("/", 1)[-1] == "project.json"
+        or name.rsplit("/", 1)[-1] in ("project.json", "surface.toml")
         or (name.startswith(_TEST_ROOTS) and is_test_source(name))
     )
 
@@ -390,6 +390,23 @@ PLUMBING = tuple(
         "plumbing"
     ]
 )
+
+
+def stale_plumbing(entries: Sequence[str], root: Path) -> list[str]:
+    """The PLUMBING entries that exist below ROOT (a file entry that is no file, a directory prefix that is no directory)."""
+    return [
+        e
+        for e in entries
+        if not ((root / e).is_dir() if e.endswith("/") else (root / e).is_file())
+    ]
+
+
+_STALE = stale_plumbing(PLUMBING, ROOT)
+if _STALE:
+    raise ValueError(
+        f"emud_key: tools/devtools/emud-plumbing.json lists paths that match no file ({', '.join(_STALE)}): "
+        "a moved or renamed file needs its entry updated"
+    )
 
 
 def is_plumbing(name: str) -> bool:

@@ -46,44 +46,57 @@ pub fn needs(f: &[u8]) -> Result<Needs> {
 }
 
 /// [`needs`] with the instrument rows, tracks and state bytes of a V2 section (all zero for any other file): the reader of the runtime's
-/// scan. The menu's scan and fit entries have no instrument rows, so the fit rule judges the resources of [`Needs`] only.
+/// scan. The fit rule uses the pool claims in [`Needs`].
 pub fn needs_v2(f: &[u8]) -> Result<V2Needs> {
     dkheader::needs_of_v2(&mut &f[..]).map_err(|e| err!("{}", e.text()))
 }
 
-/// (name, value) of what a V2 section's instruments need beyond [`Needs::fields`] (which has their rows and tracks): the state bytes, a
-/// part of `DSP_AREA`. Empty for a file without instruments.
-pub fn instrument_fields(n: &InstrumentNeeds) -> Vec<(&'static str, u32)> {
-    if *n == InstrumentNeeds::default() {
-        return vec![];
-    }
-    vec![("INSTRUMENT_STATE", n.state_bytes)]
+/// The needs for a person, one line: the memory, then the claims as `owner/pool units` (hashes: the catalogue names them).
+pub fn needs_summary(n: &Needs) -> String {
+    let mut parts = vec![
+        format!("arena {}", n.arena),
+        format!("arena_xfer {}", n.arena_xfer),
+        format!("dsp_area {}", n.dsp_area),
+        format!("dsp_align {}", n.dsp_align),
+    ];
+    parts.extend(
+        n.claims()
+            .iter()
+            .map(|c| format!("{:#010x}/{:#010x} {}", c.owner, c.resource, c.count)),
+    );
+    parts.join(", ")
 }
 
-/// The needs of a file as JSON, for the command line and the wasm export: `file_size` and the CAPACITY names of [`Needs::fields`], then
-/// [`instrument_fields`] for a file of V2 instruments.
+/// The needs of a file as JSON, for the command line and the wasm export: `file_size`, the memory (`ARENA`, `ARENA_XFER`, `DSP_AREA`, `DSP_ALIGN`) and `claims`, one
+/// `{owner, pool, units}` per pool the file claims (name hashes, as `pk_fit` takes them).
 pub fn needs_json(f: &[u8]) -> Result<serde_json::Value> {
-    let n = needs_v2(f)?;
+    let v2 = needs_v2(f)?;
+    let n = v2.base;
     let mut o = serde_json::Map::new();
-    o.insert("file_size".into(), n.base.file_size.into());
-    for (name, v) in n.base.fields() {
-        o.insert(name.into(), v.into());
-    }
-    for (name, v) in instrument_fields(&n.instruments) {
-        o.insert(name.into(), v.into());
+    o.insert("file_size".into(), n.file_size.into());
+    o.insert("ARENA".into(), n.arena.into());
+    o.insert("ARENA_XFER".into(), n.arena_xfer.into());
+    o.insert("DSP_AREA".into(), n.dsp_area.into());
+    o.insert("DSP_ALIGN".into(), n.dsp_align.into());
+    let claims: Vec<serde_json::Value> = n
+        .claims()
+        .iter()
+        .map(|c| serde_json::json!({"owner": c.owner, "pool": c.resource, "units": c.count}))
+        .collect();
+    o.insert("claims".into(), claims.into());
+    if v2.instruments.rows != 0 {
+        o.insert("INSTRUMENT_STATE".into(), v2.instruments.state_bytes.into());
     }
     Ok(serde_json::Value::Object(o))
 }
 
-/// The needs as one line of text for a person: `arena 1234, ...` in lower case, the instrument fields last.
+/// The needs for a person, with the state bytes of any persistent instruments.
 pub fn needs_text(n: &V2Needs) -> String {
-    n.base
-        .fields()
-        .into_iter()
-        .chain(instrument_fields(&n.instruments))
-        .map(|(k, v)| format!("{} {v}", k.to_lowercase()))
-        .collect::<Vec<_>>()
-        .join(", ")
+    let mut summary = needs_summary(&n.base);
+    if n.instruments.rows != 0 {
+        summary.push_str(&format!(", instrument_state {}", n.instruments.state_bytes));
+    }
+    summary
 }
 
 /// The keys of the header table of a file (the bytes at `H_REG_OFF`, `H_REG_SIZE`): no hash check, as `needs` has none (the card's files are read the same way).
@@ -280,7 +293,7 @@ fn served_needs(needs: &mut Vec<dkheader::Need>, served: &[String]) {
     needs.sort_by_key(|n| n.service);
 }
 
-/// The `KINDS` of a service file: each record kind `service` owns (`[[service.record]]`) with `init` as the handler entry. The `service!` macro of `dkrt-svc-rt`
+/// The `KINDS` of a service file: each record kind `service` owns (`[[service.record]]`) with `init` as the handler entry; a generic kind has `KIND_GENERIC` in its length. The `service!` macro of `dkrt-svc-rt`
 /// declares every kind with the address of `init`, and the loader compares the declarations with this table.
 fn service_kinds(service: &str, init: u32) -> Vec<dkheader::KindDecl> {
     dkheader::KINDS
@@ -288,7 +301,16 @@ fn service_kinds(service: &str, init: u32) -> Vec<dkheader::KindDecl> {
         .filter(|k| k.2 == service)
         .map(|k| dkheader::KindDecl {
             kind: k.0,
-            len: k.1,
+            len: k.1
+                | if dkheader::GENERIC_KINDS.contains(&(dkheader::name_hash(service), k.0)) {
+                    dkheader::KIND_GENERIC
+                } else {
+                    0
+                }
+                | dkheader::DSP_KINDS
+                    .iter()
+                    .find(|d| (d.0, d.1) == (dkheader::name_hash(service), k.0))
+                    .map_or(0, |d| d.2),
             entry: init,
         })
         .collect()
@@ -1720,7 +1742,8 @@ pub(crate) mod tests {
         let k = PackageHeader::parse(&d.register).unwrap();
         assert!(k.kinds().eq([KindDecl {
             kind: dkheader::KIND_LFO_SHAPE,
-            len: dkheader::LEN_LFO_SHAPE,
+            // a generic kind (a module emits it with `dk_record_add`) carries the flag in its length word: the runtime reads it from the service
+            len: dkheader::LEN_LFO_SHAPE | dkheader::KIND_GENERIC,
             entry: d.init.unwrap(),
         }]));
         assert_ne!(d.init, Some(0), "the object's init is no stub at offset 0");
@@ -2130,20 +2153,22 @@ pub(crate) mod tests {
         assert_eq!(n.file_size as usize, f.len());
         assert_eq!(n.arena, (d.image.len() as u32 + 12).div_ceil(16) * 16 + 16);
         assert_eq!(n.arena % 16, 0);
+        // a plain object claims nothing and needs no DSP
         assert_eq!(
-            Needs {
-                file_size: n.file_size,
-                arena: n.arena,
-                ..Needs::default()
-            },
-            n
+            (n.arena_xfer, n.dsp_area, n.dsp_align, n.claims().len()),
+            (0, 0, 0, 0)
         );
         // a DSP section: image 8, bss 100, three states of 20 (rounded to 24): 8 + 100 -> 112, + 72 = 184, granule 192; the relocated image is a block of 8
         let f = pack_keys(Some(&object()), &[], &dsp_section(100, 3), &opts()).unwrap();
         let n = needs(&f).unwrap();
+        assert_eq!((n.dsp_area, n.dsp_align, n.arena_xfer), (192, 16, 32));
         assert_eq!(
-            (n.dsp_area, n.dsp_align, n.voice_rows, n.arena_xfer),
-            (192, 16, 1, 32)
+            n.claims(),
+            [dkheader::Claim {
+                owner: dkheader::POOL_VOICE_ROWS.0,
+                resource: dkheader::POOL_VOICE_ROWS.1,
+                count: 1
+            }]
         );
         // `DspSection::range_len`, the packer's own account of the range, agrees
         let s = crate::dkmdsp::DspSection::parse(&Dkm::parse(&f).unwrap().dsp).unwrap();
@@ -2156,17 +2181,34 @@ pub(crate) mod tests {
         dkheader::write_keys((1, 2, 1), 0, &[0x123400], &[], &mut keys).unwrap();
         let f = pack_keys(None, &keys, &[], &opts()).unwrap();
         let n = needs(&f).unwrap();
+        let claimed = |pool: (u32, u32)| {
+            n.claims()
+                .iter()
+                .find(|c| (c.owner, c.resource) == pool)
+                .map_or(0, |c| c.count)
+        };
         assert_eq!(
-            (n.param_rows, n.machine_rows, n.page_rows, n.fx_slots),
+            (
+                claimed(dkheader::POOL_PARAM_ROWS),
+                claimed(dkheader::POOL_MACHINE_ROWS),
+                claimed(dkheader::POOL_PAGE_ROWS),
+                claimed(dkheader::POOL_FX_SLOTS)
+            ),
             (2, 1, 1, 0)
         );
-        // a file of another format has none, and the JSON names the CAPACITY kinds
+        // a file of another format has none, and the JSON lists the claims by hash
         let mut g = f.clone();
         put(&mut g, 4, 2);
         assert!(needs(&g).is_err());
         let j = needs_json(&f).unwrap();
-        assert_eq!(j["PARAM_ROWS"], 2);
         assert_eq!(j["file_size"], f.len());
+        assert!(
+            j["claims"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["pool"] == dkheader::POOL_PARAM_ROWS.1 && c["units"] == 2)
+        );
     }
 
     #[test]
@@ -2183,28 +2225,43 @@ pub(crate) mod tests {
         let n = needs_v2(&f).unwrap();
         assert_eq!(needs(&f).unwrap(), n.base);
         // align64(image 64 + bss 8 + two states of align8(12)); the instrument is no voice row
-        assert_eq!((n.base.dsp_area, n.base.voice_rows), (128, 0));
+        assert_eq!(n.base.dsp_area, 128);
+        assert!(
+            !n.base
+                .claims()
+                .iter()
+                .any(|c| (c.owner, c.resource) == dkheader::POOL_VOICE_ROWS)
+        );
         let j = needs_json(&f).unwrap();
+        let claimed = |(owner, pool)| {
+            j["claims"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["owner"] == owner && c["pool"] == pool)
+                .and_then(|c| c["units"].as_u64())
+        };
         assert_eq!(j["DSP_AREA"], 128);
-        assert_eq!(j["INSTRUMENT_ROWS"], 1);
-        assert_eq!(j["INSTRUMENT_TRACKS"], 2);
-        // the packer wrote them as uses of the module, for the boot plan
+        assert_eq!(claimed(dkheader::POOL_INSTRUMENT_ROWS), Some(1));
+        assert_eq!(claimed(dkheader::POOL_INSTRUMENT_TRACKS), Some(2));
+        // The packer wrote the claims in the header for the boot plan.
         let parsed = Dkm::parse(&f).unwrap();
         let table = dkheader::PackageHeader::parse(&parsed.register).unwrap();
         assert_eq!((table.instrument_rows(), table.instrument_tracks()), (1, 2));
         assert_eq!(j["INSTRUMENT_STATE"], 32);
-        assert!(
-            needs_text(&n).ends_with("instrument_rows 1, instrument_tracks 2, instrument_state 32")
-        );
-        // a file without instruments says nothing of them
+        assert!(needs_text(&n).ends_with("instrument_state 32"));
+        // A file without instruments says nothing of them.
         let old = pack_keys(Some(&object()), &[], &dsp_section(100, 3), &opts()).unwrap();
-        let j = needs_json(&old).unwrap();
-        assert_eq!(
-            (&j["INSTRUMENT_ROWS"], &j["INSTRUMENT_TRACKS"]),
-            (&0.into(), &0.into())
+        let old_needs = needs_v2(&old).unwrap();
+        assert!(
+            !old_needs
+                .base
+                .claims()
+                .iter()
+                .any(|c| (c.owner, c.resource) == dkheader::POOL_INSTRUMENT_ROWS)
         );
-        assert!(j.get("INSTRUMENT_STATE").is_none());
-        assert!(!needs_text(&needs_v2(&old).unwrap()).contains("instrument_state"));
+        assert!(needs_json(&old).unwrap().get("INSTRUMENT_STATE").is_none());
+        assert!(!needs_text(&old_needs).contains("instrument_state"));
         let parsed = Dkm::parse(&old).unwrap();
         let table = dkheader::PackageHeader::parse(&parsed.register).unwrap();
         assert_eq!(table.instrument_rows(), 0);

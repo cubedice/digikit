@@ -133,7 +133,7 @@ The SHOT machine (`modules/machine/digikit/shot`) uses most of the surface: a kn
 
 ### The calls collect; the commit decides
 
-During `init` the calls only record. The machine calls (`dk_machine_add`, `dk_machine_add_page`, `dk_machine_page_add_param`, ...) are exports of `machines.dks` and the effect calls (`dk_fx_add`, ...) exports of `fx.dks`: each service keeps its own collection in its state, bounded by `max_records` (32). `dk_record_add` and the service declarations record into one `Collect` block in the arena, bounded by the size `collect_bytes` (1618, checked at compile time against the ColdFire layout).
+During `init` the calls only record. The machine calls (`dk_machine_add`, `dk_machine_add_page`, `dk_machine_page_add_param`, ...) are exports of `machines.dks` and the effect calls (`dk_fx_add`, ...) exports of `fx.dks`: each service keeps its own collection in its state, bounded by the device's pools (machine rows, page rows, parameter rows, effect slots) and not by a count of records: a module may fill every pool, and a call past a pool is refused (`E_DECL_FULL`) at the commit. `dk_record_add` and the service declarations record into one `Collect` block in the arena, bounded by the size `collect_bytes` (1618, checked at compile time against the ColdFire layout).
 
 A call never fails on its own. On overflow, a bad argument, a call outside `init` or a handle that is not ours, it returns a placeholder handle. The first error is kept. The setters ignore a placeholder. The error is reported when `init` returns.
 
@@ -203,7 +203,7 @@ The header pair at 0x90 and 0x94 is `table_off` and `table_size`. The table is v
 | Entry | What it holds |
 | --- | --- |
 | NEEDS | the services the linked imports name, the newest `since` of each, hard or optional (the packer derives them) |
-| USES | `(resource id, count)`: the `[uses]` rows and `core.arena` (resource ids are in `sdk.toml` `[records.resources]`; `DSP_COST_VOICE` and `DSP_COST_FX` are the measured DSP cost; the broker takes the largest voice cost times the voices plus the sum of the effect costs, [sdk.md](plans/sdk.md) section 9) |
+| USES | `(resource id, count)`: the `[uses]` rows and `core.arena` (each resource id names one pool of the CAPACITY v2 ledger as `owner.pool`, listed in `sdk.toml` `[records.resources]`; `DSP_COST_VOICE` and `DSP_COST_FX` are the measured DSP cost; the broker takes the largest voice cost times the voices plus the sum of the effect costs, [sdk.md](plans/sdk.md) section 9) |
 | KEYS | `(kind, n, keys)`: the machine keys, the effect ids, and the keys of `[[record]]` entries (the shape id of an `lfo_shape`) |
 | KINDS, SLOTS, HOOKS, EXPORTS, RESOURCES | what a service module provides (R12; the runtime compares the `dk_service_declare_*` calls of `init` with them) |
 

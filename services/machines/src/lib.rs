@@ -7,9 +7,9 @@
 //! registry, the numbers, the voice rows and the guard are tables the service keeps by name (README.md). The runtime's hooks (`dkrt_page_key`, `dkrt_page_turn`) are thin wrappers in `handlers.rs`.
 //! Layout (README.md): `machines` (the owner `Machines` with `Provider`, `Ticker` and `Describe`, and the state the old statics held), `records` (the `Records` part and the free
 //! `validate`), `dsp/` (the `DspPart` and the voice rows' loader steps), `apply` (`attach` and the per-record `apply`: the rows of a module), `check/` (the load check),
-//! `unload` and `parking` (give rows back; absent numbers), `registry` (the registry state), `slots/` (the click state; host tests in `slots/tests.rs`), `build/` (the builder
+//! `carry` (the bytes a reload hands to the next copy), `unload` and `parking` (give rows back; absent numbers), `registry` (the registry state), `slots/` (the click state; host tests in `slots/tests.rs`), `build/` (the builder
 //! calls and their commit), `assign` (sticky type numbers), `guard` (the machine guard's diagnostics), `modules` (the MODULES reply), `validate` (the record rules), `rows` (the
-//! voice rows), `info` (the image table), `ext_info` (the optional image table of the SRC pages and modulation routes), `device_profile` (the device's profile), `list` (the machine list and rank tables), `selection_view` (the machine selection view), `pagerows` (the free page rows at the start), `native_page/` (the native page record, its checks, the page logic and the page table the owner holds), `paramapi`. Tests that cross the
+//! voice rows), `info` (the image table), `ext_info` (the optional table of SRC pages and modulation routes), `device_profile` (the device's profile), `click_ids` (the click id of encoder A for each device, generated), `mode_keys` (the keys that refuse a write), `list` (the machine list and rank tables), `selection_view` (the machine selection view), `native_page/` (the native page record, its checks, the page logic and the page table the owner holds), `paramapi`. Tests that cross the
 //! crate are in `tests/`.
 #![no_std]
 #[cfg(test)]
@@ -18,7 +18,9 @@ extern crate std;
 pub mod apply;
 pub mod assign;
 pub mod build;
+pub mod carry;
 pub mod check;
+mod click_ids;
 pub mod device_profile;
 pub mod dsp;
 pub mod ext_info;
@@ -26,9 +28,9 @@ pub mod guard;
 pub mod info;
 pub mod list;
 pub mod machines;
+pub mod mode_keys;
 pub mod modules;
 pub mod native_page;
-pub mod pagerows;
 pub mod paramapi;
 pub mod parking;
 #[cfg(any(feature = "peer-audio", test))]

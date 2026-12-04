@@ -35,6 +35,7 @@ when = { sample_pool = "stock" }
 # one file of instruments stays the host's own check (`pending::occupied`, the loader's V2 admission).
 [[service.resource]]
 name = "rows"           # types of persistent V2 instruments
+title = "persistent instrument types"
 limit = 8
 limit_kind = "budget"
 label = "INST"
@@ -42,6 +43,7 @@ unit = "types"
 
 [[service.resource]]
 name = "tracks"         # their track instances
+title = "instrument track instances"
 limit = 4
 limit_kind = "budget"
 label = "ITRK"

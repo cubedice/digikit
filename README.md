@@ -96,7 +96,7 @@ Patchkit's native MIDI support requires the ALSA development package even when b
 
 ```sh
 mise install
-mise run setup              # Python and web dependencies
+mise run setup              # Python and web dependencies, and the commit-msg hook
 mise run patch:toolchains   # the compilers for module code
 mise run gen:core           # the shared generated core of the emulator's DSP
 ```

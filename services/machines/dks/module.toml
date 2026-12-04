@@ -1,6 +1,6 @@
 [module]
 id = "core/services/machines"
-version = "0.8.2"
+version = "0.9.0"
 name = "machines service"
 category = "core"
 role = "service"
@@ -31,6 +31,7 @@ claims = { param_rows = 1 }
 name = "machine"
 kind = 2
 len = 0x6c
+dsp = "voice"
 claims = { types = 1, voice_rows = 1 }
 
 [[service.record]]
@@ -56,6 +57,7 @@ len = 0x98
 
 [[service.resource]]
 name = "types"          # run-time machine types (registry machine rows)
+title = "machine types"
 limit = "profile:machine_type_rows"
 limit_kind = "budget"
 label = "MACH"
@@ -63,6 +65,7 @@ unit = "types"
 
 [[service.resource]]
 name = "param_rows"     # parameter rows core/rows reserves for the machines (the rows of the platform table machine_param_rows)
+title = "machine parameter rows"
 limit = "table:machine_param_rows"
 limit_kind = "budget"
 label = "PARM"
@@ -70,6 +73,7 @@ unit = "rows"
 
 [[service.resource]]
 name = "page_rows"      # page rows core/rows reserves (the rows of the platform table page_rows; a device without the table has none)
+title = "machine page rows"
 limit = "table:page_rows"
 limit_kind = "budget"
 label = "PAGE"
@@ -77,6 +81,7 @@ unit = "rows"
 
 [[service.resource]]
 name = "voice_rows"     # DSP voice rows
+title = "DSP voice rows"
 limit = "profile:machine_rows"
 limit_kind = "budget"
 label = "VOIC"
@@ -84,6 +89,7 @@ unit = "rows"
 
 [[service.resource]]
 name = "voice_cost"     # DSP instructions per block of one voice: the largest of the machines counts for every voice
+title = "machine DSP load"
 aggregate = "max"
 scale = "profile:dsp_voices"
 draws_from = "core.dsp_cost"
@@ -128,12 +134,12 @@ devices = ["dt2", "dn2"]
 [[hook]]
 name = "cf.page.hook.source_key"
 entry = "mf_key_hook"
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 
 [[hook]]
 name = "cf.page.hook.source_turn"
 entry = "mf_turn_hook"
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 
 [[hook]]
 name = "cf.machine.hook.group"
@@ -196,6 +202,10 @@ devices = ["dn2"]
 kind = "sharc-adapter"
 path = "build/gen/adapter-{dev}.inc"
 
+[[gen]]
+kind = "rust-click-ids"
+path = "../src/click_ids/tables.rs"
+
 [[object]]
 path = "build/machines-dsp-dt2.dko.json"
 sources = ["dsp/dispatch-dt2.s"]
@@ -251,3 +261,7 @@ sources = ["Cargo.toml"]
 place = "cf.expansion"
 features = ["peer-audio"]
 devices = ["st"]
+
+# The peer file takes only the page click (hooks-click.s), whose turn entry leaves through the `ret` of its hook: this object has its own aliases.
+[object.externs]
+mf_ret_turn = "hook.cf.page.hook.source_turn.ret"

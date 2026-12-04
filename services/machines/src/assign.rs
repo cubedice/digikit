@@ -20,12 +20,13 @@
 use core::ptr::addr_of_mut;
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_abi::service::SettleCtx;
+use dkrt_sdk::records::{KIND_MACHINE, SERVICE_MACHINE};
 use dkrt_sdk::sel::MAP_N;
 use dkrt_sdk::sticky::{assign, clean, in_range, Event, Range, MAX_KEYS};
 use dkrt_sdk::*;
 
 /// The settings key of the map: `MAP_N` words, big endian.
-pub const SETTING: &[u8] = b"machines.types";
+pub const SETTING: &[u8] = dkrt_sdk::sel::MAP_KEY;
 
 /// The boot's assignment, peekable by the proof tools (`DKRT_ASSIGN`): `magic` "DKAS", `n` machines planned, `dirty` 1 when the map changed.
 #[repr(C, align(4))]
@@ -67,7 +68,7 @@ pub fn range<C: CoreApi>(core: &C) -> Range {
     }
 }
 
-/// Entries of the sticky map in use now (for CAPACITY).
+/// Entries of the sticky map in use now.
 pub fn map_used() -> u32 {
     let mut n = 0;
     let mut i = 0;
@@ -147,21 +148,32 @@ unsafe fn save<C: CoreApi>(core: &C, map: &[u32; MAP_N]) -> bool {
     core.settings_put(SETTING, &raw) == OK
 }
 
-/// Assign the numbers of every machine of the selected modules (`Provider::settle`).
-pub unsafe fn plan<C: CoreApi>(core: &C, sel: &SettleCtx) {
+/// The map as it is now (the old copy's half of a reload's carry).
+pub(crate) fn map_words() -> [u32; MAP_N] {
+    st().map
+}
+
+/// Assign the numbers of every machine of the selected modules (`Provider::settle`). `carried` is the map the copy before a reload handed over: it replaces the stored one
+/// (a copy that did not get its settings write through must not give a number away that the open project still names) and is saved when it differs from the stored one.
+pub unsafe fn plan<C: CoreApi>(core: &C, sel: &SettleCtx, carried: Option<[u32; MAP_N]>) {
     let a = st();
     a.magic = 0x444b_4153; // "DKAS"
     a.n = 0;
-    let (from, legacy) = stored(core);
+    let (stored_map, stored_legacy) = stored(core);
+    let (from, legacy) = match carried {
+        Some(map) => (map, false),
+        None => (stored_map, stored_legacy),
+    };
     let r = range(core);
     clean(r, &from, &mut a.map);
     // the machines of the selection, in load order
     let mut k = 0;
     while k < sel.count {
+        let keys = sel.keys_of(k, SERVICE_MACHINE, KIND_MACHINE);
         let mut i = 0;
-        while i < sel.nkeys[k] as usize && a.n < MAX_KEYS {
+        while i < keys.len() && a.n < MAX_KEYS {
             a.idx[a.n] = k as u32;
-            a.key[a.n] = sel.keys[k][i];
+            a.key[a.n] = keys[i];
             a.ty[a.n] = 0;
             a.n += 1;
             i += 1;
@@ -184,7 +196,7 @@ pub unsafe fn plan<C: CoreApi>(core: &C, sel: &SettleCtx) {
     // Save when the map changed or still comes from the old place. A refused write leaves `dirty` set and the old place as it is: the next boot reads the same map, assigns the
     // same numbers and tries again. Once the key holds the map the old bytes are zeroed, so that a later erase of the key cannot bring back a stale map; a refused zeroing
     // is tried again at every boot while the old bytes are not 0.
-    if a.dirty != 0 || (legacy && from != [0; MAP_N]) {
+    if a.dirty != 0 || (legacy && from != [0; MAP_N]) || (carried.is_some() && from != stored_map) {
         if save(core, &a.map) {
             a.dirty = 0;
         } else {

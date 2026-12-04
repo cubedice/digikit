@@ -3,6 +3,7 @@ import path from 'node:path';
 import { COLLECT_BYTES } from '../../../packages/dk-session/src/gen_proto.ts';
 import { repoRoot, type Device } from '@digi/test-support';
 import { parse } from 'smol-toml';
+import { claimedUnits, type NeedsJson } from './dkm-parse.ts';
 import { deviceProfile } from './device-data.ts';
 import { patchkit } from './patchkit.ts';
 import { servicesSidecar } from './service-files.ts';
@@ -45,6 +46,8 @@ export interface SynthSpec {
   pages?: number;
   /** Allow a file over the staging buffer. */
   oversize?: boolean;
+  /** The `machines.voice_rows` the header claims, when not one per voice (a header that understates its voices). */
+  voiceClaim?: number;
   dsp?: SynthDsp;
 }
 
@@ -54,6 +57,7 @@ export function synthToml(spec: SynthSpec): string {
   for (const key of ['pad', 'bss', 'machines', 'params', 'pages'] as const)
     if (spec[key]) lines.push(`${key} = ${spec[key]}`);
   if (spec.fill !== undefined) lines.push(`fill = ${spec.fill}`);
+  if (spec.voiceClaim !== undefined) lines.push(`voice_claim = ${spec.voiceClaim}`);
   if (spec.oversize) lines.push('oversize = true');
   if (spec.dsp) {
     lines.push('[dsp]', `image = ${spec.dsp.image}`);
@@ -93,9 +97,8 @@ export const DKM_HEADER = 160;
 /** The header and the 8-byte header table of a module with no machine, effect or key, up to the next multiple of 16 (where the image starts). */
 export const DKM_FIXTURE_HEADER = DKM_HEADER + 16;
 export const MAX_VOICES = 8; // voices of one DSP section
-/** The synthetic module's code with data or bss behind it: `moveq #0,d0; rts` and the rest of its cache line (patchkit starts the first
- * section that is not code on a new 16-byte line). A module of the stub alone has a 4-byte image; its arena block is the same. */
-export const CODE = 16;
+/** The synthetic module's code: `moveq #0,d0; rts`. */
+export const CODE = 4;
 
 /** What a set of synthetic modules is computed from: the device's limits, its run-time machine type range and the DSP area address. */
 export interface Geometry {
@@ -106,6 +109,8 @@ export interface Geometry {
   arenaBytes: number;
   modules: number;
   machineRows: number;
+  /** The rows of the platform table `machine_types` (`[limits] machine_type_rows`): the limit of the pool `machines.types`, which is more than the voice rows on a device whose types outnumber its DSP's rows. */
+  typeRows: number;
   paramRows: number;
   pageRows: number;
   typeFirst: number;
@@ -153,6 +158,7 @@ export function geometryOf(device: Device, plan: RuntimePlan): Geometry {
     arenaBytes: lim.arena_bytes!,
     modules: lim.modules!,
     machineRows: lim.machine_rows!,
+    typeRows: lim.machine_type_rows!,
     paramRows: lim.param_rows!,
     pageRows: lim.page_rows!,
     typeFirst: first,
@@ -201,21 +207,20 @@ export interface Usage {
   pages: number;
 }
 
-export function usageOf(n: Record<string, number>): Usage {
+export function usageOf(n: NeedsJson): Usage {
   return {
-    dspLen: n.DSP_AREA!,
-    dspAlign: n.DSP_ALIGN!,
-    rows: n.VOICE_ROWS!,
-    machines: n.MACHINE_ROWS!,
-    params: n.PARAM_ROWS!,
-    pages: n.PAGE_ROWS!,
+    dspLen: n.DSP_AREA,
+    dspAlign: n.DSP_ALIGN,
+    rows: claimedUnits(n, 'machines.voice_rows'),
+    machines: claimedUnits(n, 'machines.types'),
+    params: claimedUnits(n, 'machines.param_rows'),
+    pages: claimedUnits(n, 'machines.page_rows'),
   };
 }
 
 /**
  * The modules that, behind the reference modules REFS (loaded first), use every limit at once, followed by three that do not fit:
- * M takes the machine types and parameter rows the references leave, plus one page row per machine on page-row devices. V takes the voice rows
- * (pinned types, behind the references' hashed ones).
+ * M takes the machine types, parameter rows and page rows the references leave; V the voice rows (pinned types, behind the references' hashed ones);
  * D the DSP area, to its last whole granule; F the arena, to the last byte. F takes the largest free block `arenaLargest` (payload bytes) that a boot of the
  * references, M, V and D leaves (the providers they load, the references' and V's and D's blocks and the arena copies of their DSP images are all in it: a
  * ColdFire-only rig keeps those until a transfer that never comes), less the `Collect` block of its own load. Then X (a raw module larger than the largest free block: E_NOMEM), Y (a voice: E_DSP_ROWS) and
@@ -240,15 +245,12 @@ export function fullSet(
   const typesLeft = g.machineRows - sum('machines');
   const rowsLeft = g.machineRows - sum('rows');
   const paramsLeft = g.paramRows - sum('params');
-  const machinePages = g.pageRows > 0 ? typesLeft : 0;
   const pagesLeft = g.pageRows - sum('pages');
+  // M may claim every pool's records in one module: a module has no count of records of its own, the device's pools bound it (a page row is claimed by `[uses]`, the machines
+  // put one page each on the rows they use)
   if (machines) {
     if (rowsLeft > MAX_VOICES || rowsLeft < 1 || typesLeft < 1)
       throw new Error(`the references leave ${rowsLeft} rows and ${typesLeft} types`);
-    if (machinePages > pagesLeft)
-      throw new Error(
-        `the remaining ${typesLeft} machines need ${machinePages} page rows, but only ${pagesLeft} are free`,
-      );
   }
   const firstPinned = g.typeFirst + sum('rows');
   // the DSP area: references, then V (one granule), then D takes every whole granule left (first fit from the area's start, each range at the
@@ -276,7 +278,7 @@ export function fullSet(
   if (modules > g.modules) throw new Error(`the full set needs ${modules} modules, the device has ${g.modules}`);
   const machineSet: { spec: SynthSpec; want: Want }[] = machines
     ? [
-        { spec: { name: 'cap/full-m', machines: typesLeft, params: paramsLeft, pages: machinePages }, want: LOADED },
+        { spec: { name: 'cap/full-m', machines: typesLeft, params: paramsLeft, pages: pagesLeft }, want: LOADED },
         {
           spec: {
             name: 'cap/full-v',
@@ -292,13 +294,14 @@ export function fullSet(
     { spec: { name: 'cap/full-f', bss: fTotal - CODE }, want: LOADED },
     // X: a raw module that needs more than the largest free block (the hole of M is smaller than the block the `Collect` takes)
     { spec: { name: 'cap/full-x', bss: 2 * COLLECT_BLOCK }, want: E_NOMEM },
-    // Y is refused for want of voice rows (E_DSP_ROWS: V holds every row, and the rows are checked before the types). It pins the type just below the run-time
+    // Y is refused for want of voice rows (E_DSP_ROWS: V holds every row, and the rows are checked before the types). Its header claims no voice row (V's claims fill the
+    // pool, so a header that told the truth is refused by the plan, E_PLAN_FIT): the loader's own row check is what this case reaches. It pins the type just below the run-time
     // range: no reference or M or V holds it (the references take the lowest numbers of the range, V the pinned numbers above them), so no key of the set is
     // repeated and the plan (E_PLAN_KEY) lets Y through to the row check that the case names.
     ...(machines
       ? [
           {
-            spec: { name: 'cap/full-y', dsp: { image: 64, voices: pinned([g.typeFirst - 1]) } },
+            spec: { name: 'cap/full-y', voiceClaim: 0, dsp: { image: 64, voices: pinned([g.typeFirst - 1]) } },
             want: E_DSP_ROWS as Want,
           },
         ]

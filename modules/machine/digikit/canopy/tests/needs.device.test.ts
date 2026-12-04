@@ -9,7 +9,7 @@ import { liveSampleFolder, seededCard } from '@digi/regression/runtime/live-card
 import { liveProtocol } from '@digi/regression/runtime/protocol.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { packageSymbol, prepareRuntimePlanListedOffline } from '@digi/regression/runtime/runtime-plan.ts';
-import { HOST_DIR_SYMBOL } from '@digi/dk-session';
+import { HOST_DIR_SYMBOL, needPool, poolOf } from '@digi/dk-session';
 import { instrumentSymbols } from '@digi/regression/runtime/instrument-symbols.ts';
 import { waitInstrumentReady } from '@digi/regression/runtime/instrument-ready.ts';
 import { acknowledgedPanel } from '@digi/regression/runtime/panel-ack.ts';
@@ -18,12 +18,12 @@ import { cardPortFile } from '@digi/regression/runtime/service-files.ts';
 import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
 import { openDigikitMenu } from '@digi/regression/runtime/flows/menu.ts';
 import { seedModules } from '@digi/regression/runtime/card-seed.ts';
-import { needsOf } from '@digi/regression/runtime/dkm.ts';
+import { claimedUnits, needsOf } from '@digi/regression/runtime/dkm.ts';
 import { block } from '@digi/regression/runtime/synth.ts';
 
 /**
  * What a load of CANOPY takes is what its file says (docs/design/digikit-dkm.md, "Needs are inferred"). CANOPY is a file of persistent
- * V2 instruments: the loader keeps the module, copies of its keys table and DSP section and the relocated image in one arena block.
+ * V2 instruments: the loader keeps the module, its keys and the DSP transfer buffer in one arena block.
  * `patchkit needs` (the hosts' reader) and the runtime's scan (the MODULES page) read the same accounting, so the test compares the
  * needs with CAPACITY after the load and reads CANOPY's row of the page: its kind and the memory it takes.
  */
@@ -83,34 +83,42 @@ describeOn('dt2', 'CANOPY needs on the DT2', () => {
     await expectRuntimeUi(session, plan, artifacts, { afterEpoch: beforeRestart, emulatedMs: 180_000 });
 
     // CANOPY is the only module of this boot: the arena holds its one V2 block, its record block and the three services it needs, the DSP area its
-    // image, bss and track states. Its instruments take instrument rows and tracks (CAPACITY has them as kinds), and no voice row.
+    // image, bss and track states. Its instruments claim row and track pools. The SHARC machine voice pool stays unused.
     // The services the runtime loads with it (machines; instrument, which runs the host code of core/instrument-play: docs/plans/fork-image-diet.md;
     // and track-keyboard, CANOPY's note engine)
     // take arena too: each its image block (`patchkit needs` of the packed file the card holds) and the block of its keys table (as
     // `inferred-needs.device.test.ts` of the runtime counts a provider).
     // and the port file the services resolve their firmware names from (upstream since the merge): a provider of the arena as well, counted the same way
     const services = [...['machines', 'instrument', 'track-keyboard'].map((name) => moduleArtifact('dt2', `core/services/${name}`)), cardPortFile('dt2').file];
-    const [needs, ...serviceNeeds] = (await needsOf([moduleFile, ...services])) as [Record<string, number>, ...Record<string, number>[]];
+    const [needs, ...serviceNeeds] = await needsOf([moduleFile, ...services]);
+    if (!needs) throw new Error('Missing CANOPY needs');
     const provided = services.reduce(
-      (sum, file, i) => sum + serviceNeeds[i]!.ARENA! + block(fs.readFileSync(file).readUInt32BE(0x94)),
+      (sum, file, i) => sum + serviceNeeds[i]!.ARENA + block(fs.readFileSync(file).readUInt32BE(0x94)),
       0,
     );
     const capacity = await dk.capacity();
     fs.writeFileSync(path.join(artifacts, 'needs.json'), JSON.stringify({ needs, provided, capacity }, null, 2));
-    const used = (kind: string) => capacity[kind]!.used;
-    const kinds = ['ARENA', 'DSP_AREA', 'MACHINE_ROWS', 'VOICE_ROWS', 'INSTRUMENT_ROWS', 'INSTRUMENT_TRACKS'];
-    expect(Object.fromEntries(kinds.map((k) => [k, used(k)])), 'the load takes what the needs say').toEqual({
-      ARENA: needs.ARENA! + provided,
-      DSP_AREA: needs.DSP_AREA,
-      MACHINE_ROWS: needs.MACHINE_ROWS,
-      VOICE_ROWS: 0,
-      INSTRUMENT_ROWS: needs.INSTRUMENT_ROWS,
-      INSTRUMENT_TRACKS: needs.INSTRUMENT_TRACKS,
+    const claimedPools = ['machines.types', 'machines.voice_rows', 'instrument.rows', 'instrument.tracks'];
+    expect(
+      {
+        'core.arena': needPool(capacity, 'core.arena').used,
+        'core.dsp_area': needPool(capacity, 'core.dsp_area').used,
+        ...Object.fromEntries(claimedPools.map((id) => [id, poolOf(capacity, id)?.used ?? 0])),
+      },
+      'the load takes what the needs say',
+    ).toEqual({
+      'core.arena': needs.ARENA + provided,
+      'core.dsp_area': needs.DSP_AREA,
+      ...Object.fromEntries(claimedPools.map((id) => [id, claimedUnits(needs, id)])),
     });
-    expect([needs.ARENA_XFER, needs.INSTRUMENT_ROWS, needs.INSTRUMENT_TRACKS]).toEqual([0, 1, 4]);
-    // the firmware adapter admits four tracks, and CANOPY takes them; a boot takes one file of instruments, so no row is left to a second
-    const rows = capacity.INSTRUMENT_ROWS!;
-    expect([capacity.INSTRUMENT_TRACKS!.limit, rows.limit > rows.used, rows.largest]).toEqual([4, true, 0]);
+    expect([
+      needs.ARENA_XFER,
+      claimedUnits(needs, 'machines.voice_rows'),
+      claimedUnits(needs, 'instrument.rows'),
+      claimedUnits(needs, 'instrument.tracks'),
+    ]).toEqual([0, 0, 1, 4]);
+    const tracks = needPool(capacity, 'instrument.tracks');
+    expect([tracks.limit, tracks.used]).toEqual([4, 4]);
 
     // SETTINGS > DIGIKIT > MODULES (the last row): the scan gives the file its kind and its memory, not a dash and its file size
     const { tap: key } = acknowledgedPanel(session);
@@ -124,7 +132,7 @@ describeOn('dt2', 'CANOPY needs on the DT2', () => {
     const row = Buffer.alloc(24);
     for (let k = 0; k < 24; k += 4) row.writeUInt32BE(await word(loadRows + k), k);
     // `module_text` of the menu: the name (12 columns and a space), the kind, the memory right aligned to 23 columns
-    const memory = `${Math.ceil((needs.ARENA! + needs.DSP_AREA!) / 1024)}K`;
+    const memory = `${Math.ceil((needs.ARENA + needs.DSP_AREA) / 1024)}K`;
     expect(row.toString('latin1').split('\0')[0], 'the MODULES row of CANOPY').toBe(
       `${'CANOPY'.padEnd(13)}MACH`.padEnd(23 - memory.length) + memory,
     );

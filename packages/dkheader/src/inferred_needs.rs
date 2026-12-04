@@ -14,12 +14,12 @@
 //! the records. The only input the answer needs from outside is the device's limits, which [`Needs`] is compared with elsewhere (`dkrt_fit`).
 
 use crate::instrument::{self, InstrumentNeeds};
-use crate::{table, uses::USE_BYTES, Bytes, Error, *};
+use crate::{table, uses::USE_BYTES, Bytes, Claim, Error, *};
 
 /// The needs of a file of persistent V2 instruments: the resources of `Needs` as the loader's V2 path takes them, and the
 /// instrument rows beside them. Not an admission: the loader's V2 owner checks the contract, the descriptors and the DSP.
-/// `base` holds the rows and tracks too (`instrument_rows`, `instrument_tracks`): the fit rule, the boot plan and the menu's scan read
-/// them there. `instruments` adds the state bytes, which are part of `base.dsp_area`.
+/// `base` includes the claims on the instrument service's row and track pools. `instruments` adds the state bytes, which
+/// are part of `base.dsp_area`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct V2Needs {
     pub base: Needs,
@@ -50,14 +50,25 @@ pub fn needs_of_v2<B: Bytes>(src: &mut B) -> Result<V2Needs, Error> {
             .checked_add(arena_block(allocation).ok_or(Error::Sizes)?)
             .ok_or(Error::Sizes)?;
         n.base.arena_xfer = 0;
-        // the rows and tracks are resources of the fit rule and of the boot plan (CAPK_INSTRUMENT_ROWS, CAPK_INSTRUMENT_TRACKS)
-        n.base.instrument_rows = n.instruments.rows;
-        n.base.instrument_tracks = n.instruments.tracks;
+        n.base.claim_if_absent(
+            POOL_INSTRUMENT_ROWS.0,
+            POOL_INSTRUMENT_ROWS.1,
+            n.instruments.rows,
+        )?;
+        n.base.claim_if_absent(
+            POOL_INSTRUMENT_TRACKS.0,
+            POOL_INSTRUMENT_TRACKS.1,
+            n.instruments.tracks,
+        )?;
     }
     Ok(n)
 }
 
-/// What a load takes of each resource.
+/// Most claims on pools that a file lists (its `USES` items and the voice and effect rows of its DSP section): a file with more is refused as unreadable, never judged in part.
+pub const NEED_CLAIMS: usize = 8;
+
+/// What a load takes: the memory it needs (`MemoryFit`: the file against the staging buffer, the arena blocks, the DSP range and its alignment) and its claims on the counted
+/// pools of the resource ledger (the `USES` of the header table, and the DSP section's voice and effect rows), each as (owner hash, pool name hash, units).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Needs {
     /// The file's size: it must fit the staging buffer.
@@ -69,44 +80,11 @@ pub struct Needs {
     /// DSP area bytes: image, bss and voice states, rounded to the granule (0: no DSP section).
     pub dsp_area: u32,
     pub dsp_align: u32,
-    pub machine_rows: u32,
-    pub voice_rows: u32,
-    pub param_rows: u32,
-    pub page_rows: u32,
-    /// Effect slots: the effect records of the DSP section (version 4).
-    pub fx_slots: u32,
-    /// DSP instructions per block of one voice of the module's machines (the header table's `DSP_COST_VOICE`; 0: none). The broker takes the largest of the selection.
-    pub dsp_cost_voice: u32,
-    /// DSP instructions per block of the module's effects (the header table's `DSP_COST_FX`; 0: none). The broker adds them up.
-    pub dsp_cost_fx: u32,
-    /// Types of persistent V2 instruments in the DSP section (version 7 or 8; 0: none). Their owner takes one file of instruments a boot.
-    pub instrument_rows: u32,
-    /// Their track instances (the sum of the descriptors' tracks).
-    pub instrument_tracks: u32,
+    claims: [Claim; NEED_CLAIMS],
+    n_claims: u8,
 }
 
 impl Needs {
-    /// (name, value) of every field except `file_size`, the names of CAPACITY's kinds with their rows: `ARENA`, `ARENA_XFER`, `DSP_AREA`,
-    /// `DSP_ALIGN`, `MACHINE_ROWS`, `VOICE_ROWS`, `PARAM_ROWS`, `PAGE_ROWS`, `FX_SLOTS`, `DSP_COST_VOICE`, `DSP_COST_FX` (these two are the module's own
-    /// cost, [records.resources]), `INSTRUMENT_ROWS`, `INSTRUMENT_TRACKS`. The hosts (the wasm export, the command line) say them so.
-    pub fn fields(&self) -> [(&'static str, u32); 13] {
-        [
-            ("ARENA", self.arena),
-            ("ARENA_XFER", self.arena_xfer),
-            ("DSP_AREA", self.dsp_area),
-            ("DSP_ALIGN", self.dsp_align),
-            ("MACHINE_ROWS", self.machine_rows),
-            ("VOICE_ROWS", self.voice_rows),
-            ("PARAM_ROWS", self.param_rows),
-            ("PAGE_ROWS", self.page_rows),
-            ("FX_SLOTS", self.fx_slots),
-            ("DSP_COST_VOICE", self.dsp_cost_voice),
-            ("DSP_COST_FX", self.dsp_cost_fx),
-            ("INSTRUMENT_ROWS", self.instrument_rows),
-            ("INSTRUMENT_TRACKS", self.instrument_tracks),
-        ]
-    }
-
     /// DSP area bytes with the room a placement can lose to alignment (up to `dsp_align - 8` bytes).
     pub fn dsp_need(&self) -> u32 {
         if self.dsp_area == 0 {
@@ -115,6 +93,48 @@ impl Needs {
             self.dsp_area
                 .saturating_add(self.dsp_align.max(DSP_SLACK) - DSP_SLACK)
         }
+    }
+
+    /// The claims on pools, in the order the file lists them.
+    pub fn claims(&self) -> &[Claim] {
+        &self.claims[..self.n_claims as usize]
+    }
+
+    /// Adds a claim of `count` units on the pool unless the file lists one already (its header says it): the voice and effect rows of a DSP section are counted from the section
+    /// for a file whose table does not.
+    fn claim_if_absent(&mut self, owner: u32, resource: u32, count: u32) -> Result<(), Error> {
+        if self
+            .claims()
+            .iter()
+            .any(|c| c.owner == owner && c.resource == resource)
+        {
+            return Ok(());
+        }
+        self.claim(owner, resource, count)
+    }
+
+    /// Adds a claim of `count` units on the pool (`owner`, `resource`); a second claim on one pool adds to the first. `Err` when the file lists more pools than `NEED_CLAIMS`.
+    pub fn claim(&mut self, owner: u32, resource: u32, count: u32) -> Result<(), Error> {
+        if count == 0 {
+            return Ok(());
+        }
+        let n = self.n_claims as usize;
+        for c in &mut self.claims[..n] {
+            if c.owner == owner && c.resource == resource {
+                c.count = c.count.saturating_add(count);
+                return Ok(());
+            }
+        }
+        if n == NEED_CLAIMS {
+            return Err(Error::Sizes);
+        }
+        self.claims[n] = Claim {
+            owner,
+            resource,
+            count,
+        };
+        self.n_claims += 1;
+        Ok(())
     }
 }
 
@@ -303,22 +323,16 @@ fn keys_table<B: Bytes>(src: &mut B, off: u32, size: u32, n: &mut Needs) -> Resu
                     u32::from_be_bytes([u[4], u[5], u[6], u[7]]),
                 );
                 let c = u32::from_be_bytes([u[8], u[9], u[10], u[11]]);
-                if pool == POOL_MACHINE_ROWS {
-                    n.machine_rows = n.machine_rows.saturating_add(c);
-                } else if pool == POOL_PARAM_ROWS {
-                    n.param_rows = n.param_rows.saturating_add(c);
-                } else if pool == POOL_PAGE_ROWS {
-                    n.page_rows = n.page_rows.saturating_add(c);
-                } else if pool == POOL_DSP_COST_VOICE {
-                    n.dsp_cost_voice = n.dsp_cost_voice.saturating_add(c);
-                } else if pool == POOL_DSP_COST_FX {
-                    n.dsp_cost_fx = n.dsp_cost_fx.saturating_add(c);
-                } else if pool == POOL_RECORD_BYTES && c != 0 {
+                if pool == POOL_RECORD_BYTES {
                     // the record block the module keeps after `init` is one more arena block (the loader's `arena::alloc` of the records)
-                    n.arena = n
-                        .arena
-                        .checked_add(arena_block(c).ok_or(Error::Sizes)?)
-                        .ok_or(Error::Sizes)?;
+                    if c != 0 {
+                        n.arena = n
+                            .arena
+                            .checked_add(arena_block(c).ok_or(Error::Sizes)?)
+                            .ok_or(Error::Sizes)?;
+                    }
+                } else {
+                    n.claim(pool.0, pool.1, c)?;
                 }
                 k += 1;
             }
@@ -485,11 +499,11 @@ fn dsp<B: Bytes>(
             .ok_or(Error::Dsp)?;
         *instruments.ok_or(Error::Dsp)? = allocation;
     }
-    n.fx_slots = nfx;
+    n.claim_if_absent(POOL_FX_SLOTS.0, POOL_FX_SLOTS.1, nfx)?;
+    n.claim_if_absent(POOL_VOICE_ROWS.0, POOL_VOICE_ROWS.1, nvoice)?;
     n.arena_xfer = arena_block(image).ok_or(Error::Dsp)?;
     n.dsp_area = total.checked_add(GRANULE - 1).ok_or(Error::Dsp)? & !(GRANULE - 1);
     n.dsp_align = align;
-    n.voice_rows = nvoice;
     Ok(())
 }
 
