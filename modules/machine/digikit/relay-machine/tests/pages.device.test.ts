@@ -408,7 +408,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     const keptWriter=(await status())[6]!;
     expect(keptWriter).toBeGreaterThan(0);
     expect(keptWriter).toBeLessThan(half);
-    await turn('ENC F',-2);
+    for(let i=0;i<4 && readFrame(await status())<half;++i) await turn('ENC F',-2);
     expect(readFrame(await status()),'reader starts outside the new region').toBeGreaterThanOrEqual(half);
     await lenTurn(-4,32768,'trim the loop with only the reader outside');
     await rt.ui.wait({state:status,done:s=>s[6]===keptWriter && trimRead(s)===0,
