@@ -19,6 +19,8 @@ from test_canopy_v2 import (
     wt_float,
 )
 
+from tools.patchkit import pk_sharc
+
 pytestmark = pytest.mark.integration
 
 SOURCES = ("sync", "fm", "wavetable")
@@ -45,19 +47,20 @@ BASELINE = {
 }
 
 
-# Full drive with the original three stages before the signed offsets.
+# Full drive with zero offsets: three rounded stages and the per-voice DC
+# blocker, whose estimate is part of each note's history in the state.
 WET_BASELINE = {
     "sync": (
-        "f3f8bc02d93f47d79b568839b0d751e404b7e5b31f25168532245e731ea68383",
-        "d8d162607ef493f29cd319be78ba17fb77c9398bd68dd3c9eb93e9e54181e14c",
+        "e0e04386126152d67e33633a8000ba1afcfdadf85069c192596b7cc3af5dccb3",
+        "daea9aa097872913e9af0fc3f1829a0ca8a48160ec234aa5e8140f7049b72798",
     ),
     "fm": (
-        "09db292f5b538da83e8988071e8ec84ab2bcebe351f1fb71f3e009d532813c55",
-        "e1b9ece933f8937f400fcafd49cf0a5808adaf5fb1c053ec6bc2ded3bf5379cb",
+        "79cb7562d696292ff1a5b78a8841e905f5485942a7b50b33cf75309d64e7428c",
+        "4ca16b8404f0f769b1946e8c5f9584847427e32c5e6360ce4f6368aae8a9c77e",
     ),
     "wavetable": (
-        "022474c7f10574412b6740f825cb7426b6f312f32d603accec4b2a2e9a906bd6",
-        "ba2a6727c8f1e1ec8114c8709e42895bd14d8b5cf7a6ec170b2fd3176bd24e02",
+        "ab61f26524613a818d6f8ae613c98748c9d32a2db03f38f76c7c2468560c07b0",
+        "1ceb3e924b59256dea4e28d51cc70d51568bbd780c19d79361d95d6b5e617367",
     ),
 }
 
@@ -302,21 +305,29 @@ def test_bias_change_slews_through_one_block(canopy_object, source):
             blocks=16,
             state_edits=wave_ready,
         )
-        result = canopy(
-            controls=controls, native=amp, post_amp=True, state_edits=state_edits
-        )
-        assert result["regs"]["R0"] == 0
-        return np.array([wt_float(word) for word in result["out"]])
+        blocks = []
+        for edits in (state_edits, None):
+            result = canopy(
+                controls=controls, native=amp, post_amp=True, state_edits=edits
+            )
+            assert result["regs"]["R0"] == 0
+            blocks.append(np.array([wt_float(word) for word in result["out"]]))
+        return blocks
 
-    stationary = capture(before)
-    moving = capture(target)
+    stationary, _ = capture(before)
+    moving, moving_next = capture(target)
     # Skip the transition with the previous bias already at the target.
-    immediate = capture(target, {125: target[BIAS_WORD] & 0x7FFF})
+    immediate, immediate_next = capture(target, {125: target[BIAS_WORD] & 0x7FFF})
     assert np.linalg.norm((moving - stationary)[:4]) < 0.5 * np.linalg.norm(
         (immediate - stationary)[:4]
     )
-    # FM's existing halfband includes the just-finished ramp in its history.
-    assert abs(moving[-1] - immediate[-1]) < 0.005
+    # The ramp reaches the target on the block's last sample. FM's halfband
+    # still holds the ramp's steeper folds there and settles a few samples
+    # into the next block. After that only the DC blocker's estimate, which
+    # followed a slightly different wave through the ramp, tells them apart.
+    if source != "fm":
+        assert abs(moving[-1] - immediate[-1]) < 0.005
+    assert abs(moving_next[-1] - immediate_next[-1]) < 0.005
 
 
 @pytest.mark.parametrize("source", SOURCES)
@@ -329,6 +340,53 @@ def test_fold_high_note_keeps_nonharmonic_energy_bounded(canopy, source):
     # enabled Fold stage. This is a stationary nonharmonic residual
     # measurement, not a blanket alias-free claim.
     assert residual < 10 ** (-24 / 10), (source, 10 * np.log10(residual))
+
+
+def nonharmonic_db(audio, pitch):
+    # Power more than four bins from every harmonic, relative to the total.
+    # The 4-term Blackman-Harris window keeps each harmonic, on a bin or
+    # between bins, inside +/-4 bins with sidelobes near -92 dB, so what is
+    # left is aliasing rather than leakage from the strong low harmonics.
+    spacing = 110 * 2 ** ((pitch - 69) / 12)
+    phase = 2 * np.pi * np.arange(audio.size) / (audio.size - 1)
+    window = (
+        0.35875
+        - 0.48829 * np.cos(phase)
+        + 0.14128 * np.cos(2 * phase)
+        - 0.01168 * np.cos(3 * phase)
+    )
+    power = np.abs(np.fft.rfft(audio * window)) ** 2
+    bins = np.arange(power.size)
+    far = np.abs(bins - np.round(bins / spacing) * spacing) > 4
+    return 10 * np.log10(power[far].sum() / power.sum())
+
+
+ALIAS_CEILING_DB = {"sync": -29, "fm": -40, "wavetable": -39}
+
+
+@pytest.mark.parametrize("pitch", [76, 81])
+@pytest.mark.parametrize("source", SOURCES)
+def test_fold_aliasing_stays_under_the_source_ceiling(canopy, source, pitch):
+    # E5 and A5 at full drive fold harmonics past Nyquist before the taper
+    # cuts in. Each ceiling is about 3 dB above the worst of the two notes
+    # for its source; a hard-cornered second stage exceeds most of them.
+    # FOLD 0 leaves these notes 30 dB or more below the ceilings.
+    folded = stationary_capture(canopy, source, 127, pitch, 0x20050000)
+    level = nonharmonic_db(folded, pitch)
+    assert level < ALIAS_CEILING_DB[source], (source, pitch, level)
+
+
+@pytest.mark.parametrize("amount", [32, 127])
+@pytest.mark.parametrize("source", SOURCES)
+def test_fold_offsets_leave_no_dc(canopy_object, source, amount):
+    # Offsets of one sign push every stage the same way and leave the folded
+    # wave well off center. Each voice's 10 Hz DC blocker removes that.
+    for biases in ((15, -15, 15), (-15, -15, -15)):
+        audio = stationary_capture(
+            make_canopy(canopy_object), source, amount, 57, 0x20050000, biases
+        )
+        rms = np.sqrt(np.mean(audio**2))
+        assert abs(audio.mean()) < 0.01 * rms, (source, amount, biases)
 
 
 @pytest.mark.parametrize("source", SOURCES)
@@ -351,3 +409,161 @@ def test_fold_outside_the_control_range_is_atomic(canopy):
     rejected = canopy([note(2, 72)], controls=cpsb_fold(controls, 128))
     assert rejected["regs"]["R0"] == 0xFFFFFFFF
     assert rejected["state"] == accepted["state"]
+
+
+FOLD_KAPPA = 0.0125 / 0.29
+FOLD_BUFFER = 0x20041000
+FOLD_DC_WORD = 0x20042000
+FOLD_DC_STEP = 0.041887902  # 2*pi*10 Hz / 1500 blocks per second
+FOLD_CASES = [
+    pytest.param(
+        dict(samples=64, stride=1, start=1.0, end=0.8, bandwidth=0.004, slew=True),
+        (-0.23, 0.23, -0.23),
+        (0.23, -0.23, 0.23),
+        0.1,
+        True,
+        id="double-rate-slew",
+    ),
+    pytest.param(
+        dict(samples=32, stride=8, start=0.15, end=0.25, bandwidth=0.004, slew=False),
+        (0.23, 0.23, 0.23),
+        (0.23, 0.23, 0.23),
+        -0.05,
+        True,
+        id="dry-wet-mix",
+    ),
+    pytest.param(
+        dict(samples=32, stride=8, start=0.5, end=0.5, bandwidth=0.03, slew=True),
+        (0.23, -0.23, 0.23),
+        (-0.23, 0.23, -0.23),
+        0.2,
+        True,
+        id="tapered-slew",
+    ),
+    pytest.param(
+        dict(samples=32, stride=8, start=0.6, end=0.6, bandwidth=0.004, slew=False),
+        (0.11, 0.05, -0.14),
+        (0.11, 0.05, -0.14),
+        0.3,
+        False,
+        id="no-history",
+    ),
+    pytest.param(
+        dict(samples=32, stride=8, start=0.6, end=0.6, bandwidth=0.05, slew=False),
+        (0.0, 0.0, 0.0),
+        (0.0, 0.0, 0.0),
+        0.3,
+        True,
+        id="bypassed",
+    ),
+]
+
+
+def fold_reference(dry, block, rows, dc, step):
+    """Float model of _cp_fold_block: the output and the new DC estimate."""
+    depth = 1.25 - 28 * block["bandwidth"]
+    if depth <= 0:
+        return dry.copy(), dc
+    depth = 4 * min(depth, 1.0)
+    rise = (block["end"] - block["start"]) * depth / dry.size
+
+    def reflect(u):
+        return 2 * min(max(u, -1.0), 1.0) - u
+
+    out = np.empty(dry.size)
+    for n, (sample, (b1, b2, b3)) in enumerate(zip(dry, rows, strict=True)):
+        drive = block["start"] * depth + (n + 1) * rise
+        gain = 0.5 + 0.1175 * drive
+        mix = min(drive, 1.0)
+        clipped = min(max(sample, -1.25), 1.25)
+        r = reflect((1 + 0.29 * drive) * clipped + 0.0125 * drive + b1)
+        r = reflect(gain * r * (3 - r * r) + b2)
+        r = reflect(gain * r * (3 - r * r) + b3)
+        wet = 0.5 * mix * r * (3 - r * r) - dc
+        out[n] = (1 - mix) * sample + wet
+        dc += step * wet
+    return out, dc
+
+
+@pytest.mark.parametrize("canopy_object", [False], indirect=True)
+@pytest.mark.parametrize("block, old, new, dc, history", FOLD_CASES)
+def test_fold_block_matches_the_float_model(
+    canopy_object, block, old, new, dc, history
+):
+    linked, _, initial, _, symbols, _ = canopy_object
+    samples, stride = block["samples"], block["stride"]
+    dry = np.random.default_rng(1).normal(0, 0.6, samples).clip(-1.4, 1.4)
+    dry = dry.astype(np.float32).astype(float)
+
+    def word(name):
+        return symbols[name] // 4
+
+    # The voice's samples sit stride words apart between two guard words.
+    base = FOLD_BUFFER // 4
+    dm = dict(initial)
+    dm.update({base + i: 0 for i in range(samples * stride)})
+    dm.update({base + i * stride: wt_bits(x) for i, x in enumerate(dry)})
+    dm[base - 1] = dm[base + samples * stride] = 0xDEADBEEF
+    dm[word("_cp_fold_start")] = wt_bits(block["start"])
+    dm[word("_cp_fold_end")] = wt_bits(block["end"])
+    dm[word("_cp_fold_slew")] = int(block["slew"])
+    # Both tables hold the first stage's bias less kappa. The prepared ramp
+    # has 64 rows from the old biases to the new ones; 1x uses every other row.
+    old, new = np.array(old), np.array(new)
+    ramp = [old + (r + 1) * (new - old) / 64 for r in range(64)]
+    lift = np.array([FOLD_KAPPA, 0.0, 0.0])
+    for k in range(3):
+        dm[word("_cp_fold_bias") + k] = wt_bits(new[k] - lift[k])
+        for r, row in enumerate(ramp):
+            dm[word("_cp_fold_bias_ramp") + 3 * r + k] = wt_bits(row[k] - lift[k])
+    if not block["slew"]:
+        rows = [new] * samples
+    else:
+        rows = ramp if samples == 64 else ramp[1::2]
+    dm[FOLD_DC_WORD // 4] = wt_bits(dc)
+    dm[word("_cp_fold_dc")] = FOLD_DC_WORD if history else 0
+
+    result = pk_sharc.run_call(
+        linked,
+        "_cp_fold_block",
+        regs={
+            "R0": wt_bits(block["bandwidth"]),
+            "R1": samples,
+            "R2": wt_bits(1 / samples),
+            "I1": FOLD_BUFFER,
+            "M4": stride,
+            "M0": 0x55,
+            "M5": 0,
+            "M6": 1,
+            "L0": 0,
+            "L1": 0,
+            "L2": 0,
+            "MODE1": 0x1011800,
+        },
+        dm_words=dm,
+        reads={
+            "buffer": (base - 1, samples * stride + 2),
+            "dc": (FOLD_DC_WORD // 4, 1),
+            "pointer": (word("_cp_fold_dc"), 1),
+            "spare": (word("_cp_fold_dc_none"), 1),
+        },
+        read_regs=("M0",),
+        max_steps=20000,
+    )
+    assert result["halt"]["reason"] == "breakpoint", result["halt"]
+    buffer = result["buffer"]
+    assert buffer[0] == buffer[-1] == 0xDEADBEEF
+    # The other voices' interleaved samples stay untouched.
+    assert all(buffer[1 + i] == 0 for i in range(samples * stride) if i % stride)
+    if history:
+        want, settled = fold_reference(dry, block, rows, dc, FOLD_DC_STEP / samples)
+    else:
+        # The kernel folds against its spare zero word and leaves this one alone.
+        want, _ = fold_reference(dry, block, rows, 0.0, 0.0)
+        settled = dc
+    got = np.array([wt_float(buffer[1 + i * stride]) for i in range(samples)])
+    assert np.max(np.abs(got - want)) < 1e-4
+    assert abs(wt_float(result["dc"][0]) - settled) < 1e-5
+    # Every call consumes the pointer. Without a history the spare word stays zero.
+    assert result["pointer"] == [0] and result["spare"] == [0]
+    assert result["regs"]["M0"] == 0x55

@@ -1869,6 +1869,7 @@ _cp_post_ramp_last:
 .GLOBAL _cp_fold_prepare;
 .GLOBAL _cp_fold_block;
 .GLOBAL _cp_fold_active;
+.GLOBAL _cp_fold_dc;
 _cp_fold_prepare:
     I0 = R4;
     R0 = 0;
@@ -1951,6 +1952,8 @@ _cp_fold_unpack_bias:
     R2 = LSHIFT R7 BY 17; R2 = ASHIFT R2 BY -27;
     R2 = MAX(R2,R3);
     F2 = FLOAT R2 BY R4;
+    F3 = 0.043103448; // kappa: _cp_fold_block adds it to the input
+    F0 = F0 - F3;
     RTS;
 
 _cp_fold_clear:
@@ -1961,10 +1964,15 @@ _cp_fold_clear:
 // Fold one voice before amplitude and summing. I1/M4 walk the raw samples,
 // R1 counts them, F2 is 1/R1, and F0 is the oscillator bandwidth estimate
 // in cycles per render sample. Caller owns the sample DAG and selects 1x
-// or 2x. I0 is scratch (L0=0).
+// or 2x. I0 and I2 are scratch (L0=L2=0).
+// _cp_fold_dc holds the byte address of the voice's DC word (word 46 of its
+// 48-word history), or 0 for a voice without one. Every call consumes it.
 // Taper depth from roughly 0.009 to 0.045 cycles/sample and bypass the
 // pass above that range. FM runs at double rate with its existing halfband after FOLD.
 _cp_fold_block:
+    R12 = DM(_cp_fold_dc);
+    R13 = 0;
+    DM(_cp_fold_dc) = R13;
     F3 = 28.0;
     F0 = F0 * F3;
     F3 = 1.25;
@@ -1979,9 +1987,49 @@ _cp_fold_block:
     F4 = DM(_cp_fold_start);
     F5 = DM(_cp_fold_end);
     F5 = F5 - F4;
-    F4 = F4 * F0;
+    F4 = F4 * F0; // drive before the first sample
     F5 = F5 * F0;
-    F5 = F5 * F2;
+    F5 = F5 * F2; // drive step per sample
+
+    // Each render rate runs 1500 blocks per second, so a 10 Hz one-pole DC
+    // blocker steps by 2*pi*10/(1500*R1). A voice without a DC word reads
+    // and writes a spare zero word with a zero step: it keeps its DC.
+    F6 = 0.041887902;
+    F6 = F6 * F2;
+    R0 = _cp_fold_dc_none;
+    R12 = PASS R12;
+    IF EQ R12 = PASS R0;
+    COMP(R12,R0);
+    IF EQ F6 = PASS F3; // F3 is 0.0 since the taper test
+    DM(_cp_fold_word) = R12;
+    I2 = R12;
+    F15 = DM(I2,M5); // D, the DC of the wet path
+    I2 = _cp_fold_k;
+    DM(1,I2) = F6;
+
+    // g1 = 1 + 0.29d and the wet mix m/2 = min(d/2, 1/2) step before their
+    // use in a sample, g2 = 0.5 + 0.1175d after it. The second and third
+    // stages share g2.
+    F7 = 0.5;
+    F14 = F4 * F7; // d/2
+    F8 = F5 * F7;
+    DM(3,I2) = F8;
+    F7 = 0.29;
+    F13 = F5 * F7; // g1 step, also for the first sample
+    DM(6,I2) = F13;
+    F8 = F4 * F7;
+    F7 = 1.0;
+    F2 = F8 + F7; // g1
+    F7 = 0.1175;
+    F8 = F5 * F7;
+    DM(5,I2) = F8;
+    F9 = F4 + F5;
+    F9 = F9 * F7;
+    F7 = 0.5;
+    F5 = F9 + F7; // g2 of the first sample
+    F10 = PASS F15; // the first sample's DC update is zero
+    F6 = 1.25; // include BLEP overshoot without leaving the first reflection range
+    F11 = 3.0;
 
     R0 = M0;
     DM(_cp_fold_keep_m0) = R0;
@@ -2001,63 +2049,48 @@ _cp_fold_ramped:
     M0 = 6;
 _cp_fold_bias_ready:
     MODIFY(I0,2) (NW);
-    F3 = 0.0125; // first stage input bias follows the shared drive
-    F2 = 1.25; // include BLEP overshoot without leaving the first reflection range
-    F6 = 0.5;
-    F9 = 0.29;
-    F10 = 0.1175;
-    F12 = 0.2175;
-    F15 = 3.0;
+    F0 = 2.0; // after the bias selection, which uses R0
+    // u1 = g1 * (x + kappa) + b1 - kappa = g1 * x + 0.0125d + b1: the table
+    // holds b1 - kappa, kappa = 0.0125/0.29. A single reflection has the
+    // transfer 2 * clamp(u, -1, 1) - u. Every stage rounds its peaks with
+    // r * (3 - r*r), and the next gain includes the factor of 1/2. A sample
+    // finishes the previous sample's DC update.
     LCNTR = R1, DO _cp_fold_last UNTIL LCE;
-    F4 = F4 + F5, F13 = DM(I1,M5);
-
-    // A single reflection has the transfer 2 * clamp(x, -1, 1) - x.
-    // Round the peaks with x * (3 - x*x) / 2. The next gain includes
-    // the factor of 1/2 so each stage stays normalized.
-    F0 = F4 * F9, F1 = DM(-2,I0);
-    F0 = F0 + F7, F8 = DM(-1,I0);
-    F14 = CLIP F13 BY F2;
-    F0 = F0 * F14;
-    F14 = F4 * F3, F11 = DM(I0,M0);
-    F0 = F0 + F14;
-    F0 = F0 + F1;
-    F14 = CLIP F0 BY F7;
-    F14 = F14 + F14;
-    F0 = F14 - F0;
-    F14 = F0 * F0;
-    F14 = F15 - F14;
-    F0 = F0 * F14;
-
-    // The second and third stages are less sensitive to the shared
-    // drive. Their inputs come from the previous wavefolder.
-    F14 = F4 * F10;
-    F14 = F14 + F6;
-    F0 = F0 * F14;
-    F0 = F0 + F8;
-    F14 = CLIP F0 BY F7;
-    F14 = F14 + F14;
-    F0 = F14 - F0;
-
-    F14 = F4 * F12;
-    F14 = F14 + F7;
-    F0 = F0 * F14;
-    F0 = F0 + F11;
-    F14 = CLIP F0 BY F7;
-    F14 = F14 + F14;
-    F0 = F14 - F0;
-    F14 = F0 * F0;
-    F14 = F15 - F14;
-    F0 = F0 * F14;
-    F0 = F0 * F6;
-
-    // Mix into the cascade over the first quarter of the control.
-    // This also fades the shaped signal out as the pitch taper takes over.
-    F14 = MIN(F4,F7);
-    F0 = F0 - F13;
-    F0 = F0 * F14;
-    F0 = F0 + F13;
+    F2 = F2 + F13, F1 = DM(I1,M5);
+    F8 = CLIP F1 BY F6, F12 = DM(0,I2);
+    F4 = F8 + F12, F3 = DM(1,I2);
+    F8 = F2 * F4, F7 = F10 - F15, F13 = DM(-2,I0);
+    F9 = F3 * F7, F13 = F8 + F13, F6 = DM(2,I2);
+    F4 = CLIP F13 BY F6, F10 = DM(3,I2);
+    F8 = F0 * F4, F15 = F9 + F15;
+    F3 = F8 - F13;
+    F12 = F3 * F3;
+    F3 = F3 * F5, F4 = F11 - F12;
+    F8 = F3 * F4, F14 = F10 + F14, F12 = DM(-1,I0);
+    F12 = F8 + F12, F10 = DM(4,I2);
+    F4 = CLIP F12 BY F6, F9 = DM(2,I2);
+    F8 = F0 * F4, F6 = MIN(F10,F14);
+    F7 = F0 * F6, F3 = F8 - F12;
+    F13 = F3 * F3;
+    F3 = F3 * F5, F4 = F11 - F13;
+    F8 = F3 * F4, F13 = DM(I0,M0);
+    F12 = F1 * F7, F13 = F8 + F13;
+    F4 = CLIP F13 BY F9, F10 = DM(I1,M5);
+    F8 = F0 * F4, F9 = F10 - F12;
+    F3 = F8 - F13;
+    F12 = F3 * F3, F8 = DM(5,I2);
+    F3 = F3 * F6, F4 = F11 - F12;
+    // out = (1 - m) x + m y - D, and D follows m y.
+    F10 = F3 * F4, F12 = F9 - F15, F13 = DM(6,I2);
+    F9 = F10 + F12, F6 = DM(7,I2);
 _cp_fold_last:
-    DM(I1,M4) = F0;
+    F5 = F5 + F8, DM(I1,M4) = F9;
+    F7 = F10 - F15, F3 = DM(1,I2);
+    F9 = F3 * F7;
+    F15 = F9 + F15;
+    R0 = DM(_cp_fold_word);
+    I2 = R0;
+    DM(I2,M5) = F15;
     R0 = DM(_cp_fold_keep_m0);
     M0 = R0;
     RTS;
@@ -2066,6 +2099,18 @@ _cp_fold_last:
 .VAR _cp_fold_active = 0;
 .VAR _cp_fold_start = 0;
 .VAR _cp_fold_end = 0;
+.VAR _cp_fold_dc = 0;
+.VAR _cp_fold_word = 0;
+.VAR _cp_fold_dc_none = 0;
+// Loop constants at I2: kappa, DC step, 1, d/2 step, 1/2, g2 step, g1 step, 1.25.
+.VAR _cp_fold_k = 0x3d308d3e;
+.VAR _cp_fold_k_1 = 0;
+.VAR _cp_fold_k_2 = 0x3f800000;
+.VAR _cp_fold_k_3 = 0;
+.VAR _cp_fold_k_4 = 0x3f000000;
+.VAR _cp_fold_k_5 = 0;
+.VAR _cp_fold_k_6 = 0;
+.VAR _cp_fold_k_7 = 0x3fa00000;
 .PKBSS _cp_fold_bias, 12;
 .PKBSS _cp_fold_bias_ramp, 768;
 .VAR _cp_fold_slew = 0;

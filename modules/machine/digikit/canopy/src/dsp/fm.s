@@ -1,8 +1,9 @@
 // Four-operator phase-modulation engine, 2x internal rate with 31-tap halfband.
 // Persistent instance words296..679: eight lane-tagged48-word histories.
 // token, route|lane256, phaseA/B/C, timbreEnv/stage, delayedB, smoothedDepth,
-// 23 FIR histories, five graph weights, ratioA/B, BAL, feedback, six words
-// reserved by FM (reused for mutually exclusive WT PM), and bandwidth taper.
+// 23 FIR histories, five graph weights, ratioA/B, BAL, feedback, five words
+// reserved by FM (reused for mutually exclusive WT PM), the FOLD DC estimate
+// of whichever source owns the history, and bandwidth taper.
 // Words680..711 active source bank;712 family,713 gain,714 transition,715 valid.
 // No state is shared between instances. Scratch globals are callback-local;
 // the instrument callback ABI is non-reentrant. No borrowed DAG3..7 registers.
@@ -30,6 +31,7 @@
 .EXTERN _cp_post_output;
 .EXTERN _cp_fold_active;
 .EXTERN _cp_fold_block;
+.EXTERN _cp_fold_dc;
 // Restore the shipped quarter sine into the same 1025 words used by the
 // hot interpolator. The full analytic table is bit-symmetric except for its
 // nonzero midpoint. Clobbers R0..R2 and I0..I2; M5=0, M6=1, L0..L2=0.
@@ -1174,6 +1176,10 @@ _fm_osc_last:
     R0 = DM(_cp_fold_active);
     R0 = PASS R0;
     IF EQ JUMP _fm_decimate;
+    R0 = I0;
+    R1 = 184; // word 46: FOLD DC
+    R0 = R0 + R1;
+    DM(_cp_fold_dc) = R0;
     I1 = _fm_hist;
     MODIFY(I1,30) (NW);
     M4 = 1;
@@ -1445,6 +1451,7 @@ _sync_note:
     DM(5,I1) = R0;
     DM(6,I1) = R0;
     DM(9,I1) = R0; // previous signed envelope contribution
+    DM(46,I1) = R0; // FOLD DC
     R0 = DM(_sync_window_target);
     DM(8,I1) = R0;
     R0 = DM(_sync_shape_target);
