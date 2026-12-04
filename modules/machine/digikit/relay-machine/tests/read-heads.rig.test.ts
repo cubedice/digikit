@@ -313,6 +313,12 @@ ${ampDone}`,
     expect(await render(lead)).toEqual([wave(phase, 0.5, leftPcm), wave(phase, 0.5, rightPcm)]);
     expect(await rig.peek(row, 2)).toEqual([frames, 21]);
     expect(await pool(22, ownerSlot, 250)).toBe(address);
+    // Transport STOP retires held grouped heads; fresh keys cannot play the parked tape.
+    rig.poke(row + 3, 0);
+    expect(await render(lead, 3)).toEqual(silence);
+    await note(second, supportingTrack, 60);
+    expect(await render(second, 3)).toEqual(silence);
+    rig.poke(row + 3, 1);
     rig.poke(tape, 0);
 
     await pool(2, frames);

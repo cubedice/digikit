@@ -17,6 +17,7 @@ typedef uint32_t u32;
 typedef uint8_t u8;
 enum { RATE_ONE = 1000, RATE_LIMIT = 2 * RATE_ONE };
 enum { SRC_WAVE, SRC_SETUP, SRC_PAGES };
+enum { CONFIRM_CLEAR = 1, RECALL_CANCEL = 3, RECALL_SAVE, RECALL_DISCARD };
 extern const u32 rows_info[];
 extern volatile u32 pp_position[16];
 #ifdef DK_SERVICE
@@ -154,6 +155,16 @@ static unsigned offset_frames(unsigned offset, unsigned cue, unsigned length)
 {
     return offset == UINT32_MAX ? fraction_frames(length, cue) : offset;
 }
+static void fit_offsets(struct Settings *s, unsigned total)
+{
+    unsigned span = loop_frames(total, s->loop_q16);
+    s->write_offset = offset_frames(s->write_offset, s->cue[0], total);
+    s->play_offset = offset_frames(s->play_offset, s->cue[1], span);
+    if (s->write_offset >= span)
+        s->write_offset = 0;
+    if (s->play_offset >= span)
+        s->play_offset = 0;
+}
 static unsigned loop_steps(unsigned steps, unsigned loop_q16)
 {
     if (!loop_q16)
@@ -222,6 +233,7 @@ static int save_tape(unsigned t, unsigned hits, unsigned sensitivity);
 static void tape_loaded(void);
 static void publish_sound(unsigned t);
 static unsigned recall_choice(unsigned key);
+static void clear_tape(unsigned accepted);
 void relay_ui_pass(void)
 {
     static unsigned last_file_state, last_scan_progress;
@@ -261,7 +273,7 @@ void relay_ui_pass(void)
     int focused = track < 16 && (latest[4] & 255) == track;
     if (focused &&
         (status[4] != track || status[2] != latest[2] || status[5] != latest[5] ||
-         (page != SRC_SETUP && status[6] != latest[6]) || (status[7] & 1) != (latest[7] & 1) ||
+         (page != SRC_SETUP && status[6] != latest[6]) || ((status[7] ^ latest[7]) & 3) ||
          ((status[8] ^ latest[8]) & 7) || status[9] != latest[9] ||
          ((status[10] ^ latest[10]) & 1) || status[11] != latest[11] ||
          (page != SRC_SETUP && read_offset != latest_read_offset)))
@@ -275,12 +287,8 @@ void relay_ui_pass(void)
         struct Settings *s = settings + track;
         if (!status[5])
             s->write_offset = s->play_offset = UINT32_MAX;
-        else if (!first_pass()) {
-            if (s->write_offset == UINT32_MAX)
-                s->write_offset = fraction_frames(status[5], s->cue[0]);
-            if (s->play_offset == UINT32_MAX)
-                s->play_offset = fraction_frames(loop_frames(status[5], s->loop_q16), s->cue[1]);
-        }
+        else if (!first_pass())
+            fit_offsets(s, status[5]);
     }
     seen = received;
     int ack = count && queue[head].sequence == latest[1];
@@ -416,7 +424,7 @@ const uint16_t *rtm_gate_frame(const uint16_t *src)
     unsigned want = latest[7] >> 16, rising = want & ~sent_launch;
     sent_launch &= want;
     need_sound &= want;
-    // A panel/transport launch has no physical key to release. Its carrier
+    // A tape launch has no physical key to release. Its carrier
     // stays at full velocity on subsequent note edges until the motor stops.
     continuous &= latest[4] >> 16;
     if (!src || src[0x15] || !(rising | (continuous & (src[0x11] | src[0x12]))) || !relay_type ||
@@ -427,7 +435,7 @@ const uint16_t *rtm_gate_frame(const uint16_t *src)
 static void leave(int changed_track)
 {
     notice = 0;
-    if (changed_track)
+    if (changed_track || confirm == CONFIRM_CLEAR)
         confirm = 0;
     held = focused_encoders = 0;
     rate_gesture = RATE_RELEASED;
@@ -642,6 +650,8 @@ static void turn(unsigned enc, int delta)
         if (s->loop_q16 == length)
             return;
         s->loop_q16 = length;
+        if (status[4] == track && status[5] && !first_pass())
+            fit_offsets(s, status[5]);
         redraw = 1;
     } else if (enc == 8)
         s->mix = clamp((int)s->mix + delta, 100);
@@ -672,18 +682,20 @@ static void rate_key(unsigned flags)
 }
 static void press(unsigned key)
 {
+    if (confirm == CONFIRM_CLEAR) {
+        if (key == 10 || key == 12 || key == 47) {
+            confirm = 0;
+            redraw = 1;
+            if (key == 10)
+                clear_tape(1);
+        }
+        return;
+    }
     if (confirm) {
         recall_choice(key);
         return;
     }
-    if (key == 43) {
-        if (writing_here())
-            say("END WRITE FIRST");
-        else if (status[4] == track && status[5])
-            send(RT_PLAY, 0, 0);
-        else
-            say("RECORD FIRST");
-    } else if (key == 45)
+    if (key == 45)
         send(RT_WRITE, pp_record_frames(0), pp_record_steps());
     else if (key == 46 && status[4] == track && status[5]) {
         if (send(RT_HOME_READ, 0, loop_frames(status[5], current_loop_q16()))) {
@@ -692,8 +704,8 @@ static void press(unsigned key)
         }
     } else if (key == 46)
         set_cue(6, 0);
-    else if (key == 47)
-        send(RT_UNDO, 0, 0);
+    else if (key == 47 && page == SRC_SETUP)
+        clear_tape(0);
 }
 extern u32 ip_current_machine_sound(u32 track, u32 type);
 static int route_ok(unsigned input)
@@ -838,12 +850,11 @@ static void transport_mark(u8 *b, unsigned writing, unsigned waiting)
         fxv_box(b, x, y + 2, 7, 3, 1);
         if (waiting)
             fxv_box(b, x + 2, y + 2, 3, 3, 0);
-    } else if (!(status[7] & 1)) {
+    } else if (status[7] & 2) {
         for (int i = 0; i < 4; ++i)
             fxv_box(b, x + 1 + i, y + i, 1, 7 - 2 * i, 1);
     } else {
-        fxv_box(b, x + 1, y, 2, 7, 1);
-        fxv_box(b, x + 4, y, 2, 7, 1);
+        fxv_box(b, x + 1, y + 1, 5, 5, 1);
     }
 }
 static void draw(u8 *view, u8 *b, unsigned values)
@@ -864,17 +875,16 @@ static void draw(u8 *view, u8 *b, unsigned values)
     unsigned return_knob = setup ? s->tone : s->feedback;
     const char *trigger = s->throw_mode ? "THROW" : "RESET";
     unsigned admitting = writing && s->throw_mode && (status[11] & 2);
-    const char *transport = status[7] & 1 ? "PAUSE" : "PLAY";
+    const char *transport = status[7] & 2 ? "PLAY" : "STOP";
     if (writing)
         transport = admitting ? "IN" : (status[2] & 16) ? "ARMED" : "REC";
-    const char *undo = status[10] & 1 ? "REDO" : "UNDO";
     const char *const labels[8] = {setup ? "GAIN" : "INPT",
                                    setup ? "TRIG" : "RATE",
                                    transport,
                                    setup ? "TONE" : "FDBK",
                                    "WRITE",
                                    "HOME",
-                                   setup ? undo : "LEN",
+                                   setup ? "CLEAR" : "LEN",
                                    "MIX"};
     unsigned speed = s->rate < 0 ? -s->rate : s->rate;
     rate[0] = s->rate < 0 ? '-' : '+';
@@ -896,7 +906,7 @@ static void draw(u8 *view, u8 *b, unsigned values)
                                   setup && s->tone == 100 ? "OPEN" : feedback,
                                   span || planned ? write_at : "-",
                                   span || planned ? read_at : "-",
-                                  setup ? undo : len,
+                                  setup ? "CLEAR" : len,
                                   mix};
 
     /* Keep the native header, track column and page indicators. */
@@ -909,12 +919,12 @@ static void draw(u8 *view, u8 *b, unsigned values)
         ip_src_draw_rotary(view, b, 5, span ? play_offset * 127 / span : s->cue[1] * 127u >> 16);
         ip_src_draw_rotary(view, b, 7, s->mix * 127 / 100);
         fxv_text(b, 59, 18, trigger, 1);
-        if (status[11] & 1 || status[10] & 1) {
-            int redo = status[10] & 1, tip = redo ? 89 : 81, dir = redo ? -1 : 1;
-            fxv_box(b, 81, 46, 9, 1, 1);
-            fxv_box(b, redo ? 81 : 89, 46, 1, 6, 1);
-            for (int i = 1; i <= 3; ++i)
-                fxv_box(b, tip + dir * i, 46 - i, 1, 1 + 2 * i, 1);
+        if (total) {
+            fxv_box(b, 84, 44, 3, 1, 1);
+            fxv_box(b, 81, 45, 9, 1, 1);
+            fxv_box(b, 82, 47, 7, 6, 1);
+            fxv_box(b, 84, 48, 1, 3, 0);
+            fxv_box(b, 86, 48, 1, 3, 0);
         } else
             fxv_box(b, 83, 49, 5, 1, 1);
     } else {
@@ -962,9 +972,14 @@ static void draw(u8 *view, u8 *b, unsigned values)
             draw_waveform(b, o, live, total, loop_end, write, read);
     }
 
-    if (confirm >= 3) {
+    if (confirm == CONFIRM_CLEAR) {
+        char prompt[] = "CLEAR T00? Y/N";
+        prompt[7] = '0' + (track + 1) / 10;
+        prompt[8] = '0' + (track + 1) % 10;
+        fxv_text(b, 70, 35, prompt, 0);
+    } else if (confirm >= RECALL_CANCEL) {
         static const char *const choices[] = {"CANCEL? YES", "SAVE? YES", "DISCARD? YES"};
-        fxv_text(b, 70, setup ? 35 : 33, choices[confirm - 3], 0);
+        fxv_text(b, 70, setup ? 35 : 33, choices[confirm - RECALL_CANCEL], 0);
     }
     /* SRC held: the tape in the header where a sample's name would stand, its track and length ("T13 4.2 S"). The help view
      * draws the header after this page: it is painted there (rtm_help_draw), in the same frame. */
@@ -1094,8 +1109,7 @@ int rtm_src(u8 *view, unsigned action, u8 *data)
     dk_fw_view_invalidate(view);
     return 1;
 }
-// A second STOP has no running-to-stopped clock edge. Observe the plain stock
-// button as well so it silences a manually launched motor on any SRC page.
+// Pressing STOP while already stopped cancels a pending WRITE arm on any SRC page.
 void rtm_stop_key(u32 flags)
 {
     if (configured && (fxv_key_flags(flags) & FXV_PRESS) && !dk_fw_input_key_down(FXV_FUNC) &&

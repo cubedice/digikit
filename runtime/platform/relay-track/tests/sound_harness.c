@@ -343,25 +343,26 @@ int main(void)
     assert(queue[1].operation == RT_SEEK_READ && queue[1].arg == 96);
     assert(settings[track].write_offset == 480 && settings[track].play_offset == 96);
     press(43);
-    assert(count == 3 && queue[2].operation == RT_PLAY);
+    assert(count == 2);
     press(46);
-    assert(count == 4 && queue[3].operation == RT_HOME_READ && queue[3].end == 512);
+    assert(count == 3 && queue[2].operation == RT_HOME_READ && queue[2].end == 512);
     assert(settings[track].write_offset == 480 && settings[track].play_offset == 0);
     press(43);
-    assert(count == 5 && queue[4].operation == RT_PLAY);
+    assert(count == 3);
     status[2] = 1;
     press(43);
-    assert(count == 5);
+    assert(count == 3);
     status[2] = 0;
     status[5] = 0;
     press(43);
     press(46);
-    assert(count == 5);
+    assert(count == 3);
     status[5] = 512;
     count = head = 0;
     page = SRC_WAVE;
     turn(7, -16);
     assert(settings[0].loop_q16 == 32768 && loop_frames(512, settings[0].loop_q16) == 256);
+    assert(settings[track].write_offset == 0 && settings[track].play_offset == 0);
     assert(count == 1 && queue[0].operation == RT_SETTINGS && queue[0].end == (32768u << 16));
     turn(6, 2);
     assert(count == 2 && queue[1].operation == RT_SEEK_READ && queue[1].end == 256 &&
@@ -399,7 +400,7 @@ int main(void)
     assert(blank[24][109] && blank[55][49] && !strcmp(header_text, "T01 EMPTY"));
     page = SRC_SETUP;
     turn(7, -2);
-    assert(settings[0].loop_q16 == 32768); // G is UNDO on this page.
+    assert(settings[0].loop_q16 == 32768); // G is a push action on this page.
     text_count = 0;
     draw(0, blank[0], 255);
     assert(rotary_value[4] == 111 && rotary_value[5] == 63);
@@ -541,7 +542,7 @@ int main(void)
     relay_files.state = RF_IDLE;
     memset(pixels, 0, sizeof(pixels));
     draw(0, pixels[0], 0);
-    assert(!rotary_cells && has_text(33, 15, "MAIN") && has_text(85, 15, "PLAY"));
+    assert(!rotary_cells && has_text(33, 15, "MAIN") && has_text(85, 15, "STOP"));
     assert(has_text(33, 58, "WRITE") && has_text(59, 58, "HOME"));
     assert(has_text(85, 58, "LEN") && has_text(111, 58, "MIX") && text_count == 6);
     assert(pixels[24][35] && pixels[55][49]); // writer closed, motor stopped
@@ -556,12 +557,12 @@ int main(void)
     assert(has_text(33, 15, "EXT LR"));
     settings[track].input = RT_INPUT_MAIN;
     text_count = 0;
-    status[7] = 1;
+    status[7] = 3;
     status[6] = 37000;
     draw(0, pixels[0], 255);
     assert(has_text(33, 15, "MAIN") && has_text(59, 15, "-0.50") && has_text(111, 58, "37"));
     assert(has_text(33, 58, "0.3") && has_text(59, 58, "0.9"));
-    assert(has_text(85, 58, "8") && has_text(85, 15, "PAUSE") && text_count == 8);
+    assert(has_text(85, 58, "8") && has_text(85, 15, "PLAY") && text_count == 8);
     assert(pixels[24][55] && pixels[55][69]); // both pointers follow the running motor
     /* SRC held: the tape in the header where the sample's name would stand, painted after the help view's draw, once */
     assert(!drawn_header[0]);
@@ -635,16 +636,16 @@ int main(void)
     draw(0, pixels[0], 0);
     assert(rotary_cells == 0xb9 && !has_text(70, 35, "SETUP"));
     assert(rotary_value[4] == 31 && rotary_value[5] == 95);
-    assert(pixels[20][83] && pixels[20][86] && !pixels[20][87]);
+    assert(pixels[20][83] && pixels[20][87] && !pixels[20][88]);
     assert(has_text(33, 30, "GAIN") && has_text(59, 30, "TRIG") && has_text(59, 18, "THROW"));
-    assert(has_text(85, 30, "PLAY") && has_text(111, 30, "TONE"));
-    assert(has_text(33, 58, "WRITE") && has_text(59, 58, "HOME") && has_text(85, 58, "UNDO"));
+    assert(has_text(85, 30, "STOP") && has_text(111, 30, "TONE"));
+    assert(has_text(33, 58, "WRITE") && has_text(59, 58, "HOME") && has_text(85, 58, "CLEAR"));
     turn(7, -8);
     assert(settings[track].loop_q16 == 32768);
     status[10] = 1;
     text_count = 0;
     draw(0, pixels[0], 255);
-    assert(has_text(33, 30, "-4dB") && has_text(111, 30, "OPEN") && has_text(85, 58, "REDO"));
+    assert(has_text(33, 30, "-4dB") && has_text(111, 30, "OPEN") && has_text(85, 58, "CLEAR"));
     turn(1, 100);
     text_count = 0;
     draw(0, pixels[0], 1);
@@ -662,10 +663,49 @@ int main(void)
     assert(visible_values(src_view) == 255);
     src_view[0x190] = native_focus_bits = 0;
     assert(visible_values(src_view) == 0);
-    confirm = 4;
+    confirm = RECALL_SAVE;
     leave(0);
-    assert(confirm == 4); /* Cycling pages keeps the selected recall choice. */
+    assert(confirm == RECALL_SAVE); /* Cycling pages keeps the selected recall choice. */
     leave(1);
     assert(!confirm);
+
+    track = 12;
+    head = count = 0;
+    status[2] = status[5] = 0;
+    status[4] = track;
+    press(47);
+    assert(!confirm && !count && !strcmp(notice, "TAPE EMPTY"));
+    status[5] = 120000;
+    status[2] = (track << 8) | 17; /* WRITE armed on this track. */
+    press(47);
+    assert(!confirm && !count && !strcmp(notice, "END WRITE FIRST"));
+    status[2] = 0;
+    file_track = track;
+    press(47);
+    assert(!confirm && !count && !strcmp(notice, "FILE BUSY"));
+    file_track = 16;
+    page = SRC_WAVE;
+    press(47);
+    assert(!confirm && !count);
+    page = SRC_SETUP;
+    press(47);
+    assert(confirm == CONFIRM_CLEAR && !count);
+    text_count = 0;
+    draw(0, pixels[0], 0);
+    assert(has_text(70, 35, "CLEAR T13? Y/N"));
+    press(12);
+    assert(!confirm && !count);
+    press(47);
+    leave(0);
+    press(10);
+    assert(!confirm && !count); /* Leaving SETUP cancels, including a later YES. */
+    press(47);
+    ++status[9];
+    press(10);
+    assert(!confirm && !count && !strcmp(notice, "TAPE CHANGED"));
+    press(47);
+    press(10);
+    assert(!confirm && count == 1 && queue[0].operation == RT_CLEAR && queue[0].track == track &&
+           queue[0].arg == 0);
     return 0;
 }

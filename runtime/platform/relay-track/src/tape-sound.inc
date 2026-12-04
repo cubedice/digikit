@@ -210,23 +210,43 @@ int rtm_load_current(unsigned t)
            ip_current_machine_sound(t, relay_type) == binding[t].sound && ip_sa_store() &&
            binding[t].sequence == sa_seq(ip_sa_store(), binding[t].sound);
 }
+static void clear_tape(unsigned accepted)
+{
+    static unsigned generation, revision;
+    struct TapeBinding *b = binding + track;
+    if (writing_here())
+        say("END WRITE FIRST");
+    else if (file_track == track || b->pending || (save_requests & (1u << track)))
+        say("FILE BUSY");
+    else if (status[4] != track || !status[5])
+        say("TAPE EMPTY");
+    else if (!accepted) {
+        generation = b->generation;
+        revision = status[9];
+        confirm = CONFIRM_CLEAR;
+        redraw = 1;
+    } else if (b->generation != generation || status[9] != revision)
+        say("TAPE CHANGED");
+    else
+        send(RT_CLEAR, 0, 0);
+}
 static unsigned recall_choice(unsigned key)
 {
     if (track >= 16)
         return 0;
     struct TapeBinding *b = binding + track;
     if (key == 14 || key == 15) {
-        confirm = 3 + (confirm - 3 + (key == 14 ? 2 : 1)) % 3;
+        confirm = RECALL_CANCEL + (confirm - RECALL_CANCEL + (key == 14 ? 2 : 1)) % 3;
         return 1;
     }
-    if (key == 12 || (key == 10 && confirm == 3)) {
+    if (key == 12 || (key == 10 && confirm == RECALL_CANCEL)) {
         b->pending = b->discard = confirm = 0;
         publish_sound(track);
         return 1;
     }
     if (key != 10)
         return 0;
-    if (confirm == 4) {
+    if (confirm == RECALL_SAVE) {
         if (!save_tape(track, 0, 1)) {
             say("FILE BUSY");
             return 1;
@@ -381,7 +401,7 @@ static void tape_sound_tick(void)
         }
     }
     if (b->pending == 2 && track == t && !confirm)
-        confirm = 3;
+        confirm = RECALL_CANCEL;
     if ((save_requests & (1u << t)) && file_track >= 16 && !b->pending)
         save_tape(t, 0, 1);
 }

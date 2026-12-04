@@ -26,6 +26,12 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     const selected=async()=>((await word(session,ctx.profile.track_type_word+12*0x450))>>>8)&255;
     for(const down of [7,8,6]){await pickSine(runtime,down,12);if(await selected()===want)break;}
     expect(await selected()).toBe(want);
+    // The sample seed uses a factory pattern. Start with silent sequencer
+    // lanes so only this test's panel notes and deliberately placed trigs fire.
+    const pattern=(await session.client.memPeek(0x4316501c))!;
+    const noTrigs='0000'.repeat(128);
+    for(let track=0;track<16;++track)
+      await session.client.call('mem.cf.write',{addr:pattern+track*0x6a5,hex:noTrigs});
     const tap=(key:string,ms=200)=>rt.ui.tap(key,{until:{ms,why:REDRAW}});
     return {plan,artifacts,runtime,session,rt,tap,want};
   }
@@ -91,8 +97,13 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     await setMode(2, 1);
     await tap('SRC');
     await tap('PUSH E');
-    expect((await status())[2]! & 15, 'THROW arms WRITE on blank tape').toBe(1);
-    expect((await status())[11]! & 2, 'the motor launch does not open the input').toBe(0);
+    const armed = await status();
+    expect(armed[2]! & 31, 'THROW waits for transport when armed on blank tape').toBe(17);
+    expect(armed[7]! & 1, 'arming cannot start a stopped motor').toBe(0);
+    await rt.ui.tap('PLAY', {
+      until: { state: status, done: s => (s[2]! & 31) === 1, what: 'stock PLAY opens the armed first pass', withinMs: 3000 },
+    });
+    expect((await status())[11]! & 2, 'the transport launch does not open the throw input').toBe(0);
     const inputOpen = async () => ((await status())[11]! & 2) !== 0;
     await session.client.inputButton(session.key('TRIG 13'), true);
     try {
@@ -105,6 +116,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     await tap('PUSH E');
     expect((await status())[2]! & 15, 'WRITE keeps the throw').toBe(0);
 
+    await tap('STOP');
     await tap('RECORD');
     await tap('TRIG 3');
     await tap('RECORD');
@@ -121,12 +133,13 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     }
     expect((await status())[2]! & 15, 'STOP keeps the sequenced throw and closes the writer').toBe(0);
   }, 180000);
-  test('records on WAVE, shows both tape heads and focused values, and operates transport from either page',async()=>{
+  test('records on WAVE, follows stock transport, shortens the tape and clears it from SETUP',async()=>{
     const {plan,artifacts,session,rt,tap}=await selectRelay();
     const status=()=>dspWords(session,planSymbol(plan,'_relay_status'),14);
-    const motor=async()=>(await status())[7]! & 1;
-    const pressTransport=(target: number, what: string)=>rt.ui.tap('PUSH C',{
-      until:{state:motor,done:playing=>playing===target,what,withinMs:180},
+    const trackRow=planSymbol(plan,'_rtm_tracks')+12*64;
+    const motor=async()=>(await dspWords(session,trackRow+3*4,1))[0]!;
+    const transport=(key: 'PLAY'|'STOP', what: string)=>rt.ui.tap(key,{
+      until:{state:motor,done:playing=>playing===(key==='PLAY'?1:0),what,withinMs:1500},
     });
     await tap('AMP');
     await tap('SRC');
@@ -136,10 +149,10 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     const initialFileState=await fileState();
     await tap('PUSH C');
     const empty=await status();
-    expect(empty[5],'play on blank tape leaves it empty').toBe(0);
-    expect(empty[7]! & 1,'play on blank tape does not start a voice').toBe(0);
-    expect(empty[13]! & 255,'play on blank tape does not report a recorder error').toBe(0);
-    expect(await fileState(),'play on blank tape does not start saving').toBe(initialFileState);
+    expect(empty[5],'C leaves blank tape empty').toBe(0);
+    expect(empty[7]! & 1,'C cannot start a voice').toBe(0);
+    expect(empty[13]! & 255,'C does not raise a recorder error').toBe(0);
+    expect(await fileState(),'C does not start saving').toBe(initialFileState);
     await rt.ui.tap('TRIG 1',{held:'PUSH A',until:{ms:200,why:REDRAW}});
     // A four-step master on the disposable emulator pattern exercises the same
     // recording boundary as a long master while keeping the sample transfer short.
@@ -161,7 +174,11 @@ describeOn('dt2','RELAY track SRC pages',()=>{
       state:tapeWord(103),done:v=>v===0,withinMs:500,what:'HOME returns the blank tape playback cue to zero'
     }});
     await rt.ui.tap('PUSH E',{until:{
-      state:status,done:v=>(v[2]!&15)===1,withinMs:500,what:'WRITE opens the first pass'
+      state:status,done:v=>(v[2]!&31)===17,withinMs:500,what:'WRITE waits for the stock transport'
+    }});
+    expect((await status())[5], 'an armed write leaves the tape empty until the transport moves').toBe(0);
+    await rt.ui.tap('PLAY',{until:{
+      state:status,done:v=>(v[2]!&31)===1,withinMs:1500,what:'stock PLAY starts the cued first pass'
     }});
     const capture = await status();
     expect(await lenWord(), 'capture retains the selected LEN').toBe(32768);
@@ -197,7 +214,9 @@ describeOn('dt2','RELAY track SRC pages',()=>{
       'waveform contains the recorded reference, status '+JSON.stringify(recorded)).toBe(true);
     const changeTrack=(n:number)=>rt.ui.tap('TRIG '+n,{held:'TRK',until:{ms:100,why:REDRAW}});
     const roundTrip=async()=>{await changeTrack(1);await changeTrack(13);};
-    await pressTransport(0,'C pauses on the default WAVE page with one press');
+    await transport('STOP','stock STOP parks the recorded tape');
+    await tap('PUSH C');
+    expect(await motor(),'pressing C on WAVE cannot restart the tape').toBe(0);
     const parked=(await status())[6];
     await roundTrip();
     expect((await status())[6],'track selection preserves a stopped head').toBe(parked);
@@ -302,12 +321,12 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     expect(homed[6], 'HOME leaves the paused writer in place').toBe(beforeHome[6]);
     expect(homed[7]! & 1, 'HOME keeps the tape paused').toBe(0);
     await session.client.call('pcm.tap',{action:'start'});
-    await pressTransport(1,'C immediately resumes the homed tape');
+    await transport('PLAY','stock PLAY opens the homed tape without a RELAY trig');
     await rt.ui.wait({ms:Math.ceil(recorded[5]!/48)+100,why:'listen to a complete tape lap'});
     const audio=await session.client.call<{peak:number;non_finite:number}>('pcm.tap',{action:'report'});
     expect(audio.non_finite).toBe(0);
     expect(audio.peak,'the recorded reference plays with the source note released').toBeGreaterThan(0.001);
-    expect(await motor(),'C opens a native track voice without a sequencer trig').toBe(1);
+    expect(await motor(),'transport opens a native track voice without a RELAY trig').toBe(1);
 
     // Home well away from zero, so a natural wrap cannot pass as a seek.
     const frames = recorded[5]!;
@@ -362,32 +381,59 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     expect((await status())[2]! & 15,'punch survives track selection').toBe(2);
     await tap('PUSH E');
     expect((await status())[2]! & 15).toBe(0);
-    await tap('STOP');
-    expect((await status())[7]! & 1,'stock STOP also stops manual playback').toBe(0);
-    await tap('PLAY');
-    expect((await status())[7]! & 1,'stock PLAY launches recorded tape').toBe(1);
-    await tap('STOP');
-    expect((await status())[7]! & 1).toBe(0);
+    await changeTrack(1);
+    await transport('STOP','stock STOP parks the tape while another track is selected');
+    await transport('PLAY','stock PLAY starts the populated track without selecting or trigging it');
+    await changeTrack(13);
+    await tap('PUSH C');
+    expect(await motor(),'C on WAVE cannot stop a running transport').toBe(1);
+    await transport('STOP','park the heads for an exact length edit');
+
+    // Compare actual DSP positions while parked so that motion after the edit cannot mask a reset.
+    const half=Math.floor(recorded[5]!/2);
+    const home=()=>rt.ui.tap('PUSH F',{until:{
+      state:status,done:s=>readFrame(s)===0,what:'place the reader at the start of the full take'
+    }});
+    await home();
+    for(let i=0;i<4 && (await status())[6]!<half;++i) await turn('ENC E',2);
+    expect((await status())[6],'writer starts outside the new region').toBeGreaterThanOrEqual(half);
     await lenTurn(-4,32768,'length on WAVE trims a four-step take to two');
-    expect(await lenWord(), 'length on WAVE trims a four-step take to two').toBe(32768);
+    const trimRead=(s:number[])=>(s[6]!+readerOffset(s))%half;
+    await rt.ui.wait({state:status,done:s=>s[6]===0 && trimRead(s)===0,
+      what:'shortening resets the out-of-range writer and leaves the reader at home',withinMs:1000});
     expect((await status())[5], 'length does not change the original take').toBe(recorded[5]);
+    await lenTurn(4,0,'restore the full loop to position the other head');
+    await home();
+    await turn('ENC E',2);
+    const keptWriter=(await status())[6]!;
+    expect(keptWriter).toBeGreaterThan(0);
+    expect(keptWriter).toBeLessThan(half);
+    await turn('ENC F',-2);
+    expect(readFrame(await status()),'reader starts outside the new region').toBeGreaterThanOrEqual(half);
+    await lenTurn(-4,32768,'trim the loop with only the reader outside');
+    await rt.ui.wait({state:status,done:s=>s[6]===keptWriter && trimRead(s)===0,
+      what:'shortening resets only the reader, preserving the writer exactly',withinMs:1000});
     const beforeDetailSeek=(await status())[6];
     await turn('ENC E',2);
     expect((await status())[6], 'WRITE still moves the paused head on the waveform page').not.toBe(beforeDetailSeek);
-    await pressTransport(1,'C starts the tape on WAVE');
+    await transport('PLAY','the transport runs the shortened loop');
     for(let i=0;i<3;++i) {
       await rt.ui.wait({ms:110,why:'check the active length while the tape plays'});
       expect((await status())[6]).toBeLessThan(Math.floor(recorded[5]!/2));
     }
-    await pressTransport(0,'C pauses the tape on WAVE');
+    await transport('STOP','the transport stops the shortened loop');
     const sourceIndex=async()=> (await dspWords(session,planSymbol(plan,'_rtm_tracks')+12*64+14*4,1))[0];
     // A native encoder event is limited to 31 detents and input moves one slot per two.
     for(let i=0;i<3 && await sourceIndex()!==19;++i) await turn('ENC A',16);
     expect(await sourceIndex(), 'MAIN is selectable on the waveform page').toBe(19);
     await shot(session,artifacts,'wave');
     await tap('SRC');
-    await pressTransport(1,'C starts the tape on SETUP');
-    await pressTransport(0,'a second distinct C press immediately pauses on SETUP');
+    await tap('PUSH C');
+    expect(await motor(),'C on SETUP cannot start the tape').toBe(0);
+    await transport('PLAY','stock PLAY starts the tape on SETUP');
+    await tap('PUSH C');
+    expect(await motor(),'C on SETUP cannot stop the tape').toBe(1);
+    await transport('STOP','stock STOP parks the tape on SETUP');
     await rt.ui.wait({
       state: screenRows, done: rows => rows.slice(35, 40).every(row => !row.slice(57, 82).includes('1')),
       what: 'the second page keeps the space between the knob rows clear', withinMs: 1000,
@@ -396,6 +442,23 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     await tap('SRC');
     await lenTurn(4,0,'cycling from SETUP back to WAVE restores access to LEN');
     expect(await lenWord(), 'length on WAVE restores the full take').toBe(0);
+    const revision=(await status())[9];
+    await tap('PUSH G');
+    expect((await status())[9],'pressing LEN on WAVE preserves the take').toBe(revision);
+    await tap('SRC');
+    const clearMessage=async()=>(await screenRows()).slice(35,40).some(row=>row.slice(57,82).includes('1'));
+    const askToClear=()=>rt.ui.tap('PUSH G',{until:{
+      state:clearMessage,done:visible=>visible,what:'SETUP G asks for confirmation before clearing'
+    }});
+    await askToClear();
+    await rt.ui.tap('NO',{until:{state:clearMessage,done:visible=>!visible,what:'NO dismisses Clear'}});
+    expect((await status())[5],'cancelling Clear preserves the entire recording').toBe(recorded[5]);
+    expect((await status())[9],'cancelling preserves the tape revision').toBe(revision);
+    await askToClear();
+    await rt.ui.tap('YES',{until:{state:status,
+      done:s=>s[5]===0 && (s[8]! & (1<<(16+12)))===0 && s[9]!==revision,
+      what:'YES clears the selected track and releases its tape',withinMs:1500}});
+    expect(await motor(),'clearing leaves a blank, stopped tape').toBe(0);
   },240000);
   test('routes stock feedback modulation to the tape while preserving SETUP input boost',async()=>{
     const {plan,artifacts,session,rt,tap,want}=await selectRelay();

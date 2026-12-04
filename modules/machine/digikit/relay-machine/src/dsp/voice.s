@@ -40,7 +40,7 @@ _rv_bind_motor:
     R1 = R1 + R2;
     DM(5,I1) = R1;
     I0 = R1;
-    // A panel launch already chose the loop phase (or slice offset).
+    // A transport launch already chose the loop phase (or slice offset).
     R1 = DM(RT_LAUNCH,I0);
     DM(RT_LAUNCH,I0) = R0;
     R1 = PASS R1;
@@ -51,8 +51,7 @@ _rv_bind_motor:
     IF EQ JUMP _rv_note_done;
     R2 = DM(6,I1); I2 = R2; R2 = DM(T_ACTIVE,I2); R2 = PASS R2; IF EQ JUMP _rv_legacy_note;
     R2 = DM(T_THROW,I2); R2 = PASS R2; IF NE JUMP _rv_note_done;
-    R2 = DM(RT_PLAYING,I0); R2 = PASS R2; IF NE JUMP _rv_tape_reset;
-    R2 = DM(T_STOPPED,I2); R2 = PASS R2; IF NE JUMP _rv_note_done;
+    R2 = DM(RT_PLAYING,I0); R2 = PASS R2; IF EQ JUMP _rv_note_done;
 _rv_tape_reset:
     DM(T_FRAC,I2) = R0; DM(T_SLIP,I2) = R0; DM(RT_PREVIEW_END,I0) = R0;
     R2 = DM(T_LAST_L,I2); DM(12,I2) = R2; R2 = DM(T_LAST_R,I2); DM(13,I2) = R2;
@@ -94,6 +93,10 @@ _rv_start_head:
     R3 = _rtm_tapes;
     R2 = R2 + R3;
     DM(6,I1) = R2;
+    I2 = R2; R2 = DM(T_ACTIVE,I2); R2 = PASS R2; IF EQ JUMP _rv_bind_head;
+    R2 = DM(RT_PLAYING,I0); R2 = PASS R2; IF NE JUMP _rv_bind_head;
+    DM(5,I1) = R2; JUMP _rv_note_done;
+_rv_bind_head:
     R2 = R6 + 1;
     DM(RV_OWNER,I1) = R2;
     R2 = DM(RT_REVISION,I0);
@@ -230,6 +233,9 @@ _rv_render_head:
     R0 = PASS R0;
     IF NE JUMP _rv_empty;
 _rv_head_validate:
+    R0 = DM(6,I1); I2 = R0; R0 = DM(T_ACTIVE,I2); R0 = PASS R0; IF EQ JUMP _rv_head_revision;
+    R0 = DM(RT_PLAYING,I0); R0 = PASS R0; IF EQ JUMP _rv_empty;
+_rv_head_revision:
     R1 = DM(RV_REVISION,I1);
     R0 = DM(RT_REVISION,I0);
     COMP(R0,R1);
