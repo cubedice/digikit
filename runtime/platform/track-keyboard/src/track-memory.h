@@ -5,7 +5,7 @@
 #include <stdbool.h>
 
 #if defined(__m68k__)
-/* CF expansion objects bind these routines to the stock firmware. */
+/* The CF expansion object takes memcpy from the stock firmware and memset from its own track-fill.s (module.toml). */
 void *memset(void *destination, int value, size_t size);
 void *memcpy(void *destination, const void *source, size_t size);
 #else
