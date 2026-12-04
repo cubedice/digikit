@@ -3,7 +3,8 @@
 // note stealing, bending and same-pitch pad/arp alignment retain their ABI.
 // Added state: words200..231 eight {token,env,route,block-start-env} records;
 // 232..263 shared scan/transition history;264..295 USB/DIN wheel routes.
-// CPSB PM reuses words41..46 in each of the eight FM histories296..679.
+// CPSB PM reuses words41..45 in each of the eight FM histories296..679;
+// FOLD keeps the voice's DC estimate in word 46.
 .SECTION/PM seg_pmco;
 .GLOBAL _wt_prepare;
 .GLOBAL _wt_begin_slot;
@@ -11,6 +12,7 @@
 .GLOBAL _wt_fold;
 .EXTERN _cp_fold_active;
 .EXTERN _cp_fold_block;
+.EXTERN _cp_fold_dc;
 .GLOBAL _wt_pm_block;
 .GLOBAL _wt_validate;
 .EXTERN _wt_factory_half;
@@ -944,11 +946,13 @@ _wt_new_token:
     R1 = 32;
     R0 = R0 OR R1;
     DM(2, I1) = R0;
-    // A reused WT record also invalidates its independent PM history.
+    // A reused WT record also invalidates its independent PM history
+    // and restarts its FOLD DC estimate.
     R0 = I1;
     CALL _wt_pm_address;
     R0 = 0;
     DM(0,I2) = R0;
+    DM(5,I2) = R0;
 _wt_find_route:
     R0 = DM(_wt_state);
     I2 = R0;
@@ -1155,8 +1159,15 @@ _sync_render:
     R0 = DM(_wt_slot_address);
     I0 = R0;
     CALL _sync_note;
+    R0 = I0;
+    R1 = 184; // word 46 of the note's history: FOLD DC
+    R0 = R0 + R1;
+    DM(_cp_fold_dc) = R0;
     JUMP _sync_master;
 _sync_plain_amount:
+    // Without a note history FOLD keeps its DC.
+    R0 = 0;
+    DM(_cp_fold_dc) = R0;
     F11 = DM(_sync_amount_start);
     F12 = DM(_sync_amount_end);
 _sync_master:
@@ -1566,6 +1577,12 @@ _wt_fold:
     R1 = 4;
     COMP(R0,R1);
     IF EQ RTS;
+    R0 = DM(_wt_aux);
+    CALL _wt_pm_address;
+    R0 = I2;
+    R1 = 20; // word 46: FOLD DC
+    R0 = R0 + R1;
+    DM(_cp_fold_dc) = R0;
     F0 = DM(_wt_pm_frequency);
 _wt_fold_carrier:
     I1 = _wt_blk;
@@ -2127,7 +2144,7 @@ _wt_blend_done:
     DM(_wt_table_cursor) = F9;
     RTS;
 // A WT auxiliary ordinal owns six otherwise reserved words of the mutually
-// exclusive FM history: token, phase, ratio, depth, increment, reserved.
+// exclusive FM history: token, phase, ratio, depth, increment, FOLD DC.
 // R0 WT auxiliary address -> I2 PM history; scratch R0..3, preserve I0/I1.
 _wt_pm_address:
     R1 = DM(_wt_state);

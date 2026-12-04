@@ -100,10 +100,13 @@ is on F. For Velvet and Reed, FM ENV points to AMP.
 on G. LEVEL/DATA sets track level. On Wavetable, FM and Sync, **B / FOLD**
 drives three serial wavefolders before the notes are mixed. Inspired by the
 [Toppobrillo Triple Wavefolder](https://imagescdn.juno.co.uk/manual/581146-01U.pdf),
-the first stage adds a slight input bias for even harmonics, and the later
-stages respond less to the shared drive. The top of the range brings out
-more upper harmonics, especially in the bass and midrange. The DSP reduces
-the fold on higher notes and wider-band sounds to control aliasing.
+the first stage adds a slight input bias for even harmonics, and the second
+and third stages share a gain that responds less to the shared drive. Each
+stage rounds its folded peaks, which keeps aliasing lower than sharp corners
+would. The top of the range brings out more upper harmonics, especially in
+the bass and midrange. The DSP reduces the fold on higher notes and
+wider-band sounds to control aliasing. A slow (10 Hz) DC blocker on each
+note's folded signal removes the offset that the bias leaves.
 
 FOLD ranges from 0 to 127 and is shared when you switch among those three
 voices. At zero the oscillator output passes through unchanged. **C–E /

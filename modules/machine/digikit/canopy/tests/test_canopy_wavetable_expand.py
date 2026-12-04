@@ -63,6 +63,7 @@ def rig():
             "_cp_envelopes",
             "_cp_angles",
             "_cp_fold_active",
+            "_cp_fold_dc",
             "_fm_bank",
             "_fm_ratios",
             "_fm_sines",
