@@ -246,7 +246,9 @@ export function fullSet(
     if (rowsLeft > MAX_VOICES || rowsLeft < 1 || typesLeft < 1)
       throw new Error(`the references leave ${rowsLeft} rows and ${typesLeft} types`);
     if (machinePages > pagesLeft)
-      throw new Error(`the remaining ${typesLeft} machines need ${machinePages} page rows, but only ${pagesLeft} are free`);
+      throw new Error(
+        `the remaining ${typesLeft} machines need ${machinePages} page rows, but only ${pagesLeft} are free`,
+      );
   }
   const firstPinned = g.typeFirst + sum('rows');
   // the DSP area: references, then V (one granule), then D takes every whole granule left (first fit from the area's start, each range at the
