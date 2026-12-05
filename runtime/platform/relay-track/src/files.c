@@ -1,6 +1,5 @@
 /* All filesystem calls and transient analysis run on the runtime's I/O task.
- * One outstanding link request has a monotonically increasing sequence. The
- * audio ISR copies a fixed packet; it never calls a filesystem function. */
+ * The audio ISR moves fixed-size packets and acknowledges transfer progress. */
 #include "files.h"
 #include "dk_fw_storage.h"
 #include "../../../../sdk/dsp/contract/dk_relay_transfer.inc"
@@ -16,6 +15,7 @@ extern int dkrt_image_file_write(void *, int, u32, const u8 *, u32);
 extern int dkrt_image_file_close(void *, int, u8 *);
 extern int dkrt_image_file_abort(void *, int);
 enum { MORE = 1, WAIT = 2, E_EXISTS = -18 };
+enum { LINK_TIMEOUT = 3000, WINDOW_STALL = 32, READ_PACKETS = 32 };
 enum {
     START,
     PIN,
@@ -43,6 +43,12 @@ static u8 path[40];
 static u8 buffer[2048] __attribute__((aligned(16)));
 static u32 outbound[16], inbound[14];
 static volatile u32 seq, pending, acknowledged, block_clock, sent_at, timed_out;
+static unsigned fast_recall;
+static struct {
+    u8 *pcm;
+    u32 base, end, first_seq;
+    volatile u32 op, next, ack, remaining, at, slow, failed;
+} window;
 static volatile int job;
 static volatile unsigned retry_wait, retry_at;
 static unsigned retries;
@@ -52,6 +58,71 @@ static unsigned reply_index(unsigned i)
     unsigned row = i < 8 ? 17 + i / 2 : 29 + (i - 8) / 2;
     return (0x1c + 0x54 * row + 0x44 + (i & 1) * 4) / 2;
 }
+static u32 word(const u8 *p)
+{
+    return ((u32)p[0] << 24) | ((u32)p[1] << 16) | ((u32)p[2] << 8) | p[3];
+}
+static void be32(u8 *p, u32 v)
+{
+    p[0] = v >> 24;
+    p[1] = v >> 16;
+    p[2] = v >> 8;
+    p[3] = v;
+}
+static void wire_word(volatile u16 *dst, u32 value)
+{
+    dst[0] = (u16)value;
+    dst[2] = (u16)(value >> 16);
+}
+static int window_active(void)
+{
+    return window.op && !window.failed && window.remaining;
+}
+static void window_packet(volatile u16 *dst)
+{
+    if (block_clock - window.at >= WINDOW_STALL)
+        window.slow = 1;
+    u32 op = window.op, base = window.base, end = window.end, index, offset;
+    unsigned width = op == RX_READ ? RX_FRAMES : RX_FEED_FRAMES;
+    if (op == RX_READ) {
+        // Rotate through unreceived reads. On a stall, hold one request until
+        // both halves of a reply can be copied from the same stable packet.
+        index = window.slow ? 0 : window.next;
+        while (!(window.remaining & (1u << index)))
+            index = (index + 1) % READ_PACKETS;
+        window.next = (index + 1) % READ_PACKETS;
+        offset = base + index * RX_FRAMES;
+    } else {
+        // Hold the last write until acknowledgments catch up. On a gap, replay
+        // from the cumulative position, one packet at a time.
+        offset = window.slow ? window.ack : window.next;
+        if (offset == end)
+            offset = base + ((end - base - 1) / RX_FEED_FRAMES) * RX_FEED_FRAMES;
+        index = (offset - base) / RX_FEED_FRAMES;
+    }
+    u32 count = end - offset;
+    if (count > width)
+        count = width;
+    u32 id = window.first_seq + index;
+    wire_word(dst, RX_MAGIC);
+    wire_word(dst + 4, id);
+    wire_word(dst + 8, op);
+    wire_word(dst + 12, offset);
+    wire_word(dst + 16, count);
+    if (op == RX_FEED) {
+        u32 check = (id * 31 + offset) * 31 + count;
+        const u8 *pcm = window.pcm + 4 * (offset - base);
+        for (unsigned i = 0; i < count; ++i) {
+            u32 sample = word(pcm + 4 * i);
+            wire_word(dst + 20 + 4 * i, sample);
+            check = check * 31 + sample;
+        }
+        wire_word(dst + 4 * RX_FEED_CHECK, check);
+        if (offset + count > window.next)
+            window.next = offset + count;
+    }
+    wire_word(dst + 60, id);
+}
 extern void pp_record_timing(u32 out[4]);
 void relay_write_frame(uintptr_t queue, u32 at)
 {
@@ -60,32 +131,69 @@ void relay_write_frame(uintptr_t queue, u32 at)
     ++block_clock;
     pp_record_timing(timing);
     for (unsigned i = 0; i < 4; ++i) {
-        dst[0] = (u16)timing[i];
-        dst[2] = (u16)(timing[i] >> 16);
+        wire_word(dst, timing[i]);
         dst += 4;
     }
     extern int rtm_write_command(volatile u16 *);
     // Controls and file reads share these slots. Give each four consecutive
     // frames when both are pending, so neither waits for the UI queue to drain.
-    if ((!pending || (block_clock & 4)) && rtm_write_command(dst))
+    unsigned stream = window_active();
+    if (((!pending && !stream) || (block_clock & 4)) && rtm_write_command(dst))
         return;
+    if (stream) {
+        window_packet(dst);
+        return;
+    }
     if (!pending) {
         dst[0] = dst[2] = 0;
         return;
     }
     for (unsigned i = 0; i < 16; ++i) {
-        u32 v = outbound[i];
-        dst[0] = (u16)v;
-        dst[2] = (u16)(v >> 16);
+        wire_word(dst, outbound[i]);
         dst += 4;
     }
 }
+static void window_reply(u32 id)
+{
+    u32 result = inbound[2];
+    if ((int32_t)result < 0) {
+        window.failed = 1;
+    } else if (window.op == RX_READ) {
+        unsigned index = id - window.first_seq;
+        u32 bit = 1u << index;
+        if (!(window.remaining & bit))
+            return;
+        u32 offset = index * RX_FRAMES;
+        u32 count = window.end - window.base - offset;
+        if (count > RX_FRAMES)
+            count = RX_FRAMES;
+        if (result != count) {
+            window.failed = 1;
+        } else {
+            u8 *pcm = window.pcm + 4 * offset;
+            for (unsigned i = 0; i < count; ++i)
+                be32(pcm + 4 * i, inbound[3 + i]);
+            window.remaining &= ~bit;
+        }
+    } else {
+        if (result <= window.ack || result > window.next ||
+            (result != window.end && (result - window.base) % RX_FEED_FRAMES))
+            return;
+        window.ack = result;
+        window.remaining = result != window.end;
+    }
+    window.at = block_clock;
+    if (window.failed || !window.remaining)
+        dkrt_io_wake(job);
+}
 void relay_files_reply(const volatile u16 *p)
 {
-    if (!pending || !p || acknowledged || (p[762] | ((u32)p[763] << 16)) != RX_REPLY)
+    unsigned stream = window_active();
+    if ((!pending && !stream) || !p || acknowledged || (p[762] | ((u32)p[763] << 16)) != RX_REPLY)
         return;
     unsigned k = reply_index(1);
-    if ((p[k] | ((u32)p[k + 1] << 16)) != seq)
+    u32 id = p[k] | ((u32)p[k + 1] << 16);
+    if (stream ? id < window.first_seq || id > seq : id != seq)
         return;
     for (unsigned i = 2; i < 13; ++i) {
         k = reply_index(i);
@@ -93,12 +201,16 @@ void relay_files_reply(const volatile u16 *p)
     }
     // The native reply slots are shared with other machines. Ignore a mixed
     // frame; the DSP repeats the pinned response until it sees the next id.
-    u32 check = seq;
+    u32 check = id;
     for (unsigned i = 2; i < 13; ++i)
         check = check * 31 + inbound[i];
     k = reply_index(13);
     if (check != (p[k] | ((u32)p[k + 1] << 16)))
         return;
+    if (stream) {
+        window_reply(id);
+        return;
+    }
     acknowledged = 1;
     dkrt_io_wake(job);
 }
@@ -108,8 +220,13 @@ void relay_files_tick(void)
         retry_wait = 0;
         dkrt_io_wake(job);
     }
-    if (job > 0 && pending && !acknowledged && !timed_out && block_clock - sent_at >= 3000) {
+    if (job > 0 && pending && !acknowledged && !timed_out &&
+        block_clock - sent_at >= LINK_TIMEOUT) {
         timed_out = 1;
+        dkrt_io_wake(job);
+    }
+    if (job > 0 && window_active() && block_clock - window.at >= LINK_TIMEOUT) {
+        window.failed = 1;
         dkrt_io_wake(job);
     }
 }
@@ -146,14 +263,43 @@ static int exchange(u32 op, u32 a, u32 b, const u8 *data)
     outbound[3] = a;
     outbound[4] = b;
     if (data)
-        for (unsigned i = 0; i < b; ++i) {
-            const u8 *p = data + i * 4;
-            outbound[5 + i] = ((u32)p[0] << 24) | ((u32)p[1] << 16) | ((u32)p[2] << 8) | p[3];
-        }
+        for (unsigned i = 0; i < b; ++i)
+            outbound[5 + i] = word(data + 4 * i);
     sent_at = block_clock;
     pending = 1;
     dkrt_irq_restore(sr);
     return 0;
+}
+static unsigned read_count(unsigned count)
+{
+    unsigned limit = READ_PACKETS * RX_FRAMES;
+    return count < limit ? count : limit;
+}
+static int transfer_pcm(u32 op, u32 offset, u32 count, u8 *pcm)
+{
+    u32 sr = dkrt_irq_mask();
+    int result = 0;
+    if (!window.op) {
+        unsigned width = op == RX_READ ? RX_FRAMES : RX_FEED_FRAMES;
+        u32 packets = (count + width - 1) / width;
+        if (seq > UINT32_MAX - packets)
+            seq = 0;
+        window.first_seq = seq + 1;
+        seq += packets;
+        window.pcm = pcm;
+        window.base = window.ack = offset;
+        window.end = offset + count;
+        window.next = op == RX_READ ? 0 : offset;
+        window.remaining = op == RX_READ ? UINT32_MAX >> (READ_PACKETS - packets) : 1;
+        window.at = block_clock;
+        window.failed = window.slow = 0;
+        window.op = op;
+    } else if (window.failed || !window.remaining) {
+        result = window.failed ? -1 : 1;
+        window.op = 0;
+    }
+    dkrt_irq_restore(sr);
+    return result;
 }
 
 static void name(int folder)
@@ -187,17 +333,6 @@ static void name(int folder)
         }
     }
     path[i] = 0;
-}
-static void be32(u8 *p, u32 v)
-{
-    p[0] = v >> 24;
-    p[1] = v >> 16;
-    p[2] = v >> 8;
-    p[3] = v;
-}
-static u32 word(const u8 *p)
-{
-    return ((u32)p[0] << 24) | ((u32)p[1] << 16) | ((u32)p[2] << 8) | p[3];
 }
 static void header(u32 samples)
 {
@@ -354,14 +489,14 @@ __attribute__((optimize("no-jump-tables"))) static int step(void *arg)
             analysis.peaks[bin] = (u16)inbound[3];
             return scan_more(cursor + inbound[2]);
         }
-        n = end - cursor > 10 ? 10 : end - cursor;
-        x = exchange(RX_READ, cursor, n, 0);
+        n = read_count(end - cursor);
+        x = transfer_pcm(RX_READ, cursor, n, buffer);
         if (!x)
             return WAIT;
-        if (x < 0 || inbound[2] != n)
+        if (x < 0)
             return cancel();
         for (unsigned i = 0; i < n; ++i)
-            analyze(inbound[3 + i]);
+            analyze(word(buffer + 4 * i));
         return scan_more(cursor + n);
     case OPEN_FILE:
         if (!slice) {
@@ -413,22 +548,19 @@ __attribute__((optimize("no-jump-tables"))) static int step(void *arg)
             used += 4 * n;
             return MORE;
         }
-        if (n > 10)
-            n = 10;
         if (n > end - cursor)
             n = end - cursor;
-        x = exchange(RX_READ, cursor, n, 0);
+        n = read_count(n);
+        x = transfer_pcm(RX_READ, cursor, n, buffer + used);
         if (!x)
             return WAIT;
-        if (x < 0 || inbound[2] != n) {
+        if (x < 0) {
             relay_files.error = "TAKE READ FAILED";
             return cancel();
         }
-        for (unsigned i = 0; i < n; ++i) {
-            be32(buffer + used + 4 * i, inbound[3 + i]);
-            if (hits)
-                analyze(inbound[3 + i]);
-        }
+        if (hits)
+            for (unsigned i = 0; i < n; ++i)
+                analyze(word(buffer + used + 4 * i));
         used += 4 * n;
         cursor += n;
         return MORE;
@@ -482,6 +614,7 @@ __attribute__((optimize("no-jump-tables"))) static int step(void *arg)
         if (x < 0)
             return cancel();
         loading = 1;
+        fast_recall = inbound[2] == RX_FEED_READY;
         stage = LOAD_PCM;
         return MORE;
     case LOAD_PCM:
@@ -494,11 +627,17 @@ __attribute__((optimize("no-jump-tables"))) static int step(void *arg)
             bytes = 0;
             used = n;
         }
-        n = used / 4 > 10 ? 10 : used / 4;
-        x = exchange(RX_WRITE, cursor, n, buffer + bytes);
+        n = used / 4;
+        if (fast_recall) {
+            x = transfer_pcm(RX_FEED, cursor, n, buffer + bytes);
+        } else {
+            if (n > RX_FRAMES)
+                n = RX_FRAMES;
+            x = exchange(RX_WRITE, cursor, n, buffer + bytes);
+        }
         if (!x)
             return WAIT;
-        if (x < 0 || inbound[2] != n)
+        if (x < 0 || (!fast_recall && inbound[2] != n))
             return cancel();
         bytes += 4 * n;
         used -= 4 * n;
