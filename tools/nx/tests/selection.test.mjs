@@ -523,6 +523,22 @@ describe('prebuildPairs', () => {
   });
 });
 
+it('runs the largest exact device batch first without adding neighboring targets', () => {
+  const projects = [
+    { name: 'a', targets: ['conformance', 'one'] },
+    { name: 'b', targets: ['conformance', 'one', 'two'] },
+  ];
+  const pairs = [
+    { project: 'b', target: 'two' },
+    { project: 'a', target: 'conformance' },
+    { project: 'a', target: 'one' },
+  ];
+  expect(invocations(pairs, projects, { largestFirst: true })).toEqual([
+    ['run-many', '-t', 'conformance,one', '-p', 'a'],
+    ['run-many', '-t', 'two', '-p', 'b'],
+  ]);
+});
+
 describe('withSmokeHalves', () => {
   const projects = [
     {

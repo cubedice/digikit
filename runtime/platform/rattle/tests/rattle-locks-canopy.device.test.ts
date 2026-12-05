@@ -10,7 +10,6 @@ import { liveSampleFolder, seededCard } from '@digi/regression/runtime/live-card
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { waitEmulated } from '@digi/regression/runtime/port-compat.ts';
-import { liveProtocol } from '@digi/regression/runtime/protocol.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
@@ -41,7 +40,12 @@ describeOn('dt2', 'core/rattle parameter locks beside CANOPY', () => {
     if (path.dirname(owned) !== root || !path.basename(owned).startsWith('rattle-locks-canopy-')) throw new Error('Refusing to remove an unowned card fixture');
     fs.rmSync(owned, { recursive: true });
   });
-  const handle = withSession({ ...options, cardImage: () => seededCard(DEVICE, options.firmware, seed), dsp: 'sharc', restart: false });
+  const handle = withSession({
+    ...options,
+    cardImage: () => seededCard(DEVICE, options.firmware, seed, { selection: ['modules/canopy.dkm'] }),
+    dsp: 'sharc',
+    restart: false,
+  });
   test("CANOPY's packed lock and RATTLE's on one trig: lanes, playback, save and reload", { timeout: 3_600_000 }, async () => {
     const { session } = handle;
     fs.mkdirSync(out, { recursive: true });
@@ -50,17 +54,13 @@ describeOn('dt2', 'core/rattle parameter locks beside CANOPY', () => {
     const image = await prepareRuntimePlanModulesOffline(session.options, session.runDir, session.runDir, ['DKRT_BOOT'], {
       modules: ['core/rattle', 'core/instrument-play', 'core/track-keyboard', 'core/pattern-position', 'core/health'],
     });
+    const epoch = Number((await session.status()).epoch);
     await session.client.firmwareLoad({ syx: image.syx, base_sha256: image.plan.base.syx_sha256, start: 'auto', force: true, auto_no: true, card: session.cardPath });
     await session.client.call('run.mode', { mode: 'free' });
-    const dk = liveProtocol(session);
-    await dk.select(['modules/canopy.dkm']);
-    const epoch = Number((await session.status()).epoch);
-    await dk.restart();
-    await dk.waitForBoot();
+    await expectRuntimeUi(session, image.plan, session.runDir, { afterEpoch: epoch, emulatedMs: 180_000 });
     const sym = await instrumentSymbols(session, image.plan);
     const cf = async (name: string, index = 0) => (((await session.client.memPeek(sym(name) + 4 * index)) ?? 0) >>> 0);
     await waitInstrumentReady(cf);
-    await expectRuntimeUi(session, image.plan, session.runDir, { afterEpoch: epoch, emulatedMs: 180_000 });
     const r = rig(session, sym, 'canopy');
     const call = <T = unknown>(method: string, params: Record<string, unknown> = {}) => session.client.call<T>(method, params);
     try {

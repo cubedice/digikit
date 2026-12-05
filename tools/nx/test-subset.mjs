@@ -9,13 +9,14 @@
 // and the tests that import a changed file, plus the fixed smoke set gate-device-smoke when `affected` selects a device test. Runtime
 // source files are decided by area first (tools/nx/runtime-areas.json, docs/TESTING.md "Runtime areas"): the mapped tests of the area, or none for a host-proven
 // file (a file in neither fails the gate). A changed path no project owns, or that no test names, selects nothing and is printed. What `affected` selects and the gate skips is listed.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { budget, startAtOnce, workCores } from './resources.mjs';
 import { closureFiles, testImportInputs } from './ts-imports.mjs';
+import { runDeviceBatches } from './gate-overlap.mjs';
 import { gateContext, selectableChanges } from './gate-context.mjs';
 import { feedsOf, objectGated } from './object-feeds.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
@@ -108,7 +109,7 @@ export const modeSummary = (tests, work = workCores()) => {
 // Merge target groups while both directions of the expanded selection stay exact.
 // The smoke set uses cached results like every selected task. The artifact guard, rig preflight,
 // read audit and weekly uncached full run cover key gaps.
-export const invocations = (pairs, projects) => {
+export const invocations = (pairs, projects, { largestFirst = false } = {}) => {
   const have = new Map(projects.map((p) => [p.name, new Set(p.targets)]));
   const names = [...new Set(pairs.map((p) => p.project))];
   const byTarget = new Map();
@@ -126,10 +127,12 @@ export const invocations = (pairs, projects) => {
     if (batch) {
       batch.targets.push(target);
       for (const p of selected) batch.projects.add(p);
+      batch.size += selected.size;
     } else {
-      batches.push({ targets: [target], projects: selected });
+      batches.push({ targets: [target], projects: selected, size: selected.size });
     }
   }
+  if (largestFirst) batches.sort((a, b) => b.size - a.size);
   return batches.map(({ targets, projects }) => [
     'run-many',
     '-t',
@@ -456,6 +459,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const guardOnly = args.includes('--guard');
   const prebuild = args.includes('--prebuild');
   const excludeDeps = args.includes('--exclude-deps');
+  // Only the overlapped gate owns a process group that can stop all concurrent batches on failure.
+  const overlapDevice = !prebuild && excludeDeps && Boolean(process.send);
   const flags = [
     '--prebuild',
     '--exclude-deps',
@@ -642,25 +647,47 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     calls = invocations(deps, projects);
     console.log(`test:subset: prebuild: ${deps.length} dependency tasks of the selection in ${calls.length} Nx runs`);
     if (!deps.length) process.exit(0);
-  } else if (excludeDeps) calls = excludingDependencies(invocations(withSmokeHalves(pairs, projects), projects));
+  } else if (excludeDeps) {
+    calls = excludingDependencies(
+      invocations(withSmokeHalves(pairs, projects), projects, { largestFirst: overlapDevice }),
+    );
+  }
   for (const c of calls) console.log(`test:subset: pnpm nx:pilot ${c.join(' ')}`);
   if (!run) process.exit(0);
-  for (const c of calls) {
-    const done = spawnSync(
-      'node',
-      [
-        'tools/nx/remote-cache.mjs',
-        'exec',
-        '--access',
-        'rw',
-        '--',
-        'pnpm',
-        'nx:pilot',
-        ...c,
-        '--output-style=static-failures-only',
-      ],
-      { cwd: root, stdio: 'inherit', env: process.env },
-    );
-    if (done.status !== 0) process.exit(done.status ?? 1);
-  }
+  const parallel = overlapDevice
+    ? Number(
+        process.env.NX_PARALLEL ?? process.env.DIGI_NX_PARALLEL ?? budget(workCores(), process.env.DIGI_BUDGET).nxTasks,
+      )
+    : 1;
+  process.exitCode = await runDeviceBatches(
+    calls,
+    parallel,
+    (call, index, limit) =>
+      new Promise((done) => {
+        const env = { ...process.env };
+        if (limit !== undefined) env.NX_PARALLEL = String(limit);
+        if (index && env.NX_PROFILE) env.NX_PROFILE = env.NX_PROFILE.replace(/\.json$/, `-${index + 1}.json`);
+        const child = spawn(
+          'node',
+          [
+            'tools/nx/remote-cache.mjs',
+            'exec',
+            '--access',
+            'rw',
+            '--',
+            'pnpm',
+            'nx:pilot',
+            ...call,
+            '--output-style=static-failures-only',
+          ],
+          { cwd: root, stdio: 'inherit', env },
+        );
+        child.on('error', (e) => {
+          console.error(`test:subset: ${e.message}`);
+          done(1);
+        });
+        child.on('close', (status) => done(status ?? 1));
+      }),
+    (batchStatus) => process.send({ batchStatus }),
+  );
 }

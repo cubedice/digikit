@@ -6,7 +6,6 @@ import { withSession } from '@digi/regression/session-handle.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { liveSampleFolder, seededCard } from '@digi/regression/runtime/live-card.ts';
-import { liveProtocol } from '@digi/regression/runtime/protocol.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { waitInstrumentReady } from '@digi/regression/runtime/instrument-ready.ts';
@@ -35,7 +34,12 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
       throw new Error('Refusing to remove an unowned card fixture');
     fs.rmSync(owned, { recursive: true });
   });
-  const handle = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, card!), dsp: 'sharc', restart: false });
+  const handle = withSession({
+    ...options,
+    cardImage: () => seededCard('dt2', options.firmware, card, { selection: ['modules/canopy.dkm'] }),
+    dsp: 'sharc',
+    restart: false,
+  });
 
   test('owns an unedited CANOPY track with its Sound performance settings, and a TRIG edit makes them the track own', { timeout: 420_000 }, async () => {
     const { session } = handle;
@@ -51,6 +55,7 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
       ],
       { modules: ['core/track-keyboard', 'core/instrument-play', 'core/health'] },
     );
+    const epoch = Number((await session.status()).epoch);
     await session.client.firmwareLoad({
       syx,
       base_sha256: plan.base.syx_sha256,
@@ -60,11 +65,7 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
       card: session.cardPath,
     });
     await session.client.call('run.mode', { mode: 'free' });
-    const dk = liveProtocol(session);
-    await dk.select(['modules/canopy.dkm']);
-    const epoch = Number((await session.status()).epoch);
-    await dk.restart();
-    await dk.waitForBoot();
+    await expectRuntimeUi(session, plan, output, { afterEpoch: epoch, emulatedMs: 180_000 });
     const sym = await trackKeyboardSymbols(session, plan, ['instrument']);
     const cf = async (name: string, index = 0) => {
       const value = await session.client.memPeek(sym(name) + 4 * index);
@@ -79,7 +80,6 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
     const halfAt = async (addr: number) => ((await byteAt(addr)) << 8) | (await byteAt(addr + 1));
     const byte = (name: string, offset = 0) => byteAt(sym(name) + offset);
     await waitInstrumentReady(cf);
-    await expectRuntimeUi(session, plan, output, { afterEpoch: epoch, emulatedMs: 180_000 });
     const { edge, tap, turn } = acknowledgedPanel(session);
     await edge('FUNC', true);
     try {

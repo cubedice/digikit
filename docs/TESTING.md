@@ -182,6 +182,8 @@ Nx detects agents (`isAiAgent`, which reads `CLAUDECODE` among others; `AI_AGENT
 `uv run python -m tools.devtools.test_outcomes BEFORE.xml AFTER.xml --renames-from REF` compares
 outcomes and skip reasons test by test after moving tests.
 
+After the overlapped gate builds the device prerequisites, it can run two disjoint device batches at once. The largest batch keeps its normal Nx task limit. A second queue adds up to four Nx tasks, with actual emulator runs governed by the shared emulator slots. A failed batch stops the device process group and preserves the failure status. The trace summary reads every `nx-profile*.json` file in the device trace directory.
+
 ### Device test timings
 
 `node tools/nx/device-timings.mjs [LOG] [--md] [--top N] [--audit audit.md]` prints the measured run time of each device half of one gate run: half, minutes, coupled or zero-DSP, project, file, and whether it ran or was cached; then the summed run time (coupled and zero-DSP) next to the wall of the run. LOG is a launcher run log (`out/runs/nx/*.log`; default: the newest); run it from the checkout whose `.nx/workspace-data` holds the project graph. The seconds are the ones `tools/devtools/emu-slot.mjs` records when a passed task leaves its emulator slot (`<git common dir>/emu-slots/durations/`, slot wait excluded): Nx's own task spans include the slot wait and cannot rank tests. A file is overwritten by the next passed run, so a row marked `*` was written outside the log's run window; a cached or failed half has no seconds of this run. `--md` prints every half; `--audit` adds the files whose minutes differ from a suite audit table by more than 2x.
