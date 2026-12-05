@@ -143,7 +143,6 @@ describeOn('dt2', 'CANOPY note engine parity (shared)', () => {
     const modules = ['core/track-keyboard', 'core/instrument-play', 'core/health'];
     const { syx, plan } = await prepareRuntimePlanModulesOffline(session.options, session.runDir, out, ['DKRT_BOOT'], {
       modules,
-      timeoutMs: 120_000,
     });
     const load = (await session.client.firmwareLoad({ syx, base_sha256: plan.base.syx_sha256, start: 'auto', force: true, auto_no: true, card: session.cardPath })) as Record<string, unknown>;
     console.info('LOAD', JSON.stringify({ start_used: load?.start_used, cache_hit: load?.cache_hit, cache_dir: load?.cache_dir, key: process.env.PARITY_CARD_KEY ?? 'derive' }));

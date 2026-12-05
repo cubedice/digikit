@@ -49,7 +49,7 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
         '_iv_lock_slots',
         '_iv_shared_controls',
       ],
-      { modules: ['core/track-keyboard', 'core/instrument-play', 'core/health'], timeoutMs: 90_000 },
+      { modules: ['core/track-keyboard', 'core/instrument-play', 'core/health'] },
     );
     await session.client.firmwareLoad({
       syx,
