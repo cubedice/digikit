@@ -437,6 +437,35 @@ _ph_back_run: DM(I1,M6) = R4;
     RTS;
 _ph_slow:
     R14 = DM(CH_GLIDE,I3);
+    R6 = DM(CH_FADE_LEFT,I3);
+    R14 = PASS R14;
+    IF EQ JUMP _ph_general;
+    R6 = PASS R6;
+    IF NE JUMP _ph_general;
+    R0 = 1;
+    COMP(R12,R0);
+    IF NE JUMP _ph_general;
+    R1 = DM(CH_A_DIR,I3);
+    COMP(R1,R0);
+    IF NE JUMP _ph_general;
+    R0 = DM(CH_A_KIND,I3);
+    R0 = PASS R0;
+    IF EQ JUMP _ph_general;
+    R7 = DM(CH_DRIFT,I3);
+    R7 = PASS R7;
+    IF EQ JUMP _ph_general;
+    // A forward head on running tape advances with the reference. The glide
+    // can borrow at most one frame per sample, even at the velocity clamp.
+    // Reserve a whole block above both the minimum delay and the seam.
+    R0 = 32;
+    R0 = R8 - R0;
+    R1 = PRISM_TIME_MIN;
+    COMP(R0,R1);
+    IF LT JUMP _ph_general;
+    R1 = DM(CH_SEAM,I3);
+    COMP(R0,R1);
+    IF GT JUMP _ph_drift;
+_ph_general:
     R15 = _prism_fade;
     LCNTR = 32, DO _ph_next UNTIL LCE;
     // ---- the glide of a forward head: the velocity follows (target - delay) / 1024, at most PRISM_GLIDE_MAX, over
@@ -527,7 +556,6 @@ _ph_a_step:
     R0 = R12 - R7;
     R8 = R8 + R0;
     // ---- the crossfade with head B
-    R6 = DM(CH_FADE_LEFT,I3);
     R6 = PASS R6;
     IF EQ JUMP _ph_out;
     R5 = 0;
@@ -592,7 +620,6 @@ _ph_gains:
     F5 = F5 * F2;
     F4 = F4 + F5;
     R6 = R6 - 1;
-    DM(CH_FADE_LEFT,I3) = R6;
 _ph_out:
     DM(I1,M6) = R4;
     // ---- the seam: forward when the delay has come down to it, reverse when it has grown to it
@@ -625,9 +652,8 @@ _ph_seam:
     R0 = DM(CH_JUMP,I3);
     R8 = R8 + R0;
     R9 = 0;
-    R0 = DM(CH_SEAM_FADE,I3);
-    DM(CH_FADE_LEFT,I3) = R0;
-    DM(CH_FADE_LEN,I3) = R0;
+    R6 = DM(CH_SEAM_FADE,I3);
+    DM(CH_FADE_LEN,I3) = R6;
     R0 = DM(CH_SEAM_INV,I3);
     DM(CH_FADE_INV,I3) = R0;
     JUMP _ph_next;
@@ -640,6 +666,69 @@ _ph_turn:
     R8 = R8 + R0;
     R9 = 0;
 _ph_next:
+    R10 = R10 + R12;
+    DM(CH_FADE_LEFT,I3) = R6;
+    DM(CH_A_DINT,I3) = R8;
+    DM(CH_A_FRAC,I3) = R9;
+    RTS;
+
+// The continuous colour drift of a forward head clear of its seam. Keep the
+// same per-sample glide and interpolation as the general path. Nonzero drift
+// precludes snapping to the target, and neither head B nor a turn can start.
+_ph_drift:
+    R14 = DM(CH_TARGET,I3);
+    R15 = PRISM_GLIDE_MAX;
+    F3 = 1.0;
+    LCNTR = 32, DO _ph_drift_next UNTIL LCE;
+    R0 = R14 - R8;
+    F0 = FLOAT R0;
+    F0 = F0 - F9;
+    F0 = F0 + F7;
+    R1 = PRISM_GLIDE_RATE;
+    F2 = F0 * F1;
+    F2 = MIN(F2,F15);
+    F1 = -F15;
+    F2 = MAX(F2,F1);
+    F6 = DM(CH_VEL,I3);
+    F2 = F2 - F6;
+    R1 = PRISM_GLIDE_EASE;
+    F2 = F2 * F1;
+    F6 = F6 + F2;
+    DM(CH_VEL,I3) = F6;
+    F9 = F9 + F6;
+    COMP(F9,F3);
+    IF LT JUMP _ph_drift_no_carry;
+    F9 = F9 - F3;
+    R8 = R8 + 1;
+_ph_drift_no_carry:
+    R2 = 0;
+    COMP(F9,F2);
+    IF GE JUMP _ph_drift_read;
+    F9 = F9 + F3;
+    R8 = R8 - 1;
+_ph_drift_read:
+    R0 = R10 - R8;
+    IF LT R0 = R0 + R13;
+    COMP(R0,R13);
+    IF GE R0 = R0 - R13;
+    R1 = LSHIFT R0 BY 2;
+    R1 = R1 + R11;
+    I2 = R1;
+    F4 = DM(0,I2);
+    R9 = PASS R9;
+    IF EQ JUMP _ph_drift_write;
+    R0 = R0 - 1;
+    IF LT R0 = R0 + R13;
+    R1 = LSHIFT R0 BY 2;
+    R1 = R1 + R11;
+    I2 = R1;
+    F5 = DM(0,I2);
+    F5 = F5 - F4;
+    F5 = F5 * F9;
+    F4 = F4 + F5;
+_ph_drift_write:
+    DM(I1,M6) = F4;
+_ph_drift_next:
     R10 = R10 + R12;
     DM(CH_A_DINT,I3) = R8;
     DM(CH_A_FRAC,I3) = R9;

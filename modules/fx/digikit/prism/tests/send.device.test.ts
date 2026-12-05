@@ -31,8 +31,10 @@ import {
 /** A track PRISM hears feeds it at full send: the send law's gain is the amount squared over 127 squared (finding 62), 1 at 127. */
 const AMOUNT = PH.PH_SEND_FULL!;
 const SEND_GAIN = (AMOUNT / 127) ** 2;
-/** Frames of each capture: the echo's time (60 ms) and the part the level is measured on fit with room. */
-const LENGTH = 9000;
+/** PCM frames of each capture: the echo's time (60 ms) and the level measurement window fit with room. */
+const CAPTURE_PCM_FRAMES = 9000;
+/** DSP link blocks of 32 stereo PCM frames. 300 blocks leave room for the trigger step before capture starts. */
+const CAPTURE_DSP_BLOCKS = 300;
 /** The owner's device: the fx service's record of PRISM's send amounts from before the TRIG keys chose its tracks, 127 for tracks 1 and 11. */
 const OWNER_SENDS = Array.from({ length: 16 }, (_, t) => (t === 0 || t === 10 ? '7f' : '00')).join('');
 
@@ -93,7 +95,7 @@ describeOn('dt2', 'DTII PRISM as a send effect', () => {
     const down = (key: string) => async () => {
       await bounded(() => session.client.inputButton(session.key(key), true));
     };
-    // A note of track 1 or 2 (their TRIG keys) for LENGTH frames, captured at the main output; `during` presses the key itself.
+    // A note of track 1 or 2 at the main output; `during` presses the key itself.
     const capture = async (tag: string, during?: () => Promise<void>) => {
       const file = path.join(artifacts, `${tag}.wav`);
       await captureNote(session, {
@@ -101,12 +103,12 @@ describeOn('dt2', 'DTII PRISM as a send effect', () => {
         // the same place in the block schedule for every note, so that two captures of one sound are equal sample for sample
         trigger: Math.ceil(((await frames(session)) + 300) / 256) * 256,
         tag,
-        length: LENGTH,
+        length: CAPTURE_DSP_BLOCKS,
         noPress: during !== undefined,
         during,
       });
       const samples = readFloatWav(file);
-      expect(samples.length, `${tag} is captured`).toBeGreaterThan(LENGTH);
+      expect(samples.length, `${tag} is captured in stereo`).toBeGreaterThanOrEqual(2 * CAPTURE_PCM_FRAMES);
       expect(samples.every((sample) => Number.isFinite(sample))).toBe(true);
       // the test instrument sounds for two seconds: let it end, with every tail, before the next capture
       await advance(session, 2600);
@@ -270,6 +272,7 @@ describeOn('dt2', 'DTII PRISM as a send effect', () => {
       wetPower = 0;
     const from = 2 * (time + 1024),
       to = 2 * (time + 4024);
+    expect(n, 'the aligned captures cover the echo measurement window').toBeGreaterThanOrEqual(to);
     for (let i = from; i < to; i++) {
       const delayed = first[a + i - 2 * time]!;
       cross += wet[i]! * delayed;
