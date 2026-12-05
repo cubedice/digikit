@@ -313,6 +313,25 @@ uint32_t mi_test_dispatch(void)
         CHECK(mi_registry_reply(snapshot, MT_REPLY_WORDS) == MT_REPLY_WORDS);
         CHECK(snapshot[3] == 855476 && !mi_transport.faults);
     }
+    /* Finish the earlier recovery's reset packets before testing an idle link. */
+    for (i = 0; i < MI_TRACKS && mi_transport.pending; ++i) {
+        r[2] = mi_transport.words[3];
+        ++r[3];
+        publish_reply(queue, record, r, 0);
+    }
+    CHECK(!mi_transport.pending && !mi_transport.faults);
+    /* The frame ISR sees the next valid PLAY reply on the timeout tick.
+     * Both the registry and note transport must accept its progress. */
+    for (i = 1; i < MT_STALL_BLOCKS; ++i)
+        instrument_write_frame((uintptr_t)queue, 0x9fc / 2, 0, 0);
+    CHECK(!mi_transport.faults);
+    r[2] = 0;
+    uint32_t deadline_heartbeat = r[3] + 898u;
+    r[3] = deadline_heartbeat;
+    publish_reply(queue, record, r, 0);
+    CHECK(mi_registry_reply(snapshot, MT_REPLY_WORDS) == MT_REPLY_WORDS);
+    CHECK(snapshot[3] == deadline_heartbeat && mi_transport.heartbeat == deadline_heartbeat &&
+          !mi_transport.faults);
     /* A backwards, otherwise valid heartbeat invalidates registry trust even
      * when its MIDI epoch is not admitted. The caller buffer stays unchanged. */
     r[3] = 1;
@@ -322,7 +341,7 @@ uint32_t mi_test_dispatch(void)
         uint32_t age = 0;
         CHECK(mi_status_reply(snapshot, 16, &age) == -2 && !age);
     }
-    CHECK(snapshot[3] == 855476);
+    CHECK(snapshot[3] == deadline_heartbeat);
     CHECK(mi_keyboard_recover() == -1);
     CHECK(mi_transport.faults && mi_route_enable(0, 0, 0, 0) == -2);
     for (i = 0; i < MT_WORDS; ++i) {
