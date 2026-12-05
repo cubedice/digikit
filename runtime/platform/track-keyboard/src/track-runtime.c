@@ -1274,7 +1274,8 @@ int tk_picker_led(uint32_t logical)
                 return (scale & (1u << track)) ? 0x41 : 0x01;
             if (!step && tk_chord_view_memories(owner))
                 return tk_chord_memory_led((uint8_t)(track - 12u));
-            return type == TK_BUILD_DIM + track - 12u ? 0x71 : 0x02;
+            /* Available types use the white palette and the stock dim level. */
+            return type == TK_BUILD_DIM + track - 12u ? 0x71 : 0x72;
         }
     }
     if (!mode || track >= 16)
