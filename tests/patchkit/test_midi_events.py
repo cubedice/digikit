@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import tomllib
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -24,25 +25,8 @@ PLATFORM_CF = ROOT / "runtime/platform/platform/src/cf"
 FIRMWARE = ROOT / "firmware/Digitakt_II_OS1.17.syx"
 
 
-@pytest.mark.parametrize("heartbeat", [20, 21])
-def test_status_frames_come_one_block_in_three_whatever_the_heartbeat_parity(
-    reply_builder, heartbeat
-):
-    """A reader that sees only every second block (the two reply records alternate) must still get ACK frames:
-    status on every odd heartbeat could hide them all."""
-    payload = [0x12340000 + i for i in range(12)]
-    registry = [0x49525231, 17, 0, 7, 5, 0, 0, 0]
-    kinds = [
-        reply_builder(
-            1, 9, heartbeat, registry, 7, [3, 4], [1, *payload], status_phase=before
-        )[0]
-        for before in (0, 1, 2)
-    ]
-    assert kinds == [0x494EA103, 0x494EA103, 0x494EA104]
-
-
 @pytest.fixture(scope="module")
-def reply_builder():
+def reply_sequence():
     obj = pk_sharc.assemble((MOD / "src/dsp/reply.s").read_text())
     sections, address, initial = {}, 0x20020000, {}
     for name, (blob, align, _) in obj.data.items():
@@ -111,6 +95,7 @@ def reply_builder():
         play=None,
         ui=None,
         status_phase=0,
+        blocks=1,
     ):
         dm = dict(initial)
         dm[symbols["_mi_status_phase"] // 4] = status_phase
@@ -125,24 +110,121 @@ def reply_builder():
             dm.update({(registry_at + 44) // 4 + i: w for i, w in enumerate(ui)})
         dm[epoch_at // 4] = epoch
         dm[message_at // 4] = message
-        dm[symbols["_mi_heartbeat"] // 4] = heartbeat
+        heartbeat_at = symbols["_mi_heartbeat"] // 4
+        dm[heartbeat_at] = heartbeat
         base = symbols["_instrument_reply"] // 4
         dm[base - 1] = dm[base + 16] = 0xDEADBEEF
-        result = pk_sharc.run_call(
+        target = (
             play_linked
             if play is not None
-            else (registry_linked if registry is not None else linked),
-            "_mi_reply_build",
-            regs={"M5": 0, "M6": 1, "L0": 0},
-            dm_words=dm,
-            reads={"reply": (base, 16), "guard": (base - 1, 18)},
-            max_steps=1000,
+            else (registry_linked if registry is not None else linked)
         )
-        assert result["halt"]["reason"] == "breakpoint", result
-        assert result["guard"][0] == result["guard"][-1] == 0xDEADBEEF
-        return result["reply"]
+        core = pk_sharc.CallSession([target], 0xB9F000, fresh_registers=True)
+        for word_at, word in dm.items():
+            core.poke(word_at, word)
+        frames = []
+        for _ in range(blocks):
+            result = core.call("_mi_reply_build", {"M5": 0, "M6": 1, "L0": 0}, 1000)
+            assert result["halt"]["reason"] == "breakpoint", result
+            assert core.peek(base - 1) == core.peek(base + 16) == 0xDEADBEEF
+            frames.append([core.peek(base + i) for i in range(16)])
+        assert core.peek(heartbeat_at) == (heartbeat + blocks) & 0xFFFFFFFF
+        return frames
 
     return build
+
+
+@pytest.fixture(scope="module")
+def reply_builder(reply_sequence):
+    def build(*args, **kwargs):
+        return reply_sequence(*args, **kwargs)[0]
+
+    return build
+
+
+def reply_checksum(words):
+    a = b = 0
+    for word in words[:-1]:
+        a = (a + word) & 0xFFFFFFFF
+        b = (b + a) & 0xFFFFFFFF
+    return a ^ b
+
+
+@pytest.fixture(scope="module")
+def ready_replies(reply_sequence):
+    # Reuse the bound token and distinctive STATUS tail from the physical tear.
+    registry = [0x49525231, 4, 0, 1, 0, 0, 0, 0]
+    status = [0x12340000 + i for i in range(9)] + [0x04030102, 0, 19]
+    return reply_sequence(
+        2, 59, 0xFFFFFFF1, registry, 1, [3, 1], [1, *status], blocks=48
+    )
+
+
+def test_playback_rejects_mixed_reply_rows_without_losing_ack_or_status(ready_replies):
+    play, status, next_play = ready_replies[0], ready_replies[4], ready_replies[12]
+    for head, tail in ((play, status), (status, play), (play, next_play)):
+        # Words 12–15 are the last two reserved rows on the physical link.
+        torn = head[:12] + tail[12:]
+        assert reply_checksum(torn) != torn[-1]
+
+    for skew in range(3):
+        for stride, phase in ((1, 0), (2, 0), (2, 1)):
+            for boundary in range(17):
+                last_beat = None
+                received = {0x494EA103: [], 0x494EA104: []}
+                for block in range(phase, len(ready_replies), stride):
+                    if block < skew:
+                        continue
+                    frame = (
+                        ready_replies[block][:boundary]
+                        + ready_replies[block - skew][boundary:]
+                    )
+                    if reply_checksum(frame) != frame[-1]:
+                        continue
+                    # Full-frame validation must still bind to the active session.
+                    token_at, beat_at = (1, 2) if frame[0] == 0x494EA104 else (12, 3)
+                    assert frame[token_at] == 1
+                    beat = frame[beat_at]
+                    if last_beat == beat:
+                        continue
+                    assert (
+                        last_beat is None
+                        or ((beat - last_beat) & 0xFFFFFFFF) < 0x80000000
+                    )
+                    received[frame[0]].append(block)
+                    last_beat = beat
+                for kind, bound in ((0x494EA103, 12), (0x494EA104, 8)):
+                    times = received[kind]
+                    context = (skew, stride, phase, boundary, kind, times)
+                    assert len(times) >= 3, context
+                    assert max(b - a for a, b in pairwise(times)) <= bound, context
+
+
+def test_reply_cadence_preserves_canopy_fast_status_and_all_detail_parts(ready_replies):
+    # Model the actual CANOPY detail cursor. Eleven parts are each emitted for
+    # four blocks, after four blocks of FAST. ColdFire requires FAST first and
+    # times out an incomplete DETAIL assembly after 150 ms (225 DSP blocks).
+    cadence = [frame[0] for frame in ready_replies[:12]]
+    assert cadence == [0x494EA103] * 4 + [0x494EA104] * 8
+    assert all(
+        ready_replies[i : i + 4] == [ready_replies[i]] * 4
+        for i in range(0, len(ready_replies), 4)
+    )
+    # A four-block snapshot has two consecutive coherent blocks even for the
+    # two-block splice. Either receive parity sees it no later than block 3.
+    for phase in range(12):
+        for initial_detail in range(88):
+            fast_received = False
+            parts = set()
+            for snapshot in range((-phase) % 4, 225 - 3, 4):
+                if cadence[(phase + snapshot) % 12] != 0x494EA104:
+                    continue
+                detail = (initial_detail + snapshot) % 88
+                if detail % 8 < 4:
+                    fast_received = True
+                elif fast_received:
+                    parts.add(detail // 8)
+            assert len(parts) == 11, (phase, initial_detail, parts)
 
 
 @pytest.mark.parametrize(
@@ -155,11 +237,7 @@ def test_dsp_reply_contains_only_ack_and_fresh_heartbeat(
     words = reply_builder(epoch, message, heartbeat)
     assert words[:4] == [0x494EA101, epoch, message, (heartbeat + 1) & 0xFFFFFFFF]
     assert words[4:15] == [0] * 11
-    a = b = 0
-    for word in words[:15]:
-        a = (a + word) & 0xFFFFFFFF
-        b = (b + a) & 0xFFFFFFFF
-    assert words[15] == a ^ b
+    assert words[15] == reply_checksum(words)
 
 
 @pytest.fixture(scope="module")
@@ -1436,12 +1514,13 @@ def test_dsp_reply_v3_binds_playback_status_to_session(reply_builder, phase):
 
 @pytest.mark.parametrize("phase", [0, 3, 5])
 @pytest.mark.parametrize("ready", [0, 1, 2])
-def test_status_frames_alternate_without_replacing_lifecycle_ack(
+def test_status_frames_require_a_ready_bound_playback_session(
     reply_builder, phase, ready
 ):
     payload = [0x12340000 + i for i in range(12)]
     registry = [0x49525231, 17, 0, 7, 5, 0, 0, 0]
-    # the third eligible block carries the status (its phase counter is at 2 before the block), the next an ACK
+    # An eligible status snapshot takes READY data. An ordinary snapshot
+    # always carries the ACK, regardless of whether status data is ready.
     first = reply_builder(
         1, 9, 20, registry, 7, [phase, 4], [ready, *payload], status_phase=2
     )
@@ -1455,10 +1534,6 @@ def test_status_frames_alternate_without_replacing_lifecycle_ack(
     assert second[:4] == [0x494EA103, 1, 9, 22]
     assert second[4:12] == registry and second[12:15] == [7, phase, 4]
     for words in (first, second):
-        a = b = 0
-        for word in words[:15]:
-            a = (a + word) & 0xFFFFFFFF
-            b = (b + a) & 0xFFFFFFFF
-        assert words[15] == a ^ b
+        assert words[15] == reply_checksum(words)
     unbound = reply_builder(1, 9, 20, registry, 0, [phase, 4], [ready, *payload])
     assert unbound[0] == 0x494EA101

@@ -37,6 +37,10 @@ _test_block:
     MR1B = R0;
     MR2B = R0;
     CALL _instrument_registry_block;
+    // Publish this step's reply for four blocks without advancing registry work.
+    CALL _mi_reply_build;
+    CALL _mi_reply_build;
+    CALL _mi_reply_build;
     CALL _mi_reply_build;
     RTS;
 .GLOBAL _test_reset;
