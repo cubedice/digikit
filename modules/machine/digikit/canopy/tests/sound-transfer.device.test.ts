@@ -42,7 +42,12 @@ describeOn('dt2', 'CANOPY Sound transfer on the DT2', () => {
       throw new Error('Refusing to remove an unowned card fixture');
     fs.rmSync(owned, { recursive: true });
   });
-  const h = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, cardSeed!), dsp: 'sharc', restart: false });
+  const h = withSession({
+    ...options,
+    cardImage: () => seededCard('dt2', options.firmware, cardSeed, { selection: ['modules/canopy.dkm'] }),
+    dsp: 'sharc',
+    restart: false,
+  });
 
   test('CANOPY settings travel with the Sound through the preset pool and the +Drive library', { timeout: 1_200_000 }, async () => {
     let session = h.session;
@@ -74,16 +79,12 @@ describeOn('dt2', 'CANOPY Sound transfer on the DT2', () => {
       });
       await session.client.call('run.mode', { mode: 'free' });
     };
-    await boot(session.cardPath!);
-    const dk = liveProtocol(session);
-    expect(await dk.verifyFile('modules/canopy.dkm', fs.readFileSync(moduleFile))).toBe(true);
-    await dk.select(['modules/canopy.dkm']);
     const firstEpoch = Number((await session.status()).epoch);
-    await dk.restart();
-    await dk.waitForBoot();
+    await boot(session.cardPath!);
+    await expectRuntimeUi(session, plan, artifacts, { afterEpoch: firstEpoch, emulatedMs: 180_000 });
     let p = canopyPanel(session, plan, await instrumentSymbols(session, plan));
     await waitInstrumentReady(p.cf);
-    await expectRuntimeUi(session, plan, artifacts, { afterEpoch: firstEpoch, emulatedMs: 180_000 });
+    expect(await liveProtocol(session).verifyFile('modules/canopy.dkm', fs.readFileSync(moduleFile))).toBe(true);
 
     // Two CANOPY tracks with different settings.
     await p.chooseCanopy(1);

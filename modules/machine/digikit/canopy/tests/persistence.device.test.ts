@@ -45,7 +45,12 @@ describeOn('dt2', 'CANOPY persistence on the DT2', () => {
       throw new Error('Refusing to remove an unowned card fixture');
     fs.rmSync(owned, { recursive: true });
   });
-  const h = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, cardSeed!), dsp: 'sharc', restart: false });
+  const h = withSession({
+    ...options,
+    cardImage: () => seededCard('dt2', options.firmware, cardSeed, { selection: ['modules/canopy.dkm'] }),
+    dsp: 'sharc',
+    restart: false,
+  });
 
   test(checkWorkingBoot ? 'working-state restart restores each CANOPY track SRC sound' :
     'native project save and reboot restore each CANOPY track SRC sound', { timeout: 900_000 }, async () => {
@@ -66,6 +71,7 @@ describeOn('dt2', 'CANOPY persistence on the DT2', () => {
       { modules: ['core/instrument-play', 'core/track-keyboard', 'core/health'] },
     );
     expect(createHash('sha256').update(fs.readFileSync(syx)).digest('hex')).toBe(plan.output?.syx_sha256);
+    const firstEpoch = Number((await session.status()).epoch);
     await session.client.firmwareLoad({
       syx,
       base_sha256: plan.base.syx_sha256,
@@ -75,12 +81,7 @@ describeOn('dt2', 'CANOPY persistence on the DT2', () => {
       card: session.cardPath,
     });
     await session.client.call('run.mode', { mode: 'free' });
-    const dk = liveProtocol(session);
-    expect(await dk.verifyFile('modules/canopy.dkm', fs.readFileSync(moduleFile))).toBe(true);
-    await dk.select(['modules/canopy.dkm']);
-    const firstEpoch = Number((await session.status()).epoch);
-    await dk.restart();
-    await dk.waitForBoot();
+    await expectRuntimeUi(session, plan, artifacts, { afterEpoch: firstEpoch, emulatedMs: 180_000 });
     let sym = await instrumentSymbols(session, plan);
     const cf = async (name: string, index = 0) => {
       const value = await session.client.memPeek(sym(name) + 4 * index);
@@ -88,7 +89,8 @@ describeOn('dt2', 'CANOPY persistence on the DT2', () => {
       return value >>> 0;
     };
     await waitInstrumentReady(cf);
-    await expectRuntimeUi(session, plan, artifacts, { afterEpoch: firstEpoch, emulatedMs: 180_000 });
+    const dk = liveProtocol(session);
+    expect(await dk.verifyFile('modules/canopy.dkm', fs.readFileSync(moduleFile))).toBe(true);
     // Production persistence counters (sound-persist.c): store state and copies seen.
     const persistence = async () => ({
       info: await Promise.all(Array.from({ length: 8 }, (_, i) => cf('ip_sa_info', i))),

@@ -23,9 +23,10 @@ use dkrt_abi::profiles;
 use dkrt_abi::service::Declare;
 use dkrt_lifecycle::{LifecycleError, OperationReport, PackageId, State};
 use dkrt_sdk::proto::*;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::string::String;
+use std::sync::OnceLock;
 use std::vec::Vec;
 
 mod block_clock;
@@ -42,6 +43,8 @@ mod workbench;
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..")
 }
+
+type StockSites = BTreeMap<u32, (u32, Vec<u8>)>;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Dev {
@@ -66,6 +69,8 @@ const DN2: Dev = Dev {
     toml: "devices/digitone-ii.toml",
 };
 pub(crate) const DEVICES: [Dev; 2] = [DT2, DN2];
+static STOCK_SITES: [OnceLock<StockSites>; DEVICES.len()] =
+    [const { OnceLock::new() }; DEVICES.len()];
 
 impl Dev {
     /// The name of the port file of the firmware: `<device>-<version>`, the version from the firmware file's name (`..._OS1.17.syx`).
@@ -113,7 +118,15 @@ pub(super) const PATCH_TEST_VALUE: u32 = 0xfffe;
 
 /// The stock bytes of every hook site a service takes, from the local firmware (`patchkit port stock`, which reads the image and the committed port data; the bytes go
 /// into a fake firmware here and are written nowhere): hook name hash to (site address, displaced bytes). The port file holds only their check values.
-pub(super) fn stock_sites(dev: Dev) -> std::collections::BTreeMap<u32, (u32, Vec<u8>)> {
+pub(super) fn stock_sites(dev: Dev) -> &'static StockSites {
+    let index = DEVICES
+        .iter()
+        .position(|device| device.name == dev.name)
+        .expect("supported assembly fixture device");
+    STOCK_SITES[index].get_or_init(|| read_stock_sites(dev))
+}
+
+fn read_stock_sites(dev: Dev) -> StockSites {
     let out = std::process::Command::new(repo().join("dist/patchkit/patchkit"))
         .current_dir(repo())
         .args(["--root", ".", "port", "stock", "--firmware"])

@@ -52,7 +52,12 @@ interface Values {
   set: number;
 }
 
-function cardWith<T extends { firmware: string }>(options: T, prefix: string, fill: (dir: string) => Promise<void>) {
+function cardWith<T extends { firmware: string }>(
+  options: T,
+  prefix: string,
+  fill: (dir: string) => Promise<void>,
+  selection: string[] = [],
+) {
   const root = fs.realpathSync(path.join(repoRoot(), 'out'));
   const seed = fs.mkdtempSync(path.join(root, prefix));
   beforeAll(async () => {
@@ -65,7 +70,7 @@ function cardWith<T extends { firmware: string }>(options: T, prefix: string, fi
     if (path.dirname(owned) !== root || !path.basename(owned).startsWith(prefix)) throw new Error('Refusing to remove an unowned card fixture');
     fs.rmSync(owned, { recursive: true });
   });
-  return { ...options, cardImage: () => seededCard('dt2', options.firmware, seed) };
+  return { ...options, cardImage: () => seededCard('dt2', options.firmware, seed, { selection }) };
 }
 
 const out = path.join(repoRoot(), 'out', 'rattle-card');
@@ -426,10 +431,15 @@ describeOn('dt2', 'core/rattle values on the card: CANOPY tracks', () => {
   const options = liveOptions('dt2', { fresh: true });
   const moduleFile = moduleArtifact('dt2', 'digikit/canopy');
   const handle = withSession({
-    ...cardWith(options, 'rattle-card-canopy-', async (dir) => {
-      await seedModules(dir, 'dt2', [{ file: moduleFile, name: 'canopy.dkm', needs: ['machines', 'instrument', 'track-keyboard'] }]);
-      await seedServices(dir, 'dt2', ['fx']);
-    }),
+    ...cardWith(
+      options,
+      'rattle-card-canopy-',
+      async (dir) => {
+        await seedModules(dir, 'dt2', [{ file: moduleFile, name: 'canopy.dkm', needs: ['machines', 'instrument', 'track-keyboard'] }]);
+        await seedServices(dir, 'dt2', ['fx']);
+      },
+      ['modules/canopy.dkm'],
+    ),
     dsp: 'sharc',
     restart: false,
   });
@@ -445,17 +455,13 @@ describeOn('dt2', 'core/rattle values on the card: CANOPY tracks', () => {
     const image = await prepareRuntimePlanModulesOffline(session.options, session.runDir, session.runDir, ['DKRT_BOOT'], {
       modules: ['core/rattle', 'core/instrument-play', 'core/track-keyboard', 'core/health'],
     });
+    const epoch = Number((await session.status()).epoch);
     await session.client.firmwareLoad({ syx: image.syx, base_sha256: image.plan.base.syx_sha256, start: 'auto', force: true, auto_no: true, card: session.cardPath });
     await session.client.call('run.mode', { mode: 'free' });
-    const dk = liveProtocol(session);
-    await dk.select(['modules/canopy.dkm']);
-    const epoch = Number((await session.status()).epoch);
-    await dk.restart();
-    await dk.waitForBoot();
+    await expectRuntimeUi(session, image.plan, session.runDir, { afterEpoch: epoch, emulatedMs: 180_000 });
     let sym = await instrumentSymbols(session, image.plan);
     let cf = async (name: string, index = 0) => (((await session.client.memPeek(sym(name) + 4 * index)) ?? 0) >>> 0);
     await waitInstrumentReady(cf);
-    await expectRuntimeUi(session, image.plan, session.runDir, { afterEpoch: epoch, emulatedMs: 180_000 });
     let r = rig(session, sym, 'canopy');
     const admitted = async () => Promise.all(Array.from({ length: 4 }, (_, i) => cf('ip_tracks', i)));
     try {

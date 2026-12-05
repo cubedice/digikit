@@ -15,6 +15,11 @@ export const PRESET_LOAD = 0;
 export const PRESET_SAVE = 1;
 export const PRESET_POOL = 3;
 
+interface PoolAction {
+  topPresses?: number;
+  complete?: () => Promise<unknown>;
+}
+
 /** The panel steps and readers of one emulator session. `sym` resolves a name: pass `instrumentSymbols` of the session for the state of
  * services/instrument.dks (the plan has only the image's names). */
 export function canopyPanel(session: Session, plan: RuntimePlan, sym: (name: string) => number = (name) => planSymbol(plan, name)) {
@@ -88,17 +93,18 @@ export function canopyPanel(session: Session, plan: RuntimePlan, sym: (name: str
     await key('YES');
     await sessionRt(session).ui.wait({ ms: 600, why: REDRAW });
   };
-  const listTop = async () => {
-    for (let i = 0; i < 8; i++) await key('UP');
+  const listTop = async (presses = 8) => {
+    for (let i = 0; i < presses; i++) await key('UP');
   };
   // ENTER PRESET NAME (YES keeps the proposed name), then the tag page (<SAVE>).
-  const confirmSave = async (name: string) => {
+  const confirmSave = async (name: string, poolComplete?: () => Promise<unknown>) => {
     await shot(`${name}-name`);
     await key('YES');
     await sessionRt(session).ui.wait({ ms: 600, why: REDRAW });
     await shot(`${name}-tags`);
     await key('YES');
-    await sessionRt(session).ui.wait({ ms: 3500, why: SETTLE }); // a +Drive save writes the card
+    if (poolComplete) await poolComplete();
+    else await sessionRt(session).ui.wait({ ms: 3500, why: SETTLE }); // a +Drive save writes the card
     await shot(`${name}-saved`);
   };
   const leaveMenus = async () => {
@@ -108,24 +114,24 @@ export function canopyPanel(session: Session, plan: RuntimePlan, sym: (name: str
     }
   };
   // Track n's Sound into an empty pool slot (SAVE TO HERE is the first action).
-  const poolSave = async (n: number, slot = 1) => {
+  const poolSave = async (n: number, slot = 1, { topPresses, complete }: PoolAction = {}) => {
     await track(n);
     await presetMenu(PRESET_POOL, 'pool-save');
-    await listTop();
+    await listTop(topPresses);
     for (let i = 1; i < slot; i++) await key('DOWN');
     await key('RIGHT');
     await sessionRt(session).ui.wait({ ms: 400, why: REDRAW });
     await shot('pool-save-actions');
     await key('YES');
     await sessionRt(session).ui.wait({ ms: 600, why: REDRAW });
-    await confirmSave('pool-save');
+    await confirmSave('pool-save', complete);
     await leaveMenus();
   };
   // A filled pool slot onto track n (LOAD TO TRACK is the first action).
-  const poolLoad = async (n: number, slot = 1) => {
+  const poolLoad = async (n: number, slot = 1, { topPresses, complete }: PoolAction = {}) => {
     await track(n);
     await presetMenu(PRESET_POOL, `pool-load-t${n}`);
-    await listTop();
+    await listTop(topPresses);
     for (let i = 1; i < slot; i++) await key('DOWN');
     await key('RIGHT');
     await sessionRt(session).ui.wait({ ms: 400, why: REDRAW });
@@ -134,7 +140,8 @@ export function canopyPanel(session: Session, plan: RuntimePlan, sym: (name: str
     await sessionRt(session).ui.wait({ ms: 600, why: REDRAW });
     await shot(`pool-load-t${n}-confirm`); // LOAD PRESET TO TRACK? CONFIRM Y/N
     await key('YES');
-    await sessionRt(session).ui.wait({ ms: 1500, why: SETTLE });
+    if (complete) await complete();
+    else await sessionRt(session).ui.wait({ ms: 1500, why: SETTLE });
     await shot(`pool-load-t${n}-done`);
     await leaveMenus();
   };

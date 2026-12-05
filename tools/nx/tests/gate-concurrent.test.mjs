@@ -32,6 +32,20 @@ describe('spawnTagged', () => {
     const { status } = await capture(() => spawnTagged('node', ['-e', 'process.exit(3)'], process.env, 'host'));
     expect(status).toBe(3);
   });
+  it.skipIf(process.platform === 'win32')(
+    'stops the device batch process group and keeps the failure status',
+    async () => {
+      const script = `
+      const { spawn } = require('node:child_process');
+      const sibling = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' });
+      sibling.on('spawn', () => process.send({ batchStatus: 7 }));
+    `;
+      const { status } = await capture(() =>
+        spawnTagged('node', ['-e', script], process.env, 'device', { deviceBatches: true }),
+      );
+      expect(status).toBe(7);
+    },
+  );
   it('stops the process group of a command when the signal aborts, and reports lines to onLine', async () => {
     const controller = new AbortController();
     const lines = [];

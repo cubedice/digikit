@@ -96,8 +96,32 @@ def test_context_key_ignores(world):
     assert _key(world, argv=other) == base
     assert _key(world, argv=[str(inp), "--scenarios", "q"]) == base
     assert _key(world, argv=[str(inp)], env={"DIGI_JOBS": "8"}) == base
+    logs = {"DIGI_RUN_DIR": "/logs/nx-run", "DIGI_TRACE_DIR": "/logs/gate-trace"}
+    assert _key(world, argv=[str(inp)], env=logs) == base
     chk = {"DIGI_RENDER_CACHE_CHECK": "0.5"}
     assert _key(world, argv=[str(inp)], env=chk) == base
+
+
+def test_context_key_normalizes_passive_gate_audit_destination(world):
+    first = world[0] / "first-trace"
+    second = world[0] / "second-trace"
+    first_env = {"DIGI_TRACE_DIR": str(first), "DIGI_READ_AUDIT": str(first / "reads")}
+    second_env = {
+        "DIGI_TRACE_DIR": str(second),
+        "DIGI_READ_AUDIT": str(second / "reads"),
+    }
+    passive_key = _key(world, env=first_env)
+    assert _key(world, env=second_env) == passive_key
+    assert _key(world) != passive_key
+
+    # A separately requested audit keeps its destination, as does a gate run
+    # with the optional Python read recorder explicitly enabled.
+    manual_key = _key(world, env={"DIGI_READ_AUDIT": str(first / "reads")})
+    assert manual_key != passive_key
+    assert _key(world, env={"DIGI_READ_AUDIT": str(second / "reads")}) != manual_key
+    python_path = str(rc.ROOT / "tools/devtools/py_read_audit")
+    assert _key(world, env={**first_env, "PYTHONPATH": python_path}) == manual_key
+    assert _key(world, env={**second_env, "PYTHONPATH": python_path}) != manual_key
 
 
 def test_scenario_key():
