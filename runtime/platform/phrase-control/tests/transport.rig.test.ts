@@ -20,6 +20,13 @@ const checksum = (words: number[]) => words.slice(0, 63).reduce((check, value) =
 // A status snapshot's check (dk_phrase.inc, PH_REPLY_CHECK): the reply's magic, rotated left by 5 and XORed with each word.
 const sign = (snapshot: number[]) =>
   snapshot.reduce((check, value) => (((check << 5) | (check >>> 27)) ^ value) >>> 0, 0x50485231);
+// A packet's tag (dk_phrase.inc): (serial & 0x3fff) << 2 | part, and in the high half the packet's own check over its twelve
+// words, seeded with the magic XOR the low half, the high half of the result folded onto its low half.
+const tag = (part: number, serial: number, words: number[]) => {
+  const low = (((serial & 0x3fff) << 2) | part) >>> 0;
+  const check = words.reduce((c, value) => (((c << 5) | (c >>> 27)) ^ value) >>> 0, (0x50485231 ^ low) >>> 0);
+  return ((((check >>> 16) ^ (check & 0xffff)) << 16) | low) >>> 0;
+};
 function frame(sequence = 1): number[] {
   const data = Array.from({ length: 64 }, (_, i) => (0x13000000 + i * 997) >>> 0);
   data[0] = 0x50484331;
@@ -40,11 +47,12 @@ const receive = (tag: string): Op => ({
   // contexts remain hostile. MODIFY(...)(NW) must not depend on M5/M6.
   ctx: { L0: 0, L1: 0, L2: 12, L3: 24, L4: 16, L5: 32, M5: 9, M6: 7, MODE1: 0x1011800 },
 });
-const reply = (tag: string): Op => ({
+// R0 is the block's beat (core/dsp-link's _dl_beat), the clock of the reply's schedule.
+const reply = (tag: string, beat: number): Op => ({
   op: 'call',
   tag,
   entry: '_test_reply',
-  regs: { I4: record },
+  regs: { I4: record, R0: beat },
   // dsp-link guarantees only L2/L3=0, M5=0, M6=1. Preserve the live I4/R1/R2
   // and all inherited length context, especially the previously unpinned L5.
   ctx: { L0: 12, L1: 16, L2: 0, L3: 0, L4: 24, L5: 4, MODE1: 0x1011800 },
@@ -122,31 +130,46 @@ requests.halfRange = {
   ],
 };
 
-const statuses = Array.from({ length: 5 }, (_, n) =>
+const statuses = Array.from({ length: 2 }, (_, n) =>
   Array.from({ length: 32 }, (_, i) => 0x20000000 + n * 0x10000 + i * 43),
 );
-function recordSeed(): Op[] {
-  return [
-    { op: 'fill', at: record, word: sentinel, count: 704 },
-    ...carrier.map((offset, i) => put(record, legacy[i]!, offset)),
-  ];
-}
-const replies: Op[] = [put('_phrase_control_info', 1, 16)];
-for (let index = 0; index < 5; index++) {
+// The beats the reply is called with: from 8, so that the first blocks come before any snapshot (the link came up in the
+// middle of a turn), for four and a half turns. The status changes after the first latch (beat 20) and again later.
+const FIRST_BEAT = 8;
+const BEATS = 72;
+const CHANGE_AT = 30;
+const carrierSeed = (): Op[] => carrier.map((offset, i) => put(record, legacy[i]!, offset));
+const replies: Op[] = [
+  put('_phrase_control_info', 1, 16),
+  { op: 'fill', at: record, word: sentinel, count: 704 },
+  ...putWords('_phrase_status', statuses[0]!),
+];
+for (let beat = FIRST_BEAT; beat < FIRST_BEAT + BEATS; beat++) {
+  if (beat === CHANGE_AT) replies.push(...putWords('_phrase_status', statuses[1]!));
   replies.push(
-    ...recordSeed(),
-    ...putWords('_phrase_status', statuses[index]!),
-    reply(`call${index}`),
-    read(`record${index}`, record, 704),
+    ...carrierSeed(),
+    reply(`call${beat}`, beat),
+    ...carrier.map((offset, i) => read(`cell${beat}_${i}`, record, 1)).map((op, i) => ({ ...op, offset: carrier[i]! })),
   );
 }
 requests.pages = {
   transport: true,
-  ops: [...replies, read('snapshot', '_ph_reply_snapshot', 36), read('serial', '_ph_reply_serial', 1)],
+  ops: [
+    ...replies,
+    read('record', record, 704),
+    read('snapshot', '_ph_reply_snapshot', 36),
+    read('serial', '_ph_reply_serial', 1),
+  ],
 };
 requests.disabled = {
   transport: true,
-  ops: [...recordSeed(), put('_phrase_control_info', 0, 16), reply('call'), read('record', record, 704)],
+  ops: [
+    { op: 'fill', at: record, word: sentinel, count: 704 },
+    ...carrierSeed(),
+    put('_phrase_control_info', 0, 16),
+    reply('call', 4),
+    read('record', record, 704),
+  ],
 };
 
 beforeAll(() => {
@@ -191,27 +214,40 @@ test('sequence ordering accepts forward wrap and rejects ambiguous half-range ju
   expect(words('halfRange', 'copied')).toEqual(Array<number>(64).fill(0));
   expect(words('halfRange', 'sequence')).toEqual([0]);
 });
-test('reply publishes three coherent snapshot pages, the third with the check, then preserves the complete legacy fourth frame', () => {
-  for (let phase = 0; phase < 5; phase++) {
-    const actual = words('pages', `record${phase}`);
-    const packet = carrier.map((offset) => actual[offset / 4]!);
-    if (phase === 3) expect(packet).toEqual(legacy);
-    else {
-      const page = phase === 4 ? 0 : phase;
-      const snapshot = phase === 4 ? statuses[4]! : statuses[0]!;
-      const padded = [...snapshot, sign(snapshot), 0, 0, 0];
-      expect(packet).toEqual([
-        0x50485231,
-        (phase === 4 ? 2 : 1) * 4 + page,
-        ...padded.slice(page * 12, page * 12 + 12),
-      ]);
+test('reply holds each packet for four blocks: group 0 of each turn is the carrier, a snapshot every third turn, each packet with its own check', () => {
+  // the DSP side's own schedule (dk_phrase.inc): the turn starts at beat 4 of 16, the first one after the link came up
+  // latches; every third turn after it latches again
+  let turn = 0;
+  let serial = 0;
+  let latched: number[] = [];
+  let status = statuses[0]!;
+  for (let beat = FIRST_BEAT; beat < FIRST_BEAT + BEATS; beat++) {
+    if (beat === CHANGE_AT) status = statuses[1]!;
+    const slot = beat & 15;
+    const group = slot >> 2;
+    if (group && slot === 4) {
+      turn = serial ? (turn + 1) % 3 : 0;
+      if (turn === 0) {
+        serial += 1;
+        latched = [...status, sign(status), 0, 0, 0];
+      }
     }
-    const carrierWords = new Set(carrier.map((offset) => offset / 4));
-    actual.forEach((value, index) => {
-      if (!carrierWords.has(index)) expect(value, `frame${phase} word${index}`).toBe(sentinel);
-    });
+    const cells = carrier.map((_, i) => words('pages', `cell${beat}_${i}`)[0]!);
+    if (!group || !serial) {
+      expect(cells, `beat ${beat}: the carrier stays`).toEqual(legacy);
+      continue;
+    }
+    const part = (group - 1 + turn) % 3;
+    const payload = latched.slice(part * 12, part * 12 + 12);
+    expect(cells, `beat ${beat}: part ${part} of snapshot ${serial}`).toEqual([0x50485231, tag(part, serial, payload), ...payload]);
   }
-  expect(words('pages', 'snapshot')).toEqual([...statuses[4]!, sign(statuses[4]!), 0, 0, 0]);
+  expect(serial).toBe(2);
+  const actual = words('pages', 'record');
+  const carrierWords = new Set(carrier.map((offset) => offset / 4));
+  actual.forEach((value, index) => {
+    if (!carrierWords.has(index)) expect(value, `word${index}`).toBe(sentinel);
+  });
+  expect(words('pages', 'snapshot')).toEqual([...statuses[1]!, sign(statuses[1]!), 0, 0, 0]);
   expect(words('pages', 'serial')).toEqual([2]);
 });
 test('disabled phrase status leaves every native/legacy reply word untouched', () => {

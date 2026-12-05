@@ -1,6 +1,8 @@
 // One status every sixteen blocks. During file transfer, a co-resident PRISM
-// gets seven consecutive native replies (enough for a complete snapshot) and
-// Overloop gets its unmodified fourth reply. RELAY alone can use the other 15.
+// keeps beats 1 to 7: Overloop's carrier in 1 to 3 and PRISM's held packet in
+// 4 to 7, one part a turn, a whole snapshot every three turns (dk_phrase.inc).
+// Without PRISM, Overloop gets its unmodified fourth reply. RELAY alone can use
+// the other 15.
 .SECTION/PM seg_pmco;
 _dl_relay_status:
     R0 = _relay_status;

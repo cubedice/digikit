@@ -14,12 +14,27 @@
 #define PH_CONTROL_WORDS 64
 #define PH_STATUS_WORDS 32
 // The reply: core/phrase-control's DSP side latches the 32 status words once and sends them to the ColdFire in three
-// packets (PH_REPLY_MAGIC, then (serial << 2) | part, then twelve words) in reply cells that Overloop's and RELAY's replies
-// share. A copy of those cells can mix two replies, so the latch also signs the snapshot: seed the check with
-// PH_REPLY_MAGIC, rotate it left by PH_REPLY_ROT and XOR each status word in index order. The check is the snapshot's word
-// PH_REPLY_CHECK (the first after the status, in the third packet); the ColdFire takes no snapshot whose check differs.
+// packets (PH_REPLY_MAGIC, then a tag, then twelve words) in reply cells that Overloop's and RELAY's replies share. The latch
+// signs the snapshot: seed the check with PH_REPLY_MAGIC, rotate it left by PH_REPLY_ROT and XOR each status word in index
+// order. The check is the snapshot's word PH_REPLY_CHECK (the first after the status, in the third packet); the ColdFire takes
+// no snapshot whose check differs.
+// A copy of the cells on the device can hold rows 17 to 20 of one block's reply and rows 29 to 31 of another's; while the
+// transport played nearly every copy did (finding 399). So each packet stays the same for PH_REPLY_HOLD blocks in a row,
+// and its tag has a check of its own: bits 0 and 1 the part, bits 2 to 15 the snapshot's serial (PH_REPLY_SERIAL_MASK),
+// bits 16 to 31 the packet's check (seed with PH_REPLY_MAGIC XOR the tag's low half, rotate left by PH_REPLY_ROT and XOR
+// each of the packet's twelve words, then XOR the high half onto the low half). The ColdFire drops a packet whose check
+// differs.
+// The schedule follows the block's beat (core/dsp-link's _dl_beat, which RELAY's reply slots follow too): a turn of
+// PH_REPLY_TURN blocks is four groups of PH_REPLY_HOLD. Group 0 keeps Overloop's carrier; groups 1 to 3 hold one packet
+// each. The first block of group 1 starts a turn, and every third turn latches a new snapshot. Turn t sends part
+// (g - 1 + t) mod 3 in group g, so that each part also passes through group 1 (beats 4 to 7 of 16), which RELAY leaves to
+// PRISM while it transfers a file.
 #define PH_REPLY_CHECK 32
 #define PH_REPLY_ROT 5
+#define PH_REPLY_HOLD 4
+#define PH_REPLY_TURN 16
+#define PH_REPLY_TURNS 3
+#define PH_REPLY_SERIAL_MASK 0x3fff
 // The storage descriptor of core/loop-storage has its own format number. The engine uses the first bank.
 #define PH_STORAGE_FORMAT 1
 #define PH_STORAGE_MAGIC_OFF 0
