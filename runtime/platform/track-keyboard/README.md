@@ -96,7 +96,8 @@ Select **BUILD** with CHRD on KEYS or ARP, then press that encoder to open
 CHORD. In this view, TRIG 1–12 play C through B and
 UP/DOWN change the root octave. TRIG 13–16 select DIM, MIN, MAJ and SUS.
 With BUILD selected, the regular KEYBOARD mode uses the same twelve root
-pads, scale lights, and four chord-type pads. The octave set in CHORD
+pads, scale lights, and four chord-type pads. Available type pads are dim
+white and the selected pad is bright white. The octave set in CHORD
 applies in either view.
 The track's existing MIDI input also plays roots. In BUILD, the first four
 semitones of a configured silent selector octave or channel select the
@@ -104,13 +105,16 @@ same four types. The rest of the reserved range stays silent.
 
 Use TYPE and EXT to assemble the shape, and VOIC to turn the chord through
 inversions. Set KEY to a major or natural minor key to derive the chord
-from the chosen root. EXT 7 then stacks the diatonic seventh. Holding a
-type key overrides the scale while held. Change TYPE, EXT, VOIC or KEY
-while holding a root to revoice the chord. The shared pitches sustain
-and new pitches start as the removed pitches release. STRM applies to
-the initial attack. ARP keeps its current gate and uses the new pitches
-on its existing beat grid. CHORD shows the voiced pitches. NO returns
-to the TRIG page and RIGHT opens NOTES.
+from the chosen root. EXT 7 then stacks the diatonic seventh. With KEY
+set, press a panel type pad to latch that type for the current track
+and pattern. Press the same pad again to return to the scale, or a
+different pad to replace the selection. MIDI selector notes override
+the type while held.
+Change TYPE, EXT, VOIC or KEY while holding a root to revoice the chord.
+The shared pitches sustain and new pitches start as the removed pitches
+release. STRM applies to the initial attack. ARP keeps its current gate
+and uses the new pitches on its existing beat grid. CHORD shows the
+voiced pitches. NO returns to the TRIG page and RIGHT opens NOTES.
 
 Turn VOIC past +3 to select **AUTO**. The first chord starts in root
 position when its pitches fit. Each following root tries to keep exact
