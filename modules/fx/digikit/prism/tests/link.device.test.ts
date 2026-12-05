@@ -18,8 +18,8 @@ const L: Record<string, number> = Object.fromEntries(
       .matchAll(/^#define (L[PSTW]_\w+) (0x[0-9a-fA-F]+|\d+)$/gm),
   ].map((match) => [match[1]!, Number(match[2])]),
 );
-/** The reply cell of PRISM's third packet that carries the snapshot's check (PH_REPLY_CHECK: word 32, the packet's tenth
- * cell) and the cell after it, in the reply record (`_ph_reply_offsets` of core/phrase-control's DSP side). */
+/** The tenth reply cell of each of PRISM's packets (in the third, the snapshot's check, PH_REPLY_CHECK: word 32) and the
+ * cell after it, in the reply record (`_ph_reply_offsets` of core/phrase-control's DSP side). */
 const CHECK_CELL = 10;
 const CHECK_OFFSET = 0xa38;
 const NEXT_OFFSET = 0xa3c;
@@ -31,7 +31,8 @@ const heard = (bits: number) => {
 
 // PRISM's page while PRISM's status does not reach the ColdFire (the owner's NO LINK while playing, 2026-12-03), and the
 // loop icon of INPT. The emulator delivers every reply in order, so the status is cut here on purpose: the DSP side writes
-// the check of each snapshot into the cell after it, every snapshot is refused, and the page has PRISM's last status only.
+// the tenth cell of each packet into the cell after it, every packet fails its own check (finding 399), no snapshot is
+// whole, and the page has PRISM's last status only.
 // Overloop's status still comes. What the page shows of Overloop (ARMD, the crossfader) must follow Overloop's status then.
 describeOn('dt2', "DTII PRISM's page: the loop cells while PRISM's status does not come, and INPT's loop icon", () => {
   const context = withPreparedFxSession('dt2', 'PRISM link', {
