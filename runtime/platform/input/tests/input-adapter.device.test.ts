@@ -72,12 +72,25 @@ async function expectInputAdapter(device: Device): Promise<void> {
               expect(status, `probe TURN ${delta} accepted by input_turn`).toBe(0);
             }
           }
-          await openDigikitMenu(flowRt, { ...keyOpts, checkpoint: async (name) => {
-            const frame = await session.client.framebufferGet({ hash: true, data: true });
-            expect(frame.sha256).toMatch(/^[a-f0-9]{64}$/);
-            frames[name] = frame.sha256!;
-            record(artifacts, `${source}-${name}`, frame);
-          } });
+          await openDigikitMenu(flowRt, {
+            ...keyOpts,
+            checkpoint: async (name) => {
+              const readFrame = () => session.client.framebufferGet({ hash: true, data: true });
+              // The view stack can change before the OLED presents the DIGIKIT menu.
+              const frame =
+                name === 'digikit-main'
+                  ? await expectPollEmulated(
+                      session,
+                      readFrame,
+                      (value) => expect(value.sha256).not.toBe(frames['settings-ninth-row']),
+                      { emulatedMs: 5000, intervalMs: 50, message: 'OLED redraws from SETTINGS to DIGIKIT' },
+                    )
+                  : await readFrame();
+              expect(frame.sha256).toMatch(/^[a-f0-9]{64}$/);
+              frames[name] = frame.sha256!;
+              record(artifacts, `${source}-${name}`, frame);
+            },
+          });
           rows = await openRuntimeAbout(flowRt, plan, artifacts, keyOpts);
           if (source === 'probe') {
             refusals = [
