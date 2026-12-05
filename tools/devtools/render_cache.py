@@ -39,6 +39,8 @@ DENYLIST: frozenset[str] = frozenset(
     {
         "DIGI_JOBS",
         "DIGI_BUDGET",  # CPU budget of a launcher run (the Nx launcher sets it with DIGI_JOBS)
+        "DIGI_RUN_DIR",  # per-run test reports and emulator slot scheduling
+        "DIGI_TRACE_DIR",  # emulator slot timing reports
         "DIGI_RENDER_CACHE",
         "DIGI_RENDER_CACHE_MAX_GB",
         "DIGI_RENDER_CACHE_CHECK",  # cache controls, not render inputs
@@ -98,6 +100,7 @@ IGNORED_ENV: dict[str, str] = {
     "WASM_FLAT_OUT": "read only by a SHARC flat-access unit test (fixture output)",
     "DT2_SYX": "read only by a plusdrive unit test to find firmware for fixtures",
     "LIVE_AUDIO_DEVICE_TESTS": "gate of an ignored live-audio unit test",
+    "PROBE_CASES": "sample count of the AArch64 floating-point unit test",
 }
 
 _KEEP_PREFIXES = ("SHARC_", "DIGI_", "DSP_")
@@ -141,6 +144,7 @@ def _sha(text: str) -> str:
 
 def semantic_env(env: Mapping[str, str]) -> dict[str, str]:
     out: dict[str, str] = {}
+    trace_dir = env.get("DIGI_TRACE_DIR")
     for name in sorted(env):
         if not (
             name.startswith(_KEEP_PREFIXES)
@@ -150,6 +154,20 @@ def semantic_env(env: Mapping[str, str]) -> dict[str, str]:
         if name in DENYLIST or name.startswith(DENY_PREFIXES):
             continue
         value = env[name]
+        if (
+            name == "DIGI_READ_AUDIT"
+            and trace_dir
+            and value == os.path.join(trace_dir, "reads")
+            and not any(
+                Path(entry).resolve() == ROOT / "tools/devtools/py_read_audit"
+                for entry in env.get("PYTHONPATH", "").split(os.pathsep)
+                if entry
+            )
+        ):
+            # The gate's Vitest recorder observes the parent even when its
+            # render subprocess gets a cache hit. Keep manual Python audit
+            # destinations in the key so a fresh audit starts with cold reads.
+            value = "<passive gate audit>"
         if value.startswith("@") and Path(value[1:]).is_file():
             value = "@sha256:" + file_digest(value[1:])
         out[name] = value

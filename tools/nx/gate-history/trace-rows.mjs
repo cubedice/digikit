@@ -1,6 +1,6 @@
 // The reading side of one gate run's trace dir: JSON-lines files, and the per-task times of nx-profile.json joined with the emulator
 // slot spans of slots-trace.json. One parser for both; the summary and the selection report read it.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const readJsonLines = (file) =>
@@ -17,11 +17,21 @@ export const readJsonLines = (file) =>
         })
     : [];
 
-/** The Nx profile events of a run dir (`[]` without one). */
-export const readProfile = (dir) => {
-  const file = join(dir, 'nx-profile.json');
-  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : [];
-};
+/** The Nx profile events of a run dir, with a distinct process lane for each batch. */
+export const readProfile = (dir) =>
+  !existsSync(dir)
+    ? []
+    : readdirSync(dir)
+        .filter((file) => /^nx-profile(?:-\d+)?\.json$/.test(file))
+        .sort()
+        .flatMap((file) => {
+          try {
+            const profile = JSON.parse(readFileSync(join(dir, file), 'utf8'));
+            return Array.isArray(profile) ? profile : [];
+          } catch {
+            return []; // Nx may be killed while writing a profile
+          }
+        });
 
 /** The slot spans of a run dir (`wait` and `run`, `tid` = `project:target`, `dur` in microseconds). */
 export const readSlots = (dir) => readJsonLines(join(dir, 'slots-trace.json'));

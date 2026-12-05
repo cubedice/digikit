@@ -37,7 +37,12 @@ describeOn('dt2', 'CANOPY pitch bend through the track keyboard', () => {
       throw new Error('Refusing to remove an unowned card fixture');
     fs.rmSync(owned, { recursive: true });
   });
-  const h = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, cardSeed!), dsp: 'sharc', restart: false });
+  const h = withSession({
+    ...options,
+    cardImage: () => seededCard('dt2', options.firmware, cardSeed, { selection: ['modules/canopy.dkm'] }),
+    dsp: 'sharc',
+    restart: false,
+  });
 
   test('a full bend up on track 1 channel raises the held CANOPY note', { timeout: 900_000 }, async () => {
     const session = h.session;
@@ -48,18 +53,14 @@ describeOn('dt2', 'CANOPY pitch bend through the track keyboard', () => {
     const { syx, plan } = await prepareRuntimePlanListedOffline(session.options, session.runDir, artifacts, ['DKRT_BOOT'], {
       modules: ['core/instrument-play', 'core/track-keyboard', 'core/health'],
     });
+    const epoch = Number((await session.status()).epoch);
     await session.client.firmwareLoad({ syx, base_sha256: plan.base.syx_sha256, start: 'auto', force: true, auto_no: true, card: session.cardPath });
     await session.client.call('run.mode', { mode: 'free' });
-    const dk = liveProtocol(session);
-    expect(await dk.verifyFile('modules/canopy.dkm', fs.readFileSync(moduleFile))).toBe(true);
-    await dk.select(['modules/canopy.dkm']);
-    const epoch = Number((await session.status()).epoch);
-    await dk.restart();
-    await dk.waitForBoot();
+    await expectRuntimeUi(session, plan, artifacts, { afterEpoch: epoch, emulatedMs: 180_000 });
     const sym = await instrumentSymbols(session, plan);
     const panel = canopyPanel(session, plan, sym);
     await waitInstrumentReady(panel.cf);
-    await expectRuntimeUi(session, plan, artifacts, { afterEpoch: epoch, emulatedMs: 180_000 });
+    expect(await liveProtocol(session).verifyFile('modules/canopy.dkm', fs.readFileSync(moduleFile))).toBe(true);
     await panel.chooseCanopy(1);
     const lanes = async () => {
       const addr = sym('track_keyboard_lanes');

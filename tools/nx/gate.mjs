@@ -231,10 +231,11 @@ export function installShutdown({ proc = process, exit = (code) => process.exit(
 // gets the `[tag] ` prefix, so two commands that run at once stay readable; without one it inherits the terminal.
 // `onLine` sees each output line. The command runs in its own process group: when `signal` aborts, the group gets SIGTERM (Nx and the
 // emulators shut down through their own handlers); a signal to the gate is passed on by installShutdown.
-export function spawnTagged(file, fileArgs, env, tag, { signal, onLine } = {}) {
+export function spawnTagged(file, fileArgs, env, tag, { signal, onLine, deviceBatches } = {}) {
   return new Promise((done, fail) => {
+    const streams = tag ? ['inherit', 'pipe', 'pipe'] : ['inherit', 'inherit', 'inherit'];
     const child = spawn(file, fileArgs, {
-      stdio: tag ? ['inherit', 'pipe', 'pipe'] : 'inherit',
+      stdio: deviceBatches ? [...streams, 'ipc'] : streams,
       env,
       detached: true,
     });
@@ -245,17 +246,24 @@ export function spawnTagged(file, fileArgs, env, tag, { signal, onLine } = {}) {
       if (!activeGroups.size) for (const wake of drainWaiters.splice(0)) wake();
     };
     child.on('error', forget);
+    const stopGroup = () => {
+      try {
+        process.kill(-child.pid, 'SIGTERM');
+      } catch {
+        /* the group is already gone */
+      }
+    };
     if (signal) {
-      const stopGroup = () => {
-        try {
-          process.kill(-child.pid, 'SIGTERM');
-        } catch {
-          /* the group is already gone */
-        }
-      };
       if (signal.aborted) stopGroup();
       else signal.addEventListener('abort', stopGroup, { once: true });
     }
+    let failedBatch;
+    if (deviceBatches)
+      child.on('message', (message) => {
+        if (failedBatch !== undefined || !Number.isInteger(message?.batchStatus) || message.batchStatus === 0) return;
+        failedBatch = message.batchStatus;
+        stopGroup();
+      });
     if (tag) {
       for (const [stream, out] of [
         [child.stdout, process.stdout],
@@ -279,7 +287,7 @@ export function spawnTagged(file, fileArgs, env, tag, { signal, onLine } = {}) {
     }
     child.on('close', (status) => {
       forget();
-      done(status ?? 1);
+      done(failedBatch ?? status ?? 1);
     });
   });
 }
@@ -464,7 +472,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       return { status: 143, cancelled: true, tag };
     }
     const onLine = onTaskFailed ? (line) => FAILED_TASK_TICK.test(line) && onTaskFailed() : undefined;
-    const status = await spawnTagged(file, fileArgs, env, tag, { signal, onLine });
+    const deviceBatches = concurrent && command === plan.device && process.platform !== 'win32';
+    const status = await spawnTagged(file, fileArgs, env, tag, { signal, onLine, deviceBatches });
     let auditFailed = false;
     if (recording && !signal?.aborted) {
       const mode = readAuditMode(process.env);

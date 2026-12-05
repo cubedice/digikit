@@ -6,7 +6,6 @@ import { withSession } from '@digi/regression/session-handle.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { liveSampleFolder, seededCard } from '@digi/regression/runtime/live-card.ts';
-import { liveProtocol } from '@digi/regression/runtime/protocol.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { waitInstrumentReady } from '@digi/regression/runtime/instrument-ready.ts';
@@ -35,7 +34,12 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
       throw new Error('Refusing to remove an unowned card fixture');
     fs.rmSync(owned, { recursive: true });
   });
-  const handle = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, card!), dsp: 'sharc', restart: false });
+  const handle = withSession({
+    ...options,
+    cardImage: () => seededCard('dt2', options.firmware, card, { selection: ['modules/canopy.dkm'] }),
+    dsp: 'sharc',
+    restart: false,
+  });
 
   test('owns an unedited CANOPY track with its Sound performance settings, and a TRIG edit makes them the track own', { timeout: 420_000 }, async () => {
     const { session } = handle;
@@ -51,6 +55,7 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
       ],
       { modules: ['core/track-keyboard', 'core/instrument-play', 'core/health'] },
     );
+    const epoch = Number((await session.status()).epoch);
     await session.client.firmwareLoad({
       syx,
       base_sha256: plan.base.syx_sha256,
@@ -60,11 +65,7 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
       card: session.cardPath,
     });
     await session.client.call('run.mode', { mode: 'free' });
-    const dk = liveProtocol(session);
-    await dk.select(['modules/canopy.dkm']);
-    const epoch = Number((await session.status()).epoch);
-    await dk.restart();
-    await dk.waitForBoot();
+    await expectRuntimeUi(session, plan, output, { afterEpoch: epoch, emulatedMs: 180_000 });
     const sym = await trackKeyboardSymbols(session, plan, ['instrument']);
     const cf = async (name: string, index = 0) => {
       const value = await session.client.memPeek(sym(name) + 4 * index);
@@ -79,7 +80,6 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
     const halfAt = async (addr: number) => ((await byteAt(addr)) << 8) | (await byteAt(addr + 1));
     const byte = (name: string, offset = 0) => byteAt(sym(name) + offset);
     await waitInstrumentReady(cf);
-    await expectRuntimeUi(session, plan, output, { afterEpoch: epoch, emulatedMs: 180_000 });
     const { edge, tap, turn } = acknowledgedPanel(session);
     await edge('FUNC', true);
     try {
@@ -320,9 +320,29 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
     const panel = canopyPanel(session, plan, sym);
     const baseTune = await nativeTune();
     expect(baseTune).toBe(0x4000);
+    const poolSound = 0x4291377a;
+    // This fresh project's tests visit only slots 001 and 002. One UP
+    // returns to slot 001 even when the browser remembers its position.
+    const poolTopPresses = 1;
+    const savePoolSound = async (slot: number) => {
+      const activeSound = await cf('ip_admission', 1);
+      const type = await byteAt(activeSound + 0xa2);
+      const tuning = await nativeTune();
+      const sound = poolSound + (slot - 1) * 0x450;
+      await panel.poolSave(1, slot, {
+        topPresses: poolTopPresses,
+        complete: () =>
+          pollEmulated(
+            session,
+            async () => ({ type: await byteAt(sound + 0xa2), tuning: await halfAt(sound + 0x46) }),
+            (state) => state.type === type && state.tuning === tuning,
+            { emulatedMs: 3500, message: `the native pool saves CANOPY's machine and TUNE in slot ${slot}` },
+          ),
+      });
+    };
     // Keep the original Sound in slot 002 so it can be recalled exactly,
     // regardless of how many native TUNE turns the stock accumulator accepts.
-    await panel.poolSave(1, 2);
+    await savePoolSound(2);
     await panel.voicePage(1);
     await turn(1, 8); // Velvet to the first wavetable, two WAVE increments.
     await pollEmulated(session, family, (value) => value === 2, {
@@ -457,17 +477,19 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
     expect(await fold(), 'the Sync voice retains the track FOLD amount').toBe(poolFold);
     expect(await foldBias(), 'the fold biases survive changing voices').toBe(poolFoldBias);
     const activeSound = await cf('ip_admission', 1);
-    await panel.poolSave(1);
-    const poolSound = 0x4291377a;
+    await savePoolSound(1);
     expect(await byteAt(poolSound + 0xa2)).toBe(await byteAt(activeSound + 0xa2));
     expect(await halfAt(poolSound + 0x46)).toBe(poolTune);
-    await panel.poolLoad(1, 2);
-    await pollEmulated(
-      session,
-      async () => ({ family: await family(), tune: await nativeTune(), fold: await fold(), bias: await foldBias() }),
-      (state) => state.family === 0 && state.tune === baseTune && state.fold === 0 && state.bias === 0,
-      { emulatedMs: 5000, message: 'the base Sound is Velvet again with its original TUNE' },
-    );
+    await panel.poolLoad(1, 2, {
+      topPresses: poolTopPresses,
+      complete: () =>
+        pollEmulated(
+          session,
+          async () => ({ family: await family(), tune: await nativeTune(), fold: await fold(), bias: await foldBias() }),
+          (state) => state.family === 0 && state.tune === baseTune && state.fold === 0 && state.bias === 0,
+          { emulatedMs: 5000, message: 'the base Sound is Velvet again with its original TUNE' },
+        ),
+    });
     const soundLock = pattern + 0x400 + lockedStep;
     expect(await byteAt(soundLock)).toBe(0xff);
     await write(soundLock, [0]); // The project pool is zero based.
