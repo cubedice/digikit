@@ -33,8 +33,8 @@ const AMOUNT = PH.PH_SEND_FULL!;
 const SEND_GAIN = (AMOUNT / 127) ** 2;
 /** PCM frames of each capture: the echo's time (60 ms) and the level measurement window fit with room. */
 const CAPTURE_PCM_FRAMES = 9000;
-/** The emulator counts one DSP link block for every 32 stereo PCM frames. */
-const PCM_FRAMES_PER_DSP_BLOCK = 32;
+/** DSP link blocks of 32 stereo PCM frames. 300 blocks leave room for the trigger step before capture starts. */
+const CAPTURE_DSP_BLOCKS = 300;
 /** The owner's device: the fx service's record of PRISM's send amounts from before the TRIG keys chose its tracks, 127 for tracks 1 and 11. */
 const OWNER_SENDS = Array.from({ length: 16 }, (_, t) => (t === 0 || t === 10 ? '7f' : '00')).join('');
 
@@ -103,7 +103,7 @@ describeOn('dt2', 'DTII PRISM as a send effect', () => {
         // the same place in the block schedule for every note, so that two captures of one sound are equal sample for sample
         trigger: Math.ceil(((await frames(session)) + 300) / 256) * 256,
         tag,
-        length: Math.ceil(CAPTURE_PCM_FRAMES / PCM_FRAMES_PER_DSP_BLOCK),
+        length: CAPTURE_DSP_BLOCKS,
         noPress: during !== undefined,
         during,
       });
