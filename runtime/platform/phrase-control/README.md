@@ -57,15 +57,16 @@ before it uses the words.
 
 The existing loop telemetry carrier (rows 17-20 and 29-31, words +0x44/+0x48) is multiplexed by the block's beat
 (`core/dsp-link`'s `_dl_beat`, passed to `_phrase_reply` in R0; `sdk/dsp/contract/dk_phrase.inc` has the schedule). A turn
-of 16 blocks is four groups of four: the first group keeps the legacy loop status, and each of the other three holds one
-packet of a latched 32-word snapshot of `_phrase_status` for all four of its blocks. Every third turn latches a new
-snapshot, so each is sent three times, and turn t sends part (g - 1 + t) mod 3 in group g, so that each part also passes
-through beats 4 to 7, which RELAY leaves to PRISM while it transfers a file. The latch signs the snapshot (`PH_REPLY_CHECK`,
+of 16 blocks is four groups of four: the first keeps the legacy loop status, the last RELAY's control snapshot (or the
+loop status; `core/dsp-link` holds both the same way), and each of the middle two (`PH_REPLY_GROUPS`) holds one packet of
+a latched 32-word snapshot of `_phrase_status` for all four of its blocks. Every third turn latches a new snapshot, so
+each part is sent twice, and turn t sends part (2t + g - 1) mod 3 in group g, so that each part also passes through beats
+4 to 7, which RELAY leaves to PRISM while it transfers a file. The latch signs the snapshot (`PH_REPLY_CHECK`,
 the word after the status in the third packet: the reply's magic rotated left by `PH_REPLY_ROT` and XORed with each status
 word), and each packet's tag carries the part, the snapshot's serial and a check of the packet's own twelve words.
 Overloop's and RELAY's replies use the same cells, and on the device a copy of the reply can hold rows 17-20 of one block's
 reply and rows 29-31 of another's (finding 363, "PRISM's RATE text blinks at rest"); while the transport played on the
-owner's DTII nearly every copy did, and with a different packet in every block no snapshot came whole (finding 399,
+owner's DTII most copies did, and with a different packet in every block almost no snapshot came whole (finding 399,
 "PRISM's NO LINK while the transport plays"). With each packet held for four blocks, a copy whose rows come from two
 blocks of one group is whole; CF drops a packet whose own check differs and takes a snapshot only when its check agrees.
 CF assembles it in the audio interrupt, so UI-task scheduling cannot lose a page. The three packets may come in any order,

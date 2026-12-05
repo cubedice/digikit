@@ -214,9 +214,9 @@ test('sequence ordering accepts forward wrap and rejects ambiguous half-range ju
   expect(words('halfRange', 'copied')).toEqual(Array<number>(64).fill(0));
   expect(words('halfRange', 'sequence')).toEqual([0]);
 });
-test('reply holds each packet for four blocks: group 0 of each turn is the carrier, a snapshot every third turn, each packet with its own check', () => {
+test('reply holds each packet for four blocks in groups 1 and 2 of each turn, a snapshot every third turn, each packet with its own check', () => {
   // the DSP side's own schedule (dk_phrase.inc): the turn starts at beat 4 of 16, the first one after the link came up
-  // latches; every third turn after it latches again
+  // latches; every third turn after it latches again. Groups 0 and 3 leave the cells to Overloop's carrier and RELAY.
   let turn = 0;
   let serial = 0;
   let latched: number[] = [];
@@ -233,11 +233,11 @@ test('reply holds each packet for four blocks: group 0 of each turn is the carri
       }
     }
     const cells = carrier.map((_, i) => words('pages', `cell${beat}_${i}`)[0]!);
-    if (!group || !serial) {
+    if (!group || group === 3 || !serial) {
       expect(cells, `beat ${beat}: the carrier stays`).toEqual(legacy);
       continue;
     }
-    const part = (group - 1 + turn) % 3;
+    const part = (2 * turn + group - 1) % 3;
     const payload = latched.slice(part * 12, part * 12 + 12);
     expect(cells, `beat ${beat}: part ${part} of snapshot ${serial}`).toEqual([0x50485231, tag(part, serial, payload), ...payload]);
   }

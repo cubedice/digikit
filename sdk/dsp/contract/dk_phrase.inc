@@ -25,14 +25,16 @@
 // each of the packet's twelve words, then XOR the high half onto the low half). The ColdFire drops a packet whose check
 // differs.
 // The schedule follows the block's beat (core/dsp-link's _dl_beat, which RELAY's reply slots follow too): a turn of
-// PH_REPLY_TURN blocks is four groups of PH_REPLY_HOLD. Group 0 keeps Overloop's carrier; groups 1 to 3 hold one packet
+// PH_REPLY_TURN blocks is four groups of PH_REPLY_HOLD. Group 0 keeps Overloop's carrier and group 3 RELAY's control
+// snapshot (core/dsp-link's relay-status.inc), each held the same way; groups 1 and 2 (PH_REPLY_GROUPS) hold one packet
 // each. The first block of group 1 starts a turn, and every third turn latches a new snapshot. Turn t sends part
-// (g - 1 + t) mod 3 in group g, so that each part also passes through group 1 (beats 4 to 7 of 16), which RELAY leaves to
-// PRISM while it transfers a file.
+// (2 t + g - 1) mod 3 in group g: each part twice a snapshot, and each also in group 1 (beats 4 to 7 of 16), which RELAY
+// leaves to PRISM while it transfers a file.
 #define PH_REPLY_CHECK 32
 #define PH_REPLY_ROT 5
 #define PH_REPLY_HOLD 4
 #define PH_REPLY_TURN 16
+#define PH_REPLY_GROUPS 2
 #define PH_REPLY_TURNS 3
 #define PH_REPLY_SERIAL_MASK 0x3fff
 // The storage descriptor of core/loop-storage has its own format number. The engine uses the first bank.

@@ -79,8 +79,9 @@ _ph_rx_dead:
 // once and signed (PH_REPLY_CHECK), and each of its three packets carries a check of its own in its tag. A device copy can
 // hold rows 17 to 20 of one block's reply and rows 29 to 31 of another's (finding 399), so a packet stays the same for
 // PH_REPLY_HOLD blocks in a row: a copy that mixes two of those blocks is a whole copy of the packet. The schedule
-// (dk_phrase.inc): group 0 of each turn of PH_REPLY_TURN blocks keeps Overloop's carrier; groups 1 to 3 send part
-// (group - 1 + turn) mod 3; the first block of group 1 starts the next turn, and turn 0 latches a new snapshot.
+// (dk_phrase.inc): of each turn of PH_REPLY_TURN blocks, group 0 keeps Overloop's carrier and group 3 RELAY's control
+// snapshot (or the carrier); groups 1 and 2 (PH_REPLY_GROUPS) send part (2 turn + group - 1) mod 3; the first block of
+// group 1 starts the next turn, and turn 0 latches a new snapshot.
 // Uses R0, R3 to R5, I2, I3 and I5 (L5 kept).
 _phrase_reply:
     R3 = DM(_phrase_control_info + PH_C_ENABLED);
@@ -92,6 +93,9 @@ _phrase_reply:
     R3 = LSHIFT R0 BY -2;
     R3 = PASS R3;
     IF EQ RTS;
+    R4 = PH_REPLY_GROUPS;
+    COMP(R3,R4);
+    IF GT RTS;
     DM(_ph_reply_group) = R3;
     R3 = L5;
     DM(_ph_reply_saved_l5) = R3;
@@ -173,9 +177,10 @@ _ph_reply_send:
     R3 = DM(_ph_reply_serial);
     R3 = PASS R3;
     IF EQ JUMP _ph_reply_done;
-    // the part: (group - 1 + turn) mod 3
+    // the part: (2 turn + group - 1) mod 3, at most 5 before the mod
     R3 = DM(_ph_reply_group);
     R4 = DM(_ph_reply_turn);
+    R3 = R3 + R4;
     R3 = R3 + R4;
     R3 = R3 - 1;
     R4 = PH_REPLY_TURNS;

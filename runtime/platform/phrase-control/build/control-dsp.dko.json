@@ -130,80 +130,73 @@
   },
   {
    "addend": 0,
-   "offset": 150,
+   "offset": 154,
    "section": "seg_pmco",
    "symbol": "_ph_reply_group",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 155,
+   "offset": 159,
    "section": "seg_pmco",
    "symbol": "_ph_reply_saved_l5",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 163,
+   "offset": 167,
    "section": "seg_pmco",
    "symbol": "_ph_reply_send",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 166,
+   "offset": 170,
    "section": "seg_pmco",
    "symbol": "_ph_reply_turn",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 176,
+   "offset": 180,
    "section": "seg_pmco",
    "symbol": "_ph_reply_serial",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 183,
-   "section": "seg_pmco",
-   "symbol": "_ph_reply_turn",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
    "offset": 187,
    "section": "seg_pmco",
+   "symbol": "_ph_reply_turn",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 191,
+   "section": "seg_pmco",
    "symbol": "_ph_reply_send",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 190,
+   "offset": 194,
    "section": "seg_pmco",
    "symbol": "_phrase_status",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 193,
+   "offset": 197,
    "section": "seg_pmco",
    "symbol": "_ph_reply_snapshot",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 220,
+   "offset": 224,
    "section": "seg_pmco",
    "symbol": "_ph_reply_latch",
    "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 225,
-   "section": "seg_pmco",
-   "symbol": "_ph_reply_serial",
-   "type": "sharc.abs32"
   },
   {
    "addend": 0,
@@ -214,154 +207,161 @@
   },
   {
    "addend": 0,
-   "offset": 238,
-   "section": "seg_pmco",
-   "symbol": "_ph_reply_low",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 241,
-   "section": "seg_pmco",
-   "symbol": "_ph_reply_snapshot",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 244,
-   "section": "seg_pmco",
-   "symbol": "_ph_reply_tags",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 247,
-   "section": "seg_pmco",
-   "symbol": "_ph_reply_low",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 270,
-   "section": "seg_pmco",
-   "symbol": "_ph_reply_tag_word",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 283,
-   "section": "seg_pmco",
-   "symbol": "_ph_reply_low",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 293,
-   "section": "seg_pmco",
-   "symbol": "_ph_reply_low",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 301,
-   "section": "seg_pmco",
-   "symbol": "_ph_reply_tag",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 304,
+   "offset": 233,
    "section": "seg_pmco",
    "symbol": "_ph_reply_serial",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 308,
+   "offset": 242,
    "section": "seg_pmco",
-   "symbol": "_ph_reply_done",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 311,
-   "section": "seg_pmco",
-   "symbol": "_ph_reply_group",
+   "symbol": "_ph_reply_low",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 314,
-   "section": "seg_pmco",
-   "symbol": "_ph_reply_turn",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 328,
-   "section": "seg_pmco",
-   "symbol": "_ph_reply_packet",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 334,
-   "section": "seg_pmco",
-   "symbol": "_ph_reply_tags",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 4,
-   "offset": 342,
-   "section": "seg_pmco",
-   "symbol": "_ph_reply_packet",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 352,
+   "offset": 245,
    "section": "seg_pmco",
    "symbol": "_ph_reply_snapshot",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 358,
+   "offset": 248,
+   "section": "seg_pmco",
+   "symbol": "_ph_reply_tags",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 251,
+   "section": "seg_pmco",
+   "symbol": "_ph_reply_low",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 274,
+   "section": "seg_pmco",
+   "symbol": "_ph_reply_tag_word",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 287,
+   "section": "seg_pmco",
+   "symbol": "_ph_reply_low",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 297,
+   "section": "seg_pmco",
+   "symbol": "_ph_reply_low",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 305,
+   "section": "seg_pmco",
+   "symbol": "_ph_reply_tag",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 308,
+   "section": "seg_pmco",
+   "symbol": "_ph_reply_serial",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 312,
+   "section": "seg_pmco",
+   "symbol": "_ph_reply_done",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 315,
+   "section": "seg_pmco",
+   "symbol": "_ph_reply_group",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 318,
+   "section": "seg_pmco",
+   "symbol": "_ph_reply_turn",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 333,
    "section": "seg_pmco",
    "symbol": "_ph_reply_packet",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 379,
+   "offset": 339,
+   "section": "seg_pmco",
+   "symbol": "_ph_reply_tags",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 4,
+   "offset": 347,
+   "section": "seg_pmco",
+   "symbol": "_ph_reply_packet",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 357,
+   "section": "seg_pmco",
+   "symbol": "_ph_reply_snapshot",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 363,
+   "section": "seg_pmco",
+   "symbol": "_ph_reply_packet",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 384,
    "section": "seg_pmco",
    "symbol": "_ph_reply_payload",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 382,
+   "offset": 387,
    "section": "seg_pmco",
    "symbol": "_ph_reply_packet",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 385,
+   "offset": 390,
    "section": "seg_pmco",
    "symbol": "_ph_reply_offsets",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 411,
+   "offset": 416,
    "section": "seg_pmco",
    "symbol": "_ph_reply_emit",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 414,
+   "offset": 419,
    "section": "seg_pmco",
    "symbol": "_ph_reply_saved_l5",
    "type": "sharc.abs32"
@@ -370,10 +370,10 @@
  "sections": [
   {
    "align": 8,
-   "hex": "3f713f80810fb408800101157e703f803e703f0808908000020f4850314312c320060000000008908100820f030012c320060000000008908200820f000112c32006000000000890830008903e0112c3200600000000021000000000800112257e703f8122c2040600000000030f5073219c840f3f0008900001840132257e70bf8180150000010044c62406000000000890000132c3200600000000011100000000820f00000211000000003e703f08110f00000000840f4000089000010893000180150000010081150000010044c62406000000003e0a00000000001000000000820fee0202c322060000000000c500110000000002c3820a800f0000001100000000001100000000be0a03100000000033c2800a830f0f00840103057e703f803e02007830fe33c2800a0311000000007e73bf81031100000000b50f0000830f040003c320060000000003100000000033c5840f030034c322010000342304100000000044c200010200401303110000000033c2200600000000120f00000000130f00000000830f2000050f4850315208940002089700023e021008055b3e020000550550cd54ce82150000010083150000010033c62406000000000897800203100000000033c5031100000000840fff3f34cc3e0200003302031100000000120f00000000130f00000000041000000000050f4850315254ce830f0c00089400023e021008055b3e020000550550cd54ce82150000010033c62406000000003e02007805f03e021020550050ce3e020000551004100000000054cd0897800283150000010044c5041100000000830f03008401430553c302060000000003100000000033c200060000000003100000000004100000000034c033c6840f030034c3220100003423040f485031520411000000003e0200004302050f0000000045c07e703f09089400020411000000003e02000043053e020000530445c0050f0000000045c07e703f09040f00000000850f080045c07e70bf09830f0c00089400020897000282150000010083150000010033c6240600000000130f00000000150f00000000830f0e00089a00027e713f00800104157e703f827e703f09089600020895000283150000010085150000010033c62406000000000310000000003f70bf9abe0a010001000100",
+   "hex": "3f713f80810fb408800101157e703f803e703f0808908000020f4850314312c320060000000008908100820f030012c320060000000008908200820f000112c32006000000000890830008903e0112c3200600000000021000000000800112257e703f8122c2040600000000030f5073219c840f3f0008900001840132257e70bf8180150000010044c62406000000000890000132c3200600000000011100000000820f00000211000000003e703f08110f00000000840f4000089000010893000180150000010081150000010044c62406000000003e0a00000000001000000000820fee0202c322060000000000c500110000000002c3820a800f0000001100000000001100000000be0a03100000000033c2800a830f0f00840103057e703f803e02007830fe33c2800a840f020034c3a40a0311000000007e73bf81031100000000b50f0000830f040003c320060000000003100000000033c5840f030034c322010000342304100000000044c200010200401303110000000033c2200600000000120f00000000130f00000000830f2000050f4850315208940002089700023e021008055b3e020000550550cd54ce82150000010083150000010033c62406000000000897800203100000000033c5031100000000840fff3f34cc3e0200003302031100000000120f00000000130f00000000041000000000050f4850315254ce830f0c00089400023e021008055b3e020000550550cd54ce82150000010033c62406000000003e02007805f03e021020550050ce3e020000551004100000000054cd0897800283150000010044c5041100000000830f03008401430553c302060000000003100000000033c200060000000003100000000004100000000034c034c033c6840f030034c3220100003423040f485031520411000000003e0200004302050f0000000045c07e703f09089400020411000000003e02000043053e020000530445c0050f0000000045c07e703f09040f00000000850f080045c07e70bf09830f0c00089400020897000282150000010083150000010033c6240600000000130f00000000150f00000000830f0e00089a00027e713f00800104157e703f827e703f09089600020895000283150000010085150000010033c62406000000000310000000003f70bf9abe0a010001000100",
    "kind": "text",
    "name": "seg_pmco",
-   "size": 846
+   "size": 856
   },
   {
    "align": 8,
@@ -467,49 +467,49 @@
    "size": 4
   }
  ],
- "source_sha256": "9d0d366d345b10d761359813ddecac416810a301024492d1d71a81245520d972",
+ "source_sha256": "5e2dcf2c1d64d6c4167766078a79e329fddc2ffc29515d1622bad5cf85a73be9",
  "symbols": [
   {
    "global": false,
    "name": "_ph_reply_done",
    "section": "seg_pmco",
-   "value": 414
+   "value": 419
   },
   {
    "global": false,
    "name": "_ph_reply_emit",
    "section": "seg_pmco",
-   "value": 390
+   "value": 395
   },
   {
    "global": false,
    "name": "_ph_reply_latch",
    "section": "seg_pmco",
-   "value": 201
+   "value": 205
   },
   {
    "global": false,
    "name": "_ph_reply_payload",
    "section": "seg_pmco",
-   "value": 368
+   "value": 373
   },
   {
    "global": false,
    "name": "_ph_reply_send",
    "section": "seg_pmco",
-   "value": 304
+   "value": 308
   },
   {
    "global": false,
    "name": "_ph_reply_tag",
    "section": "seg_pmco",
-   "value": 247
+   "value": 251
   },
   {
    "global": false,
    "name": "_ph_reply_tag_word",
    "section": "seg_pmco",
-   "value": 256
+   "value": 260
   },
   {
    "global": false,
@@ -627,7 +627,7 @@
   }
  ],
  "toolchain": {
-  "instructions_redecoded": "194",
+  "instructions_redecoded": "198",
   "selache_rev": "967c1d1e4d02e41f483181964f0ba333558a1fa7"
  }
 }

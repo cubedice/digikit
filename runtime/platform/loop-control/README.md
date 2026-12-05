@@ -53,12 +53,20 @@ two blocks or repeated.
 ## How the status comes back
 
 The engine publishes sixteen words in `_loop_ui_status` at the end of a block. `core/dsp-link` sends the status in fourteen
-spare reply cells. PRISM uses the same cells in three blocks of four, so the DSP link calls `loop_reply_frame(rec)` in the
-block interrupt on each normal DTII reply. The `OVL3` marker identifies the status and word 7 checks all twelve payload
-words. The interrupt validates the checksum, loop flag and length before it updates the newest status or waveform.
-`loop_ui_tick`, once a UI pass, copies the newest carrier with the interrupt masked for that bounded copy and takes it
-when the block interrupt found a new one ([finding 363](../../../docs/findings/363-loop-link-jitter.md)). A status without
-a new heartbeat for 60 passes is not fresh.
+spare reply cells. It latches the carrier in the first block of each group of four (by its beat, `LS_WIRE_HOLD` in
+`dk_loop.inc`) and sends the same carrier in all four: a copy of the reply on the device can hold rows 17-20 of one block
+and rows 29-31 of another, and while the transport played most copies did; a carrier written anew in each block was then
+refused nearly always ([finding 399](../../../docs/findings/399-prism-reply-hold.md)). Of each sixteen blocks, Overloop
+keeps beats 0-3; PRISM's packets take beats 4-11 while PRISM is on, RELAY's control snapshot beats 12-15 while RELAY has
+one, and a RELAY file transfer beats 4-11 without PRISM, 8-11 with it, and 12-15 in three turns of four
+(`core/dsp-link`'s `relay-status.inc`). The rest stay Overloop's, so the DSP link calls `loop_reply_frame(rec)` in the
+block interrupt on each normal DTII reply. The `OVL3` marker identifies
+the status and word 7 checks all twelve payload words. The interrupt validates the checksum, loop flag and length before it
+updates the newest status or waveform; the same carrier again is no news. `loop_control_carriers` and
+`loop_control_refused` count the replies with the marker and those refused, for a read on the device. `loop_ui_tick`, once
+a UI pass, copies the newest carrier with the interrupt masked for that bounded copy and takes it when the block interrupt
+found a new one ([finding 363](../../../docs/findings/363-loop-link-jitter.md)). A status without a new heartbeat for 60
+passes is not fresh.
 
 When the status shows a loop the home has not seen (the count in the status differs from `LP_SEEN`), the home sets the
 crossfader to LOOP and `LP_SEEN` to the count. Until the engine reads that count back it holds its own crossfader at LOOP,
@@ -74,7 +82,9 @@ this home; neither keeps a copy, so a change on one is what the other shows. The
 
 ```bash
 pnpm nx:pilot run core/loop-control:test-host    # the home: values, counters, the held-values answer, the page code, a new loop,
-                                                 # the per-block hook (the newest carrier kept, the phrase reply and bad carriers refused)
+                                                 # the per-block hook (the newest carrier kept, the phrase reply and bad carriers refused),
+                                                 # copies of two blocks: the held carrier comes whole, no waveform interval lost
+pnpm nx:pilot run core/dsp-link:test-dsp         # the latch on the SHARC rig, and the groups RELAY's replies take
 pnpm nx:pilot run dkrt-svc-fx:rust-tests         # the fx service: held values never come from the kit
 pnpm nx:pilot run core/runtime:test-assembly     # the info entry is named as the service looks it up
 ```
