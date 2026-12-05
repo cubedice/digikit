@@ -204,7 +204,7 @@ describeOn('dt2', "DTII PRISM's page: the loop cells while PRISM's status does n
     let waited = 0;
     for (; waited < 3000 && (await loop()).count !== 2; waited += 20) await advance(session, 20);
     expect((await loop()).count, 'the armed change takes loop 2').toBe(2);
-    expect(await xfad(), 'the home puts the crossfader at LOOP').toBe(127);
+    // The DSP count advances before the ColdFire UI task consumes it. The LOOP label reads the home's updated XFAD.
     let shown = -1;
     for (let t = 0; t <= 1500; t += 50) {
       const now = await page();
@@ -214,6 +214,7 @@ describeOn('dt2', "DTII PRISM's page: the loop cells while PRISM's status does n
       }
       await advance(session, 50);
     }
+    expect(await xfad(), 'the home puts the crossfader at LOOP').toBe(127);
     report.loop2Shown = shown;
     p = await page();
     report.loop2Page = { value: p.cells[7]!.value, state: p.cells[7]!.state, fader: p.cells[7]!.fader };
