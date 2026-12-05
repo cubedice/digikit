@@ -114,6 +114,8 @@ bool tk_service_set_backend(uint8_t track, const TkTrackBackend *backend);
 const TkTrackConfig *tk_service_active_config(uint8_t track);
 /* The settings the active pattern's track plays (its override, or what an inheriting backend's Sound carries); false when it has neither. */
 bool tk_service_active_settings(uint8_t track, TkTrackConfig *out);
+/* Playback offsets for BUILD. Zero depth gives the saved chord memory and key. */
+void tk_service_harmony_mod(uint8_t track, int8_t memory_delta, int8_t key_delta);
 bool tk_service_enabled(uint8_t track);
 uint16_t tk_service_build_keys(uint8_t track, uint8_t *type);
 bool tk_service_press(uint8_t track, uint8_t source, uint8_t channel, uint32_t id, uint8_t pitch,

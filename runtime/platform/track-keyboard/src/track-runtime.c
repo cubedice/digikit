@@ -30,6 +30,7 @@ extern char *tk_trig_decimal(char *out, unsigned value);
 extern char *tk_trig_pitch_name(char *out, uint8_t pitch);
 extern void tk_trig_notes_title(char *title, uint8_t track, int step, int pitch);
 extern void tk_trig_refresh_keys(void);
+extern void tk_mod_poll(uint8_t track, bool midi);
 
 static uint32_t pattern, editing_pattern, revision, block, boundary, block_fraction;
 static uint32_t stopped_boundary;
@@ -310,12 +311,14 @@ static void poll(void)
 {
     if (!refresh_pattern())
         return;
+    const bool update_mod = dkrt_blocks() != block;
     for (uint8_t track = 0; track < TK_TRACKS; ++track) {
         uint16_t mask = (uint16_t)(1u << track);
         int type = tk_pool_fw_reserved(track) ? TK_NATIVE_UNSUPPORTED : tk_native_kind(track);
         if ((registered & mask) && type != kind[track]) {
             tk_midi_cancel_track(track);
             tk_service_set_backend(track, NULL);
+            tk_service_harmony_mod(track, 0, 0);
             if (kind[track] == TK_NATIVE_CANOPY)
                 tk_canopy_sync(track, false);
             registered &= (uint16_t)~mask;
@@ -345,6 +348,8 @@ static void poll(void)
         if (registered & mask) {
             tk_service_set_copies(track, extra);
             tk_native_set_hidden(track, extra);
+            if (update_mod)
+                tk_mod_poll(track, type == TK_NATIVE_MIDI);
         }
         tk_sequence_set_midi(track, type == TK_NATIVE_MIDI);
         tk_sequence_set_relay(track, (registered & mask) && type == TK_NATIVE_RELAY);

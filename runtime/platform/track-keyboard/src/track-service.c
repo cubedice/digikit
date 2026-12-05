@@ -22,6 +22,9 @@ typedef struct {
     TkVoice manual_voice;
     uint16_t sequence_pinned;
     TkBuildModifier modifiers[8];
+    TkBuild base_build; /* The controls and recorder see the unmodulated chord. */
+    int8_t memory_delta, key_delta;
+    uint8_t memory_slot;
     uint8_t modifier_count, last_root;
     uint8_t number, sequence_step;
     bool played_build;
@@ -321,10 +324,38 @@ bool tk_service_capture_slot(uint8_t track, uint8_t step)
                                                &changed) == TK_ATTACH_OK;
 }
 
-static const TkChordMemory *selected_memory(const TkTrackConfig *config)
+static const TkChordMemory *memory_at(const TkTrackConfig *config, uint8_t slot)
 {
-    uint8_t slot = config->selected_memory;
-    return slot && slot <= TK_CHORD_MEMORIES ? &config->memory[slot - 1u] : NULL;
+    return config && slot && slot <= TK_CHORD_MEMORIES ? &config->memory[slot - 1u] : NULL;
+}
+
+static const TkChordMemory *modulated_memory(const TkTrackConfig *config, uint8_t base,
+                                             int8_t delta)
+{
+    int slot = (int)base + delta;
+    if (slot <= 0)
+        return NULL;
+    if (slot > TK_CHORD_MEMORIES)
+        slot = TK_CHORD_MEMORIES;
+    const TkChordMemory *target = memory_at(config, (uint8_t)slot);
+    return target && target->count ? target : memory_at(config, base);
+}
+
+static TkBuild modulated_key(TkBuild build, int8_t delta)
+{
+    if (build.key && delta) {
+        int first = build.key >= TK_BUILD_MINOR_C ? TK_BUILD_MINOR_C : 1;
+        int tone = ((int)build.key - first + delta) % 12;
+        build.key = (uint8_t)(first + (tone < 0 ? tone + 12 : tone));
+    }
+    return build;
+}
+
+static void apply_live_harmony(TkTrack *t)
+{
+    const TkTrackConfig *config = tk_service_active_config(t->number);
+    tk_set_build(&t->live, modulated_key(t->base_build, t->key_delta));
+    tk_set_memory(&t->live, modulated_memory(config, t->memory_slot, t->memory_delta));
 }
 
 bool tk_service_edit_shape(uint8_t track, TkRecordedShape *shape)
@@ -337,17 +368,16 @@ bool tk_service_edit_shape(uint8_t track, TkRecordedShape *shape)
                                .strum_ms = config.params.strum_ms,
                                .user = config.user};
     if (config.params.chord == TK_CHORD_BUILD) {
-        const TkState *live = &tracks[track].live;
-        shape->build = !plays_edit() ? config.build : live->build;
-        shape->build_limit = tk_build_limit(live);
-        if (plays_edit()) {
-            shape->build_reference = live->build_reference;
-            shape->memory = live->memory;
-        } else {
-            const TkChordMemory *memory = selected_memory(&config);
-            if (memory)
-                shape->memory = *memory;
-        }
+        const TkTrack *t = &tracks[track];
+        bool live = plays_edit();
+        shape->build = live ? t->base_build : config.build;
+        shape->build_limit = tk_build_limit(&t->live);
+        if (live)
+            shape->build_reference = t->live.build_reference;
+        const TkChordMemory *memory =
+            memory_at(&config, live ? t->memory_slot : config.selected_memory);
+        if (memory)
+            shape->memory = *memory;
     }
     return true;
 }
@@ -427,7 +457,8 @@ static void configure_build(TkTrack *t, TkBuild build)
 {
     if (build.key)
         build.type = t->modifier_count ? t->modifiers[t->modifier_count - 1u].type : TK_BUILD_AUTO;
-    tk_set_build(&t->live, build);
+    t->base_build = build;
+    apply_live_harmony(t);
 }
 
 static void revoice_build(TkTrack *t, TkBuild build)
@@ -453,8 +484,8 @@ static void configure_live(TkTrack *t)
         resolve_mode(t, &config, &params);
         if (params.chord != TK_CHORD_BUILD)
             t->modifier_count = 0;
+        t->memory_slot = config.selected_memory;
         configure_build(t, config.build);
-        tk_set_memory(&t->live, selected_memory(&config));
         tk_configure(&t->live, &params, &config.user);
     } else {
         tk_panic(&t->live);
@@ -511,13 +542,16 @@ bool tk_service_set_backend(uint8_t track, const TkTrackBackend *backend)
     TkTrack *t = &tracks[track];
     tk_service_manual_retrig(track, false);
     t->modifier_count = 0;
-    configure_build(t, t->live.build);
+    configure_build(t, t->base_build);
     tk_panic(&t->live);
     if (t->backend.live_native)
         sync_live_shadow(t);
     tk_panic(&t->sequence);
+    int8_t memory_delta = t->memory_delta, key_delta = t->key_delta;
     memset(t, 0, sizeof *t);
     t->number = track;
+    t->memory_delta = memory_delta;
+    t->key_delta = key_delta;
     if (!backend)
         return true;
     t->backend = *backend;
@@ -586,7 +620,7 @@ void tk_service_cancel_track(uint8_t track)
     TkTrack *t = &tracks[track];
     tk_service_manual_retrig(track, false);
     t->modifier_count = 0;
-    configure_build(t, t->live.build);
+    configure_build(t, t->base_build);
     tk_panic(&t->live);
     if (t->backend.live_native)
         sync_live_shadow(t);
@@ -601,15 +635,31 @@ bool tk_service_enabled(uint8_t track)
            (tracks[track].live.params.arp || tracks[track].live.params.poly);
 }
 
+void tk_service_harmony_mod(uint8_t track, int8_t memory_delta, int8_t key_delta)
+{
+    if (track >= TK_TRACKS)
+        return;
+    TkTrack *t = &tracks[track];
+    if (t->memory_delta == memory_delta && t->key_delta == key_delta)
+        return;
+    t->memory_delta = memory_delta;
+    t->key_delta = key_delta;
+    if (t->backend.output && t->live.params.chord == TK_CHORD_BUILD) {
+        apply_live_harmony(t);
+        /* Automatic modulation does not add recorded chord changes. */
+        tk_revoice_build(&t->live);
+    }
+}
+
 uint16_t tk_service_build_keys(uint8_t track, uint8_t *type)
 {
     if (!tk_service_enabled(track) || tracks[track].live.params.chord != TK_CHORD_BUILD)
         return 0;
-    const TkState *live = &tracks[track].live;
+    const TkTrack *t = &tracks[track];
+    TkBuild build = t->base_build;
     if (type)
-        *type =
-            !live->build.key && live->build.type == TK_BUILD_AUTO ? TK_BUILD_MAJ : live->build.type;
-    return live->memory.count ? 0xfffu : tk_build_scale(live->build.key);
+        *type = !build.key && build.type == TK_BUILD_AUTO ? TK_BUILD_MAJ : build.type;
+    return t->memory_slot ? 0xfffu : tk_build_scale(build.key);
 }
 
 static void live_priority(TkTrack *t, bool muting)
@@ -708,7 +758,7 @@ void tk_service_clear_source(uint8_t track, uint8_t source, uint8_t channel)
     t->modifier_count = kept;
     tk_clear_source(&t->live, source, channel);
     if (removed_modifier && t->live.params.chord == TK_CHORD_BUILD)
-        revoice_build(t, t->live.build);
+        revoice_build(t, t->base_build);
     if (t->backend.live_native)
         sync_live_shadow(t);
     live_priority(t, t->live.key_count != 0);
@@ -767,8 +817,8 @@ bool tk_service_build_type(uint8_t track, uint8_t source, uint8_t channel, uint3
     TkTrack *t = &tracks[track];
     if (t->live.params.chord != TK_CHORD_BUILD)
         return false;
-    TkBuild build = t->live.build;
-    if (down && t->live.memory.count) {
+    TkBuild build = t->base_build;
+    if (down && t->memory_slot) {
         if (editing && plays_edit() && editing->tracks[track].selected_memory) {
             TkPattern *pattern = edit_for_write();
             if (pattern) {
@@ -776,7 +826,7 @@ bool tk_service_build_type(uint8_t track, uint8_t source, uint8_t channel, uint3
                 edit_dirty();
             }
         }
-        tk_set_memory(&t->live, NULL);
+        t->memory_slot = 0;
     }
     if (!build.key) {
         if (down) {
@@ -1004,8 +1054,12 @@ static bool seed_for(const TkPattern *p, uint32_t address, uint8_t track, uint8_
         TkBuild build = settings.build;
         if (build.key)
             build.type = TK_BUILD_AUTO;
+        bool modulate = params.chord == TK_CHORD_BUILD;
+        if (modulate)
+            build = modulated_key(build, t->key_delta);
         tk_set_build(&t->sequence, build);
-        tk_set_memory(&t->sequence, selected_memory(&settings));
+        tk_set_memory(&t->sequence, modulated_memory(&settings, settings.selected_memory,
+                                                     modulate ? t->memory_delta : 0));
         if (!tk_configure(&t->sequence, &params, &recipe))
             return false;
     }
@@ -1233,7 +1287,7 @@ bool tk_trig_build_display(uint8_t track, TkBuild *build, int *root, TkRecipe *v
     if (build->key)
         build->type = TK_BUILD_AUTO;
     if (plays_edit())
-        *build = t->live.build;
+        *build = t->base_build;
     *voiced = (TkRecipe){0};
     *root = t->played_build ? t->last_root : -1;
     for (uint8_t i = t->live.key_count; i > 0; --i) {
@@ -1246,7 +1300,8 @@ bool tk_trig_build_display(uint8_t track, TkBuild *build, int *root, TkRecipe *v
     }
     if (*root >= 0 && !voiced->count) {
         uint8_t limit = tk_build_limit(&t->live);
-        const TkChordMemory *memory = plays_edit() ? &t->live.memory : selected_memory(&config);
+        const TkChordMemory *memory =
+            memory_at(&config, plays_edit() ? t->memory_slot : config.selected_memory);
         if (memory && memory->count) {
             *voiced = tk_memory_chord(memory, (uint8_t)*root, limit);
         } else {
@@ -1279,7 +1334,7 @@ bool tk_trig_build_write(uint8_t track, const TkBuild *build)
     pattern->tracks[track] = config;
     edit_dirty();
     if (live) {
-        tk_set_memory(&tracks[track].live, NULL);
+        tracks[track].memory_slot = 0;
         revoice_build(&tracks[track], config.build);
     }
     return true;
@@ -1317,6 +1372,10 @@ bool tk_trig_memory_store(uint8_t track, uint8_t slot)
         return false;
     pattern->tracks[track].memory[slot] = memory;
     edit_dirty();
+    if (plays_edit() && tracks[track].memory_delta) {
+        apply_live_harmony(&tracks[track]);
+        tk_revoice_build(&tracks[track].live);
+    }
     return true;
 }
 
@@ -1336,7 +1395,7 @@ bool tk_trig_memory_recall(uint8_t track, uint8_t slot)
     pattern->tracks[track] = config;
     edit_dirty();
     if (plays_edit()) {
-        tk_set_memory(&tracks[track].live, selected_memory(&config));
+        tracks[track].memory_slot = config.selected_memory;
         revoice_build(&tracks[track], config.build);
     }
     return true;

@@ -1642,7 +1642,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -1677,7 +1677,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -1712,7 +1712,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -1747,7 +1747,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -1782,7 +1782,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -1817,7 +1817,42 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003abee",
+            "len": 2
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_lfo_keyboard_midi_dest_map",
+        "rust": "dkfw::lfo::keyboard_midi_dest_map"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Identify the native MIDI parameter set by its modulation mirror lookup.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.lfo.fn.keyboard_midi_dest_map",
+      "rule": {
+        "dt2": {
+          "kind": "cf_vtable_slot",
+          "len": 2,
+          "offset": 0
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -1855,7 +1890,7 @@
       "site": "cf.lfo.site.canopy_dest_append",
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -1893,7 +1928,7 @@
       "site": "cf.lfo.site.canopy_dest_cancel",
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -1931,7 +1966,7 @@
       "site": "cf.lfo.site.canopy_dest_group_encode",
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -1969,7 +2004,7 @@
       "site": "cf.lfo.site.canopy_dest_group_lookup",
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2006,7 +2041,7 @@
       "site": "cf.lfo.site.canopy_dest_group_stay",
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2044,7 +2079,7 @@
       "site": "cf.lfo.site.canopy_dest_label_lookup",
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2079,7 +2114,7 @@
       "site": "cf.lfo.site.canopy_dest_popup_construct",
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2120,7 +2155,7 @@
       "site": "cf.lfo.site.canopy_dest_popup_lookup",
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2160,7 +2195,7 @@
       "site": "cf.lfo.site.canopy_dest_random_encode",
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2198,7 +2233,7 @@
       "site": "cf.lfo.site.canopy_dest_turn_encode",
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2236,7 +2271,7 @@
       "site": "cf.lfo.site.canopy_dest_turn_lookup",
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2271,7 +2306,7 @@
       "site": "cf.lfo.site.canopy_dest_validate",
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2319,6 +2354,117 @@
       "subsystem": "lfo",
       "users": [
         "core/services/lfo"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003e314"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Return the complete MIDI LFO destination after freeing the temporary descriptor vector.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.lfo.hook.keyboard_midi_dest_turn_encode",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "a0",
+          "a6"
+        ]
+      },
+      "site": "cf.lfo.site.keyboard_midi_dest_turn_encode",
+      "subsystem": "lfo",
+      "users": [
+        "core/mod-destinations"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003e29e"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Resolve the complete MIDI LFO destination before walking its list.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.lfo.hook.keyboard_midi_dest_turn_lookup",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "d0",
+          "a2"
+        ]
+      },
+      "site": "cf.lfo.site.keyboard_midi_dest_turn_lookup",
+      "subsystem": "lfo",
+      "users": [
+        "core/mod-destinations"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003e1cc"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Accept a track keyboard selector on either native MIDI LFO and otherwise run the stock validator.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "before",
+      "name": "cf.lfo.hook.keyboard_midi_dest_validate",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "site": "cf.lfo.site.keyboard_midi_dest_validate",
+      "subsystem": "lfo",
+      "users": [
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2429,7 +2575,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2460,7 +2606,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2491,7 +2637,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2522,7 +2668,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2553,7 +2699,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2584,7 +2730,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2615,7 +2761,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2646,7 +2792,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2677,7 +2823,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2708,7 +2854,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2739,7 +2885,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2770,7 +2916,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2801,7 +2947,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2832,7 +2978,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2863,7 +3009,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2894,7 +3040,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2925,7 +3071,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2956,7 +3102,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -2987,7 +3133,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -3018,7 +3164,7 @@
       },
       "subsystem": "lfo",
       "users": [
-        "core/instrument-play"
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -3334,6 +3480,161 @@
       "subsystem": "lfo",
       "users": [
         "core/services/lfo"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003e314",
+            "len": 26
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The MIDI DEST iterator's descriptor is at (A0), with the native frame in A6.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.keyboard_midi_dest_turn_encode",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 26,
+          "offset": 144
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/mod-destinations"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003e29e",
+            "len": 14
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The MIDI DEST iterator has the unshifted selector in D0 and the MIDI parameter set in A2.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.keyboard_midi_dest_turn_lookup",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 14,
+          "offset": 26
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/mod-destinations"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003e2ac",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Resume the MIDI DEST iterator after resolving the descriptor.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.keyboard_midi_dest_turn_lookup_next",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 40
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/mod-destinations"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003e330",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The MIDI DEST iterator's common epilogue.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.keyboard_midi_dest_turn_return",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 172
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/mod-destinations"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003e1cc",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "MIDI destination validator. Track keyboard selectors use an explicit low byte.",
+      "file": "devices/fw/canopy-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.lfo.site.keyboard_midi_dest_validate",
+      "rule": {
+        "dt2": {
+          "kind": "cf_vtable_slot",
+          "len": 8,
+          "offset": 0
+        }
+      },
+      "subsystem": "lfo",
+      "users": [
+        "core/mod-destinations"
       ],
       "was": []
     },
@@ -28023,6 +28324,155 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x401398b4"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Keep the signed sample for a keyboard selector in the LFO state and skip the stock parameter write.",
+      "file": "devices/fw/track-keyboard-mod.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.track_keys.hook.mod_audio_destination",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "d2",
+          "d7",
+          "ccr"
+        ],
+        "in": [
+          "d0",
+          "a2",
+          "a3"
+        ]
+      },
+      "site": "cf.track_keys.site.mod_audio_destination",
+      "subsystem": "track_keys",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40139590"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Keep the signed sample for a keyboard selector in the LFO state with a negative destination tag, rejected by the native CC sender.",
+      "file": "devices/fw/track-keyboard-mod.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.track_keys.hook.mod_midi_destination",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "d2",
+          "d3",
+          "d6",
+          "ccr"
+        ],
+        "in": [
+          "d0",
+          "a2",
+          "a4"
+        ]
+      },
+      "site": "cf.track_keys.site.mod_midi_destination",
+      "subsystem": "track_keys",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400db450"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Keep the two Track Keyboard low-byte tags on the stored NONE index, which maps to native NONE. Preserve the stock conversion for all other destinations.",
+      "file": "devices/fw/track-keyboard-mod-save.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.track_keys.hook.mod_sound_load",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "ccr"
+        ],
+        "in": [
+          "a0",
+          "a2"
+        ]
+      },
+      "site": "cf.track_keys.site.mod_sound_load",
+      "subsystem": "track_keys",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400dbb12"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Keep the two Track Keyboard low-byte tags when remapping native NONE for storage. Stock firmware will load the routes as NONE.",
+      "file": "devices/fw/track-keyboard-mod-save.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.track_keys.hook.mod_sound_save",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "ccr"
+        ],
+        "in": [
+          "a0",
+          "a2"
+        ]
+      },
+      "site": "cf.track_keys.site.mod_sound_save",
+      "subsystem": "track_keys",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x4012d00e"
           }
         ]
@@ -28394,6 +28844,378 @@
           "kind": "cf_window_hash",
           "len": 6,
           "offset": 8
+        }
+      },
+      "subsystem": "track_keys",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x401398c4",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The audio LFO loop applies the stock depth and adds the result to its destination parameter.",
+      "file": "devices/fw/track-keyboard-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_keys.site.mod_audio_apply",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 678
+        }
+      },
+      "subsystem": "track_keys",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x401398b4",
+            "len": 16
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The audio LFO tick decodes the destination in A3. D0 holds the oscillator with fade applied. A2 names its state and A5 the smoothed row.",
+      "file": "devices/fw/track-keyboard-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_keys.site.mod_audio_destination",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 16,
+          "offset": 662
+        }
+      },
+      "subsystem": "track_keys",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4013962c",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The audio LFO tick starts with the address of track one's LFO 3 phase. LFO 1 state begins 0x74 bytes earlier.",
+      "file": "devices/fw/track-keyboard-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_keys.site.mod_audio_lfo_literal",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 14
+        }
+      },
+      "subsystem": "track_keys",
+      "users": [
+        "core/services/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x401398f8",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Continue the audio LFO loop after the destination write.",
+      "file": "devices/fw/track-keyboard-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_keys.site.mod_audio_tail",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 730
+        }
+      },
+      "subsystem": "track_keys",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x401395a0",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The MIDI LFO loop starts applying a stock destination after validating its index.",
+      "file": "devices/fw/track-keyboard-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_keys.site.mod_midi_apply",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 716
+        }
+      },
+      "subsystem": "track_keys",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40139590",
+            "len": 16
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The MIDI LFO evaluator decodes the destination at 0x28(A4). D0 holds the oscillator with fade applied and A2 names its state window.",
+      "file": "devices/fw/track-keyboard-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_keys.site.mod_midi_destination",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 16,
+          "offset": 700
+        }
+      },
+      "subsystem": "track_keys",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40139320",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Base address of the MIDI LFO states. Each track uses three 0x28-byte states in LFO order.",
+      "file": "devices/fw/track-keyboard-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_keys.site.mod_midi_lfo_literal",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 76
+        }
+      },
+      "subsystem": "track_keys",
+      "users": [
+        "core/services/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x401395e6",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Continue the MIDI LFO loop after the destination write.",
+      "file": "devices/fw/track-keyboard-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_keys.site.mod_midi_tail",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 786
+        }
+      },
+      "subsystem": "track_keys",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400db450",
+            "len": 38
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Sound loader 0x400db450 through 0x400db474, after the separately patched machine-count limit. A0 holds the file-to-native index table and A2 the Sound. Remaps the three destination words at 0x1c, 0x2c and 0x3c, clearing their low bytes.",
+      "file": "devices/fw/track-keyboard-mod-save.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_keys.site.mod_sound_load",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 38,
+          "offset": 158
+        }
+      },
+      "subsystem": "track_keys",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400db476",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Continue the Sound load at the machine type, after all three MOD destination words have been remapped.",
+      "file": "devices/fw/track-keyboard-mod-save.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_keys.site.mod_sound_load_done",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 196
+        }
+      },
+      "subsystem": "track_keys",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400dbb12",
+            "len": 42
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Sound writer 0x400dbb12 through 0x400dbb3a. A0 holds the native-to-file index table and A2 the record. Remaps the three destination words at 0x36, 0x38 and 0x3a, clearing their low bytes.",
+      "file": "devices/fw/track-keyboard-mod-save.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_keys.site.mod_sound_save",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 42,
+          "offset": 126
+        }
+      },
+      "subsystem": "track_keys",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400dbb3c",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Continue the Sound save at the machine type, after all three MOD destination words have been remapped.",
+      "file": "devices/fw/track-keyboard-mod-save.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_keys.site.mod_sound_save_done",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 168
         }
       },
       "subsystem": "track_keys",
@@ -40422,7 +41244,7 @@
       "name": "input"
     },
     {
-      "count": 61,
+      "count": 70,
       "cpu": "cf",
       "file": "devices/fw/canopy-mod.toml",
       "meaning": "the LFO tick, its wave function table and the wave parameter readers",
@@ -40541,9 +41363,9 @@
       "name": "text"
     },
     {
-      "count": 31,
+      "count": 47,
       "cpu": "cf",
-      "file": "devices/fw/track-keys.toml",
+      "file": "devices/fw/track-keyboard-mod-save.toml",
       "meaning": "track keyboard note ownership and native dispatch",
       "name": "track_keys"
     },

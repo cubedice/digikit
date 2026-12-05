@@ -1484,6 +1484,88 @@ static void chord_memory_tracks_current_root_and_recording(void)
     assert(tk_service_set_backend(0, NULL));
 }
 
+static void harmony_mod_offsets_leave_saved_chords_intact(void)
+{
+    static TkPattern pattern;
+    Events e = {0};
+    const TkTrackBackend backend = {.output = track_sink, .context = &e, .voices = 4};
+    TkBuild build = {.key = 1}; /* C major: D plays D minor. */
+    tk_pattern_init(&pattern);
+    tk_service_edit_pattern(&pattern);
+    assert(tk_service_set_backend(0, &backend));
+    assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_BUILD));
+    assert(tk_trig_build_write(0, &build));
+    pattern.tracks[0].memory[0] = (TkChordMemory){.count = 3, .intervals = {0, 8, 10}};
+
+    assert(tk_service_press(0, TK_USB, 0, 62, 62, 100));
+    assert(e.count == 3);
+    expect(&e, 1, true, 65, TK_DIRECT);
+    tk_service_harmony_mod(0, 0, 2); /* D major: only the third changes. */
+    assert(e.count == 5);
+    expect(&e, 3, false, 65, TK_DIRECT);
+    expect(&e, 4, true, 66, TK_DIRECT);
+    tk_service_harmony_mod(0, 1, 2); /* Memory intervals override the key. */
+    assert(e.count == 9);
+    expect(&e, 7, true, 70, TK_DIRECT);
+    expect(&e, 8, true, 72, TK_DIRECT);
+    tk_service_harmony_mod(0, INT8_MAX, 2); /* Empty M4 falls back to the saved BUILD. */
+    assert(e.count == 13);
+    expect(&e, 11, true, 66, TK_DIRECT);
+    expect(&e, 12, true, 69, TK_DIRECT);
+    assert(tk_trig_memory_store(0, 3));
+    tk_service_harmony_mod(0, INT8_MAX, 0); /* M4 now holds the sounded D major voicing. */
+    assert(e.count == 13);
+
+    TkRecordedShape shape;
+    assert(tk_service_edit_shape(0, &shape));
+    assert(shape.build.key == 1 && !shape.memory.count);
+    assert(tk_service_build_keys(0, NULL) == tk_build_scale(1));
+    uint8_t selected;
+    assert(tk_trig_memories(0, &selected) == 9 && selected == 0);
+    tk_service_release(0, TK_USB, 0, 62);
+
+    const TkSeed seed = {.count = 1, .notes = {{.pitch = 62, .velocity = 100}}};
+    tk_service_harmony_mod(0, 1, -1);
+    e.count = 0;
+    assert(tk_service_seed(0, 0, &seed));
+    assert(e.count == 3);
+    expect(&e, 1, true, 70, TK_DIRECT);
+    expect(&e, 2, true, 72, TK_DIRECT);
+    tk_service_harmony_mod(0, 0, 2);
+    assert(e.count == 3); /* A sequenced chord keeps its onset voicing. */
+
+    const TkRecordedShape captured = {.chord = TK_CHORD_USER,
+                                      .user = {.count = 1, .notes = {{.interval = 5}}}};
+    assert(tk_service_store_edit_seed(0, 1, &seed, &captured));
+    tk_service_harmony_mod(0, 1, 2);
+    assert(tk_service_seed(0, 1, &seed));
+    expect(&e, e.count - 1u, true, 67, TK_DIRECT);
+    tk_service_stop();
+
+    build.key = TK_BUILD_MINOR_C;
+    assert(tk_trig_build_write(0, &build));
+    tk_service_harmony_mod(0, 0, -1); /* C minor wraps to B minor, not B major. */
+    e.count = 0;
+    assert(tk_service_press(0, TK_USB, 0, 62, 62, 100));
+    assert(e.count == 3);
+    expect(&e, 1, true, 66, TK_DIRECT);
+    tk_service_release(0, TK_USB, 0, 62);
+    assert(pattern.tracks[0].build.key == TK_BUILD_MINOR_C);
+
+    build = (TkBuild){.type = TK_BUILD_MIN};
+    assert(tk_trig_build_write(0, &build));
+    tk_service_harmony_mod(0, 0, 2); /* A chromatic BUILD stays chromatic. */
+    e.count = 0;
+    assert(tk_service_press(0, TK_USB, 0, 60, 60, 100));
+    assert(e.count == 3);
+    expect(&e, 1, true, 63, TK_DIRECT);
+    tk_service_release(0, TK_USB, 0, 60);
+
+    tk_service_harmony_mod(0, 0, 0);
+    tk_service_edit_pattern(NULL);
+    assert(tk_service_set_backend(0, NULL));
+}
+
 static void notes_timeline_edits_and_audition(void)
 {
     static TkPattern pattern;
@@ -1747,6 +1829,7 @@ int main(void)
     pattern_roundtrip();
     chord_memory_persists_with_track();
     chord_memory_tracks_current_root_and_recording();
+    harmony_mod_offsets_leave_saved_chords_intact();
     copy_track_attachment();
     copy_step_attachment();
     native_record_roundtrip();

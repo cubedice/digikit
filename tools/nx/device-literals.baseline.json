@@ -646,6 +646,7 @@
   "runtime/platform/midi-events/src/dsp/envelope.s": 2,
   "runtime/platform/midi-events/src/dsp/velocity-entry.s": 1,
   "runtime/platform/midi-events/src/dsp/workspace.s": 1,
+  "runtime/platform/mod-destinations/module.toml": 1,
   "runtime/platform/pattern-position/README.md": 3,
   "runtime/platform/pattern-position/module.toml": 7,
   "runtime/platform/pattern-position/src/cf/boundary.c": 1,
