@@ -770,9 +770,10 @@ fn v2_accounting_is_explicit_and_keeps_instruments_out_of_voice_rows() {
         arena_block(record_block_bytes(payload, false)).unwrap()
     );
     assert_eq!(n.base.arena_xfer, 0);
-    let with_settings = with_imports(file, &["dk_workbench_register"]);
+    let module_with_settings = with_imports(file, &["dk_workbench_register"]);
+    let with_settings = needs_of_v2(&mut module_with_settings.as_slice()).unwrap();
     assert_eq!(
-        needs_of_v2(&mut with_settings.as_slice()).unwrap().base.arena,
+        with_settings.base.arena,
         arena_block(record_block_bytes(payload, true)).unwrap()
     );
     let old = dkm(4, 0, &[], &dsp_section(3, 8, 100, &[(20, 3)]));
