@@ -112,13 +112,14 @@ actual CF-generated chunk/commit packets on the SHARC staging code.
 
 ## Reply and heartbeat components
 
-`src/dsp/reply.s` builds a bootstrap ACK-only reply once per requested tick:
+`src/dsp/reply.s` builds a bootstrap ACK-only reply every four DSP blocks:
 magic/version `0x494ea101`, accepted stream epoch, accepted message sequence,
 wrapping block heartbeat, eleven zero reserved words and a checksum. The checksum
-uses wrapping Fletcher sums over words 0-14; magic is published last. This internal
-format is separate from the final twelve-word CANOPY status payload, which will
-require a new reply version. DSP-link copies `_instrument_reply` into its reserved
-reply rows at the end of each block.
+uses wrapping Fletcher sums over words 0-14. The publisher stamps the current
+physical block heartbeat and seals the frame with its magic. DSP-link copies the
+same 16 words into its reserved reply rows on that block and the next three.
+With a reply split across at most two blocks of age, the final two copies leave
+one coherent reply for either receive parity. [DTII traces and timing model](../../../docs/findings/397-instrument-coherent-replies.md).
 
 `mt_reply_read` reconstructs words from the reserved DTII reply rows 21-28,
 including the low-halfword-first wire order. `mt_reply_tick` validates the entire
@@ -327,10 +328,11 @@ and reset retain their terminal behavior. Its heartbeat advances link liveness
 but never commits configuration or consumes an event packet.
 
 The optional `_instrument_ui_status` mailbox contains a ready word followed by
-twelve immutable words. Only ready=1, a bound session and playback phase=3
-permit emission, on odd heartbeats. Even heartbeats retain the ordinary reply.
-Absent or unready mailboxes retain legacy behavior. The playback adapter must
-own and validate this mailbox; a producer is not installed by this change.
+twelve status words. With ready=1, a bound session and playback phase=3, the
+publisher repeats a three-snapshot sequence of ordinary ACK, STATUS, STATUS.
+The first eligible snapshot remains an ordinary ACK. The 4/8-block status
+interval covers both halves of CANOPY's existing eight-block fast/detail slot.
+Absent or unready mailboxes emit an ordinary reply at the four-block cadence.
 
 The CF adapter copies fresh authenticated messages into a bounded 128-entry FIFO.
 `mi_status_reply` copies twelve words plus their age in CF frame callbacks;

@@ -1,8 +1,10 @@
 // Bootstrap ACK-only reply, not the final CANOPY UI status schema.
 // Called once per DSP block after receive/application. Scratch R0..R6/I0/I1;
 // caller pins non-SIMD, L0/L1=0 and M5=0/M6=1.
-// Magic is published last; checksum covers words 0..14. DSP-link copies this
-// mailbox to the reply rows at the end of the same block.
+// DSP-link copies this mailbox into the alternating stock reply records.
+// Keep each sealed frame for four blocks: under up to two blocks of copy skew,
+// two consecutive reads can still see the same frame in every row, covering
+// both record parities. The wire heartbeat and checksum belong to that frame.
 .SECTION/PM seg_pmco;
 .GLOBAL _mi_reply_build;
 .EXTERN _mi_epoch;
@@ -13,6 +15,17 @@
 .EXTERN _instrument_play_status;
 .EXTERN _instrument_ui_status;
 _mi_reply_build:
+    R2 = DM(_mi_heartbeat);
+    R2 = R2 + 1;
+    DM(_mi_heartbeat) = R2;
+    R1 = DM(_mi_reply_hold);
+    R1 = R1 - 1;
+    IF LT JUMP _mr_refresh;
+    DM(_mi_reply_hold) = R1;
+    RTS;
+_mr_refresh:
+    R1 = 3;
+    DM(_mi_reply_hold) = R1;
     I0 = _instrument_reply;
     R0 = 0;
     DM(0, I0) = R0;
@@ -20,10 +33,7 @@ _mi_reply_build:
     DM(1, I0) = R0;
     R0 = DM(_mi_message);
     DM(2, I0) = R0;
-    R0 = DM(_mi_heartbeat);
-    R0 = R0 + 1;
-    DM(_mi_heartbeat) = R0;
-    DM(3, I0) = R0;
+    DM(3, I0) = R2;
     MODIFY(I0, 4) (NW);
     R0 = 0;
     R3 = 11;
@@ -68,9 +78,8 @@ _mr_registry_done:
     R6 = 0x494ea103;
 _mr_session_done:
     // Status is a different frame kind, never an ACK. The mailbox is optional
-    // and owned by the process adapter: ready word followed by 12 immutable
-    // normalized words. Only a healthy bound row may publish it. Alternate
-    // with the ordinary frame so lifecycle and MIDI ACK progress is retained.
+    // and owned by the process adapter: ready word followed by 12 normalized
+    // words. Only a healthy bound row may publish it.
     R0 = 0x494ea103;
     COMP(R6, R0);
     IF NE JUMP _mr_checksum;
@@ -78,19 +87,6 @@ _mr_session_done:
     R0 = DM(13, I0);
     R1 = 3;
     COMP(R0, R1);
-    IF NE JUMP _mr_checksum;
-    // One eligible block in three carries the status. A reader that sees only every second block (the two reply
-    // records alternate) then still gets ordinary frames, which carry the ACK, and status frames; with status on
-    // every odd block such a reader could see status frames alone and never an ACK.
-    R0 = DM(_mi_status_phase);
-    R0 = R0 + 1;
-    R1 = 3;
-    COMP(R0, R1);
-    IF LT JUMP _mr_status_phase;
-    R0 = 0;
-_mr_status_phase:
-    DM(_mi_status_phase) = R0;
-    R0 = PASS R0;
     IF NE JUMP _mr_checksum;
     R0 = _instrument_ui_status;
     R0 = PASS R0;
@@ -100,6 +96,18 @@ _mr_status_phase:
     R1 = 1;
     COMP(R0, R1);
     IF NE JUMP _mr_checksum;
+    // Three logical frames are ACK, STATUS, STATUS. At four blocks each, the
+    // alternating 4/8-block status interval samples both halves of CANOPY's
+    // existing eight-block fast/detail slots instead of locking to one half.
+    R0 = DM(_mi_status_phase);
+    R1 = R0 + 1;
+    R2 = 3;
+    COMP(R1, R2);
+    R2 = 0;
+    IF GE R1 = R2;
+    DM(_mi_status_phase) = R1;
+    R0 = PASS R0;
+    IF EQ JUMP _mr_checksum;
     R0 = DM(12, I0);
     DM(1, I0) = R0;
     R0 = DM(_mi_heartbeat);
@@ -133,5 +141,6 @@ _mr_sum:
 .SECTION/DM seg_dmda;
 .GLOBAL _mi_heartbeat;
 .VAR _mi_heartbeat = 0;
+.VAR _mi_reply_hold = 0;
 .VAR _mi_status_phase = 0;
 .PKBSS _instrument_reply, 64;

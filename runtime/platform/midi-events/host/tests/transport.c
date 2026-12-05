@@ -531,6 +531,48 @@ uint32_t mi_test_session_guard(void)
         CHECK(stale.invalid);
     }
     {
+        const uint32_t last_cf = UINT32_MAX - 450u, last_dsp = UINT32_MAX - 300u;
+        const uint32_t deadline = last_cf + MT_STALL_BLOCKS;
+        MtReplyGuard bound = {0};
+        CHECK(mt_reply_guard_expect(&bound, 0xdeadbeefu, 17, last_cf - 1) == 0);
+        session_reply(r, last_dsp);
+        mt_reply_guard_tick(&bound, r, last_cf);
+        CHECK(bound.ready && !bound.invalid);
+        MtReplyGuard late = bound, corrupt = bound, foreign = bound;
+        MtReplyGuard backward = bound, status = bound;
+
+        session_reply(r, last_dsp + 898u);
+        r[0] = MT_PLAY_REPLY_MAGIC;
+        r[13] = 3;
+        r[14] = 1;
+        reply_checksum(r);
+        mt_reply_guard_tick(&bound, r, deadline);
+        CHECK(!bound.invalid && bound.block == deadline && bound.heartbeat == r[3]);
+        mt_reply_guard_tick(&late, r, deadline + 1);
+        CHECK(late.invalid && late.heartbeat == last_dsp);
+        r[15] ^= 1;
+        mt_reply_guard_tick(&corrupt, r, deadline);
+        CHECK(corrupt.invalid && corrupt.heartbeat == last_dsp);
+        r[12]++;
+        reply_checksum(r);
+        mt_reply_guard_tick(&foreign, r, deadline);
+        CHECK(foreign.invalid && foreign.heartbeat == last_dsp);
+        session_reply(r, last_dsp - 1);
+        mt_reply_guard_tick(&backward, r, deadline);
+        CHECK(backward.invalid && backward.heartbeat == last_dsp);
+
+        for (i = 0; i < MT_REPLY_WORDS; ++i)
+            r[i] = 0;
+        r[0] = MT_STATUS_REPLY_MAGIC;
+        r[1] = status.expected;
+        r[2] = last_dsp + 899u;
+        reply_checksum(r);
+        mt_reply_guard_tick(&status, r, deadline);
+        CHECK(!status.invalid && status.block == deadline && status.heartbeat == r[2]);
+        mt_reply_guard_tick(&status, 0, deadline + MT_STALL_BLOCKS);
+        CHECK(status.invalid && status.heartbeat == r[2]);
+    }
+    {
         MtReplyGuard corrupt = {0};
         CHECK(mt_reply_guard_expect(&corrupt, 0xdeadbeefu, 17, 0) == 0);
         session_reply(r, 1);

@@ -474,6 +474,10 @@ int mt_reply_reordered(const MtReplyGuard *g, const uint32_t *reply)
  * or weaken the session guard. reason, CF block, reply heartbeat, prior heartbeat,
  * reply magic. Physical-reset invalidation is separately recorded by reset_seen. */
 volatile uint32_t mt_guard_fault[5];
+/* Preserve the sampled packet for checksum analysis, including torn replies.
+ * A blank record means no reply reached the guard on the failing tick. */
+volatile uint32_t mt_guard_fault_reply[MT_REPLY_WORDS];
+volatile uint32_t mt_guard_deadline_accepts;
 static void guard_fail(MtReplyGuard *g, const uint32_t *reply, uint32_t block, uint32_t reason)
 {
     mt_guard_fault[0] = reason;
@@ -481,16 +485,21 @@ static void guard_fail(MtReplyGuard *g, const uint32_t *reply, uint32_t block, u
     mt_guard_fault[2] = reply ? mt_reply_heartbeat(reply) : 0;
     mt_guard_fault[3] = g->heartbeat;
     mt_guard_fault[4] = reply ? reply[0] : 0;
+    for (uint32_t i = 0; i < MT_REPLY_WORDS; ++i)
+        mt_guard_fault_reply[i] = reply ? reply[i] : 0;
     g->invalid = 1;
 }
 
 void mt_reply_guard_tick(MtReplyGuard *g, const uint32_t *reply, uint32_t block)
 {
-    uint32_t delta;
+    uint32_t delta, age = block - g->block;
     if (g->invalid)
         return;
+    /* Before binding, keep the exclusive startup deadline. A bound session
+     * can still make progress on the watchdog tick itself. A later reply
+     * cannot revive it, even if the caller skipped the watchdog tick. */
     if ((g->expected && !g->ready && block - g->started >= MT_STALL_BLOCKS) ||
-        (g->seen && block - g->block >= MT_STALL_BLOCKS)) {
+        (g->seen && age > MT_STALL_BLOCKS)) {
         guard_fail(g, reply, block, 1);
         return;
     }
@@ -525,6 +534,8 @@ void mt_reply_guard_tick(MtReplyGuard *g, const uint32_t *reply, uint32_t block)
         }
         if (!g->seen || delta) {
             uint32_t i;
+            if (g->seen && age == MT_STALL_BLOCKS)
+                ++mt_guard_deadline_accepts;
             g->seen = 1;
             g->heartbeat = mt_reply_heartbeat(reply);
             g->block = block;

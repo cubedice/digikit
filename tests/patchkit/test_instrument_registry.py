@@ -69,7 +69,9 @@ def mailbox(registry_object):
             dm[symbols["_ir_sequence"] // 4] = 0
         if words is not None:
             dm.update({symbols["_dl_irows"] // 4 + i: v for i, v in enumerate(words)})
-        for entry in ("_instrument_registry_block", "_mi_reply_build"):
+        # Advance the work scheduler once, then emit one complete four-block
+        # publication. The held copies must not run more registry work.
+        for entry in ("_instrument_registry_block",) + ("_mi_reply_build",) * 4:
             result = pk_sharc.run_call(
                 linked,
                 entry,
@@ -163,7 +165,7 @@ def test_session_bind_consumes_commit_and_survives_ack_replacement(mailbox):
     assert result["ack"] == [0x49525231, 1, 0, 0xDEADBEEF, 5, 0, 0, 0]
     assert result["_dl_irows"] == [0]
     assert result["wire"][12] == 0xDEADBEEF
-    # A query replaces the ACK but not the per-block session attestation.
+    # The query replaces the ACK. The same token attests the bound session.
     result = mailbox(command(sequence=2), full=True)
     assert result["ack"][4] == 1
     assert result["wire"][12] == 0xDEADBEEF
