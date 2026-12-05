@@ -1,0 +1,1179 @@
+{
+ "arch": "cf",
+ "format": 1,
+ "relocs": [
+  {
+   "addend": 0,
+   "offset": 18,
+   "section": ".text",
+   "symbol": "ip_dest_append",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 36,
+   "section": ".text",
+   "symbol": "ip_dest_append_tail",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 46,
+   "section": ".text",
+   "symbol": "ip_dest_lookup",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 52,
+   "section": ".text",
+   "symbol": "ip_dest_turn_lookup_next",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 62,
+   "section": ".text",
+   "symbol": "ip_dest_lookup",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 68,
+   "section": ".text",
+   "symbol": "ip_dest_midi_turn_lookup_next",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 80,
+   "section": ".text",
+   "symbol": "ip_dest_encode",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 96,
+   "section": ".text",
+   "symbol": "ip_dest_vector_release",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 104,
+   "section": ".text",
+   "symbol": "ip_dest_turn_return",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 116,
+   "section": ".text",
+   "symbol": "ip_dest_encode",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 132,
+   "section": ".text",
+   "symbol": "ip_dest_vector_release",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 140,
+   "section": ".text",
+   "symbol": "ip_dest_midi_turn_return",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 158,
+   "section": ".text",
+   "symbol": "ip_dest_valid",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 174,
+   "section": ".text",
+   "symbol": "ip_dest_validate_tail",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 192,
+   "section": ".text",
+   "symbol": "ip_dest_valid",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 208,
+   "section": ".text",
+   "symbol": "ip_dest_midi_validate_tail",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 226,
+   "section": ".text",
+   "symbol": "ip_dest_weak_empty",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 244,
+   "section": ".text",
+   "symbol": "ip_dest_open",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 252,
+   "section": ".text",
+   "symbol": "ip_dest_popup_lookup_next",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 266,
+   "section": ".text",
+   "symbol": "ip_dest_opened",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 280,
+   "section": ".text",
+   "symbol": "ip_dest_popup_construct_stock",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 286,
+   "section": ".text",
+   "symbol": "ip_dest_popup_construct_next",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 298,
+   "section": ".text",
+   "symbol": "ip_dest_cancel_raw",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 320,
+   "section": ".text",
+   "symbol": "ip_dest_cancel_next",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 330,
+   "section": ".text",
+   "symbol": "ip_dest_lookup",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 336,
+   "section": ".text",
+   "symbol": "ip_dest_label_lookup_next",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 348,
+   "section": ".text",
+   "symbol": "ip_dest_lookup",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 354,
+   "section": ".text",
+   "symbol": "ip_dest_group_lookup_next",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 366,
+   "section": ".text",
+   "symbol": "ip_dest_encode",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 374,
+   "section": ".text",
+   "symbol": "ip_dest_group_return",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 384,
+   "section": ".text",
+   "symbol": "ip_dest_group_return",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 396,
+   "section": ".text",
+   "symbol": "ip_dest_encode_parameter",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 408,
+   "section": ".text",
+   "symbol": "ip_dest_random_return",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 8,
+   "section": ".text.encode",
+   "symbol": "ip_mod_chord_memory",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 16,
+   "section": ".text.encode",
+   "symbol": "ip_mod_key",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 38,
+   "section": ".text.encode",
+   "symbol": "instrument_mod_target",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 94,
+   "section": ".text.encode",
+   "symbol": "ip_dest_mirror",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 6,
+   "section": ".text.sound_of",
+   "symbol": "ip_dest_stock_map",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 16,
+   "section": ".text.keyboard_dest_available",
+   "symbol": "slot.tk_vec",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 26,
+   "section": ".text.keyboard_dest_available",
+   "symbol": "slot.tk_vec",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 44,
+   "section": ".text.keyboard_dest_available",
+   "symbol": "ip_dest_stock_map",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 52,
+   "section": ".text.keyboard_dest_available",
+   "symbol": "ip_dest_midi_map",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 58,
+   "section": ".text.ip_dest_append",
+   "symbol": ".sec..text.keyboard_dest_available",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 70,
+   "section": ".text.ip_dest_append",
+   "symbol": "ip_mod_chord_memory",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 92,
+   "section": ".text.ip_dest_append",
+   "symbol": "ip_dest_vector_push",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 100,
+   "section": ".text.ip_dest_append",
+   "symbol": "ip_mod_key",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 122,
+   "section": ".text.ip_dest_append",
+   "symbol": ".sec..text.sound_of",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 134,
+   "section": ".text.ip_dest_append",
+   "symbol": "instrument_mod_sound_family",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 144,
+   "section": ".text.ip_dest_append",
+   "symbol": "instrument_mod_target",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 154,
+   "section": ".text.ip_dest_append",
+   "symbol": "instrument_mod_available",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 164,
+   "section": ".text.ip_dest_append",
+   "symbol": "instrument_mod_code",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 208,
+   "section": ".text.ip_dest_append",
+   "symbol": "ip_dest_vector_push",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 26,
+   "section": ".text.ip_dest_lookup",
+   "symbol": "ip_mod_chord_memory",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 36,
+   "section": ".text.ip_dest_lookup",
+   "symbol": ".sec..text.keyboard_dest_available",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 108,
+   "section": ".text.ip_dest_lookup",
+   "symbol": "ip_mod_key",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 132,
+   "section": ".text.ip_dest_lookup",
+   "symbol": ".sec..text.sound_of",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 144,
+   "section": ".text.ip_dest_lookup",
+   "symbol": "instrument_mod_sound_family",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 154,
+   "section": ".text.ip_dest_lookup",
+   "symbol": "instrument_mod_target",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 164,
+   "section": ".text.ip_dest_lookup",
+   "symbol": "instrument_mod_available",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 174,
+   "section": ".text.ip_dest_lookup",
+   "symbol": "instrument_mod_code",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 44,
+   "section": ".text.ip_dest_encode",
+   "symbol": ".sec..text.encode",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 24,
+   "section": ".text.ip_dest_encode_parameter",
+   "symbol": ".sec..rodata.CSWTCH.13",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 44,
+   "section": ".text.ip_dest_encode_parameter",
+   "symbol": ".sec..text.encode",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 30,
+   "section": ".text.ip_dest_valid",
+   "symbol": ".sec..rodata.CSWTCH.13",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 82,
+   "section": ".text.ip_dest_valid",
+   "symbol": ".sec..text.keyboard_dest_available",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 116,
+   "section": ".text.ip_dest_valid",
+   "symbol": ".sec..text.sound_of",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 128,
+   "section": ".text.ip_dest_valid",
+   "symbol": "instrument_mod_sound_family",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 138,
+   "section": ".text.ip_dest_valid",
+   "symbol": "instrument_mod_target",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 148,
+   "section": ".text.ip_dest_valid",
+   "symbol": "instrument_mod_available",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 158,
+   "section": ".text.ip_dest_valid",
+   "symbol": "instrument_mod_code",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 50,
+   "section": ".text.ip_dest_open",
+   "symbol": ".sec..text.keyboard_dest_available",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 66,
+   "section": ".text.ip_dest_open",
+   "symbol": ".sec..bss.pending",
+   "type": "cf.32"
+  },
+  {
+   "addend": 4,
+   "offset": 72,
+   "section": ".text.ip_dest_open",
+   "symbol": ".sec..bss.pending",
+   "type": "cf.32"
+  },
+  {
+   "addend": 8,
+   "offset": 78,
+   "section": ".text.ip_dest_open",
+   "symbol": ".sec..bss.pending",
+   "type": "cf.32"
+  },
+  {
+   "addend": 12,
+   "offset": 84,
+   "section": ".text.ip_dest_open",
+   "symbol": ".sec..bss.pending",
+   "type": "cf.32"
+  },
+  {
+   "addend": 16,
+   "offset": 90,
+   "section": ".text.ip_dest_open",
+   "symbol": ".sec..bss.pending",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 112,
+   "section": ".text.ip_dest_open",
+   "symbol": ".sec..text.ip_dest_lookup",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 118,
+   "section": ".text.ip_dest_open",
+   "symbol": ".sec..rodata.CSWTCH.13",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 136,
+   "section": ".text.ip_dest_open",
+   "symbol": ".sec..text.sound_of",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 152,
+   "section": ".text.ip_dest_open",
+   "symbol": "instrument_mod_sound_family",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 162,
+   "section": ".text.ip_dest_open",
+   "symbol": "instrument_mod_target",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 172,
+   "section": ".text.ip_dest_open",
+   "symbol": "instrument_mod_available",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 182,
+   "section": ".text.ip_dest_open",
+   "symbol": "instrument_mod_code",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 206,
+   "section": ".text.ip_dest_open",
+   "symbol": ".sec..bss.pending",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 8,
+   "section": ".text.ip_dest_opened",
+   "symbol": ".sec..bss.pending",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 16,
+   "section": ".text.ip_dest_opened",
+   "symbol": ".sec..bss.original",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 22,
+   "section": ".text.ip_dest_opened",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2,
+   "section": ".text.ip_dest_cancel_raw",
+   "symbol": ".sec..bss.original",
+   "type": "cf.32"
+  },
+  {
+   "addend": 12,
+   "offset": 28,
+   "section": ".text.ip_dest_cancel_raw",
+   "symbol": ".sec..bss.original",
+   "type": "cf.32"
+  },
+  {
+   "addend": 8,
+   "offset": 38,
+   "section": ".text.ip_dest_cancel_raw",
+   "symbol": ".sec..bss.original",
+   "type": "cf.32"
+  },
+  {
+   "addend": 4,
+   "offset": 46,
+   "section": ".text.ip_dest_cancel_raw",
+   "symbol": ".sec..bss.original",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 54,
+   "section": ".text.ip_dest_cancel_raw",
+   "symbol": ".sec..text.sound_of",
+   "type": "cf.32"
+  },
+  {
+   "addend": 16,
+   "offset": 66,
+   "section": ".text.ip_dest_cancel_raw",
+   "symbol": ".sec..bss.original",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 72,
+   "section": ".text.ip_dest_cancel_raw",
+   "symbol": ".sec..bss.original",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 86,
+   "section": ".text.ip_dest_cancel_raw",
+   "symbol": "ip_dest_mirror",
+   "type": "cf.32"
+  }
+ ],
+ "sections": [
+  {
+   "align": 4,
+   "hex": "4feffff048d703032f2f00442f0d2f134eb9000000004fef000c4cd703034fef00104ef9000000002f002f0a4eb9000000004ef9000000002f002f0a4eb9000000004ef9000000002f2e00142f104eb9000000004fef00082400486efffc4eb900000000588f4ef9000000002f2e00142f104eb9000000004fef00082400486efffc4eb900000000588f4ef9000000002f2f000c2f2f000c2f2f000c4eb9000000004fef000c4a8067024e754ef9000000002f2f000c2f2f000c2f2f000c4eb9000000004fef000c4a8067024e754ef9000000002a0e49ea019804850000000c4bf9000000002e0d2f2effd82f032f002f0b4eb900000000508f4ef9000000004feffff048d703034eb9000000004cd703034fef00104eb9000000004ef9000000002f2f00102f0a4eb900000000588f4878000148780001487800012f024ef9000000002f002f0a4eb9000000004ef9000000002f2e00082f0a4eb9000000004ef9000000002f2e00102f104eb900000000508f4ef900000000202e00084ef9000000002f022f303c004eb9000000004fef000826004ef900000000",
+   "kind": "text",
+   "name": ".text",
+   "size": 412
+  },
+  {
+   "align": 2,
+   "hex": "2f02242f00080c820000000067440c8200000000660e203c000000a87203b2af000c662a41f9000000004a88672c2f024e90588f4a8067227203b2af000c671a222f000c06810000001ae1898081241f4e75203c000000a760c22f024eb900000000588fe18860e6",
+   "kind": "text",
+   "name": ".text.encode",
+   "size": 104
+  },
+  {
+   "align": 2,
+   "hex": "206f0004203c000000002250b0a900506614206800104a88670c22502f480004226900284ed142804e75",
+   "kind": "text",
+   "name": ".text.sound_of",
+   "size": 42
+  },
+  {
+   "align": 2,
+   "hex": "202f00087203b280660442804e75223c000000004a8167f24ab90000000067ea206f00042050222800500c810000000067140c810000000066d07202b28056c07100448060c6700160c2",
+   "kind": "text",
+   "name": ".text.keyboard_dest_available",
+   "size": 74
+  },
+  {
+   "align": 2,
+   "hex": "4fefffe0202f002c48d77c0c246f0024242f00280c8000000e00670000d60c8000001e00670000d20c8000000600660000b870022f002f024eb900000000508f4a806732203c000000002f40001c260f06830000001c2f032f0a47f9000000004e9341f9000000002f4800242f032f0a4e934fef00102f024eb900000000588f4a80676441f9000000004a88675a263c000000004a83675049f9000000004a8c67464bf9000000004a8d673c2f004e90588f240070ffb082672e2c52264e204bb7ea00046638254e00043c7c000147f9000000002f0e2f024e94508f4a806632528e7025b08e66ec4cd77c0c4fef00204e7570016000ff3e42806000ff382f102043588b4e90588f4a8066b22cebfffc60ac2f0e4e952f400020588f4a8067c0486f001c2f0a4e93508f60b4",
+   "kind": "text",
+   "name": ".text.ip_dest_append",
+   "size": 300
+  },
+  {
+   "align": 2,
+   "hex": "4fefffec48d70c1c262f001c246f00180c83000000a76622243c0000000042a72f0a4eb900000000508f4a80671420024cd70c1c4fef00144e750c83000000a86728280372237783e08420035380b280642020522f44001c2f4a00184cd70c1c226800504fef00144ed1243c0000000060ac200472020680ffffffe6b28065d22f0a4eb900000000588f4a8067c441f9000000004a8867ba223c000000004a8167b047f9000000004a8b67a6243c000000004a82679c2f004e90588f72ffb28067902f032f004e93508f4a806608205242af001c60822f0320424e90588f24004a806700ff6e6000ff46",
+   "kind": "text",
+   "name": ".text.ip_dest_lookup",
+   "size": 234
+  },
+  {
+   "align": 2,
+   "hex": "202f0008222f00040c8000000e0067200c8000001e00671c0c8000000600671870032f4000082f4100044ef900000000700160ee428060ea700260e6",
+   "kind": "text",
+   "name": ".text.ip_dest_encode",
+   "size": 60
+  },
+  {
+   "align": 2,
+   "hex": "2f027414202f000c0680ffffffb2222f0008b480651a41f90000000071b008002f40000c2f410008241f4ef900000000700360ec",
+   "kind": "text",
+   "name": ".text.ip_dest_encode_parameter",
+   "size": 52
+  },
+  {
+   "align": 2,
+   "hex": "2f0a70142f02222f00100681ffffffb2226f000c242f0014b081652441f90000000073b018002042700141e8ff59b08864127003b081661e4280241f245f4e75720360e22f4100102f49000c241f245f4ef9000000002002e08806810000001ab28066d47582722320025380b28065c82f094eb900000000588f4a8067ba41f9000000004a8867b0223c000000004a8167a6223c000000004a81679c45f9000000004a8a67922f004e90588f52804a8067862f024e92588f4a8056c0710044806000ff78",
+   "kind": "text",
+   "name": ".text.ip_dest_valid",
+   "size": 196
+  },
+  {
+   "align": 2,
+   "hex": "4fefffe8721448d7007c2c2f00242006282f001c0680ffffffb22a2f00202f6f00280014b280644c760342822f032f044eb900000000508f4a806756222f001423c40000000023c20000000023c60000000023c10000000023c5000000002f4500202f44001c4cd7007c4fef00184ef90000000041f90000000077b008007003b08367a42f044eb900000000588f2400609a4a82673641f9000000004a88672c203c000000004a806722203c000000004a806718203c000000004a80670e2f024e90588f52804a806600ff7242b900000000608a",
+   "kind": "text",
+   "name": ".text.ip_dest_open",
+   "size": 212
+  },
+  {
+   "align": 2,
+   "hex": "2f0a4878001445f9000000002f0a4879000000004eb90000000042924fef000c245f4e75",
+   "kind": "text",
+   "name": ".text.ip_dest_opened",
+   "size": 36
+  },
+  {
+   "align": 2,
+   "hex": "203900000000598f206f00084a806740b0a80008663a22280004b2b900000000662e2050b1f90000000066242eb9000000002f004eb900000000588fb097661020390000000042b900000000588f4e752f2f000c4eb900000000588fe18860ec",
+   "kind": "text",
+   "name": ".text.ip_dest_cancel_raw",
+   "size": 96
+  },
+  {
+   "align": 1,
+   "hex": "000303030303030303030103030303030303030302",
+   "kind": "data",
+   "name": ".rodata.CSWTCH.13",
+   "size": 21
+  },
+  {
+   "align": 2,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss.original",
+   "size": 20
+  },
+  {
+   "align": 2,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss.pending",
+   "size": 20
+  }
+ ],
+ "source_sha256": "fa3db4bfd0975df855b1bd77130f7d6cb04f641f7588b78ba216159c50f56d65",
+ "symbols": [
+  {
+   "global": false,
+   "name": ".sec..bss.original",
+   "section": ".bss.original",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..bss.pending",
+   "section": ".bss.pending",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..rodata.CSWTCH.13",
+   "section": ".rodata.CSWTCH.13",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.encode",
+   "section": ".text.encode",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.ip_dest_lookup",
+   "section": ".text.ip_dest_lookup",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.keyboard_dest_available",
+   "section": ".text.keyboard_dest_available",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.sound_of",
+   "section": ".text.sound_of",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "CSWTCH.13",
+   "section": ".rodata.CSWTCH.13",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "encode",
+   "section": ".text.encode",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "instrument_mod_available",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "instrument_mod_code",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "instrument_mod_sound_family",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "instrument_mod_target",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_append",
+   "section": ".text.ip_dest_append",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_append_hook",
+   "section": ".text",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_append_tail",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_cancel_hook",
+   "section": ".text",
+   "value": 290
+  },
+  {
+   "global": true,
+   "name": "ip_dest_cancel_next",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_cancel_raw",
+   "section": ".text.ip_dest_cancel_raw",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_encode",
+   "section": ".text.ip_dest_encode",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_encode_parameter",
+   "section": ".text.ip_dest_encode_parameter",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_group_encode_hook",
+   "section": ".text",
+   "value": 358
+  },
+  {
+   "global": true,
+   "name": "ip_dest_group_lookup_hook",
+   "section": ".text",
+   "value": 340
+  },
+  {
+   "global": true,
+   "name": "ip_dest_group_lookup_next",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_group_return",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_group_stay_hook",
+   "section": ".text",
+   "value": 378
+  },
+  {
+   "global": true,
+   "name": "ip_dest_label_lookup_hook",
+   "section": ".text",
+   "value": 324
+  },
+  {
+   "global": true,
+   "name": "ip_dest_label_lookup_next",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_lookup",
+   "section": ".text.ip_dest_lookup",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_midi_map",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_midi_turn_encode_hook",
+   "section": ".text",
+   "value": 108
+  },
+  {
+   "global": true,
+   "name": "ip_dest_midi_turn_lookup_hook",
+   "section": ".text",
+   "value": 56
+  },
+  {
+   "global": true,
+   "name": "ip_dest_midi_turn_lookup_next",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_midi_turn_return",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_midi_validate_hook",
+   "section": ".text",
+   "value": 178
+  },
+  {
+   "global": true,
+   "name": "ip_dest_midi_validate_tail",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_mirror",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_open",
+   "section": ".text.ip_dest_open",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_opened",
+   "section": ".text.ip_dest_opened",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_popup_construct_hook",
+   "section": ".text",
+   "value": 256
+  },
+  {
+   "global": true,
+   "name": "ip_dest_popup_construct_next",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_popup_construct_stock",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_popup_lookup_hook",
+   "section": ".text",
+   "value": 212
+  },
+  {
+   "global": true,
+   "name": "ip_dest_popup_lookup_next",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_random_encode_hook",
+   "section": ".text",
+   "value": 388
+  },
+  {
+   "global": true,
+   "name": "ip_dest_random_return",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_stock_map",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_turn_encode_hook",
+   "section": ".text",
+   "value": 72
+  },
+  {
+   "global": true,
+   "name": "ip_dest_turn_lookup_hook",
+   "section": ".text",
+   "value": 40
+  },
+  {
+   "global": true,
+   "name": "ip_dest_turn_lookup_next",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_turn_return",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_valid",
+   "section": ".text.ip_dest_valid",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_validate_hook",
+   "section": ".text",
+   "value": 144
+  },
+  {
+   "global": true,
+   "name": "ip_dest_validate_tail",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_vector_push",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_vector_release",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_dest_weak_empty",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_mod_chord_memory",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ip_mod_key",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "keyboard_dest_available",
+   "section": ".text.keyboard_dest_available",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "memcpy",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "original",
+   "section": ".bss.original",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "pending",
+   "section": ".bss.pending",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "slot.tk_vec",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "sound_of",
+   "section": ".text.sound_of",
+   "value": 0
+  }
+ ],
+ "toolchain": {
+  "as": "GNU assembler (GNU Binutils) 2.47.20260726",
+  "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+  "gcc": "m68k-elf-gcc (GCC) 16.2.0",
+  "instructions_redecoded": "564",
+  "isa_check": "49244dcae1a01c318eed3b2ceddb7b32bad41e6e9532ab4a823590d4ed9c2ff7",
+  "ld": "GNU ld (GNU Binutils) 2.47.20260726"
+ }
+}

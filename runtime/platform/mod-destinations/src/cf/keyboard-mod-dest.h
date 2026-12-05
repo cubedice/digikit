@@ -1,0 +1,9 @@
+#ifndef DK_KEYBOARD_MOD_DEST_H
+#define DK_KEYBOARD_MOD_DEST_H
+
+/* Native selectors keep None in the high byte. The low byte names the
+ * keyboard route without borrowing a stock or CANOPY parameter mirror. */
+#define TK_MOD_DEST_CHORD_MEMORY 0x00a7
+#define TK_MOD_DEST_KEY 0x00a8
+
+#endif

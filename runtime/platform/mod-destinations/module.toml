@@ -1,0 +1,143 @@
+[module]
+id = "core/mod-destinations"
+version = "0.1.0"
+name = "Native modulation destinations"
+category = "core"
+role = "adapter"
+type = "framework"
+author = "digikit"
+status = "experimental"
+summary = "Extends the native MOD pickers for the installed track keyboard and CANOPY backends."
+requires = ["core/rows"]
+ports = ["dt2-1.17"]
+[targets]
+"dt2-1.17" = "experimental"
+
+[[object]]
+path = "build/mod-destinations-cf.dko.json"
+sources = ["src/cf/native-mod-picker.c", "src/cf/native-mod-picker.s"]
+place = "cf.expansion"
+devices = ["dt2"]
+optional = ["instrument_mod_available", "instrument_mod_code", "instrument_mod_sound_family", "instrument_mod_target", "slot.tk_vec"]
+[object.externs]
+memcpy = "cf.util.site.memcpy"
+ip_mod_chord_memory = "params.ip_mod_chord_memory.index"
+ip_mod_key = "params.ip_mod_key.index"
+ip_dest_turn_return = "cf.lfo.site.canopy_dest_turn_return"
+ip_dest_midi_turn_return = "cf.lfo.site.keyboard_midi_dest_turn_return"
+ip_dest_group_return = "cf.lfo.site.canopy_dest_group_return"
+ip_dest_random_return = "cf.lfo.site.canopy_dest_random_return"
+ip_dest_stock_map = "cf.lfo.fn.canopy_dest_stock_map"
+ip_dest_midi_map = "cf.lfo.fn.keyboard_midi_dest_map"
+ip_dest_mirror = "cf.lfo.fn.canopy_dest_mirror"
+ip_dest_vector_push = "cf.lfo.fn.canopy_dest_vector_push"
+ip_dest_vector_release = "cf.lfo.fn.canopy_dest_vector_release"
+ip_dest_weak_empty = "cf.lfo.fn.canopy_dest_weak_empty"
+ip_dest_popup_construct_stock = "cf.lfo.fn.canopy_dest_popup_construct_stock"
+ip_dest_append_tail = "hook.cf.lfo.site.canopy_dest_append.tail"
+ip_dest_validate_tail = "hook.cf.lfo.site.canopy_dest_validate.tail"
+ip_dest_midi_validate_tail = "hook.cf.lfo.site.keyboard_midi_dest_validate.tail"
+ip_dest_turn_lookup_next = "cf.lfo.site.canopy_dest_turn_lookup_next"
+ip_dest_midi_turn_lookup_next = "cf.lfo.site.keyboard_midi_dest_turn_lookup_next"
+ip_dest_popup_lookup_next = "cf.lfo.site.canopy_dest_popup_lookup_next"
+ip_dest_popup_construct_next = "hook.cf.lfo.site.canopy_dest_popup_construct.return"
+ip_dest_cancel_next = "cf.lfo.site.canopy_dest_cancel_next"
+ip_dest_label_lookup_next = "cf.lfo.site.canopy_dest_label_lookup_next"
+ip_dest_group_lookup_next = "cf.lfo.site.canopy_dest_group_lookup_next"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_append"
+to = "ip_dest_append_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_turn_lookup"
+to = "ip_dest_turn_lookup_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_turn_encode"
+to = "ip_dest_turn_encode_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_validate"
+to = "ip_dest_validate_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.keyboard_midi_dest_turn_lookup"
+to = "ip_dest_midi_turn_lookup_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.keyboard_midi_dest_turn_encode"
+to = "ip_dest_midi_turn_encode_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.keyboard_midi_dest_validate"
+to = "ip_dest_midi_validate_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_popup_lookup"
+to = "ip_dest_popup_lookup_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_popup_construct"
+to = "ip_dest_popup_construct_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_cancel"
+to = "ip_dest_cancel_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_label_lookup"
+to = "ip_dest_label_lookup_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_group_lookup"
+to = "ip_dest_group_lookup_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_group_encode"
+to = "ip_dest_group_encode_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_group_stay"
+to = "ip_dest_group_stay_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.lfo.hook.canopy_dest_random_encode"
+to = "ip_dest_random_encode_hook"
+
+[[entry]]
+registry = "params"
+id = "ip_mod_chord_memory"
+name = "Chord memory"
+short = "CHRD"
+template = 0xd1
+slot = 1
+min = 0
+max = 0x7f00
+default = 0x4000
+
+[[entry]]
+registry = "params"
+id = "ip_mod_key"
+name = "Key"
+short = "KEY"
+template = 0xd1
+slot = 1
+min = 0
+max = 0x7f00
+default = 0x4000

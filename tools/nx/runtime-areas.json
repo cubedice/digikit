@@ -7,7 +7,7 @@
   "exclude": [
     "runtime/core/tests/**",
     "runtime/core/target/**",
-    "runtime/platform/{copy-watch,instrument-play,instrument-registry,keyboard-panel,midi-events,track-keyboard}/**",
+    "runtime/platform/{copy-watch,instrument-play,instrument-registry,keyboard-panel,midi-events,mod-destinations,track-keyboard}/**",
     "runtime/platform/{fxview,loop-control,loop-display,loop-storage,pattern-position,phrase-control,phrase-ui}/**",
     "runtime/platform/{relay-input,relay-storage,relay-track}/**",
     "runtime/platform/{lock-watch,rattle,sound-watch}/**"

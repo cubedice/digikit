@@ -401,6 +401,16 @@ mark = "D"
 rule = "fw/canopy-mod:cf_func"
 
 [[anchor]]
+name = "cf.lfo.fn.keyboard_midi_dest_map"
+cpu = "cf"
+kind = "code"
+addr = 0x4003abee
+len = 2
+sha256 = "9e1f197b76f7e81d8af04e0565044b67e8369d81ff5a629150b0d0ba0ce82f3e"
+mark = "D"
+rule = "fw/canopy-mod:cf_vtable_slot"
+
+[[anchor]]
 name = "cf.lfo.site.canopy_dest_append"
 cpu = "cf"
 kind = "code"
@@ -669,6 +679,56 @@ len = 6
 sha256 = "b6318922cdf8d53bf2e753266458e424e3dae6dc57f24ed7a9a95d4335cf2e85"
 mark = "D"
 rule = "fw/lfo:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.keyboard_midi_dest_turn_encode"
+cpu = "cf"
+kind = "code"
+addr = 0x4003e314
+len = 26
+sha256 = "5a83fe15850ccd04ecbb47aea0d81913a6b03adedc8c38a65e7d0d1da9818e6a"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.keyboard_midi_dest_turn_lookup"
+cpu = "cf"
+kind = "code"
+addr = 0x4003e29e
+len = 14
+sha256 = "500d794da84b87b267d4d428fb80961cc3965d67a2bce77d28be80c16df59724"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.keyboard_midi_dest_turn_lookup_next"
+cpu = "cf"
+kind = "code"
+addr = 0x4003e2ac
+len = 2
+sha256 = "a5e260e5a708e9bc7beceb8338f3705e6249bccb6c5df38f624e9ae58ea118de"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.keyboard_midi_dest_turn_return"
+cpu = "cf"
+kind = "code"
+addr = 0x4003e330
+len = 2
+sha256 = "3da5c199770b6698291ece54d9da2d5168b04db7638739527d8bb69881e15985"
+mark = "D"
+rule = "fw/canopy-mod:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.keyboard_midi_dest_validate"
+cpu = "cf"
+kind = "code"
+addr = 0x4003e1cc
+len = 8
+sha256 = "9cfe3b3509961e040b303aa950f2282e274ece48bd00d8b492734484a545eb32"
+mark = "D"
+rule = "fw/canopy-mod:cf_vtable_slot"
 
 [[anchor]]
 name = "cf.lfo.site.read.clamp"
@@ -5337,6 +5397,86 @@ mark = "D"
 rule = "fw/track-keys:cf_window_hash"
 
 [[anchor]]
+name = "cf.track_keys.site.mod_audio_destination"
+cpu = "cf"
+kind = "code"
+addr = 0x401398b4
+len = 16
+sha256 = "4ae5e67b00f6d68165b846522acb88ec8dae64f017e3b5dd60e061ca48a8bf82"
+mark = "D"
+rule = "fw/track-keyboard-mod:cf_func"
+
+[[anchor]]
+name = "cf.track_keys.site.mod_audio_lfo_literal"
+cpu = "cf"
+kind = "code"
+addr = 0x4013962c
+len = 4
+sha256 = "bacb83bd2bbd46b6299bc92b04134bd25e2444e25845ce9ff4b0578a6349333e"
+mark = "D"
+rule = "fw/track-keyboard-mod:cf_func"
+
+[[anchor]]
+name = "cf.track_keys.site.mod_audio_tail"
+cpu = "cf"
+kind = "code"
+addr = 0x401398f8
+len = 2
+sha256 = "1aedb0fe648b3087b7de0ea55f6f3d56933014a1d0f433321dfffa50de8c9cb1"
+mark = "D"
+rule = "fw/track-keyboard-mod:cf_func"
+
+[[anchor]]
+name = "cf.track_keys.site.mod_midi_destination"
+cpu = "cf"
+kind = "code"
+addr = 0x40139590
+len = 16
+sha256 = "a4bd480eb2400adf5f238a1858c68c93df27832614f9175b732d2495c2512a34"
+mark = "D"
+rule = "fw/track-keyboard-mod:cf_func"
+
+[[anchor]]
+name = "cf.track_keys.site.mod_midi_lfo_literal"
+cpu = "cf"
+kind = "code"
+addr = 0x40139320
+len = 4
+sha256 = "c27de3332294a0644b21e3fcf0f11513f04f6a96bef6c0fb8205e179a9f10197"
+mark = "D"
+rule = "fw/track-keyboard-mod:cf_func"
+
+[[anchor]]
+name = "cf.track_keys.site.mod_midi_tail"
+cpu = "cf"
+kind = "code"
+addr = 0x401395e6
+len = 2
+sha256 = "6b52e46c0ac27536a3651103cd9aff4216eb0152498ec0237908d8f332d05663"
+mark = "D"
+rule = "fw/track-keyboard-mod:cf_func"
+
+[[anchor]]
+name = "cf.track_keys.site.mod_sound_load"
+cpu = "cf"
+kind = "code"
+addr = 0x400db450
+len = 38
+sha256 = "c9f466b909c6ebb4f0b3e9b5d0bb668b946cfa9934506d4b23fdfa9d9565d808"
+mark = "D"
+rule = "fw/track-keyboard-mod-save:cf_func"
+
+[[anchor]]
+name = "cf.track_keys.site.mod_sound_save"
+cpu = "cf"
+kind = "code"
+addr = 0x400dbb12
+len = 42
+sha256 = "6dc6849e282be584d4a2d6ccd215f9314ddb5fba5283783d82af60daf2e1512c"
+mark = "D"
+rule = "fw/track-keyboard-mod-save:cf_func"
+
+[[anchor]]
 name = "cf.track_keys.site.note_mail_lit"
 cpu = "cf"
 kind = "code"
@@ -7301,6 +7441,24 @@ kind = "tail"
 check = "b6318922cdf8d53b"
 
 [[hook]]
+name = "cf.lfo.hook.keyboard_midi_dest_turn_encode"
+site = "cf.lfo.site.keyboard_midi_dest_turn_encode"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.lfo.hook.keyboard_midi_dest_turn_lookup"
+site = "cf.lfo.site.keyboard_midi_dest_turn_lookup"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.lfo.hook.keyboard_midi_dest_validate"
+site = "cf.lfo.site.keyboard_midi_dest_validate"
+mode = "before"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
 name = "cf.lfo.hook.wave_name"
 site = "cf.lfo.site.wave_name"
 mode = "replace"
@@ -7850,6 +8008,30 @@ name = "cf.track_keys.hook.midi_target_on"
 site = "cf.track_keys.site.midi_target_on"
 mode = "before"
 clobbers = ["ccr"]
+
+[[hook]]
+name = "cf.track_keys.hook.mod_audio_destination"
+site = "cf.track_keys.site.mod_audio_destination"
+mode = "replace"
+clobbers = ["d0", "d1", "d2", "d7", "ccr"]
+
+[[hook]]
+name = "cf.track_keys.hook.mod_midi_destination"
+site = "cf.track_keys.site.mod_midi_destination"
+mode = "replace"
+clobbers = ["d0", "d1", "d2", "d3", "d6", "ccr"]
+
+[[hook]]
+name = "cf.track_keys.hook.mod_sound_load"
+site = "cf.track_keys.site.mod_sound_load"
+mode = "replace"
+clobbers = ["d0", "ccr"]
+
+[[hook]]
+name = "cf.track_keys.hook.mod_sound_save"
+site = "cf.track_keys.site.mod_sound_save"
+mode = "replace"
+clobbers = ["d0", "ccr"]
 
 [[hook]]
 name = "cf.track_keys.hook.wire_off"

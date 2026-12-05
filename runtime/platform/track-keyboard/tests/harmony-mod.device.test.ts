@@ -1,0 +1,212 @@
+// device-literals: allow — the MOD picker and MIDI LFO fixture are pinned to DTII 1.17.
+import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
+import { describeOn } from '@digi/regression/runtime/devices.ts';
+import { liveOptions } from '@digi/regression/runtime/live-options.ts';
+import { memory } from '@digi/regression/runtime/memory.ts';
+import { acknowledgedPanel } from '@digi/regression/runtime/panel-ack.ts';
+import { selectDt2, trackType } from '@digi/regression/runtime/project-kit.ts';
+import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
+import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
+import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
+import { pollEmulated } from '@digi/regression/runtime/waits.ts';
+import { withSession } from '@digi/regression/session-handle.ts';
+import { expect, test } from 'vitest';
+import { trackKeyboardCard, trackKeyboardSymbols } from './track-card.ts';
+
+const DEVICE = 'dt2';
+const CHORD_MEMORY = 0x00a7;
+const KEY = 0x00a8;
+const MIDI_TRACK = 2;
+// The two MIDI LFOs read their current parameter words from this stock row.
+const MIDI_LFO1 = 0x44e3aff8 + (MIDI_TRACK - 1) * 0x8e;
+const CENTER = 0x4000;
+
+describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
+  const handle = withSession({
+    ...trackKeyboardCard(liveOptions(DEVICE, { fresh: true })),
+    dsp: 'sharc',
+    restart: false,
+  });
+
+  test(
+    'selects both harmony destinations and modulates the live BUILD without editing its settings',
+    { timeout: 240_000 },
+    async () => {
+      const { session } = handle;
+      const image = await prepareRuntimePlanModulesOffline(
+        session.options,
+        session.runDir,
+        session.runDir,
+        ['DKRT_BOOT', 'pattern_slots'],
+        { modules: ['core/track-keyboard', 'core/health'] },
+      );
+      await session.client.firmwareLoad({
+        syx: image.syx,
+        base_sha256: image.plan.base.syx_sha256,
+        start: 'auto',
+        force: true,
+        auto_no: true,
+        card: session.cardPath,
+      });
+      await session.client.call('run.mode', { mode: 'free' });
+      await expectRuntimeUi(session, image.plan, session.runDir);
+      const sym = await trackKeyboardSymbols(session, image.plan);
+      const { cf, half, words, soundParam } = memory(session);
+      const { edge, tap, turn } = acknowledgedPanel(session);
+      const hold = async (modifier: string, key: string) => {
+        await edge(modifier, true);
+        try {
+          await tap(key);
+        } finally {
+          await edge(modifier, false);
+        }
+      };
+      const write = (addr: number, bytes: Buffer) =>
+        session.client.call('mem.cf.write', { addr, hex: bytes.toString('hex') });
+      const writeLong = (addr: number, value: number) => {
+        const bytes = Buffer.alloc(4);
+        bytes.writeUInt32BE(value);
+        return write(addr, bytes);
+      };
+      const writeHalfwords = (addr: number, ...values: number[]) => {
+        const bytes = Buffer.alloc(values.length * 2);
+        values.forEach((value, i) => bytes.writeUInt16BE(value, i * 2));
+        return write(addr, bytes);
+      };
+      const setDestination = async (read: () => Promise<number>, target: number, label: string) => {
+        await turn(4, 1); // The regular DEST encoder opens the grouped picker.
+        for (let row = 0; row < 80 && (await read()) !== target; row++) await tap('DOWN');
+        expect(await read(), label + ' previews in the native picker').toBe(target);
+        await tap('YES');
+        expect(await read(), label + ' remains selected after confirmation').toBe(target);
+      };
+
+      await tap('NO'); // Dismiss the initial stock card acknowledgement.
+      await hold('TRK', 'TRIG 1');
+      expect(await trackType(session, 1), 'track 1 is a stock sample machine').not.toBe(5);
+      await tap('MOD');
+      const audioDestination = () => soundParam(0, 4);
+      await setDestination(audioDestination, CHORD_MEMORY, 'audio CHORD MEMORY');
+      await setDestination(audioDestination, KEY, 'audio KEY');
+
+      await hold('TRK', `TRIG ${MIDI_TRACK}`);
+      await selectDt2(sessionRt(session), MIDI_TRACK, 5, 6);
+      await tap('SRC');
+      if (!((await cf(0x44e3b9e8)) & 1)) await hold('FUNC', 'PUSH A'); // Enable the MIDI channel.
+      await turn(1, 4);
+      expect((await cf(0x44e3b9e8)) & 1).toBe(1);
+      await writeLong(0x44e3b9e0, 1); // DIN output.
+      await writeLong(0x42936872, 0); // Auto Channel 1.
+      await writeLong(0x429368ca, 3); // USB and DIN input.
+      await writeLong(0x429368ee, 1); // Receive Notes.
+
+      for (let page = 0; page < 4; page++) await tap('PAGE TRIG');
+      await turn(1, 12); // POLY on.
+      for (let move = 0; move < 3; move++) await turn(2, 30); // CHRD to BUILD.
+      await tap('PUSH B');
+      await turn(4, 4); // C major.
+      await tap('LEFT'); // MEMORY.
+
+      const root = (pitch: number, down: boolean) =>
+        session.client.call('midi.usb.in', { bytes: [down ? 0x90 : 0x80, pitch, down ? 100 : 0] });
+      const outgoing = async () => {
+        const { hex } = await session.client.call<{ hex: string }>('midi.out', {});
+        return [...Buffer.from(hex.replaceAll(/\s/g, ''), 'hex')].filter((byte) => byte < 0xf8);
+      };
+      const pitches = (bytes: number[], on: boolean) => {
+        const notes: number[] = [];
+        for (let i = 0; i + 2 < bytes.length; i++) {
+          const command = bytes[i]! & 0xf0;
+          const pitch = bytes[i + 1]!;
+          const velocity = bytes[i + 2]!;
+          if (
+            (command === 0x80 || command === 0x90) &&
+            pitch < 128 &&
+            velocity < 128 &&
+            (command === 0x90 && velocity > 0) === on
+          )
+            notes.push(pitch);
+        }
+        return notes.sort((a, b) => a - b);
+      };
+      const chord = async (pitch: number, wanted: number[], label: string, held?: () => Promise<void>) => {
+        await outgoing();
+        const read = async (on: boolean, wire: number[] = []) =>
+          pollEmulated(
+            session,
+            async () => {
+              wire.push(...(await outgoing()));
+              return pitches(wire, on);
+            },
+            (actual) => actual.length >= wanted.length,
+            { emulatedMs: 3000, message: label },
+          );
+        await root(pitch, true);
+        try {
+          expect(await read(true), label + ' note-ons').toEqual(wanted);
+          if (held) await held();
+        } finally {
+          await root(pitch, false);
+        }
+        expect(await read(false), label + ' note-offs').toEqual(wanted);
+      };
+      await chord(60, [60, 64, 67], 'C major used to store M1', () => hold('FUNC', 'TRIG 13'));
+      await tap('NO');
+      const settings = async () => {
+        const pattern = await cf(sym('pattern_slots'));
+        expect(pattern, 'A01 has a saved track keyboard attachment').toBeGreaterThan(0);
+        return words(pattern, 41); // Two ColdFire TkTrackConfig records (82 bytes each).
+      };
+      const saved = await settings();
+      await tap('MOD');
+      const midiDestination = () => half(MIDI_LFO1 + 8);
+      await setDestination(midiDestination, CHORD_MEMORY, 'MIDI CHORD MEMORY');
+
+      // Only prime the oscillator's native controls. The destination must come
+      // from the picker above. Zero speed makes either square polarity stable.
+      await writeHalfwords(MIDI_LFO1 + 2, CENTER, 0x0c00, CENTER); // SPD, MULT, FADE.
+      await writeHalfwords(MIDI_LFO1 + 10, 0x0200, 0, 0, CENTER); // SQR, SPH, FRE, DEP.
+      const literal = portAnchorAddress(DEVICE, session.options.firmware, 'cf.track_keys.site.mod_midi_lfo_literal');
+      const lfo = (await half(literal)) * 0x10000 + (await half(literal + 2)) + (MIDI_TRACK - 1) * 0x78;
+      const output = async (target: number, accept: (value: number) => boolean) =>
+        pollEmulated(
+          session,
+          async () => {
+            const dest = (await cf(lfo + 0x18)) | 0;
+            const sample = (await cf(lfo + 0x1c)) | 0;
+            return { dest, sample };
+          },
+          ({ dest, sample }) => dest === -target && accept(sample),
+          {
+            emulatedMs: 3000,
+            message: `MIDI LFO delivers the requested depth for 0x${target.toString(16)}`,
+          },
+        );
+      const setDepth = (depth: number) => writeHalfwords(MIDI_LFO1 + 0x10, depth);
+      const offset = async (target: number, step: number, range: number) => {
+        const steps = (sample: number) => Math.round((Math.abs(sample) * range) / 0x8000);
+        const depth = Math.round((0x4000 * step) / range);
+        await setDepth(CENTER + depth);
+        const { sample } = await output(target, (value) => steps(value) === step);
+        if (sample < 0) await setDepth(CENTER - depth);
+        await output(target, (value) => value > 0 && steps(value) === step);
+      };
+
+      await output(CHORD_MEMORY, (value) => value === 0);
+      await chord(62, [62, 65, 69], 'zero depth plays D minor from C major BUILD');
+      await offset(CHORD_MEMORY, 1, 4);
+      await chord(62, [62, 66, 69], 'M1 modulates the D root to a major chord');
+      await setDepth(CENTER);
+      await setDestination(midiDestination, KEY, 'MIDI KEY');
+      await output(KEY, (value) => value === 0);
+      await chord(62, [62, 65, 69], 'changing the destination keeps the saved key at zero depth');
+      await offset(KEY, 2, 12);
+      await chord(62, [62, 66, 69], 'KEY shifts C major to D major');
+      await setDepth(CENTER);
+      await output(KEY, (value) => value === 0);
+      await chord(62, [62, 65, 69], 'removing modulation restores the saved BUILD');
+      expect(await settings(), 'both saved keyboard records retain their exact bytes').toEqual(saved);
+      await session.expectNoFault('track keyboard harmony modulation');
+    },
+  );
+});
