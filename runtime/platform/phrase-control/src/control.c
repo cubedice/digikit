@@ -19,15 +19,17 @@ static u32 beat_frame, beat, beating;
  * (bits 0 to 2) and the 36 words of the signed snapshot (the check, PH_REPLY_CHECK, is word 32). The serial of the snapshot
  * taken last, once one was taken. */
 enum { PIECES = 2, PIECE_WORDS = 36, LATE_SERIALS = 8 };
-#define SERIAL_MASK 0x3fffffffu
+#define SERIAL_MASK PH_REPLY_SERIAL_MASK
 static u32 piece_serial[PIECES], piece_parts[PIECES], pieces[PIECES][PIECE_WORDS];
 static u32 taken_serial, taken_any;
 /* What the reply cells brought, for a read on the device (the block interrupt writes them):
- *   0 PRISM's packets, 1 snapshots taken, 2 late packets (of the snapshot taken last or of one before it), 3 whole
- *   snapshots refused (magic, version, heartbeat, owner or check), 4 packets read before the first packet of their
- *   snapshot, 5 packets read again, 6 the longest time in blocks between two snapshots taken, 7 the times that was half a
- *   second or more (PRISM's page showed NO LINK). The assembly before 2026-12 lost a snapshot at each of 4 and 5. */
-u32 phrase_control_link[8];
+ *   0 PRISM's packets, 1 snapshots taken, 2 late packets (of the snapshot taken last or of one before it: each packet
+ *   comes in several blocks and turns), 3 whole snapshots refused (magic, version, heartbeat, owner or check), 4 packets
+ *   read before the first packet of their snapshot, 5 packets read again, 6 the longest time in blocks between two
+ *   snapshots taken, 7 the times that was half a second or more (PRISM's page showed NO LINK), 8 packets whose own check
+ *   differs (a copy that holds two blocks' rows, finding 399). The assembly before 2026-12 lost a snapshot at each of 4
+ *   and 5. */
+u32 phrase_control_link[9];
 static char key[48], sends_key[48];
 static char title[24];
 /* Format 4 stores an explicit route. Format 3 stored a switch, or an older prefix without tracks or routing. */
@@ -335,12 +337,23 @@ static u32 snapshot_check(const u32 *s)
         check = ((check << PH_REPLY_ROT) | (check >> (32 - PH_REPLY_ROT))) ^ s[i];
     return check;
 }
+/* The check a packet carries in the high half of its tag (dk_phrase.inc): the reply's magic XOR the tag's low half,
+ * rotated left by PH_REPLY_ROT and XORed with each of the packet's twelve words, its high half XORed onto its low half. */
+static u32 packet_check(const u32 *w)
+{
+    u32 check = PH_REPLY_MAGIC ^ (w[1] & 0xffffu);
+    for (u32 i = 2; i < 14; ++i)
+        check = ((check << PH_REPLY_ROT) | (check >> (32 - PH_REPLY_ROT))) ^ w[i];
+    return (check >> 16) ^ (check & 0xffffu);
+}
 /* Same reply cells as the loop UI, explicitly time multiplexed by magic.
- * Page 0 latches a 32-word status snapshot; pages 1 and 2 finish that same snapshot. The cells lie in two groups about
- * 1.1 KB apart in the reply (rows 17 to 20 and 29 to 31), and Overloop and RELAY write the same cells: on the device a copy
- * can carry one reply in the first group and another in the second, with a good magic, part, serial and heartbeat (finding
- * 363 saw such copies in Overloop's status on the device). The second group of the first packet holds the engine's times,
- * which PRISM's page shows as RATE's text: only a snapshot whose check agrees is taken.
+ * A 32-word status snapshot comes in three packets. The cells lie in two groups about 1.1 KB apart in the reply (rows 17 to
+ * 20 and 29 to 31), and Overloop and RELAY write the same cells: on the device a copy can carry one block's reply in the
+ * first group and another block's in the second, with a good magic, part and serial (finding 363 saw such copies in
+ * Overloop's status; while the transport played nearly every copy of PRISM's packets was one, finding 399). The DSP side
+ * sends each packet the same in four blocks in a row, and each packet carries its own check: a copy that mixed two blocks
+ * of one packet is that packet, a copy that mixed two packets is dropped. The second group of the first packet holds the
+ * engine's times, which PRISM's page shows as RATE's text; the snapshot's own check is taken as well.
  *
  * The packets of a snapshot are taken in any order, and a packet read again changes nothing. On the device the ColdFire
  * reads a reply late, twice, or after the next one (findings 363, 367 and 376; the reply records alternate and are sent
@@ -375,10 +388,14 @@ static void reply(const volatile u16 *p)
     }
     if (w[0] != PH_REPLY_MAGIC)
         return;
-    u32 part = w[1] & 3, serial = w[1] >> 2, *link = phrase_control_link;
+    u32 part = w[1] & 3, serial = (w[1] >> 2) & SERIAL_MASK, *link = phrase_control_link;
     if (part > 2)
         return;
     ++link[0];
+    if (packet_check(w) != w[1] >> 16) {
+        ++link[8];
+        return;
+    }
     if (taken_any && (serial == taken_serial || behind(serial, taken_serial))) {
         ++link[2];
         return;

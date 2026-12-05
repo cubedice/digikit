@@ -33,7 +33,7 @@
 .EXTERN _relay_status;
 .EXTERN _relay_response;
 .EXTERN _relay_request;
-#define DL_LOOP_RETURN JUMP _dl_loop_status; _dl_loop_status_return: JUMP _dl_instrument_status; _dl_instrument_status_return: R0 = _phrase_reply; R0 = PASS R0; IF EQ JUMP _dl_no_phrase_reply; CALL _phrase_reply; _dl_no_phrase_reply: JUMP _dl_relay_status; _dl_relay_status_return:
+#define DL_LOOP_RETURN JUMP _dl_loop_status; _dl_loop_status_return: JUMP _dl_instrument_status; _dl_instrument_status_return: R0 = _phrase_reply; R0 = PASS R0; IF EQ JUMP _dl_no_phrase_reply; R0 = DM(_dl_beat); CALL _phrase_reply; _dl_no_phrase_reply: JUMP _dl_relay_status; _dl_relay_status_return:
 #include "dsp-link.inc"
 #include "loop-status.inc"
 #include "relay-status.inc"

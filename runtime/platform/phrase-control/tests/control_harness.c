@@ -67,14 +67,24 @@ static u32 sign(const u32 *snapshot)
         check = (check << 5 | check >> 27) ^ snapshot[i];
     return check;
 }
+/* A packet's tag as dk_phrase.inc defines it: the part and the serial's low 14 bits in the low half, and in the high half
+ * the packet's own check over its twelve WORDS (seeded with the magic XOR the low half, the high half folded onto the low). */
+static u32 tag(u32 part, u32 seq, const u32 *words)
+{
+    u32 low = ((seq & PH_REPLY_SERIAL_MASK) << 2) | part, check = PH_REPLY_MAGIC ^ low;
+    for (u32 i = 0; i < 12; ++i)
+        check = (check << 5 | check >> 27) ^ words[i];
+    return ((check >> 16) ^ (check & 0xffffu)) << 16 | low;
+}
 /* One reply fragment in the cells the loop telemetry carrier uses; the third carries the snapshot's check. */
 static void packet(u16 *out, u32 part, u32 seq, const u32 *snapshot)
 {
-    u32 w[14] = {PH_REPLY_MAGIC, (seq << 2) | part}, signed_snapshot[36] = {0};
+    u32 w[14] = {PH_REPLY_MAGIC}, signed_snapshot[36] = {0};
     memcpy(signed_snapshot, snapshot, 32 * sizeof(u32));
     signed_snapshot[PH_REPLY_CHECK] = sign(snapshot);
     for (u32 i = 0; i < 12; ++i)
         w[i + 2] = signed_snapshot[part * 12 + i];
+    w[1] = tag(part, seq, w + 2);
     for (u32 i = 0; i < 14; ++i) {
         out[cell_at(i)] = (u16)w[i];
         out[cell_at(i) + 1] = (u16)(w[i] >> 16);
@@ -401,43 +411,83 @@ static void mixed_replies(void)
            out[PH_S_TIME_L / 4] == 7059);
 }
 
-/* The reply of DSP block N as core/phrase-control's DSP side sends it (control.s): blocks 4k + 1 to 4k + 3 carry the three
- * packets of snapshot FIRST + k, latched in block 4k + 1 (its heartbeat), and block 4k leaves Overloop's carrier. */
-static void dsp_block(u16 *wire, u32 n, u32 first)
+/* Overloop's carrier in the reply cells: its magic, heartbeat, state, length and waveform words. */
+static void carrier_cells(u16 *wire)
 {
     static const u32 carrier[14] = {0x4f564c33, 9001, 3,  96000,   0,      123, 0x3f000000,
                                     0x1234abcd, 120,  16, 1118464, 0x3366, 7,   0};
-    if (n % 4 == 0) {
-        for (u32 i = 0; i < 14; ++i) {
-            wire[cell_at(i)] = (u16)carrier[i];
-            wire[cell_at(i) + 1] = (u16)(carrier[i] >> 16);
-        }
-        return;
+    for (u32 i = 0; i < 14; ++i) {
+        wire[cell_at(i)] = (u16)carrier[i];
+        wire[cell_at(i) + 1] = (u16)(carrier[i] >> 16);
     }
-    u32 s[32] = {0};
+}
+/* The status the DSP side latched in block N (its heartbeat). */
+static void status_of(u32 *s, u32 n)
+{
+    memset(s, 0, 32 * sizeof(u32));
     s[0] = PH_STATUS_MAGIC;
     s[1] = PH_VERSION;
     s[PH_S_STATE / 4] = PH_READY;
     s[PH_S_OWNER_GENERATION / 4] = generation;
     s[PH_S_TIME_L / 4] = s[PH_S_TIME_R / 4] = 7059;
-    s[PH_S_HEARTBEAT / 4] = s[PH_S_SEQ_END / 4] = 4 * (n / 4) + 1;
+    s[PH_S_HEARTBEAT / 4] = s[PH_S_SEQ_END / 4] = n + 1;
+}
+/* The reply of DSP block N (its beat) as core/phrase-control's DSP side sends it (control.s, dk_phrase.inc): in each turn of
+ * 16 blocks, blocks 0 to 3 leave Overloop's carrier, and groups 1 to 3 hold one packet each for four blocks. Turn t of each
+ * three sends part (g - 1 + t) mod 3 in group g; block 4 of every third turn latches snapshot FIRST + k. */
+static void dsp_block(u16 *wire, u32 n, u32 first)
+{
+    u32 g = (n % PH_REPLY_TURN) / PH_REPLY_HOLD, turn = n / PH_REPLY_TURN, s[32];
+    if (!g) {
+        carrier_cells(wire);
+        return;
+    }
+    u32 k = turn / PH_REPLY_TURNS;
+    status_of(s, k * PH_REPLY_TURNS * PH_REPLY_TURN + PH_REPLY_HOLD);
+    packet(wire, (g - 1 + turn % PH_REPLY_TURNS) % PH_REPLY_TURNS, first + k, s);
+}
+/* The schedule before finding 399: blocks 4k + 1 to 4k + 3 carried the three packets of snapshot FIRST + k, latched in
+ * block 4k + 1, and block 4k left Overloop's carrier. No two blocks in a row had the same cells. */
+static void old_dsp_block(u16 *wire, u32 n, u32 first)
+{
+    u32 s[32];
+    if (n % 4 == 0) {
+        carrier_cells(wire);
+        return;
+    }
+    status_of(s, 4 * (n / 4));
     packet(wire, n % 4 - 1, first + n / 4, s);
 }
-/* The ColdFire reads the replies of the blocks in ORDER[0 .. COUNT): one a block (phrase_write_frame). The page shows NO
- * LINK while dkrt_phrase_snapshot says the status is not fresh. Returns the most blocks in a row it said so. */
-static u32 read_blocks(const u32 *order, u32 count, u32 first)
+typedef void (*Schedule)(u16 *, u32, u32);
+/* The ColdFire reads the replies of the blocks in ORDER[0 .. COUNT) as SCHEDULE sends them: one a block
+ * (phrase_write_frame). With TEAR, each copy holds rows 29 to 31 (cells 8 to 13) of block n + TEAR's reply. The page shows
+ * NO LINK while dkrt_phrase_snapshot says the status is not fresh. Returns the most blocks in a row it said so. */
+static u32 read_copies(Schedule schedule, const u32 *order, u32 count, u32 first, int tear)
 {
-    u16 wire[0xabc / 2] = {0};
+    u16 wire[0xabc / 2] = {0}, other[0xabc / 2] = {0};
     u32 out[32], stale = 0, longest = 0;
     for (u32 i = 0; i < count; ++i) {
         ++frame;
-        dsp_block(wire, order[i], first);
+        schedule(wire, order[i], first);
+        if (tear) {
+            schedule(other, (u32)((int)order[i] + tear), first);
+            mix(wire, other, 8, 13);
+        }
         reply(wire);
         stale = dkrt_phrase_snapshot(out, 32) ? 0 : stale + 1;
         if (stale > longest)
             longest = stale;
     }
     return longest;
+}
+static u32 read_blocks(const u32 *order, u32 count, u32 first)
+{
+    return read_copies(dsp_block, order, count, first, 0);
+}
+static void clear_link(void)
+{
+    memset(phrase_control_link, 0, sizeof(phrase_control_link));
+    reply_frame = 0; /* no gap counted before the first snapshot */
 }
 /* Replies read late, twice or swapped, as the device reads them at times while the transport plays (findings 363, 367 and
  * 376). The owner saw NO LINK in RATE's graphic, on and off, while the transport played (2026-12-03): the assembly before
@@ -447,32 +497,26 @@ static void reordered_replies(void)
 {
     u32 out[32];
     enum { BLOCKS = 4000 };
-    /* in order: a snapshot every four blocks, none late, none early */
-    for (u32 i = 0; i < 8; ++i)
-        phrase_control_link[i] = 0;
+    /* in order: the first snapshot whole in block 12 (its third packet), then one every 48 blocks; each packet is read in
+     * the four blocks of its group, and in the two turns after the one that latched it */
+    clear_link();
     frame = 100000;
-    reply_frame = 0; /* no gap counted before the first snapshot */
     for (u32 i = 0; i < BLOCKS; ++i)
         order[i] = i;
-    assert(read_blocks(order, BLOCKS, 1000) <= 4);
-    assert(phrase_control_link[1] == BLOCKS / 4 && phrase_control_link[2] == 0);
-    assert(phrase_control_link[4] == 0 && phrase_control_link[5] == 0 &&
-           phrase_control_link[6] == 4);
-    /* each two replies in turn swapped, both ways the pairs can fall on the four blocks: 1 0 3 2 ... (the first packet,
-     * Overloop's reply, the third, the second) and 2 1 4 3 ... (the second packet, the first, Overloop's reply, the third:
-     * before, no snapshot ever) */
+    assert(read_blocks(order, BLOCKS, 1000) <= 12);
+    assert(phrase_control_link[1] == (BLOCKS - 12 + 47) / 48 && phrase_control_link[2] > 0);
+    assert(phrase_control_link[4] == 0 && phrase_control_link[6] == 48 &&
+           phrase_control_link[7] == 0 && phrase_control_link[8] == 0);
+    /* each two replies in turn swapped, both ways the pairs can fall: 1 0 3 2 ... and 2 1 4 3 ... (before the packets
+     * were held, the second order lost every snapshot of the four-block schedule until finding 392) */
     for (u32 shift = 0; shift < 2; ++shift) {
-        for (u32 i = 0; i < 8; ++i)
-            phrase_control_link[i] = 0;
-        reply_frame = 0;
+        clear_link();
         for (u32 i = 0; i < BLOCKS; ++i)
             order[i] = (i ^ 1) + shift;
         u32 stale = read_blocks(order, BLOCKS, 3000 + 2000 * shift);
-        assert(stale < 16);
-        assert(phrase_control_link[1] >= BLOCKS / 4 - 1 && phrase_control_link[7] == 0);
-        assert(dkrt_phrase_snapshot(out, 32) && out[PH_S_HEARTBEAT / 4] >= BLOCKS - 8);
-        if (shift)
-            assert(phrase_control_link[4] >= BLOCKS / 4 - 1);
+        assert(stale <= 16);
+        assert(phrase_control_link[1] >= (BLOCKS - 12) / 48 && phrase_control_link[7] == 0);
+        assert(dkrt_phrase_snapshot(out, 32) && out[PH_S_HEARTBEAT / 4] >= BLOCKS - 64);
     }
     /* the reply of the block before read again in place of this one, now and then (a reader late by a block, then on
      * time again): every reply comes, some twice, some after the next */
@@ -480,9 +524,7 @@ static void reordered_replies(void)
         x = x * 1103515245u + 12345u;
         order[i] = i && (x >> 16) % 3 == 0 ? i - 1 : i;
     }
-    for (u32 i = 0; i < 8; ++i)
-        phrase_control_link[i] = 0;
-    reply_frame = 0;
+    clear_link();
     assert(read_blocks(order, BLOCKS, 9000) < 64);
     assert(phrase_control_link[5] > 0 && phrase_control_link[7] == 0);
     /* the first packet read again between the second and the third: before, it started the snapshot anew and lost it */
@@ -533,6 +575,36 @@ static void reordered_replies(void)
         reply(wire);
     }
     assert(dkrt_phrase_snapshot(out, 32) && out[PH_S_HEARTBEAT / 4] == 5);
+}
+/* Copies that hold rows 17 to 20 of one block's reply and rows 29 to 31 of another's, in every block: while the transport
+ * played on the owner's DTII nearly every copy of PRISM's packets was such a copy, the snapshots were refused for as long
+ * as it played, and the page said NO LINK (finding 399). With the schedule before, no snapshot came whole for any distance
+ * of 1 to 3 blocks; now each packet is the same in four blocks in a row, so some copies are whole, and each torn one is
+ * dropped by its own check. */
+static void torn_replies(void)
+{
+    u32 out[32];
+    enum { BLOCKS = 4000 };
+    static const int tears[] = {-3, -2, -1, 1, 2, 3};
+    for (u32 i = 0; i < BLOCKS; ++i)
+        order[i] = 64 + i;
+    for (u32 j = 0; j < sizeof(tears) / sizeof(tears[0]); ++j) {
+        clear_link();
+        assert(read_copies(old_dsp_block, order, BLOCKS, 12000 + 200 * j, tears[j]) == BLOCKS);
+        assert(phrase_control_link[1] == 0 && phrase_control_link[8] > BLOCKS / 2);
+        clear_link();
+        assert(read_copies(dsp_block, order, BLOCKS, 14000 + 200 * j, tears[j]) <= 64);
+        assert(phrase_control_link[1] >= (BLOCKS - 64) / 48 && phrase_control_link[7] == 0 &&
+               phrase_control_link[3] == 0 && phrase_control_link[8] > 0);
+        assert(dkrt_phrase_snapshot(out, 32) && out[PH_S_TIME_L / 4] == 7059 &&
+               out[PH_S_HEARTBEAT / 4] >= 64 + BLOCKS - 64);
+    }
+    /* the same copies read in swapped pairs */
+    for (u32 i = 0; i < BLOCKS; ++i)
+        order[i] = 64 + (i ^ 1);
+    clear_link();
+    assert(read_copies(dsp_block, order, BLOCKS, 16000, 2) <= 64);
+    assert(phrase_control_link[7] == 0);
 }
 /* A saved record of format 3 with COUNT values: value i is i + 1 (in range for each), the tracks (if counted) TRACKS. */
 static void store(u32 count, u32 tracks)
@@ -683,6 +755,7 @@ int main(void)
     status_assembly();
     mixed_replies();
     reordered_replies();
+    torn_replies();
     /* The settings are global and survive the owner: every value but HOLD. */
     assert(writes && saved_bytes == 4 + PH_PARAM_COUNT * 4 && saved[2] == 5);
     u32 before[PH_PARAM_COUNT];
