@@ -12,6 +12,7 @@ _rt_transfer:
     R0 = RX_PEAK; COMP(R5,R0); IF EQ JUMP _rt_xpeak;
     R0 = RX_READ; COMP(R5,R0); IF EQ JUMP _re_xread;
     R0 = RX_WRITE; COMP(R5,R0); IF EQ JUMP _re_xwrite;
+    R0 = RX_FEED; COMP(R5,R0); IF EQ JUMP _re_xfeed;
     R0 = RX_UNPIN; COMP(R5,R0); IF EQ JUMP _re_xunpin;
     R0 = RX_ABORT; COMP(R5,R0); IF EQ JUMP _re_xabort;
     R0 = RX_COMMIT; COMP(R5,R0); IF EQ JUMP _re_xcommit;
@@ -27,7 +28,8 @@ _rt_xrange: COMP(R8,R0); IF GT JUMP _re_xfail;
     R12 = PASS R12; IF LE JUMP _re_xfail;
     DM(_re_xgoal) = R12; R8 = R12; R4 = RLY_BEGIN; CALL _relay_pool;
     R0 = PASS R0; IF LT JUMP _re_xfail;
-    DM(_re_xpos) = R0; R1 = DM(_re_xbank); DM(_rt_load) = R1; JUMP _re_xreply;
+    DM(_re_xpos) = R0; R1 = DM(_re_xbank); DM(_rt_load) = R1;
+    R0 = RX_FEED_READY; JUMP _re_xreply;
 _re_xpin:
     R0 = DM(_rt_mode); R0 = PASS R0; IF EQ JUMP _rt_pin_ready;
     R1 = DM(_rt_writer); COMP(R8,R1); IF EQ JUMP _re_xfail;
@@ -117,75 +119,145 @@ _re_xread:
     R0 = PASS R0;
     IF LT JUMP _re_xfail;
     DM(_re_xbase) = R8;
-    R0 = 10;
+    R0 = RX_FRAMES;
     R12 = MIN(R12,R0);
     R12 = PASS R12;
     IF LE JUMP _re_xfail;
     DM(_re_xcount) = R12;
     R0 = 0;
     DM(_re_xidx) = R0;
-_re_xread_word:
+_re_xread_span:
     R4 = RLY_READ_SPAN;
     R8 = RLY_PINNED;
     R12 = DM(_re_xbase);
     R1 = DM(_re_xidx);
     R12 = R12 + R1;
     CALL _relay_pool;
-    R1 = -1;
-    COMP(R0,R1);
+    R2 = -1;
+    COMP(R0,R2);
     IF EQ JUMP _re_xfail;
+    // The pool stops at the physical page, take end, or an unseeded group.
     I0 = R0;
-    R2 = DM(0,I0);
-    R0 = DM(_re_xidx);
-    R1 = LSHIFT R0 BY 2;
-    R3 = _relay_response;
-    R1 = R1 + R3;
-    I0 = R1;
-    DM(3,I0) = R2;
-    R0 = R0 + 1;
-    DM(_re_xidx) = R0;
+    R3 = DM(_re_xidx);
+    R2 = DM(_re_xcount);
+    R2 = R2 - R3;
+    R2 = MIN(R1,R2);
+    R2 = PASS R2;
+    IF LE JUMP _re_xfail;
+    R0 = LSHIFT R3 BY 2;
+    R1 = _relay_response + 12;
+    R0 = R0 + R1;
+    I1 = R0;
+    LCNTR = R2, DO _re_xread_word UNTIL LCE;
+        R0 = DM(I0,M6);
+_re_xread_word: DM(I1,M6) = R0;
+    R0 = R3 + R2;
     R1 = DM(_re_xcount);
     COMP(R0,R1);
-    IF LT JUMP _re_xread_word;
+    DM(_re_xidx) = R0;
+    IF LT JUMP _re_xread_span;
     JUMP _re_xreply;
+_re_xfeed:
+    R0 = DM(_rt_load);
+    R0 = PASS R0;
+    IF LT JUMP _re_xfail;
+    // Hash the complete request before touching the writer. A mixed frame can
+    // carry a valid sequence in both header positions but damaged PCM.
+    R0 = RX_FEED_FRAMES;
+    COMP(R12,R0);
+    IF GT JUMP _re_xfeed_retry;
+    R12 = PASS R12;
+    IF LE JUMP _re_xfeed_retry;
+    R0 = DM(_re_xseq);
+    R1 = LSHIFT R0 BY 5;
+    R0 = R1 - R0;
+    R0 = R0 + R8;
+    R1 = LSHIFT R0 BY 5;
+    R0 = R1 - R0;
+    R0 = R0 + R12;
+    I1 = _relay_request + 20;
+    LCNTR = R12, DO _re_xfeed_check UNTIL LCE;
+        R1 = LSHIFT R0 BY 5;
+        R1 = R1 - R0;
+        R2 = DM(I1,M6);
+_re_xfeed_check: R0 = R1 + R2;
+    R1 = DM(RX_FEED_CHECK,I4);
+    COMP(R0,R1);
+    IF NE JUMP _re_xfeed_retry;
 _re_xwrite:
     R0 = DM(_rt_load);
     R0 = PASS R0;
     IF LT JUMP _re_xfail;
-    R1 = DM(_re_xpos);
-    COMP(R1,R8);
-    IF NE JUMP _re_xfail;
-    R0 = 10;
+    R8 = PASS R8;
+    IF LT JUMP _re_xfail;
+    R0 = RX_FRAMES;
     COMP(R12,R0);
     IF GT JUMP _re_xfail;
     R12 = PASS R12;
     IF LE JUMP _re_xfail;
-    R0 = R8 + R12;
     R1 = DM(_re_xgoal);
-    COMP(R0,R1);
+    R1 = R1 - R12;
+    COMP(R8,R1);
     IF GT JUMP _re_xfail;
+    R1 = DM(_re_xpos);
+    COMP(R1,R8);
+    IF EQ JUMP _re_xwrite_at_cursor;
+    // A replayed or out-of-order burst packet reports the next needed offset.
+    R0 = RX_FEED;
+    COMP(R5,R0);
+    IF EQ JUMP _re_xfeed_reply;
+    JUMP _re_xfail;
+_re_xwrite_at_cursor:
     DM(_re_xcount) = R12;
     R0 = 0;
     DM(_re_xidx) = R0;
-_re_xwrite_word:
-    R0 = DM(_re_xidx);
-    R0 = LSHIFT R0 BY 2;
-    R1 = _relay_request;
+_re_xwrite_span:
+    R4 = RLY_ACQUIRE;
+    CALL _relay_pool;
+    R2 = -1;
+    COMP(R0,R2);
+    IF EQ JUMP _re_xabort_fail;
+    I1 = R0;
+    R3 = DM(_re_xidx);
+    R2 = DM(_re_xcount);
+    R2 = R2 - R3;
+    R8 = MIN(R1,R2);
+    R8 = PASS R8;
+    IF LE JUMP _re_xabort_fail;
+    R0 = LSHIFT R3 BY 2;
+    R1 = _relay_request + 20;
     R0 = R0 + R1;
     I0 = R0;
-    R8 = DM(5,I0);
-    R4 = RLY_APPEND;
+    LCNTR = R8, DO _re_xwrite_word UNTIL LCE;
+        R0 = DM(I0,M6);
+_re_xwrite_word: DM(I1,M6) = R0;
+    R0 = R3 + R8;
+    DM(_re_xidx) = R0;
+    R4 = RLY_PUBLISH;
     CALL _relay_pool;
     R0 = PASS R0;
     IF LT JUMP _re_xabort_fail;
     DM(_re_xpos) = R0;
     R0 = DM(_re_xidx);
-    R0 = R0 + 1;
-    DM(_re_xidx) = R0;
     R1 = DM(_re_xcount);
     COMP(R0,R1);
-    IF LT JUMP _re_xwrite_word;
+    IF LT JUMP _re_xwrite_span;
+    R1 = RX_FEED;
+    COMP(R5,R1);
+    IF EQ JUMP _re_xfeed_reply;
     JUMP _re_xreply;
+_re_xfeed_reply:
+    R0 = DM(_re_xpos);
+    JUMP _re_xreply;
+_re_xfeed_retry:
+    R0 = DM(_re_xpos);
+    CALL _re_xreply;
+    // Keep reporting the last good offset, but accept a fresh copy of this id.
+    I4 = _relay_request;
+    R0 = 0;
+    DM(1,I4) = R0;
+    DM(_re_xseq) = R0;
+    RTS;
 
 _re_xcommit:
     R8 = DM(_rt_load); R8 = PASS R8; IF LT JUMP _re_xfail;

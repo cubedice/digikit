@@ -3,6 +3,7 @@
  * that failure never commits a replacement or clears dirty state. */
 #include "../src/files.h"
 #include "dk_fw_storage.h"
+#include "../../../../sdk/dsp/contract/dk_relay_track.inc"
 #include "../../../../sdk/dsp/contract/dk_relay_transfer.inc"
 #include <assert.h>
 #include <stdio.h>
@@ -11,16 +12,21 @@
 typedef uint32_t u32;
 typedef uint8_t u8;
 extern void relay_write_frame(uintptr_t, u32);
-enum { N = 4800 };
+enum { N = 4800, RECALL_FRAMES = 4 * 48000 };
 static struct Entry {
     char path[50];
-    u8 bytes[64 + N * 4 + 16];
+    u8 bytes[64 + RECALL_FRAMES * 4 + 16];
     unsigned used;
 } files[16];
 static int nf, active = -1, reader, read_at, fail_write, busy_write;
 static int (*work)(void *);
 static void (*finish)(void *, int);
-static u32 pcm[N], loaded[N], staging[N], read_count, write_count, target, expected, dirty = 1;
+static u32 pcm[RECALL_FRAMES], loaded[RECALL_FRAMES], staging[RECALL_FRAMES];
+static u32 response[14], read_count, write_count, target, expected, dirty = 1;
+static unsigned burst_capable, control_pending, control_frames, abort_count, commit_count;
+static unsigned link_clock;
+enum { DROP_FEED = 1, TEAR_PCM_REPLIES = 2, MUTE_FEED_REPLIES = 4, REORDER_READ = 8 };
+static unsigned dropped, replayed, torn, reordered;
 static uint16_t tx[100], rx[1400];
 u32 dkrt_irq_mask(void)
 {
@@ -37,8 +43,12 @@ int rtm_load_current(unsigned track)
 }
 int rtm_write_command(volatile uint16_t *dst)
 {
-    (void)dst;
-    return 0;
+    if (!control_pending)
+        return 0;
+    dst[0] = (uint16_t)RT_MAGIC;
+    dst[2] = RT_MAGIC >> 16;
+    ++control_frames;
+    return 1;
 }
 void dkrt_io_wake(int id)
 {
@@ -68,7 +78,7 @@ int dkrt_image_file_create(void *f, u32 root, const u8 *p, u32 size, const u8 *h
 {
     (void)f;
     (void)hash;
-    assert(root == 1 && !flags && size <= 64 + N * 4 && active < 0);
+    assert(root == 1 && !flags && size <= 64 + RECALL_FRAMES * 4 && active < 0);
     for (int i = 0; i < nf; i++)
         if (!strcmp((const char *)p, files[i].path))
             return -18;
@@ -151,6 +161,12 @@ static void reply(unsigned i, u32 v)
     rx[k] = v;
     rx[k + 1] = v >> 16;
 }
+static void send_reply(const u32 words[14], unsigned torn)
+{
+    for (unsigned i = 0; i < 14; ++i)
+        reply(i, words[i] ^ (i == 13 ? torn : 0));
+    relay_files_reply(rx);
+}
 static unsigned peak_batches, partial_scans, pcm_frames = N;
 static unsigned quantize(int v)
 {
@@ -172,99 +188,246 @@ static unsigned stereo_envelope(unsigned a, unsigned end)
     }
     return quantize(lo) | quantize(hi) << 8;
 }
-static void run(void)
+static void peer_request(void)
 {
-    for (unsigned tick = 0; tick < 40000; tick++) {
-        awoken = 0;
-        int s = work(0);
-        if (relay_files.action == RF_SCAN && relay_files.progress &&
-            2 * relay_files.progress < relay_files.total) {
-            unsigned slot = relay_files.slot, revision = relay_files.revision;
-            const struct RelayOverview *partial = rtm_wave_pending(slot, revision, pcm_frames);
-            assert(partial && partial->peaks[0] != RELAY_WAVE_EMPTY &&
-                   partial->peaks[RELAY_WAVE_BINS - 1] == RELAY_WAVE_EMPTY);
-            assert(!rtm_wave_pending(slot ^ 1, revision, pcm_frames) &&
-                   !rtm_wave_pending(slot, revision + 1, pcm_frames));
-            ++partial_scans;
+    assert(wire(0) == RX_MAGIC && wire(1) == wire(15));
+    response[0] = RX_REPLY;
+    response[1] = wire(1);
+    u32 op = wire(2), a = wire(3), b = wire(4), result = 0;
+    if (op == RX_PIN) {
+        response[3] = a + 1;
+        response[4] = 16;
+        result = pcm_frames;
+    } else if (op == RX_READ) {
+        assert(a + b <= pcm_frames && b <= RX_FRAMES);
+        for (unsigned i = 0; i < b; i++)
+            response[3 + i] = pcm[a + i];
+        result = b;
+        read_count++;
+    } else if (op == RX_PEAKS) {
+        assert(b && b <= 10);
+        ++peak_batches;
+        for (unsigned i = 0; i < b; ++i) {
+            unsigned limit = wire(5 + i);
+            assert(a < limit && limit <= pcm_frames);
+            response[3 + i] = stereo_envelope(a, limit);
+            a = limit;
         }
-        if (s <= 0) {
-            finish(0, s);
-            return;
-        }
-        if (s == 1)
-            continue;
-        relay_write_frame((uintptr_t)tx, 0);
-        if (!wire(0)) {
-            for (unsigned i = 0; !awoken && i < 32; ++i) {
-                relay_write_frame((uintptr_t)tx, 0);
-                relay_files_tick();
-            }
-            assert(awoken);
-            continue;
-        }
-        assert(wire(0) == RX_MAGIC && wire(1) == wire(15));
-        reply(0, RX_REPLY);
-        reply(1, wire(1));
-        u32 op = wire(2), a = wire(3), b = wire(4), result = 0;
-        if (op == RX_PIN) {
-            reply(3, a + 1);
-            reply(4, 16);
-            result = pcm_frames;
-        } else if (op == RX_READ) {
-            assert(a + b <= pcm_frames && b <= 10);
-            for (unsigned i = 0; i < b; i++)
-                reply(3 + i, pcm[a + i]);
-            result = b;
-            read_count++;
-        } else if (op == RX_PEAKS) {
-            assert(b && b <= 10);
-            ++peak_batches;
-            for (unsigned i = 0; i < b; ++i) {
-                unsigned limit = wire(5 + i);
-                assert(a < limit && limit <= pcm_frames);
-                reply(3 + i, stereo_envelope(a, limit));
-                a = limit;
-            }
-            result = b;
-        } else if (op == RX_PEAK) {
-            assert(a + b <= pcm_frames && b && b <= RX_PEAK_FRAMES);
-            reply(3, stereo_envelope(a, a + b));
-            result = b;
-        } else if (op == RX_UNPIN) {
-            if (b)
-                dirty = 0;
-        } else if (op == RX_LOAD) {
-            target = a;
-            expected = b;
-            write_count = 0;
-        } else if (op == RX_WRITE) {
-            assert(a == write_count && b <= 10);
+        result = b;
+    } else if (op == RX_PEAK) {
+        assert(a + b <= pcm_frames && b && b <= RX_PEAK_FRAMES);
+        response[3] = stereo_envelope(a, a + b);
+        result = b;
+    } else if (op == RX_UNPIN) {
+        if (b)
+            dirty = 0;
+    } else if (op == RX_LOAD) {
+        target = a;
+        expected = b;
+        write_count = 0;
+        result = burst_capable ? RX_FEED_READY : 0;
+    } else if (op == RX_WRITE || op == RX_FEED) {
+        assert(b && a + b <= expected && b <= (op == RX_FEED ? RX_FEED_FRAMES : RX_FRAMES));
+        if (op == RX_FEED) {
+            assert(burst_capable);
+            u32 check = (wire(1) * 31 + a) * 31 + b;
+            for (unsigned i = 0; i < b; ++i)
+                check = check * 31 + wire(5 + i);
+            assert(check == wire(RX_FEED_CHECK));
+        } else
+            assert(a == write_count);
+        if (a == write_count)
             for (unsigned i = 0; i < b; i++)
                 staging[write_count++] = wire(5 + i);
-            result = b;
-        } else if (op == RX_COMMIT) {
-            assert(write_count == expected);
-            memcpy(loaded, staging, N * 4);
-        } else
-            assert(op == RX_ABORT);
-        reply(2, result);
-        u32 check = wire(1);
-        for (unsigned i = 2; i < 13; ++i) {
-            unsigned row = i < 8 ? 17 + i / 2 : 29 + (i - 8) / 2;
-            unsigned k = (0x1c + 0x54 * row + 0x44 + (i & 1) * 4) / 2;
-            check = check * 31 + (rx[k] | ((u32)rx[k + 1] << 16));
+        result = op == RX_FEED ? write_count : b;
+    } else if (op == RX_COMMIT) {
+        assert(write_count == expected);
+        memcpy(loaded, staging, write_count * 4);
+        ++commit_count;
+    } else {
+        assert(op == RX_ABORT);
+        ++abort_count;
+    }
+    response[2] = result;
+    u32 check = response[1];
+    for (unsigned i = 2; i < 13; ++i)
+        check = check * 31 + response[i];
+    response[13] = check;
+}
+static void check_partial_scan(void)
+{
+    if (relay_files.action != RF_SCAN || !relay_files.progress ||
+        2 * relay_files.progress >= relay_files.total)
+        return;
+    unsigned slot = relay_files.slot, revision = relay_files.revision;
+    const struct RelayOverview *partial = rtm_wave_pending(slot, revision, pcm_frames);
+    assert(partial && partial->peaks[0] != RELAY_WAVE_EMPTY &&
+           partial->peaks[RELAY_WAVE_BINS - 1] == RELAY_WAVE_EMPTY);
+    assert(!rtm_wave_pending(slot ^ 1, revision, pcm_frames) &&
+           !rtm_wave_pending(slot, revision + 1, pcm_frames));
+    ++partial_scans;
+}
+// Model co-resident PRISM and Overloop using reply beats 0–7. File replies
+// use beats 8–15, with a control snapshot occupying 12–15 if its latch at
+// beat 12 saw an idle or control request, or on every fourth turn. The
+// ColdFire consumes the previous DSP reply and sends its next frame in
+// the same interrupt. The woken worker runs after that interrupt.
+static unsigned run_link(unsigned controls, unsigned faults)
+{
+    unsigned previous_reply = 0, response_op = 0, response_offset = 0;
+    unsigned tear_until = 0, hold_state = 0, hold_offset = 0;
+    unsigned control_held = 0;
+    u32 held_reply[14];
+    control_pending = controls;
+    for (unsigned block = 0; block < RECALL_FRAMES * 2; ++block) {
+        if (previous_reply) {
+            unsigned pcm_reply = response_op == RX_READ || response_op == RX_FEED;
+            if ((faults & TEAR_PCM_REPLIES) && !tear_until && pcm_reply)
+                tear_until = block + 32;
+            if (block < tear_until) {
+                send_reply(response, 1);
+                assert(!awoken);
+                ++torn;
+            } else if ((faults & REORDER_READ) && response_op == RX_READ && hold_state == 0) {
+                hold_offset = response_offset;
+                memcpy(held_reply, response, sizeof(held_reply));
+                hold_state = 1;
+            } else if (hold_state == 2) {
+                send_reply(held_reply, 0);
+                hold_state = 3;
+                ++reordered;
+            } else {
+                // Check that the bad copy by itself cannot complete an exchange.
+                send_reply(response, 1);
+                assert(!awoken);
+                send_reply(response, 0);
+                if (hold_state == 1 && response_op == RX_READ && response_offset > hold_offset)
+                    hold_state = 2;
+            }
         }
-        reply(13, check ^ 1);
-        relay_files_reply(rx);
-        assert(!awoken);
-        reply(13, check);
-        relay_files_reply(rx);
-        assert(awoken);
+        relay_write_frame((uintptr_t)tx, 0);
+        unsigned beat = ++link_clock & 15;
+        unsigned file = wire(0) == RX_MAGIC;
+        if (beat == 12)
+            control_held = !file || !(link_clock & 0x30);
+        previous_reply = 0;
+        if (file) {
+            unsigned op = wire(2);
+            if ((faults & DROP_FEED) && op == RX_FEED && wire(3) == RX_FEED_FRAMES && !dropped)
+                ++dropped;
+            else {
+                if (wire(1) != response[1]) {
+                    if (dropped && op == RX_FEED && wire(3) == RX_FEED_FRAMES)
+                        ++replayed;
+                    peer_request();
+                    response_op = op;
+                    response_offset = wire(3);
+                }
+                previous_reply = beat >= 8 && (beat < 12 || !control_held) &&
+                                 (!(faults & MUTE_FEED_REPLIES) || response_op != RX_FEED);
+            }
+        }
+        relay_files_tick();
+        if (!awoken)
+            continue;
+        awoken = 0;
+        int s;
+        do {
+            s = work(0);
+            check_partial_scan();
+        } while (s == 1);
+        if (s <= 0) {
+            control_pending = 0;
+            finish(0, s);
+            return block + 1;
+        }
     }
     assert(0);
+    return 0;
 }
-int main(void)
+static void run(void)
 {
+    (void)run_link(0, 0);
+}
+static void align_link(void)
+{
+    // Choose the same phase of the carrier when timing each operation.
+    while (link_clock & 63) {
+        relay_write_frame((uintptr_t)tx, 0);
+        ++link_clock;
+    }
+}
+static void recall_native(unsigned caps, unsigned controls, unsigned faults, unsigned *blocks)
+{
+    burst_capable = caps;
+    control_frames = 0;
+    align_link();
+    assert(relay_file_start(RF_LOAD, 6, 2, 1, 0, 5));
+    *blocks = run_link(controls, faults);
+    assert((control_frames > 0) == (controls > 0));
+}
+static void check_benchmark_pcm(void)
+{
+    assert(expected == RECALL_FRAMES && target == 6);
+    assert(!memcmp(pcm, loaded, RECALL_FRAMES * 4));
+}
+static void benchmark(int legacy_only)
+{
+    for (unsigned i = 0; i < RECALL_FRAMES; ++i)
+        pcm[i] = (i * UINT32_C(2654435761)) ^ (i << 16);
+    pcm_frames = RECALL_FRAMES;
+    fail_write = 0;
+    unsigned before_files = nf;
+    align_link();
+    assert(relay_file_start(RF_SAVE, 2, 2, 1, 0, 5));
+    unsigned saved = run_link(0, 0);
+    assert(relay_files.state == RF_SAVED && (unsigned)nf == before_files + 1);
+
+    unsigned legacy, fast, impaired, timed_out;
+    recall_native(0, 0, 0, &legacy);
+    assert(relay_files.state == RF_LOADED);
+    check_benchmark_pcm();
+    if (legacy_only) {
+        printf("RELAY 4 s tape, blocks: legacy save %u, legacy recall %u\n", saved, legacy);
+        return;
+    }
+    recall_native(1, 0, 0, &fast);
+    if (relay_files.state != RF_LOADED || fast >= legacy)
+        fprintf(stderr, "RELAY recall failed speed check: state=%u legacy=%u fast=%u frames=%u\n",
+                relay_files.state, legacy, fast, write_count);
+    assert(relay_files.state == RF_LOADED && fast < legacy);
+    check_benchmark_pcm();
+    recall_native(1, 1, DROP_FEED | TEAR_PCM_REPLIES, &impaired);
+    assert(relay_files.state == RF_LOADED && dropped == 1 && replayed && torn);
+    check_benchmark_pcm();
+    unsigned committed = commit_count, aborted = abort_count;
+    recall_native(1, 0, MUTE_FEED_REPLIES, &timed_out);
+    assert(relay_files.state == RF_FAILED && abort_count == aborted + 1 &&
+           commit_count == committed);
+    check_benchmark_pcm();
+    unsigned recall_torn = torn;
+
+    // Advance onto a separate filename, and check the whole saved payload even
+    // when later packets arrive ahead of an earlier one.
+    align_link();
+    assert(relay_file_start(RF_SAVE, 3, 3, 1, 0, 5));
+    unsigned save_impaired = run_link(1, TEAR_PCM_REPLIES | REORDER_READ);
+    assert(relay_files.state == RF_SAVED && (unsigned)nf == before_files + 2);
+    assert(reordered == 1 && torn > recall_torn);
+    const u8 *saved_pcm = files[nf - 1].bytes + 64;
+    assert(files[nf - 1].used == 64 + 4 * RECALL_FRAMES + 16);
+    for (unsigned i = 0; i < RECALL_FRAMES; ++i) {
+        const u8 *p = saved_pcm + 4 * i;
+        u32 v = ((u32)p[0] << 24) | ((u32)p[1] << 16) | ((u32)p[2] << 8) | p[3];
+        assert(v == pcm[i]);
+    }
+    printf("RELAY 4 s tape, blocks: save %u, legacy recall %u, fast recall %u, "
+           "contended/retried save %u, contended/retried recall %u, unacknowledged recall %u\n",
+           saved, legacy, fast, save_impaired, impaired, timed_out);
+}
+int main(int argc, char **argv)
+{
+    assert(argc == 1 || (argc == 2 && !strcmp(argv[1], "--legacy-timing")));
     for (int i = 0; i < N; i++) {
         short l = (short)(i % 9 - 4);
         short r = (short)-l;
@@ -360,5 +523,6 @@ int main(void)
     assert(relay_file_start(RF_LOAD, 0, 1, 1, 0, 5));
     run();
     assert(relay_files.state == RF_FAILED && target == 2 && !memcmp(pcm, loaded, N * 4));
+    benchmark(argc == 2);
     puts("RELAY native FULL, HITS, recall and failure recovery passed");
 }

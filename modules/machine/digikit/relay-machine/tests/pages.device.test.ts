@@ -3,17 +3,18 @@ import { frameRows, pollUntil } from '@digi/test-support';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { inspectFxBoot, shot, withPreparedFxSession } from '@digi/regression/runtime/fx-session.ts';
 import { dspBytes, dspWords } from '@digi/regression/runtime/dsp-state.ts';
-import { pickSine, REDRAW } from '@digi/regression/runtime/panel-waits.ts';
+import { pickSine, REDRAW, viewChange } from '@digi/regression/runtime/panel-waits.ts';
 import { word } from '@digi/regression/runtime/guest-access.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { loadedServiceSymbols } from '@digi/regression/runtime/loaded-service-symbols.ts';
 import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
+import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 
 describeOn('dt2','RELAY track SRC pages',()=>{
   const id='digikit/relay-machine';
   const ctx=withPreparedFxSession('dt2','RELAY track SRC controls',{
     image:{name:'relay-track', modules:['core/relay-track','core/health','core/input'],
-      inventory:[id],symbols:['DKRT_BOOT','fx.rows','_relay_status'],policy:'settings'},
+      inventory:[id],symbols:['DKRT_BOOT','fx.rows','_relay_status','ip_sa_info'],policy:'fx-routes'},
     usedCard:true,initial:'empty',presets:{empty:{seedProject:true,selection:['modules/m0.dkm']}}
   });
   async function selectRelay() {
@@ -445,6 +446,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     const revision=(await status())[9];
     await tap('PUSH G');
     expect((await status())[9],'pressing LEN on WAVE preserves the take').toBe(revision);
+
     await tap('SRC');
     const clearMessage=async()=>(await screenRows()).slice(35,40).some(row=>row.slice(57,82).includes('1'));
     const askToClear=()=>rt.ui.tap('PUSH G',{until:{
@@ -460,6 +462,139 @@ describeOn('dt2','RELAY track SRC pages',()=>{
       what:'YES clears the selected track and releases its tape',withinMs:1500}});
     expect(await motor(),'clearing leaves a blank, stopped tape').toBe(0);
   },240000);
+
+  test('saves a recorded tape and recalls it through the stock project Temp pattern',async()=>{
+    const {plan,session,rt,tap}=await selectRelay();
+    const status=()=>dspWords(session,planSymbol(plan,'_relay_status'),14);
+    const trackRow=planSymbol(plan,'_rtm_tracks')+12*64;
+    const motor=async()=>(await dspWords(session,trackRow+3*4,1))[0]!;
+    const transport=(key: 'PLAY'|'STOP', what: string)=>rt.ui.tap(key,{
+      until:{state:motor,done:playing=>playing===(key==='PLAY'?1:0),what,withinMs:1500},
+    });
+    await tap('AMP');
+    await tap('SRC');
+    await rt.ui.tap('TRIG 1',{held:'PUSH A',until:{drained:true}});
+    // Set the fixture's master length to four steps, as in the WAVE case.
+    const pattern=(await session.client.memPeek(0x4316501c))!;
+    await session.client.call('mem.cf.write',{addr:pattern+0x1db74,hex:'0004'});
+    await session.client.call('mem.cf.write',{addr:0x43165130,hex:'0004'});
+    await rt.ui.tap('PUSH E',{until:{
+      state:status,done:s=>(s[2]!&31)===17,withinMs:500,what:'arm track 13 before playback',
+    }});
+    await rt.ui.tap('PLAY',{until:{
+      state:status,done:s=>(s[2]!&31)===1,withinMs:1500,what:'transport starts RELAY capture',
+    }});
+    await tap('TRIG 1',100);
+    await rt.ui.tap('TRIG 13',{held:'TRK',until:{drained:true}});
+    const recorded=await pollUntil(rt.clock,status,
+      s=>(s[2]!&15)===0 && (s[4]!&255)===12 && s[5]!>0 && (s[11]!>>>8)===4,
+      {withinMs:2500,message:'RELAY has a four-step tape to save'});
+    await transport('STOP','stop the recorded tape before saving');
+    const relaySymbol=await loadedServiceSymbols(session,plan,['relay']);
+    const fileState=()=>word(session,relaySymbol('relay_files'));
+    await pollUntil(rt.clock,fileState,s=>s===5,
+      {withinMs:2500,message:'RELAY completed its overview of the new recording'});
+    console.info('RELAY project save: recorded tape', recorded[5]);
+
+    // Project Save uses the same stock Sound serializer as preset Save. The first
+    // Save starts the tape file job, and the second stores the completed reference.
+    const {device,firmware}=session.options;
+    const saveReturn=portAnchorAddress(device,firmware,'cf.project.site.save_exit')+8;
+    const completedSaves=async()=>{
+      const {probes}=await session.client.call<{
+        probes:{label:string;hits:{stack:(string|null)[]}[]}[]
+      }>('pc.probe.report');
+      const hits=probes.find(p=>p.label==='save-return')?.hits ?? [];
+      return hits.filter(hit=>Number(hit.stack[2])===0x80).length;
+    };
+    const startSave=async()=>{
+      await rt.ui.tap('SETTINGS',{held:'FUNC',until:viewChange('project save dialog')});
+      await rt.ui.tap('YES',{until:viewChange('project slot or save confirmation')});
+      await rt.ui.tap('YES',{until:{drained:true}});
+    };
+    const mainDepth=(await rt.ui.stack()).length;
+    const saveDialogClosed=()=>rt.ui.wait({
+      view:now=>now.length<=mainDepth,withinMs:10_000,what:'the stock project save returns to the track',
+    });
+    const savedReference=()=>word(session,planSymbol(plan,'ip_sa_info')+3*4);
+    const dirty=async()=>Boolean((await status())[10]! & (1<<(16+12)));
+    expect(await dirty(),'the captured take has not been saved yet').toBe(true);
+    await session.client.call('pc.probe.set',{
+      keep:16,probes:[{pc:saveReturn,label:'save-return',stack:3}],
+    });
+    try {
+      await startSave();
+      await pollUntil(rt.clock,
+        async () => ({state:await fileState(), dirty:await dirty(), temp:await completedSaves()}),
+        s => s.state === 2 && !s.dirty && s.temp > 0,
+        {withinMs:15_000, message:'the native save creates the tape file and closes Temp'});
+      console.info('RELAY project save: tape file complete');
+      await saveDialogClosed();
+      const before=await savedReference();
+      const previousSaves=await completedSaves();
+      await startSave();
+      await pollUntil(rt.clock,
+        async () => ({references:await savedReference(), temp:await completedSaves()}),
+        s => s.references > before && s.temp > previousSaves,
+        {withinMs:10_000, message:'the repeated save serializes the tape reference to Temp'});
+      console.info('RELAY project save: stock tape reference saved');
+      await saveDialogClosed();
+    } finally {
+      await session.client.call('pc.probe.set',{probes:[]});
+    }
+    await tap('AMP');
+    await tap('SRC');
+    await tap('SRC');
+    const revision=(await status())[9];
+    // The DSP clear and the ColdFire Sound reassociation run at different times.
+    const binding=relaySymbol('binding')+12*136;
+    const activeTake=()=>word(session,binding+16);
+    expect(await activeTake(),'the active Sound references the saved take').toBeGreaterThan(0);
+    const clearMessage=async()=>{
+      const frame=await session.client.framebufferGet({data:true});
+      const rows=frameRows(Buffer.from(frame.data_b64!, 'base64'),0).match(/.{128}/g)!;
+      return rows.slice(35,40).some(row=>row.slice(57,82).includes('1'));
+    };
+    await rt.ui.tap('PUSH G',{until:{
+      state:clearMessage,done:visible=>visible,what:'SETUP G opens the tape clear dialog',
+    }});
+    await rt.ui.tap('YES',{until:{
+      state:status,done:s=>s[5]===0 && s[9]!==revision,withinMs:1500,
+      what:'remove the RAM copy so the reload has to read the file',
+    }});
+    await rt.ui.wait({state:activeTake,done:take=>take===0,withinMs:1500,
+      what:'the cleared Sound no longer owns the saved take'});
+    console.info('RELAY project save: RAM copy cleared');
+    const clearedRevision=(await status())[9];
+    const loadedReference=()=>word(session,planSymbol(plan,'ip_sa_info')+4*4);
+    const beforeReload=await loadedReference();
+    await rt.ui.tap('NO',{held:'FUNC',until:{drained:true}});
+    try {
+      await pollUntil(rt.clock,
+        async()=>({row:await status(),references:await loadedReference()}),
+        ({row,references})=>references>beforeReload && (row[4]! & 255)===12 &&
+          row[5]===recorded[5] && row[9]!==clearedRevision && (row[11]!>>>8)===4 &&
+          (row[10]! & (1<<(16+12)))===0,
+        {withinMs:15_000,message:'the native Temp reload restores the complete tape from +Drive'});
+    } catch (error) {
+      console.info('RELAY recall state',{
+        saved:await activeTake(),file:await fileState(),beforeReload,
+        pending:await word(session,binding+24),
+        received:await dspWords(session,planSymbol(plan,'_relay_response'),5),
+      });
+      throw error;
+    }
+    expect((await status())[11]!>>>8,'the recalled tape retains its captured step grid').toBe(4);
+    expect(await motor(),'a recalled tape stays parked').toBe(0);
+    await session.client.call('pcm.tap',{action:'start'});
+    await transport('PLAY','the recalled tape starts with the stock transport');
+    await pollUntil(rt.clock,
+      ()=>session.client.call<{peak:number}>('pcm.tap',{action:'report'}),
+      next=>next.peak>0.001,{
+        withinMs:Math.ceil(recorded[5]!/48)+500,intervalMs:50,message:'the recalled recording plays audible audio',
+      });
+    await transport('STOP','the recalled tape parks again');
+  },180000);
   test('routes stock feedback modulation to the tape while preserving SETUP input boost',async()=>{
     const {plan,artifacts,session,rt,tap,want}=await selectRelay();
     const turn=(enc:string,n:number)=>rt.ui.turn(enc,n,{until:{ms:130,why:REDRAW}});
