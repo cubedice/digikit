@@ -23,7 +23,7 @@ IMAGE_OBJECT = (
 SERVICE_OBJECT = REPO_ROOT / "services/track-keyboard/dks/build/track-keyboard.dko.json"
 
 
-def plan_of(tmp_path, modules):
+def plan_of(tmp_path, *selection):
     if not FIRMWARE.exists():
         pytest.skip("DTII 1.17 firmware required")
     out = tmp_path / "image.syx"
@@ -35,8 +35,7 @@ def plan_of(tmp_path, modules):
             "apply",
             "--firmware",
             str(FIRMWARE),
-            "--modules",
-            ",".join(modules),
+            *selection,
             "-o",
             str(out),
             "--plan",
@@ -58,7 +57,7 @@ def defined(obj):
 
 
 def test_the_track_keyboard_links_without_canopys_host_and_has_its_tick(tmp_path):
-    plan = plan_of(tmp_path, ["core/track-keyboard", "core/health"])
+    plan = plan_of(tmp_path, "--modules", "core/track-keyboard,core/health")
     assert "core/instrument-play" not in ids(plan)
     assert {"core/keyboard-panel", "core/midi-events"} <= ids(plan)
     ticks = [i["name"] for i in plan["info"] if i["kind"] == TICK_KIND]
@@ -100,21 +99,15 @@ def test_the_service_file_needs_no_service_of_canopys(tmp_path):
     assert "machines" not in services
 
 
-def test_the_hardware_set_has_the_track_keyboard_and_canopys_host(tmp_path):
-    # The owner's set on the hardware (docs/plans/upstream-merge-1124/README.md): it applies, so it fits. The 128 KiB that this test
-    # kept free before the upstream merge was the merge's room; the merge used it, and the arena/image divider now sets the rest.
-    sets = (REPO_ROOT / "devices/digitakt-ii.toml").read_text()
-    line = next(
-        row
-        for row in sets.splitlines()
-        if row.startswith("canopy-overloop-prism-relay = ")
-    )
-    plan = plan_of(tmp_path, json.loads(line.split("=", 1)[1]))
+def test_the_full_hardware_set_links_the_instruments_and_rattle(tmp_path):
+    plan = plan_of(tmp_path, "--set", "canopy-overloop-prism-relay")
     assert {
         "core/track-keyboard",
         "core/keyboard-panel",
         "core/instrument-play",
         "core/relay-track",
+        "core/rattle",
     } <= ids(plan)
+    assert {"rattle_fx", "boot_need_fx"} <= {entry["name"] for entry in plan["info"]}
     used, size = plan["regions"]["cf.expansion"]
     assert used <= size
