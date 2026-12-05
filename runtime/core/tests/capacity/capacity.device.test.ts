@@ -168,7 +168,9 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
     async () => {
       await rig.first();
       const g = geometryOf(rig.device, rig.plan);
-      const fTotal = g.arenaFree - moduleBlock(CODE) - 16 - COLLECT_BLOCK; // the block of F is its payload rounded up and the header: it takes the rest but the `Collect` block
+      // R contains only the two-instruction stub. F has BSS, so its code occupies the full cache line.
+      const stubCodeBytes = 4;
+      const fTotal = g.arenaFree - moduleBlock(stubCodeBytes) - ARENA_HDR - COLLECT_BLOCK;
       const entries = await synthEntries(rig, 'arena', [
         { spec: { name: 'cap/a-r' }, want: LOADED },
         { spec: { name: 'cap/a-f', bss: fTotal - RECORD_BYTES - CODE }, want: LOADED },
