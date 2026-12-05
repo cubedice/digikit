@@ -152,12 +152,7 @@ impl Pending {
     }
     unsafe fn discard(&mut self, result: i32) {
         // Only before admission or after release_memory, never on uncertainty.
-        let st = crate::package::resident::state::st();
-        crate::package::resident::arena::free(dkrt_abi::dev_addr::DevAddr::new(
-            st.modules[self.rec].base,
-        ));
-        st.modules[self.rec].used = 0;
-        (*crate::package::resident::state::menus())[self.rec] = 0;
+        crate::package::loader::discard_v2(self.rec);
         self.report(result);
         crate::package::invariants::check();
     }

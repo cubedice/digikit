@@ -178,7 +178,6 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
         ['DKRT_BOOT'],
         {
           modules: ['core/health'],
-          timeoutMs: 90_000,
         },
       );
       await session.client.firmwareLoad({
@@ -200,7 +199,6 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
         ['DKRT_BOOT'],
         {
           modules: ['core/track-keyboard', 'core/health'],
-          timeoutMs: 90_000,
         },
       );
       await session.client.firmwareLoad({

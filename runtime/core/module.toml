@@ -1,6 +1,6 @@
 [module]
 id = "core/runtime"
-version = "0.16.0"
+version = "0.17.0"
 name = "digikit runtime"
 category = "core"
 role = "runtime"
@@ -22,17 +22,17 @@ optional_anchors = ["cf.link.site.block_isr.counter_lit", "cf.samples.fn.worker.
 "dn2-1.12" = "experimental"
 "st-1.42" = "experimental"
 
-# The ColdFire runtime uses the firmware heap for its module arena and package block when the device enables it.
-# Static devices use DKRT_RESERVE in BSS. The staging buffer is in BSS on every device, so patchkit reserves these bytes with the code and no other
-# static object can overlap them. The Rust object has no externs table: it calls the firmware through the generated crate `dkfw`
+# The ColdFire runtime keeps the 107 KiB staging buffer and recovery buffers in BSS. Patchkit reserves them along with the code.
+# At boot, the runtime claims the 440 KiB module arena and the system package block from the firmware heap.
+# The Rust object calls the firmware through the generated crate `dkfw`
 # (ports/bindings, from ports/fw/), whose symbols are the anchor names resolved at patch time.
 [[object]]
 path = "build/runtime.dko.json"
 sources = ["src/rs/Cargo.toml"]
 place = "cf.expansion"
 default_features = false
-# the static reserve is linked only on a device whose `[memory] runtime_buffers` is "static"; a "heap" device claims its block from the firmware heap instead
-static_bss = ["DKRT_RESERVE"]
+# the heap the runtime's blocks come from (the allocator and the descriptor the capacity report samples): a port without these anchors is refused when the runtime is placed
+require_anchors = ["cf.mem.fn.new", "cf.mem.fn.free", "cf.mem.site.heap.desc_lit", "cf.mem.site.heap.lock_lit", "cf.mem.site.heap.mutex_lit", "cf.mem.site.heap.unlock_lit"]
 # The run-time registry's table of addresses (core/rows), the DSP code channel (core/dsp-link: dl_send, dl_send_win, dl_poll, dl_stats_hook) and
 # the table of DSP addresses (core/dyndsp) and `dkrt_info_table`, the one table of the adapters' data tables and slot words that `CoreApi::info` searches by name hash (patchkit writes it from the `[[info]]` and `[[slot]]` entries); each is 0 when its module is not in the image.
 # The service imports of the providers (`dk_input_*`, `dk_usb_bulk_*`, `dk_sdhc_large_*`, `dk_dsp_link_*`, `dk_ui_menu_*`, `dk_ui_menu_add_*`) are the imports of sdk/sdk.toml with `requires` (the runtime links them to modules by name; `optional_imports!` in lib.rs). `sdhc_large_range` and `sdhc_large_ctl` are not SDK imports: the runtime declares them itself (store_writer.rs, include/dkrt_sdhc.h).
@@ -59,7 +59,7 @@ path = "build/gen/dkdv-offsets.inc"
 [[gen]]
 kind = "gas"
 path = "build/gen/device-{dev}.inc"
-uses = ["DEVICE_ID", "DEVICE_NAME_WORD", "SAMPLES_IN_STORE", "RUNTIME_BUFFERS", "SAMPLE_PATH_MAX", "DSP_HEADROOM", "DSP_VOICES", "STORE_FIRST", "STORE_SECTORS", "PEEK_N", "SPAN_CLOCK", "SPAN_CLOCK_HZ", "FX_KIT_PTR", "FX_SOUND_OFF", "FX_SOUND_STRIDE", "FX_SOUND_WORDS", "FX_TAIL_OFF", "PEEK_LO_*", "PEEK_HI_*"]
+uses = ["DEVICE_ID", "DEVICE_NAME_WORD", "SAMPLES_IN_STORE", "SAMPLE_PATH_MAX", "DSP_HEADROOM", "DSP_VOICES", "STORE_FIRST", "STORE_SECTORS", "PEEK_N", "SPAN_CLOCK", "SPAN_CLOCK_HZ", "FX_KIT_PTR", "FX_SOUND_OFF", "FX_SOUND_STRIDE", "FX_SOUND_WORDS", "FX_TAIL_OFF", "PEEK_LO_*", "PEEK_HI_*"]
 
 # The system package (docs/plans/resident-core-and-system-package.md): the same crate built with `--features package-image` and no resident module. It is not linked into the image:
 # `patchkit syspkg build core/runtime` packs `build/package.dko.json` into the card file digikit/system.dksp, which stage 1 of the resident core places in the package block (DKRT_PKG).

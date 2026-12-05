@@ -1,6 +1,6 @@
 // Execute the production runtime store and codec with an in-memory block device.
 // The stubs stand in for what settings.rs takes from the resident core's crate (upstream's split: `platform`, `state`, `hooks`, and the storage
-// re-exports `block_write`, `card`, `store`, `store_writer`, and `dlog`); `dkrt_abi` is the real crate (`MAX_MODULES`, `mem::cstr_len`).
+// re-exports `block_write`, `card`, `store`, `store_writer`, and `dlog`); `dkrt_abi` is the real crate (`REC_CEIL`, `mem::cstr_len`).
 #![allow(dead_code)]
 use dkrt_sdk::{proto::*, *};
 use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
@@ -20,7 +20,7 @@ pub mod platform {
         pub name: [u8; 32],
     }
     pub struct State {
-        pub modules: [ModuleRec; dkrt_abi::MAX_MODULES],
+        pub modules: [ModuleRec; dkrt_abi::REC_CEIL],
     }
     static mut STATE: State = State {
         modules: [const {
@@ -28,7 +28,7 @@ pub mod platform {
                 used: 0,
                 name: [0; 32],
             }
-        }; dkrt_abi::MAX_MODULES],
+        }; dkrt_abi::REC_CEIL],
     };
     pub fn st() -> &'static mut State {
         unsafe { &mut *std::ptr::addr_of_mut!(STATE) }

@@ -4,11 +4,13 @@
 //! device. While a call is queued, running or unread, a call from any module answers busy, so no result is lost to another module.
 
 use super::query_table::CallFn;
-use super::{take_word, E_BUSY, E_MSG};
+use super::request::take_word;
 use dkrt_abi::command::REPLY_BODY_MAX;
+use dkrt_sdk::proto::E_MSG;
 use dkrt_sdk::proto::{
     E_MODULE_UI_METHOD, E_MODULE_UI_TOO_BIG, QUERY_REPLY_MAX, QUERY_REQUEST_MAX,
 };
+use dkrt_sdk::E_BUSY;
 use dkrt_sdk::{E_NOT_FOUND, OK};
 
 /// The most request bytes of one call, after the envelope (`[protocol.limits]` of `sdk/sdk.toml`).
@@ -150,7 +152,7 @@ impl CallJob {
     }
 }
 
-impl super::Registry {
+impl super::registry::Registry {
     /// Queue `[ticket u32][method u8][request]` of module `rec`. The MIDI handler only checks the envelope; the module's function runs
     /// on the UI task. The same call again is accepted; any other call is busy while the slot is in use.
     pub(super) fn queue_call(
@@ -165,7 +167,8 @@ impl super::Registry {
         if ticket == 0 || request.len() > REQUEST_MAX {
             return Err(E_MSG);
         }
-        let instance = self.modules[rec].instance;
+        let slot = super::registry::enrollment(rec).ok_or(E_NOT_FOUND)?;
+        let instance = slot.instance;
         if self.call.is(rec, instance, ticket) {
             let same = self.call.method == method && self.call.request() == request;
             return if same { Ok(0) } else { Err(E_MSG) };
@@ -173,7 +176,7 @@ impl super::Registry {
         if draining || self.call.state != State::Idle {
             return Err(E_BUSY);
         }
-        if self.modules[rec].queries.find(method).is_none() {
+        if slot.queries.find(method).is_none() {
             return Err(E_MODULE_UI_METHOD);
         }
         let call = &mut self.call;
@@ -198,8 +201,11 @@ impl super::Registry {
             return None;
         }
         let rec = self.call.rec as usize;
-        let function = self.modules[rec].queries.find(self.call.method);
-        let current = self.modules[rec].matches(self.call.instance);
+        let slot = super::registry::enrollment(rec);
+        let function = slot
+            .as_ref()
+            .and_then(|slot| slot.queries.find(self.call.method));
+        let current = slot.is_some_and(|slot| slot.matches(self.call.instance));
         let job = CallJob {
             rec,
             instance: self.call.instance,

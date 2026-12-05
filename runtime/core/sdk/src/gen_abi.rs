@@ -30,10 +30,8 @@ pub const POOL_MAX: usize = 64;
 pub const CLAIM_MAX: usize = 128;
 /// Most capabilities of the flashed image in the package graph: the services built into the runtime (HANDLE_SERVICES), then the platform modules of the image's platform_set entry. A budget value: patchkit apply refuses an image whose platform modules do not fit.
 pub const PLATFORM_MAX: usize = 64;
-/// The 440 KiB module arena. It comes from the firmware heap or the static reserve according to the device profile. The device files' [limits] arena_bytes equal this size.
+/// The module arena: a block of the firmware's heap that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it).
 pub const ARENA_BYTES: usize = 450560;
-/// The 456 KiB system package block on devices using the static reserve. On heap devices, stage 1 allocates the block from the package's placed size. The block is outside the module arena.
-pub const PACKAGE_BYTES: usize = 466944;
 /// The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml). 107 KiB on the fork: enough to stage the CANOPY instrument while keeping room for RELAY, Overloop, PRISM and the track keyboard.
 pub const STAGE_BYTES: usize = 109568;
 /// Machine and voice rows the runtime's tables have: the most run-time machine types a device can have (DkrtDevice.dyn_types; the runtime checks it at start).
@@ -154,7 +152,14 @@ pub const FIT_REASON: usize = 40;
 pub const FIT_BRIEF: usize = 32;
 /// Bytes of DkrtFitRow.mem, with the NUL.
 pub const FIT_MEM: usize = 8;
-/// Paths of the selection (`[limits.max] modules` of sdk/sdk.toml).
+/// Paths of the saved selection in the v1 card format (`[limits.max] modules` of sdk/sdk.toml).
+pub const SEL_V1_PATHS: usize = 8;
+/// Rows of the boot info: one per selected module, by selection index.
+pub const BOOT_ROWS: usize = 8;
+/// The module record index ceiling: records below it are modules, the provider records follow.
+pub const REC_CEIL: usize = 8;
+/// The retired name of `BOOT_ROWS`. Only `service.rs` of this crate, a service ABI file that is hashed byte for byte, still names it: the change that
+/// bumps the service ABI renames that use and deletes this.
 pub const SEL_MAX: usize = 8;
 /// DKRT_DSP: the DSP loader's placement table (module ranges in the DSP area).
 pub const HOST_DSP: u32 = 0;
@@ -578,11 +583,11 @@ const _: () = assert!(offset_of!(DkrtFx, id) == 28, "DkrtFx.id");
 /// The selection (what the next boot loads), the layout the menu passes to dkrt_selection_set and gets from dkrt_selection_get. Paths are store paths (modules/dyn-pluck.dkm), NUL terminated, at most SEL_PATH - 1 characters.
 #[repr(C)]
 pub struct DkrtSelection {
-    /// number of paths in use, 0 to SEL_MAX
+    /// number of paths in use, 0 to SEL_V1_PATHS
     pub count: u32,
     /// bit 0: start in safe mode once (the boot that honours it clears the bit)
     pub flags: u32,
-    pub paths: [[u8; SEL_PATH]; SEL_MAX],
+    pub paths: [[u8; SEL_PATH]; SEL_V1_PATHS],
 }
 const _: () = assert!(size_of::<DkrtSelection>() == 456, "DkrtSelection size");
 const _: () = assert!(offset_of!(DkrtSelection, count) == 0, "DkrtSelection.count");
@@ -612,26 +617,26 @@ pub struct DkrtBootInfo {
     /// 1 once the UI loop has run (the boot counter is back to 0)
     pub ui_reached: u32,
     /// OK, a negative code, or LOADING (the CF part is live, the DSP part is still going) per selected module, in selection order
-    pub results: [i32; SEL_MAX],
+    pub results: [i32; BOOT_ROWS],
     /// CORE_* why the resident core runs alone (reason is SAFE_CORE_ONLY); CORE_NONE (0) otherwise. This was a reserved word (the boot never waited for DSP code), so a reader of the older layout sees 0 in a normal boot
     pub core_cause: u32,
     /// 1 once the boot counter is back to 0: after STABLE_BLOCKS DSP blocks of UI loop in a normal boot, at the first UI-loop pass in a safe boot
     pub stable: u32,
     /// per selected module with result E_IMPORT: the first module its imports need that is not in the image, without the `core/` prefix (usb-bulk); empty otherwise
-    pub needs: [[u8; NEEDS_LEN]; SEL_MAX],
+    pub needs: [[u8; NEEDS_LEN]; BOOT_ROWS],
     /// per selected module: its STATE_* ([load.state] of sdk/sdk.toml); a selection index at or above count is STATE_SELECTED
-    pub states: [u8; SEL_MAX],
+    pub states: [u8; BOOT_ROWS],
     /// per selected module with state STATE_REFUSED: what the plan refused on (E_PLAN_KIND the kind; E_MISSING the name hash of the service whose provider is missing or did not load; E_PLAN_OWNER the kind, slot or hook site; E_PLAN_KEY the kind and the key; E_PLAN_FIT the CAPK_* kind); zeros otherwise
-    pub detail: [[u32; 2]; SEL_MAX],
+    pub detail: [[u32; 2]; BOOT_ROWS],
     /// modules taken down since the boot (a failed load, a failed DSP part, a reload); a list of modules that a host read before is out of date when it changes
     pub unloads: u32,
     /// reloads that finished since the boot; the machine list is rebuilt after each, so a list that a host or a menu read before is out of date when it changes
     pub reloads: u32,
     /// 1 once the runtime memory guard audit found a broken guard (`MemoryState::Damaged`); only a restart clears it. RuntimeMemory is the only writer; live module jobs are refused with E_MEMORY_DAMAGED
     pub memory_damaged: u32,
-    /// the length of the system package block RuntimeMemory has claimed: PACKAGE_BYTES on a static device from the boot's claim; on a heap device the package's own need (placed bytes rounded up to 16), claimed when stage 1 has read the package header, and 0 until then or when the heap refused. RuntimeMemory is the only writer; the capacity report's PACKAGE limit
+    /// the length of the system package block RuntimeMemory has claimed: the package's own need (placed bytes rounded up to 16), claimed when stage 1 has read the package header, and 0 until then or when the heap refused. RuntimeMemory is the only writer; the capacity report's PACKAGE limit
     pub package_block_bytes: u32,
-    /// 1 when RuntimeMemory's source is the firmware heap (the device file's `[memory] runtime_buffers`), 0 for the static reserve; set at the arena's claim, RuntimeMemory is the only writer; the capacity report shows its HEAP row only when it is 1
+    /// 1 once RuntimeMemory has claimed the arena from the firmware heap, 0 before and when the heap refused; set at the arena's claim, RuntimeMemory is the only writer; the capacity report shows its HEAP row only when it is 1
     pub memory_on_heap: u32,
     /// the health owner's latest heap sample, not a boot-time fact (the boot walks once, a display refresh and the watch walk again): the firmware heap's bytes in all at the latest walk; 0 until the first walk. The health report's heap sample is the only writer; the capacity report's HEAP row reads it without walking
     pub heap_total: u32,
@@ -911,7 +916,7 @@ pub mod sig {
     /// This boot: safe mode and why, the modules selected and each one's result.
     pub type dkrt_boot_info = unsafe extern "C" fn(out: *mut DkrtBootInfo);
 
-    /// The file name of the module that holds selection index `index` of this boot (the part of its store path after the last `/`, NUL padded, at most 27 bytes; `out` has 28): the same names as the LOADS command. A live load keeps the index of its file or takes a free one, so this is the current name of the index, not the saved selection's. OK, or E_NOT_FOUND for an index at or past the selection size (the runtime's SEL_MAX).
+    /// The file name of the module that holds selection index `index` of this boot (the part of its store path after the last `/`, NUL padded, at most 27 bytes; `out` has 28): the same names as the LOADS command. A live load keeps the index of its file or takes a free one, so this is the current name of the index, not the saved selection's. OK, or E_NOT_FOUND for an index at or past the selection size (the runtime's BOOT_ROWS).
     pub type dkrt_boot_name = unsafe extern "C" fn(index: u32, out: *mut u8) -> i32;
 
     /// Write pending settings, then soft reset. Returns only when it refuses (E_CARD_BUSY, ...).

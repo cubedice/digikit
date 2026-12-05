@@ -1,6 +1,6 @@
 //! The live job of the device: its static, the commands that queue it and `RealOps`, the job's steps over the loader and the resident.
 use super::*;
-use crate::package::loader::records::is_service_rec;
+use crate::package::records::is_service_rec;
 use dkrt_sdk::*;
 
 /// The live job of the device.
@@ -103,7 +103,7 @@ impl Target {
 
 impl Ops for RealOps {
     unsafe fn find(&mut self, path: *const u8) -> Option<(usize, usize)> {
-        // a service has no selection index: the record says it is one (`>= MAX_MODULES`)
+        // a service has no selection index: the record says it is one (`>= PROVIDER_BASE`)
         crate::package::loader::rec_of_path(path)
             .or_else(|| crate::package::loader::provider_of_path(path).map(|rec| (rec, usize::MAX)))
     }

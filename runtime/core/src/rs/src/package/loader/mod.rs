@@ -4,6 +4,7 @@ use crate::package::admission::Admission;
 use crate::package::boot_idx;
 use crate::package::dsp;
 use crate::package::handlers::{services, ServiceTable};
+use crate::package::records;
 use crate::package::refusal_detail::RefusalDetail;
 use crate::package::resident::platform::TablePlatform;
 use crate::package::resident::state::st;
@@ -22,7 +23,8 @@ use dkrt_abi::module::{Module, LOG_NAME, PROVIDER_IDX};
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::plan::Verdict;
-use dkrt_abi::MAX_MODULES;
+use dkrt_abi::version::version_satisfies;
+use dkrt_abi::{PROVIDER_BASE, REC_CEIL};
 use dkrt_sdk::*;
 use exports::Exports;
 use install::{Backend, CfItems, DspInstaller, Installer, Refusal, PATCHES_MAX, SITES_MAX};
@@ -66,11 +68,14 @@ const H_DSP_SIZE: usize = dkheader::H_DSP_SIZE as usize;
 mod check;
 mod commit;
 pub(crate) mod discover;
+mod enroll;
 pub(crate) mod exports;
+mod header_tables;
 pub(crate) mod install;
 mod lent_table;
 mod live;
 mod load;
+mod load_scratch;
 mod op_clock;
 pub(crate) mod package;
 mod park;
@@ -86,20 +91,21 @@ mod platform;
 mod port;
 mod provider_reload;
 mod quiesce;
-pub(crate) mod records;
+mod refused;
 mod registry;
+mod release;
 pub(crate) mod role;
 #[cfg(test)]
 pub(crate) mod tests;
 mod unload;
 use check::{v2_layout, Checked, Placed};
 use dkrt_abi::image::{self, in_file};
+pub(crate) use header_tables::HeaderTables;
 pub use images::{Block, Images, InstrumentLoad, RealImages, Staged};
 pub(crate) use images::{DeviceImages, DEVICE_IMAGES};
 pub(crate) use live::live_indices;
 pub use live::{live_check_load, reload_check, retire_index, take_refusal};
-pub(crate) use plan::live_settle_ctx;
-use plan::settle_ctx;
+use load_scratch::LoadScratch;
 #[cfg(test)]
 pub(crate) use plan::test_accept;
 pub use plan::{capture, find_providers, keys_of, reset_plan};
@@ -202,17 +208,12 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     import_hash: u32,
     /// The name hash of the import that the last `check_file` could not resolve (0: none). A live check relaxes the refusal only when a found provider that is not up yet exports that name.
     import_name: u32,
-    /// The header table of the module at each selection index, kept while the boot reads each file once (`capture`); `table_len` 0: none (the file
-    /// is missing, torn, of the old format or has a larger table).
-    tables: [[u8; TABLE_MAX]; SEL_MAX],
-    table_len: [usize; SEL_MAX],
-    /// Whether the module at each selection index stays (set by `number_boot_keys`, and by a live load): `keys_of` gives the keys of such a module only, so a module that
-    /// was refused (a repeated key, no room, a missing need) takes no number from a service.
-    accepted: [bool; SEL_MAX],
-    /// The providers the boot's search found: their paths and tables. Provider `j` is record `MAX_MODULES + j`.
+    /// The header table of the module at each selection index, kept while the boot reads each file once (`capture`), and whether the plan accepted it.
+    tables: HeaderTables,
+    /// The providers the boot's search found: their paths and tables. Provider `j` is record `PROVIDER_BASE + j`.
     found: Found,
     /// The name part of the module id (after the `/`, 12 bytes: the log's width, NUL padded) of the file at each selection index, kept by `capture` for a plan refusal; all zero: no header was read.
-    log_name: [[u8; LOG_NAME]; SEL_MAX],
+    log_name: [[u8; LOG_NAME]; BOOT_ROWS],
     /// The same for the last file `check_file` read a header of (zero when the last check did not get that far).
     last_name: [u8; LOG_NAME],
     /// FNV-1a 32 of the whole leaf of the module id (after the last `/`, not cut to `LOG_NAME`), for `MODULE_COMMIT`.
@@ -232,8 +233,8 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     dsp_install: DspInstaller,
     /// The selection index of each module record (`u8::MAX`: none): the late teardown of a service names the dependents' states by it.
     /// Stored as the index plus 1, so that 0 (none) is the zero fill of the static: a non-zero initial value would put the whole loader in `.data` (read it with `sel_of`).
-    sel_of_rec: [u8; MAX_MODULES],
-    /// The steps of a teardown that ran for each record (`TORN_*`): a second `unload_body` after `E_BUSY` skips them, so `fini` and the role's undo run once.
+    sel_of_rec: [u8; REC_CEIL],
+    /// The steps of a teardown that ran for each record (`TORN_*`): a second `release_record` after `E_BUSY` skips them, so `fini` and the role's undo run once.
     torn: [u8; records::REC_MAX],
     /// The operation (a boot or the live job) the lifecycle events belong to (`Rt` enters and leaves it; the installer gate reads it).
     ops: op_clock::OpClock,
@@ -249,9 +250,7 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     split_apply: bool,
     /// `publish_v2` runs: a failure leaves the record's DSP storage to the owner of the instruments.
     keep_dsp: bool,
-    /// The block of each module's records that `attach` applies (pointer and size), kept from the commit to the take-down.
-    reg_block: [(*const u8, u32); MAX_MODULES],
-    processors: [processor::Job; MAX_MODULES],
+    processors: [processor::Job; REC_CEIL],
     processor_work: u32,
 }
 
@@ -300,6 +299,12 @@ pub(crate) unsafe fn publish_v2(
     loader().publish_v2(rec, keys, keys_size, init, tick, image_size, selection)
 }
 
+/// Give back the unpublished V2 instrument's module block after the owner releases its DSP storage.
+pub(crate) unsafe fn discard_v2(rec: usize) {
+    loader().free_unstarted(rec);
+    records::set_menu(rec, 0);
+}
+
 /// The address of the export `hash` a loaded service file published, or `None` (the fork's V2 instrument host asks the machines file for its plan).
 pub(crate) fn export_addr(hash: u32) -> Option<u32> {
     loader().exports.resolve(hash)
@@ -340,7 +345,7 @@ pub unsafe fn is_provider_path(path: *const u8) -> bool {
 pub unsafe fn provider_of_path(path: *const u8) -> Option<usize> {
     let mut j = 0;
     while j < PROVIDER_MAX {
-        let rec = MAX_MODULES + j;
+        let rec = PROVIDER_BASE + j;
         if records::module(rec).used != 0 && cstr_eq(records::path(rec).as_ptr(), path) {
             return Some(rec);
         }
@@ -369,10 +374,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The module record loaded from the store path `path` (NUL terminated), and its selection index: what a live job names its module by.
     pub(crate) unsafe fn rec_of_path(&self, path: *const u8) -> Option<(usize, usize)> {
         let mut rec = 0;
-        while rec < MAX_MODULES {
+        while rec < REC_CEIL {
             if records::module(rec).used != 0 && cstr_eq(records::path(rec).as_ptr(), path) {
                 let k = self.sel_of(rec) as usize;
-                return if k < SEL_MAX { Some((rec, k)) } else { None };
+                return if k < BOOT_ROWS { Some((rec, k)) } else { None };
             }
             rec += 1;
         }
@@ -393,11 +398,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             decl_diff: (0, 0),
             import_hash: 0,
             import_name: 0,
-            tables: [[0; TABLE_MAX]; SEL_MAX],
-            table_len: [0; SEL_MAX],
-            accepted: [false; SEL_MAX],
+            tables: HeaderTables::NEW,
             found: Found::new(),
-            log_name: [[0; LOG_NAME]; SEL_MAX],
+            log_name: [[0; LOG_NAME]; BOOT_ROWS],
             last_name: [0; LOG_NAME],
             last_hash: 0,
             unusable: [false; PROVIDER_MAX],
@@ -406,15 +409,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             exports: Exports::new(),
             installer: Installer::new(),
             dsp_install: DspInstaller::new(),
-            sel_of_rec: [0; MAX_MODULES],
+            sel_of_rec: [0; REC_CEIL],
             torn: [0; records::REC_MAX],
             ops: op_clock::OpClock::new(),
             saved_tick: [0; records::REC_MAX],
             drain_at: [None; records::REC_MAX],
             split_apply: false,
             keep_dsp: false,
-            reg_block: [(core::ptr::null(), 0); MAX_MODULES],
-            processors: [processor::Job::FREE; MAX_MODULES],
+            processors: [processor::Job::FREE; REC_CEIL],
             processor_work: 0,
         }
     }
@@ -435,7 +437,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             }
             if let Some((name, version)) = record.provides {
                 if name == provider {
-                    return if version >= minimum && version >> 16 == minimum >> 16 {
+                    return if version_satisfies(version, minimum) {
                         Ok(record.query_v1)
                     } else {
                         Err(E_CONTRACT)

@@ -12,7 +12,6 @@ import { systemPackagePlacedBytes } from '@digi/regression/runtime/system-packag
 import { bootEntries, COUPLED_ROOTS, expectBoot, SYMBOLS, type Entry } from './capacity-helpers.ts';
 import {
   ARENA_HDR,
-  block,
   CODE,
   COLLECT_BLOCK,
   DKM_FIXTURE_HEADER,
@@ -20,9 +19,12 @@ import {
   E_NOMEM,
   fullSetOnBoot,
   geometryOf,
+  imagelessBlock,
   LOADED,
+  moduleBlock,
   packageBlockBytes,
   packSynth,
+  RECORD_BYTES,
   stageFilePad,
   usageOf,
   type Geometry,
@@ -97,7 +99,8 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
         [],
         async (before) => {
           const probe = await synthEntries(rig, 'full-probe', before);
-          return needPool((await bootEntries(rig, 'full-probe', probe)).cap, 'core.arena').largest;
+          const arena = needPool((await bootEntries(rig, 'full-probe', probe)).cap, 'core.arena');
+          return { largest: arena.largest, free: arena.limit - arena.used };
         },
         { machines: false },
       );
@@ -106,10 +109,14 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
       const mods = await expectBoot(rig, g, entries, got);
       expectFull(g, mods, got.cap, false);
       // V's and D's blocks and the arena copies of their DSP images (kept on a ColdFire-only rig) are in the arena; F leaves the `Collect` block of the load that follows
+      // each module the boot refused keeps an image-less record, a block of its own taken from what F left: the boot report counts them
+      const imageless = (got.info.count - mods.length) * imagelessBlock();
       expect(needPool(got.cap, 'core.arena').used, 'the arena is full but the block every load needs').toBe(
-        g.arenaFree - COLLECT_BLOCK,
+        g.arenaFree - COLLECT_BLOCK + imageless,
       );
-      expect(needPool(got.cap, 'core.arena').largest, 'a free block is left for the next load').toBe(COLLECT_BLOCK - ARENA_HDR);
+      expect(needPool(got.cap, 'core.arena').largest, 'a free block is left for the next load').toBe(
+        COLLECT_BLOCK - ARENA_HDR - imageless,
+      );
     },
   );
 
@@ -125,7 +132,7 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
         [needPool(got.cap, 'core.arena').limit, needPool(got.cap, 'core.arena').used, needPool(got.cap, 'core.arena').largest],
         'the arena has all its bytes free in one block: the package is not in it',
       ).toEqual([g.arenaBytes, 0, g.arenaBytes - ARENA_HDR]);
-      expect(needPool(got.cap, 'core.package').limit, 'the limit is the claimed block length: PACKAGE_BYTES on a static device, the package need rounded to 16 on a heap device').toBe(packageBlockBytes(g.device));
+      expect(needPool(got.cap, 'core.package').limit, 'the limit is the claimed block length: the package need rounded to 16').toBe(packageBlockBytes());
       expect(needPool(got.cap, 'core.package').used, 'the package takes what its body header says: image, and the larger of bss and relocation table').toBe(systemPackagePlacedBytes());
     },
   );
@@ -149,9 +156,10 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
       expect(mods[1]!.cf_size, 'the module of the staging buffer size is in the arena with its whole image').toBe(
         g.stageBytes - DKM_FIXTURE_HEADER,
       );
-      expect(needPool(got.cap, 'core.arena').used, 'the arena holds the two loaded blocks and nothing of the refused files').toBe(
-        mods.reduce((n, m) => n + block(m.cf_size), 0),
-      );
+      expect(
+        needPool(got.cap, 'core.arena').used,
+        'the arena holds the two loaded blocks and the image-less record of the refused file, nothing of its image',
+      ).toBe(mods.reduce((n, m) => n + moduleBlock(m.cf_size), 0) + (got.info.count - mods.length) * imagelessBlock());
     },
   );
 
@@ -160,10 +168,10 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
     async () => {
       await rig.first();
       const g = geometryOf(rig.device, rig.plan);
-      const fTotal = g.arenaFree - block(CODE) - 16 - COLLECT_BLOCK; // the block of F is its payload rounded up and the header: it takes the rest but the `Collect` block
+      const fTotal = g.arenaFree - moduleBlock(CODE) - 16 - COLLECT_BLOCK; // the block of F is its payload rounded up and the header: it takes the rest but the `Collect` block
       const entries = await synthEntries(rig, 'arena', [
         { spec: { name: 'cap/a-r' }, want: LOADED },
-        { spec: { name: 'cap/a-f', bss: fTotal - CODE }, want: LOADED },
+        { spec: { name: 'cap/a-f', bss: fTotal - RECORD_BYTES - CODE }, want: LOADED },
         { spec: { name: 'cap/a-x' }, want: E_NOMEM },
         { spec: { name: 'cap/a-y', dsp: { image: 64 } }, want: E_NOMEM },
         { spec: { name: 'cap/a-z', bss: g.arenaBytes - 16 }, want: E_NOMEM },
@@ -171,10 +179,12 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
       ]);
       const got = await bootEntries(rig, 'arena', entries);
       const mods = await expectBoot(rig, g, entries, got);
+      // the refused modules' image-less records take their blocks from what the loaded ones left
+      const imageless = (got.info.count - mods.length) * imagelessBlock();
       expect(
-        [needPool(got.cap, 'core.arena').used, needPool(got.cap, 'core.arena').largest, mods.reduce((n, m) => n + block(m.cf_size), 0)],
+        [needPool(got.cap, 'core.arena').used, needPool(got.cap, 'core.arena').largest, mods.reduce((n, m) => n + moduleBlock(m.cf_size), 0)],
         'the arena is in use but the block every load needs',
-      ).toEqual([g.arenaFree - COLLECT_BLOCK, COLLECT_BLOCK - ARENA_HDR, g.arenaFree - COLLECT_BLOCK]);
+      ).toEqual([g.arenaFree - COLLECT_BLOCK + imageless, COLLECT_BLOCK - ARENA_HDR - imageless, g.arenaFree - COLLECT_BLOCK]);
       expect(
         [needPool(got.cap, 'core.dsp_area').used, poolOf(got.cap, 'machines.voice_rows')?.used ?? 0],
         'the refused DSP module left no range in the DSP area and no row',
@@ -207,7 +217,8 @@ cardRigs('capacity, coupled', { dsp: 'sharc', roots: COUPLED_ROOTS, hold: true, 
         [usageOf(refNeeds!)],
         async (before) => {
           const probe = await synthEntries(rig, 'coupled-probe', before);
-          return needPool((await bootEntries(rig, 'coupled-probe', [refEntry, ...probe])).cap, 'core.arena').largest;
+          const arena = needPool((await bootEntries(rig, 'coupled-probe', [refEntry, ...probe])).cap, 'core.arena');
+          return { largest: arena.largest, free: arena.limit - arena.used };
         },
         {
           dspHolesAfter: async (before) => {

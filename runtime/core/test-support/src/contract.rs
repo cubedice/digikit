@@ -2,7 +2,7 @@
 //! `tests/contract.rs`. It proves the reload property of a service on the host: a module that is loaded, unloaded and loaded again leaves the service in the same
 //! state, and the loads and unloads of one module do not touch another module's rows.
 //!
-//! `Lifecycle` runs a module the way the loader does (`loader/`, `complete`, `commit_services` and `unload_body`) over a `FakeCore`: the DSP reservation
+//! `Lifecycle` runs a module the way the loader does (`loader/`, `complete`, `commit_services` and `release_record`) over a `FakeCore`: the DSP reservation
 //! (`dsp_admit`, `dsp_claim`), `module_begin`, the module's `init` (its builder calls), `module_commit` (the `PREPARE` and `WRITE` passes), the registry walker's
 //! check, the `DECLARE` pass, the walker's apply (`apply`, then `apply_record` for each record), and the publication of the DSP rows. A refusal at any step gives the
 //! services their `remove` and the DSP clear and release, as the loader's `fail` does; an unload does `dsp_clear`, `remove` and `dsp_release`. The registry walker's layout
@@ -31,7 +31,7 @@ use dkrt_abi::service::{
     check_step, commit_phase, ApplyCtx, CheckCtx, Claim, Declare, ModuleCommitCtx, RecordSink,
     SettleCtx, TableFault,
 };
-use dkrt_abi::MAX_MODULES;
+use dkrt_abi::REC_CEIL;
 use dkrt_sdk::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::string::String;
@@ -619,11 +619,11 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             check_run: core::cell::RefCell::new(None),
             driver,
         };
-        for owner in 1..=MAX_MODULES as u8 {
+        for owner in 1..=REC_CEIL as u8 {
             unsafe { l.driver.remove(&l.core, owner) };
         }
         // a service that keeps DSP-side state per record (the samples client slots) frees it in `dsp_release`, which `remove` does not reach
-        for rec in 0..MAX_MODULES {
+        for rec in 0..REC_CEIL {
             unsafe { l.driver.dsp_release(&l.core, rec) };
         }
         // the boot: the services settle once over the keys of the selection, before the first module loads
@@ -1042,7 +1042,14 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             }
             core.running.set(owner);
             core.source.set(owner);
-            self.driver.module_begin(core, rec);
+            // the loader's scratch for the services' builder calls: placed before `init`, freed after the commit (at the end of this load)
+            let keys = (m.keys)();
+            let mut scratch_block =
+                std::vec![0u128; self.driver.scratch_bytes(core, &keys).div_ceil(16)];
+            let scratch_len = self.driver.scratch_bytes(core, &keys);
+            let scratch =
+                core::slice::from_raw_parts_mut(scratch_block.as_mut_ptr() as *mut u8, scratch_len);
+            self.driver.module_begin(core, rec, &keys, scratch);
             let mut init = Init {
                 core,
                 rec,

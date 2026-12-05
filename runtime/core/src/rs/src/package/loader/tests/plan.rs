@@ -14,7 +14,7 @@ fn a_provider_whose_table_does_not_parse_is_still_tried_and_never_meets_a_need()
         let _rt = boot_selection(&mut l, &[PATH]);
         // the provider is accepted as before and loads (its file is checked by the loader), but it provides nothing the graph knows: the module that needs it is refused
         assert_eq!(
-            records::module(MAX_MODULES).used,
+            records::module(PROVIDER_BASE).used,
             1,
             "the provider was tried"
         );
@@ -38,7 +38,7 @@ fn the_boot_finds_the_provider_for_a_hard_need_loads_it_first_and_the_consumer_r
         assert_eq!(l.found.n, 1, "the search found the provider");
         assert_eq!(l.found.path(0), SVC_PATH);
         let _rt = boot_selection(&mut l, &[PATH]);
-        let rec = MAX_MODULES;
+        let rec = PROVIDER_BASE;
         assert_eq!(records::module(rec).used, 1);
         assert_eq!(
             (
@@ -72,7 +72,7 @@ fn no_search_without_an_unmet_need_and_a_failed_provider_refuses_its_dependents_
         l.find_providers(1);
         assert_eq!(l.found.n, 1);
         let _rt = boot_selection(&mut l, &[PATH]);
-        assert_eq!(records::module(MAX_MODULES).used, 0);
+        assert_eq!(records::module(PROVIDER_BASE).used, 0);
         assert!(
             l.unusable[0],
             "a provider the boot refused is not counted by a live check"
@@ -106,12 +106,12 @@ fn capture_keeps_a_table_that_fits_and_ignores_a_short_file_a_bad_index_an_empty
         l.reset_plan();
         let file = module_file();
         l.capture(0, &file);
-        assert_eq!(l.table_len[0], 8);
-        assert_eq!(l.tables[0][..8], file[file.len() - 8..]);
+        assert_eq!(l.tables.table(0).len(), 8);
+        assert_eq!(l.tables.table(0)[..8], file[file.len() - 8..]);
         // nothing is kept for a file shorter than the header, an index past the selection, an empty table or one that lies outside the file
         l.reset_plan();
         l.capture(1, &file[..dkheader::HEADER as usize - 4]);
-        l.capture(SEL_MAX, &file);
+        l.capture(BOOT_ROWS, &file);
         l.capture(usize::MAX, &file);
         let mut empty = file.clone();
         put(&mut empty, dkheader::H_REG_SIZE, 0);
@@ -120,16 +120,16 @@ fn capture_keeps_a_table_that_fits_and_ignores_a_short_file_a_bad_index_an_empty
         let end = outside.len() as u32;
         put(&mut outside, dkheader::H_REG_OFF, end - 4);
         l.capture(3, &outside);
-        assert_eq!(l.table_len, [0; SEL_MAX]);
+        assert!((0..BOOT_ROWS).all(|k| !l.tables.is_kept(k)));
         // a table of the planner's limit is kept, one byte more is not (the loader decides about such a file)
         let mut long = file.clone();
         long.resize(long.len() + TABLE_MAX, 0);
         put(&mut long, dkheader::H_REG_SIZE, TABLE_MAX as u32);
         l.capture(4, &long);
-        assert_eq!(l.table_len[4], TABLE_MAX);
+        assert_eq!(l.tables.table(4).len(), TABLE_MAX);
         put(&mut long, dkheader::H_REG_SIZE, TABLE_MAX as u32 + 1);
         l.capture(5, &long);
-        assert_eq!(l.table_len[5], 0);
+        assert_eq!(l.tables.table(5).len(), 0);
     }
 }
 
@@ -162,7 +162,12 @@ fn a_provider_the_admission_refused_is_reported_and_never_staged_and_its_depende
             !l.m.log.iter().any(|e| matches!(e, Ev::Stage)),
             "the refused file is not read, and nor is the module that needs it"
         );
-        assert_eq!((l.m.allocs, records::module(MAX_MODULES).used), (allocs, 0));
+        // nothing of the refused files is placed: the one block is the image-less record of the refused module
+        assert_eq!(
+            (l.m.allocs, records::module(PROVIDER_BASE).used),
+            (allocs + 1, 0)
+        );
+        assert!(records::index().get(0).is_some_and(|r| r.is_imageless()));
         assert!(l.phase == Phase::Closed);
         let hash = dkheader::name_hash(SVC);
         let b = crate::boot::info();
@@ -171,7 +176,7 @@ fn a_provider_the_admission_refused_is_reported_and_never_staged_and_its_depende
             (STATE_REFUSED, E_MISSING, [hash, 0])
         );
         assert!(
-            !l.accepted[0],
+            !l.tables.is_accepted(0),
             "a module whose service was refused takes no number"
         );
     }
@@ -222,19 +227,18 @@ fn the_services_are_handed_the_keys_of_admitted_modules_only() {
     };
     let mut bytes = vec![0u8; dkheader::table_size(&t)];
     write_table(&t, &mut bytes).unwrap();
-    let mut tables = [[0u8; TABLE_MAX]; SEL_MAX];
-    let mut lens = [0usize; SEL_MAX];
+    let mut tables = HeaderTables::NEW;
     for k in 0..2 {
-        tables[k][..bytes.len()].copy_from_slice(&bytes);
-        lens[k] = bytes.len();
+        tables.keep(k, &bytes);
     }
     // module 1 repeats the keys of module 0: admission refused it (E_PLAN_KEY), so its keys never reach the sticky assignment
-    let accepted = {
-        let mut a = [true; SEL_MAX];
+    let admitted = {
+        let mut a = [true; BOOT_ROWS];
         a[1] = false;
         a
     };
-    let sel = settle_ctx(&accepted, &tables, &lens, 2);
+    tables.accept_admitted(&admitted, 2);
+    let sel = tables.settle_ctx(2);
     assert_eq!(sel.count, 2);
     assert_eq!(
         sel.keys_of(0, dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE),
@@ -267,8 +271,7 @@ fn keys_of_gives_the_keys_of_a_kind_for_an_accepted_module_only() {
         let mut l = loader(Init::Ok);
         l.reset_plan();
         for k in 0..2 {
-            l.tables[k][..bytes.len()].copy_from_slice(&bytes);
-            l.table_len[k] = bytes.len();
+            l.tables.keep(k, &bytes);
         }
         // before settle nothing is accepted
         let mut out = [0u32; 8];
@@ -281,7 +284,7 @@ fn keys_of_gives_the_keys_of_a_kind_for_an_accepted_module_only() {
             ),
             0
         );
-        l.accepted[0] = true;
+        l.tables.set_accepted(0, true);
         assert_eq!(
             l.keys_of(
                 0,
@@ -317,7 +320,7 @@ fn keys_of_gives_the_keys_of_a_kind_for_an_accepted_module_only() {
         );
         assert_eq!(
             l.keys_of(
-                SEL_MAX as u32,
+                BOOT_ROWS as u32,
                 dkheader::SERVICE_LFO_SHAPE,
                 dkheader::KIND_LFO_SHAPE,
                 &mut out

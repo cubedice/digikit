@@ -30,38 +30,12 @@ pub struct V2Needs {
 /// needs of `needs_of`. The runtime's scan (the DIGIKIT menu) and the hosts read with this; `needs_of` refuses a V2 section.
 ///
 /// The arena of a V2 file is what `loader::load` allocates for it: one block that holds the module (image and bss), a copy of its
-/// keys table and the upload buffer (`instrument::UPLOAD_BUFFER`), each rounded to 16. The DSP section stays in the file, and its image is
+/// keys table and the upload buffer (`instrument::UPLOAD_BUFFER`), each on a 16-byte boundary, followed by the module record and any
+/// Workbench settings part. The DSP section stays in the file, and its image is
 /// read from there again while it is sent, so the block holds no copy of it. The block stays for as long as the module is loaded, and there
 /// is no separate transfer block (`arena_xfer` is 0).
 pub fn needs_of_v2<B: Bytes>(src: &mut B) -> Result<V2Needs, Error> {
-    let mut n = needs_impl(src, true)?;
-    if n.instruments.rows != 0 {
-        let total = word(src, H_IMAGE_SIZE)?
-            .checked_add(word(src, H_BSS)?)
-            .ok_or(Error::Sizes)?;
-        let pad = |v: u32| v.checked_add(15).map(|v| v & !15);
-        let allocation = pad(total)
-            .and_then(|at| at.checked_add(pad(word(src, H_REG_SIZE).ok()?)?))
-            .and_then(|at| at.checked_add(instrument::UPLOAD_BUFFER))
-            .ok_or(Error::Sizes)?;
-        // `needs_impl` counted the block of image and bss; the record block of the keys table stays
-        let module = arena_block(total).ok_or(Error::Sizes)?;
-        n.base.arena = (n.base.arena - module)
-            .checked_add(arena_block(allocation).ok_or(Error::Sizes)?)
-            .ok_or(Error::Sizes)?;
-        n.base.arena_xfer = 0;
-        n.base.claim_if_absent(
-            POOL_INSTRUMENT_ROWS.0,
-            POOL_INSTRUMENT_ROWS.1,
-            n.instruments.rows,
-        )?;
-        n.base.claim_if_absent(
-            POOL_INSTRUMENT_TRACKS.0,
-            POOL_INSTRUMENT_TRACKS.1,
-            n.instruments.tracks,
-        )?;
-    }
-    Ok(n)
+    needs_impl(src, true)
 }
 
 /// Most claims on pools that a file lists (its `USES` items and the voice and effect rows of its DSP section): a file with more is refused as unreadable, never judged in part.
@@ -73,7 +47,7 @@ pub const NEED_CLAIMS: usize = 8;
 pub struct Needs {
     /// The file's size: it must fit the staging buffer.
     pub file_size: u32,
-    /// The arena blocks the module keeps: image and bss (the payload rounded to 16, plus the block header), and the record block its `init` committed (the keys table's `record_bytes`).
+    /// The arena blocks the module keeps: image and bss (the payload rounded to 16, plus the block header), and the record block its `init` committed (the keys table's `record_bytes`). A module's block holds its record at the tail (`record_block_bytes`).
     pub arena: u32,
     /// The arena block of the relocated DSP image, held while it is sent (0: no DSP section).
     pub arena_xfer: u32,
@@ -151,6 +125,23 @@ pub(crate) fn word<B: Bytes>(src: &mut B, at: u32) -> Result<u32, Error> {
     Ok(u32::from_be_bytes(b))
 }
 
+/// Does the file's ColdFire import table list the register call of Workbench settings (`imports_ui`)?
+fn registers_ui<B: Bytes>(src: &mut B, off: u32, n: u32) -> Result<bool, Error> {
+    let mut i = 0;
+    while i < n {
+        let mut name = [0u8; CF_IMPORT_LEN as usize];
+        if !src.read(off + i * CF_IMPORT_LEN, &mut name) {
+            return Err(Error::Unreadable);
+        }
+        let len = name.iter().position(|&b| b == 0).unwrap_or(name.len());
+        if imports_ui(&name[..len]) {
+            return Ok(true);
+        }
+        i += 1;
+    }
+    Ok(false)
+}
+
 /// `off + len` lies in `size` (the loader's `in_file`), without overflow.
 pub(crate) fn inside(off: u32, len: u32, size: u32) -> bool {
     off <= size && len <= size - off
@@ -208,10 +199,9 @@ fn needs_impl<B: Bytes>(src: &mut B, allow_v2: bool) -> Result<V2Needs, Error> {
     {
         return Err(Error::Sizes);
     }
-    let total = image.checked_add(bss).ok_or(Error::Sizes)?;
+    let mut total = image.checked_add(bss).ok_or(Error::Sizes)?;
     let mut n = Needs {
         file_size: size,
-        arena: arena_block(total).ok_or(Error::Sizes)?,
         ..Needs::default()
     };
     let (reg_off, reg_size) = (word(src, H_REG_OFF)?, word(src, H_REG_SIZE)?);
@@ -249,6 +239,34 @@ fn needs_impl<B: Bytes>(src: &mut B, allow_v2: bool) -> Result<V2Needs, Error> {
             },
         )?;
     }
+    if instruments.rows != 0 {
+        let pad = |bytes: u32| bytes.checked_add(15).map(|bytes| bytes & !15);
+        total = pad(total)
+            .and_then(|at| at.checked_add(pad(reg_size)?))
+            .and_then(|at| at.checked_add(instrument::UPLOAD_BUFFER))
+            .ok_or(Error::Sizes)?;
+        n.arena_xfer = 0;
+        n.claim_if_absent(
+            POOL_INSTRUMENT_ROWS.0,
+            POOL_INSTRUMENT_ROWS.1,
+            instruments.rows,
+        )?;
+        n.claim_if_absent(
+            POOL_INSTRUMENT_TRACKS.0,
+            POOL_INSTRUMENT_TRACKS.1,
+            instruments.tracks,
+        )?;
+    }
+    // A content module keeps its record after its payload, including the V2 keys and upload buffers.
+    let block = if word(src, H_ROLE)? == 0 {
+        record_block_bytes(total, registers_ui(src, import_off, import_n)?)
+    } else {
+        total
+    };
+    n.arena = n
+        .arena
+        .checked_add(arena_block(block).ok_or(Error::Sizes)?)
+        .ok_or(Error::Sizes)?;
     Ok(V2Needs {
         base: n,
         instruments,

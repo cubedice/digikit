@@ -228,7 +228,10 @@ pub fn apply_flag(v: V, kind: FlagKind, src: [u32; 2]) -> V {
             // MV, MU and MI are clear: a product that is not finite normal
             // or zero (from a zero operand) leaves the kernel.
             let r = src[0];
-            let bits = if r >> 31 != 0 { MN } else { 0 };
+            let mut bits = if r >> 31 != 0 { MN } else { 0 };
+            if src[1] != 0 {
+                bits |= MU;
+            }
             define(v, MULT_MASK, bits)
         }
         FlagKind::FmulForget => forget(v, MULT_MASK),
@@ -567,6 +570,19 @@ fn store_aos(s: &mut St, r: &Region, ctx: &Ctx) {
     }
 }
 
+/// Latch MUS for a kernel that ran through a float multiply underflow (the
+/// interpreter's `_sticky_set` on STKYX bit 8).
+#[inline(always)]
+fn store_mus(s: &mut St, r: &Region, ctx: &Ctx) {
+    if r.mus && ctx.get32(ctx_reg_out(PSEUDO_MUS)) != 0 {
+        let v = s.r[STKYX_CODE];
+        s.r[STKYX_CODE] = V {
+            b: v.b | MUS,
+            m: v.m | MUS,
+        };
+    }
+}
+
 /// Do all of R's register requirements hold in S?
 #[inline]
 fn regs_ok(s: &St, chk: &[RegChk]) -> bool {
@@ -616,7 +632,7 @@ fn window_ptr(
     let c = cache.get();
     if c.gen_ == mem.layout_gen && c.lo == lo && c.hi == hi && !c.ptr.is_null() {
         if spec.write {
-            mem.note_window_write(lo);
+            mem.note_window_write(lo, (hi - lo as u64) as u32);
         }
         return Some(c.ptr);
     }
@@ -676,7 +692,8 @@ fn dynamic_window_ptr(
     {
         if spec.write {
             // As `window_ptr` on a hit: the write counts for the code watch.
-            s.mem.note_window_write(cached.lo);
+            s.mem
+                .note_window_write(cached.lo, (cached.hi - cached.lo as u64) as u32);
         }
         return Some((cached.ptr, cached.lo, cached.hi));
     }
@@ -940,7 +957,13 @@ pub fn run(
     // The dump hooks read the same context buffer and `St`, which stay live
     // for the call.
     let cap = unsafe { super::dump::before(&r.kernel, ctx.ptr(), std::ptr::from_mut(s).cast()) };
-    let code = unsafe { kernel.run(ctx.ptr(), std::ptr::from_mut(s).cast()) };
+    // The kernel needs the host's denormal results: its float add and subtract
+    // leave on one (the interpreter latches AUS for it), which FPCR.FZ would
+    // hide as a zero.
+    let code = {
+        let _fz = sharc_rt::rt::fz::Suspend::enter();
+        unsafe { kernel.run(ctx.ptr(), std::ptr::from_mut(s).cast()) }
+    };
     unsafe { super::dump::after(cap, code, ctx.ptr(), std::ptr::from_mut(s).cast()) };
     let done = ctx.get32(CTX_DONE) as u64;
     let kk = if code == 0 {
@@ -969,6 +992,7 @@ pub fn run(
     }
     store_mr(s, r, ctx);
     store_aos(s, r, ctx);
+    store_mus(s, r, ctx);
     apply_flags(s, r, ctx, full, done, kk);
     apply_groups(s, r, ctx);
     apply_cacc(s, r, ctx);
@@ -1379,9 +1403,10 @@ pub fn set_window_check(on: bool) {
 /// The engine memory's page table and code-watch bytes, for flat accesses.
 #[inline(always)]
 fn set_flat(ctx: &mut Ctx, s: &St) {
-    let (eff, watch) = s.mem.flat_tables();
+    let (eff, watch, dec) = s.mem.flat_tables();
     ctx.set64(CTX_FLAT_EFF, eff as u64);
     ctx.set64(CTX_FLAT_WATCH, watch as u64);
+    ctx.set64(CTX_FLAT_DEC, dec as u64);
 }
 
 fn note_window(ctx: &mut Ctx, w: usize, lo: u32, hi: u32) {
@@ -1462,25 +1487,25 @@ pub fn set_shape_log(on: bool) {
     SHAPE_LOG.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
-static COV_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
 thread_local! {
+    /// Coverage notes are wanted by the engine now running on this thread (each engine sets it on entry).
+    static COV_ON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static COV_WHY: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
 }
 
-/// `SHARC_FAST_COV`: remember why the last call was declined.
-/// Coverage reporting is on (`SHARC_FAST_COV`).
+/// The engine running on this thread keeps coverage notes (`SHARC_FAST_COV`).
 pub fn cov_on() -> bool {
-    COV_ON.load(std::sync::atomic::Ordering::Relaxed)
+    COV_ON.with(|c| c.get())
 }
 
+/// Set by an engine on entry to a call, so another engine's setting never leaks into it.
 pub fn set_cov(on: bool) {
-    COV_ON.store(on, std::sync::atomic::Ordering::Relaxed);
+    COV_ON.with(|c| c.set(on));
 }
 
 #[cold]
 fn cov_why(f: impl FnOnce() -> String) {
-    if COV_ON.load(std::sync::atomic::Ordering::Relaxed) {
+    if COV_ON.with(|c| c.get()) {
         COV_WHY.with(|w| *w.borrow_mut() = f());
     }
 }
@@ -1603,7 +1628,7 @@ pub fn run_cfg(
                 ctx.set32(CTX_DYNPC, (t & 0xff_ffff) as u32);
             }
             _ => {
-                if COV_ON.load(std::sync::atomic::Ordering::Relaxed) {
+                if COV_ON.with(|c| c.get()) {
                     cov_why(|| {
                         format!(
                             "shape: return without a PC stack entry (loops {nloops} depth {} top {top:x?})",
@@ -1703,7 +1728,13 @@ pub fn run_cfg(
     // The dump hooks read the same context buffer and `St`, which stay live
     // for the call.
     let cap = unsafe { super::dump::before(&r.kernel, ctx.ptr(), std::ptr::from_mut(s).cast()) };
-    let code = unsafe { kernel.run(ctx.ptr(), std::ptr::from_mut(s).cast()) };
+    // The kernel needs the host's denormal results: its float add and subtract
+    // leave on one (the interpreter latches AUS for it), which FPCR.FZ would
+    // hide as a zero.
+    let code = {
+        let _fz = sharc_rt::rt::fz::Suspend::enter();
+        unsafe { kernel.run(ctx.ptr(), std::ptr::from_mut(s).cast()) }
+    };
     unsafe { super::dump::after(cap, code, ctx.ptr(), std::ptr::from_mut(s).cast()) };
     if code == RUN_ENTRY_FAILED {
         // The kernel's own entry checks failed before it did anything.
@@ -1725,6 +1756,7 @@ pub fn run_cfg(
     }
     store_mr(s, r, ctx);
     store_aos(s, r, ctx);
+    store_mus(s, r, ctx);
     apply_groups(s, r, ctx);
     apply_cacc(s, r, ctx);
     ctx.ret_at = site.ret;

@@ -194,13 +194,12 @@ export function prepareRuntimePlanListedOffline(
   directory: string,
   artifacts: string,
   symbols: string[],
-  selection: { modules: string[]; timeoutMs?: number },
+  selection: { modules: string[] },
 ): Promise<PreparedRuntimePlan> {
   const id = listedRoots(options.device, selection.modules);
   // the plan is checked against the roots the device got, not the requested list (a device without a DSP has no port for some roots)
   return prepareOfflineWith(copyListed(options.device, id), options, directory, artifacts, symbols, {
     modules: builtRoots(options.device, id),
-    timeoutMs: selection.timeoutMs,
   });
 }
 
@@ -211,7 +210,7 @@ export async function prepareOfflineWith(
   directory: string,
   artifacts: string,
   symbols: string[],
-  selection?: { modules: string[]; timeoutMs?: number },
+  selection?: { modules: string[] },
 ): Promise<PreparedRuntimePlan> {
   const { device, firmware } = options;
   if (selection && (selection.modules.length === 0 || selection.modules.some((id) => !id || id.includes(',')))) {
@@ -220,6 +219,7 @@ export async function prepareOfflineWith(
   fs.mkdirSync(directory, { recursive: true });
   const syx = path.join(directory, `runtime-${device}.syx`);
   const planFile = syx.replace(/\.syx$/, '.plan.json');
+  // no wall limit: a host build step's duration follows machine load (patchkit-exec.ts)
   const patch = await exec(
     [
       'apply',
@@ -235,7 +235,7 @@ export async function prepareOfflineWith(
       '--addrmap',
       planFile.replace(/\.plan\.json$/, '.addrmap.json'),
     ],
-    { timeout: selection?.timeoutMs ?? 30_000 },
+    {},
   );
   fs.writeFileSync(path.join(artifacts, 'patch.log'), `${patch.stdout}\n${patch.stderr}`);
   const plan: RuntimePlan = JSON.parse(fs.readFileSync(planFile, 'utf8'));
