@@ -23,6 +23,7 @@ dkheader = { path = "../../../../packages/dkheader" }
 dkfw = { path = "../../../../ports/bindings/rs" }
 
 [dev-dependencies]
+dkheader = { path = "../../../../packages/dkheader", features = ["fixtures"] }
 dkrt-test-support = { path = "../../test-support" }
 dkrt-lifecycle = { path = "../../lifecycle", features = ["fake"] }
 dkrt-svc-rt = { path = "../../svc-rt" }

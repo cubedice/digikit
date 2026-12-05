@@ -94,7 +94,7 @@ source's values with the trig's locks over them. The source is the last Sound th
   note, a trigless lock held until the next note, an edit over a playing lock) and a sound lock (the pool Sound's values, the trig's
   lock over them, the kit Sound back at the next trig).
 - Emulator (seven files `tests/rattle-locks-*.device.test.ts`, which Nx runs in parallel, on a rig of their own, `tests/locks-rig.ts`;
-  DT2 1.17, with the SHARC core where a check needs the DSP (`-held`, `-copies`, `-canopy`) and without it in the others; track 1
+  DT2 1.17, with the SHARC core for `-held`, `-copies`, `-live`, and `-canopy`; track 1
   the card's 220 Hz sine with trigs on steps 1, 5, 9 and 13, the card's project has a trig on step 6). Each file makes the locks its
   sections need with the held turns and the live recording of `-held` and `-live`:
   - `-held`: a held turn of H on step 5 records RAT 100 in lane 0 beside a stock OVER lock on that trig; at playback a PC probe at

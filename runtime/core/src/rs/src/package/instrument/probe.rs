@@ -19,7 +19,7 @@ pub(super) fn present() -> bool {
 }
 static mut IMAGE: [u8; 256] = [0; 256];
 static mut TICKET: Option<Ticket> = None;
-const SLOT: usize = dkrt_abi::MAX_MODULES - 1;
+const SLOT: usize = dkrt_abi::REC_CEIL - 1;
 
 pub(super) unsafe fn tick(owner: &mut Owner, link: LinkProgress, now: u32) {
     let Some(a) = probe() else {

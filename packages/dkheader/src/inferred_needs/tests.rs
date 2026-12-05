@@ -101,11 +101,31 @@ fn of(f: &[u8]) -> Result<Needs, Error> {
     needs_of(&mut &f[..])
 }
 
+/// The payload of the arena block of a module of `total` bytes of image and bss that registers no settings: the record behind them, rounded to 16 as the arena does.
+fn in_block(total: u32) -> u32 {
+    record_block_bytes(total, false).next_multiple_of(16)
+}
+
+/// `f` with these names as its ColdFire import table (the file grows by the table).
+fn with_imports(mut f: Vec<u8>, names: &[&str]) -> Vec<u8> {
+    let at = f.len();
+    for n in names {
+        let mut e = [0u8; CF_IMPORT_LEN as usize];
+        e[..n.len()].copy_from_slice(n.as_bytes());
+        f.extend_from_slice(&e);
+    }
+    put(&mut f, H_IMPORT_OFF as usize, at as u32);
+    put(&mut f, H_IMPORT_N as usize, names.len() as u32);
+    let len = f.len() as u32;
+    put(&mut f, 8, len);
+    f
+}
+
 #[test]
 fn a_coldfire_only_module_takes_an_arena_block() {
     // image 12 + bss 20 = 32: two units of 16, and the header
     let n = of(&dkm(12, 20, &[], &[])).unwrap();
-    assert_eq!(n.arena, 32 + ARENA_HDR);
+    assert_eq!(n.arena, in_block(32) + ARENA_HDR);
     assert_eq!(
         (
             n.arena_xfer,
@@ -121,8 +141,14 @@ fn a_coldfire_only_module_takes_an_arena_block() {
     );
     assert_eq!(n.file_size as usize, dkm(12, 20, &[], &[]).len());
     // rounded up to 16
-    assert_eq!(of(&dkm(4, 0, &[], &[])).unwrap().arena, 16 + ARENA_HDR);
-    assert_eq!(of(&dkm(17, 0, &[], &[])).unwrap().arena, 32 + ARENA_HDR);
+    assert_eq!(
+        of(&dkm(4, 0, &[], &[])).unwrap().arena,
+        in_block(4) + ARENA_HDR
+    );
+    assert_eq!(
+        of(&dkm(17, 0, &[], &[])).unwrap().arena,
+        in_block(17) + ARENA_HDR
+    );
 }
 
 #[test]
@@ -414,7 +440,7 @@ fn absurd_sizes_and_counts_are_refused_without_a_panic() {
     assert_eq!(of(&f), Err(Error::Sizes));
     // a bss that is not an overflow is a need, not an error: the device's arena decides
     put(&mut f, H_BSS as usize, 0x4000_0000);
-    assert_eq!(of(&f).unwrap().arena, 0x4000_0010 + ARENA_HDR);
+    assert_eq!(of(&f).unwrap().arena, in_block(0x4000_0010) + ARENA_HDR);
     assert_eq!(of(&edit(H_ALIGN as usize, 0)), Err(Error::Sizes));
     assert_eq!(of(&edit(H_ALIGN as usize, 32)), Err(Error::Sizes));
     assert_eq!(of(&edit(H_ALIGN as usize, 12)), Err(Error::Sizes));
@@ -735,14 +761,21 @@ fn v2_accounting_is_explicit_and_keeps_instruments_out_of_voice_rows() {
     // align64(64 + 8 + 2 * align8(260))
     assert_eq!(n.base.dsp_area, 640);
 
-    // the loader's one V2 block: the module (4 -> 16), the keys table, and the upload buffer, whatever the image's size (the 160-byte section
-    // stays in the file and its image is streamed from there); nothing is held only while the image is sent
+    // The loader keeps the module (4 -> 16), keys table, upload buffer, and record in one block.
+    // The DSP section stays in the file and is streamed directly.
     let keys = (register(&[]).len() as u32 + 15) & !15;
+    let payload = 16 + keys + instrument::UPLOAD_BUFFER;
     assert_eq!(
         n.base.arena,
-        arena_block(16 + keys + instrument::UPLOAD_BUFFER).unwrap()
+        arena_block(record_block_bytes(payload, false)).unwrap()
     );
     assert_eq!(n.base.arena_xfer, 0);
+    let module_with_settings = with_imports(file, &["dk_workbench_register"]);
+    let with_settings = needs_of_v2(&mut module_with_settings.as_slice()).unwrap();
+    assert_eq!(
+        with_settings.base.arena,
+        arena_block(record_block_bytes(payload, true)).unwrap()
+    );
     let old = dkm(4, 0, &[], &dsp_section(3, 8, 100, &[(20, 3)]));
     let v2 = needs_of_v2(&mut old.as_slice()).unwrap();
     assert_eq!(v2.base, of(&old).unwrap());
@@ -978,4 +1011,27 @@ fn a_peer_voice_is_keyed_to_one_machine_and_uses_no_sharc_rows() {
         payload[at] = saved;
     }
     assert!(peer_voice::Voice::parse(&payload[..peer_voice::HEADER_BYTES - 4], &table).is_err());
+}
+
+#[test]
+fn a_module_that_registers_settings_takes_the_part_behind_its_record() {
+    let plain = of(&with_imports(dkm(12, 20, &[], &[]), &["dk_machine_add"])).unwrap();
+    let ui = of(&with_imports(
+        dkm(12, 20, &[], &[]),
+        &["dk_machine_add", "dk_workbench_register"],
+    ))
+    .unwrap();
+    assert_eq!(plain.arena, in_block(32) + ARENA_HDR);
+    assert_eq!(
+        ui.arena,
+        record_block_bytes(32, true).next_multiple_of(16) + ARENA_HDR
+    );
+    assert!(ui.arena >= plain.arena + RECORD_UI_BYTES);
+}
+
+#[test]
+fn a_service_file_takes_no_record() {
+    let mut f = dkm(12, 20, &[], &[]);
+    put(&mut f, H_ROLE as usize, 1);
+    assert_eq!(of(&f).unwrap().arena, 32 + ARENA_HDR);
 }

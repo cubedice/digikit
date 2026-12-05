@@ -163,7 +163,12 @@ fn loaded_settings_fixture_publishes_its_packed_workbench_descriptor() {
             assert_eq!(read_volatile(addr_of!(DKRT_UPLOAD_LAST)), OK);
             assert_eq!(slice::from_raw_parts(body, SCHEMA.len()), SCHEMA);
 
-            assert_eq!(loader.unload_body(0), OK, "{}: unload settings-a", dev.name);
+            assert_eq!(
+                loader.release_record(0),
+                OK,
+                "{}: unload settings-a",
+                dev.name
+            );
             crate::hooks::command_run(
                 CMD_MODULE_UI,
                 3,
@@ -248,7 +253,7 @@ fn the_packed_typed_settings_accept_a_valid_write_refuse_an_invalid_one_and_flag
                 dev.name
             );
             // the store takes any bytes: a stored index outside the choices reads as invalid
-            let rec = (0..dkrt_abi::MAX_MODULES)
+            let rec = (0..dkrt_abi::REC_CEIL)
                 .find(|&rec| crate::package::module_ui::instance(rec).to_be_bytes() == instance)
                 .expect("the record of the loaded fixture");
             assert_eq!(
@@ -266,7 +271,12 @@ fn the_packed_typed_settings_accept_a_valid_write_refuse_an_invalid_one_and_flag
                 "{}: stored mode 7",
                 dev.name
             );
-            assert_eq!(loader.unload_body(0), OK, "{}: unload settings-a", dev.name);
+            assert_eq!(
+                loader.release_record(0),
+                OK,
+                "{}: unload settings-a",
+                dev.name
+            );
         }
     }
 }
@@ -332,7 +342,12 @@ fn the_packed_settings_fixture_registers_its_query_table_in_init() {
                 "{}: no method 2",
                 dev.name
             );
-            assert_eq!(loader.unload_body(0), OK, "{}: unload settings-a", dev.name);
+            assert_eq!(
+                loader.release_record(0),
+                OK,
+                "{}: unload settings-a",
+                dev.name
+            );
         }
     }
 }
@@ -350,7 +365,7 @@ unsafe fn assert_discoverable(dev: Dev, leaf: &str, descriptor: &[u8], queries: 
         .windows(name.len())
         .position(|w| w == name.as_bytes());
     assert!(at.is_some(), "{}: {leaf} is listed", dev.name);
-    let rec = (0..dkrt_abi::MAX_MODULES)
+    let rec = (0..dkrt_abi::REC_CEIL)
         .find(|&rec| crate::package::module_ui::instance(rec) != 0)
         .unwrap_or_else(|| panic!("{}: {leaf} has no UI instance", dev.name));
     let instance = crate::package::module_ui::instance(rec).to_be_bytes();
@@ -386,7 +401,7 @@ unsafe fn assert_discoverable(dev: Dev, leaf: &str, descriptor: &[u8], queries: 
 }
 
 #[test]
-fn the_packed_project_user_registers_a_descriptor_without_settings_and_four_queries() {
+fn the_packed_project_user_registers_a_descriptor_without_settings_and_five_queries() {
     let _g = clean();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
@@ -398,8 +413,8 @@ fn the_packed_project_user_registers_a_descriptor_without_settings_and_four_quer
         };
         assert_eq!(
             (count, methods[0], methods[1], methods[2], methods[3]),
-            (4, 1, 2, 3, 4),
-            "{}: List, Get, GetSettings and ReadFile",
+            (5, 1, 2, 3, 4),
+            "{}: List, Get, GetSettings, ReadFile and GetModules",
             dev.name
         );
         unsafe {
@@ -420,7 +435,7 @@ fn the_packed_project_user_registers_a_descriptor_without_settings_and_four_quer
                 dev.name,
                 run.refusal(0)
             );
-            assert_discoverable(*dev, PROJECT_USER.leaf, USER_DESCRIPTOR, 4);
+            assert_discoverable(*dev, PROJECT_USER.leaf, USER_DESCRIPTOR, 5);
             // the boot run has no unload: give the registry back so the next device registers again
             crate::package::module_ui::withdraw(0);
         }

@@ -35,10 +35,8 @@
 #define DKRT_CLAIM_MAX 128
 /* Most capabilities of the flashed image in the package graph: the services built into the runtime (HANDLE_SERVICES), then the platform modules of the image's platform_set entry. A budget value: patchkit apply refuses an image whose platform modules do not fit. */
 #define DKRT_PLATFORM_MAX 64
-/* The 440 KiB module arena. It comes from the firmware heap or the static reserve according to the device profile. The device files' [limits] arena_bytes equal this size. */
+/* The module arena: a block of the firmware's heap that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it). */
 #define DKRT_ARENA_BYTES 450560
-/* The 456 KiB system package block on devices using the static reserve. On heap devices, stage 1 allocates the block from the package's placed size. The block is outside the module arena. */
-#define DKRT_PACKAGE_BYTES 466944
 /* The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml). 107 KiB on the fork: enough to stage the CANOPY instrument while keeping room for RELAY, Overloop, PRISM and the track keyboard. */
 #define DKRT_STAGE_BYTES 109568
 /* Machine and voice rows the runtime's tables have: the most run-time machine types a device can have (DkrtDevice.dyn_types; the runtime checks it at start). */
@@ -159,8 +157,10 @@
 #define DKRT_FIT_BRIEF 32
 /* Bytes of DkrtFitRow.mem, with the NUL. */
 #define DKRT_FIT_MEM 8
-/* Paths of the selection ([limits.max] modules of sdk/sdk.toml). */
-#define DKRT_SEL_MAX 8
+/* Paths of the saved selection in the v1 card format ([limits.max] modules of sdk/sdk.toml). */
+#define DKRT_SEL_V1_PATHS 8
+/* Rows of the boot info: one per selected module, by selection index. */
+#define DKRT_BOOT_ROWS 8
 
 /* Ids of the host directory (`DKRT_HOST_DIR`): the package statics that host tools read, by id. */
 /* DKRT_DSP: the DSP loader's placement table (module ranges in the DSP area). */
@@ -484,9 +484,9 @@ typedef struct DkrtFx {
 
 /* The selection (what the next boot loads), the layout the menu passes to dkrt_selection_set and gets from dkrt_selection_get. Paths are store paths (modules/dyn-pluck.dkm), NUL terminated, at most SEL_PATH - 1 characters. */
 typedef struct DkrtSelection {
-    uint32_t count;                              /* number of paths in use, 0 to SEL_MAX */
+    uint32_t count;                              /* number of paths in use, 0 to SEL_V1_PATHS */
     uint32_t flags;                              /* bit 0: start in safe mode once (the boot that honours it clears the bit) */
-    uint8_t paths[DKRT_SEL_MAX][DKRT_SEL_PATH];
+    uint8_t paths[DKRT_SEL_V1_PATHS][DKRT_SEL_PATH];
 } DkrtSelection;
 
 /* dkrt_boot_info result: this boot. */
@@ -501,17 +501,17 @@ typedef struct DkrtBootInfo {
     uint32_t count;                              /* modules selected */
     uint32_t loaded;                             /* how many of them loaded without an error */
     uint32_t ui_reached;                         /* 1 once the UI loop has run (the boot counter is back to 0) */
-    int32_t results[DKRT_SEL_MAX];               /* OK, a negative code, or LOADING (the CF part is live, the DSP part is still going) per selected module, in selection order */
+    int32_t results[DKRT_BOOT_ROWS];             /* OK, a negative code, or LOADING (the CF part is live, the DSP part is still going) per selected module, in selection order */
     uint32_t core_cause;                         /* CORE_* why the resident core runs alone (reason is SAFE_CORE_ONLY); CORE_NONE (0) otherwise. This was a reserved word (the boot never waited for DSP code), so a reader of the older layout sees 0 in a normal boot */
     uint32_t stable;                             /* 1 once the boot counter is back to 0: after STABLE_BLOCKS DSP blocks of UI loop in a normal boot, at the first UI-loop pass in a safe boot */
-    uint8_t needs[DKRT_SEL_MAX][DKRT_NEEDS_LEN]; /* per selected module with result E_IMPORT: the first module its imports need that is not in the image, without the `core/` prefix (usb-bulk); empty otherwise */
-    uint8_t states[DKRT_SEL_MAX];                /* per selected module: its STATE_* ([load.state] of sdk/sdk.toml); a selection index at or above count is STATE_SELECTED */
-    uint32_t detail[DKRT_SEL_MAX][2];            /* per selected module with state STATE_REFUSED: what the plan refused on (E_PLAN_KIND the kind; E_MISSING the name hash of the service whose provider is missing or did not load; E_PLAN_OWNER the kind, slot or hook site; E_PLAN_KEY the kind and the key; E_PLAN_FIT the CAPK_* kind); zeros otherwise */
+    uint8_t needs[DKRT_BOOT_ROWS][DKRT_NEEDS_LEN]; /* per selected module with result E_IMPORT: the first module its imports need that is not in the image, without the `core/` prefix (usb-bulk); empty otherwise */
+    uint8_t states[DKRT_BOOT_ROWS];              /* per selected module: its STATE_* ([load.state] of sdk/sdk.toml); a selection index at or above count is STATE_SELECTED */
+    uint32_t detail[DKRT_BOOT_ROWS][2];          /* per selected module with state STATE_REFUSED: what the plan refused on (E_PLAN_KIND the kind; E_MISSING the name hash of the service whose provider is missing or did not load; E_PLAN_OWNER the kind, slot or hook site; E_PLAN_KEY the kind and the key; E_PLAN_FIT the CAPK_* kind); zeros otherwise */
     uint32_t unloads;                            /* modules taken down since the boot (a failed load, a failed DSP part, a reload); a list of modules that a host read before is out of date when it changes */
     uint32_t reloads;                            /* reloads that finished since the boot; the machine list is rebuilt after each, so a list that a host or a menu read before is out of date when it changes */
     uint32_t memory_damaged;                     /* 1 once the runtime memory guard audit found a broken guard (`MemoryState::Damaged`); only a restart clears it. RuntimeMemory is the only writer; live module jobs are refused with E_MEMORY_DAMAGED */
-    uint32_t package_block_bytes;                /* the length of the system package block RuntimeMemory has claimed: PACKAGE_BYTES on a static device from the boot's claim; on a heap device the package's own need (placed bytes rounded up to 16), claimed when stage 1 has read the package header, and 0 until then or when the heap refused. RuntimeMemory is the only writer; the capacity report's PACKAGE limit */
-    uint32_t memory_on_heap;                     /* 1 when RuntimeMemory's source is the firmware heap (the device file's `[memory] runtime_buffers`), 0 for the static reserve; set at the arena's claim, RuntimeMemory is the only writer; the capacity report shows its HEAP row only when it is 1 */
+    uint32_t package_block_bytes;                /* the length of the system package block RuntimeMemory has claimed: the package's own need (placed bytes rounded up to 16), claimed when stage 1 has read the package header, and 0 until then or when the heap refused. RuntimeMemory is the only writer; the capacity report's PACKAGE limit */
+    uint32_t memory_on_heap;                     /* 1 once RuntimeMemory has claimed the arena from the firmware heap, 0 before and when the heap refused; set at the arena's claim, RuntimeMemory is the only writer; the capacity report shows its HEAP row only when it is 1 */
     uint32_t heap_total;                         /* the health owner's latest heap sample, not a boot-time fact (the boot walks once, a display refresh and the watch walk again): the firmware heap's bytes in all at the latest walk; 0 until the first walk. The health report's heap sample is the only writer; the capacity report's HEAP row reads it without walking */
     uint32_t heap_free;                          /* the firmware heap's free bytes at the latest walk; 0 until the first walk */
     uint32_t heap_largest;                       /* the largest free block of the firmware heap at the latest walk; 0 until the first walk */
@@ -865,7 +865,7 @@ int32_t dkrt_selection_set(const DkrtSelection *sel);
 /* This boot: safe mode and why, the modules selected and each one's result. */
 void dkrt_boot_info(DkrtBootInfo *out);
 
-/* The file name of the module that holds selection index `index` of this boot (the part of its store path after the last `/`, NUL padded, at most 27 bytes; `out` has 28): the same names as the LOADS command. A live load keeps the index of its file or takes a free one, so this is the current name of the index, not the saved selection's. OK, or E_NOT_FOUND for an index at or past the selection size (the runtime's SEL_MAX). */
+/* The file name of the module that holds selection index `index` of this boot (the part of its store path after the last `/`, NUL padded, at most 27 bytes; `out` has 28): the same names as the LOADS command. A live load keeps the index of its file or takes a free one, so this is the current name of the index, not the saved selection's. OK, or E_NOT_FOUND for an index at or past the selection size (the runtime's BOOT_ROWS). */
 int32_t dkrt_boot_name(uint32_t index, uint8_t *out);
 
 /* Write pending settings, then soft reset. Returns only when it refuses (E_CARD_BUSY, ...). */

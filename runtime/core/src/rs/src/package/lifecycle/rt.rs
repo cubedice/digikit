@@ -13,7 +13,7 @@ use core::ptr::addr_of_mut;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::plan::{Reason, Verdict};
-use dkrt_abi::MAX_MODULES;
+use dkrt_abi::{PROVIDER_BASE, REC_CEIL};
 use dkrt_fit::ledger::Owner;
 use dkrt_lifecycle::{
     LifecycleError, OperationReport, PackageManager, Phase, Refusal, Step, Trace, TracedSeam,
@@ -171,7 +171,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     /// The loader outlives `self`, its tables do not change under the manifest's views except through `Rt`, and the paths stay valid while their module is up.
     pub unsafe fn init(
         &mut self,
-        paths: &[Option<*const u8>; MAX_MODULES],
+        paths: &[Option<*const u8>; REC_CEIL],
         modules: usize,
     ) -> Result<(), LifecycleError> {
         for (k, p) in paths.iter().enumerate() {
@@ -224,9 +224,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     /// As for `init`; the boot hook's task, once per boot, after `read_tables` and `loader::find_providers`.
     #[inline(never)]
     pub unsafe fn boot(&mut self, rec: &Record) {
-        let count = (rec.count as usize).min(SEL_MAX);
-        let mut paths = [None; MAX_MODULES];
-        for k in 0..count.min(MAX_MODULES) {
+        let count = (rec.count as usize).min(BOOT_ROWS);
+        let mut paths = [None; REC_CEIL];
+        for k in 0..count.min(REC_CEIL) {
             paths[k] = Some(rec.paths[k].as_ptr());
         }
         let op = self.next_op();
@@ -238,7 +238,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         }
         let mut roots = [PackageId(0); dkrt_abi::REC_MAX];
         let mut n = 0;
-        for k in 0..count.min(MAX_MODULES) {
+        for k in 0..count.min(REC_CEIL) {
             roots[n] = PackageId(k as u8);
             n += 1;
         }
@@ -246,7 +246,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         // a provider whose table the shared parser does not accept is in no graph edge, so nothing would ask for it: it is tried as a root, so that its file is refused with the
         // loader's own code and logged, as the boot always did
         for j in 0..l.provider_count() {
-            let id = PackageId((MAX_MODULES + j) as u8);
+            let id = PackageId((PROVIDER_BASE + j) as u8);
             if !l
                 .package_table(id)
                 .is_some_and(|t| dkheader::PackageHeader::parse(t).is_ok())
@@ -258,7 +258,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         // a provider of a service the image asks for itself (`boot_need_<name>`): no module needs it, so it is a root too, after the modules (a module
         // that also needs it finds it brought up)
         for j in 0..l.provider_count() {
-            let id = PackageId((MAX_MODULES + j) as u8);
+            let id = PackageId((PROVIDER_BASE + j) as u8);
             if n < roots.len() && !roots[..n].contains(&id) && l.provider_is_boot_need(j) {
                 roots[n] = id;
                 n += 1;
@@ -277,11 +277,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 Some(m) => self.session.number_keys(m.graph(), m.live()),
                 None => {
                     self.session.numbered = true;
-                    l.number_boot_keys(&[false; SEL_MAX], count);
+                    l.number_boot_keys(&[false; BOOT_ROWS], count);
                 }
             }
         }
-        self.report_boot(rec, report);
+        let codes = self.report_boot(rec, report);
+        self.keep_refusals(rec, &codes);
         crate::package::boot_idx::set(u32::MAX);
         self.leave_op();
     }
@@ -323,14 +324,15 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         )
     }
 
-    /// The boot record and the log from what the manager did.
+    /// The boot record and the log from what the manager did. The load status of each module of the selection, by selection index.
     #[inline(never)]
     unsafe fn report_boot(
         &mut self,
         rec: &Record,
         report: Result<OperationReport, LifecycleError>,
-    ) {
-        let count = (rec.count as usize).min(SEL_MAX);
+    ) -> [i32; BOOT_ROWS] {
+        let mut codes = [OK; BOOT_ROWS];
+        let count = (rec.count as usize).min(BOOT_ROWS);
         let empty = OperationReport::default();
         let (report, failed) = match &report {
             Ok(r) => (r, None),
@@ -358,7 +360,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             .copied()
             .chain(report.refused().iter().map(|r| r.package));
         for id in tried {
-            let Some(j) = (id.0 as usize).checked_sub(MAX_MODULES) else {
+            let Some(j) = (id.0 as usize).checked_sub(PROVIDER_BASE) else {
                 continue;
             };
             let res = if let Some(why) = refusal(id) {
@@ -368,7 +370,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             } else {
                 OK
             };
-            let o = self.session.outcome[id.0 as usize];
+            let o = self.session.provider_outcome(id);
             let ok = res == OK || res == LOADING;
             if !ok {
                 // refused at the boot: the live check must not count on it (a provider only taken down since is another matter)
@@ -385,7 +387,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 (
                     l.provided_hash(j),
                     if ok {
-                        crate::package::loader::records::module(id.0 as usize).base
+                        crate::package::records::module(id.0 as usize).base
                     } else {
                         0
                     },
@@ -394,7 +396,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             crate::package::resident::boot::report_provider(l.provider_file(j), res, hash, base);
         }
         // the modules: the verdict of the graph and the rules of the core, then the load, in selection order
-        let mut verdicts = [Verdict::Accepted; SEL_MAX];
+        let mut verdicts = [Verdict::Accepted; BOOT_ROWS];
         for k in 0..count {
             if let Some(why) = refusal(PackageId(k as u8)) {
                 verdicts[k] = self.verdict_of(PackageId(k as u8), &why);
@@ -424,10 +426,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 res
             };
             let missing = if res == E_IMPORT {
-                self.session.outcome[k].missing
+                self.session.missing_of(k)
             } else {
                 [0u8; NEEDS_LEN]
             };
+            codes[k] = res;
             crate::package::resident::boot::report_module(
                 k,
                 rec.paths[k].as_ptr(),
@@ -435,6 +438,32 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 &missing,
                 &l.captured_name(k),
             );
+        }
+        codes
+    }
+
+    /// The pass after the boot's report: each selected module that did not load keeps what its refusal left in an image-less record (`Loader::keep_refusal`). Done once the loop is over,
+    /// so the small blocks do not sit between the modules' own in the arena. A module the arena has no room for here keeps its load status in the boot record and loses the
+    /// detail, with a lifecycle event of its place step.
+    unsafe fn keep_refusals(&mut self, rec: &Record, codes: &[i32; BOOT_ROWS]) {
+        let count = (rec.count as usize).min(BOOT_ROWS).min(REC_CEIL);
+        for k in 0..count {
+            let staged = self.session.take_refusal(k);
+            if codes[k] == OK || codes[k] == LOADING {
+                continue;
+            }
+            if self.loader().keep_refusal(k, staged.with_code(codes[k])) != OK {
+                let op = self.loader().op();
+                super::trace::emit(
+                    op,
+                    dkrt_lifecycle::Phase::End,
+                    dkrt_lifecycle::Step::Place,
+                    PackageId(k as u8),
+                    super::trace::stem_hash(rec.paths[k].as_ptr()),
+                    E_NOMEM,
+                    0,
+                );
+            }
         }
     }
 
@@ -523,7 +552,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     unsafe fn load_prepared(&mut self, rec: usize, path: *const u8) -> i32 {
         let id = PackageId(rec as u8);
         self.session.modules[rec] = path;
-        self.session.outcome[rec] = super::session::Outcome::NONE;
+        self.session.clear_refusal(id);
         let l = self.loader();
         l.clear_failure_detail();
         let Some(m) = self.mgr() else {
@@ -532,10 +561,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         // the rules of the core judge the module against the live set: every live module has taken its keys
         self.session.admission = Admission::new();
         l.seed_live(&mut self.session.admission, rec);
-        self.session.reasons[rec] = None;
         self.session.admitted[rec] = false;
         // the file's table and the needs it names are the ones the graph must hold
-        m.manifest_mut().reread(SEL_MAX);
+        m.manifest_mut().reread(BOOT_ROWS);
         if let Err(e) = m.refresh_graph() {
             return code_of(&e);
         }
@@ -627,7 +655,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         let mut reclaimed = true;
         for &d in report.taken_down().as_slice() {
             reclaimed &= !self.session.retained(d);
-            if d != id && (d.0 as usize) < MAX_MODULES && first_settle(done, d) {
+            if d != id && (d.0 as usize) < PROVIDER_BASE && first_settle(done, d) {
                 // a consumer that went down with the package holds no processor any more; the retirement is silent (no trace), so it is the same for a quiet retry of a pending take-down
                 if let Some(l) = self.session.loader.as_mut() {
                     l.processor_dropped(d.0 as usize);
@@ -663,7 +691,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             self.settle_down_once(r.package, &report, &mut settled);
             if let Some(idx) = self.boot_index(r.package) {
                 crate::package::resident::boot::report_dsp(idx, code);
-            } else if let Some(j) = (r.package.0 as usize).checked_sub(MAX_MODULES) {
+            } else if let Some(j) = (r.package.0 as usize).checked_sub(PROVIDER_BASE) {
                 let l = self.loader();
                 crate::package::resident::boot::report_provider(
                     l.provider_file(j),
@@ -677,7 +705,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
 
     /// The selection index of package `p` when it is a module that has one (the boot record's index).
     unsafe fn boot_index(&self, p: PackageId) -> Option<u32> {
-        if (p.0 as usize) >= MAX_MODULES {
+        if (p.0 as usize) >= PROVIDER_BASE {
             return None;
         }
         let k = self
@@ -949,13 +977,13 @@ pub(crate) use device::{boot, get};
 pub(crate) unsafe fn test_up(modules: usize, active: &[usize]) {
     device::start(crate::package::loader::real());
     let rt = get().unwrap();
-    rt.init(&[None; MAX_MODULES], modules).unwrap();
+    rt.init(&[None; REC_CEIL], modules).unwrap();
     for &r in active {
         rt.manager().unwrap().assume_active(PackageId(r as u8));
     }
 }
 
-/// Whether consumer `d` is settled for the first time in `done` (bit n for module n); marks it. A package at or past `MAX_MODULES` is not a consumer and is never marked.
+/// Whether consumer `d` is settled for the first time in `done` (bit n for module n); marks it. A package at or past `PROVIDER_BASE` is not a consumer and is never marked.
 fn first_settle(done: &mut u32, d: PackageId) -> bool {
     let bit = 1u32 << (d.0 as u32);
     let first = *done & bit == 0;

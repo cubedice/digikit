@@ -436,6 +436,10 @@ struct FormatLimits {
     dsp_slack: u32,
     arena_hdr: u32,
     collect_bytes: u32,
+    record_bytes: u32,
+    record_ui_bytes: u32,
+    record_align: u32,
+    record_refusal_bytes: u32,
     table_magic: u32,
     table_version: u32,
     provider_max: u32,
@@ -470,6 +474,10 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("DSP_SLACK", f.dsp_slack),
         ("ARENA_HDR", f.arena_hdr),
         ("COLLECT_BYTES", f.collect_bytes),
+        ("RECORD_BYTES", f.record_bytes),
+        ("RECORD_UI_BYTES", f.record_ui_bytes),
+        ("RECORD_ALIGN", f.record_align),
+        ("RECORD_REFUSAL_BYTES", f.record_refusal_bytes),
         ("TABLE_MAGIC", f.table_magic),
         ("TABLE_VERSION", f.table_version),
         ("PROVIDER_MAX", f.provider_max),
@@ -482,7 +490,11 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("DSP_SLOT_WORDS", sdk.dsp.slots.words),
         ("MAX_VOICES", sdk.limits.max.machine_rows as u32),
         ("MAX_FX", sdk.limits.max.fx_slots as u32),
-        ("MAX_SELECTION", sdk.limits.max.modules as u32),
+        // One value (`[limits.max] modules`), four meanings: each name says what it counts.
+        ("SEL_V1_PATHS", sdk.limits.max.modules as u32),
+        ("BOOT_ROWS", sdk.limits.max.modules as u32),
+        ("REC_CEIL", sdk.limits.max.modules as u32),
+        ("SERVICE_RECORD_BASE", sdk.limits.max.modules as u32),
         ("MAX_MACHINE_TYPES", sdk.limits.max.machine_types as u32),
         ("MAX_MACHINE_PAGES", sdk.limits.max.machine_pages as u32),
         (
@@ -1000,8 +1012,6 @@ pub fn machine(text: &str) -> Result<Machine> {
 #[serde(deny_unknown_fields)]
 struct Runtime {
     version: String,
-    /// The runtime version that introduced the header table of a `.dkm`.
-    table: String,
     /// The runtime version that introduced local service registration.
     service_registration: String,
     /// The runtime version that first handles resident query exports separately.
@@ -1052,10 +1062,11 @@ fn pack_runtime((a, b, c): (u8, u8, u8)) -> u32 {
 }
 
 /// The runtime version of the `sdk/sdk.toml` this crate was built with, packed major << 16 | minor << 8 | patch.
-/// The runtime version that introduced the header table of a `.dkm` (`[runtime] table`), packed: the least version a packed module needs.
-pub fn table_runtime() -> u32 {
+/// The first version of the runtime's current MINOR (`version` with PATCH 0), packed: the least word 0x30 of a module that links a runtime import or uses a runtime fact.
+/// The loader takes only its own MAJOR and MINOR there, since a MINOR may change or remove a runtime import.
+pub fn minor_runtime() -> u32 {
     let sdk = parse(include_str!("../../../sdk/sdk.toml")).expect("sdk/sdk.toml parses");
-    parse_runtime(&sdk.runtime.table).expect("sdk/sdk.toml [runtime] table")
+    parse_runtime(&sdk.runtime.version).expect("sdk/sdk.toml [runtime] version") & !255
 }
 
 /// Minimum runtime for packages using service registration metadata.
@@ -1259,24 +1270,6 @@ fn parse(text: &str) -> Result<Sdk> {
             return Err(err!("{SOURCE}: core pool {n} twice"));
         }
     }
-    match (
-        parse_runtime(&sdk.runtime.table),
-        parse_runtime(&sdk.runtime.version),
-    ) {
-        (Ok(t), Ok(v)) if t <= v && t >> 8 == v >> 8 => {}
-        (Ok(t), Ok(v)) if t <= v => {
-            return Err(err!(
-                "{SOURCE}: [runtime] table {} has another MAJOR.MINOR than version {}: the loader accepts only the MAJOR and MINOR of its own runtime, so a module that links nothing newer needs `table` raised with `version` at every MINOR",
-                sdk.runtime.table,
-                sdk.runtime.version
-            ));
-        }
-        _ => {
-            return Err(err!(
-                "{SOURCE}: [runtime] table is not a version, or is newer than version"
-            ));
-        }
-    }
     let registration = parse_runtime(&sdk.runtime.service_registration)?;
     let version = parse_runtime(&sdk.runtime.version)?;
     if registration > version {
@@ -1306,6 +1299,12 @@ fn parse(text: &str) -> Result<Sdk> {
     if processor < queries || processor > version {
         return Err(err!(
             "{SOURCE}: [runtime] processor_part must be between workbench_queries and version"
+        ));
+    }
+    // the loader takes only its own MAJOR and MINOR in word 0x30, so a floor on an older MINOR could never be met: it moves to the new MINOR with `version`
+    if processor >> 8 != version >> 8 {
+        return Err(err!(
+            "{SOURCE}: [runtime] processor_part has another MAJOR.MINOR than version: a file with the processor part needs the runtime's own MINOR, so raise it with `version` at every MINOR"
         ));
     }
     for (i, (n, r)) in sdk.records.resources.iter().enumerate() {
@@ -1522,7 +1521,6 @@ fn rust(sdk: &Sdk) -> String {
     }
     s.push_str("}\n\n/// Format and table limits (`[limits.max]` and `DK_PAGE_KNOBS`): array sizes of the runtime.\npub mod limits {\n");
     let m = &sdk.limits.max;
-    let _ = writeln!(s, "    pub const SEL_MAX: usize = {};", m.modules);
     let _ = writeln!(s, "    pub const MAP_N: usize = {};", m.map_entries);
     let _ = writeln!(
         s,
@@ -2157,8 +2155,6 @@ fn limits_h(sdk: &Sdk) -> String {
     for (n, v) in format_limits(sdk) {
         let _ = writeln!(s, "#define DK_{n} {v}");
     }
-    // The module record count (`[limits.max] modules`): the debug module sizes its span table with it.
-    let _ = writeln!(s, "#define DK_MAX_MODULES {}", sdk.limits.max.modules);
     s.push_str("\n#endif /* DK_GEN_LIMITS_H */\n");
     s
 }
@@ -2650,7 +2646,8 @@ fn imports_checked(sdk: &Sdk, with_test: bool) -> Result<Vec<(&Import, Option<Si
                 }
                 let v = parse_runtime(since)
                     .map_err(|e| err!("{SOURCE}: {what}: since {since:?}: {e}"))?;
-                if v == 0 || v > pack_runtime(runtime_parts(sdk)?) {
+                // a runtime-served import is bounded by the runtime version; a provided one by its service's version, which `tools/nx/service-versions.mjs` checks
+                if v == 0 || (!im.provided && v > pack_runtime(runtime_parts(sdk)?)) {
                     return Err(err!(
                         "{SOURCE}: {what}: since {since:?} is not in 0.0.1 ..= [runtime] version"
                     ));
@@ -2743,9 +2740,11 @@ pub struct ImportInfo {
     pub service: String,
     /// The import has a stub for an absent provider (`absent`): a module may load without it.
     pub optional: bool,
-    /// The runtime version that added it, packed major << 16 | minor << 8 | patch.
+    /// The version that added it, packed major << 16 | minor << 8 | patch: of the runtime for an import the runtime image serves, of its service for a `provided` one.
     pub since: u32,
     pub context: String,
+    /// A function of a service file (a `.dks`): its `since` is on the service's version scale, not the runtime's.
+    pub provided: bool,
 }
 
 /// `service`, `since` and `context` of every import that has them (`[[import]]` with `service`) in the `sdk/sdk.toml` this crate was built with, by name.
@@ -2762,6 +2761,7 @@ pub fn import_infos() -> BTreeMap<String, ImportInfo> {
                     optional: i.absent.is_some(),
                     since: parse_runtime(since).expect("parse checked since"),
                     context: c.clone(),
+                    provided: i.provided,
                 },
             )),
             _ => None,
@@ -3666,7 +3666,7 @@ pub fn render(
     ])
 }
 
-/// What the runtime's ABI spec (`abigen`) takes from `sdk/sdk.toml`: the load result codes, the CAPACITY kinds and `SEL_MAX`.
+/// What the runtime's ABI spec (`abigen`) takes from `sdk/sdk.toml`: the load result codes, the CAPACITY kinds and the module limit (`modules`).
 pub(crate) struct AbiInputs {
     /// (name, code, text) from -1 down.
     pub(crate) codes: Vec<(String, i32, String)>,
@@ -3676,7 +3676,8 @@ pub(crate) struct AbiInputs {
     pub(crate) uses_pools: Vec<(String, u32, u32)>,
     /// (name, code, text) of `[load.state]` in code order.
     pub(crate) states: Vec<(String, u8, String)>,
-    pub(crate) sel_max: u64,
+    /// `[limits.max] modules`: the saved selection's v1 paths, the boot rows and the module record ceiling.
+    pub(crate) modules: u64,
     pub(crate) provider_max: u64,
 }
 
@@ -3722,7 +3723,7 @@ pub(crate) fn abi_inputs(text: &str) -> Result<AbiInputs> {
             v.sort_by_key(|x| x.1);
             v
         },
-        sel_max: sdk.limits.max.modules,
+        modules: sdk.limits.max.modules,
         provider_max: sdk.limits.format.provider_max as u64,
     })
 }

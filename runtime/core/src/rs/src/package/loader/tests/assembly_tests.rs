@@ -220,8 +220,16 @@ impl Registry for DeviceRegistry {
         // a module's registry rows are the scripted cleanup tests' (`registry_remove` asserts their event order); a provider's row is real
         crate::package::provider_rows::remove(rec)
     }
-    unsafe fn module_begin(&mut self, rec: usize) {
-        RealRegistry.module_begin(rec)
+    unsafe fn module_scratch_bytes(&mut self, keys: &dkrt_abi::keys::KeysCopy) -> usize {
+        RealRegistry.module_scratch_bytes(keys)
+    }
+    unsafe fn module_begin(
+        &mut self,
+        rec: usize,
+        keys: &dkrt_abi::keys::KeysCopy,
+        scratch: &mut [u8],
+    ) {
+        RealRegistry.module_begin(rec, keys, scratch)
     }
     unsafe fn module_commit(&mut self, rec: usize, c: &dkrt_abi::service::ModuleCommitCtx) -> i32 {
         RealRegistry.module_commit(rec, c)
@@ -488,6 +496,8 @@ pub(super) struct Card {
     pub(super) allocs: u32,
     /// The allocation (counted by `allocs`) that finds the arena full: a case that needs a refusal for lack of room.
     pub(super) fail_alloc: Option<u32>,
+    /// Every allocation of exactly this many bytes finds the arena full: a case that refuses one block (the load scratch of a module) whatever the count before it.
+    pub(super) fail_size: Option<u32>,
     /// The blocks given back: (address, bytes). Only a load that fails flushes a block after its free (its cleanup), so a golden shows `freed:` only for such a path.
     freed: Vec<(u32, u32)>,
     /// The runtime id of the device whose `init` the card replays.
@@ -565,6 +575,7 @@ impl Card {
             live: Vec::new(),
             allocs: 0,
             fail_alloc: None,
+            fail_size: None,
             freed: Vec::new(),
             device,
             init_calls: Vec::new(),
@@ -599,7 +610,7 @@ impl Images for Card {
     }
     unsafe fn alloc(&mut self, n: u32) -> Option<Block> {
         self.allocs += 1;
-        if self.fail_alloc == Some(self.allocs) {
+        if self.fail_alloc == Some(self.allocs) || self.fail_size == Some(n) {
             return None;
         }
         let addr = 0x0010_0000 * self.allocs;
@@ -879,7 +890,7 @@ pub(super) fn clean() -> Clean {
     let image;
     unsafe {
         let _ = crate::package::handlers::services(); // the first call adds the test row
-        for rec in MAX_MODULES..MAX_MODULES + PROVIDER_MAX {
+        for rec in REC_CEIL..REC_CEIL + PROVIDER_MAX {
             crate::package::provider_rows::remove(rec);
         }
         *st() = core::mem::zeroed();
@@ -907,11 +918,11 @@ pub(super) fn clean() -> Clean {
 impl Drop for Clean {
     fn drop(&mut self) {
         unsafe {
-            for rec in MAX_MODULES..MAX_MODULES + PROVIDER_MAX {
+            for rec in REC_CEIL..REC_CEIL + PROVIDER_MAX {
                 crate::package::provider_rows::remove(rec);
             }
             crate::package::provider_rows::add(
-                MAX_MODULES + PROVIDER_MAX - 1,
+                REC_CEIL + PROVIDER_MAX - 1,
                 crate::package::handlers::test_seams::machines_row(),
                 Some(200),
             );
@@ -929,7 +940,7 @@ pub(super) const SINE: Fixture = Fixture {
     leaf: "sine",
     nx: "test/sine",
 };
-const DYN_DN2: Fixture = Fixture {
+pub(super) const DYN_MACHINE: Fixture = Fixture {
     leaf: "dyn-dn2",
     nx: "test/dyn-dn2",
 };
@@ -1181,7 +1192,7 @@ pub(super) unsafe fn boot_run(
         .iter()
         .map(|m| std::format!("modules/{}.dkm\0", m.leaf).into_bytes())
         .collect();
-    let mut at = [None; MAX_MODULES];
+    let mut at = [None; REC_CEIL];
     for (k, p) in paths.iter().enumerate() {
         at[k] = Some(p.as_ptr());
     }
@@ -1192,7 +1203,7 @@ pub(super) unsafe fn boot_run(
     let mut pm = Manager::new(manifest, placer, linker, installers, host, 50).unwrap();
     let mut roots: Vec<PackageId> = (0..modules.len()).map(|k| PackageId(k as u8)).collect();
     if pin_services {
-        roots.extend((0..plan.np).map(|j| PackageId((MAX_MODULES + j) as u8)));
+        roots.extend((0..plan.np).map(|j| PackageId((PROVIDER_BASE + j) as u8)));
     }
     l.phase = Phase::Boot;
     let report = pm.boot(&roots).unwrap();
@@ -1231,7 +1242,8 @@ fn binds_split(dev: Dev, l: &Boot, plan: &Plan, patches: bool) -> Vec<(u32, u32)
     let mut out = Vec::new();
     for j in 0..plan.np {
         let path = String::from_utf8(l.found.path(j).to_vec()).unwrap();
-        if !path.starts_with("services/") || unsafe { records::module(MAX_MODULES + j).used } == 0 {
+        if !path.starts_with("services/") || unsafe { records::module(PROVIDER_BASE + j).used } == 0
+        {
             continue;
         }
         let (_, file) =
@@ -1416,7 +1428,7 @@ unsafe fn fits(dev: Dev, set: &str, modules: &[&Fixture], want: &[&str]) {
     }
     for j in 0..plan.np {
         assert!(
-            run.is_up(PackageId((MAX_MODULES + j) as u8)),
+            run.is_up(PackageId((PROVIDER_BASE + j) as u8)),
             "{what}: provider {} did not load: {:?}",
             String::from_utf8_lossy(l.found.path(j)),
             run.report
@@ -1535,7 +1547,7 @@ fn a_selected_consumer_loads_a_service_declared_outside_the_sdk() {
             );
             let run = boot_run(&mut l, &plan, &[&LOCAL_PING_USER], false);
             assert_eq!(run.verdict(0), Verdict::Accepted);
-            assert!(run.is_up(PackageId(MAX_MODULES as u8)));
+            assert!(run.is_up(PackageId(PROVIDER_BASE as u8)));
             assert!(crate::package::provider_rows::has("local-ping"));
             assert!(
                 run.is_up(PackageId(0)),
@@ -1557,7 +1569,7 @@ fn a_machine_loads_with_the_machines_service_file() {
         let _ = clean_state();
         if dev.name == "dn2" {
             unsafe {
-                fits(*dev, "emulator", &[&DYN_DN2], &["machines"]);
+                fits(*dev, "emulator", &[&DYN_MACHINE], &["machines"]);
             }
         }
         let _ = clean_state();
@@ -1737,7 +1749,7 @@ fn lfo_package(l: &Boot, plan: &Plan) -> PackageId {
     let j = (0..plan.np)
         .find(|j| l.found.path(*j) == b"services/lfo.dks")
         .expect("lfo.dks is found");
-    PackageId((MAX_MODULES + j) as u8)
+    PackageId((PROVIDER_BASE + j) as u8)
 }
 
 /// An `lfo.dks` built for another ABI is refused by its own load (`E_SVC_ABI`) before anything is allocated, installed or written.
@@ -2044,6 +2056,77 @@ fn a_packed_effect_module_is_reloaded_twice_through_the_plan() {
     }
 }
 
+/// A selected module that the boot refused has an image-less record that keeps its status; a live load into its slot puts the new block in and frees the image-less one, so the
+/// arena holds the module's block and nothing of the refusal.
+#[test]
+fn a_refused_boot_module_has_an_image_less_record_that_a_live_load_into_its_slot_frees() {
+    let _g = clean();
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let image = Image::read(*dev, "emulator");
+        unsafe {
+            let (mut l, plan) = planned(*dev, &image, &[&LFO_SHAPE], &SERVICES);
+            let _dsp = dsp_env(*dev, &l, &plan);
+            let copy = "modules/lfo-shape-copy.dkm\0";
+            let bytes =
+                l.m.files
+                    .iter()
+                    .find(|(n, _)| n == b"modules/lfo-shape.dkm")
+                    .expect("the module is on the card")
+                    .1
+                    .clone();
+            l.m.files
+                .push((b"modules/lfo-shape-copy.dkm".to_vec(), bytes));
+            // the second module of the selection has no file on the card
+            let rec = boot_record(&["lfo-shape", "ghost"]);
+            let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
+            rt.boot(&rec);
+            let b = crate::boot::info();
+            assert_eq!(
+                (b.results[0], b.results[1]),
+                (OK, E_NOT_FOUND),
+                "{}",
+                dev.name
+            );
+            let kept = records::index()
+                .get(1)
+                .expect("the refused module has a record");
+            assert!(kept.is_imageless(), "{}", dev.name);
+            assert_eq!(
+                kept.refusal().map(|r| r.code()),
+                Some(E_NOT_FOUND),
+                "{}: the record keeps the status",
+                dev.name
+            );
+            assert!(!records::index().get(0).unwrap().is_imageless());
+            assert_eq!(records::module(1).used, 0, "{}", dev.name);
+            let (block, blocks) = (kept.block(), l.m.live.len());
+            assert!(l.m.live.iter().any(|(a, _)| *a == block), "{}", dev.name);
+            // the module of the first slot goes; its copy loads into the refused one's slot
+            crate::package::boot_idx::set(u32::MAX);
+            l.phase = Phase::Closed;
+            assert_eq!(rt.unload(0), OK, "{}", dev.name);
+            l.retire_index(0);
+            assert_eq!(l.live_check_load(1, copy.as_ptr()), OK, "{}", dev.name);
+            assert_eq!(rt.live_load(1, copy.as_ptr()), OK, "{}", dev.name);
+            let now = records::index().get(1).expect("the module's record");
+            assert!(!now.is_imageless(), "{}", dev.name);
+            assert_ne!(now.block(), block, "{}", dev.name);
+            assert!(
+                !l.m.live.iter().any(|(a, _)| *a == block),
+                "{}: the image-less block is free",
+                dev.name
+            );
+            assert_eq!(
+                l.m.live.len(),
+                blocks - 1,
+                "{}: one module's block left for another, the image-less one gone",
+                dev.name
+            );
+        }
+        let _ = clean_state();
+    }
+}
+
 /// The live seam (docs/plans/extension-model.md E5c): a real packed module of the boot is taken down, its file is loaded again at run time under a new path at a new
 /// selection index, taken down, and loaded again at its own path and index, each time through the file checks and the plan over the live set. A file whose name is loaded
 /// is refused first.
@@ -2078,12 +2161,19 @@ fn a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_t
                 "{}",
                 dev.name
             );
-            assert_eq!((records::module(1).used, l.accepted[1]), (0, false));
+            assert_eq!(
+                (records::module(1).used, l.tables.is_accepted(1)),
+                (0, false)
+            );
             // an unload, then the copy at a new index (its file name was not in the boot's selection)
             assert_eq!(rt.unload(0), OK, "{}", dev.name);
             l.retire_index(0);
             assert_eq!(
-                (records::module(0).used, l.accepted[0], l.sel_of(0)),
+                (
+                    records::module(0).used,
+                    l.tables.is_accepted(0),
+                    l.sel_of(0)
+                ),
                 (0, false, u8::MAX),
                 "{}",
                 dev.name
@@ -2091,7 +2181,11 @@ fn a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_t
             assert_eq!(l.live_check_load(1, copy.as_ptr()), OK, "{}", dev.name);
             assert_eq!(rt.live_load(1, copy.as_ptr()), OK, "{}", dev.name);
             assert_eq!(
-                (records::module(1).used, l.sel_of(1), l.accepted[1]),
+                (
+                    records::module(1).used,
+                    l.sel_of(1),
+                    l.tables.is_accepted(1)
+                ),
                 (1, 1, true),
                 "{}",
                 dev.name
@@ -2105,8 +2199,8 @@ fn a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_t
                 (
                     records::module(0).used,
                     l.sel_of(0),
-                    l.accepted[0],
-                    l.accepted[1]
+                    l.tables.is_accepted(0),
+                    l.tables.is_accepted(1)
                 ),
                 (1, 0, true, false),
                 "{}",
@@ -2181,7 +2275,7 @@ fn a_sample_pool_user_is_refused_when_the_image_has_no_sample_pool_adapter() {
             assert_eq!(plan.np, 1);
             let run = boot_run(&mut l, &plan, &[&TRACK_SELECT], false);
             assert_eq!(
-                records::module(MAX_MODULES).used,
+                records::module(PROVIDER_BASE).used,
                 0,
                 "{}: samples.dks loaded without the sample-pool adapter",
                 dev.name
@@ -2222,8 +2316,8 @@ fn a_project_user_loads_with_the_project_service_file_and_takes_its_hooks() {
             .count();
         assert_eq!(keys.count(tag::HOOKS), 5, "{}", dev.name);
         assert_eq!(present, 5, "{}: every hook has a site", dev.name);
-        // the functions the service gives modules: current, status, list, get, settings, read
-        assert_eq!(keys.count(tag::EXPORTS), 6, "{}", dev.name);
+        // the functions the service gives modules: current, status, list, get, modules, settings, read
+        assert_eq!(keys.count(tag::EXPORTS), 7, "{}", dev.name);
     }
 }
 
@@ -2540,7 +2634,7 @@ fn every_service_of_the_card_loads_together_on_the_emulator_and_the_device_image
                 want.push("samples");
             }
             if dev.name == "dn2" {
-                modules.push(&DYN_DN2);
+                modules.push(&DYN_MACHINE);
             }
             unsafe {
                 fits(*dev, set, &modules, &want);
@@ -2975,12 +3069,34 @@ fn the_service_query_is_private_to_its_provider_and_reaches_its_typed_dispatcher
             let j = (0..plan.np)
                 .find(|j| l.found.path(*j) == b"services/local-ping.dks")
                 .unwrap();
-            let base = records::module(MAX_MODULES + j).base;
+            let base = records::module(PROVIDER_BASE + j).base;
             assert_eq!(
                 l.resident_query(name, version),
                 Ok(base + (export.b & !dkheader::EXPORT_FLAGS))
             );
             assert_eq!(l.resident_query(name, version + 1), Err(E_CONTRACT));
+            // 1.x: the same MAJOR and a provider at least the need's; another MAJOR refuses
+            assert_eq!(
+                l.resident_query(name, version & !0xffff).map(|_| ()),
+                Ok(())
+            );
+            // 0.x (the provider's row says 0.8.2): the MINOR must equal the need's (a MINOR may break), the PATCH only needs to reach it
+            let real = l.provs[j].provides;
+            l.provs[j].provides = Some((name, 0x000802));
+            for (minimum, ok) in [
+                (0x000802, true),
+                (0x000800, true),
+                (0x000803, false),
+                (0x000900, false),
+                (0x000700, false),
+            ] {
+                assert_eq!(
+                    l.resident_query(name, minimum).is_ok(),
+                    ok,
+                    "need {minimum:#08x} on 0.8.2"
+                );
+            }
+            l.provs[j].provides = real;
             assert_eq!(
                 l.resident_query(name_hash("machines"), version),
                 Err(E_MISSING)
@@ -2988,7 +3104,7 @@ fn the_service_query_is_private_to_its_provider_and_reaches_its_typed_dispatcher
             assert_eq!(l.exports.owned(query), None);
             // An ordinary legacy export with the same hash cannot change which entry the broker uses.
             l.exports
-                .publish_with_scope(MAX_MODULES + j + 1, query, base, true)
+                .publish_with_scope(PROVIDER_BASE + j + 1, query, base, true)
                 .unwrap();
             assert_eq!(
                 l.resident_query(name, version),
@@ -3440,7 +3556,7 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
 /// Between the cases the loader tables are reset (the guard of the test holds the lock for all of them).
 pub(super) fn clean_state() {
     unsafe {
-        for rec in MAX_MODULES..MAX_MODULES + PROVIDER_MAX {
+        for rec in REC_CEIL..REC_CEIL + PROVIDER_MAX {
             crate::package::provider_rows::remove(rec);
         }
         *st() = core::mem::zeroed();
@@ -3498,7 +3614,7 @@ fn the_boot_loads_accepted_modules_and_reports_a_refused_one_without_loading_it(
             );
             // the services were told which modules stay: the refused one takes no number
             assert_eq!(
-                (l.accepted[0], l.accepted[1]),
+                (l.tables.is_accepted(0), l.tables.is_accepted(1)),
                 (true, false),
                 "{}",
                 dev.name
@@ -3610,7 +3726,7 @@ fn the_modules_reply_carries_the_version_and_the_needed_runtime_of_each_loaded_f
                 }
                 at = p;
             }
-            // every packed file needs at least the runtime's `[runtime] table` floor, so two files need the same version unless one links a newer import; the two fixtures
+            // every packed file that links a runtime import needs at least x.y.0 of the runtime's MINOR, so two files need the same version unless one links a newer import; the two fixtures
             // differ in their own version, so a swapped or constant version field shows
             assert_ne!(
                 versions[0], versions[1],
@@ -3651,8 +3767,8 @@ pub(super) unsafe fn swap_module(l: &mut Boot, k: usize, leaf: &str, mut bytes: 
     l.capture(k, &bytes);
 }
 
-/// The `since` of every import that has a service (`[[import]]` of `sdk/sdk.toml`), packed major << 16 | minor << 8 | patch, and the runtime version that introduced the
-/// header table (`[runtime] table`, the least a packed module needs), and the two versions that a service-local API and a resident query raise it to.
+/// The `since` of every import the runtime image serves (`[[import]]` of `sdk/sdk.toml` with a service and not `provided`: a service file's imports are needs of that service), packed major << 16 | minor << 8 | patch, and the runtime version that introduced the
+/// x.y.0 of the runtime's MINOR (the least a packed module with a runtime fact needs), and the two versions that a service-local API and a resident query raise it to.
 fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 2]) {
     let text = String::from_utf8(read(
         &repo().join("sdk/sdk.toml"),
@@ -3668,7 +3784,9 @@ fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 2]) {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|i| i.get("service").is_some())
+        .filter(|i| {
+            i.get("service").is_some() && i.get("provided").and_then(|p| p.as_bool()) != Some(true)
+        })
         .map(|i| {
             (
                 i["name"].as_str().unwrap().to_string(),
@@ -3679,14 +3797,14 @@ fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 2]) {
     let rt = |k: &str| pack(sdk["runtime"][k].as_str().unwrap());
     (
         since,
-        rt("table"),
+        rt("version") & !255,
         [rt("service_registration"), rt("resident_query")],
     )
 }
 
-/// What is wrong with the runtime-need word (header word 0x30, without the trace flag) of the packed module `f`, if anything: it is the newest `since` of the service
-/// imports it links (at least the version of the header table; a module with a service-local API has the registration version, which is above both), and it names the
-/// runtime's own major and minor with a patch the runtime has.
+/// What is wrong with the runtime-need word (header word 0x30, without the trace flag) of the packed module `f`, if anything: 0 when it links no runtime import,
+/// else the newest `since` of the runtime imports it links (at least the version of the header table; a module with a service-local API has the registration
+/// version, which is above both), and it names the runtime's own major and minor with a patch the runtime has.
 fn runtime_word_problem(
     f: &[u8],
     since: &std::collections::BTreeMap<String, u32>,
@@ -3699,14 +3817,14 @@ fn runtime_word_problem(
         .filter_map(|n| since.get(n))
         .copied()
         .max()
-        .unwrap_or(0)
-        .max(table);
+        .unwrap_or(0);
+    let want = if want == 0 { 0 } else { want.max(table) };
     let v = dkrt_sdk::RUNTIME_VERSION;
     if word != want && !(word > want && floors.contains(&word)) {
         Some(std::format!(
             "the word is {word:#x}, the newest since of its imports is {want:#x}"
         ))
-    } else if word >> 8 != v >> 8 || word & 255 > v & 255 {
+    } else if word != 0 && (word >> 8 != v >> 8 || word & 255 > v & 255) {
         Some(std::format!(
             "the word {word:#x} is not a need the runtime {v:#x} meets"
         ))
@@ -3715,8 +3833,8 @@ fn runtime_word_problem(
     }
 }
 
-/// The seam of `patchkit pack` and the runtime's version: every packed module of the fixtures carries the newest `since` of its imports, and it is a version of the runtime's
-/// major and minor, so a drift between patchkit's `sdk/sdk.toml` and the runtime's `RUNTIME_VERSION` fails here and not as E_CONTRACT on a device.
+/// The seam of `patchkit pack` and the runtime's version: every packed module of the fixtures carries the newest `since` of its runtime imports (0 for one that links
+/// none), and it is a version of the runtime's major and minor, so a drift between patchkit's `sdk/sdk.toml` and the runtime's `RUNTIME_VERSION` fails here and not as E_CONTRACT on a device.
 #[test]
 fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_and_minor() {
     let (since, table, floors) = sdk_versions();
@@ -3748,8 +3866,10 @@ fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_a
             );
         }
         // the check fails when the seam drifts: a newer minor, a module that needs more than its imports, one that needs less than the newest of them
-        let mut file = packed(*dev, SINE.leaf, "dkm", SINE.nx);
+        // (a module that links only service imports has the word 0, which no drift can be seen on: `local-ping-user` links a runtime import)
+        let mut file = packed(*dev, LOCAL_PING_USER.leaf, "dkm", LOCAL_PING_USER.nx);
         let word = be(&file, dkheader::H_RUNTIME);
+        assert_ne!(word, 0);
         assert!(dkrt_sdk::RUNTIME_VERSION & 255 != 255);
         for drifted in [word + 0x100, word + 0x7f, word - 0x100] {
             put(&mut file, dkheader::H_RUNTIME, drifted);
@@ -3841,7 +3961,7 @@ fn an_effect_index_that_the_keys_table_lacks_is_refused_with_e_decl_id_and_leave
             assert!(
                 !l.m.hooks
                     .iter()
-                    .any(|(fini, rec)| *fini && *rec < MAX_MODULES),
+                    .any(|(fini, rec)| *fini && *rec < PROVIDER_BASE),
                 "{}: no fini of a content module",
                 dev.name
             );
@@ -3928,6 +4048,60 @@ fn a_machine_declared_beyond_its_uses_is_refused_with_e_decl_uses_and_leaves_not
                 "{}: {:?}",
                 dev.name,
                 run.refusal(0)
+            );
+            nothing_left(&l, dev.name);
+        }
+        let _ = clean_state();
+    }
+}
+
+/// The scratch of a machines module through the real path: the packed `sine` goes through the loader and the real machines service, which sizes the scratch from the
+/// header counts of the module (`Records::scratch_bytes`). When the arena has no block of that size the load is refused with `E_NOMEM` before `init` runs: the records of the services,
+/// the module's block and the arena hold nothing of the refused boot (the card's live blocks are those it had before the module). With room the same boot lends the block to `init`
+/// and gives it back.
+#[test]
+fn a_module_whose_scratch_does_not_fit_is_refused_with_e_nomem_before_init_and_leaves_nothing() {
+    let _g = clean();
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let image = Image::read(*dev, "emulator");
+        unsafe {
+            let (mut l, plan) = planned(*dev, &image, &[&SINE], &SERVICES);
+            let f = without_dsp(*dev, &SINE);
+            let keys = crate::package::collect::KeysCopy::from_bytes(&table_of(&f)).unwrap();
+            // the machines service's share of the block, in the 16-byte units the services share it in
+            let scratch = crate::package::handlers::test_seams::CollectionSize::of(&keys)
+                .bytes()
+                .next_multiple_of(16) as u32;
+            assert_ne!(
+                scratch, 0,
+                "{}: the fixture declares a machine, so it needs scratch",
+                dev.name
+            );
+            swap_module(&mut l, 0, SINE.leaf, f);
+            let mut rows_words = image.words("rows_info");
+            rows_words.resize(128, 0);
+            let _reg = crate::package::cleanup_tests::RowsInfoGuard::set(rows_words.as_ptr());
+            l.m.init_calls = std::vec![Builder::Machine(0)];
+            l.m.real_rows = true;
+            l.m.fail_size = Some(scratch);
+            let _dsp = dsp_env(*dev, &l, &plan);
+            let run = boot_run(&mut l, &plan, &[&SINE], false);
+            assert!(
+                matches!(
+                    run.refusal(0),
+                    Some(LifecycleError::Failed {
+                        status: E_NOMEM,
+                        ..
+                    })
+                ),
+                "{}: {:?}",
+                dev.name,
+                run.refusal(0)
+            );
+            assert!(
+                !l.m.hooks.contains(&(false, 0)),
+                "{}: the module's init never ran (the services' did, in records above the modules')",
+                dev.name
             );
             nothing_left(&l, dev.name);
         }
@@ -4184,7 +4358,7 @@ fn the_real_services_declare_their_pools_and_each_takes_its_limit_and_no_more() 
         let tables: Vec<(PackageId, &[u8])> = files
             .iter()
             .enumerate()
-            .map(|(i, t)| (PackageId((MAX_MODULES + i) as u8), t.as_slice()))
+            .map(|(i, t)| (PackageId((PROVIDER_BASE + i) as u8), t.as_slice()))
             .collect();
         let headroom = 90_000;
         // a `table:` limit is the capacity of the table of the image
@@ -4201,7 +4375,7 @@ fn the_real_services_declare_their_pools_and_each_takes_its_limit_and_no_more() 
             l.declare(Owner::Core, d).unwrap();
         }
         for (i, s) in SERVICES.iter().enumerate() {
-            let id = PackageId((MAX_MODULES + i) as u8);
+            let id = PackageId((PROVIDER_BASE + i) as u8);
             let declared: Vec<u32> = sheet.resources(id).iter().map(|d| d.name()).collect();
             let expected: Vec<u32> = pools_of(s.leaf).iter().map(|n| name_hash(n)).collect();
             assert_eq!(
@@ -4215,7 +4389,7 @@ fn the_real_services_declare_their_pools_and_each_takes_its_limit_and_no_more() 
             }
         }
         for (i, s) in SERVICES.iter().enumerate() {
-            let id = PackageId((MAX_MODULES + i) as u8);
+            let id = PackageId((PROVIDER_BASE + i) as u8);
             for d in sheet.resources(id) {
                 let key = PoolKey::new(Owner::Package(OwnerId(id.0)), d.name());
                 let consumer = OwnerId(0);
@@ -4272,7 +4446,7 @@ fn the_real_services_claim_each_hook_site_and_slot_once() {
         let tables: Vec<(PackageId, &[u8])> = files
             .iter()
             .enumerate()
-            .map(|(i, t)| (PackageId((MAX_MODULES + i) as u8), t.as_slice()))
+            .map(|(i, t)| (PackageId((PROVIDER_BASE + i) as u8), t.as_slice()))
             .collect();
         let image = Image::read(*dev, "emulator");
         let sheet = crate::package::lifecycle::PoolSheet::read(
@@ -4285,7 +4459,7 @@ fn the_real_services_claim_each_hook_site_and_slot_once() {
         let mut taken: std::collections::BTreeMap<u32, &str> = Default::default();
         let mut sites = 0;
         for (i, s) in SERVICES.iter().enumerate() {
-            let id = PackageId((MAX_MODULES + i) as u8);
+            let id = PackageId((PROVIDER_BASE + i) as u8);
             assert!(
                 !sheet.is_full(id),
                 "{}: {} fits the sheet",
@@ -4308,7 +4482,7 @@ fn the_real_services_claim_each_hook_site_and_slot_once() {
         // getter) and 1 slot. Every entry is a hook or a slot, no patch. A device whose service has no hook (a peer-CPU device) has none of them.
         let machines = SERVICES.iter().position(|s| s.leaf == "machines").unwrap();
         let claims = sheet
-            .platform_claims(PackageId((MAX_MODULES + machines) as u8))
+            .platform_claims(PackageId((PROVIDER_BASE + machines) as u8))
             .len();
         let page_rows = dkrt_abi::profiles::limits(dev.profile.id)
             .iter()
@@ -4324,7 +4498,7 @@ fn the_real_services_claim_each_hook_site_and_slot_once() {
         // all of them fit one ledger, as the services of one boot do
         let mut l = dkrt_fit::ledger::ResourceLedger::new();
         for (i, _) in SERVICES.iter().enumerate() {
-            let id = PackageId((MAX_MODULES + i) as u8);
+            let id = PackageId((PROVIDER_BASE + i) as u8);
             for w in sheet.platform_claims(id) {
                 let _ = l.declare(
                     dkrt_fit::ledger::Owner::Core,

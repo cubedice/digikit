@@ -92,7 +92,7 @@ pub unsafe fn resolve_types(
     let profile = DeviceProfile::by_id(crate::package::resident::platform::device());
     let first = profile.map_or(0, |p| p.dyn_type_first);
     let count = profile.map_or(0, |p| p.dyn_types);
-    if selection >= dkrt_sdk::SEL_MAX as u32 {
+    if selection >= dkrt_sdk::BOOT_ROWS as u32 {
         return Err(dkrt_sdk::instrument_types::Error::Map);
     }
     let mut pairs = [[0u32; 2]; 8];

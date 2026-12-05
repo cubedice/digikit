@@ -37,12 +37,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             return r;
         }
         let (f, role) = (c.f, c.role);
-        let image::Head {
-            image_size, bss, ..
-        } = c.head;
         let steps = RoleSteps::<P, M, R>::of(role);
         let name = f.add(H_NAME);
-        let total = image_size + bss;
         let dsp_size = c.dsp_size;
         let job = &c.job;
         // already loaded; a free record
@@ -61,8 +57,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 return r;
             }
         }
-        let allocation = if c.v2 { v2_layout(&c, total).2 } else { total };
-        let blk = match self.m.alloc(allocation) {
+        let blk = match self.m.alloc(enroll::block_bytes(rec, &c)) {
             Some(b) => b,
             None => {
                 if dsp_size != 0 {
@@ -101,9 +96,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 if self.cannot_retire(rec) {
                     return E_BUSY;
                 }
-                self.m.free(blk.addr);
-                m.used = 0;
-                crate::package::entry::unbind(rec);
+                self.free_unstarted(rec);
                 return r;
             }
             dsp::launch(dsp::Pending {
@@ -124,9 +117,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             if self.retire_processor(rec) != OK || self.cannot_retire(rec) {
                 return E_BUSY;
             }
-            self.m.free(blk.addr);
-            m.used = 0;
-            crate::package::entry::unbind(rec);
+            self.free_unstarted(rec);
         } else if self.start_processor(rec) {
             return LOADING;
         }
@@ -144,7 +135,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 }
                 if let Slot::Module(_) = slot {
                     let mut k = 0;
-                    while k < MAX_MODULES {
+                    while k < REC_CEIL {
                         if k != rec
                             && s.modules[k].used != 0
                             && cstr_eq(s.modules[k].name.as_ptr(), name)
@@ -157,7 +148,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 Ok(rec)
             }
             None => capacity::pick_record(
-                MAX_MODULES,
+                PROVIDER_BASE,
                 |i| s.modules[i].used != 0,
                 |i| cstr_eq(s.modules[i].name.as_ptr(), name),
             ),
@@ -196,9 +187,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
         // ---- record, init, publish ----
         self.roles[rec] = if role == 2 { 2 } else { (role == 1) as u8 };
-        if rec < MAX_MODULES {
+        if rec < PROVIDER_BASE {
             let k = boot_idx::get();
-            self.sel_of_rec[rec] = if (k as usize) < SEL_MAX {
+            self.sel_of_rec[rec] = if (k as usize) < REC_CEIL {
                 k as u8 + 1
             } else {
                 0
@@ -226,6 +217,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         m.fini = if fini == NONE { 0 } else { base + fini };
         crate::package::entry::bind(rec);
         records::set_menu(rec, if menu == NONE { 0 } else { base + menu });
+        if rec < PROVIDER_BASE {
+            // the record at the tail of the block is the last thing a placement writes
+            if let Some(old) = enroll::enroll_record(rec, c, blk) {
+                // the slot held the image-less record of a module refused at boot: the new block is in, the old one goes
+                self.m.free(DevAddr::new(old));
+            }
+        }
         let place = PlaceArgs {
             file: f,
             keys_off: c.reg_off,
@@ -371,6 +369,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if r != OK {
             return self.fail(rec, r);
         }
+        // the services' scratch for the builder calls comes first: a block the arena cannot give refuses the load before `init` ran or anything of the services changed
+        let bytes = self.r.module_scratch_bytes(keys);
+        let mut scratch = match LoadScratch::place(&mut self.m, bytes) {
+            Ok(scratch) => scratch,
+            Err(e) => return self.fail(rec, e),
+        };
         // the listing client and the I/O jobs are for every record: a service file uses the SDK file calls in its `init` as a module does
         crate::package::files::init_begin(rec);
         let blk = match self
@@ -378,11 +382,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             .alloc(core::mem::size_of::<crate::package::collect::Collect>() as u32)
         {
             Some(b) => b,
-            None => return self.fail(rec, E_NOMEM),
+            None => {
+                scratch.release(&mut self.m);
+                return self.fail(rec, E_NOMEM);
+            }
         };
         let block = blk.ptr;
         crate::package::collect::begin(block as *mut crate::package::collect::Collect);
-        self.r.module_begin(rec);
+        self.r.module_begin(rec, keys, scratch.lend());
         if init != 0 {
             let ctx = crate::package::entry::ctx_ptr(rec);
             CALLED_NEED = [0; NEEDS_LEN];
@@ -390,6 +397,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             if r != 0 {
                 crate::package::collect::end();
                 self.m.free(blk.addr);
+                scratch.release(&mut self.m);
                 let missing = r == E_MISSING && CALLED_NEED[0] != 0;
                 if missing && self.missing[0] == 0 {
                     self.missing = CALLED_NEED;
@@ -412,6 +420,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             image_size,
         );
         self.m.free(blk.addr);
+        // the last phase of the commit has returned (or a phase refused): the services' collections are closed, the block goes back
+        scratch.release(&mut self.m);
         if r != OK {
             return self.fail_started(rec, r);
         }
@@ -421,7 +431,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The last part of `complete`: the record is live. A service file has no intro and is no module of the count; its tick runs as a module's does.
     pub(super) unsafe fn go_live(&mut self, rec: usize, tick: u32) {
         let s = st();
-        let module = rec < MAX_MODULES;
+        let module = rec < PROVIDER_BASE;
         let m: &mut Module = records::module(rec);
         m.used = 1;
         if tick != 0 {
@@ -438,9 +448,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// `fail` for a record whose `init` returned `OK` and whose commit or entry derivation then refused: a provider file's `fini` runs first, so what `init` made (its owner
     /// object, `Owner::stop`) is given back, as the unload does. A content module's `fini` does not run (it never did on this path).
     ///
-    /// The other steps of `unload_body` are not needed here: the record never ticked (`go_live` publishes the tick), has no DSP part claimed (`dsp::quiesce` is for a module's
+    /// The other steps of `release_record` are not needed here: the record never ticked (`go_live` publishes the tick), has no DSP part claimed (`dsp::quiesce` is for a module's
     /// rows) and is not attached, so no tick, no intro, no unload observer and no resident entry point at it. The listing client, the SDK jobs, the commands and sinks, and the
-    /// role's undo are `fail`'s own, the same ones `unload_body` runs.
+    /// role's undo are `fail`'s own, the same ones `release_record` runs.
     pub(super) unsafe fn fail_started(&mut self, rec: usize, r: i32) -> i32 {
         let fini = records::module(rec).fini;
         if self.roles[rec] == 1 && fini != 0 {
@@ -452,7 +462,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// Undo what `init` and the checks before the commit did for record `rec`; `r` is the result to return (`E_BUSY` when a step of the module is still running).
     pub(super) unsafe fn fail(&mut self, rec: usize, r: i32) -> i32 {
-        let module = rec < MAX_MODULES;
+        let module = rec < PROVIDER_BASE;
         if module {
             crate::package::resident::intro::discard(rec);
             crate::package::module_ui::withdraw(rec);
@@ -471,6 +481,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// A file or I/O step of the record still runs, or the DSP loader keeps a module's rows: the record must not be freed yet.
     pub(super) unsafe fn cannot_retire(&mut self, rec: usize) -> bool {
-        (rec < MAX_MODULES && dsp::retained()) || !retire_jobs(rec)
+        (rec < PROVIDER_BASE && dsp::retained()) || !retire_jobs(rec)
     }
 }

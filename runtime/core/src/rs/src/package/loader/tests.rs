@@ -21,7 +21,9 @@ mod host_boot_env;
 mod host_ops;
 mod live;
 mod load;
+mod load_scratch;
 mod manager_assembly_tests;
+mod module_records;
 mod park_tests;
 mod patch_assembly_tests;
 mod payloads;
@@ -29,8 +31,10 @@ mod plan;
 mod port;
 mod provider_reload;
 mod seam_tests;
+mod service_versions;
 mod state_reload_assembly_tests;
 mod unload;
+mod v2;
 
 // ---- the single-record steps the loader tests drive ------------------------------------------------------------------------------------------------------
 //
@@ -39,7 +43,7 @@ mod unload;
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// Load the service file at `path` into provider record `j`.
     pub(super) unsafe fn load_provider(&mut self, path: *const u8, j: usize) -> i32 {
-        self.load_file(path, Slot::Provider(MAX_MODULES + j))
+        self.load_file(path, Slot::Provider(PROVIDER_BASE + j))
     }
 }
 
@@ -50,7 +54,7 @@ unsafe fn adopt(
     active: &[usize],
 ) -> Box<crate::package::lifecycle::Rt<FakePlatform, FakeImages, FakeRegistry>> {
     let mut rt = Box::new(crate::package::lifecycle::Rt::new(l as *mut Fake));
-    rt.init(&[None; MAX_MODULES], SEL_MAX).unwrap();
+    rt.init(&[None; REC_CEIL], BOOT_ROWS).unwrap();
     for &r in active {
         rt.manager()
             .unwrap()
@@ -74,6 +78,8 @@ enum Ev {
     AddProvider(usize, *const dkrt_abi::provider::ProviderRow, *mut u8),
     Remove(usize),
     AbiOk(u32),
+    Admit(usize, u32),
+    Queue(InstrumentLoad),
 }
 
 /// The init of a provider asks for its listing client (`files::client`) and leaves the answer here.
@@ -95,7 +101,12 @@ enum Init {
     PostsJobAndPoll,
     /// Posts a worker job and lets one UI pass submit it, so it is on the worker (`RUNNING`) when `init` returns `OK`.
     PostsRunningJob,
+    /// Registers a Workbench descriptor for the module, as a module that imports `dk_workbench_register` does in `init` (`REGISTERED` keeps the result).
+    RegistersSettings,
 }
+
+/// The result of the last `dk_workbench_register` that `Init::RegistersSettings` made (`i32::MIN`: none yet).
+static REGISTERED: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(i32::MIN);
 
 unsafe extern "C" fn probe_step(_: *mut u8) -> i32 {
     0
@@ -130,10 +141,14 @@ struct FakeImages {
     /// The n-th (from 1) `stage` of this path fails with this code, and the count of stages of it so far.
     stage_fails: Option<(Vec<u8>, u32, i32)>,
     stage_count: u32,
+    v2_idle: bool,
+    v2_admit: Result<u32, i32>,
 }
 
 /// The one import the fake runtime has.
 const KNOWN_IMPORT: &[u8] = b"dk_alloc\0";
+/// The other runtime import it has: the one that the packed fixtures of `service_versions` link.
+const LOG_IMPORT: &[u8] = b"dk_log\0";
 const KNOWN_ADDR: u32 = 0x4000;
 /// The one service-only import the fake runtime has.
 const SVC_IMPORT: &[u8] = b"dkc_device_id\0";
@@ -166,7 +181,10 @@ impl Images for FakeImages {
         }
     }
     unsafe fn import_addr(&mut self, name: *const u8) -> u32 {
-        if cstr_eq(name, KNOWN_IMPORT.as_ptr()) {
+        if cstr_eq(name, KNOWN_IMPORT.as_ptr())
+            || cstr_eq(name, LOG_IMPORT.as_ptr())
+            || cstr_eq(name, b"dk_workbench_register\0".as_ptr())
+        {
             KNOWN_ADDR
         } else {
             0
@@ -241,7 +259,7 @@ impl Images for FakeImages {
     unsafe fn enter_init(&mut self, rec: usize, init: u32, ctx: *const Ctx) -> i32 {
         self.log.push(Ev::Init(rec, init));
         order("init");
-        if rec >= MAX_MODULES && PROBE_FILES.load(std::sync::atomic::Ordering::SeqCst) {
+        if rec >= PROVIDER_BASE && PROBE_FILES.load(std::sync::atomic::Ordering::SeqCst) {
             // what `dk_files_open` of a service file asks of the runtime: the listing client of the running record, in its `init`
             crate::dlog::set_source_for_test(rec as u8 + 1);
             PROBED_CLIENT.store(
@@ -287,12 +305,26 @@ impl Images for FakeImages {
                 stub_missing("core/usb-bulk");
                 E_MISSING
             }
+            Init::RegistersSettings => {
+                let ctx = core::ptr::addr_of_mut!(crate::package::entry::DKRT_CTXS[rec]) as *mut u8;
+                const TOOL: &[u8] = b"\x01\x04Tool\x00";
+                // the source `call_init` sets while the module's code runs
+                crate::dlog::set_source_for_test(rec as u8 + 1);
+                let r = crate::package::module_ui::dk_workbench_register(
+                    ctx,
+                    TOOL.as_ptr(),
+                    TOOL.len() as u32,
+                );
+                crate::dlog::set_source_for_test(0);
+                REGISTERED.store(r, std::sync::atomic::Ordering::SeqCst);
+                OK
+            }
             Init::Declare(items) => {
                 // `init` is at image offset 0: its address is the base. The context pointer of the loader is 32 bits: on the host the test takes the real one.
                 let _ = ctx;
                 let ctx = core::ptr::addr_of_mut!(crate::package::entry::DKRT_CTXS[rec]) as *mut u8;
                 // only a provider declares (a module in the same boot declares nothing)
-                let items: &[(u16, u32, u32)] = if rec >= MAX_MODULES { items } else { &[] };
+                let items: &[(u16, u32, u32)] = if rec >= PROVIDER_BASE { items } else { &[] };
                 for &(tag, word, entry) in items {
                     let at = (init + entry) as usize as *const u8;
                     let r = if tag == dkrt_abi::service::Declare::HOOK {
@@ -310,6 +342,19 @@ impl Images for FakeImages {
     }
     unsafe fn enter_fini(&mut self, rec: usize, fini: u32, _: *const Ctx) {
         self.log.push(Ev::Fini(rec, fini));
+    }
+
+    unsafe fn instruments_idle(&mut self) -> bool {
+        self.v2_idle
+    }
+
+    unsafe fn admit_instruments(&mut self, section: &[u8], selection: u32) -> Result<u32, i32> {
+        self.log.push(Ev::Admit(section.len(), selection));
+        self.v2_admit
+    }
+
+    unsafe fn queue_instruments(&mut self, load: InstrumentLoad) {
+        self.log.push(Ev::Queue(load));
     }
 }
 
@@ -345,6 +390,10 @@ struct FakeRegistry {
     asked: core::cell::RefCell<Vec<Ev>>,
     svc: Vec<Svc>,
     service: FakeService,
+    /// The bytes of load scratch the fake services ask for (`module_scratch_bytes`).
+    scratch_bytes: usize,
+    /// The length of the scratch each `module_begin` was lent, and whether the block was the one the loader placed (its first word is written to prove it is writable).
+    scratch_lent: Vec<usize>,
 }
 
 impl Registry for FakeRegistry {
@@ -370,9 +419,20 @@ impl Registry for FakeRegistry {
     unsafe fn remove(&mut self, rec: usize) {
         self.log.push(Ev::Remove(rec));
     }
-    unsafe fn module_begin(&mut self, rec: usize) {
+    unsafe fn module_scratch_bytes(&mut self, _keys: &dkrt_abi::keys::KeysCopy) -> usize {
+        self.scratch_bytes
+    }
+    unsafe fn module_begin(
+        &mut self,
+        rec: usize,
+        _keys: &dkrt_abi::keys::KeysCopy,
+        scratch: &mut [u8],
+    ) {
         order("begin");
         self.svc.push(Svc::Begin(rec));
+        self.scratch_lent.push(scratch.len());
+        // the block is memory the loader placed: writable end to end
+        scratch.fill(0xa5);
     }
     unsafe fn module_commit(&mut self, rec: usize, c: &dkrt_abi::service::ModuleCommitCtx) -> i32 {
         order("commit");
@@ -493,6 +553,8 @@ unsafe fn loader_of(init: Init, file: Vec<u8>) -> Fake {
         busy: false,
         stage_fails: None,
         stage_count: 0,
+        v2_idle: true,
+        v2_admit: Err(E_CONTRACT),
     };
     let reg = FakeRegistry {
         abi: true,
@@ -505,6 +567,8 @@ unsafe fn loader_of(init: Init, file: Vec<u8>) -> Fake {
             skew: 0,
             refuse: None,
         },
+        scratch_bytes: 0,
+        scratch_lent: Vec::new(),
     };
     ORDER.lock().unwrap_or_else(|e| e.into_inner()).clear();
     let mut l = Loader::new(FakePlatform::new(profiles::DT2), imgs, reg);
@@ -666,9 +730,9 @@ unsafe fn put_port_names(
         image_size: 16,
         ..ProvRec::EMPTY
     };
-    l.roles[MAX_MODULES + j] = 2;
-    records::module(MAX_MODULES + j).used = 1;
-    records::module(MAX_MODULES + j).base = 0x7000_0000;
+    l.roles[PROVIDER_BASE + j] = 2;
+    records::module(PROVIDER_BASE + j).used = 1;
+    records::module(PROVIDER_BASE + j).base = 0x7000_0000;
 }
 
 /// The `fw_id` entry of the image's info table (a data table of two words): the first 8 bytes of the stock firmware's SHA-256; `None`: the image has none.
@@ -820,7 +884,7 @@ unsafe fn assert_provider_undone(l: &Fake, published: usize) {
     assert!(l.m.live.is_empty(), "every block is free");
     assert_eq!((l.installer.count(), l.exports.count()), (0, published));
     assert_eq!(site_bytes(l, 6), STOCK);
-    assert_eq!(records::module(MAX_MODULES).used, 0);
+    assert_eq!(records::module(PROVIDER_BASE).used, 0);
     assert!(l.provs[0].block.is_none());
 }
 
@@ -894,7 +958,7 @@ unsafe fn booted(l: &mut Fake, k: usize, path: &[u8]) {
     let staged = l.m.stage(path.as_ptr()).unwrap();
     let file = core::slice::from_raw_parts(staged.ptr, staged.size as usize).to_vec();
     l.capture(k, &file);
-    l.accepted[k] = true;
+    l.tables.set_accepted(k, true);
     assert_eq!(l.load(path.as_ptr()), OK);
     crate::package::boot_idx::set(u32::MAX);
 }

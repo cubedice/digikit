@@ -264,7 +264,10 @@ pub const CTX_DYNPC: u32 = CTX_WIN_DYN_LEN + 4 * MAX_WIN;
 /// pointer table and of the per-page code-watch bytes of the engine's memory.
 pub const CTX_FLAT_EFF: u32 = (CTX_DYNPC + 4 + 7) & !7;
 pub const CTX_FLAT_WATCH: u32 = CTX_FLAT_EFF + 8;
-pub const CTX_SIZE: u32 = (CTX_FLAT_WATCH + 8 + 7) & !7;
+/// The host address of the per-page decode-watch bitmap pointers (one bit per
+/// 2-byte unit a cached decode read; a null entry: none on that page).
+pub const CTX_FLAT_DEC: u32 = CTX_FLAT_WATCH + 8;
+pub const CTX_SIZE: u32 = (CTX_FLAT_DEC + 8 + 7) & !7;
 
 /// Context offsets of register-like kernel inputs/outputs: UREG codes below
 /// `NREGS` (R, I, M), then the pseudo registers (code `NREGS + i`).
@@ -290,7 +293,7 @@ pub const fn ctx_reg_out(c: u32) -> u32 {
 pub const PSEUDO_FB0: u32 = NREGS;
 /// Groups 0..2 are PEx's (ASTATX), 3..5 PEy's (ASTATY, SIMD).
 pub const NGROUPS: u32 = 6;
-pub const NPSEUDO: u32 = 6 + 3 * NGROUPS;
+pub const NPSEUDO: u32 = 7 + 3 * NGROUPS;
 pub const fn pseudo_flag(group: u32, part: u32) -> u32 {
     NREGS + 1 + 3 * group + part
 }
@@ -303,6 +306,9 @@ pub const PSEUDO_MR: u32 = NREGS + 2 + 3 * NGROUPS;
 /// Overflows of fixed-point adds and subtracts with ALUSAT clear: the OR of
 /// their overflow words, so bit 31 says that one ran. The glue latches AOS from it.
 pub const PSEUDO_AOS: u32 = NREGS + 5 + 3 * NGROUPS;
+/// Float multiplies that underflowed (a nonzero product below the smallest
+/// normal, returned as a zero): non-zero when one ran. The glue latches MUS.
+pub const PSEUDO_MUS: u32 = NREGS + 6 + 3 * NGROUPS;
 
 /// Where the kernel finds the engine state: it is called with a pointer to
 /// the `St` it runs on, and reads and writes register values at these byte
