@@ -5397,6 +5397,16 @@ mark = "D"
 rule = "fw/track-keys:cf_window_hash"
 
 [[anchor]]
+name = "cf.track_keys.site.mod_audio_apply"
+cpu = "cf"
+kind = "code"
+addr = 0x401398c4
+len = 4
+sha256 = "713dcb53f3782216aaef6c9a1b4a16a4c0be09534e38a0c2732526796eb4b43f"
+mark = "D"
+rule = "fw/track-keyboard-mod:cf_func"
+
+[[anchor]]
 name = "cf.track_keys.site.mod_audio_destination"
 cpu = "cf"
 kind = "code"
@@ -5423,6 +5433,16 @@ kind = "code"
 addr = 0x401398f8
 len = 2
 sha256 = "1aedb0fe648b3087b7de0ea55f6f3d56933014a1d0f433321dfffa50de8c9cb1"
+mark = "D"
+rule = "fw/track-keyboard-mod:cf_func"
+
+[[anchor]]
+name = "cf.track_keys.site.mod_midi_apply"
+cpu = "cf"
+kind = "code"
+addr = 0x401395a0
+len = 4
+sha256 = "6cc0ed933b40706bb7fde33ed2fdff4f209d9bd0213e503d356824771d05234e"
 mark = "D"
 rule = "fw/track-keyboard-mod:cf_func"
 
@@ -5467,12 +5487,32 @@ mark = "D"
 rule = "fw/track-keyboard-mod-save:cf_func"
 
 [[anchor]]
+name = "cf.track_keys.site.mod_sound_load_done"
+cpu = "cf"
+kind = "code"
+addr = 0x400db476
+len = 4
+sha256 = "b61e26cc03d8802e7163f0aac4848f07c21b2370d9943a8a1fdf1b31e3badeaf"
+mark = "D"
+rule = "fw/track-keyboard-mod-save:cf_func"
+
+[[anchor]]
 name = "cf.track_keys.site.mod_sound_save"
 cpu = "cf"
 kind = "code"
 addr = 0x400dbb12
 len = 42
 sha256 = "6dc6849e282be584d4a2d6ccd215f9314ddb5fba5283783d82af60daf2e1512c"
+mark = "D"
+rule = "fw/track-keyboard-mod-save:cf_func"
+
+[[anchor]]
+name = "cf.track_keys.site.mod_sound_save_done"
+cpu = "cf"
+kind = "code"
+addr = 0x400dbb3c
+len = 6
+sha256 = "42e370eb956fe20909bd6f92f970138b36a378ae49a026c9147899b4858f6e67"
 mark = "D"
 rule = "fw/track-keyboard-mod-save:cf_func"
 

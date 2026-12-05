@@ -23,6 +23,15 @@ users = ["core/track-keyboard"]
 doc = "Keep the signed sample for a keyboard selector in the LFO state and skip the stock parameter write."
 
 [[site]]
+name = "cf.track_keys.site.mod_audio_apply"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "b121ea94a360f3ab5670cbda5f32a501", offset = 0x2a6, len = 4 }
+mark = "D"
+users = ["core/track-keyboard"]
+doc = "The audio LFO loop applies the stock depth and adds the result to its destination parameter."
+
+[[site]]
 name = "cf.track_keys.site.mod_audio_tail"
 cpu = "cf"
 devices = ["dt2"]
@@ -60,6 +69,15 @@ context = "above_ui"
 mark = "D"
 users = ["core/track-keyboard"]
 doc = "Keep the signed sample for a keyboard selector in the LFO state with a negative destination tag, rejected by the native CC sender."
+
+[[site]]
+name = "cf.track_keys.site.mod_midi_apply"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "21e1bf77112e0e09a5971262fa313b11", offset = 0x2cc, len = 4 }
+mark = "D"
+users = ["core/track-keyboard"]
+doc = "The MIDI LFO loop starts applying a stock destination after validating its index."
 
 [[site]]
 name = "cf.track_keys.site.mod_midi_tail"

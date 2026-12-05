@@ -28856,6 +28856,37 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x401398c4",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The audio LFO loop applies the stock depth and adds the result to its destination parameter.",
+      "file": "devices/fw/track-keyboard-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_keys.site.mod_audio_apply",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 678
+        }
+      },
+      "subsystem": "track_keys",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x401398b4",
             "len": 16
           }
@@ -28937,6 +28968,37 @@
           "kind": "cf_func",
           "len": 2,
           "offset": 730
+        }
+      },
+      "subsystem": "track_keys",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x401395a0",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The MIDI LFO loop starts applying a stock destination after validating its index.",
+      "file": "devices/fw/track-keyboard-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_keys.site.mod_midi_apply",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 716
         }
       },
       "subsystem": "track_keys",
@@ -29073,6 +29135,37 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x400db476",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Continue the Sound load at the machine type, after all three MOD destination words have been remapped.",
+      "file": "devices/fw/track-keyboard-mod-save.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_keys.site.mod_sound_load_done",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 196
+        }
+      },
+      "subsystem": "track_keys",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x400dbb12",
             "len": 42
           }
@@ -29092,6 +29185,37 @@
           "kind": "cf_func",
           "len": 42,
           "offset": 126
+        }
+      },
+      "subsystem": "track_keys",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400dbb3c",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Continue the Sound save at the machine type, after all three MOD destination words have been remapped.",
+      "file": "devices/fw/track-keyboard-mod-save.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_keys.site.mod_sound_save_done",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 168
         }
       },
       "subsystem": "track_keys",
@@ -41239,7 +41363,7 @@
       "name": "text"
     },
     {
-      "count": 43,
+      "count": 47,
       "cpu": "cf",
       "file": "devices/fw/track-keyboard-mod-save.toml",
       "meaning": "track keyboard note ownership and native dispatch",

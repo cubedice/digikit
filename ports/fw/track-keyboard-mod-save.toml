@@ -21,6 +21,15 @@ users = ["core/track-keyboard"]
 doc = "Keep the two Track Keyboard low-byte tags on the stored NONE index, which maps to native NONE. Preserve the stock conversion for all other destinations."
 
 [[site]]
+name = "cf.track_keys.site.mod_sound_load_done"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "d5cd38f131d3119fd16d700d526b4fb9", offset = 0xc4, len = 4 }
+mark = "D"
+users = ["core/track-keyboard"]
+doc = "Continue the Sound load at the machine type, after all three MOD destination words have been remapped."
+
+[[site]]
 name = "cf.track_keys.site.mod_sound_save"
 cpu = "cf"
 devices = ["dt2"]
@@ -39,3 +48,12 @@ regs = { in = ["a0", "a2"], clobbers = ["d0", "ccr"] }
 mark = "D"
 users = ["core/track-keyboard"]
 doc = "Keep the two Track Keyboard low-byte tags when remapping native NONE for storage. Stock firmware will load the routes as NONE."
+
+[[site]]
+name = "cf.track_keys.site.mod_sound_save_done"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "6c88b1f8705857c91f95848eebf844a1", offset = 0xa8, len = 6 }
+mark = "D"
+users = ["core/track-keyboard"]
+doc = "Continue the Sound save at the machine type, after all three MOD destination words have been remapped."
