@@ -8,13 +8,12 @@ import { DEVICE, bootLocks, liveRecord, locksCard, results, rig } from './locks-
 // OVER and RATTLE's RAT turned while RECORD + PLAY runs. Stock live recording (measured) records a lock on the track's current step,
 // trig or not, and changes the Sound; RATTLE's RAT does both, as OVER. And a pattern whose 80 lanes are taken refuses a RATTLE lock
 // and changes nothing (no lock of RATTLE's is needed before). Results: out/rattle-locks/live.json.
-// No DSP (dsp: 'zero'): what this file checks is ColdFire state (lanes, records, the card), and so is what it makes; the SHARC is the
-// emulator's heaviest part, and the files that need it (-held, -copies, -canopy) run beside this one.
+// Run the SHARC so the stock sequencer clocks the live recording. Zero DSP can change OVER's Sound value without recording a lock.
 
 describeOn('dt2', 'core/rattle parameter locks: live recording and 80 lanes', () => {
   vi.setConfig({ hookTimeout: 600_000 });
   const options = liveOptions(DEVICE, { fresh: true });
-  const handle = withSession({ ...locksCard(options, 'rattle-locks-live-', ['fx', 'track-keyboard']), dsp: 'zero', restart: false });
+  const handle = withSession({ ...locksCard(options, 'rattle-locks-live-', ['fx', 'track-keyboard']), dsp: 'sharc', restart: false });
   test('live recording records RAT locks on the playing steps and changes the Sound, as stock OVER; a full pattern refuses a lock', { timeout: 3_600_000 }, async () => {
     const { session } = handle;
     const { report, save } = results('live');

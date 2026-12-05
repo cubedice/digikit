@@ -104,6 +104,7 @@
         "firmwareOnly": "the stock live recording (RECORD + PLAY) of OVER and of RAT on the playing steps, and a pattern whose 80 lock lanes are taken",
         "files": ["tests/rattle-locks-live.device.test.ts"],
         "devices": ["dt2"],
+        "dsp": "sharc",
         "modules": ["core/services/fx", "core/services/track-keyboard"],
         "patchModules": ["core/rattle", "core/pattern-position", "core/health"],
         "plusdrive": true,
