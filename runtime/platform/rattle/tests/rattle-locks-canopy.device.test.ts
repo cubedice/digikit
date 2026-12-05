@@ -3,15 +3,18 @@ import path from 'node:path';
 import { repoRoot } from '@digi/test-support';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { seedModules, seedServices } from '@digi/regression/runtime/card-seed.ts';
+import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { instrumentSymbols } from '@digi/regression/runtime/instrument-symbols.ts';
 import { waitInstrumentReady } from '@digi/regression/runtime/instrument-ready.ts';
 import { liveSampleFolder, seededCard } from '@digi/regression/runtime/live-card.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
+import { viewChange } from '@digi/regression/runtime/panel-waits.ts';
 import { waitEmulated } from '@digi/regression/runtime/port-compat.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
+import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { withSession } from '@digi/regression/session-handle.ts';
 import { DEVICE, ENC, type Hit, out, rig, update } from './locks-rig.ts';
@@ -142,23 +145,63 @@ describeOn('dt2', 'core/rattle parameter locks beside CANOPY', () => {
       expect(played.captureError, 'without an error').toBe(0);
       expect(steps.some((u) => u.rat === 100), "RATTLE's RAT 100 at step 5").toBe(true);
 
-      // a project save, both locks cleared (the page key and PLAY with step 5 held: CLEAR LOCKS), then the pattern reload from Temp
-      await r.hold('FUNC', 'SETTINGS');
-      await waitEmulated(session, 300);
-      await r.tap('YES');
-      await waitEmulated(session, 4000);
+      // The project slot is written before Temp. At the stock save's return, stack[2] is its slot argument.
+      const saveReturn = portAnchorAddress(DEVICE, options.firmware, 'cf.project.site.save_exit') + 8;
+      const patternLoad = portAnchorAddress(DEVICE, options.firmware, 'cf.project.site.pattern_load');
+      await call('pc.probe.set', {
+        keep: 8,
+        probes: [
+          { pc: saveReturn, label: 'save-return', stack: 3 },
+          { pc: patternLoad, label: 'pattern-load' },
+          { pc: sym('rattle_lock_load'), label: 'lock-load' },
+        ],
+      });
+      const storageCallbacks = async () => {
+        const { probes } = await call<{ probes: { label: string; count: number; hits: { stack: (string | null)[] }[] }[] }>('pc.probe.report');
+        return {
+          savedSlots: (probes.find((p) => p.label === 'save-return')?.hits ?? []).map((hit) => hit.stack[2] ?? null),
+          patternLoads: probes.find((p) => p.label === 'pattern-load')?.count ?? 0,
+          lockLoads: probes.find((p) => p.label === 'lock-load')?.count ?? 0,
+        };
+      };
+      const { ui } = sessionRt(session);
+      const open = await ui.stack();
+      await ui.tap('SETTINGS', { held: 'FUNC', until: viewChange('project save dialog') });
+      await ui.tap('YES', { until: viewChange('project slot or save confirmation') });
+      await ui.tap('YES', { until: { drained: true } }); // Save from the name editor, or no-op on the main screen.
+      await pollEmulated(session, async () => {
+        const callbacks = await storageCallbacks();
+        report.save = callbacks;
+        return callbacks;
+      }, ({ savedSlots }) => savedSlots.some((slot) => slot !== null && Number(slot) === 0x80), {
+        emulatedMs: 10_000,
+        message: 'the stock project save returned from writing Temp',
+      });
+      await ui.wait({ view: (now) => now.length <= open.length, withinMs: 10_000, what: 'the project save dialog closes' });
+
+      // Clear both locks (FX + PLAY with step 5 held), then reload the pattern from Temp.
       await r.tap('RECORD');
       await r.held('TRIG 5', () => r.hold('FX', 'PLAY'));
       await r.tap('RECORD');
       const cleared = await canopyLane();
-      await r.hold('FUNC', 'NO');
-      await waitEmulated(session, 1500);
-      const reloaded = await canopyLane();
-      report.reload = { cleared, reloaded, info: await r.info() };
-      save();
+      report.reload = { cleared };
       expect(cleared, 'CLEAR LOCKS took both').toMatchObject({ lane: -1, rattle: {} });
-      expect(reloaded.value, "the reload brought CANOPY's packed value back").toBe(recorded.value);
-      expect(reloaded.rattle, "and RATTLE's RAT 100 (RTLK)").toEqual({ rat: 100 });
+      const beforeLoads = (await r.info()).loads!;
+      await r.hold('FUNC', 'NO');
+      const { reloaded } = await pollEmulated(session, async () => {
+        const info = await r.info();
+        const reloaded = info.loads! > beforeLoads ? await canopyLane() : null;
+        const attempt = { cleared, reloaded, info, callbacks: await storageCallbacks() };
+        report.reload = attempt;
+        return attempt;
+      }, ({ reloaded }) => reloaded !== null && reloaded.value === recorded.value && reloaded.rattle.rat === 100, {
+        emulatedMs: 10_000,
+        message: 'the stock pattern reload from Temp restored both locks',
+      });
+      await call('pc.probe.set', { probes: [] });
+      save();
+      expect(reloaded?.value, "the reload brought CANOPY's packed value back").toBe(recorded.value);
+      expect(reloaded?.rattle, "and RATTLE's RAT 100 (RTLK)").toEqual({ rat: 100 });
       await session.expectNoFault('RATTLE and CANOPY locks');
     } finally {
       save();
