@@ -3,9 +3,10 @@
  *
  * To the engine: the fx service asks fx_held_values for the effect's values instead of reading the kit, and sends them
  * as the parameter words of the effect's row, the way it sends any knob. From the engine: core/dsp-link returns the
- * status mailbox in fourteen spare words of the reply. The phrase effect's reply takes the same cells in three blocks of
- * four, so the block interrupt looks at every reply (loop_reply_frame) and keeps the newest status; loop_ui_tick takes it
- * on the UI task. */
+ * status mailbox in fourteen spare words of the reply, the same carrier in each group of four blocks (dk_loop.inc,
+ * LS_WIRE_HOLD). The phrase effect's reply takes the same cells in two groups of four of each sixteen blocks, and RELAY's
+ * in others, so the block interrupt looks at every reply (loop_reply_frame) and keeps the newest status; loop_ui_tick takes
+ * it on the UI task. */
 #include <dk/loop.h>
 typedef uint32_t u32;
 typedef uint16_t u16;
@@ -30,8 +31,11 @@ static volatile u32 taken_count;
 /* The native FX page of the loop effect, as the fx service last said, and the UI passes since it said so. */
 static u32 page, asked = 2 * STALE;
 #include "wave.inc"
-/* Diagnostics for the device test: status updates taken, and loops the home has seen. */
+/* Diagnostics for the device test: status updates taken, and loops the home has seen. For a read on the device (the block
+ * interrupt writes them): replies with the carrier's magic, and those refused by the check or the state (a copy that holds
+ * rows of two blocks, finding 399). */
 u32 loop_control_updates, loop_control_seen;
+u32 loop_control_carriers, loop_control_refused;
 
 u32 dkrt_loop_get(u32 index)
 {
@@ -111,9 +115,12 @@ static void loop_control_status(const u32 *words)
 }
 
 /* core/dsp-link calls this once a block, in the block interrupt, with the copy of the DSP's last reply (as it calls
- * phrase_write_frame). It keeps the carrier when the reply holds one: the phrase reply has the same cells in three blocks of
- * four, and a status read once a UI pass would come only when the pass met the fourth. Halfwords arrive low half first (the
- * DSP and the ColdFire have different byte order). Short: fourteen words, no allocation. */
+ * phrase_write_frame). It keeps the carrier when the reply holds one: the phrase reply and RELAY's have the same cells in up
+ * to three groups of four blocks of each sixteen, and a status read once a UI pass could miss the carrier's group. A copy can
+ * hold rows 17 to 20 of one block's reply and rows 29 to 31 of another's: the check refuses it, and since the DSP side sends
+ * the same carrier in each group of four, a copy of two blocks of one group is whole. The same carrier again is no news.
+ * Halfwords arrive low half first (the DSP and the ColdFire have different byte order). Short: fourteen words, no
+ * allocation. */
 void loop_reply_frame(const volatile u16 *p)
 {
     u32 w[LS_WIRE_WORDS];
@@ -133,8 +140,11 @@ void loop_reply_frame(const volatile u16 *p)
         if (j && j != LS_WIRE_CHECK)
             check = ((check << LS_WIRE_ROT) | (check >> (32 - LS_WIRE_ROT))) ^ w[j];
     }
-    if (w[LS_WIRE_CHECK] != check || ((w[LS_STATE] & LS_LOOP) != (w[LS_LOOP_FRAMES] != 0)))
+    ++loop_control_carriers;
+    if (w[LS_WIRE_CHECK] != check || ((w[LS_STATE] & LS_LOOP) != (w[LS_LOOP_FRAMES] != 0))) {
+        ++loop_control_refused;
         return;
+    }
     /* The checksum occupies a reserved carrier word, not part of the engine's logical status. */
     w[LS_WIRE_CHECK] = 0;
     /* Order against the last packet admitted by the interrupt, including any packet still waiting for the UI.

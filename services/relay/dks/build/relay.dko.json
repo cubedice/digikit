@@ -1194,21 +1194,35 @@
   },
   {
    "addend": 0,
-   "offset": 248,
+   "offset": 62,
+   "section": ".text.relay_reply_frame",
+   "symbol": ".sec..bss.relay_control_replies",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 228,
+   "section": ".text.relay_reply_frame",
+   "symbol": ".sec..bss.relay_control_refused",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 280,
    "section": ".text.relay_reply_frame",
    "symbol": ".sec..bss.latest",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 272,
+   "offset": 304,
    "section": ".text.relay_reply_frame",
    "symbol": ".sec..bss.latest_read_offset",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 290,
+   "offset": 322,
    "section": ".text.relay_reply_frame",
    "symbol": ".sec..bss.received",
    "type": "cf.32"
@@ -8798,10 +8812,10 @@
   },
   {
    "align": 2,
-   "hex": "4fefffb048d74c1c2c6f00542f0e4eb900000000588f4a8e6700010c322e05f4302e05f673c14840424080810c80524c5932660000f243ef00184281244920017407e288b481650000e80680000000117401c481c0fc00155281264241f3081871c8e58830760800548002800001fffe3436080071c8484242428480700e24c2b08166ba222f004c200142404840242f002478182602e8ab028100ffffff028200ffffff02800000ff002f41004c72012f420024428280832602780eeb8b2c439dc2240ed4b11c005281b88166ea220242414841b58173c1b081664a222f00282001e188242f00202602424348430281ffff00ff75c241f900000000028000ff00002f4100282f4200208680428023c30000000021990c00780e5280b88066f452b9000000004cd74c1c4fef00504e750680000000196000ff18",
+   "hex": "4fefffb048d74c1c2c6f00542f0e4eb900000000588f4a8e670000ce322e05f4302e05f673c14840424080810c80524c5932660000b443ef0018428152b900000000244920017407e288b481650000a40680000000117401c481c0fc00155281264241f3081871c8e58830760800548002800001fffe3436080071c8484242428480700e24c2b08166ba222f004c200142404840242f002478182602e8ab028100ffffff028200ffffff02800000ff002f41004c72012f420024428280832602780eeb8b2c439dc2240ed4b11c005281b88166ea220242414841b58173c1b081671a52b9000000004cd74c1c4fef00504e750680000000196000ff5c222f00282001e188242f00202602424348430281ffff00ff75c241f900000000028000ff00002f4100282f4200208680428023c30000000021990c00780e5280b88066f452b90000000060a0",
    "kind": "text",
    "name": ".text.relay_reply_frame",
-   "size": 314
+   "size": 328
   },
   {
    "align": 2,
@@ -9089,6 +9103,20 @@
    "kind": "data",
    "name": ".rodata.mod_mirrors",
    "size": 6
+  },
+  {
+   "align": 2,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss.relay_control_refused",
+   "size": 4
+  },
+  {
+   "align": 2,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss.relay_control_replies",
+   "size": 4
   },
   {
    "align": 2,
@@ -10071,7 +10099,7 @@
    "size": 28
   }
  ],
- "source_sha256": "547df607f3db06d2f6d76d8520cc9efc5b5df0bbd5758f38ae032ba904d6e072",
+ "source_sha256": "1dc0baf24590e4dc30945e14bef36e18bc0f6d16a2d845deaf22b6e790385d4b",
  "symbols": [
   {
    "global": false,
@@ -10497,6 +10525,18 @@
    "global": false,
    "name": ".sec..bss.received",
    "section": ".bss.received",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..bss.relay_control_refused",
+   "section": ".bss.relay_control_refused",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..bss.relay_control_replies",
+   "section": ".bss.relay_control_replies",
    "value": 0
   },
   {
@@ -12091,6 +12131,18 @@
   },
   {
    "global": true,
+   "name": "relay_control_refused",
+   "section": ".bss.relay_control_refused",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "relay_control_replies",
+   "section": ".bss.relay_control_replies",
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "relay_file_start",
    "section": ".text.relay_file_start",
    "value": 0
@@ -12515,8 +12567,8 @@
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror -DDK_SERVICE=1",
   "exports": "DK_SVC_OWNER dk_module dk_svc_abi",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "6798",
-  "isa_check": "fbe2e427b8d5840cd39ef3376a184429da062e83958e4b21d7957769b343a11a",
+  "instructions_redecoded": "6801",
+  "isa_check": "7948885566a8502c0e10fddc7462b61eec2d05855b2b22c744e1eb153948f859",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",

@@ -433,18 +433,19 @@ static void status_of(u32 *s, u32 n)
     s[PH_S_HEARTBEAT / 4] = s[PH_S_SEQ_END / 4] = n + 1;
 }
 /* The reply of DSP block N (its beat) as core/phrase-control's DSP side sends it (control.s, dk_phrase.inc): in each turn of
- * 16 blocks, blocks 0 to 3 leave Overloop's carrier, and groups 1 to 3 hold one packet each for four blocks. Turn t of each
- * three sends part (g - 1 + t) mod 3 in group g; block 4 of every third turn latches snapshot FIRST + k. */
+ * 16 blocks, groups 0 and 3 leave the cells to Overloop's carrier (and RELAY's snapshot), and groups 1 and 2 hold one
+ * packet each for four blocks. Turn t of each three sends part (2 t + g - 1) mod 3 in group g; block 4 of every third turn
+ * latches snapshot FIRST + k. */
 static void dsp_block(u16 *wire, u32 n, u32 first)
 {
     u32 g = (n % PH_REPLY_TURN) / PH_REPLY_HOLD, turn = n / PH_REPLY_TURN, s[32];
-    if (!g) {
+    if (!g || g > PH_REPLY_GROUPS) {
         carrier_cells(wire);
         return;
     }
     u32 k = turn / PH_REPLY_TURNS;
     status_of(s, k * PH_REPLY_TURNS * PH_REPLY_TURN + PH_REPLY_HOLD);
-    packet(wire, (g - 1 + turn % PH_REPLY_TURNS) % PH_REPLY_TURNS, first + k, s);
+    packet(wire, (2 * (turn % PH_REPLY_TURNS) + g - 1) % PH_REPLY_TURNS, first + k, s);
 }
 /* The schedule before finding 399: blocks 4k + 1 to 4k + 3 carried the three packets of snapshot FIRST + k, latched in
  * block 4k + 1, and block 4k left Overloop's carrier. No two blocks in a row had the same cells. */
@@ -497,14 +498,14 @@ static void reordered_replies(void)
 {
     u32 out[32];
     enum { BLOCKS = 4000 };
-    /* in order: the first snapshot whole in block 12 (its third packet), then one every 48 blocks; each packet is read in
-     * the four blocks of its group, and in the two turns after the one that latched it */
+    /* in order: the first snapshot whole in block 20 (its third packet, in group 1 of the second turn), then one every 48
+     * blocks; each packet is read in the four blocks of its group, and again in a later turn of the three */
     clear_link();
     frame = 100000;
     for (u32 i = 0; i < BLOCKS; ++i)
         order[i] = i;
-    assert(read_blocks(order, BLOCKS, 1000) <= 12);
-    assert(phrase_control_link[1] == (BLOCKS - 12 + 47) / 48 && phrase_control_link[2] > 0);
+    assert(read_blocks(order, BLOCKS, 1000) <= 20);
+    assert(phrase_control_link[1] == (BLOCKS - 20 + 47) / 48 && phrase_control_link[2] > 0);
     assert(phrase_control_link[4] == 0 && phrase_control_link[6] == 48 &&
            phrase_control_link[7] == 0 && phrase_control_link[8] == 0);
     /* each two replies in turn swapped, both ways the pairs can fall: 1 0 3 2 ... and 2 1 4 3 ... (before the packets
@@ -514,8 +515,8 @@ static void reordered_replies(void)
         for (u32 i = 0; i < BLOCKS; ++i)
             order[i] = (i ^ 1) + shift;
         u32 stale = read_blocks(order, BLOCKS, 3000 + 2000 * shift);
-        assert(stale <= 16);
-        assert(phrase_control_link[1] >= (BLOCKS - 12) / 48 && phrase_control_link[7] == 0);
+        assert(stale <= 21);
+        assert(phrase_control_link[1] >= (BLOCKS - 20) / 48 && phrase_control_link[7] == 0);
         assert(dkrt_phrase_snapshot(out, 32) && out[PH_S_HEARTBEAT / 4] >= BLOCKS - 64);
     }
     /* the reply of the block before read again in place of this one, now and then (a reader late by a block, then on

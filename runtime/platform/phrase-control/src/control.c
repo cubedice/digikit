@@ -350,9 +350,10 @@ static u32 packet_check(const u32 *w)
  * A 32-word status snapshot comes in three packets. The cells lie in two groups about 1.1 KB apart in the reply (rows 17 to
  * 20 and 29 to 31), and Overloop and RELAY write the same cells: on the device a copy can carry one block's reply in the
  * first group and another block's in the second, with a good magic, part and serial (finding 363 saw such copies in
- * Overloop's status; while the transport played nearly every copy of PRISM's packets was one, finding 399). The DSP side
- * sends each packet the same in four blocks in a row, and each packet carries its own check: a copy that mixed two blocks
- * of one packet is that packet, a copy that mixed two packets is dropped. The second group of the first packet holds the
+ * Overloop's status; while the transport played most copies of PRISM's packets were, finding 399). The DSP side sends
+ * each packet the same in four blocks in a row (groups 1 and 2 of each sixteen; Overloop and RELAY hold theirs in groups 0
+ * and 3), and each packet carries its own check: a copy that mixed two blocks of one packet is that packet, a copy that
+ * mixed two packets is dropped. The second group of the first packet holds the
  * engine's times, which PRISM's page shows as RATE's text; the snapshot's own check is taken as well.
  *
  * The packets of a snapshot are taken in any order, and a packet read again changes nothing. On the device the ColdFire

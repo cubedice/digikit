@@ -453,6 +453,92 @@ static void reply_order(void)
     assert(!masked);
 }
 
+/* The carrier's cells of DSP block N's reply: the loop effect's status of block N (heartbeat BASE + N, its clock 32 N
+ * frames from CLOCK), or with HELD the status latched in the first block of N's group of LS_WIRE_HOLD (core/dsp-link).
+ * OTHERS 1: PRISM's packets take groups 1 and 2 of each sixteen blocks (dk_phrase.inc); 2: RELAY's control snapshot group 3
+ * as well (core/dsp-link's relay-status.inc), which leaves the carrier group 0 alone. */
+static void dsp_cells(u32 *cells, u32 n, int held, int others, u32 base, u32 clock)
+{
+    u32 group = n % 16 / LS_WIRE_HOLD;
+    if ((others >= 1 && (group == 1 || group == 2)) || (others >= 2 && group == 3)) {
+        cells[0] = group == 3 ? 0x524c5932 : 0x50485231;
+        for (u32 j = 1; j < LS_WIRE_WORDS; ++j)
+            cells[j] = 0x5a5a0000u + 16 * n + j;
+        return;
+    }
+    u32 at = held ? n - n % LS_WIRE_HOLD : n, check = LS_WIRE_MAGIC;
+    for (u32 j = 0; j < LS_WIRE_WORDS; ++j)
+        cells[j] = 0;
+    cells[0] = LS_WIRE_MAGIC;
+    cells[LS_HEARTBEAT] = base + at;
+    cells[LS_STATE] = LS_TRACK | LS_WAVE_PRECISE;
+    cells[LS_NEXT_FRAMES] = 48000;
+    cells[LS_PHASE] = 32 * at;
+    cells[LS_GAIN] = 0x3f800000;
+    cells[LS_WAVE_T] = clock + 32 * at;
+    cells[LS_STEPS] = 16;
+    cells[LS_CAPACITY] = 1u << 22;
+    cells[LS_WAVE_PEAK] = 0x02020101;
+    for (u32 j = 1; j < LS_WIRE_WORDS; ++j)
+        if (j != LS_WIRE_CHECK)
+            check = ((check << LS_WIRE_ROT) | (check >> (32 - LS_WIRE_ROT))) ^ cells[j];
+    cells[LS_WIRE_CHECK] = check;
+}
+/* BLOCKS blocks, one UI pass each, every copy holding rows 29 to 31 (cells 8 to 13) of block n + TEAR's reply. Returns the
+ * most blocks in a row without a new status; *TAKEN counts the statuses taken. */
+static u32 torn_run(int held, int others, int tear, u32 base, u32 clock, u32 *taken)
+{
+    enum { FIRST = 64, BLOCKS = 4000 };
+    u32 a[LS_WIRE_WORDS], b[LS_WIRE_WORDS], gap = 0, longest = 0, updates = loop_control_updates;
+    for (u32 n = FIRST; n < FIRST + BLOCKS; ++n) {
+        dsp_cells(a, n, held, others, base, clock);
+        dsp_cells(b, n + tear, held, others, base, clock);
+        memset(reply_copy, 0xa5, sizeof(reply_copy));
+        for (u32 j = 0; j < LS_WIRE_WORDS; ++j)
+            cell(j, j < 8 ? a[j] : b[j]);
+        loop_reply_frame(reply_copy);
+        u32 before = loop_control_updates;
+        loop_ui_tick();
+        gap = loop_control_updates != before ? 0 : gap + 1;
+        if (gap > longest)
+            longest = gap;
+    }
+    *taken = loop_control_updates - updates;
+    return longest;
+}
+/* Copies that hold rows 17 to 20 of one block's reply and rows 29 to 31 of another's (finding 399): while the transport
+ * played on the owner's DTII, most copies of PRISM's packets were, and the loop effect's carrier shares the cells. With
+ * every copy torn, a carrier written anew in every block is never whole, and the status goes stale; held for four blocks,
+ * a copy of two blocks of one group is whole, and the waveform loses no interval of 512 frames. */
+static void torn_carriers(void)
+{
+    static const int tears[] = {-3, -2, -1, 1, 2, 3};
+    /* the carrier's groups of each sixteen blocks, and the most blocks from the latch of one to the latch of the next */
+    static const u32 groups[] = {4, 2, 1}, spacing[] = {4, 12, 16};
+    u32 base = 0x01000000, clock = 0x01000000, taken;
+    for (u32 others = 0; others < 3; ++others)
+        for (u32 j = 0; j < sizeof(tears) / sizeof(tears[0]); ++j) {
+            /* the carrier of each block, as before: nothing comes whole */
+            u32 refused = loop_control_refused;
+            base += 0x00100000;
+            clock += 0x00400000;
+            assert(torn_run(0, (int)others, tears[j], base, clock, &taken) == 4000 && taken == 0);
+            assert(loop_control_refused - refused >= 4000u / 16 * 4 * groups[others] - 4);
+            /* held: a new status every group the carrier keeps */
+            base += 0x00100000;
+            clock += 0x00400000;
+            u32 longest = torn_run(1, (int)others, tears[j], base, clock, &taken);
+            assert(longest <= spacing[others] + 3u);
+            assert(taken >= 4000u / 16 * groups[others] - 2);
+            for (u32 bin = 0; bin < WAVE_BINS; ++bin)
+                assert(wave_ring[0][bin] != 0);
+        }
+    /* whole copies of the held carrier: the same status again is no news */
+    base += 0x00100000;
+    clock += 0x00400000;
+    assert(torn_run(1, 0, 0, base, clock, &taken) <= 4 && taken == 4000 / 4);
+    assert(!masked);
+}
 /* A status as the engine publishes it: heartbeat, state bits, the count of loops. */
 static void report(u32 heartbeat, u32 bits, u32 count)
 {
@@ -561,6 +647,7 @@ int main(void)
     reply_order();
     wave_history_gaps();
     wave_print();
+    torn_carriers();
     puts("loop control: ok");
     return 0;
 }

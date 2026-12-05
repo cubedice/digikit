@@ -23,9 +23,14 @@
 #define LS_HEARTBEAT 1
 // The OVL3 reply carries the engine's words 1..6 and 8..13 at the same indices. Seed the check with its magic, then
 // rotate it left by LS_WIRE_ROT and XOR each payload word in index order. The receiver restores the OVL1 layout.
+// A copy of the cells on the device can hold rows 17 to 20 of one block's reply and rows 29 to 31 of another's (finding
+// 399), and the status changes every block, so while the transport played a carrier written anew in each block was
+// refused in most copies. core/dsp-link latches the carrier in the first block of each group of LS_WIRE_HOLD (by its
+// beat, _dl_beat; the groups of PRISM's reply, dk_phrase.inc, and RELAY's) and sends the same carrier in all of them.
 #define LS_WIRE_MAGIC 0x4f564c33
 #define LS_WIRE_WORDS 14
 #define LS_WIRE_CHECK 7
+#define LS_WIRE_HOLD 4
 #define LS_WIRE_ROT 5
 // LS_STATE: the bits below, and the count of loops taken from bit 8 up. An engine that starts (a load, a reset of its state, a
 // lease that moved) goes on counting from the count the mailbox shows, so a loop taken after a restart has a count no reader

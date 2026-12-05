@@ -199,11 +199,16 @@ int rtm_write_command(volatile uint16_t *dst)
     dst[62] = c->sequence >> 16;
     return 1;
 }
+/* Replies with the control snapshot's marker, and those refused by its check, for a read on the device. core/dsp-link
+ * holds a snapshot for four blocks (its relay-status.inc): a copy of the reply can hold rows 17 to 20 of one block and
+ * rows 29 to 31 of another (finding 399), and a copy of two blocks of one snapshot is whole. */
+u32 relay_control_replies, relay_control_refused;
 void relay_reply_frame(const volatile uint16_t *p)
 {
     relay_files_reply(p);
     if (!p || (p[762] | ((u32)p[763] << 16)) != 0x524c5932)
         return;
+    ++relay_control_replies;
     u32 words[14];
     for (unsigned i = 0; i < 14; ++i) {
         unsigned row = i < 8 ? 17 + i / 2 : 29 + (i - 8) / 2,
@@ -216,8 +221,10 @@ void relay_reply_frame(const volatile uint16_t *p)
     u32 hash = 0;
     for (unsigned i = 1; i < 14; ++i)
         hash = hash * 31 + words[i];
-    if (((hash ^ (hash >> 16)) & 0xffff) != check)
+    if (((hash ^ (hash >> 16)) & 0xffff) != check) {
+        ++relay_control_refused;
         return;
+    }
     latest_read_offset = (words[2] >> 16) | ((words[4] & 0xff00) << 8);
     words[2] &= 0xffff;
     words[4] &= 0xffff00ff;
