@@ -141,9 +141,14 @@ lights, and chord-type pads. The chord-type pads set the voicing for
 the next root without placing a trig. Each recorded root stores its
 opening voicing. ARP can traverse the full chord on a one-voice track.
 
-The step keyboard shows the track, step, and selected voicing. Open it from
-a held step or from the NOTES step picker. TRIG 1–12 edit pitches in the
-active octave, starting at C. Play a routed MIDI note to edit the same draft.
+The step keyboard shows the track, step, and selected voicing. **CHORD**
+labels a single voicing, **CHANGES** labels a step with timed voicings,
+and **LINKED** labels a chord recorded across separate trigs. **FROM** and
+**TO** show the linked step numbers in both KEYS and MORE. A step can
+contain timed changes and link to another trig.
+Open the keyboard from a held step or from the NOTES step picker. TRIG 1–12
+edit pitches in the active octave, starting at C. Play a routed MIDI note
+to edit the same draft.
 UP and DOWN change the octave. LEFT and RIGHT select the opening chord or a
 timed change. Press B for MORE, then use UP/DOWN to select a note and
 LEFT/RIGHT to edit it. The panel or MIDI keyboard replaces the selected

@@ -1,13 +1,17 @@
+import { copyFileSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { join } from 'node:path';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { menuSelection } from '@digi/regression/runtime/menu-selection.ts';
 import { acknowledgedPanel } from '@digi/regression/runtime/panel-ack.ts';
 import { selectDt2 } from '@digi/regression/runtime/project-kit.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
+import { captureRemoteOled } from '@digi/regression/runtime/remote.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { withSession } from '@digi/regression/session-handle.ts';
+import { litPixels, repoRoot } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { trackKeyboardCard, trackKeyboardSymbols } from './track-card.ts';
 
@@ -22,7 +26,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         session.options,
         session.runDir,
         session.runDir,
-        ['DKRT_BOOT'],
+        ['DKRT_BOOT', 'pp_position'],
         { modules: ['core/track-keyboard', 'core/health'] },
       );
       await session.client.firmwareLoad({
@@ -322,6 +326,17 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
 
       await turn(3, -16); // VOIC AUTO → 0.
       const recordedBefore = (await commits()) ?? 0;
+      const position = sym('pp_position');
+      const recordAt = (step: number) =>
+        pollEmulated(
+          session,
+          async () => ({
+            flags: (await session.client.memPeek(position + 20)) ?? 0,
+            step: await session.client.memPeek(position + 28),
+          }),
+          (state) => (state.flags & 3) === 3 && state.step === step,
+          { emulatedMs: 1200, intervalMs: 5, message: 'live recorder reaches step ' + (step + 1) },
+        );
       await edge('RECORD', true);
       try {
         await tap('PLAY');
@@ -329,7 +344,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         await edge('RECORD', false);
       }
       try {
-        await session.wait(200);
+        await recordAt(2);
         await expectDelta(() => rootEdge(62, true), [62, 65, 69, 72], [], 'record the opening Dm7 voicing');
         try {
           await pollEmulated(session, commits, (n) => (n ?? 0) > recordedBefore, {
@@ -337,11 +352,11 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
             intervalMs: 10,
             message: 'native live recording places the held MIDI root',
           });
-          await session.wait(150);
+          await recordAt(4);
           await expectDelta(() => tap('TRIG 15'), [66], [65], 'record the mid-chord MAJ latch');
-          await session.wait(200);
+          await recordAt(6);
           await expectDelta(() => tap('TRIG 15'), [65], [66], 'record the MAJ latch clearing');
-          await session.wait(150);
+          await recordAt(8);
         } finally {
           await expectDelta(() => rootEdge(62, false), [], [62, 65, 69, 72], 'record the held root release');
         }
@@ -364,7 +379,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
             (notes) => notes.length >= 12,
             { emulatedMs: 3000, intervalMs: 10, message: 'the recorded Dm7 plays both qualifier changes and releases' },
           );
-          expect(replay).toHaveLength(12);
+          expect(replay, replay.map((event) => (event.on ? '+' : '-') + event.pitch).join(' ')).toHaveLength(12);
           const notePitch = (a: { pitch: number }, b: { pitch: number }) => a.pitch - b.pitch;
           const dm7 = [62, 65, 69, 72];
           expect(replay.slice(0, 4).sort(notePitch)).toEqual(dm7.map((pitch) => ({ pitch, on: true })));
@@ -418,7 +433,28 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       await tap('DOWN');
       await tap('YES'); // EDIT STEP
       await tap('TRIG ' + (changedStep + 1));
+      const captures = join(repoRoot(), 'dist', 'track-keyboard');
+      mkdirSync(captures, { recursive: true });
+      const linkCaptures = mkdtempSync(join(captures, 'chord-links-'));
+      const captureChordLinks = async (view: 'keys' | 'more') => {
+        const linkRow = view === 'keys' ? 49 : 12;
+        const linkPixels = (frame: Uint8Array) => litPixels(frame, 60, 125, linkRow, linkRow + 7);
+        const frame = await pollEmulated(
+          session,
+          () => session.frameBytes(),
+          (pixels) => {
+            const piano = litPixels(pixels, 8, 119, 38, 39) > 75;
+            return piano === (view === 'keys') && linkPixels(pixels) > 0;
+          },
+          { emulatedMs: 1500, intervalMs: 20, message: `the recorded D7 shows chord links in ${view}` },
+        );
+        const name = `recorded-chord-links-${view}`;
+        copyFileSync(await captureRemoteOled(session, name), join(linkCaptures, name + '.png'));
+        return linkPixels(frame);
+      };
+      const keysLinkPixels = await captureChordLinks('keys');
       await tap('PUSH B'); // MORE within the same draft.
+      expect(await captureChordLinks('more')).toBe(keysLinkPixels);
       await tap('DOWN');
       await tap('RIGHT'); // F-sharp → G.
       await tap('PUSH B'); // Return to the keys without saving.
