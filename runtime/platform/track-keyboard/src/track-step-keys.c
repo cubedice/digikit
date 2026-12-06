@@ -28,6 +28,7 @@ static struct {
     TkSeed original, edited;
     uint16_t pads_down;
     uint8_t root, root_velocity, octave, section, selection;
+    uint8_t link_from, link_to;
     enum Field field;
     bool play, recorded, timeline, dirty, closing, details;
 } editor;
@@ -251,6 +252,25 @@ static void audition(void)
         dk_ui_toast(ui, "AUDITION UNAVAILABLE");
 }
 
+static void draw_links(const dk_canvas *canvas, int right, int y)
+{
+    if (!editor.link_from && !editor.link_to)
+        return;
+    char text[16], *out = text;
+    if (editor.link_from) {
+        memcpy(out, "FROM ", 5);
+        out = tk_trig_decimal(out + 5, editor.link_from);
+        if (editor.link_to)
+            *out++ = ' ';
+    }
+    if (editor.link_to) {
+        memcpy(out, "TO ", 3);
+        out = tk_trig_decimal(out + 3, editor.link_to);
+    }
+    *out = 0;
+    canvas->text(right - canvas->text_width(text), y, text);
+}
+
 static void draw_details(const dk_canvas *canvas)
 {
     char line[22], *out;
@@ -302,7 +322,13 @@ static void draw(void *arg, const dk_canvas *canvas)
     *tk_trig_decimal(end, editor.draft.step + 1u) = 0;
     canvas->text(4, 1, scope);
 
-    char time[18] = "START";
+    bool has_changes = editor.edited.change_count != 0;
+    bool linked = editor.link_from || editor.link_to;
+    const char *status = has_changes   ? "CHANGES"
+                         : linked      ? "LINKED"
+                         : editor.play ? "START"
+                                       : "CHORD";
+    char time[18];
     if (editor.section) {
         uint32_t ticks = editor.edited.revoice.changes[editor.section - 1u].ticks;
         unsigned hundredths = ticks / (TK_TICKS_PER_QUARTER / 100u);
@@ -312,18 +338,21 @@ static void draw(void *arg, const dk_canvas *canvas)
         *end++ = (char)('0' + hundredths / 10u % 10u);
         *end++ = (char)('0' + hundredths % 10u);
         memcpy(end, " BEATS", 7);
+        status = time;
     }
-    canvas->text(right - canvas->text_width(time), 1, time);
+    canvas->text(right - canvas->text_width(status), 1, status);
     canvas->fill_rect(4, 9, right - 1, 9, 1);
 
     if (editor.details) {
         draw_details(canvas);
+        if (pitch_count())
+            draw_links(canvas, right, 12);
     } else {
         char count[12];
         end = tk_trig_decimal(count, pitch_count());
         memcpy(end, " NOTES", 7);
         canvas->text(4, 12, count);
-        const char *navigation = editor.timeline ? "U/D OCT L/R" : "U/D OCT";
+        const char *navigation = has_changes ? "U/D OCT L/R" : "U/D OCT";
         canvas->text(right - canvas->text_width(navigation), 12, navigation);
 
         unsigned first = (editor.octave == LAST_OCTAVE ? LAST_OCTAVE - 1u : editor.octave) * OCTAVE;
@@ -336,9 +365,13 @@ static void draw(void *arg, const dk_canvas *canvas)
     canvas->text(4, 56, editor.dirty ? "YES SAVE  NO CANCEL" : "NO BACK");
     const char *tools = editor.details ? "B KEYS" : "B MORE";
     canvas->text(right - canvas->text_width(tools), 56, tools);
-    canvas->text(4, 48, "A HEAR");
-    if (editor.details)
+    if (editor.details) {
+        canvas->text(4, 48, "A HEAR");
         canvas->text(right - canvas->text_width("C FIELD"), 48, "C FIELD");
+    } else {
+        canvas->text(4, 49, "A HEAR");
+        draw_links(canvas, right, 49);
+    }
 }
 
 static void closed(void *arg)
@@ -360,6 +393,17 @@ void tk_step_keys_close(void)
 static bool note_step(const TkNotesDraft *draft)
 {
     return tk_pattern_fw_note_step(tk_pattern_fw_selected(), draft->track, draft->step);
+}
+
+static uint8_t linked_step(const TkNotesDraft *draft, uint32_t address, uint8_t step, bool next)
+{
+    if (!step || step == draft->step + 1u ||
+        !tk_pattern_fw_note_step(address, draft->track, step - 1u))
+        return 0;
+    const TkSeed *neighbor = tk_pattern_seed(draft->pattern, draft->track, step - 1u);
+    if (!neighbor || (next ? neighbor->previous_step : neighbor->next_step) != draft->step + 1u)
+        return 0;
+    return step;
 }
 
 static bool opening_valid(const TkRecipe *opening, uint8_t root)
@@ -574,6 +618,14 @@ bool tk_step_keys_open(const TkNotesDraft *notes, const TkSeedNote *root, const 
     editor.play = play != NULL;
     editor.recorded = recorded;
     editor.timeline = !play && tk_notes_timeline_read(notes, &editor.original);
+    editor.link_from = editor.link_to = 0;
+    const TkSeed *saved =
+        !play && !fixed ? tk_pattern_seed(notes->pattern, notes->track, notes->step) : NULL;
+    if (saved) {
+        uint32_t address = tk_pattern_fw_selected();
+        editor.link_from = linked_step(notes, address, saved->previous_step, false);
+        editor.link_to = linked_step(notes, address, saved->next_step, true);
+    }
     if (play)
         editor.original = *play;
     if (play || editor.timeline)
