@@ -23,13 +23,13 @@ unsafe fn registers_ui(c: &Checked) -> bool {
     false
 }
 
-/// The layout of the module's block. For V2 instruments the aligned keys and output precede the record tail.
+/// The layout of the module's block. For V2 instruments the aligned keys precede the record tail.
 pub(super) unsafe fn record_block(c: &Checked) -> RecordBlock {
     let image::Head {
         image_size, bss, ..
     } = c.head;
     let total = image_size + bss;
-    let payload = if c.v2 { v2_layout(c, total).2 } else { total };
+    let payload = if c.v2 { v2_layout(c, total).1 } else { total };
     RecordBlock::new(
         payload,
         registers_ui(c).then_some(crate::package::module_ui::PART),

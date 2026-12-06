@@ -57,17 +57,18 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 return r;
             }
         }
-        let blk = match self.m.alloc(enroll::block_bytes(rec, &c)) {
-            Some(b) => b,
-            None => {
+        let blk = match self.reserve_image(rec, &c) {
+            Ok(b) => b,
+            Err(e) => {
                 if dsp_size != 0 {
                     dsp::cancel(rec);
                 }
-                return E_NOMEM;
+                return e;
             }
         };
         let processor = self.stage_processor(rec, &c);
         if processor != OK {
+            self.free_v2_scratch(rec);
             self.m.free(blk.addr);
             return processor;
         }
@@ -77,8 +78,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             tick: tickaddr,
         } = self.place_image(rec, path, &c, blk, image::Pass::Both);
         if c.v2 {
-            self.queue_v2(rec, &c, blk, initaddr, tickaddr);
-            return LOADING;
+            return match self.queue_v2(rec, &c, blk, initaddr, tickaddr) {
+                Ok(()) => LOADING,
+                Err(e) => {
+                    self.free_unstarted(rec);
+                    e
+                }
+            };
         }
         let image::Head { image_size, .. } = c.head;
         let keys = &c.keys;
@@ -241,8 +247,37 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
     }
 
-    /// The V2 file `c` placed into block `blk` of record `rec`: its copies (`v2_layout`) into the block, the record occupied but not published (its menu
-    /// waits for `publish_v2`), and the load handed to the owner of the instruments.
+    /// Reserve the resident image and, for V2, its separate transfer block before enrolling a record.
+    pub(super) unsafe fn reserve_image(&mut self, rec: usize, c: &Checked) -> Result<Block, i32> {
+        if c.v2 && self.v2_scratch.is_some() {
+            return Err(E_DSP_XFER);
+        }
+        let blk = self.m.alloc(enroll::block_bytes(rec, c)).ok_or(E_NOMEM)?;
+        if c.v2 {
+            let Some(output) = self.m.alloc(c.v2_output) else {
+                self.m.free(blk.addr);
+                return Err(E_NOMEM);
+            };
+            self.v2_scratch = Some((rec, output.addr));
+        }
+        Ok(blk)
+    }
+
+    fn take_v2_scratch(&mut self, rec: usize) -> Option<DevAddr> {
+        if self.v2_scratch.is_some_and(|(owner, _)| owner == rec) {
+            self.v2_scratch.take().map(|(_, output)| output)
+        } else {
+            None
+        }
+    }
+
+    pub(super) unsafe fn free_v2_scratch(&mut self, rec: usize) {
+        if let Some(output) = self.take_v2_scratch(rec) {
+            self.m.free(output);
+        }
+    }
+
+    /// Copy the V2 keys into `blk`, leave the record unpublished, and hand the load and transfer block to the instrument owner.
     pub(super) unsafe fn queue_v2(
         &mut self,
         rec: usize,
@@ -250,14 +285,15 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         blk: Block,
         init: u32,
         tick: u32,
-    ) {
+    ) -> Result<(), i32> {
+        let output = self.take_v2_scratch(rec).ok_or(E_DSP_XFER)?;
         let image::Head {
             image_size,
             bss,
             menu,
             ..
         } = c.head;
-        let (keys_at, output_at, allocation) = v2_layout(c, image_size + bss);
+        let (keys_at, allocation) = v2_layout(c, image_size + bss);
         let (mem, base) = (blk.ptr, blk.addr.get());
         core::ptr::copy_nonoverlapping(
             c.f.add(c.reg_off as usize),
@@ -276,12 +312,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             keys_size: c.reg_size,
             section_off: c.v2_off,
             section_size: c.v2_size,
-            output: base + output_at,
+            output: output.get(),
             output_size: c.v2_output,
             init,
             tick,
             menu: if menu == NONE { 0 } else { base + menu },
         });
+        Ok(())
     }
 
     /// Publish a V2 instrument's CF side (instrument/pending.rs, after the DSP acknowledged the instance): `init` and the commit of [`Self::complete`], from

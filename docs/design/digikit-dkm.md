@@ -98,7 +98,7 @@ It does not read the image, the tables' entries, the records' bodies or the DSP 
 | --- | --- |
 | `file_size` | the file's size: it must fit the staging buffer |
 | `ARENA` | the arena bytes the loaded module keeps: `(image_size + bss_size)` plus the module's record behind them (`RECORD_BYTES`, and the Workbench settings part, `RECORD_UI_BYTES`, when the file imports `dk_workbench_register`; a service file has neither: `dkheader::record_block_bytes`), rounded up to 16, plus the 16-byte block header, plus `record_bytes` of the header table (the record block `init` commits) |
-| `ARENA_XFER` | arena bytes held only while the DSP code is sent: the same for the relocated DSP image (its `image_size`); 0 without a DSP section |
+| `ARENA_XFER` | temporary arena bytes for DSP transfer: a relocated image block for legacy sections, or a 5,120-byte upload block plus its arena header for a streamed V2 section; 0 without a DSP section |
 | `DSP_AREA` | the DSP range: `align8(image + bss)` plus the voice states (`voices * align8(state_bytes)` per voice record of version 3 and 4) and the effect states (`align8(state_bytes)` per version 4 effect record), rounded up to the 64-byte granule; 0 without a DSP section |
 | `DSP_ALIGN` | the range's placement alignment (the DSP section's `align`): the range starts at the next multiple of it, so up to `DSP_ALIGN - 8` bytes of the free range can be lost; 0 without a DSP section |
 | `claims` | one `{owner, pool, units}` for each pool the file claims, by name hash: the `[uses]` counts of the header table (machine, parameter and page rows; an effect's page counts nothing: it belongs to the effect slot of its DSP record), the voice records and the effect slots of the DSP section (version 4), and the service pools it declares. The pools are the ledger's: see CAPACITY (v2) in [digikit-upload.md](digikit-upload.md) |
@@ -246,9 +246,12 @@ separate instrument row, track-instance and aligned state-byte counts, using
 bounded stack storage and checked 32-bit arithmetic. It validates descriptor
 structure and table bounds, but does not check signatures, imports, relocation
 contents or device-specific cycle/stack admission limits. It is not a load check.
-Its arena figure is the loader's V2 allocation: one block for the module's image and bss, copies of its keys table and
-of the whole DSP section, and the output buffer of the relocated DSP image, each rounded to 16; the block stays while the
-module is loaded and `arena_xfer` is 0 (CANOPY on the DT2: 279 600 bytes of arena, 150 016 of DSP area). The rules of the
+The V2 loader keeps the module image, bss, keys table and module record in
+the resident block. The DSP section streams from the card through a separate
+4,096-byte relocation chunk and two 512-byte sector buffers. The arena
+accounts for this block in `arena_xfer`, including its 16-byte header. A
+confirmed DSP link release returns the block before the instrument becomes
+ready. An uncertain release retains it until reboot. The rules of the
 format are defined once, in `dkheader::instrument`: the header's tables and their order, the limits, the twelve words of a
 descriptor (its flag word is 0, 1, 3 or 7), a text range and a callback. The loader's validator
 (`dkrt_sdk::instrument_section`) takes them from there and adds what only a device judges (the device word, imports,

@@ -250,6 +250,8 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     split_apply: bool,
     /// `publish_v2` runs: a failure leaves the record's DSP storage to the owner of the instruments.
     keep_dsp: bool,
+    /// Transfer memory for the single placed V2 file until its instrument owner takes the load.
+    v2_scratch: Option<(usize, DevAddr)>,
     processors: [processor::Job; REC_CEIL],
     processor_work: u32,
 }
@@ -416,6 +418,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             drain_at: [None; records::REC_MAX],
             split_apply: false,
             keep_dsp: false,
+            v2_scratch: None,
             processors: [processor::Job::FREE; REC_CEIL],
             processor_work: 0,
         }

@@ -252,14 +252,18 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 return Err(r);
             }
         }
-        let Some(blk) = self.m.alloc(enroll::block_bytes(rec, &f.c)) else {
-            if f.c.dsp_size != 0 {
-                dsp::cancel(rec);
+        let blk = match self.reserve_image(rec, &f.c) {
+            Ok(b) => b,
+            Err(e) => {
+                if f.c.dsp_size != 0 {
+                    dsp::cancel(rec);
+                }
+                return Err(e);
             }
-            return Err(E_NOMEM);
         };
         let processor = self.stage_processor(rec, &f.c);
         if processor != OK {
+            self.free_v2_scratch(rec);
             self.m.free(blk.addr);
             return Err(processor);
         }
@@ -334,7 +338,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         // a V2 file: the owner of the instruments loads its DSP side and then publishes its CF side (`publish_v2`); nothing runs now
         if f.c.v2 {
             let (c, blk, init, tick) = (&f.c, f.v2_block, f.placed.init, f.placed.tick);
-            self.queue_v2(rec, c, blk, init, tick);
+            self.queue_v2(rec, c, blk, init, tick)?;
             *entries = Entries::new();
             return Ok(());
         }
