@@ -5,7 +5,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { afterAll, describe, expect, test } from 'vitest';
-import { OL, type Pattern } from '../../overloop/tests/loop-rig.ts';
+import type { Pattern } from '../../overloop/tests/loop-rig.ts';
 import { BLOCK, TRIM, f2w, levelAt, peak, rms, type Signal } from './engine-rig.ts';
 import { BOOST, PairRig, differ, type PairTake } from './pair-rig.ts';
 
@@ -18,8 +18,8 @@ afterAll(() => {
   writeFileSync('out/runs/prism-transition/measures.txt', `${report}\n`);
 });
 
-async function withPair<T>(body: (pair: PairRig) => Promise<T>): Promise<T> {
-  const pair = await PairRig.open();
+async function withPair<T>(body: (pair: PairRig) => Promise<T>, loopFrames?: number): Promise<T> {
+  const pair = await PairRig.open({ loopFrames });
   try {
     return await body(pair);
   } finally {
@@ -139,12 +139,12 @@ describe('PRISM and Overloop: where PRISM is heard', () => {
       pair.loop.changeAtEnd(B);
       const arrive = await pair.run((3 * STEP) / BLOCK, dry);
       const first = await pair.run(10, dry);
+      const loopWords = await pair.loop.heldWords();
+      expect(loopWords).not.toContain(null);
       pair.prism.set({ input: 1 });
       const rest = await pair.run((2 * CYCLE) / BLOCK - 10, dry);
       const held = join([first, rest]);
       expect(await pair.loop.status()).toMatchObject({ loop: true, count: 1, loopFrames: CYCLE });
-      const loopBuffer = (1 - (await pair.loop.state(OL.OL_ROLL!))[0]!) as 0 | 1;
-      const loopWords = await pair.loop.buffer(loopBuffer);
       const t1 = join([lead, arrive, held]);
       // 1. what is heard does not change at the change: up to the first echo of what PRISM took in after it, the output is
       //    that of a run without any change, word for word (the loop is pattern A; PRISM's echo rings on at its level)
@@ -189,16 +189,12 @@ describe('PRISM and Overloop: where PRISM is heard', () => {
       const tape3 = await pair.prism.tapeLeft(0, pair.clock);
       const sendB = levelAt(tape3, HZ_B, end + CYCLE / 2, end + CYCLE / 2 + CYCLE);
       expect(sendB).toBeGreaterThan(0.01);
-      // nothing feeds back: the held loop's buffer was never written
-      const after = await pair.loop.buffer(loopBuffer);
-      expect(
-        after.every((w, i) => w === loopWords[i]),
-        'the loop is not written',
-      ).toBe(true);
+      // After several ring wraps, PRISM is still excluded from the held audio and its seam.
+      expect(await pair.loop.heldWords()).toEqual(loopWords);
       note(
-        `transition: from a cycle before the armed change to PRISM's first echo of the loop the output is the run without a change, word for word (PRISM's echo there adds ${ringing.toFixed(4)} RMS); PRISM takes the loop from the block after the change (it heard pattern B in that one block), the tap times ${TRIM.toFixed(4)} bit for bit, pattern B in it ${(20 * Math.log10(Math.max(1e-12, fromB / fromA))).toFixed(0)} dB below A; at LIVE the feed is 0 and B is heard alone and dry (${heardB.toFixed(3)}; PRISM's DC blocker tail ${tail.toExponential(1)} of the peak); INPT LIVE: B in PRISM's tape at ${sendB.toFixed(3)}; the loop's buffer unchanged`,
+        `transition: from a cycle before the armed change to PRISM's first echo of the loop the output is the run without a change, word for word (PRISM's echo there adds ${ringing.toFixed(4)} RMS); PRISM takes the loop from the block after the change (it heard pattern B in that one block), the tap times ${TRIM.toFixed(4)} bit for bit, pattern B in it ${(20 * Math.log10(Math.max(1e-12, fromB / fromA))).toFixed(0)} dB below A; at LIVE the feed is 0 and B is heard alone and dry (${heardB.toFixed(3)}; PRISM's DC blocker tail ${tail.toExponential(1)} of the peak); INPT LIVE: B in PRISM's tape at ${sendB.toFixed(3)}; the held audio unchanged through ring wraps`,
       );
-    });
+    }, 4096);
   });
 
   test('INPT at LIVE while the crossfader stands at LOOP: pattern B reaches PRISM by its sends and its echoes are heard over the loop', async () => {

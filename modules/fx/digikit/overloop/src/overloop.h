@@ -33,13 +33,14 @@
 #define OL_N 2
 #define OL_BUF0 3
 #define OL_BUF1 4
-// the rolling record: which buffer (0 or 1), its next frame, the frames it holds before that one (at most N)
-#define OL_ROLL 5
+// Earliest valid signed loop phase (negative when there are pre-seam samples).
+#define OL_COPY_FLOOR 5
+// The rolling record's next frame, and the frames it holds before that one (at most N).
 #define OL_W 6
 #define OL_VALID 7
-// the loop: held or not, its buffer, the frame of its first sample, its frames, the phase the next sample reads
+// The loop: phases before OL_BACKED read the second buffer. The rest are still in the record.
 #define OL_LOOP 8
-#define OL_LBUF 9
+#define OL_BACKED 9
 #define OL_BASE 10
 #define OL_L 11
 #define OL_PHASE 12
@@ -85,53 +86,48 @@
 #define OL_CYC_T 41
 #define OL_CYC_LEN 42
 #define OL_NEXT 43
-// The frames heard before the rolling record began lie in the other buffer (the loop's), up to its frame OL_FILL_END:
-// OL_FILL_MAX of them. OL_FILL of them have been copied to the frames before the record's first, the newest first.
-#define OL_FILL 44
-#define OL_FILL_MAX 45
-#define OL_FILL_END 46
 // this block: the input and output blocks, the block count, the parameter words, the crossfader's target (float)
-#define OL_IN 47
-#define OL_OUT 48
-#define OL_BLOCK 49
-#define OL_PARAMS 50
-#define OL_TARGET 51
-#define OL_TAP_SET 52
+#define OL_IN 44
+#define OL_OUT 45
+#define OL_BLOCK 46
+#define OL_PARAMS 47
+#define OL_TARGET 48
+#define OL_TAP_SET 49
 // The wet mailbox: LW_SEQ at the last block, 1 once it was read, 1 when this block adds it; the tap's factor (float).
-#define OL_WET_SEEN 53
-#define OL_WET_INIT 54
-#define OL_WET_OK 55
-#define OL_INV 56
+#define OL_WET_SEEN 50
+#define OL_WET_INIT 51
+#define OL_WET_OK 52
+#define OL_INV 53
 // blocks in a row in which the position record did not move (it came again)
-#define OL_SAME 57
+#define OL_SAME 54
 // The transport (finding 365). OL_TRUN: 1 while the loop side plays, from a capture or the first boundary after the
 // transport ran again until a record says it stopped or paused. OL_TF: frames of the loop side's fade, 0 (silent) to
 // OL_TFADE_FRAMES (full); it moves a frame at a time towards OL_TRUN. OL_HALT: the loop's phase when the transport stopped,
 // where a CONTINUE goes on. OL_PAUSED: the transport is paused (a CONTINUE follows), not stopped (a START follows).
-#define OL_TRUN 58
-#define OL_TF 59
-#define OL_HALT 60
-#define OL_PAUSED 61
+#define OL_TRUN 55
+#define OL_TF 56
+#define OL_HALT 57
+#define OL_PAUSED 58
 // The last boundary, for a CONTINUE: the loop's phase there, its step, OL_T there and its generation; OL_BOK 0 none, 1 it
 // began a generation (its step may be a part of one), 2 it began a whole step. OL_BLEN: the frames of the last whole step
 // (two boundaries in order in one generation), 0 not known.
-#define OL_BPH 62
-#define OL_BSTEP 63
-#define OL_BT 64
-#define OL_BGEN 65
-#define OL_BOK 66
-#define OL_BLEN 67
+#define OL_BPH 59
+#define OL_BSTEP 60
+#define OL_BT 61
+#define OL_BGEN 62
+#define OL_BOK 63
+#define OL_BLEN 64
 // After a CONTINUE that repeated the step that was playing: at the boundary of step OL_SYNC - 1 the loop is set to phase
 // OL_SYNC_PH, where that step begins in it (the stock sequencer goes on from the point it had scheduled, a little after the
 // one that was heard when it paused). 0: nothing pending.
-#define OL_SYNC 68
-#define OL_SYNC_PH 69
-#define OL_WAVE_MIN_L 70
-#define OL_WAVE_MAX_L 71
-#define OL_WAVE_MIN_R 72
-#define OL_WAVE_MAX_R 73
-#define OL_WAVE_LAST 74
-#define OL_WAVE_EDGE 75
-#define OL_WAVE_PART 76
-#define OL_STATE_WORDS 77
-#define OL_STATE_BYTES 308
+#define OL_SYNC 65
+#define OL_SYNC_PH 66
+#define OL_WAVE_MIN_L 67
+#define OL_WAVE_MAX_L 68
+#define OL_WAVE_MIN_R 69
+#define OL_WAVE_MAX_R 70
+#define OL_WAVE_LAST 71
+#define OL_WAVE_EDGE 72
+#define OL_WAVE_PART 73
+#define OL_STATE_WORDS 74
+#define OL_STATE_BYTES 296
