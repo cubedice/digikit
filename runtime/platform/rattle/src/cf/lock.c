@@ -363,17 +363,15 @@ u32 rattle_lanes_write(u32 dest, u32 src)
 
 /* ---- RTLK --------------------------------------------------------------------------------------------------------------------- */
 
-/* CRC-16 (poly 0x1021, init 0xffff, MSB first), a nibble at a time: the writers build RTLK with interrupts masked. */
-static const u16 rl_crc_nibble[16] = {0x0000, 0x1021, 0x2042, 0x3063, 0x4084, 0x50a5,
-                                      0x60c6, 0x70e7, 0x8108, 0x9129, 0xa14a, 0xb16b,
-                                      0xc18c, 0xd1ad, 0xe1ce, 0xf1ef};
-
+/* CRC-16/CCITT (init 0xffff, no reflection). Fold each input byte into the
+ * high CRC byte, then apply the polynomial $x^16 + x^12 + x^5 + 1$. */
 static u32 rl_crc16(const u8 *p, u32 n)
 {
-    u32 crc = 0xffffu, i;
-    for (i = 0; i < n; i++) {
-        crc = ((crc << 4) ^ rl_crc_nibble[(crc >> 12) ^ (p[i] >> 4)]) & 0xffffu;
-        crc = ((crc << 4) ^ rl_crc_nibble[(crc >> 12) ^ (p[i] & 15u)]) & 0xffffu;
+    u32 crc = 0xffffu;
+    for (u32 i = 0; i < n; i++) {
+        u32 byte = (crc >> 8) ^ p[i];
+        byte ^= byte >> 4;
+        crc = ((crc << 8) ^ (byte << 12) ^ (byte << 5) ^ byte) & 0xffffu;
     }
     return crc;
 }
@@ -458,44 +456,57 @@ u32 rattle_lock_entry(u32 pattern, u32 writer, const u8 **bytes)
     return n + RL_ENTRY_HEAD;
 }
 
-/* The 128 codes of a lane of the payload at `p` (dense or sparse) into `codes` (-1 none); the bytes it took, 0 when it runs past `end`. */
-static u32 lane_codes(const u8 *p, const u8 *end, u32 kind, int *codes)
+/* Sizes include the two-byte lane header. Check the complete entry before
+ * any native lane or count is changed. */
+static u32 lane_size(const u8 *p, u32 remaining)
 {
-    u32 s;
-    for (s = 0; s < RL_STEPS; s++)
-        codes[s] = -1;
-    if (p[1] & 0x80u) {
-        u32 acc = 0, bits = 0, k = 0;
-        if (p + 2 + RL_DENSE > end)
-            return 0;
-        for (s = 0; s < RL_STEPS; s++) {
-            int v;
-            while (bits < 15) {
-                acc = acc << 8 | p[2 + k++];
-                bits += 8;
-            }
-            bits -= 15;
-            v = (int)(acc >> bits & 0x7fffu);
-            acc &= (1u << bits) - 1u;
-            if (v && rl_valid(kind, v))
-                codes[s] = v;
+    u32 size;
+    if (p[1] & 0x80u)
+        size = 2 + RL_DENSE;
+    else if (remaining >= 3)
+        size = 3u + 3u * p[2];
+    else
+        return 0;
+    return size <= remaining ? size : 0;
+}
+
+static void load_dense(const u8 *p, u32 kind, u8 *values, u8 *counts)
+{
+    u32 acc = 0, bits = 0;
+    for (u32 step = 0; step < RL_STEPS; step++) {
+        acc = acc << 8 | *p++;
+        bits += 8;
+        if (bits < 15) {
+            acc = acc << 8 | *p++;
+            bits += 8;
         }
-        return 2 + RL_DENSE;
+        bits -= 15;
+        /* Mask only the current code. The consumed high bits can stay in
+         * the unsigned accumulator until the next bytes shift them out. */
+        u32 value = acc >> bits & 0x7fffu;
+        if (rl_valid(kind, (int)value))
+            ++counts[step];
+        else
+            value = 0xffffu;
+        rl_wr16(values + 2u * step, value);
     }
-    {
-        u32 n, i;
-        if (p + 3 > end)
-            return 0;
-        n = p[2];
-        if (p + 3 + 3 * n > end)
-            return 0;
-        for (i = 0; i < n; i++) {
-            const u8 *t = p + 3 + 3 * i;
-            int v = rl_rd16s(t + 1);
-            if (t[0] < RL_STEPS && rl_valid(kind, v))
-                codes[t[0]] = v;
+}
+
+static void load_sparse(const u8 *p, u32 kind, u8 *values, u8 *counts)
+{
+    u32 count = *p++;
+    for (u32 i = 0; i < 2 * RL_STEPS; i++)
+        values[i] = 0xff;
+    for (u32 i = 0; i < count; i++, p += 3) {
+        u32 step = p[0];
+        int value = rl_rd16s(p + 1);
+        if (step < RL_STEPS && rl_valid(kind, value)) {
+            u8 *at = values + 2u * step;
+            /* Duplicate steps keep the last valid code and count once. */
+            if (at[0] == 0xff)
+                ++counts[step];
+            rl_wr16(at, (u32)value);
         }
-        return 3 + 3 * n;
     }
 }
 
@@ -508,7 +519,6 @@ u32 rattle_lock_rebuild(u32 lanes, u32 record, const u8 *payload, u32 n)
 {
     const u8 *p, *end;
     u32 count, k, built = 0;
-    int codes[RL_STEPS];
     if (n < 4 || payload[0] != RL_VERSION ||
         rl_crc16(payload, n - 2) != ((u32)payload[n - 2] << 8 | payload[n - 1])) {
         ++rattle_lock_info[12];
@@ -517,12 +527,11 @@ u32 rattle_lock_rebuild(u32 lanes, u32 record, const u8 *payload, u32 n)
     count = payload[1];
     p = payload + 2;
     end = payload + n - 2;
-    for (k = 0; k < count && p + 2 <= end; k++) {
-        u32 pos = p[0], track = p[1] & 15u, kind = p[1] >> 4 & 3u, used, s, lane, index;
-        if (kind >= RATTLE_LOCK_LANES)
-            break;
-        used = lane_codes(p, end, kind, codes);
-        if (!used)
+    for (k = 0; k < count && end - p >= 2; k++) {
+        const u8 *entry = p;
+        u32 pos = entry[0], track = entry[1] & 15u, kind = entry[1] >> 4 & 3u;
+        u32 used = lane_size(entry, (u32)(end - p)), lane, index;
+        if (!used || kind >= RATTLE_LOCK_LANES)
             break;
         p += used;
         index = rl_index[kind];
@@ -544,13 +553,13 @@ u32 rattle_lock_rebuild(u32 lanes, u32 record, const u8 *payload, u32 n)
         }
         {
             u8 *h = RL_AT(lanes + lane * RL_LANE);
+            u8 *counts = RL_AT(lanes + RL_COUNTS + track * RL_STEPS);
+            if (entry[1] & 0x80u)
+                load_dense(entry + 2, kind, h + 2, counts);
+            else
+                load_sparse(entry + 2, kind, h + 2, counts);
             h[0] = (u8)index;
             h[1] = (u8)track;
-            for (s = 0; s < RL_STEPS; s++) {
-                rl_wr16(h + 2u + 2u * s, (u32)codes[s]);
-                if (codes[s] >= 0)
-                    ++RL_AT(lanes + RL_COUNTS + track * RL_STEPS + s)[0];
-            }
             RL_AT(lanes + RL_MAP + track * RL_INDICES + index)[0] = (u8)lane;
         }
         ++built;
