@@ -5,9 +5,10 @@
 extern uint32_t dkrt_blocks(void);
 extern uint32_t dkrt_irq_mask(void);
 extern void dkrt_irq_restore(uint32_t);
-extern bool tk_capture_write_native_length(uintptr_t editor, uint32_t pattern, uint8_t track,
-                                           uint8_t step, uint8_t pitch, uint64_t ticks,
-                                           bool await_stock) __attribute__((weak));
+extern TkCaptureLength tk_capture_write_native_length(uintptr_t editor, uint32_t pattern,
+                                                      uint8_t track, uint8_t step, uint8_t pitch,
+                                                      uint64_t ticks, bool await_stock)
+    __attribute__((weak));
 extern bool tk_capture_grid_position(uint32_t pattern, uint8_t track, TkCaptureGrid *grid)
     __attribute__((weak));
 extern bool tk_capture_write_native_step(uintptr_t owner, uint32_t pattern, uint8_t track,
@@ -209,26 +210,26 @@ static bool rethink(uint8_t track, uint8_t step, uint16_t group)
     return true;
 }
 
-static bool store_segment(uint8_t track, uint8_t step, const Input *note,
+static void build_segment(TkSeed *seed, TkRecordedShape *shape, const Input *note,
                           const CaptureVoicing *detail, uint8_t first, uint8_t end,
                           uint8_t previous, uint8_t next, uint64_t gate)
 {
-    TkRecordedShape shape = note->shape;
-    shape.chord = TK_CHORD_USER;
-    shape.voicing = TK_VOICE_CLOSE;
+    *shape = note->shape;
+    shape->chord = TK_CHORD_USER;
+    shape->voicing = TK_VOICE_CLOSE;
     uint32_t anchor = 0;
     if (!first) {
-        shape.user = initial_voicing(note);
+        shape->user = initial_voicing(note);
     } else {
         const TkVoicingChange *opening = &detail->changes[first - 1u];
         anchor = opening->ticks;
-        shape.strum_ms = 0;
-        shape.user = (TkRecipe){.count = (uint8_t)tk_voicing_count(opening->voicing)};
-        for (uint8_t i = 0; i < shape.user.count; ++i)
-            shape.user.notes[i].interval =
+        shape->strum_ms = 0;
+        shape->user = (TkRecipe){.count = (uint8_t)tk_voicing_count(opening->voicing)};
+        for (uint8_t i = 0; i < shape->user.count; ++i)
+            shape->user.notes[i].interval =
                 (int8_t)(tk_voicing_pitch(opening->voicing, i) - note->pitch);
     }
-    TkSeed seed = {
+    *seed = (TkSeed){
         .count = 1,
         .change_count = (uint8_t)(end - first),
         .previous_step = previous,
@@ -238,9 +239,33 @@ static bool store_segment(uint8_t track, uint8_t step, const Input *note,
     for (uint8_t i = first; i < end; ++i) {
         TkVoicingChange change = detail->changes[i];
         change.ticks -= anchor;
-        seed.revoice.changes[i - first] = change;
+        seed->revoice.changes[i - first] = change;
     }
-    return tk_service_store_edit_seed(track, step, &seed, &shape);
+}
+
+static bool publish_split(uint8_t track, uintptr_t owner, const Input *note, TkCaptureGrid grid,
+                          const int32_t steps[2], TkStepAttachment parts[2],
+                          const TkRecordedShape shapes[2], uint64_t original_gate)
+{
+    if (!tk_capture_write_native_step(owner, pattern, track, grid, note->pitch, note->velocity,
+                                      true))
+        return false;
+    /* The original attachment still carries the full remainder. Publish the
+     * two replacement attachments together, after both native LENs stick. */
+    uint8_t source = (uint8_t)steps[0];
+    if (tk_capture_write_native_length(owner, pattern, track, grid.step, note->pitch,
+                                       parts[1].seed.notes[0].gate_ticks,
+                                       false) == TK_CAPTURE_LENGTH_WRITTEN) {
+        if (tk_capture_write_native_length(owner, pattern, track, source, note->pitch,
+                                           parts[0].seed.notes[0].gate_ticks,
+                                           false) == TK_CAPTURE_LENGTH_WRITTEN &&
+            tk_service_capture_split(track, steps, parts, shapes))
+            return true;
+        tk_capture_write_native_length(owner, pattern, track, source, note->pitch, original_gate,
+                                       false);
+    }
+    tk_capture_write_native_step(owner, pattern, track, grid, note->pitch, note->velocity, false);
+    return false;
 }
 
 /* Keep the original live-recorder note and attach a new native step only
@@ -257,21 +282,17 @@ static void split_recorded_chord(uint8_t track, uintptr_t owner, const Input *no
         TkCaptureGrid grid = detail->grid[i];
         uint32_t ticks = detail->changes[i].ticks;
         if (grid.step >= TK_STEPS || grid.step == step || ticks <= anchor || ticks >= held ||
-            !tk_service_capture_slot(track, grid.step) ||
-            !tk_capture_write_native_step(owner, pattern, track, grid, note->pitch, note->velocity,
-                                          true))
+            !tk_service_capture_slot(track, grid.step))
             continue;
-        if (!store_segment(track, grid.step, note, detail, i + 1u, note->change_count, step + 1u, 0,
-                           held)) {
-            tk_capture_write_native_step(owner, pattern, track, grid, note->pitch, note->velocity,
-                                         false);
+        int32_t steps[2] = {step, grid.step};
+        TkStepAttachment parts[2] = {0};
+        TkRecordedShape shapes[2];
+        build_segment(&parts[0].seed, &shapes[0], note, detail, first, i, previous, grid.step + 1u,
+                      ticks);
+        build_segment(&parts[1].seed, &shapes[1], note, detail, i + 1u, note->change_count,
+                      step + 1u, 0, held);
+        if (!publish_split(track, owner, note, grid, steps, parts, shapes, held - anchor))
             continue;
-        }
-        store_segment(track, step, note, detail, first, i, previous, grid.step + 1u, ticks);
-        tk_capture_write_native_length(owner, pattern, track, step, note->pitch, ticks - anchor,
-                                       false);
-        tk_capture_write_native_length(owner, pattern, track, grid.step, note->pitch, held - ticks,
-                                       false);
         previous = step + 1u;
         step = grid.step;
         first = i + 1u;
@@ -304,12 +325,14 @@ static void flush_lengths(void)
                 tk_capture_write_native_length) {
                 uint64_t ticks = (uint64_t)(note->released_at - note->started) * 2u * note->bpm;
                 bool await_stock = now - note->released_at <= MATCH_BLOCKS;
-                if (!tk_capture_write_native_length(t->native_editor, pattern, track, note->step,
-                                                    note->pitch, ticks ? ticks : 1, await_stock)) {
+                TkCaptureLength length =
+                    tk_capture_write_native_length(t->native_editor, pattern, track, note->step,
+                                                   note->pitch, ticks ? ticks : 1, await_stock);
+                if (length == TK_CAPTURE_LENGTH_PENDING && await_stock) {
                     pending_lengths |= bit;
                     continue;
                 }
-                if (note->change_count)
+                if (length == TK_CAPTURE_LENGTH_WRITTEN && note->change_count)
                     split_recorded_chord(track, t->native_editor, note, capture_voicing(t, i),
                                          ticks);
             }

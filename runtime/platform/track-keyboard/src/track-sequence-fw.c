@@ -305,22 +305,38 @@ static int inherited(int8_t value, uint8_t fallback)
     return value < 0 ? (int8_t)fallback : value;
 }
 
+static const uint8_t *recorded_note(const uint8_t *table, const uint8_t *defaults, uint8_t track,
+                                    uint8_t step, uint8_t pitch)
+{
+    int index = signed16(table + NOTE_HEAD + 2u * (TK_STEPS * track + step));
+    if (index < 0 || index >= NOTE_COUNT)
+        return NULL;
+    const uint8_t *note = table + 6u * (unsigned)index;
+    return note[0] == track && note[1] == step &&
+                   inherited((int8_t)note[2], defaults[DEFAULT_PITCH]) == pitch
+               ? note
+               : NULL;
+}
+
 bool tk_capture_write_native_step(uintptr_t owner, uint32_t pattern, uint8_t track,
                                   TkCaptureGrid grid, uint8_t pitch, uint8_t velocity, bool enable)
 {
     if (!editor_ram(owner, 0x40) || grid.step >= TK_STEPS || track >= TK_TRACKS ||
         !editor_ram(pattern, NOTE_TABLE + NOTE_HEAD + 2u * TK_TRACKS * TK_STEPS) ||
-        tk_pattern_fw_selected() != pattern)
+        (enable && tk_pattern_fw_selected() != pattern))
         return false;
     const uint32_t *editor = (const uint32_t *)owner;
     if (editor[0xf] != track || editor_note_table(editor) != pattern + NOTE_TABLE)
         return false;
     const uint8_t *native = (const uint8_t *)(uintptr_t)pattern + TRACK_BYTES * track;
     const uint8_t *table = (const uint8_t *)(uintptr_t)(pattern + NOTE_TABLE);
-    const uint8_t *head = table + NOTE_HEAD + 2u * (TK_STEPS * track + grid.step);
     /* Live recording can leave note-list entries on inactive steps.
      * The trig flags protect visible note and lock trigs. */
     if (enable && (native[2u * grid.step + 1u] & 3u))
+        return false;
+    /* Rollback may follow a pattern switch. The original editor, note table
+     * and recorded pitch must still identify the trig we created. */
+    if (!enable && !recorded_note(table, native, track, grid.step, pitch))
         return false;
     writing_recorded_length = true;
     tk_seq_enable_recorded_step(editor, grid.step, enable);
@@ -328,12 +344,8 @@ bool tk_capture_write_native_step(uintptr_t owner, uint32_t pattern, uint8_t tra
         tk_seq_set_recorded_pitch(editor, grid.step, pitch);
         tk_seq_set_recorded_velocity(editor, grid.step, velocity);
         tk_seq_set_recorded_micro(editor, grid.step, 64 + grid.micro);
-        int index = signed16(head);
-        const uint8_t *note =
-            index >= 0 && index < NOTE_COUNT ? table + 6u * (unsigned)index : NULL;
-        bool written = tk_pattern_fw_note_step(pattern, track, grid.step) && note &&
-                       note[0] == track && note[1] == grid.step &&
-                       inherited((int8_t)note[2], native[DEFAULT_PITCH]) == pitch;
+        bool written = tk_pattern_fw_note_step(pattern, track, grid.step) &&
+                       recorded_note(table, native, track, grid.step, pitch);
         if (!written)
             tk_seq_enable_recorded_step(editor, grid.step, 0);
         enable = written;
@@ -342,29 +354,26 @@ bool tk_capture_write_native_step(uintptr_t owner, uint32_t pattern, uint8_t tra
     return enable;
 }
 
-bool tk_capture_write_native_length(uintptr_t owner, uint32_t pattern, uint8_t track, uint8_t step,
-                                    uint8_t pitch, uint64_t ticks, bool await_stock)
+TkCaptureLength tk_capture_write_native_length(uintptr_t owner, uint32_t pattern, uint8_t track,
+                                               uint8_t step, uint8_t pitch, uint64_t ticks,
+                                               bool await_stock)
 {
-    if (!editor_ram(owner, 0x40) ||
+    if (step >= TK_STEPS || track >= TK_TRACKS || !editor_ram(owner, 0x40) ||
         !editor_ram(pattern, NOTE_TABLE + NOTE_HEAD + 2u * TK_TRACKS * TK_STEPS))
-        return true;
+        return TK_CAPTURE_LENGTH_STALE;
     const uint32_t *editor = (const uint32_t *)owner;
     if (editor[0xf] != track)
-        return true;
+        return TK_CAPTURE_LENGTH_STALE;
     uint32_t note_table = editor_note_table(editor);
     if (note_table != pattern + NOTE_TABLE)
-        return true;
+        return TK_CAPTURE_LENGTH_STALE;
     const uint8_t *table = (const uint8_t *)(uintptr_t)note_table;
-    int index = signed16(table + NOTE_HEAD + 2u * (TK_STEPS * track + step));
-    if (index < 0 || index >= NOTE_COUNT)
-        return true;
-    const uint8_t *note = table + 6u * (unsigned)index;
     const uint8_t *defaults = (const uint8_t *)(uintptr_t)pattern + TRACK_BYTES * track;
-    if (note[0] != track || note[1] != step ||
-        inherited((int8_t)note[2], defaults[DEFAULT_PITCH]) != pitch)
-        return true;
+    const uint8_t *note = recorded_note(table, defaults, track, step, pitch);
+    if (!note || !tk_pattern_fw_note_step(pattern, track, step))
+        return TK_CAPTURE_LENGTH_STALE;
     if (await_stock && note[4] >= 128u)
-        return false;
+        return TK_CAPTURE_LENGTH_PENDING;
     /* Stock LEN 127 is unbounded. Round finite lengths up so the native
      * boundary cannot swallow the end of the recorded hold. */
     unsigned length = 0;
@@ -374,8 +383,11 @@ bool tk_capture_write_native_length(uintptr_t owner, uint32_t pattern, uint8_t t
         writing_recorded_length = true;
         tk_seq_set_step_length(editor, step, length);
         writing_recorded_length = false;
+        note = recorded_note(table, defaults, track, step, pitch);
     }
-    return true;
+    if (!note || !tk_pattern_fw_note_step(pattern, track, step))
+        return TK_CAPTURE_LENGTH_STALE;
+    return note[4] == length ? TK_CAPTURE_LENGTH_WRITTEN : TK_CAPTURE_LENGTH_PENDING;
 }
 
 static bool decode(TkSequenceHit *hit, const uint8_t *table, const uint8_t *track, int head,

@@ -94,6 +94,8 @@ bool tk_service_store_edit_seed(uint8_t track, uint8_t step, const TkSeed *seed,
                                 const TkRecordedShape *shape);
 bool tk_service_edit_shape(uint8_t track, TkRecordedShape *shape);
 bool tk_service_capture_slot(uint8_t track, uint8_t step);
+bool tk_service_capture_split(uint8_t track, const int32_t steps[2], TkStepAttachment parts[2],
+                              const TkRecordedShape shapes[2]);
 /* Ordered settings and step locks for a pattern save transaction. The firmware
  * adapter supplies project/pattern identity and owns the durable write.
  */

@@ -296,6 +296,20 @@ static bool store_step(TkPattern *p, uint8_t track, uint8_t step, const TkStepLo
     return true;
 }
 
+static bool capture_locks(TkStepLocks *locks, const TkRecordedShape *shape)
+{
+    if (!tk_set_lock(locks, TK_CTL_CHORD, shape->chord) ||
+        !tk_set_lock(locks, TK_CTL_VOICING, shape->voicing) ||
+        !tk_set_lock(locks, TK_CTL_STRUM, shape->strum_ms))
+        return false;
+    locks->mask &= (uint16_t)~TK_RECIPE_OVERRIDE;
+    if (shape->chord == TK_CHORD_USER && tk_valid_recipe(&shape->user)) {
+        locks->user = shape->user;
+        locks->mask |= TK_RECIPE_OVERRIDE;
+    }
+    return true;
+}
+
 bool tk_service_store_edit_seed(uint8_t track, uint8_t step, const TkSeed *seed,
                                 const TkRecordedShape *shape)
 {
@@ -304,15 +318,8 @@ bool tk_service_store_edit_seed(uint8_t track, uint8_t step, const TkSeed *seed,
     const TkStepLocks *existing = find_step(editing, track, step);
     TkStepLocks previous = existing ? *existing : (TkStepLocks){0};
     TkStepLocks next = previous;
-    if (!tk_set_lock(&next, TK_CTL_CHORD, shape->chord) ||
-        !tk_set_lock(&next, TK_CTL_VOICING, shape->voicing) ||
-        !tk_set_lock(&next, TK_CTL_STRUM, shape->strum_ms))
+    if (!capture_locks(&next, shape))
         return false;
-    next.mask &= (uint16_t)~TK_RECIPE_OVERRIDE;
-    if (shape->chord == TK_CHORD_USER && tk_valid_recipe(&shape->user)) {
-        next.user = shape->user;
-        next.mask |= TK_RECIPE_OVERRIDE;
-    }
     TkPattern *pattern = edit_for_write();
     if (!pattern || !store_step(pattern, track, step, &next))
         return false;
@@ -336,6 +343,33 @@ bool tk_service_capture_slot(uint8_t track, uint8_t step)
     bool changed;
     return writable && tk_pattern_attach_batch(writable, track, &position, 1, &needed, false,
                                                &changed) == TK_ATTACH_OK;
+}
+
+bool tk_service_capture_split(uint8_t track, const int32_t steps[2], TkStepAttachment parts[2],
+                              const TkRecordedShape shapes[2])
+{
+    if (!editing || track >= TK_TRACKS || steps[0] < 0 || steps[0] >= TK_STEPS || steps[1] < 0 ||
+        steps[1] >= TK_STEPS || steps[0] == steps[1])
+        return false;
+    if (find_step(editing, track, (uint8_t)steps[1]) ||
+        tk_pattern_seed(editing, track, (uint8_t)steps[1]))
+        return false;
+    const TkStepLocks *source = find_step(editing, track, (uint8_t)steps[0]);
+    if (!source || !tk_pattern_seed(editing, track, (uint8_t)steps[0]))
+        return false;
+    parts[0].locks = *source;
+    for (unsigned i = 0; i < 2; ++i) {
+        if (parts[i].seed.length_ticks || !tk_seed_valid(&parts[i].seed) ||
+            !capture_locks(&parts[i].locks, &shapes[i]))
+            return false;
+    }
+    bool changed;
+    if (!writable ||
+        tk_pattern_attach_batch(writable, track, steps, 2, parts, true, &changed) != TK_ATTACH_OK)
+        return false;
+    if (changed)
+        edit_dirty();
+    return true;
 }
 
 static const TkChordMemory *memory_at(const TkTrackConfig *config, uint8_t slot)

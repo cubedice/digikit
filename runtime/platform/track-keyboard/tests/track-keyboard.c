@@ -1269,8 +1269,9 @@ static void automatic_inversions_keep_pitches_and_freeze_capture(void)
 static unsigned length_attempts, lengths_written;
 static uint64_t written_length;
 static struct {
-    bool enabled;
-    uint8_t root, position, occupied;
+    TkPattern *fill_attachments;
+    bool enabled, length_rejected;
+    uint8_t root, position, occupied, reject_length_step, competing_seeds;
     uint16_t written;
     uint64_t lengths[TK_STEPS];
 } split;
@@ -1289,28 +1290,48 @@ bool tk_capture_write_native_step(uintptr_t editor, uint32_t pattern, uint8_t tr
 {
     assert(split.enabled && editor == 0x2000 && pattern == 0x1000 && track == 0);
     assert(grid.micro == -6 && grid.step < 16 && pitch == 62 && velocity == 100);
-    if (!enable || grid.step == split.occupied)
+    if (!enable) {
+        split.written &= (uint16_t)~(1u << grid.step);
+        split.lengths[grid.step] = 0;
+        return false;
+    }
+    if (grid.step == split.occupied)
         return false;
     split.written |= (uint16_t)(1u << grid.step);
     return true;
 }
 
-bool tk_capture_write_native_length(uintptr_t editor, uint32_t pattern, uint8_t track, uint8_t step,
-                                    uint8_t pitch, uint64_t ticks, bool await_stock)
+TkCaptureLength tk_capture_write_native_length(uintptr_t editor, uint32_t pattern, uint8_t track,
+                                               uint8_t step, uint8_t pitch, uint64_t ticks,
+                                               bool await_stock)
 {
     assert(editor == 0x2000 && pattern == 0x1000 && track == 0 && pitch == 62);
     if (split.enabled) {
         assert(step < TK_STEPS && (step == split.root || (split.written & (1u << step))));
+        if (!await_stock && !split.length_rejected && step + 1u == split.reject_length_step) {
+            split.length_rejected = true;
+            return TK_CAPTURE_LENGTH_PENDING;
+        }
+        if (split.fill_attachments && step == split.root && ticks < split.lengths[step]) {
+            // Another track takes the remaining seed capacity after the split preflight.
+            const TkStepAttachment competing = {
+                .seed = {.count = 1, .notes = {{.pitch = 60, .velocity = 90}}}};
+            while (split.competing_seeds < TK_RECORDED_STEPS &&
+                   tk_pattern_set_attachment(split.fill_attachments, 1, split.competing_seeds,
+                                             &competing))
+                ++split.competing_seeds;
+            split.fill_attachments = NULL;
+        }
         split.lengths[step] = ticks;
-        return true;
+        return TK_CAPTURE_LENGTH_WRITTEN;
     }
     assert(step == 7);
     assert(await_stock);
     if (!length_attempts++)
-        return false; /* The native note-off is still queued. */
+        return TK_CAPTURE_LENGTH_PENDING; /* The native note-off is still queued. */
     ++lengths_written;
     written_length = ticks;
-    return true;
+    return TK_CAPTURE_LENGTH_WRITTEN;
 }
 
 static void capture_overflow_is_lazy_and_preserves_the_take(void)
@@ -1901,6 +1922,100 @@ static void records_linked_chords_across_loop_wrap(void)
     assert(tk_service_set_backend(0, NULL));
 }
 
+static void split_failure_preserves_take(uint8_t rejected_step)
+{
+    static TkPattern pattern, restored;
+    static uint8_t data[TK_PATTERN_BYTES];
+    enum { native_pattern = 0x1000, note_table = native_pattern + 0x6a50 };
+    Events e = {0};
+    const TkTrackBackend backend = {.output = track_sink, .context = &e, .voices = 4};
+    const TkBuild build = {.key = 1, .extension = TK_BUILD_7};
+    tk_pattern_init(&pattern);
+    tk_service_edit_pattern(&pattern);
+    assert(tk_service_set_backend(0, &backend));
+    assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_BUILD));
+    assert(tk_trig_build_write(0, &build));
+    tk_capture_poll(native_pattern, 14400);
+    capture_mode = TK_CAPTURE_LIVE;
+    memset(&split, 0, sizeof split);
+    split.enabled = true;
+    split.root = 7;
+    split.position = 8;
+    split.occupied = 9;
+    if (rejected_step < TK_STEPS)
+        split.reject_length_step = rejected_step + 1u;
+    else
+        split.fill_attachments = &pattern;
+
+    tk_test_capture_blocks(100);
+    assert(tk_capture_input(0, TK_USB, 0, 62, 62, 100, false));
+    assert(tk_service_press(0, TK_USB, 0, 62, 62, 100));
+    tk_capture_live_commit(note_table, 0, split.root, 62, 100, 0x2000);
+    tk_capture_poll(native_pattern, 14400);
+    tk_test_capture_blocks(250);
+    assert(tk_service_build_type(0, TK_DIN, 0, 14, TK_BUILD_MAJ, true));
+    tk_test_capture_blocks(400);
+    split.position = split.occupied;
+    assert(tk_service_build_type(0, TK_DIN, 0, 14, TK_BUILD_MAJ, false));
+    tk_test_capture_blocks(700);
+    assert(tk_capture_input(0, TK_USB, 0, 62, 62, 0, false));
+    tk_service_release(0, TK_USB, 0, 62);
+    tk_test_capture_blocks(701);
+    tk_capture_poll(native_pattern, 14400);
+
+    uint64_t change = TK_TICKS_PER_QUARTER / 5u, held = change * 4u;
+    assert(split.length_rejected || split.competing_seeds);
+    assert(!split.written && split.lengths[8] == 0 && split.lengths[9] == 0);
+    assert(split.lengths[split.root] == held);
+    if (rejected_step == TK_STEPS)
+        assert(split.competing_seeds == TK_RECORDED_STEPS - 1u);
+    TkStepAttachment attachment;
+    assert(!tk_pattern_step_attachment(&pattern, 0, 8, &attachment));
+    assert(!tk_pattern_step_attachment(&pattern, 0, 9, &attachment));
+    split.enabled = false;
+    capture_mode = TK_CAPTURE_OFF;
+    tk_capture_poll(0, 14400);
+
+    size_t size = tk_pattern_encoded_size(&pattern);
+    assert(size <= sizeof data && tk_pattern_encode(&pattern, data, size));
+    assert(tk_pattern_decode(&restored, data, size));
+    assert(!tk_pattern_step_attachment(&restored, 0, 8, &attachment));
+    assert(!tk_pattern_step_attachment(&restored, 0, 9, &attachment));
+    for (uint8_t step = 0; step < split.competing_seeds; ++step) {
+        const TkSeed *competing = tk_pattern_seed(&restored, 1, step);
+        assert(competing && competing->count == 1 && competing->notes[0].pitch == 60);
+    }
+    const TkSeed *seed = tk_pattern_seed(&restored, 0, split.root);
+    assert(seed && seed->count == 1 && seed->change_count == 2);
+    assert(!seed->previous_step && !seed->next_step && seed->notes[0].gate_ticks == held);
+    assert(seed->revoice.changes[0].ticks == change &&
+           seed->revoice.changes[1].ticks == 2u * change);
+
+    tk_service_edit_pattern(&restored);
+    tk_service_tick(0, 14400);
+    const TkSeed native = {.count = 1,
+                           .length_ticks = held,
+                           .notes = {{.pitch = 62, .velocity = 100, .gate_ticks = held}}};
+    e.count = 0;
+    assert(tk_service_seed_for(&restored, 0, split.root, &native, false));
+    assert(e.count == 4);
+    expect(&e, 1, true, 65, TK_DIRECT);
+    tk_service_tick(100000, 0);
+    assert(e.count == 6);
+    expect(&e, 4, false, 65, TK_DIRECT);
+    expect(&e, 5, true, 66, TK_DIRECT);
+    tk_service_tick(100000, 0);
+    assert(e.count == 8);
+    expect(&e, 6, false, 66, TK_DIRECT);
+    expect(&e, 7, true, 65, TK_DIRECT);
+    tk_service_tick(200000, 0);
+    assert(e.count == 12);
+
+    tk_service_stop();
+    tk_service_edit_pattern(NULL);
+    assert(tk_service_set_backend(0, NULL));
+}
+
 static void edit_play_preserves_recorded_notes(void)
 {
     static TkPattern pattern;
@@ -2001,4 +2116,7 @@ int main(void)
     capture_overflow_is_lazy_and_preserves_the_take();
     records_held_revoicing_in_beat_time();
     records_linked_chords_across_loop_wrap();
+    split_failure_preserves_take(7);        /* The original trig could not be shortened. */
+    split_failure_preserves_take(8);        /* The new trig could not be assigned its length. */
+    split_failure_preserves_take(TK_STEPS); /* The attachment table filled during the split. */
 }
