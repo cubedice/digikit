@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { bootWindowFacts, emulatorRead, readTopView, repoRoot } from '@digi/test-support';
+import { repoRoot } from '@digi/test-support';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { seedModules, seedServices } from '@digi/regression/runtime/card-seed.ts';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
@@ -165,6 +165,7 @@ describeOn('dt2', 'core/rattle parameter locks beside CANOPY', () => {
         };
       };
       const { ui } = sessionRt(session);
+      const open = await ui.stack();
       await ui.tap('SETTINGS', { held: 'FUNC', until: viewChange('project save dialog') });
       await ui.tap('YES', { until: viewChange('project slot or save confirmation') });
       await ui.tap('YES', { until: { drained: true } }); // Save from the name editor, or no-op on the main screen.
@@ -176,12 +177,11 @@ describeOn('dt2', 'core/rattle parameter locks beside CANOPY', () => {
         emulatedMs: 10_000,
         message: 'the stock project save returned from writing Temp',
       });
-      const viewFacts = bootWindowFacts(DEVICE);
-      if (!viewFacts) throw new Error('The save check requires the main-screen view facts');
-      const read = emulatorRead(session);
-      await pollEmulated(session, () => readTopView(read, viewFacts), (view) => view.kind === 'main', {
+      // The save task can remove its dialog while the emulator reads the view list.
+      await pollEmulated(session, () => ui.stack(), (stack) => stack.length > 0 && stack.length <= open.length, {
         emulatedMs: 10_000,
-        message: 'the project save dialog closes on the main screen',
+        message: 'the project save dialog closes',
+        retry: true,
       });
 
       // Clear both locks (FX + PLAY with step 5 held), then reload the pattern from Temp.
