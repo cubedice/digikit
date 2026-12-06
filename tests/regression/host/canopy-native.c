@@ -99,6 +99,7 @@ static uint32_t selected, alternate, now = 100, type_id = 9, generation = 1, sto
                                      stock_keys, invalidations, polls;
 static uint32_t manager[16], node[4], vtable[60], modal[24], modal_node[4];
 static uint32_t focus_mask, texts, graphs, toasts;
+static uint32_t unavailable;
 static char last_toast[32];
 /* ip_help_draw: the header's boxes and text, recorded instead of painted */
 static int header_mode;
@@ -156,6 +157,11 @@ int instrument_track_owned(uint32_t t)
 {
     return t == ip_track;
 }
+uint32_t instrument_src_unavailable(uint32_t track, uint32_t type)
+{
+    assert(track == selected);
+    return type == type_id ? unavailable : 0;
+}
 void instrument_select_track(uint32_t t)
 {
     (void)t;
@@ -171,7 +177,7 @@ uint32_t dkrt_instrument_generation(void)
 uint32_t ip_src_type(uint8_t *v)
 {
     (void)v;
-    return selected == ip_track ? type_id : 0;
+    return selected == ip_track || unavailable ? type_id : 0;
 }
 uint32_t ip_src_track(uint32_t p)
 {
@@ -1128,6 +1134,21 @@ int main(int argc, char **argv)
         ip_help_draw(help, (uint8_t *)bitmap);
         header_mode = 0;
         assert(!drawn_header[0]);
+
+        /* The fifth CANOPY uses stock TUNE and LEV with its own notice and header. */
+        selected = 12;
+        unavailable = IP_SRC_FULL | 0xf00;
+        header_boxes = 0;
+        v[0x190 / 4] = 0;
+        clear_paint(canvas);
+        ip_src_draw((uint8_t *)v, canvas);
+        assert(!published && ip_src_notice == unavailable);
+        protected_pixels(canvas, 1);
+        header_mode = 1;
+        ip_help_draw(help, (uint8_t *)bitmap);
+        header_mode = 0;
+        assert(!strcmp(drawn_header, "Canopy") && drawn_font == font);
+        assert(drawn_x == 18 && drawn_maxw == 110 && header_boxes == 2);
         selected = 0;
     } else
         return 2;

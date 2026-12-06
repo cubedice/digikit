@@ -112,16 +112,21 @@ int ip_refresh_machine_track(uint32_t track, uint32_t type)
     return 1;
 }
 
+int instrument_sound_assignment_pending(void)
+{
+    for (uint32_t i = 0; i < IP_INSTANCES; ++i)
+        if (ip_admission[i * 8 + 6])
+            return 1;
+    return switching();
+}
+
 /* Once per UI tick. An instance keeps its track while that track still
  * carries the instrument among the lowest IP_INSTANCES such tracks; freed
  * instances take newly qualifying tracks, lowest track first, keeping their
  * sound settings. In-place loads and pattern hand-overs keep the old set. */
 void instrument_sound_scan(void)
 {
-    for (uint32_t i = 0; i < IP_INSTANCES; ++i)
-        if (ip_admission[i * 8 + 6])
-            return;
-    if (switching())
+    if (instrument_sound_assignment_pending())
         return;
     uint32_t project = 0, kit = kit_now(&project), type = dkrt_instrument_type();
     uint32_t want = 0, count = 0;

@@ -13,11 +13,13 @@ import { instrumentSymbols } from '@digi/regression/runtime/instrument-symbols.t
 import { waitInstrumentReady } from '@digi/regression/runtime/instrument-ready.ts';
 import { acknowledgedPanel } from '@digi/regression/runtime/panel-ack.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
+import { selectDt2 } from '@digi/regression/runtime/panel-project.ts';
 import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { seedModules } from '@digi/regression/runtime/card-seed.ts';
+import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 
-describeOn('dt2', 'CANOPY on two tracks of the DT2', () => {
+describeOn('dt2', 'CANOPY track admission on the DT2', () => {
   // The DSP reports the status of one instance, the one on the selected track (finding 357). After a track is selected
   // the status of its instance is absent until the focus has moved. That moment is not a lost link: the SRC page must
   // not show the LINK LOST toast, and the status of the new track must arrive.
@@ -44,7 +46,7 @@ describeOn('dt2', 'CANOPY on two tracks of the DT2', () => {
     restart: false,
   });
 
-  test('selecting the other CANOPY track shows no fault and brings its status', { timeout: 900_000 }, async () => {
+  test('CANOPY follows track selection and shows when all four slots are full', { timeout: 900_000 }, async () => {
     const session = h.session;
     const artifacts = path.join(repoRoot(), 'out/canopy-track-switch', path.basename(session.runDir));
     fs.mkdirSync(artifacts, { recursive: true });
@@ -90,7 +92,7 @@ describeOn('dt2', 'CANOPY on two tracks of the DT2', () => {
       const tracks = await Promise.all(Array.from({ length: 4 }, (_, i) => cf('ip_tracks', i)));
       return tracks.indexOf(track - 1);
     };
-    const chooseCanopy = async (n: number) => {
+    const chooseCanopy = async (n: number, admitted = true) => {
       await selectTrack(n);
       await edge('FUNC', true);
       try {
@@ -101,7 +103,8 @@ describeOn('dt2', 'CANOPY on two tracks of the DT2', () => {
       for (let i = 0; i < 20; i++) await key('DOWN');
       await key('YES');
       await key('YES');
-      await expect.poll(() => instanceOf(n), { timeout: 60_000 }).toBeGreaterThanOrEqual(0);
+      if (admitted)
+        await expect.poll(() => instanceOf(n), { timeout: 60_000 }).toBeGreaterThanOrEqual(0);
     };
     // IsStatus is 638 bytes on the ColdFire: its track at +4, the reported track in the low bits of the fast status at
     // +20, the block count of that status at +16 and the validity byte of the fast status at +632.
@@ -153,6 +156,51 @@ describeOn('dt2', 'CANOPY on two tracks of the DT2', () => {
       expect(row.transportFaults, 'the note transport did not fault').toBe(0);
     }
     expect((await cf('ip_src_fault_toasts')) - toastsBefore, 'no fault toast for a track switch').toBe(0);
+
+    await chooseCanopy(1);
+    await chooseCanopy(5);
+    await chooseCanopy(13, false);
+    await key('SRC');
+    const selectedSrc = async () => ({
+      track: await cf('ip_src_debug', 0),
+      token: await cf('ip_src_debug', 2),
+      notice: await cf('ip_src_notice'),
+    });
+    const full = (1 << 17) | (1 << 0) | (1 << 4) | (1 << 10) | (1 << 11);
+    await pollEmulated(session, selectedSrc, ({ track, token, notice }) => track === 12 && token === 0 && notice === full, {
+      emulatedMs: 5000,
+      message: 'the fifth CANOPY SRC shows the four tracks holding its slots',
+    });
+    fs.writeFileSync(path.join(artifacts, 'canopy-full.png'), await session.framePng());
+    expect(await instanceOf(13), 'the warning does not claim the track').toBe(-1);
+
+    await selectTrack(11);
+    await selectDt2(sessionRt(session), 11, 5, 6); // Stock MIDI frees the CANOPY slot.
+    await key('SRC');
+    await pollEmulated(session, selectedSrc, ({ track, token, notice }) => track === 10 && token === 0 && notice === 0, {
+      emulatedMs: 5000,
+      message: 'the replacement stock machine has no CANOPY status',
+    });
+    await selectTrack(13);
+    await pollEmulated(session, selectedSrc, ({ track, token, notice }) => track === 12 && token > 0 && notice === 0, {
+      emulatedMs: 5000,
+      message: 'the fifth track takes the freed slot and shows its custom controls',
+    });
+    const recovered = await instanceOf(13);
+    expect(recovered).toBeGreaterThanOrEqual(0);
+    await pollEmulated(session, () => statusOf(recovered), ({ track, reportedTrack, valid }) =>
+      track === 12 && reportedTrack === 12 && valid === 1, {
+      emulatedMs: 5000,
+      message: 'the admitted slot sends a fresh status for the fifth track',
+    });
+    // The previous CANOPY may have left SRC on its timbre envelope page,
+    // which has no cells for a Velvet or Reed Sound.
+    for (let page = 0; page < 3 && (await cf('ip_src_debug', 1)) !== 0; ++page) await key('SRC');
+    await pollEmulated(session, () => cf('ip_src_debug', 1), (page) => page === 0, {
+      emulatedMs: 3000,
+      message: 'the admitted track opens the VOICE controls',
+    });
+    fs.writeFileSync(path.join(artifacts, 'canopy-admitted.png'), await session.framePng());
     await session.expectNoFault('CANOPY track switch');
   });
 });

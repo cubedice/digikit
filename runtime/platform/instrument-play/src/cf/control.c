@@ -202,6 +202,30 @@ int instrument_track_owned(uint32_t track)
 {
     return for_track(track) != 0;
 }
+
+uint32_t instrument_src_unavailable(uint32_t track, uint32_t machine_type)
+{
+    uint32_t type = dkrt_instrument_type();
+    /* The stock type cannot identify an instrument before it is published.
+     * The advertised row is retained after a confirmed link failure. */
+    if (track >= MI_TRACKS || !machine_type || machine_type != (type ? type : listed_type))
+        return 0;
+    if (!type || instrument_play_faulted(dkrt_instrument_generation()))
+        return IP_SRC_LOST;
+    if (instrument_sound_assignment_pending())
+        return IP_SRC_LOADING;
+
+    uint32_t owners = 0;
+    for (uint32_t i = 0; i < IP_INSTANCES; ++i) {
+        uint32_t owner = ip_tracks[i];
+        /* A free slot or a higher track can make room for this track. */
+        if (owner >= track)
+            return IP_SRC_LOADING;
+        owners |= 1u << owner;
+    }
+    return IP_SRC_FULL | owners;
+}
+
 void instrument_select_track(uint32_t track)
 {
     ip_init();

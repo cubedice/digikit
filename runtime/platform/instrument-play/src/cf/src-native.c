@@ -65,6 +65,8 @@ volatile uint32_t ip_src_debug[12];
 /* Fault headings shown as a toast by the draw (LINK LOST, VOICE ERR, ...). */
 volatile uint32_t ip_src_fault_toasts;
 volatile uint32_t ip_src_refresh[8];
+/* The admission message painted in the last SRC frame. */
+volatile uint32_t ip_src_notice;
 static int trig_held(const uint8_t *view);
 static uint32_t lock_steps(uint8_t *view, uint32_t steps[4]);
 static uint32_t word(const uint8_t *p, uint32_t offset)
@@ -233,6 +235,44 @@ static void diagram_text(uint8_t *b, int x, int y, const char *text)
 {
     dk_fw_text_draw_box(b, (uint8_t *)(uintptr_t)ip_src_label_font, x, 59 - y, 1, 0, 0, "%s", text);
 }
+
+static uint32_t src_notice(uint8_t *view, uint32_t token)
+{
+    return token ? 0 : instrument_src_unavailable(ip_src_debug[0], ip_src_type(view));
+}
+
+static void clear_body(uint8_t *canvas, int keep_native)
+{
+    if (keep_native) {
+        dk_fw_draw_fill_rect(canvas, 49, 27, 123, 52, 0);
+        dk_fw_draw_fill_rect(canvas, 23, 0, 100, 25, 0);
+    } else
+        dk_fw_draw_fill_rect(canvas, 23, 0, 123, 52, 0);
+}
+
+static void draw_src_notice(uint8_t *canvas, uint32_t notice)
+{
+    clear_body(canvas, 1);
+    if (notice & IP_SRC_FULL) {
+        char tracks[3 + 3 * IP_INSTANCES + 1] = "TRK";
+        char *out = tracks + 3;
+        for (uint32_t number = 1; number <= 16; ++number) {
+            if (!(notice & (1u << (number - 1))))
+                continue;
+            *out++ = ' ';
+            if (number >= 10)
+                *out++ = '1';
+            *out++ = (char)('0' + number % 10);
+        }
+        *out = '\0';
+        diagram_text(canvas, 82, 24, "CANOPY FULL");
+        diagram_text(canvas, 63, 44, tracks);
+    } else {
+        diagram_text(canvas, 82, 24, "CANOPY");
+        diagram_text(canvas, 63, 44, notice == IP_SRC_LOST ? "LINK LOST" : "LOADING");
+    }
+}
+
 static int native_index(const CvDisplay *d, uint32_t id)
 {
     return d->raw[id] < 128 ? d->raw[id] : 127;
@@ -472,7 +512,14 @@ static void shared_diagram(const uint8_t *view, uint8_t *b, const CvDisplay *d)
  * slides in, 10 when it is all in) and inverts its bar; the source is written the same way beside it, as RELAY's tape
  * (core/relay-track). It starts six pixels after the colon, the stock gap ("ONE:" ends at x 34, the name starts at 40). The
  * colon is the last dark pixel of the bar's text rows (2 to 7), found once the bubble is all in. */
-enum { HELP_FONT = 0x9c, HELP_HEIGHT = 0xa4, HEADER_GAP = 6, HEADER_ROWS = 0xfc };
+enum {
+    HELP_SOURCE = 1,
+    HELP_NOTICE,
+    HELP_FONT = 0x9c,
+    HELP_HEIGHT = 0xa4,
+    HEADER_GAP = 6,
+    HEADER_ROWS = 0xfc,
+};
 static char header_text[16];
 static uint32_t header_frame;
 static int header_x;
@@ -513,24 +560,34 @@ void ip_help_draw(uint8_t *help, uint8_t *bitmap)
         header_x = 0;
         return;
     }
+    uint32_t frame = header_frame;
     header_frame = 0;
     int height = *(int32_t *)(help + HELP_HEIGHT);
     if (height <= 0)
         return;
     if (height >= 10) {
         height = 10;
-        if (!header_x) {
+        if (frame == HELP_SOURCE && !header_x) {
             int colon = header_colon(bitmap);
             header_x = colon ? colon + HEADER_GAP : 0;
         }
     }
-    if (!header_x || header_x > 100 || !header_text[0])
+    int x = header_x;
+    const char *text = header_text;
+    if (frame == HELP_NOTICE) {
+        /* The stock fallback calls this machine Oneshot. Keep the pattern
+         * number and replace the fallback title with its assigned machine. */
+        x = 18;
+        text = "Canopy";
+        header_x = 0;
+    }
+    if (!x || x > 100 || !text[0])
         return;
     uint8_t *font;
     __builtin_memcpy(&font, help + HELP_FONT, sizeof font);
-    diagram_box(bitmap, header_x, 0, 128 - header_x, height, 0);
-    dk_fw_text_draw(bitmap, font, header_x, 0x42 - height, 128 - header_x, header_text);
-    diagram_box(bitmap, header_x, 0, 128 - header_x, height, -1);
+    diagram_box(bitmap, x, 0, 128 - x, height, 0);
+    dk_fw_text_draw(bitmap, font, x, 0x42 - height, 128 - x, text);
+    diagram_box(bitmap, x, 0, 128 - x, height, -1);
 }
 void ip_src_draw_rotary(uint8_t *view, uint8_t *canvas, uint32_t cell, uint32_t value)
 {
@@ -549,7 +606,14 @@ void ip_src_draw(uint8_t *view, uint8_t *canvas)
     uint32_t token = context(view);
     restore_pending = 0;
     int relay = IP_HAVE(rtm_src) && rtm_src(view, 0, 0);
+    header_frame = 0;
     ip_src_stock_draw(view, canvas);
+    uint32_t notice = relay ? 0 : src_notice(view, token);
+    if (notice) {
+        draw_src_notice(canvas, notice);
+        header_frame = HELP_NOTICE;
+    }
+    ip_src_notice = notice;
     if (relay) {
         rtm_src(view, 1, canvas);
         last_draw = instrument_src_now();
@@ -578,11 +642,7 @@ void ip_src_draw(uint8_t *view, uint8_t *canvas)
     uint32_t page = word(view, 0x90);
     int native = native_cells(page);
     uint32_t mask = diagram_mask(page, &display);
-    if (native) {
-        dk_fw_draw_fill_rect(canvas, 49, 27, 123, 52, 0);
-        dk_fw_draw_fill_rect(canvas, 23, 0, 100, 25, 0);
-    } else
-        dk_fw_draw_fill_rect(canvas, 23, 0, 123, 52, 0);
+    clear_body(canvas, native);
     int compact = page == CS_FM_ENV && display.family == 2;
     if (compact) {
         shared_envelope(view, canvas, &display);
@@ -626,7 +686,7 @@ void ip_src_draw(uint8_t *view, uint8_t *canvas)
     }
     if (!compact)
         shared_diagram(view, canvas, &display);
-    header_frame = view[0x190] != 0;
+    header_frame = view[0x190] ? HELP_SOURCE : 0;
     if (header_frame)
         header_source(header_text, &display);
     if (display.fault && display.fault != shown_fault) {
@@ -666,7 +726,9 @@ void ip_src_update(uint8_t *view)
     uint32_t seq = word(view, 0x6c);
     if (!seq || !ip_panel_live_record(seq))
         live_control = CS_NONE;
-    if (context(view) && instrument_src_now() - last_draw >= 40)
+    uint32_t token = context(view);
+    if (src_notice(view, token) != ip_src_notice ||
+        (token && instrument_src_now() - last_draw >= 40))
         dk_fw_view_invalidate(view);
 }
 void instrument_src_tick(void)
@@ -703,12 +765,12 @@ void instrument_src_tick(void)
                     }
                     return;
                 }
-                if (context(view)) {
+                uint32_t token = context(view);
+                if (token)
                     instrument_src_poll(now);
-                    if (now - last_draw >= 40) {
-                        ++ip_src_refresh[7];
-                        dk_fw_view_invalidate(view);
-                    }
+                if (src_notice(view, token) != ip_src_notice || (token && now - last_draw >= 40)) {
+                    ++ip_src_refresh[7];
+                    dk_fw_view_invalidate(view);
                 }
                 return;
             }

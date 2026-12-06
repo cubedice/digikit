@@ -31,9 +31,11 @@ protocol; the generic module-browser fit calculator remains V1-only. Saved prese
 mode and sound controls start at defaults until you load a preset.
 Up to four tracks are admitted at once: the four lowest tracks whose machine is
 CANOPY, each with its own instance, sound settings and SRC pages.
-A fifth CANOPY on a higher track stays silent with the stock TUNE/LEV page until
-one of the four is replaced. An instance keeps its track while the track stays
-CANOPY; a freed instance takes the next CANOPY track.
+A fifth CANOPY on a higher track shows **CANOPY FULL** and the four track
+numbers occupying the slots. TUNE and LEV are still available. A freed slot
+admits the next eligible CANOPY track and SRC returns to its controls. SRC can
+show **LOADING** while the track is being assigned and **LINK LOST** if the
+published instrument session fails.
 Other tracks retain stock behavior. Four simultaneous worst-case
 sounds can exceed the DSP block time (finding 345).
 

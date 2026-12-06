@@ -14,6 +14,7 @@ extern volatile uint32_t ip_track;
 /* Per instance: state, source, refresh count, pattern, invalidations, type,
  * active in-place loads, observed loads (8 words each; [0..7] is instance 0). */
 extern volatile uint32_t ip_admission[IP_INSTANCES * 8];
+int instrument_sound_assignment_pending(void);
 void instrument_sound_scan(void);
 int instrument_sound_prepare(uint32_t instance, int allow_refresh);
 uint32_t instrument_sound_tune(uint32_t instance);
@@ -33,4 +34,7 @@ void instrument_sound_suspend(uint32_t instance);
 void instrument_select_track(uint32_t track);
 /* 1 when an instance is bound to this track and owns its UI and keys. */
 int instrument_track_owned(uint32_t track);
+/* SRC fallback state in the high bits, with the occupied tracks in the low 16. */
+enum { IP_SRC_LOADING = 1u << 16, IP_SRC_FULL = 1u << 17, IP_SRC_LOST = 1u << 18 };
+uint32_t instrument_src_unavailable(uint32_t track, uint32_t machine_type);
 #endif
