@@ -23,13 +23,14 @@ struct RelayFiles {
     unsigned state, action, slot, progress, total, number, source;
     unsigned overview_frames;
     const char *error;
-    unsigned revision, grid;
+    unsigned revision, grid, saved_revision;
 };
 extern struct RelayFiles relay_files;
 int relay_file_start(unsigned action, unsigned slot, unsigned source, unsigned take, unsigned hits,
                      unsigned sensitivity);
 void relay_files_reply(const volatile uint16_t *reply);
 void relay_files_tick(void);
+int rtm_accept_saved_tape(unsigned track);
 void relay_stop_scan(void);
 const struct RelayOverview *rtm_wave(unsigned slot, unsigned revision, unsigned frames);
 const struct RelayOverview *rtm_wave_pending(unsigned slot, unsigned revision, unsigned frames);

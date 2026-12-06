@@ -16,6 +16,7 @@ struct TapeBinding {
 };
 static struct TapeBinding binding[16];
 static unsigned save_requests, file_track = 16, file_generation, loading_tape;
+static u32 save_sound, save_sequence;
 
 static unsigned record_check(const u8 *p)
 {
@@ -62,12 +63,12 @@ static int decode_tape(const u8 *p, struct TapeRecord *v)
            v->feedback <= 100 && v->mix <= 100 &&
            v->rate >= -RATE_LIMIT && v->rate <= RATE_LIMIT && v->tone <= 100 && v->throw_mode <= 1;
 }
-static void publish_sound(unsigned t)
+static int store_sound(unsigned t, unsigned folder, unsigned take, unsigned grid)
 {
     struct TapeBinding *b = binding + t;
     SaStore *store = ip_sa_store();
-    if (!store || !b->sound || b->pending || ip_current_machine_sound(t, relay_type) != b->sound)
-        return;
+    if (!store || !b->sound || b->pending)
+        return 0;
     const struct Settings *s = settings + t;
     u8 bytes[SR_LEGACY_BYTES];
     for (unsigned i = 0; i < SR_LEGACY_BYTES; ++i)
@@ -76,9 +77,9 @@ static void publish_sound(unsigned t)
     bytes[1] = 'R';
     bytes[2] = 'L';
     bytes[3] = 'Y';
-    bytes[4] = b->folder;
-    put16(bytes + 5, b->take);
-    put16(bytes + 7, b->grid);
+    bytes[4] = folder;
+    put16(bytes + 5, take);
+    put16(bytes + 7, grid);
     bytes[9] = s->input;
     bytes[10] = s->gain;
     bytes[11] = s->feedback;
@@ -95,13 +96,31 @@ static void publish_sound(unsigned t)
     bytes[RELAY_GAIN_DB_AT] = s->gain_db_code;
     put16(bytes + RELAY_CRC_AT, record_check(bytes));
     u32 sr = dkrt_irq_mask();
-    if (sa_seq(store, b->sound) == b->sequence) {
-        b->sequence = rtm_sa_put_legacy(store, b->sound, bytes);
+    u32 sequence = 0;
+    if (ip_current_machine_sound(t, relay_type) == b->sound &&
+        sa_seq(store, b->sound) == b->sequence)
+        sequence = rtm_sa_put_legacy(store, b->sound, bytes);
+    if (sequence) {
+        // A knob turn edits the same binding. External stock copies and loads
+        // go through tape_sound_tick and don't advance the file's save token.
+        if (!loading_tape && file_track == t && save_sound == b->sound &&
+            save_sequence == b->sequence)
+            save_sequence = sequence;
+        b->sequence = sequence;
+        b->folder = folder;
+        b->take = take;
+        b->grid = grid;
         b->has_record = 1;
         for (unsigned i = 0; i < SR_LEGACY_BYTES; ++i)
             b->record[i] = bytes[i];
     }
     dkrt_irq_restore(sr);
+    return sequence != 0;
+}
+static void publish_sound(unsigned t)
+{
+    const struct TapeBinding *b = binding + t;
+    store_sound(t, b->folder, b->take, b->grid);
 }
 static int save_tape(unsigned t, unsigned hits, unsigned sens)
 {
@@ -109,6 +128,8 @@ static int save_tape(unsigned t, unsigned hits, unsigned sens)
         return 0;
     file_track = t;
     file_generation = binding[t].generation;
+    save_sound = binding[t].sound;
+    save_sequence = binding[t].sequence;
     loading_tape = 0;
     return 1;
 }
@@ -131,26 +152,46 @@ int rtm_can_save(u32 sound)
     }
     return 1;
 }
+// The binding can be reloaded with identical bytes at the same address. The
+// stock association sequence still changes, so an old save cannot claim it.
+static int save_current(unsigned t)
+{
+    const struct TapeBinding *b = binding + t;
+    SaStore *store = ip_sa_store();
+    if (!store || !save_sound || b->sound != save_sound || b->sequence != save_sequence ||
+        b->generation != file_generation)
+        return 0;
+    u32 sr = dkrt_irq_mask();
+    int current = ip_current_machine_sound(t, relay_type) == save_sound &&
+                  sa_seq(store, save_sound) == save_sequence;
+    dkrt_irq_restore(sr);
+    return current;
+}
+int rtm_accept_saved_tape(unsigned t)
+{
+    if (t >= 16 || file_track != t || loading_tape || !save_current(t))
+        return 0;
+    // Save-before-recall preserves the old tape on disk without attaching
+    // it to the incoming Sound.
+    return binding[t].pending == 3 ||
+           store_sound(t, relay_files.source, relay_files.number, relay_files.grid);
+}
 static int tape_saved(void)
 {
     if (file_track >= 16 || loading_tape)
         return 0;
     unsigned t = file_track;
+    int saved = relay_files.saved_revision && save_current(t);
     file_track = 16;
     struct TapeBinding *b = binding + t;
-    if (file_generation != b->generation)
-        return 0;
-    b->folder = relay_files.source;
-    b->take = relay_files.number;
-    b->grid = relay_files.grid;
-    if (b->pending == 3) {
-        b->discard = 1;
-        b->pending = 1;
-    } else
-        publish_sound(t);
     unsigned retry = save_requests & (1u << t);
     save_requests &= ~(1u << t);
-    return retry != 0;
+    if (b->pending == 3) {
+        b->discard = saved;
+        b->pending = saved ? 1 : 2;
+        return 0;
+    }
+    return saved && retry && !b->pending;
 }
 static int restore_controls(unsigned t)
 {
@@ -309,6 +350,7 @@ static void tape_sound_tick(void)
         u8 payload[SR_LEGACY_BYTES];
         int has = rtm_sa_get_legacy(store, sound, payload, &seq);
         dkrt_irq_restore(sr);
+        save_requests &= ~(1u << t);
         // Stock republishes a Sound association during navigation. Only different
         // record bytes represent a recall; an unchanged association owns the live tape.
         unsigned same = b->sound && b->has_record == (unsigned)has && (has || sound == b->sound);
@@ -340,7 +382,6 @@ static void tape_sound_tick(void)
             for (unsigned i = 0; has && i < SR_LEGACY_BYTES; ++i)
                 b->record[i] = payload[i];
             unsigned previous = b->sound;
-            save_requests &= ~(1u << t);
             pending_settings &= ~(1u << t);
             ++b->generation;
             b->sequence = seq;
@@ -357,8 +398,7 @@ static void tape_sound_tick(void)
         return;
     unsigned dirty = (latest[10] >> (16 + t)) & 1, has_audio = (latest[8] >> (16 + t)) & 1;
     if (!has_audio && dirty && b->take && !b->pending) {
-        b->take = b->grid = 0;
-        publish_sound(t);
+        store_sound(t, b->folder, 0, 0);
     }
     if (b->pending == 4) {
         restore_controls(t);

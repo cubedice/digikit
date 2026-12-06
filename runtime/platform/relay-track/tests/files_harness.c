@@ -23,6 +23,7 @@ static int (*work)(void *);
 static void (*finish)(void *, int);
 static u32 pcm[RECALL_FRAMES], loaded[RECALL_FRAMES], staging[RECALL_FRAMES];
 static u32 response[14], read_count, write_count, target, expected, dirty = 1;
+static unsigned accept_save = 1, accepted_saves;
 static unsigned burst_capable, control_pending, control_frames, abort_count, commit_count;
 static unsigned link_clock;
 enum { DROP_FEED = 1, TEAR_PCM_REPLIES = 2, MUTE_FEED_REPLIES = 4, REORDER_READ = 8 };
@@ -40,6 +41,12 @@ static int awoken;
 int rtm_load_current(unsigned track)
 {
     return track < 16;
+}
+int rtm_accept_saved_tape(unsigned track)
+{
+    assert(relay_files.action == RF_SAVE && track == relay_files.slot && active < 0 && nf);
+    ++accepted_saves;
+    return accept_save;
 }
 int rtm_write_command(volatile uint16_t *dst)
 {
@@ -219,8 +226,10 @@ static void peer_request(void)
         response[3] = stereo_envelope(a, a + b);
         result = b;
     } else if (op == RX_UNPIN) {
-        if (b)
+        if (b) {
             dirty = 0;
+            result = RX_UNPIN_SAVED;
+        }
     } else if (op == RX_LOAD) {
         target = a;
         expected = b;
@@ -500,7 +509,8 @@ int main(int argc, char **argv)
     busy_write = 2;
     assert(relay_file_start(RF_SAVE, 1, 1, 1, 1, 5));
     run();
-    assert(relay_files.state == RF_SAVED && !dirty && nf == 4 && relay_files.overview_frames == N);
+    assert(relay_files.state == RF_SAVED && !dirty && nf == 4 && relay_files.overview_frames == N &&
+           relay_files.saved_revision && accepted_saves == 1);
     const struct RelayOverview *saved_wave = rtm_wave(1, relay_files.revision, N);
     assert(saved_wave && saved_wave->peaks[55] == 0xaf2d && saved_wave->peaks[105] == 0xc700);
     assert(!strcmp(files[0].path, full) && files[0].used == 64 + N * 4 + 16);
@@ -519,11 +529,18 @@ int main(int argc, char **argv)
     assert(relay_file_start(RF_SAVE, 1, 1, 1, 0, 5));
     run();
     assert(relay_files.state == RF_FAILED && dirty && nf == 4 && active == -1 &&
-           relay_files.number == 2);
+           relay_files.number == 2 && !relay_files.saved_revision && accepted_saves == 1);
     files[0].bytes[1] = 0;
     assert(relay_file_start(RF_LOAD, 0, 1, 1, 0, 5));
     run();
     assert(relay_files.state == RF_FAILED && target == 2 && !memcmp(pcm, loaded, N * 4));
+    accept_save = fail_write = 0;
+    assert(relay_file_start(RF_SAVE, 4, 4, 1, 0, 5));
+    run();
+    assert(relay_files.state == RF_SAVED && dirty && nf == 5 && !relay_files.saved_revision &&
+           accepted_saves == 2);
+    assert(!strcmp(files[4].path, "RELAY/T05-0001/FULL") && files[4].used == 64 + N * 4 + 16);
+    accept_save = 1;
     benchmark(argc == 2);
     puts("RELAY native FULL, HITS, recall and failure recovery passed");
 }

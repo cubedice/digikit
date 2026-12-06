@@ -235,11 +235,53 @@ int main(void)
     assert(file_track == 0 && relay_files.action == RF_SAVE && !rtm_can_save(binding[0].sound));
     relay_files.number = 37;
     relay_files.grid = 32;
+    publish_sound(0); /* A parameter edit retains the file's Sound owner. */
+    assert(rtm_accept_saved_tape(0));
     relay_files.state = RF_SAVED;
+    relay_files.saved_revision = 1;
     latest[10] = 0;
     assert(tape_saved());
     assert(decode_tape(record, &value) && value.take == 37 && value.grid == 32 &&
            rtm_can_save(binding[0].sound));
+
+    // An identical association replaced in-place must supersede a queued
+    // save as well as an in-flight write. Before or after the UI sees it,
+    // the completed file must leave the current Sound's reference alone.
+    latest[10] = 1u << 16;
+    assert(!rtm_can_save(binding[0].sound));
+    ++serial;
+    tick();
+    assert(!save_requests && file_track == 16);
+    for (unsigned observed = 0; observed < 2; ++observed) {
+        assert(!rtm_can_save(binding[0].sound));
+        tick();
+        assert(file_track == 0);
+        ++serial;
+        if (observed)
+            tick();
+        relay_files.number = 38;
+        relay_files.grid = 64;
+        assert(!rtm_accept_saved_tape(0));
+        relay_files.saved_revision = 0;
+        assert(!tape_saved() && !save_requests);
+        assert(binding[0].take == 37 && binding[0].grid == 32 && decode_tape(record, &value) &&
+               value.take == 37 && value.grid == 32);
+        tick();
+    }
+
+    // Save-before-recall leaves the incoming Sound reference intact. A
+    // newer live tape revision must stay available instead of being dropped.
+    binding[0].pending = 2;
+    for (unsigned cleaned = 0; cleaned < 2; ++cleaned) {
+        confirm = RECALL_SAVE;
+        assert(recall_choice(10) && binding[0].pending == 3);
+        relay_files.number = 38;
+        assert(rtm_accept_saved_tape(0) && binding[0].take == 37);
+        relay_files.saved_revision = cleaned;
+        assert(!tape_saved() && binding[0].discard == cleaned &&
+               binding[0].pending == (cleaned ? 1 : 2));
+    }
+    latest[10] = 0;
     memset(binding, 0, sizeof(binding));
     memset(settings, 0, sizeof(settings));
     initialized = 0;

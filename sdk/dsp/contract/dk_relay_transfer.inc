@@ -5,6 +5,8 @@
 #define RX_PIN 1
 #define RX_READ 2
 #define RX_UNPIN 3
+// Positive result only when a save request marked its pinned revision clean.
+#define RX_UNPIN_SAVED 0x524c5953
 #define RX_LOAD 4
 #define RX_WRITE 5
 #define RX_COMMIT 6
