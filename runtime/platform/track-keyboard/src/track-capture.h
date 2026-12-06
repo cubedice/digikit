@@ -10,6 +10,12 @@ typedef struct {
     int8_t micro;
 } TkCaptureGrid;
 
+typedef enum {
+    TK_CAPTURE_LENGTH_STALE,
+    TK_CAPTURE_LENGTH_PENDING,
+    TK_CAPTURE_LENGTH_WRITTEN,
+} TkCaptureLength;
+
 /* Native recording still determines placement. Ingress and note-list commits
  * are paired by track, pitch and admission order before storing an extension.
  */
