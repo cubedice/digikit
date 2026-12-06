@@ -88,6 +88,11 @@ uint32_t instrument_sound_tune(uint32_t i)
 void instrument_sound_scan(void)
 {
 }
+static int assignment_pending;
+int instrument_sound_assignment_pending(void)
+{
+    return assignment_pending;
+}
 uint32_t instrument_src_now(void)
 {
     return 100;
