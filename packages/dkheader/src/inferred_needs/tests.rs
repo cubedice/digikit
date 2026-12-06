@@ -761,20 +761,26 @@ fn v2_accounting_is_explicit_and_keeps_instruments_out_of_voice_rows() {
     // align64(64 + 8 + 2 * align8(260))
     assert_eq!(n.base.dsp_area, 640);
 
-    // The loader keeps the module (4 -> 16), keys table, upload buffer, and record in one block.
-    // The DSP section stays in the file and is streamed directly.
+    // The module (4 -> 16), keys table and record stay resident. The DSP section
+    // streams through a temporary block instead of keeping a copy in the arena.
     let keys = (register(&[]).len() as u32 + 15) & !15;
-    let payload = 16 + keys + instrument::UPLOAD_BUFFER;
+    let payload = 16 + keys;
+    let transfer = arena_block(instrument::UPLOAD_BUFFER).unwrap();
     assert_eq!(
-        n.base.arena,
-        arena_block(record_block_bytes(payload, false)).unwrap()
+        (n.base.arena, n.base.arena_xfer),
+        (
+            arena_block(record_block_bytes(payload, false)).unwrap(),
+            transfer
+        )
     );
-    assert_eq!(n.base.arena_xfer, 0);
     let module_with_settings = with_imports(file, &["dk_workbench_register"]);
     let with_settings = needs_of_v2(&mut module_with_settings.as_slice()).unwrap();
     assert_eq!(
-        with_settings.base.arena,
-        arena_block(record_block_bytes(payload, true)).unwrap()
+        (with_settings.base.arena, with_settings.base.arena_xfer),
+        (
+            arena_block(record_block_bytes(payload, true)).unwrap(),
+            transfer
+        )
     );
     let old = dkm(4, 0, &[], &dsp_section(3, 8, 100, &[(20, 3)]));
     let v2 = needs_of_v2(&mut old.as_slice()).unwrap();

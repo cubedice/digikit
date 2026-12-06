@@ -78,6 +78,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The block of record `rec` back to the arena, and the record unused. The module's `ModuleRecord` lies in the block: it is withdrawn from the index first, so nothing looks it
     /// up once the block is free.
     unsafe fn free_block(&mut self, rec: usize) {
+        self.free_v2_scratch(rec);
         let m: &mut Module = records::module(rec);
         records::index().release(rec);
         self.m.free(DevAddr::new(m.base));

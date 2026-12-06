@@ -29,11 +29,9 @@ pub struct V2Needs {
 /// The needs of any file the loader takes: a V2 file's persistent instruments are not voices, and a file without them has the
 /// needs of `needs_of`. The runtime's scan (the DIGIKIT menu) and the hosts read with this; `needs_of` refuses a V2 section.
 ///
-/// The arena of a V2 file is what `loader::load` allocates for it: one block that holds the module (image and bss), a copy of its
-/// keys table and the upload buffer (`instrument::UPLOAD_BUFFER`), each on a 16-byte boundary, followed by the module record and any
-/// Workbench settings part. The DSP section stays in the file, and its image is
-/// read from there again while it is sent, so the block holds no copy of it. The block stays for as long as the module is loaded, and there
-/// is no separate transfer block (`arena_xfer` is 0).
+/// A V2 file keeps one arena block for the module (image and bss), a 16-aligned copy of its keys table, the module record and any
+/// Workbench settings part. The DSP section stays in the file. The loader streams its image through a separate upload block
+/// (`arena_xfer`) that holds a chunk and two card sectors until the link releases it.
 pub fn needs_of_v2<B: Bytes>(src: &mut B) -> Result<V2Needs, Error> {
     needs_impl(src, true)
 }
@@ -49,7 +47,7 @@ pub struct Needs {
     pub file_size: u32,
     /// The arena blocks the module keeps: image and bss (the payload rounded to 16, plus the block header), and the record block its `init` committed (the keys table's `record_bytes`). A module's block holds its record at the tail (`record_block_bytes`).
     pub arena: u32,
-    /// The arena block of the relocated DSP image, held while it is sent (0: no DSP section).
+    /// The arena block held during DSP transfer: the relocated image or a V2 upload buffer (0: no transfer block).
     pub arena_xfer: u32,
     /// DSP area bytes: image, bss and voice states, rounded to the granule (0: no DSP section).
     pub dsp_area: u32,
@@ -243,9 +241,8 @@ fn needs_impl<B: Bytes>(src: &mut B, allow_v2: bool) -> Result<V2Needs, Error> {
         let pad = |bytes: u32| bytes.checked_add(15).map(|bytes| bytes & !15);
         total = pad(total)
             .and_then(|at| at.checked_add(pad(reg_size)?))
-            .and_then(|at| at.checked_add(instrument::UPLOAD_BUFFER))
             .ok_or(Error::Sizes)?;
-        n.arena_xfer = 0;
+        n.arena_xfer = arena_block(instrument::UPLOAD_BUFFER).ok_or(Error::Sizes)?;
         n.claim_if_absent(
             POOL_INSTRUMENT_ROWS.0,
             POOL_INSTRUMENT_ROWS.1,
@@ -257,7 +254,7 @@ fn needs_impl<B: Bytes>(src: &mut B, allow_v2: bool) -> Result<V2Needs, Error> {
             instruments.tracks,
         )?;
     }
-    // A content module keeps its record after its payload, including the V2 keys and upload buffers.
+    // A content module keeps its record after its payload, including the V2 keys table.
     let block = if word(src, H_ROLE)? == 0 {
         record_block_bytes(total, registers_ui(src, import_off, import_n)?)
     } else {

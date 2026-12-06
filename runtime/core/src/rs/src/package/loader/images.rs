@@ -20,8 +20,8 @@ pub struct Block {
     pub addr: DevAddr,
 }
 
-/// A file of persistent V2 instruments after the loader placed it, handed to their owner (`Images::queue_instruments`). The addresses are in the
-/// module's arena block: the copy of the keys table and the owner's output buffer (`admit_instruments` says its size). The DSP section stays in the file:
+/// A file of persistent V2 instruments after the loader placed it, handed to their owner (`Images::queue_instruments`). The module's arena block holds
+/// the copy of the keys table. The owner takes a separate output block (`admit_instruments` says its size). The DSP section stays in the file:
 /// `section_off` is where it starts there, and the owner stages the file again when it admits the section (the file the loader staged last:
 /// `RealImages::stage`). The device's owner reads the image from the file a third time while it sends it, relocating it chunk by chunk into the
 /// output buffer (`dkrt_sdk::instrument_stream`), so the arena never holds the DSP image.
@@ -85,7 +85,7 @@ pub trait Images {
     unsafe fn admit_instruments(&mut self, _section: &[u8], _selection: u32) -> Result<u32, i32> {
         Err(dkrt_sdk::E_CONTRACT)
     }
-    /// Hand the placed load to the owner. It transfers the DSP side over the UI-loop passes and then publishes the CF side.
+    /// Give the placed load and its output block to the owner. It transfers the DSP side over the UI-loop passes and then publishes the CF side.
     unsafe fn queue_instruments(&mut self, _load: InstrumentLoad) {}
 }
 

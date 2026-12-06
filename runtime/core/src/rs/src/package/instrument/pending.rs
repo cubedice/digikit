@@ -1,8 +1,10 @@
 //! Retained normal-file V2 load, serialized on the owning UI task.
 //! A pending CF record is occupied but unpublished; no staging-buffer pointer
-//! survives boot. Uncertain DSP failures retain the entire record until reboot.
+//! survives boot. Uncertain DSP failures retain the record and upload scratch
+//! until reboot.
 use super::{LinkProgress, Owner, Progress};
 use core::ptr::addr_of_mut;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::storage::StoreFile;
 use dkrt_sdk::{
     instrument_admission::{Limits, Range},
@@ -15,8 +17,7 @@ use dkrt_sdk::{
     *,
 };
 
-/// The output buffer of a V2 load (in its arena block, 16-byte aligned): the chunk of the relocated image being sent, then the two sector
-/// buffers of `CardReader`.
+/// The separate V2 upload allocation: one relocated chunk and two card sectors.
 pub(crate) const UPLOAD_BUFFER: u32 = dkheader::instrument::UPLOAD_BUFFER;
 const _: () = assert!(UPLOAD_BUFFER as usize == CHUNK + 2 * 512);
 
@@ -32,9 +33,9 @@ pub(crate) struct Pending {
     pub file: Option<StoreFile>,
     pub section_off: u32,
     pub section_size: u32,
-    /// The output buffer (`UPLOAD_BUFFER` bytes).
-    pub output: u32,
-    pub output_size: u32,
+    /// The upload allocation, owned until the DSP link confirms release.
+    output: u32,
+    output_size: u32,
     pub init: u32,
     pub tick: u32,
     pub menu: u32,
@@ -163,6 +164,28 @@ impl Pending {
             self.reported = true;
         }
     }
+
+    unsafe fn complete_link_release(&mut self, link: LinkProgress) {
+        if link != LinkProgress::Released {
+            return;
+        }
+        let next = if self.phase == 5 {
+            6
+        } else if self.phase == 7 {
+            3
+        } else {
+            return;
+        };
+        // Publish or detach has completed and the link has drained. The
+        // coordinator has dropped its source and chunk borrows by this point.
+        if self.output != 0 {
+            *addr_of_mut!(STREAM) = None;
+            let output = DevAddr::new(core::mem::take(&mut self.output));
+            self.output_size = 0;
+            crate::package::resident::arena::free(output);
+        }
+        self.phase = next;
+    }
 }
 pub(crate) unsafe fn blocked(cause: u32) {
     if let Some(p) = (&mut *addr_of_mut!(PENDING)).as_mut() {
@@ -273,7 +296,7 @@ unsafe fn tick_inner(owner: &mut Owner, link: LinkProgress, now: u32) {
                     (*crate::package::resident::state::menus())[p.rec] = p.menu;
                     p.report(OK);
                     crate::package::invariants::check();
-                    // Release only the link: published code/state remain owned.
+                    // Keep the scratch until link release and keep the published code/state afterward.
                     p.phase = if owner.request_link_release(now, 2000).is_ok() {
                         7
                     } else {
@@ -316,10 +339,8 @@ unsafe fn tick_inner(owner: &mut Owner, link: LinkProgress, now: u32) {
                 p.phase = 9;
             }
         }
-    } else if p.phase == 5 && link == LinkProgress::Released {
-        p.phase = 6;
-    } else if p.phase == 7 && link == LinkProgress::Released {
-        p.phase = 3;
+    } else {
+        p.complete_link_release(link);
     }
 }
 unsafe fn prepare(
@@ -344,7 +365,7 @@ unsafe fn prepare(
     {
         return E_FORMAT;
     }
-    if p.output % 16 != 0 || p.output_size < UPLOAD_BUFFER {
+    if p.output == 0 || p.output % 16 != 0 || p.output_size < UPLOAD_BUFFER {
         return E_CONTRACT;
     }
     let staged = crate::package::resident::store::load_to_stage(&file);
@@ -430,8 +451,8 @@ struct CardReader {
     file: StoreFile,
     section_off: u32,
     section_size: u32,
-    /// Two 512-byte buffers (16-byte aligned, in the output buffer after the chunk), the file sector each holds (`u32::MAX`: none), and the one
-    /// used last.
+    /// The two 512-byte sectors after the upload chunk, their cached sector IDs,
+    /// and the one used last.
     sectors: *mut u8,
     held: [u32; 2],
     last: usize,
@@ -500,7 +521,56 @@ fn upload_budget(bytes: u32) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::upload_budget;
+    use super::{upload_budget, LinkProgress, Pending, UPLOAD_BUFFER};
+    use crate::fake_platform::test_arena::TestArena;
+    use crate::package::resident::arena;
+
+    #[test]
+    fn drain_returns_the_upload_block_before_publication_or_final_cleanup() {
+        let _arena = TestArena::lock();
+        unsafe {
+            crate::arena::init();
+            let before = arena::stats();
+            for (phase, ready) in [(5, 6), (7, 3)] {
+                let scratch = arena::alloc(UPLOAD_BUFFER);
+                assert!(!scratch.is_null());
+                let mut pending = Pending::new(
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    None,
+                    0,
+                    0,
+                    scratch.get(),
+                    UPLOAD_BUFFER,
+                    0,
+                    0,
+                    0,
+                );
+                pending.phase = phase;
+                pending.complete_link_release(LinkProgress::Pending);
+                assert!(crate::arena::is_live(scratch));
+                assert_eq!(pending.phase, phase);
+
+                pending.phase = 9;
+                pending.complete_link_release(LinkProgress::Released);
+                assert!(
+                    crate::arena::is_live(scratch),
+                    "a blocked load keeps its scratch"
+                );
+                pending.phase = phase;
+                pending.complete_link_release(LinkProgress::Released);
+                assert!(!crate::arena::is_live(scratch));
+                assert_eq!(
+                    (pending.output, pending.output_size, pending.phase),
+                    (0, 0, ready)
+                );
+                assert_eq!(arena::stats(), before);
+            }
+        }
+    }
 
     #[test]
     fn upload_budget_covers_admitted_image_and_zero_fill_with_a_fixed_ceiling() {

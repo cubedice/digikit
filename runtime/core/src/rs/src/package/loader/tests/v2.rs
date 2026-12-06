@@ -1,5 +1,6 @@
-//! A file of persistent V2 instruments over the fakes: the loader places it in one block, hands it to the owner of the instruments and publishes
+//! A file of persistent V2 instruments over the fakes: the loader places the resident image, hands its transfer block to the owner and publishes
 //! nothing; the owner publishes the CF side later (`publish_v2`). The owner is `FakeImages` (`v2_idle`, `v2_admit`, the `Admit` and `Queue` events).
+use super::super::package::{Entries, Flight};
 use super::*;
 use crate::package::records::RecordBlock;
 
@@ -9,10 +10,10 @@ const IMAGE: u32 = 32;
 const KEYS: u32 = 8;
 /// The output buffer the real owner and the host fit use.
 const OUTPUT: u32 = dkheader::instrument::UPLOAD_BUFFER;
-/// Where the loader keeps its copies in the block: each part starts on 16 bytes.
+/// The keys table and padded payload in the resident block.
 const KEYS_AT: u32 = 32;
-const OUTPUT_AT: u32 = 48;
-const PAYLOAD: u32 = OUTPUT_AT + OUTPUT;
+const PAYLOAD: u32 = 48;
+const TRANSFER: u32 = 2 * FIRST_ADDR;
 
 /// The fixture module with the canonical V2 section (`dkheader::fixtures`) as its DSP section.
 fn v2_file() -> Vec<u8> {
@@ -43,7 +44,7 @@ unsafe fn block(l: &Fake, addr: u32) -> &[u8] {
 }
 
 #[test]
-fn a_v2_file_is_placed_in_one_block_and_handed_to_the_owner_unpublished() {
+fn a_v2_file_hands_its_separate_transfer_block_to_the_owner_unpublished() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let file = v2_file();
@@ -52,7 +53,7 @@ fn a_v2_file_is_placed_in_one_block_and_handed_to_the_owner_unpublished() {
         let base = FIRST_ADDR;
         // the owner saw the whole section, for the selection of this load
         assert!(l.m.log.contains(&Ev::Admit(SECTION, 3)));
-        // One block holds the image, copied keys, output buffer and record tail. The DSP section stays in the file.
+        // The resident block holds the image, copied keys and record tail. The owner receives a separate output block.
         let size = RecordBlock::new(PAYLOAD, None).bytes();
         let allocs: Vec<_> =
             l.m.log
@@ -60,7 +61,10 @@ fn a_v2_file_is_placed_in_one_block_and_handed_to_the_owner_unpublished() {
                 .filter(|e| matches!(e, Ev::Alloc(..)))
                 .copied()
                 .collect();
-        assert_eq!(allocs, vec![Ev::Alloc(base, size)]);
+        assert_eq!(
+            allocs,
+            vec![Ev::Alloc(base, size), Ev::Alloc(TRANSFER, OUTPUT)]
+        );
         let enrolled = records::index()
             .get(0)
             .expect("the placement enrolled the record");
@@ -71,15 +75,15 @@ fn a_v2_file_is_placed_in_one_block_and_handed_to_the_owner_unpublished() {
             &mem[KEYS_AT as usize..(KEYS_AT + KEYS) as usize],
             &file[keys_off..keys_off + KEYS as usize]
         );
-        assert!(mem[OUTPUT_AT as usize..PAYLOAD as usize]
-            .iter()
-            .all(|&byte| byte == 0));
-        // The needs reader counts the same payload with the ColdFire record size.
+        // The needs reader counts the resident payload and the separately aligned transfer block.
         let needs = dkheader::needs_of_v2(&mut &file[..]).unwrap();
         let device_block = dkheader::record_block_bytes(PAYLOAD, false);
         assert_eq!(
             (needs.base.arena, needs.base.arena_xfer),
-            (dkheader::arena_block(device_block).unwrap(), 0)
+            (
+                dkheader::arena_block(device_block).unwrap(),
+                dkheader::arena_block(OUTPUT).unwrap(),
+            )
         );
         // the load went to the owner, with the addresses of its parts
         assert_eq!(
@@ -92,7 +96,7 @@ fn a_v2_file_is_placed_in_one_block_and_handed_to_the_owner_unpublished() {
                 keys_size: KEYS,
                 section_off: (file.len() - SECTION) as u32,
                 section_size: SECTION as u32,
-                output: base + OUTPUT_AT,
+                output: TRANSFER,
                 output_size: OUTPUT,
                 init: base,
                 tick: 0,
@@ -150,12 +154,54 @@ fn a_v2_file_the_owner_refuses_takes_nothing() {
 fn a_v2_file_that_finds_no_memory_is_not_handed_over() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
+        for rejected in [1, 2] {
+            let mut l = v2_loader();
+            l.m.fail_alloc = Some(rejected);
+            assert_eq!(l.load(PATH.as_ptr()), E_NOMEM);
+            assert!(!l
+                .m
+                .log
+                .iter()
+                .any(|e| matches!(e, Ev::Queue(..) | Ev::Init(..))));
+            assert_eq!(records::module(0).used, 0);
+            assert!(records::index().get(0).is_none());
+            assert!(l.m.live.is_empty());
+        }
+    }
+}
+
+#[test]
+fn abandoning_a_placed_v2_package_releases_the_unqueued_transfer_block() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
         let mut l = v2_loader();
-        l.m.fail_alloc = Some(1);
-        assert_eq!(l.load(PATH.as_ptr()), E_NOMEM);
-        assert!(!l.m.log.iter().any(|e| matches!(e, Ev::Queue(..))));
-        assert_eq!(records::module(0).used, 0);
-        assert!(records::index().get(0).is_none());
+        let id = PackageId(0);
+        let mut flight = Flight::new();
+        assert_eq!(
+            l.package_place(id, PATH.as_ptr(), &mut flight),
+            Ok(FIRST_ADDR)
+        );
+        assert_eq!(
+            l.m.live.iter().map(|b| b.0).collect::<Vec<_>>(),
+            vec![FIRST_ADDR, TRANSFER]
+        );
+        assert!(l.package_free(id));
+        assert!(l.m.live.is_empty());
+        assert!(!l
+            .m
+            .log
+            .iter()
+            .any(|e| matches!(e, Ev::Queue(..) | Ev::Init(..))));
+
+        assert!(l.package_place(id, PATH.as_ptr(), &mut flight).is_ok());
+        assert_eq!(l.package_link(id, &[], &mut flight), Ok(()));
+        assert_eq!(
+            l.package_start(id, &mut flight, &mut Entries::new()),
+            Ok(())
+        );
+        assert!(
+            matches!(l.m.log.last(), Some(Ev::Queue(InstrumentLoad { output, .. })) if *output == 4 * FIRST_ADDR)
+        );
     }
 }
 
@@ -179,8 +225,11 @@ fn the_owner_publishes_the_cf_side_for_the_selection_of_the_load() {
         assert!(l.m.log.contains(&Ev::Init(0, base)));
         assert_eq!(l.r.log, vec![Ev::Add(0)]);
         assert_eq!((records::module(0).used, st().loads), (1, 1));
-        // the record block of init went back; the module block stays
-        assert_eq!(l.m.live.iter().map(|b| b.0).collect::<Vec<_>>(), vec![base]);
+        // The owner still holds the transfer block after publication, until it releases its link.
+        assert_eq!(
+            l.m.live.iter().map(|b| b.0).collect::<Vec<_>>(),
+            vec![base, TRANSFER]
+        );
     }
 }
 
@@ -200,8 +249,11 @@ fn a_failed_publication_undoes_init_and_leaves_the_block_to_the_owner() {
             "nothing was added, the undo still asks the registry"
         );
         assert_eq!(st().loads, 0);
-        // the owner detaches the DSP side first and then gives the block back: the loader frees nothing here
-        assert_eq!(l.m.live.iter().map(|b| b.0).collect::<Vec<_>>(), vec![base]);
+        // The owner still holds both allocations. It detaches the DSP side before asking the loader to give back the module block.
+        assert_eq!(
+            l.m.live.iter().map(|b| b.0).collect::<Vec<_>>(),
+            vec![base, TRANSFER]
+        );
         assert!(!l
             .m
             .log
@@ -216,6 +268,9 @@ fn a_failed_publication_undoes_init_and_leaves_the_block_to_the_owner() {
         assert!(!l.m.log.iter().any(|e| matches!(e, Ev::Init(..))));
         l.free_unstarted(0);
         assert!(records::index().get(0).is_none());
-        assert!(l.m.live.is_empty());
+        assert_eq!(
+            l.m.live.iter().map(|b| b.0).collect::<Vec<_>>(),
+            vec![TRANSFER]
+        );
     }
 }

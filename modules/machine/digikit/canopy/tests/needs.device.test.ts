@@ -23,7 +23,7 @@ import { block } from '@digi/regression/runtime/synth.ts';
 
 /**
  * What a load of CANOPY takes is what its file says (docs/design/digikit-dkm.md, "Needs are inferred"). CANOPY is a file of persistent
- * V2 instruments: the loader keeps the module, its keys and the DSP transfer buffer in one arena block.
+ * V2 instruments: the module and its keys stay resident, while DSP upload scratch is released at publication.
  * `patchkit needs` (the hosts' reader) and the runtime's scan (the MODULES page) read the same accounting, so the test compares the
  * needs with CAPACITY after the load and reads CANOPY's row of the page: its kind and the memory it takes.
  */
@@ -82,8 +82,9 @@ describeOn('dt2', 'CANOPY needs on the DT2', () => {
     await waitInstrumentReady((name, i = 0) => word(sym(name) + 4 * i));
     await expectRuntimeUi(session, plan, artifacts, { afterEpoch: beforeRestart, emulatedMs: 180_000 });
 
-    // CANOPY is the only module of this boot: the arena holds its one V2 block, its record block and the three services it needs, the DSP area its
-    // image, bss and track states. Its instruments claim row and track pools. The SHARC machine voice pool stays unused.
+    // CANOPY is the only module of this boot. After publication its transfer block has been released. The arena still holds its
+    // resident block and the services it needs, and the DSP area holds its image, bss and track states. Its instruments claim
+    // row and track pools. The SHARC machine voice pool stays unused.
     // The services the runtime loads with it (machines; instrument, which runs the host code of core/instrument-play: docs/plans/fork-image-diet.md;
     // and track-keyboard, CANOPY's note engine)
     // take arena too: each its image block (`patchkit needs` of the packed file the card holds) and the block of its keys table (as
@@ -105,7 +106,7 @@ describeOn('dt2', 'CANOPY needs on the DT2', () => {
         'core.dsp_area': needPool(capacity, 'core.dsp_area').used,
         ...Object.fromEntries(claimedPools.map((id) => [id, poolOf(capacity, id)?.used ?? 0])),
       },
-      'the load takes what the needs say',
+      'published CANOPY takes its resident needs after the transfer block is released',
     ).toEqual({
       'core.arena': needs.ARENA + provided,
       'core.dsp_area': needs.DSP_AREA,
@@ -116,7 +117,7 @@ describeOn('dt2', 'CANOPY needs on the DT2', () => {
       claimedUnits(needs, 'machines.voice_rows'),
       claimedUnits(needs, 'instrument.rows'),
       claimedUnits(needs, 'instrument.tracks'),
-    ]).toEqual([0, 0, 1, 4]);
+    ]).toEqual([block(4096 + 2 * 512), 0, 1, 4]);
     const tracks = needPool(capacity, 'instrument.tracks');
     expect([tracks.limit, tracks.used]).toEqual([4, 4]);
 
