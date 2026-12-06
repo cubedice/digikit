@@ -9,78 +9,36 @@ extern const uint32_t ip_mod_track_type;
 extern uint32_t rtm_mod_param(uint32_t type, uint32_t mirror) __attribute__((weak));
 extern int rtm_mod_carrier(uint32_t type) __attribute__((weak));
 
-/* Registry labels belong to a stable target. A legacy Sound still resolves its
- * six native mirrors through the family/bank it was saved with. */
-#define TARGETS(T)                                                                                 \
-    T(COLOR, color, PAD)                                                                           \
-    T(DRIFT, drift, ALL)                                                                           \
-    T(MIX, mix, ALL)                                                                               \
-    T(STRUM, strum, PAD)                                                                           \
-    T(GATE, gate, PAD)                                                                             \
-    T(SWING, swing, PAD)                                                                           \
-    T(FOLD, fold, SYNTH)                                                                           \
-    T(BIA1, fold_bias_1, SYNTH)                                                                    \
-    T(BIA2, fold_bias_2, SYNTH)                                                                    \
-    T(BIA3, fold_bias_3, SYNTH)                                                                    \
-    T(WT_POS, position, WT)                                                                        \
-    T(WT_SCAN_DEPTH, scan_depth, WT)                                                               \
-    T(WT_SCAN_RATE, scan_rate, WT)                                                                 \
-    T(WT_ENV, timbre_env, WT)                                                                      \
-    T(WT_ATTACK, wt_attack, WT)                                                                    \
-    T(WT_RELEASE, wt_release, WT)                                                                  \
-    T(WT_VELOCITY, wt_velocity, WT)                                                                \
-    T(WT_FM_DEPTH, wtfm_depth, WT)                                                                 \
-    T(WT_FM_RATIO, wtfm_ratio, WT)                                                                 \
-    T(WT_FM_ENV, wtfm_env, WT)                                                                     \
-    T(FM_DEPTH, fm_depth, FM)                                                                      \
-    T(FM_BAL, balance, FM)                                                                         \
-    T(FM_RATIO_A, fm_ratio_a, FM)                                                                  \
-    T(FM_RATIO_B, fm_ratio_b, FM)                                                                  \
-    T(FM_FEEDBACK, feedback, FM)                                                                   \
-    T(TIMBRE_ENV, fm_env, ENV)                                                                     \
-    T(TIMBRE_ATTACK, fm_attack, ENV)                                                               \
-    T(TIMBRE_DECAY, fm_decay, ENV)                                                                 \
-    T(TIMBRE_SUSTAIN, fm_sustain, ENV)                                                             \
-    T(TIMBRE_RELEASE, fm_release, ENV)                                                             \
-    T(FM_VELOCITY, fm_velocity, FM)                                                                \
-    T(SYNC_AMOUNT, sync_amount, SYNC)                                                              \
-    T(SYNC_WINDOW, sync_window, SYNC)                                                              \
-    T(SYNC_SOURCE_PW, sync_source_pw, SYNC)                                                        \
-    T(SYNC_CARRIER_PW, sync_carrier_pw, SYNC)                                                      \
-    T(SYNC_CARRIER_TUNE, sync_carrier_tune, SYNC)
+_Static_assert(IM_MASK_WT == (1 << CP_FAMILY_WT) && IM_MASK_FM == (1 << CP_FAMILY_FM) &&
+                   IM_MASK_SYNC == (1 << CP_FAMILY_SYNC),
+               "CANOPY target masks use the instrument voice family numbers");
 
-enum {
-    PAD = 3,
-    WT = 1 << CP_FAMILY_WT,
-    FM = 1 << CP_FAMILY_FM,
-    SYNC = 1 << CP_FAMILY_SYNC,
-    SYNTH = WT | FM | SYNC,
-    ALL = PAD | SYNTH,
-    ENV = FM | SYNC
+static const uint8_t families[IM_TARGET_COUNT] = {
+#define CANOPY_MOD_TARGET(id, saved, name, symbol, mask, ...) [id] = mask,
+#include "../../../mod-destinations/src/canopy-mod-targets.inc"
+#undef CANOPY_MOD_TARGET
 };
-#define MASK(id, name, mask) [IM_##id] = mask,
-static const uint8_t families[IM_TARGET_COUNT] = {TARGETS(MASK)};
-#undef MASK
 
 #ifndef DK_SERVICE
-#define DECLARE(id, name, mask) extern const uint8_t ip_mod_##name;
-TARGETS(DECLARE)
-#undef DECLARE
+#define CANOPY_MOD_TARGET(id, saved, name, ...) extern const uint8_t ip_mod_##name;
+#include "../../../mod-destinations/src/canopy-mod-targets.inc"
+#undef CANOPY_MOD_TARGET
 #endif
 #ifdef DK_SERVICE
 static uint32_t codes[IM_TARGET_COUNT];
 void ip_seam_rows(void)
 {
-#define CODE(id, name, mask) codes[IM_##id] = IP_VALUE(ip_mod_##name);
-    TARGETS(CODE)
-#undef CODE
+#define CANOPY_MOD_TARGET(id, saved, name, ...) codes[id] = IP_VALUE(ip_mod_##name);
+#include "../../../mod-destinations/src/canopy-mod-targets.inc"
+#undef CANOPY_MOD_TARGET
 }
 #else
-#define CODE(id, name, mask) [IM_##id] = IP_VALUE(ip_mod_##name),
-static const uint32_t codes[IM_TARGET_COUNT] = {TARGETS(CODE)};
-#undef CODE
+static const uint32_t codes[IM_TARGET_COUNT] = {
+#define CANOPY_MOD_TARGET(id, saved, name, ...) [id] = IP_VALUE(ip_mod_##name),
+#include "../../../mod-destinations/src/canopy-mod-targets.inc"
+#undef CANOPY_MOD_TARGET
+};
 #endif
-#undef TARGETS
 
 static const uint8_t mirrors[] = {26, 27, 28, 31, 32, 33};
 static const uint8_t legacy[][6] = {

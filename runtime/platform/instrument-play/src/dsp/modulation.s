@@ -758,47 +758,7 @@ _iv_mod_status_store:
 // family mask (5), maximum (11), minimum (3), Sync marker mask (2).
 // Bias IDs use the signed path. Their row holds only the family mask.
 #define MOD_ROW(family, word, upper, scalar, lo, hi, sync) ((word) + 32 * (upper) + 64 * (scalar) + 2048 * (family) + 65536 * (hi) + 0x08000000 * (lo) + 0x40000000 * (sync))
-#define MOD_PAD 3
-#define MOD_WT 4
-#define MOD_FM 8
-#define MOD_SYNC 16
-#define MOD_TIMBRE 24
-#define MOD_FOLD 28
-#define MOD_ALL 31
 .VAR _iv_mod_catalog = 0;
-.VAR _iv_mod_catalog_color = MOD_ROW(MOD_PAD, 18, 0, 3, 0, 127, 0);
-.VAR _iv_mod_catalog_drift = MOD_ROW(MOD_ALL, 19, 0, 4, 0, 127, 0);
-.VAR _iv_mod_catalog_mix = MOD_ROW(MOD_ALL, 21, 0, 7, 0, 127, 0);
-.VAR _iv_mod_catalog_strum = MOD_ROW(MOD_PAD, 20, 0, 16, 0, 500, 0);
-.VAR _iv_mod_catalog_gate = MOD_ROW(MOD_PAD, 25, 0, 10, 1, 100, 0);
-.VAR _iv_mod_catalog_swing = MOD_ROW(MOD_PAD, 26, 0, 13, 0, 75, 0);
-.VAR _iv_mod_catalog_fold = MOD_ROW(MOD_FOLD, 28, 0, 0, 0, 127, 0);
-.VAR _iv_mod_catalog_bias_1 = MOD_ROW(MOD_FOLD, 29, 0, 0, 0, 0, 0);
-.VAR _iv_mod_catalog_bias_2 = MOD_ROW(MOD_FOLD, 29, 0, 0, 0, 0, 0);
-.VAR _iv_mod_catalog_bias_3 = MOD_ROW(MOD_FOLD, 29, 0, 0, 0, 0, 0);
-.VAR _iv_mod_catalog_wt_pos = MOD_ROW(MOD_WT, 17, 1, 0, 0, 700, 0);
-.VAR _iv_mod_catalog_wt_scan_depth = MOD_ROW(MOD_WT, 18, 1, 0, 0, 100, 0);
-.VAR _iv_mod_catalog_wt_scan_rate = MOD_ROW(MOD_WT, 19, 1, 0, 1, 1000, 0);
-.VAR _iv_mod_catalog_wt_env = MOD_ROW(MOD_WT, 23, 1, 0, 0, 200, 0);
-.VAR _iv_mod_catalog_wt_attack = MOD_ROW(MOD_WT, 24, 1, 0, 0, 127, 0);
-.VAR _iv_mod_catalog_wt_release = MOD_ROW(MOD_WT, 25, 1, 0, 0, 127, 0);
-.VAR _iv_mod_catalog_wt_velocity = MOD_ROW(MOD_WT, 26, 1, 0, 0, 200, 0);
-.VAR _iv_mod_catalog_wt_fm_depth = MOD_ROW(MOD_WT, 28, 1, 0, 0, 100, 0);
-.VAR _iv_mod_catalog_wt_fm_ratio = MOD_ROW(MOD_WT, 29, 1, 0, 0, 15, 0);
-.VAR _iv_mod_catalog_wt_fm_env = MOD_ROW(MOD_WT, 30, 1, 0, 0, 200, 0);
-.VAR _iv_mod_catalog_fm_depth = MOD_ROW(MOD_FM, 18, 0, 3, 0, 127, 0);
-.VAR _iv_mod_catalog_fm_bal = MOD_ROW(MOD_FM, 17, 1, 0, 0, 100, 0);
-.VAR _iv_mod_catalog_fm_ratio_a = MOD_ROW(MOD_FM, 18, 1, 0, 0, 15, 0);
-.VAR _iv_mod_catalog_fm_ratio_b = MOD_ROW(MOD_FM, 19, 1, 0, 0, 15, 0);
-.VAR _iv_mod_catalog_fm_feedback = MOD_ROW(MOD_FM, 20, 1, 0, 0, 100, 0);
-.VAR _iv_mod_catalog_timbre_env = MOD_ROW(MOD_TIMBRE, 25, 1, 0, 0, 200, 2);
-.VAR _iv_mod_catalog_timbre_attack = MOD_ROW(MOD_TIMBRE, 21, 1, 0, 0, 127, 2);
-.VAR _iv_mod_catalog_timbre_decay = MOD_ROW(MOD_TIMBRE, 22, 1, 0, 0, 127, 2);
-.VAR _iv_mod_catalog_timbre_sustain = MOD_ROW(MOD_TIMBRE, 23, 1, 0, 0, 100, 2);
-.VAR _iv_mod_catalog_timbre_release = MOD_ROW(MOD_TIMBRE, 24, 1, 0, 0, 127, 2);
-.VAR _iv_mod_catalog_fm_velocity = MOD_ROW(MOD_FM, 26, 1, 0, 0, 200, 0);
-.VAR _iv_mod_catalog_sync_amount = MOD_ROW(MOD_SYNC, 18, 0, 3, 0, 127, 0);
-.VAR _iv_mod_catalog_sync_window = MOD_ROW(MOD_SYNC, 17, 1, 0, 0, 127, 2);
-.VAR _iv_mod_catalog_sync_source_pw = MOD_ROW(MOD_SYNC, 19, 1, 0, 5, 95, 1);
-.VAR _iv_mod_catalog_sync_carrier_pw = MOD_ROW(MOD_SYNC, 20, 1, 0, 5, 95, 1);
-.VAR _iv_mod_catalog_sync_carrier_tune = MOD_ROW(MOD_SYNC, 26, 1, 0, 0, 1536, 1);
+#define CANOPY_MOD_TARGET(id, saved, name, symbol, mask, word, upper, scalar, lo, hi, sync) .VAR symbol = MOD_ROW(mask, word, upper, scalar, lo, hi, sync);
+#include "../../../mod-destinations/src/canopy-mod-targets.inc"
+#undef CANOPY_MOD_TARGET

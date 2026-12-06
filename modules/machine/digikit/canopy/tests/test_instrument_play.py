@@ -38,8 +38,9 @@ def playback_object():
         ("instrument-play", ("play", "modulation", "lock", "reset-protected", "glide")),
         ("midi-events", ("packet", "carrier", "carrier-frame", "velocity")),
     ):
-        source += "\n" + "\n".join(
-            (adapters / module / "src/dsp" / f"{n}.s").read_text() for n in names
+        dsp = adapters / module / "src/dsp"
+        source += "\n" + pk_sharc.expand_includes(
+            "\n".join((dsp / f"{n}.s").read_text() for n in names), [dsp]
         )
     source += """
 .PKDATA _pattern_position_info, 80;
