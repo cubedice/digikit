@@ -5,7 +5,7 @@
 // The objects of content modules (every module but category "core") are build output, not committed: `patchkit build` makes them
 // first (it needs the m68k-elf toolchain; nothing is built when they are current) and they are read from the cache out/cache/dko/<id>/<src12>/ (`patchkit build MODDIR... --paths` names the files).
 // It also writes what the Transfer page ships (see shipModules): per device the prebuilt .dkm of each run-time content module
-// (public/modules/<dev>/<leaf>.dkm, the bytes of `patchkit pack` for the device), public/modules/index.json and the sources of the
+// (public/modules/<dev>/<author>/<name>.dkm, the bytes of `patchkit pack` for the device), public/modules/index.json and the sources of the
 // modules (public/modules/src/<id>/: module.toml, README.md, src/**; nothing of build/ or out/).
 //
 // The objects of `core/*` modules are committed in the module and are only read here, never rebuilt. The browser never builds: patchkit.wasm packs from the bundle.
@@ -25,6 +25,25 @@ const here = dirname(fileURLToPath(import.meta.url));
 // The devices the site ships modules for: the runtime devices that the site offers (src/data/site-devices.mjs). A module whose targets are all outside the list is not shipped or listed.
 // The modules the desktop's developer edition installs by default (packages/workbench-core/src/edition/edition.ts); the preview site ships them.
 const PREVIEW_DEFAULTS = ['digikit/debug', 'digikit/remote'];
+// The original publisher of each flat download name. A later publisher with
+// the same filename only gets its own qualified URL.
+const LEGACY_DOWNLOAD_OWNERS = new Map([
+  ['analog.dkm', 'fadedlimes'],
+  ['ascend.dkm', 'digikit'],
+  ['bd.dkm', 'fadedlimes'],
+  ['bootscreen.dkm', 'tools'],
+  ['canopy.dkm', 'digikit'],
+  ['freqshift.dkm', 'digikit'],
+  ['overloop.dkm', 'digikit'],
+  ['pd.dkm', 'fadedlimes'],
+  ['pluck.dkm', 'digikit'],
+  ['prism.dkm', 'digikit'],
+  ['project-manager.dkm', 'digikit'],
+  ['relay-machine.dkm', 'digikit'],
+  ['shot.dkm', 'digikit'],
+  ['tb303.dkm', 'tom'],
+  ['track-manager.dkm', 'digikit'],
+]);
 const deviceIds = loadDevices().runtimeIds.filter((d) => SITE_DEVICES.includes(d));
 export const repoRoot = resolve(here, '../../..');
 
@@ -226,44 +245,57 @@ function packAll(root, ids, device, to) {
   return packed;
 }
 
-/** Write the shipped modules under `out`: <dev>/<leaf>.dkm, index.json and src/<id>/**. Returns the index. */
+/** Publish <dev>/<id>.dkm, compatibility downloads, index.json and src/<id>/**. Returns the index. */
 export function shipModules(out, root = repoRoot, extraModules = new Set(), { simulated = false } = {}) {
   const scratch = join(root, 'out', 'cache', 'site-pack');
   for (const sub of [...loadDevices().runtimeIds, 'src']) rmSync(join(out, sub), { recursive: true, force: true });
   const modules = [];
   const manifests = SHIPPED_KINDS.flatMap((r) => walk(join(root, 'modules', r), 'module.toml').sort(byParts));
   const shipped = [];
-  const idsByDevice = {};
+  const batches = new Map();
   for (const file of manifests) {
     const dir = dirname(file);
     const d = parse(readFileSync(file, 'utf8'));
-    if (!extraModules.has(d.module.id) && !isShipped(d, relative(root, dir).split(sep).join('/'))) continue;
-    shipped.push({ dir, d });
-    for (const dev of shippedDevices(d, deviceIds)) (idsByDevice[dev] ??= []).push(d.module.id);
+    const id = d.module.id;
+    if (!extraModules.has(id) && !isShipped(d, relative(root, dir).split(sep).join('/'))) continue;
+    if (!/^[a-z0-9-]+\/[a-z0-9_-]+$/.test(id)) throw new Error(`Invalid published module ID: ${id}`);
+    const [author, leaf] = id.split('/');
+    const targets = shippedDevices(d, deviceIds);
+    shipped.push({ dir, d, author, leaf, targets });
+    for (const dev of targets) {
+      const key = `${dev}/${author}`;
+      if (!batches.has(key)) batches.set(key, { dev, ids: [] });
+      batches.get(key).ids.push(id);
+    }
   }
-  const packed = {};
+  const packed = new Map();
+  // The batch CLI writes flat leaf names. Give each author a scratch directory
+  // so the outputs stay distinct before we read and hash them.
   if (!simulated)
-    for (const [dev, ids] of Object.entries(idsByDevice)) packed[dev] = packAll(root, ids, dev, join(scratch, dev));
-  for (const { dir, d } of shipped) {
+    for (const [key, { dev, ids }] of batches) packed.set(key, packAll(root, ids, dev, join(scratch, key)));
+  for (const { dir, d, author, leaf, targets } of shipped) {
     const m = d.module;
-    const leaf = m.id.split('/').pop();
     const devices = {};
-    for (const dev of shippedDevices(d, deviceIds)) {
+    for (const dev of targets) {
+      const file = `${dev}/${m.id}.dkm`;
       if (simulated) {
         const group = d.machine?.length ? 'machine' : d.fx?.length ? 'fx' : 'tool';
         const keys = (d[group] ?? []).map((entry) => entry.id);
         devices[dev] = {
-          file: `${dev}/${leaf}.dkm`,
+          file,
           size: 4096,
           fixture: { group, keys, uses: d.uses?.[dev] ?? {}, extraServices: d.workbench_preview?.extra_services ?? [] },
         };
         continue;
       }
-      const bytes = packed[dev][m.id];
+      const bytes = packed.get(`${dev}/${author}`)[m.id];
       if (!bytes) continue; // skipped by the packer (patch-only)
-      mkdirSync(join(out, dev), { recursive: true });
-      writeFileSync(join(out, dev, `${leaf}.dkm`), bytes);
-      devices[dev] = { file: `${dev}/${leaf}.dkm`, size: bytes.length, sha256: sha256(bytes) };
+      const path = join(out, file);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, bytes);
+      const flat = `${leaf}.dkm`;
+      if (LEGACY_DOWNLOAD_OWNERS.get(flat) === author) writeFileSync(join(out, dev, flat), bytes);
+      devices[dev] = { file, size: bytes.length, sha256: sha256(bytes) };
     }
     if (!Object.keys(devices).length) continue;
     const sources = simulated ? { source: [], sourceDownloads: {} } : shipSources(dir, join(out, 'src', m.id));

@@ -640,6 +640,8 @@ level, Rust crates that link the generated SHARC core, and code that runs only i
 
 ## Desktop UI preview
 
+The [web gallery](PATCHING.md#web-gallery) documents the package layout used by Transfer and the desktop preview.
+
 `mise run wb:preview` simulates the Transfer content packs without a ColdFire compiler. Use `mise run wb:preview:real` to exercise actual compiled packs. Both serve the desktop pages
 (`apps/desktop/ui`) at http://127.0.0.1:5199/ over a fake device (state in the address:
 `?dev=ok|empty|noreply|error|slow&folder=files|empty|none&speed=MiB/s&mode=modules|samples`;

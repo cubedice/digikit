@@ -72,6 +72,46 @@ test('a shipped file that does not match the index is refused', async () => {
   await assert.rejects(library.read(A, `${A}/sine.dkm`), /does not match/);
 });
 
+test('shipped packages with the same basename are read and replaced by full module id', async () => {
+  const sameName = dkm('acme/sine');
+  const firstPath = `${A}/test/sine.dkm`;
+  const secondPath = `${A}/acme/sine.dkm`;
+  const files = { [firstPath]: SINE, [secondPath]: sameName };
+  const catalog = {
+    modules: [
+      { ...index.modules[0]!, devices: { [A]: { file: firstPath, size: SINE.length, sha256: sha(SINE) } } },
+      {
+        ...index.modules[0]!,
+        id: 'acme/sine',
+        devices: { [A]: { file: secondPath, size: sameName.length, sha256: sha(sameName) } },
+      },
+    ],
+  };
+  const { library } = setup(files, {}, catalog);
+  assert.deepEqual(await library.scan(A), [
+    { path: firstPath, size: SINE.length },
+    { path: secondPath, size: sameName.length },
+  ]);
+  assert.deepEqual(await library.read(A, firstPath), SINE);
+  assert.deepEqual(await library.read(A, secondPath), sameName);
+
+  const swapped = setup({ [firstPath]: sameName, [secondPath]: SINE }, {}, catalog).library;
+  await swapped.scan(A);
+  await assert.rejects(swapped.read(A, firstPath), /does not match/);
+  await assert.rejects(swapped.read(A, secondPath), /does not match/);
+
+  const update = SINE.slice();
+  update[0x70] = 1;
+  headers.derive(SINE, update, { version: 2 });
+  await library.addFiles!([{ name: 'sine.dkm', data: update }]);
+  assert.deepEqual(await library.scan(A), [
+    { path: secondPath, size: sameName.length },
+    { path: 'added/sine.dkm', size: update.length },
+  ]);
+  assert.deepEqual(await library.read(A, 'added/sine.dkm'), update);
+  assert.deepEqual(await library.read(A, secondPath), sameName);
+});
+
 test('added files join the list; one with the same module id replaces the shipped file; a non-module is refused', async () => {
   const { library } = setup();
   const lines = await library.addFiles!([{ name: 'mine.dkm', data: dkm('test/sine') }]);

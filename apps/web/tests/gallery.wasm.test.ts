@@ -9,6 +9,7 @@ import { parse } from 'smol-toml';
 import { test } from 'vitest';
 import { isShipped, shippedDevices } from '../src/data/shipped.mjs';
 import { SITE_DEVICES } from '../src/data/site-devices.mjs';
+import { DkNeeds } from '@digi/workbench-core/modules/dkneeds.ts';
 import { PatchKit } from '@digi/workbench-core/patch/patchkit-core.ts';
 import {
   firmwareDir,
@@ -57,9 +58,10 @@ test('bundle carries the device knob models and the gallery JSON of typed module
     assert.ok(p.min <= p.default && p.default <= p.max, p.id);
 });
 
-test('the shipped modules: the index describes them, the sources hold no build output', () => {
+test('the shipped modules: the index describes them, the sources hold no build output', async () => {
   const out = siteModulesDir;
   const { modules } = JSON.parse(readFileSync(join(out, 'index.json'), 'utf8'));
+  const headers = await DkNeeds.create(readBytes(wasmPath));
   // what ships is the rule of isShipped over the manifests of modules/{machine,fx,tool} (a device-less module is left out)
   const expected = ['machine', 'fx', 'tool']
     .flatMap((r) => manifestFiles(join(root, 'modules', r)))
@@ -91,10 +93,12 @@ test('the shipped modules: the index describes them, the sources hold no build o
       else assert.ok(statSync(path).size <= 256 * 1024, `${m.id}/${f}: inline preview is bounded`);
     }
     assert.ok(!existsSync(join(out, 'src', m.id, 'build')));
-    for (const d of Object.values(m.devices)) {
+    for (const [device, d] of Object.entries(m.devices)) {
+      assert.equal(d.file, `${device}/${m.id}.dkm`);
       const bytes = readFileSync(join(out, d.file));
       assert.equal(bytes.length, d.size);
       assert.equal(createHash('sha256').update(bytes).digest('hex'), d.sha256);
+      assert.equal(headers.header(bytes)?.name, m.id);
     }
   }
 });

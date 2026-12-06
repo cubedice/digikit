@@ -1,12 +1,15 @@
 // The gallery's cheap checks (the module summaries) and the patch worker's file
-// names. No wasm and no command line: the tests that run patchkit.wasm or the CLI, `shipModules` (which packs with it) and `buildModuleData` (seconds: it reads every module) are in gallery.wasm.test.ts.
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+// names. The publication test models the CLI's flat pack output without running
+// it. The tests that use the actual CLI or wasm are in gallery.wasm.test.ts.
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { parse } from 'smol-toml';
 import { test, vi } from 'vitest';
 import { patchedFileName } from '@digi/workbench-core/patch/patchkit-core.ts';
-import { manifestFiles, root } from './support/patchkit-env.ts';
+import { SITE_DEVICES } from '../src/data/site-devices.mjs';
+import { manifestFiles, root, workDir } from './support/patchkit-env.ts';
 
 test('public module summaries are one short sentence', () => {
   for (const file of manifestFiles()) {
@@ -21,6 +24,88 @@ test('public module summaries are one short sentence', () => {
 
 test('patched file names', () => {
   assert.equal(patchedFileName('Digitakt II', '1.17', ['core/fx']), 'Digitakt_II_OS1.17+core-fx.syx');
+});
+
+test.each(['aaa', 'zzz'])('publishing %s/shot keeps both packs and the historical shot download', async (author) => {
+  const [device] = SITE_DEVICES;
+  assert.ok(device);
+  const name = 'shot';
+  const publishedId = `digikit/${name}`;
+  const repo = workDir('gallery-shared-name-');
+  const out = join(repo, 'public', 'modules');
+  const packs = new Map([
+    [publishedId, Buffer.from('historical SHOT package')],
+    [`${author}/${name}`, Buffer.from('independent SHOT package')],
+  ]);
+
+  vi.resetModules();
+  vi.doMock('node:child_process', async (original) => ({
+    ...(await original<typeof import('node:child_process')>()),
+    execFileSync: (_program: string, args: string[]) => {
+      const command = args[args.indexOf('--root') + 2];
+      if (command === 'port') {
+        assert.ok(args.includes('build'));
+        return '';
+      }
+      assert.equal(command, 'pack-all');
+      const outputFlag = args.indexOf('--out');
+      assert.ok(outputFlag >= 0);
+      const destination = args[outputFlag + 1]!;
+      return args
+        .slice(outputFlag + 2)
+        .map((id) => {
+          const bytes = packs.get(id);
+          assert.ok(bytes, id);
+          // The real pack-all writes all results before returning the list.
+          // Two same-name modules in one batch overwrite this scratch file.
+          const file = join(destination, `${name}.dkm`);
+          writeFileSync(file, bytes);
+          return JSON.stringify({ id, file });
+        })
+        .join('\n');
+    },
+  }));
+  try {
+    for (const id of packs.keys()) {
+      const dir = join(repo, 'modules', 'machine', id);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, 'module.toml'),
+        `[module]
+id = "${id}"
+name = "SHOT"
+summary = "A package fixture."
+version = "0.1.0"
+category = "machines"
+type = "machine"
+dynamic = true
+
+[targets]
+"${device}-1.17" = "supported"
+`,
+      );
+    }
+    const { shipModules } = await import('../scripts/gen-modules.mjs');
+    mkdirSync(out, { recursive: true });
+    const { modules } = shipModules(out, repo);
+    assert.equal(modules.length, packs.size);
+    for (const [id, bytes] of packs) {
+      const file = `${device}/${id}.dkm`;
+      assert.deepEqual(modules.find((m) => m.id === id)?.devices, {
+        [device]: {
+          file,
+          size: bytes.length,
+          sha256: createHash('sha256').update(bytes).digest('hex'),
+        },
+      });
+      assert.deepEqual(readFileSync(join(out, file)), bytes);
+    }
+    assert.deepEqual(readFileSync(join(out, device, `${name}.dkm`)), packs.get(publishedId));
+  } finally {
+    vi.doUnmock('node:child_process');
+    vi.resetModules();
+    rmSync(repo, { recursive: true, force: true });
+  }
 });
 
 test('built site (when present) carries no firmware', { skip: !existsSync(join(root, 'apps/web/dist')) }, () => {
