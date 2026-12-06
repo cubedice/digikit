@@ -483,11 +483,11 @@ uint32_t tk_pattern_fw_save(uint8_t *record, uint32_t address, uint32_t result)
     const uint8_t *extra;
     size_t extra_size = extra_entries(address, EXTRA_SAVE, &extra);
     uint32_t sr = dkrt_irq_mask();
-    size_t size = p ? tk_pattern_encoded_size(p) : 0;
+    size_t size = p ? tk_pattern_encode_into(p, record_bytes, TK_PATTERN_BYTES) : 0;
+    bool valid = !p || size;
     if (size == TK_PATTERN_HEADER)
         size = 0;
-    bool valid = (!size || tk_pattern_encode(p, record_bytes, size)) &&
-                 write_record(record, record_bytes, size, extra, extra_size);
+    valid = valid && write_record(record, record_bytes, size, extra, extra_size);
     if (!valid)
         ++tk_storage_info[3];
     else if (size)
@@ -518,10 +518,10 @@ static enum WorkResult work_write(uint32_t address, unsigned index, uint32_t gen
             return WORK_RETRY;
     }
     const TkPattern *p = lookup(address, PATTERN_BYTES);
-    size_t size = p ? tk_pattern_encoded_size(p) : 0;
+    size_t size = p ? tk_pattern_encode_into(p, work_bytes, TK_PATTERN_BYTES) : 0;
+    bool valid = !p || size;
     if (size == TK_PATTERN_HEADER)
         size = 0;
-    bool valid = !size || tk_pattern_encode(p, work_bytes, size);
     if (valid) {
         const uint8_t *extra;
         size_t extra_size = extra_entries(address, EXTRA_WORK, &extra);

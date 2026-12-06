@@ -627,6 +627,13 @@ static void pattern_roundtrip(void)
     uint8_t data[16 + TK_TRACKS * TK_CONFIG_BYTES + 2 * 64];
     size_t size = tk_pattern_encoded_size(&original);
     assert(size <= sizeof data && tk_pattern_encode(&original, data, size));
+    uint8_t scratch[sizeof data + 1];
+    memset(scratch, 0xa5, sizeof scratch);
+    assert(tk_pattern_encode_into(&original, scratch, sizeof scratch) == size);
+    assert(!memcmp(scratch, data, size) && scratch[size] == 0xa5);
+    memset(scratch, 0xa5, sizeof scratch);
+    assert(!tk_pattern_encode_into(&original, scratch, size - 1));
+    assert(memcmp(scratch, "TKPT", 4) && scratch[size - 1] == 0xa5);
     assert(tk_pattern_decode(&decoded, data, size));
     assert(decoded.tracks[2].params.arp == 1 && decoded.tracks[2].params.rate == TK_RATE_5Q);
     assert(decoded.tracks[2].selector_channel == 15 && decoded.tracks[2].override);
@@ -643,6 +650,11 @@ static void pattern_roundtrip(void)
     original.steps[59].index = 300;
     assert(!tk_pattern_encode(&original, data, size));
     assert(!tk_pattern_decode(&decoded, data, size));
+
+    tk_pattern_init(&original);
+    assert(tk_pattern_encode_into(&original, scratch, TK_PATTERN_HEADER) == TK_PATTERN_HEADER);
+    assert(tk_pattern_decode(&decoded, scratch, TK_PATTERN_HEADER));
+    assert(tk_pattern_encoded_size(&decoded) == TK_PATTERN_HEADER);
 }
 
 static void chord_memory_persists_with_track(void)
