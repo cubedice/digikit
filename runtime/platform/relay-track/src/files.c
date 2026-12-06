@@ -32,6 +32,9 @@ enum {
 };
 struct RelayFiles relay_files;
 static struct RelayOverview analysis;
+// Only the active file job uses the hit boundaries, to write HITS in tape order.
+static u32 cuts[64];
+static unsigned cut_count;
 static unsigned stage, hits, sensitivity, pinned, loading, failed, slice;
 static unsigned next_action, next_slot, next_source, next_take, next_hits, next_sens;
 static volatile unsigned stop_scan;
@@ -366,7 +369,7 @@ static void analyze(u32 sample)
     // Look for an attack above a decaying peak. Keep stereo cuts coincident.
     // At most 63 hits plus the compulsory frame zero.
     unsigned floor = (10 - sensitivity) * 220;
-    if (e > floor && e > envelope + floor && f - last_cut >= 1504 && analysis.count < 64) {
+    if (e > floor && e > envelope + floor && f - last_cut >= 1504 && cut_count < 64) {
         u32 cut = f - 1, low = quiet[cut & 63];
         for (unsigned j = 2; j <= 64; ++j)
             if (quiet[(f - j) & 63] < low) {
@@ -374,7 +377,7 @@ static void analyze(u32 sample)
                 low = quiet[cut & 63];
             }
         if (cut - last_cut >= 1440) {
-            analysis.starts[analysis.count++] = cut;
+            cuts[cut_count++] = cut;
             last_cut = cut;
         }
     }
@@ -387,8 +390,8 @@ static void analyze(u32 sample)
 static void scan_begin(void)
 {
     analysis.frames = frames;
-    analysis.count = 1;
-    analysis.starts[0] = 0;
+    cut_count = 1;
+    cuts[0] = 0;
     analysis.slot = relay_files.slot;
     for (unsigned i = 0; i < RELAY_WAVE_BINS; ++i)
         ((volatile u16 *)analysis.peaks)[i] = RELAY_WAVE_EMPTY;
@@ -508,8 +511,8 @@ __attribute__((optimize("no-jump-tables"))) static int step(void *arg)
             }
         }
         name(0);
-        cursor = slice ? analysis.starts[slice - 1] : 0;
-        end = slice && slice < analysis.count ? analysis.starts[slice] : frames;
+        cursor = slice ? cuts[slice - 1] : 0;
+        end = slice && slice < cut_count ? cuts[slice] : frames;
         header(end - cursor);
         handle = dkrt_image_file_create(0, 1, path + 1, file_length, 0, 0);
         if (handle < 0) {
@@ -521,7 +524,7 @@ __attribute__((optimize("no-jump-tables"))) static int step(void *arg)
         }
         retries = 0;
         relay_files.progress = slice + 1;
-        relay_files.total = 1 + (hits ? analysis.count : 0);
+        relay_files.total = 1 + (hits ? cut_count : 0);
         stage = WRITE_FILE;
         return MORE;
     case WRITE_FILE:
@@ -570,7 +573,7 @@ __attribute__((optimize("no-jump-tables"))) static int step(void *arg)
             return storage_error(x);
         retries = 0;
         handle = -1;
-        if (hits && slice < analysis.count) {
+        if (hits && slice < cut_count) {
             // FULL is already finalized. Read it sequentially through every hit
             // so enabling HITS only transfers one copy of the take from DSP RAM.
             if (!slice) {
@@ -693,19 +696,17 @@ __attribute__((optimize("no-jump-tables"))) static int step(void *arg)
 // least recently shown or scanned (`used`).
 static struct WaveCache {
     struct RelayOverview overview;
-    unsigned revision, sensitivity, used;
+    unsigned revision, used;
 } wave_cache[RELAY_WAVE_CACHED];
 static unsigned wave_clock;
 
-const struct RelayOverview *rtm_wave(unsigned slot, unsigned revision, unsigned length,
-                                     unsigned need_hits, unsigned sens)
+const struct RelayOverview *rtm_wave(unsigned slot, unsigned revision, unsigned length)
 {
     if (slot >= 48 || !length)
         return 0;
     for (unsigned i = 0; i < RELAY_WAVE_CACHED; ++i) {
         struct WaveCache *c = wave_cache + i;
-        if (c->overview.frames == length && c->overview.slot == slot && c->revision == revision &&
-            (!need_hits || c->sensitivity == sens)) {
+        if (c->overview.frames == length && c->overview.slot == slot && c->revision == revision) {
             c->used = ++wave_clock;
             return &c->overview;
         }
@@ -739,13 +740,9 @@ static void cache_wave(void)
     u32 sr = dkrt_irq_mask();
     struct WaveCache *c = wave_entry(analysis.slot);
     c->overview.slot = analysis.slot;
-    c->overview.count = analysis.count;
-    for (unsigned i = 0; i < analysis.count; ++i)
-        c->overview.starts[i] = analysis.starts[i];
     for (unsigned i = 0; i < RELAY_WAVE_BINS; ++i)
         c->overview.peaks[i] = analysis.peaks[i];
     c->revision = relay_files.revision;
-    c->sensitivity = hits ? sensitivity : 0;
     c->overview.frames = analysis.frames;
     c->used = ++wave_clock;
     dkrt_irq_restore(sr);
@@ -756,19 +753,12 @@ static void done(void *arg, int status)
     if (status < 0)
         relay_files.state = RF_FAILED;
     else if (relay_files.action == RF_LOAD) {
-        relay_files.overview.frames = 0;
+        relay_files.overview_frames = 0;
         relay_files.state = RF_LOADED;
     } else {
         if (!stop_scan && (hits || relay_files.action == RF_SCAN)) {
             cache_wave();
-            struct RelayOverview *o = &relay_files.overview;
-            o->frames = analysis.frames;
-            o->count = analysis.count;
-            o->slot = analysis.slot;
-            for (unsigned i = 0; i < analysis.count; ++i)
-                o->starts[i] = analysis.starts[i];
-            for (unsigned i = 0; i < RELAY_WAVE_BINS; ++i)
-                o->peaks[i] = analysis.peaks[i];
+            relay_files.overview_frames = analysis.frames;
         }
         relay_files.state = relay_files.action == RF_SCAN ? RF_SCANNED : RF_SAVED;
     }

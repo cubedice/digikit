@@ -449,24 +449,23 @@ int main(int argc, char **argv)
     }
     assert(relay_file_start(RF_SCAN, 12, 12, 1, 0, 1));
     run();
-    assert(relay_files.state == RF_SCANNED && relay_files.overview.slot == 12);
-    assert(relay_files.overview.peaks[55] == 0xaf2d && relay_files.overview.peaks[105] == 0xc700);
+    assert(relay_files.state == RF_SCANNED && relay_files.overview_frames == N);
     assert(peak_batches == 12 && partial_scans && read_count == 0 && nf == 0);
     assert(!rtm_wave_pending(12, relay_files.revision, N));
     unsigned main_revision = relay_files.revision;
-    const struct RelayOverview *cached = rtm_wave(12, main_revision, N, 0, 1);
-    assert(cached && cached->peaks[55] == 0xaf2d &&
-           !rtm_wave(12, relay_files.revision + 1, N, 0, 1));
+    const struct RelayOverview *cached = rtm_wave(12, main_revision, N);
+    assert(cached && cached->peaks[55] == 0xaf2d && cached->peaks[105] == 0xc700 &&
+           !rtm_wave(12, relay_files.revision + 1, N));
     assert(relay_file_start(RF_SCAN, 6, 6, 1, 1, 5));
     run();
-    const struct RelayOverview *with_hits = rtm_wave(6, relay_files.revision, N, 1, 5);
-    assert(with_hits && !rtm_wave(6, relay_files.revision, N, 1, 3));
+    const struct RelayOverview *with_hits = rtm_wave(6, relay_files.revision, N);
+    assert(with_hits);
     assert(!memcmp(cached->peaks, with_hits->peaks, sizeof(cached->peaks)));
-    assert(rtm_wave(12, main_revision, N, 0, 1) == cached);
+    assert(rtm_wave(12, main_revision, N) == cached);
     pcm_frames = 3;
     assert(relay_file_start(RF_SCAN, 14, 14, 1, 0, 5));
     run();
-    const struct RelayOverview *short_take = rtm_wave(14, relay_files.revision, 3, 0, 5);
+    const struct RelayOverview *short_take = rtm_wave(14, relay_files.revision, 3);
     assert(short_take && short_take->peaks[0] == 0x817f &&
            short_take->peaks[1] == RELAY_WAVE_EMPTY && short_take->peaks[40] == RELAY_WAVE_SILENT &&
            short_take->peaks[80] == 0xff00 && short_take->peaks[119] == RELAY_WAVE_EMPTY);
@@ -484,24 +483,26 @@ int main(int argc, char **argv)
         rev[s] = relay_files.revision;
     }
     for (unsigned s = 20; s < 20 + RELAY_WAVE_CACHED; ++s)
-        assert(rtm_wave(s, rev[s], N, 0, 5));
-    assert(!rtm_wave(12, main_revision, N, 0, 1));
-    const struct RelayOverview *kept = rtm_wave(20, rev[20], N, 0, 5);
+        assert(rtm_wave(s, rev[s], N));
+    assert(!rtm_wave(12, main_revision, N));
+    const struct RelayOverview *kept = rtm_wave(20, rev[20], N);
     assert(relay_file_start(RF_SCAN, 40, 40, 1, 0, 5));
     run();
     rev[40] = relay_files.revision;
-    assert(!rtm_wave(21, rev[21], N, 0, 5) && rtm_wave(20, rev[20], N, 0, 5) == kept &&
-           rtm_wave(40, rev[40], N, 0, 5));
-    const struct RelayOverview *again = rtm_wave(30, rev[30], N, 0, 5);
+    assert(!rtm_wave(21, rev[21], N) && rtm_wave(20, rev[20], N) == kept &&
+           rtm_wave(40, rev[40], N));
+    const struct RelayOverview *again = rtm_wave(30, rev[30], N);
     assert(relay_file_start(RF_SCAN, 30, 30, 1, 0, 5));
     run();
-    assert(rtm_wave(30, relay_files.revision, N, 0, 5) == again && rtm_wave(22, rev[22], N, 0, 5));
+    assert(rtm_wave(30, relay_files.revision, N) == again && rtm_wave(22, rev[22], N));
 
     const char *full = "RELAY/T02-0001/FULL";
     busy_write = 2;
     assert(relay_file_start(RF_SAVE, 1, 1, 1, 1, 5));
     run();
-    assert(relay_files.state == RF_SAVED && !dirty && nf == 4 && relay_files.overview.count == 3);
+    assert(relay_files.state == RF_SAVED && !dirty && nf == 4 && relay_files.overview_frames == N);
+    const struct RelayOverview *saved_wave = rtm_wave(1, relay_files.revision, N);
+    assert(saved_wave && saved_wave->peaks[55] == 0xaf2d && saved_wave->peaks[105] == 0xc700);
     assert(!strcmp(files[0].path, full) && files[0].used == 64 + N * 4 + 16);
     unsigned offset = 0;
     for (int i = 1; i < nf; i++) {

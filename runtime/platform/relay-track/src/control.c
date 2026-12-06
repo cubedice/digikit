@@ -265,7 +265,7 @@ void relay_ui_pass(void)
             tape_file_failed();
         if (last_file_state == RF_FAILED && relay_files.action != RF_SCAN)
             say(relay_files.error ? relay_files.error : "FILE FAILED");
-        if (!relay_files.overview.frames && relay_files.action != RF_SCAN &&
+        if (!relay_files.overview_frames && relay_files.action != RF_SCAN &&
             (last_file_state == RF_SAVED || last_file_state == RF_FAILED))
             scan_slot = 48;
     }
@@ -453,7 +453,7 @@ static const struct RelayOverview *current_wave(void)
 {
     if (track >= 16 || status[4] != track)
         return 0;
-    return rtm_wave(track, status[9], status[5], 0, 1);
+    return rtm_wave(track, status[9], status[5]);
 }
 static void preview_waveform(void)
 {
@@ -968,7 +968,7 @@ static void draw(u8 *view, u8 *b, unsigned values)
             live_track == track && live_frames == total &&
             ((writing && live_revision == status[9]) || (!o && live_revision + 1 == status[9]));
         if (!o && live && live_mode == 2)
-            o = rtm_wave(track, live_revision, live_frames, 0, 1);
+            o = rtm_wave(track, live_revision, live_frames);
         if (!o && !live)
             o = rtm_wave_pending(track, status[9], total);
         if (planned) {

@@ -72,14 +72,11 @@ void fxv_box(void *bitmap, int x, int y, int width, int height, int ink)
         for (int col = x; col < x + width; ++col)
             pixels[row][col] = ink < 0 ? !pixels[row][col] : ink;
 }
-const struct RelayOverview *rtm_wave(unsigned slot, unsigned revision, unsigned length,
-                                     unsigned hits, unsigned sens)
+const struct RelayOverview *rtm_wave(unsigned slot, unsigned revision, unsigned length)
 {
     (void)slot;
     (void)revision;
     (void)length;
-    (void)hits;
-    (void)sens;
     return 0;
 }
 const struct RelayOverview *rtm_wave_pending(unsigned slot, unsigned revision, unsigned length)
