@@ -441,6 +441,9 @@ starts the patched image in the browser core (screen and controls, no DSP audio 
 first `pnpm dev` in a fresh tree compiles the browser cores and takes several minutes. Use desktop Workbench or
 the native Patchkit CLI for system package setup and core-only recovery. The browser's firmware flow ends after the flash.
 
+Transfer reads `apps/web/public/modules/index.json` for prebuilt downloads. The gallery generator writes each package to
+`public/modules/<device>/<author>/<name>.dkm` and keeps the original flat URLs for their existing publishers.
+
 ## How it works
 
 ### Layers

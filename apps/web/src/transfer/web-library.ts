@@ -48,7 +48,7 @@ export function parsePorts(text: string): Record<string, ShippedFile[]> {
 }
 
 export interface Fetchers {
-  /** The bytes of a file under the site's modules folder (`<device>/<name>.dkm`, `index.json`). */
+  /** The bytes of a file under the site's modules folder (`<device>/<author>/<name>.dkm`, `index.json`). */
   bytes(path: string): Promise<Uint8Array>;
   /** The text of a file under it (`src/<author/name>/src/module.c`). */
   text(path: string): Promise<string>;
