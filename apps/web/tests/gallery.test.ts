@@ -9,7 +9,6 @@ import { parse } from 'smol-toml';
 import { test, vi } from 'vitest';
 import { patchedFileName } from '@digi/workbench-core/patch/patchkit-core.ts';
 import { SITE_DEVICES } from '../src/data/site-devices.mjs';
-import type { ShippedModule } from '../src/transfer/web-library.ts';
 import { manifestFiles, root, workDir } from './support/patchkit-env.ts';
 
 test('public module summaries are one short sentence', () => {
@@ -88,14 +87,16 @@ dynamic = true
     }
     const { shipModules } = await import('../scripts/gen-modules.mjs');
     mkdirSync(out, { recursive: true });
-    const { modules }: { modules: Pick<ShippedModule, 'id' | 'devices'>[] } = shipModules(out, repo);
+    const { modules } = shipModules(out, repo);
     assert.equal(modules.length, packs.size);
     for (const [id, bytes] of packs) {
       const file = `${device}/${id}.dkm`;
-      assert.deepEqual(modules.find((m) => m.id === id)?.devices[device], {
-        file,
-        size: bytes.length,
-        sha256: createHash('sha256').update(bytes).digest('hex'),
+      assert.deepEqual(modules.find((m) => m.id === id)?.devices, {
+        [device]: {
+          file,
+          size: bytes.length,
+          sha256: createHash('sha256').update(bytes).digest('hex'),
+        },
       });
       assert.deepEqual(readFileSync(join(out, file)), bytes);
     }

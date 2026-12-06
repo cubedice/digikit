@@ -7,10 +7,11 @@ hashed it. The gallery now batches by device and author, then publishes the
 catalog URL as `<device>/<author>/<name>.dkm`. A fixed filename-to-author
 map preserves each existing flat URL for its original publisher.
 
-The host regression packs three modules with the same name and verifies
-their bytes, hashes, and legacy alias ownership. The Transfer regression
-fetches two same-name modules and checks that an upgrade replaces the entry
-with the matching full ID. `pnpm nx:pilot run @digi/web:test-wasm` reads real
+The host regression packs pairs of modules with the same name in either
+author order and verifies their bytes, hashes, and legacy alias ownership.
+The Transfer regression fetches two same-name modules and checks that an
+upgrade replaces the entry with the matching full ID.
+`pnpm nx:pilot run @digi/web:test-wasm` reads real
 packages, verifies their hashes, and checks each package header against its
 catalog ID. A before-and-after comparison found identical bytes at all 25
 existing URLs and their qualified replacements.
