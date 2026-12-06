@@ -19,9 +19,23 @@ static void write16(uint8_t *p, unsigned value)
 
 static uint32_t checksum(const uint8_t *p, size_t n)
 {
+    const uint32_t prime = 16777619u;
     uint32_t hash = 2166136261u;
+    /* The fixed-width lock rows contain long zero runs. Four zero bytes
+     * multiply the FNV-1a state by the fourth power of the prime. */
+    for (; n >= 4; n -= 4, p += 4) {
+        uint32_t a = p[0], b = p[1], c = p[2], d = p[3];
+        if (a | b | c | d) {
+            hash = (hash ^ a) * prime;
+            hash = (hash ^ b) * prime;
+            hash = (hash ^ c) * prime;
+            hash = (hash ^ d) * prime;
+        } else {
+            hash *= prime * prime * prime * prime;
+        }
+    }
     while (n--)
-        hash = (hash ^ *p++) * 16777619u;
+        hash = (hash ^ *p++) * prime;
     return hash;
 }
 
@@ -32,11 +46,11 @@ static bool saved_track(const TkTrackConfig *config)
         config->selector_channel != -1 || config->build.type || config->build.key ||
         config->build.extension || config->build.inversion || tk_config_has_memories(config))
         return true;
-    TkTrackConfig defaults = tk_track_defaults();
+    TkParams defaults = tk_defaults();
     for (enum TkControl control = TK_CTL_ARP; control < TK_CONTROL_COUNT; ++control) {
         int actual, initial;
         tk_get_control(&config->params, control, &actual);
-        tk_get_control(&defaults.params, control, &initial);
+        tk_get_control(&defaults, control, &initial);
         if (actual != initial)
             return true;
     }
@@ -393,13 +407,12 @@ static bool seen_step(uint8_t *bitmap, unsigned index)
     return false;
 }
 
-static bool encode_step(const TkPatternStep *step, uint8_t *bytes)
+static bool encode_step(const TkTrackConfig *base, const TkPatternStep *step, uint8_t *bytes)
 {
-    TkTrackConfig base = {.params = tk_defaults()};
     TkParams ignored;
     TkRecipe other;
     const TkStepLocks *l = &step->locks;
-    if (!l->mask || !tk_resolve_step(&base, l, &ignored, &other))
+    if (!l->mask || !tk_resolve_step(base, l, &ignored, &other))
         return false;
     memset(bytes, 0, STEP_BYTES);
     write16(bytes, step->index);
@@ -418,55 +431,68 @@ static bool encode_step(const TkPatternStep *step, uint8_t *bytes)
     return true;
 }
 
-bool tk_pattern_encode(const TkPattern *pattern, uint8_t *data, size_t size)
+size_t tk_pattern_encode_into(const TkPattern *pattern, uint8_t *data, size_t capacity)
 {
-    if (!data || size != tk_pattern_encoded_size(pattern))
-        return false;
+    if (!data || capacity < HEADER)
+        return 0;
     /* An incomplete write carries no magic and cannot be read as a pattern. */
     memset(data, 0, HEADER);
     uint8_t *next = data + HEADER;
+    const uint8_t *end = data + capacity;
     unsigned track_bytes = pattern_track_bytes(pattern);
     uint16_t mask = saved_tracks(pattern);
     for (uint8_t track = 0; track < TK_TRACKS; ++track) {
         if (!(mask & (1u << track)))
             continue;
-        if (!tk_config_encode(&pattern->tracks[track], next, track_bytes) ||
+        if ((size_t)(end - next) < track_bytes ||
+            !tk_config_encode(&pattern->tracks[track], next, track_bytes) ||
             (pattern->tracks[track].helpers & (1u << track)))
-            return false;
+            return 0;
         next += track_bytes;
     }
     uint8_t seen[(TK_TRACKS * TK_STEPS) / 8] = {0};
     unsigned count = 0;
+    const TkTrackConfig base = {.params = tk_defaults()};
     for (unsigned i = 0; i < TK_LOCKED_STEPS; ++i) {
         const TkPatternStep *step = &pattern->steps[i];
         if (!step->index)
             continue;
-        if (seen_step(seen, step->index) || !encode_step(step, next))
-            return false;
+        if ((size_t)(end - next) < STEP_BYTES || seen_step(seen, step->index) ||
+            !encode_step(&base, step, next))
+            return 0;
         next += STEP_BYTES;
         ++count;
     }
     memset(seen, 0, sizeof seen);
     unsigned seeds = 0;
     for (unsigned i = 0; i < TK_RECORDED_STEPS; ++i) {
-        const TkPatternSeed *entry = &pattern->seeds[i];
-        if (!entry->index)
+        if (!pattern->seeds[i].index)
             continue;
-        if (seen_step(seen, entry->index) || entry->seed.length_ticks ||
-            !tk_seed_valid(&entry->seed))
-            return false;
-        next = encode_seed(entry, next);
+        /* The working-copy writer can be preempted by an edit. Size and write
+         * the same seed snapshot, then let the caller check its generation. */
+        TkPatternSeed entry = pattern->seeds[i];
+        if (seen_step(seen, entry.index) || entry.seed.length_ticks ||
+            !tk_seed_valid(&entry.seed) || (size_t)(end - next) < seed_bytes(&entry.seed))
+            return 0;
+        next = encode_seed(&entry, next);
         ++seeds;
     }
     data[4] = track_bytes == TK_CONFIG_BYTES ? 4 : track_bytes == TK_CONFIG_V3_BYTES ? 3 : 2;
     write16(data + 6, count);
     write16(data + SEED_COUNT, seeds);
     write16(data + TRACK_MASK, mask);
+    size_t size = (size_t)(next - data);
     uint32_t hash = checksum(data + LEGACY_HEADER, size - LEGACY_HEADER);
     write16(data + 8, hash >> 16);
     write16(data + 10, hash);
     memcpy(data, "TKPT", 4);
-    return true;
+    return size;
+}
+
+bool tk_pattern_encode(const TkPattern *pattern, uint8_t *data, size_t size)
+{
+    return data && size == tk_pattern_encoded_size(pattern) &&
+           tk_pattern_encode_into(pattern, data, size) == size;
 }
 
 static bool decode_step(TkPatternStep *step, const uint8_t *bytes)

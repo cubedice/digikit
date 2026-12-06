@@ -177,7 +177,12 @@ describeOn('dt2', 'core/rattle parameter locks beside CANOPY', () => {
         emulatedMs: 10_000,
         message: 'the stock project save returned from writing Temp',
       });
-      await ui.wait({ view: (now) => now.length <= open.length, withinMs: 10_000, what: 'the project save dialog closes' });
+      // The save task can remove its dialog while the emulator reads the view list.
+      await pollEmulated(session, () => ui.stack(), (stack) => stack.length > 0 && stack.length <= open.length, {
+        emulatedMs: 10_000,
+        message: 'the project save dialog closes',
+        retry: true,
+      });
 
       // Clear both locks (FX + PLAY with step 5 held), then reload the pattern from Temp.
       await r.tap('RECORD');

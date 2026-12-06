@@ -100,6 +100,8 @@ bool tk_service_capture_split(uint8_t track, const int32_t steps[2], TkStepAttac
  * adapter supplies project/pattern identity and owns the durable write.
  */
 size_t tk_pattern_encoded_size(const TkPattern *pattern);
+/* Bytes written, or zero on failure. A partial record has no TKPT marker. */
+size_t tk_pattern_encode_into(const TkPattern *pattern, uint8_t *data, size_t capacity);
 bool tk_pattern_encode(const TkPattern *pattern, uint8_t *data, size_t size);
 bool tk_pattern_decode(TkPattern *pattern, const uint8_t *data, size_t size);
 bool tk_service_init(void);

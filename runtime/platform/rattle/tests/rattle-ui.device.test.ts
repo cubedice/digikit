@@ -121,8 +121,8 @@ describeOn('dt2', 'core/rattle Track FX controls', () => {
         for (let i = 0; i < 80; i++) {
           const got = (await settings(track))[field];
           if (got === want) return;
-          const far = Math.abs(want - got) > 12;
-          await turn(encoder, (want > got ? 1 : -1) * (far ? 30 : 8));
+          const distance = Math.abs(want - got);
+          await turn(encoder, (want > got ? 1 : -1) * (distance > 12 ? 30 : distance > 4 ? 8 : 2));
         }
         throw new Error(`encoder ${encoder}: ${field} did not reach ${want} (${(await settings(track))[field]})`);
       };
