@@ -23,6 +23,13 @@ ip_dest_turn_lookup_hook:
     jsr     ip_dest_lookup
     jmp     ip_dest_turn_lookup_next
 
+    .globl ip_dest_midi_turn_lookup_hook
+ip_dest_midi_turn_lookup_hook:
+    move.l  %d0,-(%sp)
+    move.l  %a2,-(%sp)
+    jsr     ip_dest_lookup
+    jmp     ip_dest_midi_turn_lookup_next
+
 | The native iterator found the selected logical code at (A0). Write the
 | full native DEST value, then destroy the temporary vector as stock does.
     .globl ip_dest_turn_encode_hook
@@ -37,10 +44,23 @@ ip_dest_turn_encode_hook:
     addq.l  #4,%sp
     jmp     ip_dest_turn_return
 
-| The ordinary Sound setter consults its destination validator before
-| writing or preparing a trig lock. Recognize only the encoded CANOPY case.
-    .globl ip_dest_validate_hook
-ip_dest_validate_hook:
+    .globl ip_dest_midi_turn_encode_hook
+ip_dest_midi_turn_encode_hook:
+    move.l  0x14(%a6),-(%sp)
+    move.l  (%a0),-(%sp)
+    jsr     ip_dest_encode
+    lea     8(%sp),%sp
+    move.l  %d0,%d2
+    pea     -4(%a6)
+    jsr     ip_dest_vector_release
+    addq.l  #4,%sp
+    jmp     ip_dest_midi_turn_return
+
+| Both setters consult their class's destination validator before writing
+| or preparing a trig lock. Return through the class's stock entry on a miss.
+    .macro validate_hook entry, tail
+    .globl \entry
+\entry:
     move.l  12(%sp),-(%sp)
     move.l  12(%sp),-(%sp)
     move.l  12(%sp),-(%sp)
@@ -49,7 +69,11 @@ ip_dest_validate_hook:
     tst.l   %d0
     beq.s   1f
     rts
-1:  jmp     ip_dest_validate_tail
+1:  jmp     \tail
+    .endm
+
+    validate_hook ip_dest_validate_hook, ip_dest_validate_tail
+    validate_hook ip_dest_midi_validate_hook, ip_dest_midi_validate_tail
 
 | The grouped picker receives the raw value (including a held trig value).
 | Stage the original selection, which is committed only at construction.

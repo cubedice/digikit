@@ -36,6 +36,7 @@ sources = [
     "../../../runtime/platform/track-keyboard/src/track-canopy.c",
     "../../../runtime/platform/track-keyboard/src/track-service.c",
     "../../../runtime/platform/track-keyboard/src/track-runtime.c",
+    "../../../runtime/platform/track-keyboard/src/track-mod.c",
     "../../../runtime/platform/track-keyboard/src/track-native.c",
     "../../../runtime/platform/track-keyboard/src/track-native-fw.c",
     "../../../runtime/platform/track-keyboard/src/trig-view.c",
@@ -67,6 +68,8 @@ tk_trig_stock_turn = "cf.page.site.track_trig_stock_turn"
 tk_trig_stock_parameter = "cf.page.site.track_trig_stock_parameter"
 tk_fw_project = "cf.project.fn.singleton"
 tk_fw_active_kit = "cf.project.fn.active_kit"
+tk_mod_audio_lfo_literal = "cf.track_keys.site.mod_audio_lfo_literal"
+tk_mod_midi_lfo_literal = "cf.track_keys.site.mod_midi_lfo_literal"
 tk_fw_track_type = "cf.project.fn.track_type"
 tk_fw_audio_dispatch = "cf.track_keys.fn.audio_dispatch"
 tk_pool_fw_audio_queue = "cf.track_keys.fn.audio_queue_head"

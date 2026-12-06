@@ -165,6 +165,18 @@ playing from external MIDI. Recall while holding a root to revoice it
 and capture the change during live recording. Tap the active pad again
 to return to BUILD. The slots are saved with the track's pattern settings.
 
+On the stock **MOD** page, assign an LFO's **DEST** to **Chord Memory**
+or **Key**. Chord Memory steps through BUILD and M1–M4 relative to the
+selected slot. An empty slot falls back to the saved selection. Key moves
+the BUILD tonic in semitones and preserves major or minor. KEY OFF and
+recalled chord intervals are unaffected by Key modulation. Use **DEPTH**
+to set the range and direction. LFOs assigned to the same destination
+combine before the result is rounded.
+
+Held BUILD chords revoice as the destination changes. Sequenced BUILD
+chords take the new setting at their next trig. Modulation leaves the
+saved slot, key and previously recorded chord notes intact.
+
 Stock sample tracks use individually gated voices for live BUILD. If a
 four-note revoicing moves the stock voice, three held notes can retain
 its envelope. An available helper plays the replacement pitch. When

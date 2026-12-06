@@ -6,7 +6,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "2ebc8a7cd71e8c78c146a577717fe905", offset = 0xa0, len = 6 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Before sorting the native destination vector, add the current CANOPY voice's logical parameter descriptors. A3 owns the vector and A5 is its parameter set."
 
 [[hook]]
@@ -18,7 +18,7 @@ mode = "before"
 regs = { in = ["a3", "a5"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
 context = "ui"
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Before sorting the native destination vector, add the current CANOPY voice's logical parameter descriptors. A3 owns the vector and A5 is its parameter set."
 
 [[site]]
@@ -27,7 +27,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "3dd59c3f5d631824402c26ae4efa5bd7", ordinal = 0, offset = 0x1a, len = 14 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Resolve the live DEST word to its parameter descriptor before walking the list. D0 contains the unshifted word and A2 the parameter set."
 
 [[hook]]
@@ -39,7 +39,7 @@ mode = "replace"
 regs = { in = ["d0", "a2"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
 context = "ui"
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Resolve the live DEST word to its parameter descriptor before walking the list. D0 contains the unshifted word and A2 the parameter set."
 
 [[site]]
@@ -48,7 +48,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "3dd59c3f5d631824402c26ae4efa5bd7", ordinal = 0, offset = 0x90, len = 26 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Convert the iterator's chosen descriptor into a complete DEST word. A0 points to the chosen descriptor and A6 identifies the LFO mask."
 
 [[hook]]
@@ -60,7 +60,7 @@ mode = "replace"
 regs = { in = ["a0", "a6"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
 context = "ui"
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Convert the iterator's chosen descriptor into a complete DEST word. A0 points to the chosen descriptor and A6 identifies the LFO mask."
 
 [[site]]
@@ -69,7 +69,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "53e47eb6d1b1a0a04d14bea3a1732bc4", ordinal = 0, offset = 0x0, len = 8 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "At SoundParameterSet's destination validator, recognize a CANOPY destination carrying a stable target in the low byte."
 
 [[hook]]
@@ -81,7 +81,7 @@ mode = "before"
 regs = { in = [], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
 context = "ui"
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "At SoundParameterSet's destination validator, recognize a CANOPY destination carrying a stable target in the low byte."
 
 [[site]]
@@ -90,7 +90,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "34cb127c9cdf4ae8e568bf0764c2c26e", offset = 0x84, len = 34 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Use the complete DEST word to select the current popup row and remember the raw value for cancellation. D0 has the raw selector and D3 the DEST parameter."
 
 [[hook]]
@@ -102,7 +102,7 @@ mode = "replace"
 regs = { in = ["d0", "d3", "a2", "a3", "a6"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
 context = "ui"
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Use the complete DEST word to select the current popup row and remember the raw value for cancellation. D0 has the raw selector and D3 the DEST parameter."
 
 [[site]]
@@ -111,7 +111,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "34cb127c9cdf4ae8e568bf0764c2c26e", offset = 0x24a, len = 6 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Commit the popup's opening value on the branch that constructs a new grouped destination view."
 
 [[hook]]
@@ -123,7 +123,7 @@ mode = "replace"
 regs = { in = [], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
 context = "ui"
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Commit the popup's opening value on the branch that constructs a new grouped destination view."
 
 [[site]]
@@ -132,7 +132,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "3e7e4a44f875df6ff6276afa6c35629c", offset = 0xe, len = 26 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Restore the original popup selector through the stock setter. A2 points to its native parameter and track context."
 
 [[hook]]
@@ -144,7 +144,7 @@ mode = "replace"
 regs = { in = ["a2", "d2"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
 context = "ui"
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Restore the original popup selector through the stock setter. A2 points to its native parameter and track context."
 
 [[site]]
@@ -153,7 +153,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "0a98aefed6d3aa872a815441d23ef350", offset = 0x48, len = 14 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Resolve the full DEST word for the current MOD encoder cell. D0 is the raw word and A2 the parameter set."
 
 [[hook]]
@@ -165,7 +165,7 @@ mode = "replace"
 regs = { in = ["d0", "a2"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
 context = "ui"
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Resolve the full DEST word for the current MOD encoder cell. D0 is the raw word and A2 the parameter set."
 
 [[site]]
@@ -174,7 +174,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "fb8df0baf1771fd05dda816fbd548aac", offset = 0x42, len = 12 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Find the current descriptor for FUNC plus DEST group jumps using the full raw word."
 
 [[hook]]
@@ -186,7 +186,7 @@ mode = "replace"
 regs = { in = ["a2", "a6"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
 context = "ui"
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Find the current descriptor for FUNC plus DEST group jumps using the full raw word."
 
 [[site]]
@@ -195,7 +195,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "fb8df0baf1771fd05dda816fbd548aac", offset = 0x1a0, len = 14 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Encode a group jump's chosen descriptor as a full DEST word. A0 points to the descriptor and A6 holds the LFO mask."
 
 [[hook]]
@@ -207,7 +207,7 @@ mode = "replace"
 regs = { in = ["a0", "a6"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
 context = "ui"
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Encode a group jump's chosen descriptor as a full DEST word. A0 points to the descriptor and A6 holds the LFO mask."
 
 [[site]]
@@ -216,7 +216,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "fb8df0baf1771fd05dda816fbd548aac", offset = 0x140, len = 8 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Keep the original full DEST word when a group jump cannot move farther."
 
 [[hook]]
@@ -228,7 +228,7 @@ mode = "replace"
 regs = { in = ["a6"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
 context = "ui"
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Keep the original full DEST word when a group jump cannot move farther."
 
 [[site]]
@@ -237,7 +237,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "2f5c230d1f2850085a8499aa99b7a461", offset = 0x104, len = 18 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Encode the destination chosen by the stock parameter randomizer. A0 points to the logical-parameter vector and D3 is its chosen index."
 
 [[hook]]
@@ -249,7 +249,7 @@ mode = "replace"
 regs = { in = ["a0", "a6", "d2", "d3"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
 context = "ui"
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Encode the destination chosen by the stock parameter randomizer. A0 points to the logical-parameter vector and D3 is its chosen index."
 
 [[site]]
@@ -258,7 +258,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "3dd59c3f5d631824402c26ae4efa5bd7", ordinal = 0, offset = 0xac, len = 2 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "The stock DEST encoder iterator's common epilogue."
 
 [[site]]
@@ -267,7 +267,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "fb8df0baf1771fd05dda816fbd548aac", offset = 0x1de, len = 2 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "The stock FUNC plus DEST group iterator's shared-vector cleanup."
 
 [[site]]
@@ -276,7 +276,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "2f5c230d1f2850085a8499aa99b7a461", offset = 0x118, len = 2 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "The stock parameter randomizer's shared-vector cleanup."
 
 [[fn]]
@@ -285,7 +285,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "b8c04ea25d7d69a7e61ca25287842671", offset = 0x0, len = 2 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "SoundParameterSet virtual method 20, which maps a native mirror to the parameter descriptor for the Sound."
 
 [[fn]]
@@ -294,7 +294,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "55585a0413fb97a6aa4a8034a9d6a322", offset = 0x0, len = 2 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Map a logical parameter descriptor to its native Sound-array mirror."
 
 [[fn]]
@@ -303,7 +303,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "928fb4d8f45cac5280f7c31bd8e0607b", ordinal = 1, offset = 0x0, len = 2 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Push a logical parameter descriptor into a native vector, growing the allocation when needed."
 
 [[fn]]
@@ -312,7 +312,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "0954f69b11d0dbb94c5a49d17e143a3f", offset = 0x0, len = 2 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Release the stock shared ownership of a temporary descriptor vector."
 
 [[fn]]
@@ -321,7 +321,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "eb96ab663c1866d59199004e8e4d76fd", offset = 0x0, len = 2 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Test whether the native destination view's weak pointer is empty."
 
 [[fn]]
@@ -330,7 +330,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "1ccf6692f33e80ddffd64a46eb0ee82b", offset = 0x0, len = 2 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "Construct the stock shared grouped modulation destination popup."
 
 [[site]]
@@ -339,7 +339,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "3dd59c3f5d631824402c26ae4efa5bd7", ordinal = 0, offset = 0x28, len = 2 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "The native MOD turn lookup continuation after resolving the complete selector word."
 
 [[site]]
@@ -348,7 +348,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "34cb127c9cdf4ae8e568bf0764c2c26e", offset = 0xa6, len = 2 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "The native MOD popup lookup continuation after resolving the complete selector word."
 
 [[site]]
@@ -357,7 +357,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "3e7e4a44f875df6ff6276afa6c35629c", offset = 0x28, len = 2 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "The native MOD cancel continuation after resolving the complete selector word."
 
 [[site]]
@@ -366,7 +366,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "0a98aefed6d3aa872a815441d23ef350", offset = 0x56, len = 2 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "The native MOD label lookup continuation after resolving the complete selector word."
 
 [[site]]
@@ -375,5 +375,97 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_func", hash = "fb8df0baf1771fd05dda816fbd548aac", offset = 0x4e, len = 2 }
 mark = "D"
-users = ["core/instrument-play"]
+users = ["core/mod-destinations"]
 doc = "The native MOD group lookup continuation after resolving the complete selector word."
+
+# The MIDI subclass has its own validator and copy of the DEST iterator.
+
+[[fn]]
+name = "cf.lfo.fn.keyboard_midi_dest_map"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_vtable_slot", class = "MidiParameterSet", slot = 20, offset = 0, len = 2 }
+mark = "D"
+users = ["core/mod-destinations"]
+doc = "Identify the native MIDI parameter set by its modulation mirror lookup."
+
+[[site]]
+name = "cf.lfo.site.keyboard_midi_dest_validate"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_vtable_slot", class = "MidiParameterSet", slot = 9, offset = 0, len = 8 }
+mark = "D"
+users = ["core/mod-destinations"]
+doc = "MIDI destination validator. Track keyboard selectors use an explicit low byte."
+
+[[hook]]
+name = "cf.lfo.hook.keyboard_midi_dest_validate"
+site = "cf.lfo.site.keyboard_midi_dest_validate"
+cpu = "cf"
+devices = ["dt2"]
+mode = "before"
+regs = { in = [], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+context = "ui"
+mark = "D"
+users = ["core/mod-destinations"]
+doc = "Accept a track keyboard selector on either native MIDI LFO and otherwise run the stock validator."
+
+[[site]]
+name = "cf.lfo.site.keyboard_midi_dest_turn_lookup"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "3dd59c3f5d631824402c26ae4efa5bd7", ordinal = 2, offset = 0x1a, len = 14 }
+mark = "D"
+users = ["core/mod-destinations"]
+doc = "The MIDI DEST iterator has the unshifted selector in D0 and the MIDI parameter set in A2."
+
+[[hook]]
+name = "cf.lfo.hook.keyboard_midi_dest_turn_lookup"
+site = "cf.lfo.site.keyboard_midi_dest_turn_lookup"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = ["d0", "a2"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+context = "ui"
+mark = "D"
+users = ["core/mod-destinations"]
+doc = "Resolve the complete MIDI LFO destination before walking its list."
+
+[[site]]
+name = "cf.lfo.site.keyboard_midi_dest_turn_encode"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "3dd59c3f5d631824402c26ae4efa5bd7", ordinal = 2, offset = 0x90, len = 26 }
+mark = "D"
+users = ["core/mod-destinations"]
+doc = "The MIDI DEST iterator's descriptor is at (A0), with the native frame in A6."
+
+[[hook]]
+name = "cf.lfo.hook.keyboard_midi_dest_turn_encode"
+site = "cf.lfo.site.keyboard_midi_dest_turn_encode"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = ["a0", "a6"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+context = "ui"
+mark = "D"
+users = ["core/mod-destinations"]
+doc = "Return the complete MIDI LFO destination after freeing the temporary descriptor vector."
+
+[[site]]
+name = "cf.lfo.site.keyboard_midi_dest_turn_lookup_next"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "3dd59c3f5d631824402c26ae4efa5bd7", ordinal = 2, offset = 0x28, len = 2 }
+mark = "D"
+users = ["core/mod-destinations"]
+doc = "Resume the MIDI DEST iterator after resolving the descriptor."
+
+[[site]]
+name = "cf.lfo.site.keyboard_midi_dest_turn_return"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "3dd59c3f5d631824402c26ae4efa5bd7", ordinal = 2, offset = 0xac, len = 2 }
+mark = "D"
+users = ["core/mod-destinations"]
+doc = "The MIDI DEST iterator's common epilogue."

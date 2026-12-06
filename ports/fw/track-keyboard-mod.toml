@@ -1,0 +1,98 @@
+# Track Keyboard's two note-generation destinations use the stock oscillator,
+# fade, depth and trigger modes without writing to any stock parameter.
+
+[[site]]
+name = "cf.track_keys.site.mod_audio_destination"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "b121ea94a360f3ab5670cbda5f32a501", offset = 0x296, len = 16 }
+mark = "D"
+users = ["core/track-keyboard"]
+doc = "The audio LFO tick decodes the destination in A3. D0 holds the oscillator with fade applied. A2 names its state and A5 the smoothed row."
+
+[[hook]]
+name = "cf.track_keys.hook.mod_audio_destination"
+site = "cf.track_keys.site.mod_audio_destination"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = ["d0", "a2", "a3"], clobbers = ["d0", "d1", "d2", "d7", "ccr"] }
+context = "interrupt"
+mark = "D"
+users = ["core/track-keyboard"]
+doc = "Keep the signed sample for a keyboard selector in the LFO state and skip the stock parameter write."
+
+[[site]]
+name = "cf.track_keys.site.mod_audio_apply"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "b121ea94a360f3ab5670cbda5f32a501", offset = 0x2a6, len = 4 }
+mark = "D"
+users = ["core/track-keyboard"]
+doc = "The audio LFO loop applies the stock depth and adds the result to its destination parameter."
+
+[[site]]
+name = "cf.track_keys.site.mod_audio_tail"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "b121ea94a360f3ab5670cbda5f32a501", offset = 0x2da, len = 2 }
+mark = "D"
+users = ["core/track-keyboard"]
+doc = "Continue the audio LFO loop after the destination write."
+
+[[site]]
+name = "cf.track_keys.site.mod_audio_lfo_literal"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "b121ea94a360f3ab5670cbda5f32a501", offset = 0x0e, len = 4 }
+mark = "D"
+users = ["core/services/track-keyboard"]
+doc = "The audio LFO tick starts with the address of track one's LFO 3 phase. LFO 1 state begins 0x74 bytes earlier."
+
+[[site]]
+name = "cf.track_keys.site.mod_midi_destination"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "21e1bf77112e0e09a5971262fa313b11", offset = 0x2bc, len = 16 }
+mark = "D"
+users = ["core/track-keyboard"]
+doc = "The MIDI LFO evaluator decodes the destination at 0x28(A4). D0 holds the oscillator with fade applied and A2 names its state window."
+
+[[hook]]
+name = "cf.track_keys.hook.mod_midi_destination"
+site = "cf.track_keys.site.mod_midi_destination"
+cpu = "cf"
+devices = ["dt2"]
+mode = "replace"
+regs = { in = ["d0", "a2", "a4"], clobbers = ["d0", "d1", "d2", "d3", "d6", "ccr"] }
+context = "above_ui"
+mark = "D"
+users = ["core/track-keyboard"]
+doc = "Keep the signed sample for a keyboard selector in the LFO state with a negative destination tag, rejected by the native CC sender."
+
+[[site]]
+name = "cf.track_keys.site.mod_midi_apply"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "21e1bf77112e0e09a5971262fa313b11", offset = 0x2cc, len = 4 }
+mark = "D"
+users = ["core/track-keyboard"]
+doc = "The MIDI LFO loop starts applying a stock destination after validating its index."
+
+[[site]]
+name = "cf.track_keys.site.mod_midi_tail"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "21e1bf77112e0e09a5971262fa313b11", offset = 0x312, len = 2 }
+mark = "D"
+users = ["core/track-keyboard"]
+doc = "Continue the MIDI LFO loop after the destination write."
+
+[[site]]
+name = "cf.track_keys.site.mod_midi_lfo_literal"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "21e1bf77112e0e09a5971262fa313b11", offset = 0x4c, len = 4 }
+mark = "D"
+users = ["core/services/track-keyboard"]
+doc = "Base address of the MIDI LFO states. Each track uses three 0x28-byte states in LFO order."

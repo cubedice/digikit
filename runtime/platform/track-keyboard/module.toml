@@ -9,7 +9,7 @@ author = "digikit"
 status = "stable"
 summary = "Track keyboard, arpeggiator and TRIG pages for every audio and MIDI track; CANOPY tracks join in while CANOPY is loaded. Its player runs from services/track-keyboard.dks."
 ports = ["dt2-1.17"]
-requires = ["core/runtime", "core/pattern-position", "core/ui", "core/keyboard-panel", "core/copy-watch", "core/midi-events", "core/relay-input", "core/fxview"]
+requires = ["core/runtime", "core/pattern-position", "core/ui", "core/keyboard-panel", "core/copy-watch", "core/midi-events", "core/relay-input", "core/fxview", "core/mod-destinations"]
 # Its player, pages and MIDI paths run from services/track-keyboard.dks (docs/plans/fork-image-diet.md section 9.2): a module
 # that requires it needs the file.
 served_by = "track-keyboard"
@@ -52,7 +52,7 @@ path = "build/track-keyboard.dko.json"
 optional = ["rtm_is_type", "cp_valid", "ilp_event_pair", "instrument_lock_source", "instrument_locked_sound", "instrument_src_track_keyboard", "instrument_track_keyboard_lanes", "instrument_track_keyboard_legacy", "instrument_track_keyboard_locked_note", "instrument_track_keyboard_controller", "instrument_track_owned", "ip_glide_live_event", "rattle_lock_entry", "rattle_lock_load"]
 sources = ["src/track-valid.c", "src/track-config.c", "src/track-pattern.c", "src/track-pattern-fw.c", "src/track-record.c", "src/track-pattern-hooks.s",
   "src/track-step-hooks.s", "src/track-midi-hooks.s", "src/track-sequence-hooks.s",
-  "src/track-timeline.c", "src/track-step-keys.c", "src/track-keyboard.c", "src/track-pool.c", "src/track-pool-fw.c", "src/track-pool-hooks.s", "src/trig-title.s", "src/image.c", "src/seam.s", "src/seam-table.s",
+  "src/track-timeline.c", "src/track-step-keys.c", "src/track-keyboard.c", "src/track-pool.c", "src/track-pool-fw.c", "src/track-pool-hooks.s", "src/trig-title.s", "src/image.c", "src/seam.s", "src/seam-table.s", "src/track-mod.s", "src/track-mod-save.s",
   "src/track-fill.s"]
 place = "cf.expansion"
 devices = ["dt2"]
@@ -71,6 +71,12 @@ tk_trig_stock_parameter = "cf.page.site.track_trig_stock_parameter"
 tk_fw_project = "cf.project.fn.singleton"
 tk_fw_alloc = "cf.mem.fn.new"
 tk_fw_free = "cf.mem.fn.free"
+tk_mod_audio_resume = "cf.track_keys.site.mod_audio_apply"
+tk_mod_audio_tail = "cf.track_keys.site.mod_audio_tail"
+tk_mod_midi_resume = "cf.track_keys.site.mod_midi_apply"
+tk_mod_midi_tail = "cf.track_keys.site.mod_midi_tail"
+tk_mod_sound_load_resume = "cf.track_keys.site.mod_sound_load_done"
+tk_mod_sound_save_resume = "cf.track_keys.site.mod_sound_save_done"
 tk_pool_stock_dispatch_resume = "hook.cf.track_keys.site.audio_dispatch_entry.return"
 tk_midi_wire_on_resume = "cf.track_keys.site.wire_on_resume"
 tk_midi_wire_off_resume = "cf.track_keys.site.wire_off_resume"
@@ -149,6 +155,26 @@ op = "write"
 anchor = "cf.page.site.track_trig_turn_interface_slot"
 value = "tk_trig_turn_interface"
 width = 4
+
+[[op]]
+op = "hook"
+hook = "cf.track_keys.hook.mod_audio_destination"
+to = "tk_mod_audio"
+
+[[op]]
+op = "hook"
+hook = "cf.track_keys.hook.mod_midi_destination"
+to = "tk_mod_midi"
+
+[[op]]
+op = "hook"
+hook = "cf.track_keys.hook.mod_sound_load"
+to = "tk_mod_sound_load"
+
+[[op]]
+op = "hook"
+hook = "cf.track_keys.hook.mod_sound_save"
+to = "tk_mod_sound_save"
 
 [[op]]
 op = "hook"

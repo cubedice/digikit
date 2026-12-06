@@ -1,13 +1,21 @@
 #include <stdint.h>
 
-#include "src-mod.h"
+#include "keyboard-mod-dest.h"
+#include "canopy-mod-dest.h"
 
 typedef uint32_t (*ParamLookup)(const void *, uint32_t);
 typedef const void *(*SoundLookup)(const void *);
 
 extern uint32_t ip_dest_stock_map(const void *set, uint32_t mirror);
+extern uint32_t ip_dest_midi_map(const void *set, uint32_t mirror);
 extern uint32_t ip_dest_mirror(uint32_t code);
 extern void ip_dest_vector_push(void *vector, const uint32_t *code);
+extern const uint8_t ip_mod_chord_memory, ip_mod_key;
+extern volatile const uintptr_t tk_vec __asm__("slot.tk_vec") __attribute__((weak));
+extern uint32_t instrument_mod_sound_family(const void *native_sound) __attribute__((weak));
+extern uint32_t instrument_mod_code(uint32_t target) __attribute__((weak));
+extern uint32_t instrument_mod_target(uint32_t code) __attribute__((weak));
+extern int instrument_mod_available(uint32_t family, uint32_t target) __attribute__((weak));
 
 typedef struct {
     uint32_t *begin;
@@ -45,6 +53,40 @@ static const void *sound_of(const void *set)
     return ((SoundLookup)table[10])(object);
 }
 
+static uint32_t canopy_dest_family(const void *sound)
+{
+    if (!sound || !instrument_mod_sound_family || !instrument_mod_target ||
+        !instrument_mod_available || !instrument_mod_code)
+        return UINT32_MAX;
+    return instrument_mod_sound_family(sound);
+}
+
+static int keyboard_dest_available(const void *set, uint32_t lfo)
+{
+    if (lfo >= IM_LFOS || !&tk_vec || !tk_vec)
+        return 0;
+    ParamLookup lookup = mirror_lookup(set);
+    return lookup == ip_dest_stock_map || (lookup == ip_dest_midi_map && lfo < 2);
+}
+
+static uint32_t keyboard_dest_code(uint32_t raw)
+{
+    if (raw == TK_MOD_DEST_CHORD_MEMORY)
+        return (uint32_t)(uintptr_t)&ip_mod_chord_memory;
+    if (raw == TK_MOD_DEST_KEY)
+        return (uint32_t)(uintptr_t)&ip_mod_key;
+    return 0;
+}
+
+static uint32_t keyboard_dest_raw(uint32_t code)
+{
+    if (code == keyboard_dest_code(TK_MOD_DEST_CHORD_MEMORY))
+        return TK_MOD_DEST_CHORD_MEMORY;
+    if (code == keyboard_dest_code(TK_MOD_DEST_KEY))
+        return TK_MOD_DEST_KEY;
+    return 0;
+}
+
 static uint32_t lfo_for_mask(uint32_t mask)
 {
     switch (mask) {
@@ -75,10 +117,18 @@ static uint32_t lfo_for_descriptor(uint32_t descriptor)
 
 void ip_dest_append(DestVector *vector, const void *set, uint32_t mask)
 {
-    if (lfo_for_mask(mask) == IM_LFOS)
+    uint32_t lfo = lfo_for_mask(mask);
+    if (lfo == IM_LFOS)
         return;
+    if (keyboard_dest_available(set, lfo)) {
+        uint32_t code = keyboard_dest_code(TK_MOD_DEST_CHORD_MEMORY);
+        ip_dest_vector_push(vector, &code);
+        code = keyboard_dest_code(TK_MOD_DEST_KEY);
+        ip_dest_vector_push(vector, &code);
+    }
+
     const void *sound = sound_of(set);
-    uint32_t family = sound ? instrument_mod_sound_family(sound) : UINT32_MAX;
+    uint32_t family = canopy_dest_family(sound);
     if (family == UINT32_MAX)
         return;
 
@@ -101,10 +151,13 @@ void ip_dest_append(DestVector *vector, const void *set, uint32_t mask)
 uint32_t ip_dest_lookup(const void *set, uint32_t raw)
 {
     uint32_t mirror = (uint32_t)((int32_t)raw >> 8);
+    uint32_t keyboard = keyboard_dest_code(raw);
+    if (keyboard && keyboard_dest_available(set, 0))
+        return keyboard;
     uint32_t target = raw & 0xffu;
     if (target && target < IM_TARGET_COUNT && mirror - IM_CARRIER_FIRST < IM_LFOS) {
         const void *sound = sound_of(set);
-        uint32_t family = sound ? instrument_mod_sound_family(sound) : UINT32_MAX;
+        uint32_t family = canopy_dest_family(sound);
         if (family != UINT32_MAX) {
             if (!instrument_mod_available(family, target))
                 return mirror_lookup(set)(set, 0);
@@ -118,7 +171,10 @@ uint32_t ip_dest_lookup(const void *set, uint32_t raw)
 
 static uint32_t encode(uint32_t code, uint32_t lfo)
 {
-    uint32_t target = instrument_mod_target(code);
+    uint32_t keyboard = keyboard_dest_raw(code);
+    if (keyboard && lfo < IM_LFOS)
+        return keyboard;
+    uint32_t target = instrument_mod_target ? instrument_mod_target(code) : 0;
     if (target && lfo < IM_LFOS)
         return ((IM_CARRIER_FIRST + lfo) << 8) | target;
     return ip_dest_mirror(code) << 8;
@@ -137,36 +193,39 @@ uint32_t ip_dest_encode_parameter(uint32_t code, uint32_t descriptor)
 uint32_t ip_dest_valid(const void *set, uint32_t descriptor, uint32_t raw)
 {
     uint32_t lfo = lfo_for_descriptor(descriptor);
+    if (keyboard_dest_code(raw))
+        return keyboard_dest_available(set, lfo);
     uint32_t target = raw & 0xffu;
     if (lfo == IM_LFOS || (raw >> 8) != IM_CARRIER_FIRST + lfo || !target ||
         target >= IM_TARGET_COUNT)
         return 0;
     const void *sound = sound_of(set);
-    return sound && instrument_mod_sound_family(sound) != UINT32_MAX && instrument_mod_code(target);
+    return canopy_dest_family(sound) != UINT32_MAX && instrument_mod_code(target);
 }
 
 uint32_t ip_dest_open(const void *set, uint32_t raw, uint32_t descriptor, uint32_t track)
 {
-    const void *sound = lfo_for_descriptor(descriptor) < IM_LFOS ? sound_of(set) : 0;
-    if (sound && instrument_mod_sound_family(sound) != UINT32_MAX)
+    uint32_t lfo = lfo_for_descriptor(descriptor);
+    const void *sound = lfo < IM_LFOS ? sound_of(set) : 0;
+    if (keyboard_dest_available(set, lfo) || canopy_dest_family(sound) != UINT32_MAX)
         pending = (DestSelection){set, sound, descriptor, track, raw};
     else
-        pending.sound = 0;
+        pending.set = 0;
     return ip_dest_lookup(set, raw);
 }
 
 void ip_dest_opened(void)
 {
     original = pending;
-    pending.sound = 0;
+    pending.set = 0;
 }
 
 uint32_t ip_dest_cancel_raw(const uint32_t *context, uint32_t original_code)
 {
     const void *set = (const void *)(uintptr_t)context[2];
-    if (original.sound && original.set == set && original.track == context[1] &&
+    if (original.set && original.set == set && original.track == context[1] &&
         original.descriptor == context[0] && original.sound == sound_of(set)) {
-        original.sound = 0;
+        original.set = 0;
         return original.raw;
     }
     return ip_dest_mirror(original_code) << 8;

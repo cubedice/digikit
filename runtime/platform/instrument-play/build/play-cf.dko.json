@@ -46,184 +46,135 @@
   },
   {
    "addend": 0,
-   "offset": 374,
+   "offset": 358,
    "section": ".text",
-   "symbol": "ip_dest_append",
+   "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 392,
+   "offset": 372,
    "section": ".text",
-   "symbol": "ip_dest_append_tail",
+   "symbol": "ip_mod_carrier_absent",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 402,
+   "offset": 378,
    "section": ".text",
-   "symbol": "ip_dest_lookup",
+   "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 408,
+   "offset": 396,
    "section": ".text",
-   "symbol": "ip_dest_turn_lookup_next",
+   "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 420,
+   "offset": 414,
    "section": ".text",
-   "symbol": "ip_dest_encode",
+   "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 436,
+   "offset": 434,
    "section": ".text",
-   "symbol": "ip_dest_vector_release",
+   "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 444,
+   "offset": 452,
    "section": ".text",
-   "symbol": "ip_dest_turn_return",
+   "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 462,
+   "offset": 470,
    "section": ".text",
-   "symbol": "ip_dest_valid",
+   "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 478,
+   "offset": 490,
    "section": ".text",
-   "symbol": "ip_dest_validate_tail",
+   "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 496,
+   "offset": 510,
    "section": ".text",
-   "symbol": "ip_dest_weak_empty",
+   "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 514,
+   "offset": 528,
    "section": ".text",
-   "symbol": "ip_dest_open",
+   "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 522,
+   "offset": 544,
    "section": ".text",
-   "symbol": "ip_dest_popup_lookup_next",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 536,
-   "section": ".text",
-   "symbol": "ip_dest_opened",
+   "symbol": "ip_mod_param_absent",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 550,
    "section": ".text",
-   "symbol": "ip_dest_popup_construct_stock",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 556,
-   "section": ".text",
-   "symbol": "ip_dest_popup_construct_next",
+   "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 568,
    "section": ".text",
-   "symbol": "ip_dest_cancel_raw",
+   "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 590,
+   "offset": 588,
    "section": ".text",
-   "symbol": "ip_dest_cancel_next",
+   "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 600,
+   "offset": 608,
    "section": ".text",
-   "symbol": "ip_dest_lookup",
+   "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 606,
+   "offset": 626,
    "section": ".text",
-   "symbol": "ip_dest_label_lookup_next",
+   "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 618,
+   "offset": 646,
    "section": ".text",
-   "symbol": "ip_dest_lookup",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 624,
-   "section": ".text",
-   "symbol": "ip_dest_group_lookup_next",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 636,
-   "section": ".text",
-   "symbol": "ip_dest_encode",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 644,
-   "section": ".text",
-   "symbol": "ip_dest_group_return",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 654,
-   "section": ".text",
-   "symbol": "ip_dest_group_return",
+   "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 666,
    "section": ".text",
-   "symbol": "ip_dest_encode_parameter",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 678,
-   "section": ".text",
-   "symbol": "ip_dest_random_return",
+   "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
@@ -235,13 +186,6 @@
   },
   {
    "addend": 0,
-   "offset": 700,
-   "section": ".text",
-   "symbol": "ip_mod_carrier_absent",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
    "offset": 706,
    "section": ".text",
    "symbol": "slot.instrument_vec",
@@ -249,79 +193,107 @@
   },
   {
    "addend": 0,
-   "offset": 724,
+   "offset": 726,
    "section": ".text",
    "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 742,
+   "offset": 746,
    "section": ".text",
    "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 762,
+   "offset": 766,
    "section": ".text",
    "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 780,
+   "offset": 784,
    "section": ".text",
    "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 798,
+   "offset": 800,
+   "section": ".text",
+   "symbol": "ip_src_stock_attach",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 806,
    "section": ".text",
    "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 818,
+   "offset": 822,
+   "section": ".text",
+   "symbol": "ip_src_stock_detach",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 828,
    "section": ".text",
    "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 838,
+   "offset": 844,
+   "section": ".text",
+   "symbol": "ip_src_stock_draw",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 850,
    "section": ".text",
    "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 856,
+   "offset": 866,
    "section": ".text",
-   "symbol": "slot.instrument_vec",
+   "symbol": "ip_src_stock_event",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 872,
    "section": ".text",
-   "symbol": "ip_mod_param_absent",
+   "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 878,
+   "offset": 888,
+   "section": ".text",
+   "symbol": "ip_src_stock_key",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 894,
    "section": ".text",
    "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 896,
+   "offset": 910,
    "section": ".text",
-   "symbol": "slot.instrument_vec",
+   "symbol": "ip_src_stock_parameter",
    "type": "cf.32"
   },
   {
@@ -333,7 +305,14 @@
   },
   {
    "addend": 0,
-   "offset": 936,
+   "offset": 932,
+   "section": ".text",
+   "symbol": "ip_src_stock_turn",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 938,
    "section": ".text",
    "symbol": "slot.instrument_vec",
    "type": "cf.32"
@@ -342,201 +321,40 @@
    "addend": 0,
    "offset": 954,
    "section": ".text",
-   "symbol": "slot.instrument_vec",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 974,
-   "section": ".text",
-   "symbol": "slot.instrument_vec",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 994,
-   "section": ".text",
-   "symbol": "slot.instrument_vec",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1014,
-   "section": ".text",
-   "symbol": "slot.instrument_vec",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1034,
-   "section": ".text",
-   "symbol": "slot.instrument_vec",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1054,
-   "section": ".text",
-   "symbol": "slot.instrument_vec",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1074,
-   "section": ".text",
-   "symbol": "slot.instrument_vec",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1094,
-   "section": ".text",
-   "symbol": "slot.instrument_vec",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1112,
-   "section": ".text",
-   "symbol": "slot.instrument_vec",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1128,
-   "section": ".text",
-   "symbol": "ip_src_stock_attach",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1134,
-   "section": ".text",
-   "symbol": "slot.instrument_vec",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1150,
-   "section": ".text",
-   "symbol": "ip_src_stock_detach",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1156,
-   "section": ".text",
-   "symbol": "slot.instrument_vec",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1172,
-   "section": ".text",
-   "symbol": "ip_src_stock_draw",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1178,
-   "section": ".text",
-   "symbol": "slot.instrument_vec",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1194,
-   "section": ".text",
-   "symbol": "ip_src_stock_event",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1200,
-   "section": ".text",
-   "symbol": "slot.instrument_vec",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1216,
-   "section": ".text",
-   "symbol": "ip_src_stock_key",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1222,
-   "section": ".text",
-   "symbol": "slot.instrument_vec",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1238,
-   "section": ".text",
-   "symbol": "ip_src_stock_parameter",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1244,
-   "section": ".text",
-   "symbol": "slot.instrument_vec",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1260,
-   "section": ".text",
-   "symbol": "ip_src_stock_turn",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1266,
-   "section": ".text",
-   "symbol": "slot.instrument_vec",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1282,
-   "section": ".text",
    "symbol": "ip_src_stock_update",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1288,
+   "offset": 960,
    "section": ".text",
    "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1306,
+   "offset": 978,
    "section": ".text",
    "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1326,
+   "offset": 998,
    "section": ".text",
    "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1346,
+   "offset": 1018,
    "section": ".text",
    "symbol": "slot.instrument_vec",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1366,
+   "offset": 1038,
    "section": ".text",
    "symbol": "slot.instrument_vec",
    "type": "cf.32"
@@ -2454,300 +2272,6 @@
   },
   {
    "addend": 0,
-   "offset": 6,
-   "section": ".text.encode",
-   "symbol": "instrument_mod_target",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 46,
-   "section": ".text.encode",
-   "symbol": "ip_dest_mirror",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 6,
-   "section": ".text.sound_of",
-   "symbol": "ip_dest_stock_map",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 44,
-   "section": ".text.ip_dest_append",
-   "symbol": ".sec..text.sound_of",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 58,
-   "section": ".text.ip_dest_append",
-   "symbol": "instrument_mod_sound_family",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 94,
-   "section": ".text.ip_dest_append",
-   "symbol": "ip_dest_vector_push",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 104,
-   "section": ".text.ip_dest_append",
-   "symbol": "instrument_mod_available",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 136,
-   "section": ".text.ip_dest_append",
-   "symbol": "instrument_mod_target",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 158,
-   "section": ".text.ip_dest_append",
-   "symbol": "instrument_mod_code",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 74,
-   "section": ".text.ip_dest_lookup",
-   "symbol": ".sec..text.sound_of",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 88,
-   "section": ".text.ip_dest_lookup",
-   "symbol": "instrument_mod_sound_family",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 106,
-   "section": ".text.ip_dest_lookup",
-   "symbol": "instrument_mod_available",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 128,
-   "section": ".text.ip_dest_lookup",
-   "symbol": "instrument_mod_code",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 44,
-   "section": ".text.ip_dest_encode",
-   "symbol": ".sec..text.encode",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 24,
-   "section": ".text.ip_dest_encode_parameter",
-   "symbol": ".sec..rodata.CSWTCH.8",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 44,
-   "section": ".text.ip_dest_encode_parameter",
-   "symbol": ".sec..text.encode",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 34,
-   "section": ".text.ip_dest_valid",
-   "symbol": ".sec..rodata.CSWTCH.8",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 84,
-   "section": ".text.ip_dest_valid",
-   "symbol": ".sec..text.sound_of",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 98,
-   "section": ".text.ip_dest_valid",
-   "symbol": "instrument_mod_sound_family",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 114,
-   "section": ".text.ip_dest_valid",
-   "symbol": "instrument_mod_code",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 42,
-   "section": ".text.ip_dest_open",
-   "symbol": ".sec..rodata.CSWTCH.8",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 60,
-   "section": ".text.ip_dest_open",
-   "symbol": ".sec..text.sound_of",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 76,
-   "section": ".text.ip_dest_open",
-   "symbol": "instrument_mod_sound_family",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 94,
-   "section": ".text.ip_dest_open",
-   "symbol": ".sec..bss.pending",
-   "type": "cf.32"
-  },
-  {
-   "addend": 4,
-   "offset": 100,
-   "section": ".text.ip_dest_open",
-   "symbol": ".sec..bss.pending",
-   "type": "cf.32"
-  },
-  {
-   "addend": 8,
-   "offset": 106,
-   "section": ".text.ip_dest_open",
-   "symbol": ".sec..bss.pending",
-   "type": "cf.32"
-  },
-  {
-   "addend": 12,
-   "offset": 112,
-   "section": ".text.ip_dest_open",
-   "symbol": ".sec..bss.pending",
-   "type": "cf.32"
-  },
-  {
-   "addend": 16,
-   "offset": 118,
-   "section": ".text.ip_dest_open",
-   "symbol": ".sec..bss.pending",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 140,
-   "section": ".text.ip_dest_open",
-   "symbol": ".sec..text.ip_dest_lookup",
-   "type": "cf.32"
-  },
-  {
-   "addend": 4,
-   "offset": 146,
-   "section": ".text.ip_dest_open",
-   "symbol": ".sec..bss.pending",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 6,
-   "section": ".text.ip_dest_opened",
-   "symbol": ".sec..bss.pending",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 12,
-   "section": ".text.ip_dest_opened",
-   "symbol": ".sec..bss.original",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 18,
-   "section": ".text.ip_dest_opened",
-   "symbol": "memcpy",
-   "type": "cf.32"
-  },
-  {
-   "addend": 4,
-   "offset": 24,
-   "section": ".text.ip_dest_opened",
-   "symbol": ".sec..bss.pending",
-   "type": "cf.32"
-  },
-  {
-   "addend": 4,
-   "offset": 4,
-   "section": ".text.ip_dest_cancel_raw",
-   "symbol": ".sec..bss.original",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 22,
-   "section": ".text.ip_dest_cancel_raw",
-   "symbol": ".sec..bss.original",
-   "type": "cf.32"
-  },
-  {
-   "addend": 12,
-   "offset": 34,
-   "section": ".text.ip_dest_cancel_raw",
-   "symbol": ".sec..bss.original",
-   "type": "cf.32"
-  },
-  {
-   "addend": 8,
-   "offset": 44,
-   "section": ".text.ip_dest_cancel_raw",
-   "symbol": ".sec..bss.original",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 54,
-   "section": ".text.ip_dest_cancel_raw",
-   "symbol": ".sec..text.sound_of",
-   "type": "cf.32"
-  },
-  {
-   "addend": 16,
-   "offset": 66,
-   "section": ".text.ip_dest_cancel_raw",
-   "symbol": ".sec..bss.original",
-   "type": "cf.32"
-  },
-  {
-   "addend": 4,
-   "offset": 72,
-   "section": ".text.ip_dest_cancel_raw",
-   "symbol": ".sec..bss.original",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 86,
-   "section": ".text.ip_dest_cancel_raw",
-   "symbol": "ip_dest_mirror",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
    "offset": 68,
    "section": ".text.mf_src_register",
    "symbol": ".sec..bss.entries",
@@ -2785,10 +2309,10 @@
  "sections": [
   {
    "align": 4,
-   "hex": "4feffff048d703032f074eb900000000588f4a80671a0c800000000266046100006c4cd703034fef00104ef9000000004cd703034fef0010302c005a22004ef9000000004feffff048d703032f064eb900000000588f4a80671a0c80000000026604610000a44cd703034fef00104ef9000000004cd703034fef0010716c005a0c80000004004ef9000000004feffff848d7000c41ec002a721a740371a80001670c0c80000000246204b210670c41e800105281538266e4604441ec002a263c00001a0074034a28000166247190721a90810c8000000002630c5b800c8000000002620c56800680000000288083308041e80010068300000100538266c84cd7000c4fef00084e754feffff848d7000c41ec004a721c76037400ed8ab210661e71a800010c800000002463100c8000000028650a0c800000002d6202848041e8fff05381538366d23942005e484200820000ca003942005c4cd7000c4fef00084e754e714feffff048d703032f2f00442f0d2f134eb9000000004fef000c4cd703034fef00104ef9000000002f002f0a4eb9000000004ef9000000002f2e00142f104eb9000000004fef00082400486efffc4eb900000000588f4ef9000000002f2f000c2f2f000c2f2f000c4eb9000000004fef000c4a8067024e754ef9000000002a0e49ea019804850000000c4bf9000000002e0d2f2effd82f032f002f0b4eb900000000508f4ef9000000004feffff048d703034eb9000000004cd703034fef00104eb9000000004ef9000000002f2f00102f0a4eb900000000588f4878000148780001487800012f024ef9000000002f002f0a4eb9000000004ef9000000002f2e00082f0a4eb9000000004ef9000000002f2e00102f104eb900000000508f4ef900000000202e00084ef9000000002f022f303c004eb9000000004fef000826004ef9000000004e712039000000006706224022514ed14ef90000000020390000000067082240226900044ed14e7520390000000067082240226900084ed14e75203900000000670822402269000c4ed170004e7520390000000067082240226900104ed14e7520390000000067082240226900144ed14e7520390000000067082240226900184ed170004e75203900000000670822402269001c4ed170004e7520390000000067082240226900204ed14e7520390000000067082240226900244ed14ef90000000020390000000067082240226900284ed14e75203900000000670822402269002c4ed170004e7520390000000067082240226900304ed170004e7520390000000067082240226900344ed14e7520390000000067082240226900384ed170004e75203900000000670822402269003c4ed170004e7520390000000067082240226900404ed170004e7520390000000067082240226900444ed170004e7520390000000067082240226900484ed170004e75203900000000670822402269004c4ed170004e7520390000000067082240226900504ed170004e7520390000000067082240226900544ed14e7520390000000067082240226900584ed14ef900000000203900000000670822402269005c4ed14ef90000000020390000000067082240226900604ed14ef90000000020390000000067082240226900644ed14ef90000000020390000000067082240226900684ed14ef900000000203900000000670822402269006c4ed14ef90000000020390000000067082240226900704ed14ef90000000020390000000067082240226900744ed14ef90000000020390000000067082240226900784ed14e75203900000000670822402269007c4ed170ff4e7520390000000067082240226900804ed170004e7520390000000067082240226900844ed170004e7520390000000067082240226900884ed170004e75",
+   "hex": "4feffff048d703032f074eb900000000588f4a80671a0c800000000266046100006c4cd703034fef00104ef9000000004cd703034fef0010302c005a22004ef9000000004feffff048d703032f064eb900000000588f4a80671a0c80000000026604610000a44cd703034fef00104ef9000000004cd703034fef0010716c005a0c80000004004ef9000000004feffff848d7000c41ec002a721a740371a80001670c0c80000000246204b210670c41e800105281538266e4604441ec002a263c00001a0074034a28000166247190721a90810c8000000002630c5b800c8000000002620c56800680000000288083308041e80010068300000100538266c84cd7000c4fef00084e754feffff848d7000c41ec004a721c76037400ed8ab210661e71a800010c800000002463100c8000000028650a0c800000002d6202848041e8fff05381538366d23942005e484200820000ca003942005c4cd7000c4fef00084e754e712039000000006706224022514ed14ef90000000020390000000067082240226900044ed14e7520390000000067082240226900084ed14e75203900000000670822402269000c4ed170004e7520390000000067082240226900104ed14e7520390000000067082240226900144ed14e7520390000000067082240226900184ed170004e75203900000000670822402269001c4ed170004e7520390000000067082240226900204ed14e7520390000000067082240226900244ed14ef90000000020390000000067082240226900284ed14e75203900000000670822402269002c4ed170004e7520390000000067082240226900304ed170004e7520390000000067082240226900344ed14e7520390000000067082240226900384ed170004e75203900000000670822402269003c4ed170004e7520390000000067082240226900404ed170004e7520390000000067082240226900444ed170004e7520390000000067082240226900484ed170004e75203900000000670822402269004c4ed170004e7520390000000067082240226900504ed170004e7520390000000067082240226900544ed14e7520390000000067082240226900584ed14ef900000000203900000000670822402269005c4ed14ef90000000020390000000067082240226900604ed14ef90000000020390000000067082240226900644ed14ef90000000020390000000067082240226900684ed14ef900000000203900000000670822402269006c4ed14ef90000000020390000000067082240226900704ed14ef90000000020390000000067082240226900744ed14ef90000000020390000000067082240226900784ed14e75203900000000670822402269007c4ed170ff4e7520390000000067082240226900804ed170004e7520390000000067082240226900844ed170004e7520390000000067082240226900884ed170004e75",
    "kind": "text",
    "name": ".text",
-   "size": 1384
+   "size": 1056
   },
   {
    "align": 4,
@@ -3352,97 +2876,6 @@
   },
   {
    "align": 2,
-   "hex": "2f2f00044eb900000000588f4a8067187203b2af00086710222f000806810000001ae18980814e752f2f00044eb900000000588fe18860ee",
-   "kind": "text",
-   "name": ".text.encode",
-   "size": 56
-  },
-  {
-   "align": 2,
-   "hex": "206f0004203c000000002250b0a900506614206800104a88670c22502f480004226900284ed142804e75",
-   "kind": "text",
-   "name": ".text.sound_of",
-   "size": 42
-  },
-  {
-   "align": 2,
-   "hex": "4fefffe4202f002822000881000b48d77c04266f00200c810000060067080c8000001e0066542f2f00244eb900000000588f4a8067442f004eb900000000588f240070ffb08267322c53244e204ab5eb00046630274e00043c7c000145f9000000002f0e2f024eb900000000508f4a806628528e7025b08e66e84cd77c044fef001c4e752f104eb900000000588a588f4a8066b82ceafffc60b22f0e4eb9000000002f40001c588f4a8067c6486f00182f0b4e92508f60ba",
-   "kind": "text",
-   "name": ".text.ip_dest_append",
-   "size": 184
-  },
-  {
-   "align": 2,
-   "hex": "4feffff4722348d7040c242f00142602246f0010e083758220025380b280641820522f4300142f4a00104cd7040c226800504fef000c4ed1200372020680ffffffe6b28065da2f0a4eb900000000588f4a8067cc2f004eb900000000588f72ffb28067bc2f022f004eb900000000508f4a806608205242af001460aa2f024eb900000000588f4a8067964cd7040c4fef000c4e75",
-   "kind": "text",
-   "name": ".text.ip_dest_lookup",
-   "size": 148
-  },
-  {
-   "align": 2,
-   "hex": "202f0008222f00040c8000000e0067200c8000001e00671c0c8000000600671870032f4000082f4100044ef900000000700160ee428060ea700260e6",
-   "kind": "text",
-   "name": ".text.ip_dest_encode",
-   "size": 60
-  },
-  {
-   "align": 2,
-   "hex": "2f027414202f000c0680ffffffb2222f0008b480651a41f90000000071b008002f40000c2f410008241f4ef900000000700360ec",
-   "kind": "text",
-   "name": ".text.ip_dest_encode_parameter",
-   "size": 52
-  },
-  {
-   "align": 2,
-   "hex": "2f0372142f02202f00100680ffffffb2242f0014b28064084280241f261f4e7541f90000000010300800738057814a8167e606800000001a2202e0897180b08166d67582722320025380b28065ca2f2f000c4eb900000000588f4a8067ba2f004eb900000000588f52804a8067aa2f024eb900000000588f4a8056c0710044806098",
-   "kind": "text",
-   "name": ".text.ip_dest_valid",
-   "size": 130
-  },
-  {
-   "align": 2,
-   "hex": "4fefffec721448d7003c2a2f00202005262f00180680ffffffb2282f001c2f6f00240010b280656841f90000000071b0080057804a8067582f034eb900000000588f24004a8067482f004eb900000000588f52804a806738222f001023c30000000023c20000000023c50000000023c10000000023c4000000002f44001c2f4300184cd7003c4fef00144ef90000000042b90000000060e2",
-   "kind": "text",
-   "name": ".text.ip_dest_open",
-   "size": 152
-  },
-  {
-   "align": 2,
-   "hex": "487800144879000000004879000000004eb90000000042b9000000004fef000c4e75",
-   "kind": "text",
-   "name": ".text.ip_dest_opened",
-   "size": 34
-  },
-  {
-   "align": 2,
-   "hex": "2f02243900000000206f00084a82674020280008b0b900000000663422280004b2b90000000066282050b1f900000000661e2f004eb900000000588fb082661020390000000042b900000000241f4e752f2f000c4eb900000000588fe18860ec",
-   "kind": "text",
-   "name": ".text.ip_dest_cancel_raw",
-   "size": 96
-  },
-  {
-   "align": 1,
-   "hex": "000303030303030303030103030303030303030302",
-   "kind": "data",
-   "name": ".rodata.CSWTCH.8",
-   "size": 21
-  },
-  {
-   "align": 2,
-   "hex": "",
-   "kind": "bss",
-   "name": ".bss.original",
-   "size": 20
-  },
-  {
-   "align": 2,
-   "hex": "",
-   "kind": "bss",
-   "name": ".bss.pending",
-   "size": 20
-  },
-  {
-   "align": 2,
    "hex": "2f027418202f00082200206f000c5f81b481640670ff241f4e754a8867f67201b29066f07410b4a8000466e82268000822095381e48966dc2228000c4a8167d4e78841f900000000243008044a826704b48166c02181080421890800428060b6",
    "kind": "text",
    "name": ".text.mf_src_register",
@@ -3477,7 +2910,7 @@
    "size": 256
   }
  ],
- "source_sha256": "f5fe851e8aa0a48cfb13491eb8d160795bc2c169e8e05d13b57a7f3f39034123",
+ "source_sha256": "c50df7c240af2f5160c79318b75138587e8408612be52fe7f78237a460e38775",
  "symbols": [
   {
    "global": false,
@@ -3517,18 +2950,6 @@
   },
   {
    "global": false,
-   "name": ".sec..bss.original",
-   "section": ".bss.original",
-   "value": 0
-  },
-  {
-   "global": false,
-   "name": ".sec..bss.pending",
-   "section": ".bss.pending",
-   "value": 0
-  },
-  {
-   "global": false,
    "name": ".sec..bss.pool_sequence",
    "section": ".bss.pool_sequence",
    "value": 0
@@ -3543,12 +2964,6 @@
    "global": false,
    "name": ".sec..bss.store",
    "section": ".bss.store",
-   "value": 0
-  },
-  {
-   "global": false,
-   "name": ".sec..rodata.CSWTCH.8",
-   "section": ".rodata.CSWTCH.8",
    "value": 0
   },
   {
@@ -3727,18 +3142,6 @@
   },
   {
    "global": false,
-   "name": ".sec..text.encode",
-   "section": ".text.encode",
-   "value": 0
-  },
-  {
-   "global": false,
-   "name": ".sec..text.ip_dest_lookup",
-   "section": ".text.ip_dest_lookup",
-   "value": 0
-  },
-  {
-   "global": false,
    "name": ".sec..text.ip_sa_ensure",
    "section": ".text.ip_sa_ensure",
    "value": 0
@@ -3787,12 +3190,6 @@
   },
   {
    "global": false,
-   "name": ".sec..text.sound_of",
-   "section": ".text.sound_of",
-   "value": 0
-  },
-  {
-   "global": false,
    "name": ".sec..text.sr_offset",
    "section": ".text.sr_offset",
    "value": 0
@@ -3819,12 +3216,6 @@
    "global": false,
    "name": ".sec..text.tick",
    "section": ".text.tick",
-   "value": 0
-  },
-  {
-   "global": false,
-   "name": "CSWTCH.8",
-   "section": ".rodata.CSWTCH.8",
    "value": 0
   },
   {
@@ -3993,13 +3384,13 @@
    "global": true,
    "name": "dk_app_instrument_module_settings",
    "section": ".text",
-   "value": 816
+   "value": 488
   },
   {
    "global": true,
    "name": "dk_app_instrument_settings_rows",
    "section": ".text",
-   "value": 836
+   "value": 508
   },
   {
    "global": true,
@@ -4069,12 +3460,6 @@
   },
   {
    "global": false,
-   "name": "encode",
-   "section": ".text.encode",
-   "value": 0
-  },
-  {
-   "global": false,
    "name": "entries",
    "section": ".bss.entries",
    "value": 0
@@ -4119,7 +3504,7 @@
    "global": true,
    "name": "ilp_event_pair",
    "section": ".text",
-   "value": 894
+   "value": 566
   },
   {
    "global": true,
@@ -4131,7 +3516,7 @@
    "global": true,
    "name": "instrument_lock_source",
    "section": ".text",
-   "value": 914
+   "value": 586
   },
   {
    "global": true,
@@ -4143,49 +3528,49 @@
    "global": true,
    "name": "instrument_mod_available",
    "section": ".text",
-   "value": 1364
+   "value": 1036
   },
   {
    "global": true,
    "name": "instrument_mod_carrier",
    "section": ".text",
-   "value": 684
+   "value": 356
   },
   {
    "global": true,
    "name": "instrument_mod_code",
    "section": ".text",
-   "value": 1324
+   "value": 996
   },
   {
    "global": true,
    "name": "instrument_mod_param",
    "section": ".text",
-   "value": 854
+   "value": 526
   },
   {
    "global": true,
    "name": "instrument_mod_sound_family",
    "section": ".text",
-   "value": 1304
+   "value": 976
   },
   {
    "global": true,
    "name": "instrument_mod_target",
    "section": ".text",
-   "value": 1344
+   "value": 1016
   },
   {
    "global": true,
    "name": "instrument_play_faulted",
    "section": ".text",
-   "value": 796
+   "value": 468
   },
   {
    "global": true,
    "name": "instrument_play_tick",
    "section": ".text",
-   "value": 778
+   "value": 450
   },
   {
    "global": true,
@@ -4197,277 +3582,55 @@
    "global": true,
    "name": "instrument_sound_flush",
    "section": ".text",
-   "value": 704
+   "value": 376
   },
   {
    "global": true,
    "name": "instrument_src_track_keyboard",
    "section": ".text",
-   "value": 934
+   "value": 606
   },
   {
    "global": true,
    "name": "instrument_track_keyboard_controller",
    "section": ".text",
-   "value": 1012
+   "value": 684
   },
   {
    "global": true,
    "name": "instrument_track_keyboard_lanes",
    "section": ".text",
-   "value": 952
+   "value": 624
   },
   {
    "global": true,
    "name": "instrument_track_keyboard_legacy",
    "section": ".text",
-   "value": 972
+   "value": 644
   },
   {
    "global": true,
    "name": "instrument_track_keyboard_locked_note",
    "section": ".text",
-   "value": 992
+   "value": 664
   },
   {
    "global": true,
    "name": "instrument_track_owned",
    "section": ".text",
-   "value": 1032
+   "value": 704
   },
   {
    "global": true,
    "name": "instrument_write_lock_frame",
    "section": ".text",
-   "value": 876
+   "value": 548
   },
   {
    "global": true,
    "name": "ip_current_machine_sound",
    "section": ".text",
-   "value": 1052
-  },
-  {
-   "global": true,
-   "name": "ip_dest_append",
-   "section": ".text.ip_dest_append",
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_append_hook",
-   "section": ".text",
-   "value": 356
-  },
-  {
-   "global": true,
-   "name": "ip_dest_append_tail",
-   "section": null,
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_cancel_hook",
-   "section": ".text",
-   "value": 560
-  },
-  {
-   "global": true,
-   "name": "ip_dest_cancel_next",
-   "section": null,
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_cancel_raw",
-   "section": ".text.ip_dest_cancel_raw",
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_encode",
-   "section": ".text.ip_dest_encode",
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_encode_parameter",
-   "section": ".text.ip_dest_encode_parameter",
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_group_encode_hook",
-   "section": ".text",
-   "value": 628
-  },
-  {
-   "global": true,
-   "name": "ip_dest_group_lookup_hook",
-   "section": ".text",
-   "value": 610
-  },
-  {
-   "global": true,
-   "name": "ip_dest_group_lookup_next",
-   "section": null,
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_group_return",
-   "section": null,
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_group_stay_hook",
-   "section": ".text",
-   "value": 648
-  },
-  {
-   "global": true,
-   "name": "ip_dest_label_lookup_hook",
-   "section": ".text",
-   "value": 594
-  },
-  {
-   "global": true,
-   "name": "ip_dest_label_lookup_next",
-   "section": null,
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_lookup",
-   "section": ".text.ip_dest_lookup",
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_mirror",
-   "section": null,
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_open",
-   "section": ".text.ip_dest_open",
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_opened",
-   "section": ".text.ip_dest_opened",
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_popup_construct_hook",
-   "section": ".text",
-   "value": 526
-  },
-  {
-   "global": true,
-   "name": "ip_dest_popup_construct_next",
-   "section": null,
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_popup_construct_stock",
-   "section": null,
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_popup_lookup_hook",
-   "section": ".text",
-   "value": 482
-  },
-  {
-   "global": true,
-   "name": "ip_dest_popup_lookup_next",
-   "section": null,
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_random_encode_hook",
-   "section": ".text",
-   "value": 658
-  },
-  {
-   "global": true,
-   "name": "ip_dest_random_return",
-   "section": null,
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_stock_map",
-   "section": null,
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_turn_encode_hook",
-   "section": ".text",
-   "value": 412
-  },
-  {
-   "global": true,
-   "name": "ip_dest_turn_lookup_hook",
-   "section": ".text",
-   "value": 396
-  },
-  {
-   "global": true,
-   "name": "ip_dest_turn_lookup_next",
-   "section": null,
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_turn_return",
-   "section": null,
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_valid",
-   "section": ".text.ip_dest_valid",
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_validate_hook",
-   "section": ".text",
-   "value": 448
-  },
-  {
-   "global": true,
-   "name": "ip_dest_validate_tail",
-   "section": null,
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_vector_push",
-   "section": null,
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_vector_release",
-   "section": null,
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "ip_dest_weak_empty",
-   "section": null,
-   "value": 0
+   "value": 724
   },
   {
    "global": true,
@@ -4485,7 +3648,7 @@
    "global": true,
    "name": "ip_help_draw",
    "section": ".text",
-   "value": 1286
+   "value": 958
   },
   {
    "global": true,
@@ -4497,7 +3660,7 @@
    "global": true,
    "name": "ip_lock_capture",
    "section": ".text",
-   "value": 722
+   "value": 394
   },
   {
    "global": true,
@@ -4797,7 +3960,7 @@
    "global": true,
    "name": "ip_refresh_machine_track",
    "section": ".text",
-   "value": 1072
+   "value": 744
   },
   {
    "global": true,
@@ -4887,13 +4050,13 @@
    "global": true,
    "name": "ip_sound_begin",
    "section": ".text",
-   "value": 740
+   "value": 412
   },
   {
    "global": true,
    "name": "ip_sound_end",
    "section": ".text",
-   "value": 760
+   "value": 432
   },
   {
    "global": true,
@@ -4905,25 +4068,25 @@
    "global": true,
    "name": "ip_src_attach",
    "section": ".text",
-   "value": 1110
+   "value": 782
   },
   {
    "global": true,
    "name": "ip_src_detach",
    "section": ".text",
-   "value": 1132
+   "value": 804
   },
   {
    "global": true,
    "name": "ip_src_draw",
    "section": ".text",
-   "value": 1154
+   "value": 826
   },
   {
    "global": true,
    "name": "ip_src_draw_rotary",
    "section": ".text",
-   "value": 1092
+   "value": 764
   },
   {
    "global": true,
@@ -4935,19 +4098,19 @@
    "global": true,
    "name": "ip_src_event",
    "section": ".text",
-   "value": 1176
+   "value": 848
   },
   {
    "global": true,
    "name": "ip_src_key",
    "section": ".text",
-   "value": 1198
+   "value": 870
   },
   {
    "global": true,
    "name": "ip_src_parameter",
    "section": ".text",
-   "value": 1220
+   "value": 892
   },
   {
    "global": true,
@@ -5001,13 +4164,13 @@
    "global": true,
    "name": "ip_src_turn",
    "section": ".text",
-   "value": 1242
+   "value": 914
   },
   {
    "global": true,
    "name": "ip_src_update",
    "section": ".text",
-   "value": 1264
+   "value": 936
   },
   {
    "global": true,
@@ -5037,12 +4200,6 @@
    "global": false,
    "name": "maximum",
    "section": ".rodata.maximum",
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "memcpy",
-   "section": null,
    "value": 0
   },
   {
@@ -5091,18 +4248,6 @@
    "global": false,
    "name": "minimum",
    "section": ".rodata.minimum",
-   "value": 0
-  },
-  {
-   "global": false,
-   "name": "original",
-   "section": ".bss.original",
-   "value": 0
-  },
-  {
-   "global": false,
-   "name": "pending",
-   "section": ".bss.pending",
    "value": 0
   },
   {
@@ -5211,12 +4356,6 @@
    "global": true,
    "name": "slot.instrument_vec",
    "section": null,
-   "value": 0
-  },
-  {
-   "global": false,
-   "name": "sound_of",
-   "section": ".text.sound_of",
    "value": 0
   },
   {
@@ -5380,8 +4519,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "4690",
-  "isa_check": "8775ac5201e249c29f7a3f767e36492c3bfcc1bde21b3098b44da10996411a51",
+  "instructions_redecoded": "4304",
+  "isa_check": "4cc7329ef781960e8782b9bf5416a2af6a7c381448d87497ad704042e6d041b0",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

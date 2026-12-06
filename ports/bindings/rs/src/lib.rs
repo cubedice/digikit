@@ -82,6 +82,8 @@ pub mod lfo {
 
     // cf.lfo.fn.canopy_dest_weak_empty: no sig yet
 
+    // cf.lfo.fn.keyboard_midi_dest_map: no sig yet
+
     unsafe extern "C" {
         /// the edge-value table of mode 3, negative direction (7 longs, 28 bytes): DT2 0x402227b8, DN2 0x4020b7dc. core/lfo-table copies it with the added waves appended.
         #[link_name = "cf.lfo.data.edge_mode3_neg"]
