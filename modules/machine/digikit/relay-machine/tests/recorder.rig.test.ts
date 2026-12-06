@@ -92,10 +92,17 @@ it('records track 16, overdubs, undoes, and keeps an independent take with track
     rig.poke(request+5,65);
     expect((await transfer(101,10,0,1))[2]).toBe(0xffffffff);
     expect((await transfer(4,3,0,0))[2]).toBe(0);
+    // A save pin remains readable through a new recording, but release
+    // must never confirm the newer tape as saved.
+    const pinned = await transfer(102,rx.PIN!,15,0);
+    expect(pinned[2]).toBe(64);
     await block(1,15);
     for(let i=0;i<4;++i)await block(0,15);
     await block(2,15);
-    for(let i=0;i<2;++i)await block(0,15);
+    await block(0,15);
+    expect((await block(0,15))[9]).not.toBe(pinned[3]);
+    expect((await transfer(103,rx.UNPIN!,0,1))[2]).toBe(0);
+    expect((await block(0,15))[10]!>>>31).toBe(1);
     expect(((await block(4,15))[10]! & 1)).toBe(1);
     await block(5,15);
     for(let i=0;i<4;++i)await block(0,15);
@@ -125,7 +132,7 @@ it('records track 16, overdubs, undoes, and keeps an independent take with track
     // A saved take may share pool pages with another track. Clearing its owner
     // frees that track's reference while the other track can still read its PCM.
     expect((await transfer(9,1,12,0))[2]).toBe(32);
-    expect((await transfer(10,3,0,1))[2]).toBe(0);
+    expect((await transfer(10,3,0,1))[2]).toBe(rx.UNPIN_SAVED);
     expect((await block(12,2,12))[5]).toBe(32);
     row=await block(9,12);
     expect([row[5],row[7]!&1,row[8]!>>>16]).toEqual([0,0,0x8004]);

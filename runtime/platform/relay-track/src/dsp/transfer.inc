@@ -42,13 +42,15 @@ _rt_pin_ready:
     R1 = DM(RT_REVISION,I4); DM(_re_pin_revision) = R1; I3 = _relay_response; DM(3,I3) = R1;
     R1 = DM(T_GRID,I5); DM(4,I3) = R1; R0 = DM(_re_pin_length); JUMP _re_xreply;
 _re_xunpin:
+    R7 = 0;
     R8 = DM(_rt_pin); R0 = 16; COMP(R8,R0); IF GE JUMP _rt_unpin_done;
     R8 = PASS R8; IF LT JUMP _rt_unpin_done;
     R12 = PASS R12; IF EQ JUMP _rt_unpin_done;
     CALL _rt_row; R1 = DM(RT_REVISION,I4); R0 = DM(_re_pin_revision); COMP(R0,R1); IF NE JUMP _rt_unpin_done;
-    R0 = 0; DM(RT_DIRTY,I4) = R0;
+    R0 = 0; DM(RT_DIRTY,I4) = R0; R7 = RX_UNPIN_SAVED;
 _rt_unpin_done:
-    R4 = RLY_UNPIN; CALL _relay_pool; R1 = -1; DM(_rt_pin) = R1; JUMP _re_xreply;
+    R4 = RLY_UNPIN; CALL _relay_pool; R1 = -1; DM(_rt_pin) = R1;
+    R0 = PASS R0; IF EQ R0 = R7; JUMP _re_xreply;
 // One bounded pool span per audio block. Accumulate into private storage until the
 // whole reply is ready: the response mailbox can still be serving the previous id.
 _rt_peak_batch:

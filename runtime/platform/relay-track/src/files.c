@@ -15,6 +15,7 @@ extern int dkrt_image_file_write(void *, int, u32, const u8 *, u32);
 extern int dkrt_image_file_close(void *, int, u8 *);
 extern int dkrt_image_file_abort(void *, int);
 enum { MORE = 1, WAIT = 2, E_EXISTS = -18 };
+enum { SAVE_WAITING = 1, SAVE_KEEP_DIRTY, SAVE_CLEAR_DIRTY };
 enum { LINK_TIMEOUT = 3000, WINDOW_STALL = 32, READ_PACKETS = 32 };
 enum {
     START,
@@ -53,6 +54,7 @@ static struct {
     volatile u32 op, next, ack, remaining, at, slow, failed;
 } window;
 static volatile int job;
+static volatile unsigned save_release;
 static volatile unsigned retry_wait, retry_at;
 static unsigned retries;
 
@@ -219,6 +221,10 @@ void relay_files_reply(const volatile u16 *p)
 }
 void relay_files_tick(void)
 {
+    if (job > 0 && save_release == SAVE_WAITING) {
+        save_release = rtm_accept_saved_tape(relay_files.slot) ? SAVE_CLEAR_DIRTY : SAVE_KEEP_DIRTY;
+        dkrt_io_wake(job);
+    }
     if (job > 0 && retry_wait && block_clock - retry_at >= 16) {
         retry_wait = 0;
         dkrt_io_wake(job);
@@ -682,9 +688,19 @@ __attribute__((optimize("no-jump-tables"))) static int step(void *arg)
         stage = RELEASE;
         return MORE;
     case RELEASE:
-        x = exchange(RX_UNPIN, 0, !failed && relay_files.action == RF_SAVE, 0);
+        if (!failed && relay_files.action == RF_SAVE) {
+            // The file is durable. Let the UI attach it to the current Sound
+            // before this worker asks the DSP to mark the pinned tape clean.
+            if (!save_release)
+                save_release = SAVE_WAITING;
+            if (save_release == SAVE_WAITING)
+                return WAIT;
+        }
+        x = exchange(RX_UNPIN, 0, save_release == SAVE_CLEAR_DIRTY, 0);
         if (!x)
             return WAIT;
+        relay_files.saved_revision =
+            x > 0 && save_release == SAVE_CLEAR_DIRTY && inbound[2] == RX_UNPIN_SAVED;
         pinned = 0;
         return x < 0 || failed ? -1 : 0;
     }
@@ -796,6 +812,7 @@ int relay_file_start(unsigned action, unsigned slot, unsigned source, unsigned t
         return 1;
     }
     retries = retry_wait = 0;
+    save_release = relay_files.saved_revision = 0;
     relay_files.error = 0;
     stop_scan = 0;
     relay_files.action = action;
