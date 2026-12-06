@@ -317,16 +317,13 @@ describe('Overloop engine: the loop', () => {
       // the new loop is the mix, not the first loop and not the input
       expect(maxDifference(take.left, second, take.dryLeft, second - CYCLE, CYCLE)).toBeGreaterThan(0.01);
       expect(change).toBe(3 * CYCLE);
-      // the two buffers have swapped twice: the record runs in the first one again
-      expect((await rig.state(OL.OL_ROLL!))[0]).toBe(0);
     });
   });
 
   test('a second armed change one cycle after the first: the whole cycle, and the frames before it for the seam', async () => {
     await withRig({}, async (rig) => {
-      // The first loop plays alone for one cycle of B, and the change to C at B's end is armed. The record of that cycle
-      // began with the first change, in the other buffer: the frames before it, which the seam runs into, come from the
-      // first buffer.
+      // The first loop plays alone for one cycle of B. The new capture at B's end uses that cycle and the earlier
+      // samples before its first frame for the seam.
       const { take: first, change } = await armedChange(rig, 3, 0);
       const second = change + CYCLE;
       const input = switchAt(second, SOUND_B, SOUND_C);
@@ -345,37 +342,32 @@ describe('Overloop engine: the loop', () => {
     });
   });
 
-  test('a second armed change sooner than a cycle after the first keeps frames from before the first one too', async () => {
-    await withRig({}, async (rig) => {
-      // a direct change five steps after the first: the loop is the last eight steps heard, three of them from before
+  test.each([1, 2, 4, 8])('retains stereo history across armed changes %i steps apart', async (steps) => {
+    await withRig({ frames: 4096 }, async (rig) => {
       const { take: first, change } = await armedChange(rig, 3, 0);
-      const second = change + 5 * STEP;
+      const second = change + steps * STEP;
+      const third = second + 2 * STEP;
       const input = switchAt(second, SOUND_B, SOUND_C);
-      const lead = await rig.run(blocks(4 * STEP + STEP / 2), input);
+
+      // Include live audio in the second take while the first loop is still playing.
+      const firstBlock = await rig.run(1, input);
+      rig.setXfad(45);
+      const lead = await rig.run(blocks(steps * STEP) - 2, input);
       rig.arm();
       rig.changeNow(C);
-      const rest = await rig.run(blocks(STEP / 2 + 3 * CYCLE), input);
-      const take = join(first, lead, rest);
+      const between = await rig.run(blocks(2 * STEP), input);
       expect(await rig.status()).toMatchObject({ loop: true, count: 2, loopFrames: CYCLE });
-      const worst = maxDifference(take.left, second, take.left, second - CYCLE, 3 * CYCLE);
-      note(`second armed change 5 of 8 steps after the first: 3 turns against one cycle earlier, largest difference ${worst}`);
-      expect(worst).toBe(0);
-    });
-    await withRig({}, async (rig) => {
-      // The limit. The frames from before the first change are filled in as fast as new ones are recorded: two steps
-      // after it the record holds four steps, and the first four of the loop's eight are silence.
-      const { take: first, change } = await armedChange(rig, 3, 0);
-      const second = change + 2 * STEP;
-      const input = switchAt(second, SOUND_B, SOUND_C);
-      const lead = await rig.run(blocks(STEP + STEP / 2), input);
       rig.arm();
-      rig.changeNow(C);
-      const rest = await rig.run(blocks(STEP / 2 + 2 * CYCLE), input);
-      const take = join(first, lead, rest);
-      expect(await rig.status()).toMatchObject({ loop: true, count: 2, loopFrames: CYCLE });
-      expect(peak(take.left, second, second + 4 * STEP), 'the part that was not filled in yet').toBe(0);
-      expect(maxDifference(take.left, second + 4 * STEP, take.left, second - 4 * STEP, 4 * STEP - OL.OL_SEAM!)).toBe(0);
-      note('second armed change 2 of 8 steps after the first: the first 4 steps of the loop are silence, the last 4 are the 4 steps heard before it');
+      rig.changeNow(A);
+      const rest = await rig.run(blocks(BLOCK + 3 * CYCLE), input);
+      const take = join(first, firstBlock, lead, between, rest);
+
+      expect(await rig.status()).toMatchObject({ loop: true, count: 3, loopFrames: CYCLE });
+      for (const audio of [take.left, take.right]) {
+        expect(maxDifference(audio, second, audio, second - CYCLE, third - second)).toBe(0);
+        expect(maxDifference(audio, third, audio, third - CYCLE, CYCLE - OL.OL_SEAM!)).toBe(0);
+        expect(maxDifference(audio, third + CYCLE, audio, third, 2 * CYCLE)).toBe(0);
+      }
     });
   });
 
@@ -476,8 +468,8 @@ describe('Overloop engine: the boundary cases', () => {
       expect(maxDifference(take.left, change, take.left, change - CYCLE, 2 * CYCLE)).toBe(0);
       note(`change after 3 of 8 steps since START: loop ${status.loopFrames} frames (3 steps of 320 frames give 8 x 320)`);
     });
-    await withRig({}, async (rig) => {
-      // nothing was recorded before: the part of the loop before the first recorded frame is silence, not old memory
+    await withRig({ frames: 4096 }, async (rig) => {
+      // Early capture still treats the unrecorded prefix as silence across a ring overwrite.
       rig.start(A);
       const some = await rig.run(blocks(2 * STEP + STEP / 2), SOUND_A);
       rig.arm();
@@ -492,6 +484,11 @@ describe('Overloop engine: the boundary cases', () => {
       expect(maxDifference(take.left, change + silent, take.left, 0, 3 * STEP - OL.OL_SEAM!)).toBe(0);
       // the second turn is the first one again
       expect(maxDifference(take.left, change + CYCLE, take.left, change, CYCLE)).toBe(0);
+      const preserved = await rig.buffer(1);
+      for (const plane of [0, rig.frames]) {
+        expect(preserved.slice(plane, plane + change)).not.toContain(0x7fc00001);
+        expect(preserved[plane + rig.frames - 1], 'the unrecorded prefix was never copied').toBe(0x7fc00001);
+      }
     });
   });
 
@@ -538,7 +535,8 @@ describe('Overloop engine: the boundary cases', () => {
   });
 
   test.each([false, true])('START during a crossfade and playback across the seam, with wet return %s', async (wet) => {
-    await withRig({ tap: true }, async (rig) => {
+    // The short bank makes preservation run in the same block as the restart, fade and wet mix.
+    await withRig({ frames: 4096, tap: true }, async (rig) => {
       // This START is block 322 of the performance. Place it at the end of
       // a 16-block display interval so packing its extrema also runs here.
       await rig.run(13);

@@ -1031,7 +1031,7 @@
   "tests/patchkit/test_rattle_sound_sites.py": 1,
   "tests/patchkit/test_sine.py": 8,
   "tests/patchkit/test_sound_watch_cf.py": 2,
-  "tests/patchkit/test_track_keyboard_image.py": 4,
+  "tests/patchkit/test_track_keyboard_image.py": 3,
   "tests/regression/README.md": 42,
   "tests/regression/emulator/checkpoint-resume/checkpoint-resume.device.test.ts": 1,
   "tests/regression/emulator/reply-inflight/project.json": 3,

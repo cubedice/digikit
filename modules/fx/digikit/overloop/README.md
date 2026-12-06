@@ -52,9 +52,8 @@ What happens, case by case:
   pattern's first step, faded in over 256 frames, to where XFAD stands. **CONTINUE** after a pause goes on where the loop
   stood, in time with the pattern, which goes on where it paused too.
 - **A tempo change after the capture** leaves the loop its recorded length.
-- **Arming again while a loop plays** is allowed: the next change keeps what is heard then, the new pattern and
-  whatever of the old loop the crossfader mixes in. If that change comes sooner than about half its cycle after the
-  one before, the earliest part of the new loop is silence (the record in the other buffer is still being filled).
+- **Arming again while a loop plays** keeps the most recent cycle of audio at the next change, including the blend of
+  the old loop and live input. The full recorded history is available even if patterns change on successive steps.
 - **A cycle longer than the buffers** (21.5 s: 128 steps below about 89 BPM) is cut to its last 21.5 s. The page says
   `LAST 21.5 S ONLY` while armed and `CUT TO ITS LAST PART` on the loop.
 - With the crossfader at LIVE the loop is silent and stays ready. It stays until the next armed change replaces it or
@@ -70,16 +69,17 @@ any more: the kit loads as any kit does and changes nothing in Overloop.
 
 ```
  input (the master mix) ──┬──────────────────────────────► x (1 - XFAD) ──┐
-                          │                                               ├──► rolling record (the other buffer)
+                          │                                               ├──► rolling record
                           │        loop ──► seam ──► x XFAD ──────────────┘          │
                           │                              └──► tap (PRISM's input)    ├──► output
  PRISM's output (the wet mailbox) ──► x +10 dB x the master volume ramp ─────────────┘
 ```
 
 - **Two buffers** of 1,032,192 frames (21.5 s) from `core/loop-storage`: its loop lease and the second phrase bank
-  (PRISM's tape is the first). One holds the rolling record. An armed change freezes it as the loop and the record goes
-  on in the other one, where the frames heard before the change are filled in from the loop's buffer, a block each
-  block, so that a second change soon after the first finds them. Both descriptors are checked every block; no address is embedded.
+  (PRISM's tape is the first). The loop lease holds the continuous rolling record. A capture remembers the range to
+  play. When the writer reaches a held block, it copies the old samples to the second bank before writing the new
+  ones. The next capture has the entire rolling history available, even during fast successive pattern changes.
+  Both descriptors are checked every block.
 - **The boundary** comes from `core/pattern-position`: a step boundary begins with the block whose record counts it, as
   the notes of that step do, so the loop is a whole number of blocks and is exactly what was heard. The record carries
   the pattern whose step begins there (the playing pattern, not the one the sequencer schedules a step ahead from). A
@@ -119,7 +119,7 @@ Sources: `src/dsp/overloop.s` (the engine), `src/overloop.h` (its state and the 
 ## Verification
 
 ```bash
-pnpm nx:pilot run digikit/overloop:test-rig        # the engine on the SHARC-only rig, 45 cases, about 15 s
+pnpm nx:pilot run digikit/overloop:test-dsp        # the engine on the SHARC-only rig
 pnpm nx:pilot run core/loop-control:test-host      # the control home
 pnpm nx:pilot run core/loop-display:test-host      # the page: keys, turns, the texts of every state
 pnpm nx:pilot run digikit/overloop:test-device     # the emulated Digitakt II: an armed change, a queued one, the transport
@@ -128,7 +128,7 @@ pnpm nx:pilot run digikit/overloop:pack            # the package for the Digitak
 
 `tests/loop.rig.test.ts` runs the assembled engine behind the production effect adapter as a master effect, with
 stand-ins for the storage descriptors, the position record, the status mailbox and the tap (`tests/provider.s`,
-`tests/loop-rig.ts`). Each case above has a number there, and the heaviest block is the `dsp_cost_fx` of `module.toml`.
+`tests/loop-rig.ts`). Each case above has a number there, and the heaviest block is the `fx.cost` of `module.toml`.
 `tests/transition.device.test.ts` plays two patterns of the test instrument on the patched firmware, arms, changes the
 pattern, and compares what is heard across the change with one cycle earlier. `tests/transport.device.test.ts` queues the
 change early in the cycle and plays track 1 live after it, reads the sequencer's scheduled and playing pattern words while

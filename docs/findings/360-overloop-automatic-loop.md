@@ -201,3 +201,23 @@ kit, and no change of them at a pattern or kit change. The old values stay in th
 - a cycle longer than the buffers, with the second buffer's frames set to 65,536 by a debug write to the DSP: the engine
   starts anew in the smaller buffers, the armed page says `LAST 1.36 S ONLY`, and the armed change takes a cut loop of
   65,024 frames (`LOOP 16 ST 1.36 S`, `CUT TO ITS LAST PART`).
+
+## Continuous history through rapid recaptures [D]
+
+The previous engine switched banks at every capture and copied one block of history
+per incoming block. An armed change two steps into an eight-step pattern could
+therefore replay four silent steps. The loop lease now remains a continuous
+rolling record. Before a write overlaps the held loop or its pre-seam for the first
+time, the engine preserves that stereo block in the second bank at the same index.
+A signed phase boundary selects the bank for each read head. Each capture takes its
+history from the rolling record and starts a new preservation boundary.
+
+The SHARC rig compared both channels sample for sample after consecutive armed
+changes separated by 1, 2, 4 and 8 steps. The early-capture case kept unrecorded
+audio silent even after the ring wrapped. The PRISM transition rig compared the
+held audio and seam before and after several wraps with the wet return running.
+
+The heaviest measured hook block used 5,454 instructions, below the prior
+5,467. It included a preservation copy, transport restart, moving crossfader,
+wet return and waveform update. The two bank sizes and maximum loop duration
+stay the same.

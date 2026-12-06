@@ -502,6 +502,24 @@ export class LoopRig {
     return this.fx.peekExternal(BUFFERS[index], 2 * this.frames);
   }
 
+  /** The held audio and its valid pre-seam, in phase order per channel. */
+  async heldWords(): Promise<(number | null)[]> {
+    const floor = (await this.state(OL.OL_COPY_FLOOR!))[0]! | 0;
+    const edge = (await this.state(OL.OL_BACKED!))[0]! | 0;
+    const start = (await this.state(OL.OL_BASE!))[0]!;
+    const length = (await this.state(OL.OL_L!))[0]!;
+    const rolling = await this.buffer(0);
+    const preserved = await this.buffer(1);
+    const words: (number | null)[] = [];
+    for (const plane of [0, this.frames]) {
+      for (let phase = floor; phase < length; phase++) {
+        const index = ((start + phase + this.frames) % this.frames) + plane;
+        words.push((phase < edge ? preserved : rolling)[index]!);
+      }
+    }
+    return words;
+  }
+
   /** Run `blocks` blocks with `input` (a function of the rig's clock). */
   async run(blocks: number, input: Signal = silence): Promise<Take> {
     const n = blocks * BLOCK;

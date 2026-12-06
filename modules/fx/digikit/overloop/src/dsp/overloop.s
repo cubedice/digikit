@@ -4,9 +4,9 @@
 // loop plays from its start and the crossfader stands at LOOP, so what is heard goes on as it was one cycle earlier.
 //
 // Two buffers of N frames (the loop lease and the second phrase bank of core/loop-storage), each two planes of floats.
-// One holds the rolling record. An armed change freezes it as the loop and the record goes on in the other one, so a
-// loop can play while the record runs. The record in the other one begins empty: the frames heard before the change are
-// copied into it from the loop's buffer, a block each block, so that a second change soon after the first finds them.
+// The first holds the continuous rolling record. A capture remembers the loop's range in that record. Before a block
+// overwrites a held frame for the first time, it copies the old block to the same offset in the second buffer. The loop
+// reads the preserved prefix there and the rest in the record. Each capture can use the full rolling history at once.
 //
 // One block:
 //   controls   the parameter words: the crossfader, and the counters of ARM and DROP (core/loop-control holds them)
@@ -16,13 +16,22 @@
 //              paused the loop side is silent: it fades out at STOP and in again at the first boundary after the
 //              transport runs, from its first frame after a STOP and from where it stood after a pause
 //   mix        output = input + (loop - input) * crossfader * the transport's weight; LIVE passes the input as it is
-//   record     the output goes to the rolling record, and a block of the frames before its start is filled in
+//   record     the output goes to the rolling record, preserving a held block before its original samples are overwritten
 //   wet        a send effect's output from the wet mailbox (PRISM's, while this engine runs it does not go to the FX return)
 //              is added at the master stage's gain after its sum: behind the crossfader, and not in the record
 //   publish    the tap, the status, and LW_TAKEN: the send effect sees in its next block that this engine finished one
 #include "dk_fx.inc"
 #include "dk_loop_imports.inc"
 #include "overloop.h"
+
+// OFFSET is the byte offset within either audio plane. PHASE is signed so the pre-seam samples use the same boundary.
+#define OL_READ_ADDR(OFFSET, PHASE, BASE, EDGE) \
+    BASE = DM(OL_BUF0,I5); \
+    EDGE = DM(OL_BACKED,I5); \
+    COMP(PHASE,EDGE); \
+    IF LT BASE = DM(OL_BUF1,I5); \
+    BASE = BASE + OFFSET; \
+    I4 = BASE
 
 .SECTION/PM seg_pmco;
 .GLOBAL _bl_process;
@@ -124,11 +133,11 @@ _ol_moved:
     // A lease that changed under a running engine: everything recorded is forgotten (the loop, the rolling record, the
     // position and the counters last read), and the engine goes on in the new buffers.
     R0 = I5;
-    R1 = OL_ROLL * 4;
+    R1 = OL_COPY_FLOOR * 4;
     R0 = R0 + R1;
     I4 = R0;
     R0 = 0;
-    LCNTR = OL_IN - OL_ROLL, DO _ol_moved_clear UNTIL LCE;
+    LCNTR = OL_IN - OL_COPY_FLOOR, DO _ol_moved_clear UNTIL LCE;
 _ol_moved_clear: DM(I4,M6) = R0;
     DM(OL_N,I5) = R9;
     DM(OL_BUF0,I5) = R2;
@@ -478,6 +487,7 @@ _ol_target:
     R0 = DM(OL_LOOP,I5);
     R0 = PASS R0;
     IF EQ JUMP _ol_audio;
+    CALL _ol_preserve;
     R0 = DM(OL_DROP,I5);
     R0 = PASS R0;
     IF NE JUMP _ol_audio;
@@ -590,15 +600,11 @@ _ol_transport_target:
         R8 = R0 + R5;
         R1 = R8 - R7;
         IF GE R8 = PASS R1;
-        R9 = 0;
-        R10 = 0;
         R0 = DM(OL_SILENT,I5);
         COMP(R5,R0);
-        IF LT JUMP _ol_seam;
+        IF LT JUMP _ol_silent;
         R1 = LSHIFT R8 BY 2;
-        R0 = DM(OL_LBUF,I5);
-        R0 = R0 + R1;
-        I4 = R0;
+        OL_READ_ADDR(R1, R5, R0, R2);
         R9 = DM(I4,M5);
         R10 = DM(M2,I4);
 _ol_seam:
@@ -616,19 +622,16 @@ _ol_seam:
         R2 = 0x40400000;
         F1 = F2 - F1;
         F3 = F0 * F1;
-        R0 = 0;
-        R2 = 0;
         R4 = DM(OL_PRE,I5);
         R4 = PASS R4;
-        IF EQ JUMP _ol_seam_mix;
+        IF EQ JUMP _ol_pre_silent;
         R4 = R8 - R6;
         IF GE JUMP _ol_pre_at;
         R4 = R4 + R7;
 _ol_pre_at:
         R4 = LSHIFT R4 BY 2;
-        R1 = DM(OL_LBUF,I5);
-        R4 = R4 + R1;
-        I4 = R4;
+        R0 = R5 - R6;
+        OL_READ_ADDR(R4, R0, R1, R2);
         R0 = DM(I4,M5);
         R2 = DM(M2,I4);
 _ol_seam_mix:
@@ -655,23 +658,18 @@ _ol_jump:
         F3 = F0 * F1;
         R4 = DM(OL_OLD,I5);
         R0 = R4 + 1;
-        R1 = 0;
-        COMP(R0,R6);
+        R1 = R0 - R6;
         IF GE R0 = PASS R1;
         DM(OL_OLD,I5) = R0;
-        R0 = 0;
-        R2 = 0;
         R1 = DM(OL_SILENT,I5);
         COMP(R4,R1);
-        IF LT JUMP _ol_jump_mix;
+        IF LT JUMP _ol_old_silent;
         R0 = DM(OL_BASE,I5);
         R0 = R0 + R4;
         R1 = R0 - R7;
         IF GE R0 = PASS R1;
         R0 = LSHIFT R0 BY 2;
-        R1 = DM(OL_LBUF,I5);
-        R0 = R0 + R1;
-        I4 = R0;
+        OL_READ_ADDR(R0, R4, R1, R8);
         R0 = DM(I4,M5);
         R2 = DM(M2,I4);
 _ol_jump_mix:
@@ -734,13 +732,24 @@ _ol_weighed:
         F0 = F0 * F3;
         F10 = F8 + F0;
         JUMP _ol_out;
+_ol_silent:
+        R9 = 0;
+        R10 = 0;
+        JUMP _ol_seam;
+_ol_pre_silent:
+        R0 = 0;
+        R2 = 0;
+        JUMP _ol_seam_mix;
+_ol_old_silent:
+        R0 = 0;
+        R2 = 0;
+        JUMP _ol_jump_mix;
 _ol_dry:
         R9 = PASS R4;
         R10 = PASS R8;
 _ol_out:
         R5 = R5 + 1, DM(I2,M6) = R9;
-        R0 = 0;
-        COMP(R5,R6);
+        R0 = R5 - R6;
         IF GE R5 = PASS R0;
 _ol_mix_end: DM(I3,M6) = R10;
     DM(OL_PHASE,I5) = R5;
@@ -794,48 +803,6 @@ _ol_record_advance:
     DM(OL_WAVE_MIN_L,I5) = R9; DM(OL_WAVE_MAX_L,I5) = R9;
     DM(OL_WAVE_MIN_R,I5) = R9; DM(OL_WAVE_MAX_R,I5) = R9;
 _ol_wave_ready:
-    R1 = DK_BLOCK;
-
-    // ---- The frames before the record's start. After a capture the record begins empty in this buffer, and what was
-    // heard before lies in the other one, the loop's, which nothing writes. A block of it is copied each block, the newest
-    // first, to the frames before the record's first one, until the record holds all of it or is full. R1 a block,
-    // R7 and M2 the buffer's frames.
-_ol_fill:
-    R2 = DM(OL_FILL,I5);
-    R2 = R2 + R1;
-    R0 = DM(OL_FILL_MAX,I5);
-    COMP(R2,R0);
-    IF GT JUMP _ol_wet;
-    R0 = DM(OL_VALID,I5);
-    R0 = R0 + R1;
-    COMP(R0,R7);
-    IF GT JUMP _ol_wet;
-    DM(OL_VALID,I5) = R0;
-    DM(OL_FILL,I5) = R2;
-    // from the block that ends OL_FILL frames before OL_FILL_END, to the block that ends as many before the buffer's end
-    R0 = DM(OL_FILL_END,I5);
-    R0 = R0 - R2;
-    R4 = R0 + R7;
-    R0 = PASS R0;
-    IF LT R0 = PASS R4;
-    R0 = LSHIFT R0 BY 2;
-    R4 = DM(OL_LBUF,I5);
-    R0 = R0 + R4;
-    I0 = R0;
-    R4 = DM(OL_ROLL,I5);
-    R3 = DM(OL_BUF0,I5);
-    R8 = DM(OL_BUF1,I5);
-    R4 = PASS R4;
-    IF NE R3 = PASS R8;
-    R0 = R7 - R2;
-    R0 = LSHIFT R0 BY 2;
-    R0 = R0 + R3;
-    I1 = R0;
-    LCNTR = DK_BLOCK, DO _ol_fill_end UNTIL LCE;
-        R8 = DM(M2,I0);
-        R4 = DM(I0,M6);
-        DM(M2,I1) = R8;
-_ol_fill_end: DM(I1,M6) = R4;
 
     // ---- The send effect's output (the wet mailbox), behind the crossfader and after the record: what the master stage
     // would have made of it, its +10 dB and its volume ramp sample by sample (the gain before sample k is the ramp's start
@@ -1046,15 +1013,42 @@ _ol_count_on:
     DM(OL_COUNT,I5) = R0;
     RTS;
 
+// A capture starts with OL_BACKED = L - N. As the ring advances, the part of the held loop below OL_BACKED has been
+// copied out of the record. Copy the next block only when it overlaps useful held audio. It is safe to advance the
+// edge before mixing because at that point the two banks hold identical samples for the block just copied.
+// Runs before setting up the audio pointers.
+_ol_preserve:
+    R0 = DM(OL_BACKED,I5);
+    R1 = DM(OL_L,I5);
+    COMP(R0,R1);
+    IF GE RTS;
+    R1 = DK_BLOCK;
+    R0 = R0 + R1;
+    DM(OL_BACKED,I5) = R0;
+    R1 = DM(OL_COPY_FLOOR,I5);
+    COMP(R0,R1);
+    IF LE RTS;
+    R0 = DM(OL_W,I5);
+    R0 = LSHIFT R0 BY 2;
+    R1 = DM(OL_BUF0,I5);
+    R2 = DM(OL_BUF1,I5);
+    R1 = R1 + R0;
+    R2 = R2 + R0;
+    I0 = R1;
+    I1 = R2;
+    M2 = DM(OL_N,I5);
+    LCNTR = DK_BLOCK, DO _ol_preserve_end UNTIL LCE;
+        R8 = DM(M2,I0);
+        R4 = DM(I0,M6);
+        DM(M2,I1) = R8;
+_ol_preserve_end: DM(I1,M6) = R4;
+    RTS;
+
 // Locate the next tape block and fetch its rolling waveform extrema. The stereo audio pointers I0–I3 are kept.
 _ol_record_buffer:
     R7 = DM(OL_N,I5);
     M2 = R7;
-    R2 = DM(OL_ROLL,I5);
     R3 = DM(OL_BUF0,I5);
-    R4 = DM(OL_BUF1,I5);
-    R2 = PASS R2;
-    IF NE R3 = PASS R4;
     R0 = DM(OL_W,I5);
     R1 = LSHIFT R0 BY 2;
     R3 = R3 + R1;
@@ -1185,7 +1179,7 @@ _ol_next_set:
     RTS;
 
 // The loop is the last OL_NEXT frames of the rolling record, at most what a buffer holds with the seam before it. The
-// crossfader stands at LOOP from this block on, the arm is used up, and the record goes on in the other buffer.
+// crossfader stands at LOOP from this block on. The rolling writer keeps its position and complete history.
 // Uses R0 to R6 and R9.
 _ol_capture:
     R0 = DM(OL_T,I5); DM(OL_WAVE_EDGE,I5) = R0;
@@ -1214,12 +1208,8 @@ _ol_capture_fits:
     F0 = FLOAT R1;
     CALL _ol_recip;
     DM(OL_XINV,I5) = R0;
-    R2 = DM(OL_ROLL,I5);
-    R3 = DM(OL_BUF0,I5);
-    R4 = DM(OL_BUF1,I5);
-    R2 = PASS R2;
-    IF NE R3 = PASS R4;
-    DM(OL_LBUF,I5) = R3;
+    R0 = R5 - R9;
+    DM(OL_BACKED,I5) = R0;
     R0 = DM(OL_W,I5);
     R0 = R0 - R5;
     R0 = PASS R0;
@@ -1233,18 +1223,18 @@ _ol_capture_base:
     R1 = 0;
     R0 = MAX(R0,R1);
     DM(OL_SILENT,I5) = R0;
+    R3 = PASS R0;
     R0 = DM(OL_X,I5);
+    R4 = -R0;
     R0 = R0 + R5;
-    R2 = 1;
+    R2 = 0;
     COMP(R6,R0);
-    IF LT R2 = PASS R1;
+    IF LT JUMP _ol_capture_seam;
+    R2 = 1;
+    R3 = PASS R4;
+_ol_capture_seam:
     DM(OL_PRE,I5) = R2;
-    // the record goes on in the other buffer, empty: what this one holds is filled in there (_ol_fill)
-    R0 = DM(OL_W,I5);
-    DM(OL_FILL_END,I5) = R0;
-    DM(OL_FILL_MAX,I5) = R6;
-    R0 = 0;
-    DM(OL_FILL,I5) = R0;
+    DM(OL_COPY_FLOOR,I5) = R3;
     R0 = DM(OL_LEN,I5);
     DM(OL_STEPS,I5) = R0;
     R0 = DM(OL_COUNT,I5);
@@ -1267,12 +1257,6 @@ _ol_capture_base:
     DM(OL_DROP,I5) = R0;
     DM(OL_JUMP,I5) = R0;
     DM(OL_ARMED,I5) = R0;
-    DM(OL_W,I5) = R0;
-    DM(OL_VALID,I5) = R0;
-    R0 = DM(OL_ROLL,I5);
-    R1 = 1;
-    R0 = R0 XOR R1;
-    DM(OL_ROLL,I5) = R0;
     RTS;
 
 // Each polarity uses the outer stereo extreme. Zero stays zero; round nonzero peaks outward.
