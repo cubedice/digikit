@@ -879,7 +879,7 @@ static void lock_cases(void)
     }
 
     /* the lanes, their indices and cells */
-    /* RTLK's CRC-16 (CCITT, init 0xffff): the standard check value, and the nibble table against the bitwise form */
+    /* RTLK's CRC-16 (CCITT, init 0xffff): the standard check value, and the byte fold against the bitwise form */
     CHECK(rl_crc16((const u8 *)"123456789", 9) == 0x29b1);
     {
         u8 b[64];
@@ -1114,6 +1114,18 @@ static void lock_cases(void)
     }
     CHECK(at(LANES_B + 0x50a0 + 1 * 71 + 0)[0] == 1 &&
           value_at(LANES_B, 1, 4) == value_at(LANES_A, 1, 4));
+
+    /* A sparse entry can repeat a step. The last valid code wins without
+     * increasing the existing count more than once. */
+    {
+        u8 repeated[] = {1, 1, 0, 0, 3, 9, 0, 1, 9, 0, 2, 9, 1, 0, 0, 0};
+        rl_wr16(repeated + sizeof repeated - 2, rl_crc16(repeated, sizeof repeated - 2));
+        lanes_clear(LANES_B);
+        memset(at(RECORD + RL_RECORD_LOCKS), 0xff, 2);
+        at(LANES_B + RL_COUNTS + 9)[0] = 2;
+        CHECK(rattle_lock_rebuild(LANES_B, RECORD, repeated, sizeof repeated) == 1);
+        CHECK(value_at(LANES_B, 0, 9) == 2 && at(LANES_B + RL_COUNTS + 9)[0] == 3);
+    }
 
     /* capacity: 48 dense lanes (every RATTLE lane of 16 tracks, every step locked) fit the entry, and each lane takes no more than
      * the 256 bytes its unused entry gives the stream; with 79 locks a lane is sparse, with 80 dense */

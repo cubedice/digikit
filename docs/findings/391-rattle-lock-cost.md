@@ -54,7 +54,30 @@ other. The loader reads into a third buffer. The scans test a code without divid
 - The emulator tests of step 4f (`rattle-locks-store` and `rattle-locks-cold`: the working copy, the restart with the boot record
   writer alone, the project save and a cold boot) and the track keyboard's storage and working-copy tests pass with it (the runs below).
 - **Still masked**: the load's rebuild (`rattle_lock_load`, at a project load or a pattern reload from Temp), which writes the lanes,
-  the lane map and the counts while the sequencer can read them. Not measured.
+  the lane map and the counts while the sequencer can read them. The following reload measurement covers this path.
+
+## Shorter masked reloads [D]
+
+A paired DTII OS 1.17 ColdFire emulator call used the full RATTLE reload handler with
+the same native record and RAM lock table on both sides. The dense pattern held all
+48 RATTLE lanes and 32 stock lanes. The sparse pattern had three RATTLE locks in one
+lane. The handler includes record extraction, CRC validation, decoding and
+publication. The counts include the call's entry and return.
+
+| Case | Baseline instructions | Updated instructions | Reduction |
+| --- | ---: | ---: | ---: |
+| One sparse lane | 3,337 | 2,383 | 28.6% |
+| 48 dense lanes | 818,314 | 621,334 | 24.1% |
+
+Both runs produced byte-identical native lane bodies, maps and counts. The loader
+validates each lane's extent, checks whether the stock lane is available, and
+decodes directly into it. The CRC folds one byte at a time and retains the
+existing polynomial and stored representation. The lane bodies, map and counts
+still publish within one interrupt mask.
+
+The dense case still spends substantial time under the mask. These instruction
+counts do not measure physical missed audio blocks or the Track Keyboard's
+separate save and load work.
 
 ## The install, rehearsed [D]
 
