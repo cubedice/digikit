@@ -16,12 +16,12 @@ static inline uint16_t relay_wave_join(uint16_t a, uint16_t b)
 }
 // Slot = zero-based track + 16 * lane (main, first take, second take).
 struct RelayOverview {
-    uint32_t frames, starts[64], count, slot;
+    uint32_t frames, slot;
     uint16_t peaks[RELAY_WAVE_BINS];
 };
 struct RelayFiles {
     unsigned state, action, slot, progress, total, number, source;
-    struct RelayOverview overview;
+    unsigned overview_frames;
     const char *error;
     unsigned revision, grid;
 };
@@ -31,6 +31,5 @@ int relay_file_start(unsigned action, unsigned slot, unsigned source, unsigned t
 void relay_files_reply(const volatile uint16_t *reply);
 void relay_files_tick(void);
 void relay_stop_scan(void);
-const struct RelayOverview *rtm_wave(unsigned slot, unsigned revision, unsigned frames,
-                                     unsigned hits, unsigned sensitivity);
+const struct RelayOverview *rtm_wave(unsigned slot, unsigned revision, unsigned frames);
 const struct RelayOverview *rtm_wave_pending(unsigned slot, unsigned revision, unsigned frames);
