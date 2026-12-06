@@ -370,7 +370,7 @@ TkCaptureLength tk_capture_write_native_length(uintptr_t owner, uint32_t pattern
     const uint8_t *table = (const uint8_t *)(uintptr_t)note_table;
     const uint8_t *defaults = (const uint8_t *)(uintptr_t)pattern + TRACK_BYTES * track;
     const uint8_t *note = recorded_note(table, defaults, track, step, pitch);
-    if (!note)
+    if (!note || !tk_pattern_fw_note_step(pattern, track, step))
         return TK_CAPTURE_LENGTH_STALE;
     if (await_stock && note[4] >= 128u)
         return TK_CAPTURE_LENGTH_PENDING;
@@ -385,7 +385,7 @@ TkCaptureLength tk_capture_write_native_length(uintptr_t owner, uint32_t pattern
         writing_recorded_length = false;
         note = recorded_note(table, defaults, track, step, pitch);
     }
-    if (!note)
+    if (!note || !tk_pattern_fw_note_step(pattern, track, step))
         return TK_CAPTURE_LENGTH_STALE;
     return note[4] == length ? TK_CAPTURE_LENGTH_WRITTEN : TK_CAPTURE_LENGTH_PENDING;
 }

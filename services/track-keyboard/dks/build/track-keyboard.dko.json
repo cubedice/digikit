@@ -19429,58 +19429,72 @@
   },
   {
    "addend": 0,
-   "offset": 54,
+   "offset": 56,
    "section": ".text.tk_capture_write_native_length",
    "symbol": ".sec..text.editor_ram",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 92,
+   "offset": 94,
    "section": ".text.tk_capture_write_native_length",
    "symbol": ".sec..text.editor_note_table",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 144,
+   "offset": 140,
    "section": ".text.tk_capture_write_native_length",
    "symbol": ".sec..text.recorded_note",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 182,
+   "offset": 162,
+   "section": ".text.tk_capture_write_native_length",
+   "symbol": "tk_pattern_fw_note_step",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 200,
    "section": ".text.tk_capture_write_native_length",
    "symbol": "tk_seq_length_table",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 244,
+   "offset": 278,
    "section": ".text.tk_capture_write_native_length",
    "symbol": ".sec..bss.writing_recorded_length",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 250,
+   "offset": 284,
    "section": ".text.tk_capture_write_native_length",
    "symbol": "tk_seq_set_step_length",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 268,
+   "offset": 300,
    "section": ".text.tk_capture_write_native_length",
    "symbol": ".sec..bss.writing_recorded_length",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 274,
+   "offset": 306,
    "section": ".text.tk_capture_write_native_length",
    "symbol": ".sec..text.recorded_note",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 330,
+   "section": ".text.tk_capture_write_native_length",
+   "symbol": "tk_pattern_fw_note_step",
    "type": "cf.32"
   },
   {
@@ -25038,10 +25052,10 @@
   },
   {
    "align": 2,
-   "hex": "4fefffdc48d71cfc142f0033246f00282e2f002c4a2f00376d087782700fb083640c42804cd71cfc4fef00244e75487800402f0a47f9000000004e93508f4a0067e02f3c00013a502f074e93508f4a0067d0b6aa003c66ca2f0a4eb9000000002c07588f068600006a50b08666b4100273af003b2f0126414880c1fc06a5de8071af003b2f002f032f072f0628404eb9000000004fef00144a80678620401028000432404a2f0047670a4a006c0670016000ff7241f9000000004282221028012a01d88499844484da85202f003c222f004092859184630a58885282707fb08266da32097181b082674070012f022f0c2f0a13c0000000004eb90000000042012f0b2f0c2f032f072f0613c1000000004eb9000000004fef00204a806700ff04204071a80004b082668470026000fef6",
+   "hex": "4fefffcc48d77cfc1a2f0047142f0043266f0038282f003c4a056d087782700fb083640c42804cd77cfc4fef00344e75487800402f0b45f9000000004e92508f4a0067e02f3c00013a502f044e92508f4a0067d0b6ab003c66ca2f0b4eb9000000002c44588f4dee6a50b08e66b6488273af004b7b85c5fc06a52f012f052f0328412a42dbc42f0d2f0e4eb9000000004fef001424404a80678a2f052f032f044eb9000000004fef000c4a006700ff761c2a000432464a2f0057670a4a066c0670016000ff6241f900000000428220102200d28193814481d0802f41002c2f4000302c2f002c2e2f0030202f004c222f00509e819d80640a588852827e7fbe8266cc32097181b08267387c0142072f022f052f0b13c6000000004eb9000000002f0c2f052f032f0d2f0e13c7000000004eb9000000004fef002024404a806700fee42f052f032f044eb9000000004fef000c4a006700fece71aa0004b0826600ff6070026000fec0",
    "kind": "text",
    "name": ".text.tk_capture_write_native_length",
-   "size": 304
+   "size": 360
   },
   {
    "align": 2,
@@ -25765,7 +25779,7 @@
    "size": 24
   }
  ],
- "source_sha256": "81166af8d1b98755a4639d381227210e519345b81584d3291166990cc3ce4bde",
+ "source_sha256": "fc7ce3409f8b336b2870291f7c041669841a0e9595a5fab66455da8209fef1e4",
  "symbols": [
   {
    "global": false,
@@ -32937,8 +32951,8 @@
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror -DDK_SERVICE=1",
   "exports": "DK_SVC_OWNER dk_module dk_svc_abi",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "24256",
-  "isa_check": "63087deddefa6ca017518a6217a61e0c8136e59c938da4b63fca10e95c3942d2",
+  "instructions_redecoded": "24273",
+  "isa_check": "bce3a0b07a8ddc1199d1122b7e0286a1fead06719a3b5e5bf83474abd987ea0d",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
