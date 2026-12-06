@@ -1132,14 +1132,14 @@ static void recorded_build_survives_track_edits(void)
 
     /* MIDI records the root before the performance note-on. A held MAJ modifier plays
      * D7 in C major. The native commit can arrive after the player releases the modifier. */
-    assert(tk_service_build_type(0, TK_PANEL, 0, 14, TK_BUILD_MAJ, true));
+    assert(tk_service_build_type(0, TK_DIN, 0, 14, TK_BUILD_MAJ, true));
     assert(tk_capture_input(0, TK_USB, 0, 62, 62, 100, false));
     assert(tk_service_press(0, TK_USB, 0, 62, 62, 100));
     const uint8_t borrowed[] = {66, 69, 72, 74};
     assert(e.count == sizeof borrowed);
     for (unsigned i = 0; i < sizeof borrowed; ++i)
         expect(&e, i, true, borrowed[i], TK_DIRECT);
-    assert(tk_service_build_type(0, TK_PANEL, 0, 14, TK_BUILD_MAJ, false));
+    assert(tk_service_build_type(0, TK_DIN, 0, 14, TK_BUILD_MAJ, false));
     assert(e.count == sizeof borrowed + 2);
     expect(&e, sizeof borrowed, false, 66, TK_DIRECT);
     expect(&e, sizeof borrowed + 1, true, 65, TK_DIRECT);
@@ -1331,12 +1331,12 @@ static void records_held_revoicing_in_beat_time(void)
     assert(tk_capture_input(0, TK_USB, 0, 62, 62, 100, false));
     assert(tk_service_press(0, TK_USB, 0, 62, 62, 100));
     tk_test_capture_blocks(250);
-    assert(tk_service_build_type(0, TK_PANEL, 0, 14, TK_BUILD_MAJ, true));
+    assert(tk_service_build_type(0, TK_DIN, 0, 14, TK_BUILD_MAJ, true));
     /* The native step can be assigned after a first change. */
     tk_capture_live_commit(note_table, 0, 7, 62, 100, 0x2000);
     tk_capture_poll(native_pattern, 14400);
     tk_test_capture_blocks(400);
-    assert(tk_service_build_type(0, TK_PANEL, 0, 14, TK_BUILD_MAJ, false));
+    assert(tk_service_build_type(0, TK_DIN, 0, 14, TK_BUILD_MAJ, false));
     tk_test_capture_blocks(700);
     assert(tk_capture_input(0, TK_USB, 0, 62, 62, 0, false));
     tk_service_release(0, TK_USB, 0, 62);
@@ -1480,6 +1480,73 @@ static void chord_memory_tracks_current_root_and_recording(void)
     assert(tk_trig_memories(0, &selected) == 3 && selected == 0);
     capture_mode = TK_CAPTURE_OFF;
     tk_capture_poll(0, 14400);
+    tk_service_edit_pattern(NULL);
+    assert(tk_service_set_backend(0, NULL));
+}
+
+static void panel_build_types_latch_while_midi_types_stay_momentary(void)
+{
+    static TkPattern pattern, next;
+    Events e = {0};
+    const TkTrackBackend backend = {.output = track_sink, .context = &e, .voices = 4};
+    const TkBuild build = {.key = 1}; /* C major: D plays D minor by default. */
+    tk_pattern_init(&pattern);
+    tk_pattern_init(&next);
+    tk_service_edit_pattern(&pattern);
+    assert(tk_service_set_backend(0, &backend));
+    assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_BUILD));
+    assert(tk_trig_build_write(0, &build));
+    next.tracks[0] = pattern.tracks[0];
+
+    uint8_t type;
+    assert(tk_service_build_keys(0, &type) == tk_build_scale(1) && type == TK_BUILD_AUTO);
+    assert(tk_service_build_type(0, TK_PANEL, 0, 14, TK_BUILD_MAJ, true));
+    assert(tk_service_build_type(0, TK_PANEL, 0, 14, TK_BUILD_MAJ, false));
+    assert(tk_service_build_keys(0, &type) == tk_build_scale(1) && type == TK_BUILD_MAJ);
+    assert(tk_service_press(0, TK_USB, 0, 62, 62, 100));
+    assert(e.count == 3);
+    expect(&e, 1, true, 66, TK_DIRECT);
+
+    assert(tk_service_build_type(0, TK_DIN, 0, 13, TK_BUILD_MIN, true));
+    assert(e.count == 5);
+    expect(&e, 3, false, 66, TK_DIRECT);
+    expect(&e, 4, true, 65, TK_DIRECT);
+    assert(tk_service_build_type(0, TK_DIN, 0, 13, TK_BUILD_MIN, false));
+    assert(e.count == 7);
+    expect(&e, 5, false, 65, TK_DIRECT);
+    expect(&e, 6, true, 66, TK_DIRECT);
+
+    assert(tk_service_build_type(0, TK_PANEL, 0, 15, TK_BUILD_SUS, true));
+    assert(e.count == 9);
+    expect(&e, 8, true, 67, TK_DIRECT);
+    assert(tk_service_build_type(0, TK_PANEL, 0, 15, TK_BUILD_SUS, false));
+    assert(e.count == 9);
+    assert(tk_service_build_keys(0, &type) == tk_build_scale(1) && type == TK_BUILD_SUS);
+    assert(tk_service_build_type(0, TK_PANEL, 0, 15, TK_BUILD_SUS, true));
+    assert(e.count == 11);
+    expect(&e, 10, true, 65, TK_DIRECT);
+    assert(tk_service_build_type(0, TK_PANEL, 0, 15, TK_BUILD_SUS, false));
+    assert(e.count == 11);
+    assert(tk_service_build_keys(0, &type) == tk_build_scale(1) && type == TK_BUILD_AUTO);
+    tk_service_release(0, TK_USB, 0, 62);
+
+    assert(tk_service_build_type(0, TK_PANEL, 0, 14, TK_BUILD_MAJ, true));
+    tk_service_play_pattern(&pattern);
+    tk_service_stop();
+    assert(tk_service_build_keys(0, &type) == tk_build_scale(1) && type == TK_BUILD_MAJ);
+    tk_service_play_pattern(&pattern);
+    tk_service_edit_pattern(&next);
+    assert(tk_service_build_keys(0, &type) == tk_build_scale(1) && type == TK_BUILD_MAJ);
+    tk_service_play_pattern(&next);
+    assert(tk_service_build_keys(0, &type) == tk_build_scale(1) && type == TK_BUILD_AUTO);
+    tk_service_stop();
+
+    assert(tk_service_build_type(0, TK_PANEL, 0, 14, TK_BUILD_MAJ, true));
+    assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_PLAY));
+    assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_BUILD));
+    assert(tk_service_build_keys(0, &type) == tk_build_scale(1) && type == TK_BUILD_AUTO);
+    assert(pattern.tracks[0].build.type == TK_BUILD_AUTO &&
+           next.tracks[0].build.type == TK_BUILD_AUTO);
     tk_service_edit_pattern(NULL);
     assert(tk_service_set_backend(0, NULL));
 }
@@ -1658,16 +1725,16 @@ static void records_linked_chords_across_loop_wrap(void)
     tk_capture_poll(native_pattern, 14400);
     tk_test_capture_blocks(250);
     split.position = 0;
-    assert(tk_service_build_type(0, TK_PANEL, 0, 14, TK_BUILD_MAJ, true));
+    assert(tk_service_build_type(0, TK_DIN, 0, 14, TK_BUILD_MAJ, true));
     tk_test_capture_blocks(400);
     split.position = 1; /* Occupied. Keep the fallback change inside step 1's timeline. */
-    assert(tk_service_build_type(0, TK_PANEL, 0, 14, TK_BUILD_MAJ, false));
+    assert(tk_service_build_type(0, TK_DIN, 0, 14, TK_BUILD_MAJ, false));
     tk_test_capture_blocks(550);
     split.position = 2;
-    assert(tk_service_build_type(0, TK_PANEL, 0, 14, TK_BUILD_MAJ, true));
+    assert(tk_service_build_type(0, TK_DIN, 0, 14, TK_BUILD_MAJ, true));
     tk_test_capture_blocks(700);
     split.position = 3;
-    assert(tk_service_build_type(0, TK_PANEL, 0, 14, TK_BUILD_MAJ, false));
+    assert(tk_service_build_type(0, TK_DIN, 0, 14, TK_BUILD_MAJ, false));
     tk_test_capture_blocks(850);
     assert(tk_capture_input(0, TK_USB, 0, 62, 62, 0, false));
     tk_service_release(0, TK_USB, 0, 62);
@@ -1829,6 +1896,7 @@ int main(void)
     pattern_roundtrip();
     chord_memory_persists_with_track();
     chord_memory_tracks_current_root_and_recording();
+    panel_build_types_latch_while_midi_types_stay_momentary();
     harmony_mod_offsets_leave_saved_chords_intact();
     copy_track_attachment();
     copy_step_attachment();

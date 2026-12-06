@@ -24,7 +24,7 @@ typedef struct {
     TkBuildModifier modifiers[8];
     TkBuild base_build; /* The controls and recorder see the unmodulated chord. */
     int8_t memory_delta, key_delta;
-    uint8_t memory_slot;
+    uint8_t memory_slot, latched_type;
     uint8_t modifier_count, last_root;
     uint8_t number, sequence_step;
     bool played_build;
@@ -59,6 +59,20 @@ static uint32_t edit_generation;
 static bool plays_edit(void)
 {
     return !playing || (editing_address ? editing_address == playing_address : playing == editing);
+}
+
+static bool same_live_pattern(uint32_t before_address, const TkPattern *before,
+                              uint32_t after_address, const TkPattern *after)
+{
+    if (before && after && (before_address || after_address))
+        return before_address == after_address;
+    return before == after && before_address == after_address;
+}
+
+static void clear_build_latches(void)
+{
+    for (unsigned track = 0; track < TK_TRACKS; ++track)
+        tracks[track].latched_type = TK_BUILD_AUTO;
 }
 
 static TkPattern *edit_for_write(void)
@@ -456,7 +470,10 @@ static bool resolve_mode(const TkTrack *t, const TkTrackConfig *c, TkParams *par
 static void configure_build(TkTrack *t, TkBuild build)
 {
     if (build.key)
-        build.type = t->modifier_count ? t->modifiers[t->modifier_count - 1u].type : TK_BUILD_AUTO;
+        build.type =
+            t->modifier_count ? t->modifiers[t->modifier_count - 1u].type : t->latched_type;
+    else
+        t->latched_type = TK_BUILD_AUTO;
     t->base_build = build;
     apply_live_harmony(t);
 }
@@ -481,9 +498,11 @@ static void configure_live(TkTrack *t)
         bool inherited;
         const TkTrackConfig config = settings_of(p, t->number, &inherited);
         TkParams params = config.params;
-        resolve_mode(t, &config, &params);
+        bool enabled = resolve_mode(t, &config, &params);
         if (params.chord != TK_CHORD_BUILD)
             t->modifier_count = 0;
+        if (!enabled || params.chord != TK_CHORD_BUILD)
+            t->latched_type = TK_BUILD_AUTO;
         t->memory_slot = config.selected_memory;
         configure_build(t, config.build);
         tk_configure(&t->live, &params, &config.user);
@@ -494,6 +513,8 @@ static void configure_live(TkTrack *t)
 
 void tk_service_edit_address(uint32_t address, const TkPattern *p)
 {
+    if (!playing && !same_live_pattern(editing_address, editing, address, p))
+        clear_build_latches();
     ++edit_generation;
     editing_address = address;
     editing = p;
@@ -513,6 +534,9 @@ void tk_service_play_address(uint32_t address, const TkPattern *p)
 {
     if (playing == p && playing_address == address)
         return;
+    if (!same_live_pattern(playing ? playing_address : editing_address, playing ? playing : editing,
+                           p ? address : editing_address, p ? p : editing))
+        clear_build_latches();
     playing = p;
     playing_address = address;
     for (unsigned i = 0; i < TK_TRACKS; ++i) {
@@ -620,6 +644,7 @@ void tk_service_cancel_track(uint8_t track)
     TkTrack *t = &tracks[track];
     tk_service_manual_retrig(track, false);
     t->modifier_count = 0;
+    t->latched_type = TK_BUILD_AUTO;
     configure_build(t, t->base_build);
     tk_panic(&t->live);
     if (t->backend.live_native)
@@ -835,6 +860,13 @@ bool tk_service_build_type(uint8_t track, uint8_t source, uint8_t channel, uint3
                 revoice_build(t, build);
             else
                 tk_trig_build_write(track, &build);
+        }
+        return true;
+    }
+    if (source == TK_PANEL) {
+        if (down) {
+            t->latched_type = t->latched_type == type ? TK_BUILD_AUTO : type;
+            revoice_build(t, build);
         }
         return true;
     }

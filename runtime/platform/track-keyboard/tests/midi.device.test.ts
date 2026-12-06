@@ -216,7 +216,21 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         control('usb', [down ? 0x90 : 0x80, pitch, down ? 100 : 0]);
       const expectUsbChord = (root: number, want: number[], label: string) =>
         expectChord((down) => rootEdge(root, down), want, label);
+      const buildLeds = async (view: string, selected = -1) => {
+        const expected = Buffer.from([
+          // C major: C, D, E, F, G, A, B. TRIG 13–16 are the four types.
+          0x41, 0x01, 0x41, 0x01, 0x41, 0x41, 0x01, 0x41, 0x01, 0x41, 0x01, 0x41,
+          ...Array.from({ length: 4 }, (_, i) => i === selected ? 0x71 : 0x72),
+        ]);
+        await pollEmulated(
+          session,
+          async () => Buffer.from((await session.leds()).leds, 'hex').subarray(25, 41),
+          (leds) => leds.equals(expected),
+          { emulatedMs: 3000, message: view + ' shows the BUILD scale and qualifier selection' },
+        );
+      };
 
+      await buildLeds('CHORD');
       await expectUsbChord(62, [62, 65, 69, 72], 'Dm7');
       await expectUsbChord(67, [67, 71, 74, 77], 'G7');
       await expectChord((down) => edge('TRIG 1', down), [60, 64, 67, 71], 'Cmaj7 from the panel root');
@@ -225,11 +239,13 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       await tap('DOWN');
       await edge('TRIG 15', true);
       try {
+        await buildLeds('CHORD with MAJ held', 2);
         await expectUsbChord(62, [62, 66, 69, 72], 'D7 with a held MAJ pad');
       } finally {
         await edge('TRIG 15', false);
       }
-      await expectUsbChord(62, [62, 65, 69, 72], 'Dm7 after the override releases');
+      await buildLeds('CHORD with MAJ released', 2);
+      await expectUsbChord(62, [62, 66, 69, 72], 'D7 after the MAJ pad is released');
       const expectDelta = async (gesture: () => Promise<unknown>, on: number[], off: number[], label: string) => {
         await outgoing();
         const wire: number[] = [];
@@ -250,28 +266,19 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         expect(pitches(wire, false), label + ' notes off').toEqual(off);
       };
 
-      const buildLeds = async (majorHeld: boolean) => {
-        const expected = Buffer.from([
-          // C major: C, D, E, F, G, A, B. TRIG 13-16 remain qualifiers.
-          0x41, 0x01, 0x41, 0x01, 0x41, 0x41, 0x01, 0x41, 0x01, 0x41, 0x01, 0x41,
-          0x02, 0x02, majorHeld ? 0x71 : 0x02, 0x02,
-        ]);
-        await pollEmulated(
-          session,
-          async () => Buffer.from((await session.leds()).leds, 'hex').subarray(25, 41),
-          (leds) => leds.equals(expected),
-          { emulatedMs: 3000, message: 'KEYBOARD lights the BUILD scale and the held qualifier' },
-        );
-      };
       await tap('NO'); // Leave CHORD. Keep BUILD selected on the track.
       await tap('KEYBOARD');
       try {
-        await buildLeds(false);
+        await buildLeds('KEYBOARD after CHORD latched MAJ', 2);
+        await tap('TRIG 15');
+        await buildLeds('KEYBOARD after clearing MAJ');
         await expectDelta(() => edge('TRIG 3', true), [62, 65, 69, 72], [], 'KEYBOARD TRIG 3 plays Dm7');
-        await expectDelta(() => edge('TRIG 15', true), [66], [65], 'KEYBOARD MAJ replaces the third');
-        await buildLeds(true);
-        await expectDelta(() => edge('TRIG 15', false), [65], [66], 'KEYBOARD MAJ release restores Dm7');
-        await buildLeds(false);
+        await expectDelta(() => tap('TRIG 15'), [66], [65], 'KEYBOARD MAJ latches the major third');
+        await buildLeds('KEYBOARD with MAJ latched', 2);
+        await expectDelta(() => tap('TRIG 14'), [65], [66], 'KEYBOARD MIN replaces the MAJ latch');
+        await buildLeds('KEYBOARD with MIN latched', 1);
+        await expectDelta(() => tap('TRIG 14'), [], [], 'clearing MIN preserves the scale’s minor third');
+        await buildLeds('KEYBOARD after clearing MIN');
         await expectDelta(() => edge('TRIG 3', false), [], [62, 65, 69, 72], 'KEYBOARD releases the whole Dm7');
       } finally {
         // Switching off drains any notes left held by a failed assertion.
@@ -282,8 +289,8 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       await tap('PUSH B'); // Return to CHORD for the recording and editing checks below.
 
       await expectDelta(() => rootEdge(62, true), [62, 65, 69, 72], [], 'begin held Dm7');
-      await expectDelta(() => edge('TRIG 15', true), [66], [65], 'MAJ replaces the third of the held chord');
-      await expectDelta(() => edge('TRIG 15', false), [65], [66], 'releasing MAJ restores the minor third');
+      await expectDelta(() => tap('TRIG 15'), [66], [65], 'MAJ replaces the third of the held chord');
+      await expectDelta(() => tap('TRIG 15'), [65], [66], 'pressing MAJ again restores the minor third');
       await expectDelta(() => turn(3, 4), [74], [62], 'inversion moves the held root up an octave');
       await expectDelta(() => turn(2, -4), [71], [72], 'sixth replaces the seventh in the held inversion');
       await expectDelta(() => rootEdge(62, false), [], [65, 69, 71, 74], 'root release ends the current voicing');
@@ -331,12 +338,9 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
             message: 'native live recording places the held MIDI root',
           });
           await session.wait(150);
-          await expectDelta(() => edge('TRIG 15', true), [66], [65], 'record the mid-chord MAJ qualifier');
-          try {
-            await session.wait(200);
-          } finally {
-            await expectDelta(() => edge('TRIG 15', false), [65], [66], 'record the MAJ qualifier release');
-          }
+          await expectDelta(() => tap('TRIG 15'), [66], [65], 'record the mid-chord MAJ latch');
+          await session.wait(200);
+          await expectDelta(() => tap('TRIG 15'), [65], [66], 'record the MAJ latch clearing');
           await session.wait(150);
         } finally {
           await expectDelta(() => rootEdge(62, false), [], [62, 65, 69, 72], 'record the held root release');
@@ -358,7 +362,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
               return noteEvents(wire);
             },
             (notes) => notes.length >= 12,
-            { emulatedMs: 3000, intervalMs: 10, message: 'the recorded Dm7 plays both qualifier edges and releases' },
+            { emulatedMs: 3000, intervalMs: 10, message: 'the recorded Dm7 plays both qualifier changes and releases' },
           );
           expect(replay).toHaveLength(12);
           const notePitch = (a: { pitch: number }, b: { pitch: number }) => a.pitch - b.pitch;
@@ -377,7 +381,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       };
       await expectRecordedChange(66);
 
-      // The qualifier press and release each land on a different grid step.
+      // Latching and clearing the qualifier each land on a different grid step.
       const pattern = await session.client.memPeek(0x4316501c);
       if (!pattern) throw new Error('No active pattern');
       const firstPageT2 = await Promise.all(
@@ -386,7 +390,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       const recordedSteps = firstPageT2.flatMap((word, step) =>
         word !== null && ((word >>> 16) & 1) !== 0 ? [step] : [],
       );
-      expect(recordedSteps, 'opening, qualifier press, and qualifier release have their own trigs').toHaveLength(3);
+      expect(recordedSteps, 'opening, qualifier latch, and qualifier clear have their own trigs').toHaveLength(3);
       const changedStep = recordedSteps[1]!;
       const holdKey = async (key: string, action: () => Promise<unknown>) => {
         await edge(key, true);
