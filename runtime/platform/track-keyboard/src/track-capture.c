@@ -17,6 +17,8 @@ extern bool tk_capture_write_native_step(uintptr_t owner, uint32_t pattern, uint
 enum {
     NOTE_TABLE = 0x6a50,
     CAPTURE_HISTORY = 2 * TK_NOTES,
+    INLINE_VOICINGS = 8,
+    CAPTURE_HEAP_BLOCK = 4096,
     COMMIT_CAPACITY = 64,
     MATCH_BLOCKS = 1500,
     UNKNOWN_PITCH = 128,
@@ -24,10 +26,13 @@ enum {
 };
 
 typedef struct {
-    uint32_t id, started, released_at;
-    TkRecordedShape shape;
     TkVoicingChange changes[TK_MAX_VOICING_CHANGES];
     TkCaptureGrid grid[TK_MAX_VOICING_CHANGES];
+} CaptureVoicing;
+
+typedef struct {
+    uint32_t id, started, released_at;
+    TkRecordedShape shape;
     uint16_t group, bpm;
     uint8_t pitch, velocity, channel, source, step, change_count;
     bool released : 1, step_record : 1, native_live : 1;
@@ -37,10 +42,19 @@ typedef struct {
 typedef struct {
     Input inputs[CAPTURE_HISTORY];
     uintptr_t native_editor;
+    CaptureVoicing *extra_voicings;
     uint16_t step_group[TK_STEPS], group;
     uint8_t count;
     bool step_mode;
+    /* These fit in the track's existing 4 KiB buddy allocation. Initialize
+     * only the entries used by a chord change. */
+    CaptureVoicing inline_voicings[INLINE_VOICINGS];
 } CaptureTrack;
+
+#define EXTRA_VOICING_BYTES ((CAPTURE_HISTORY - INLINE_VOICINGS) * sizeof(CaptureVoicing))
+_Static_assert(sizeof(CaptureTrack) <= CAPTURE_HEAP_BLOCK &&
+                   EXTRA_VOICING_BYTES <= CAPTURE_HEAP_BLOCK,
+               "capture needs at most two stock heap blocks");
 
 typedef struct {
     uint32_t pattern, arrived;
@@ -56,6 +70,14 @@ extern void *tk_trig_stock_alloc(uint32_t);
 
 /* Capture input and reset run on the control path. Only the native commit
  * queue is shared with the writer. Keep allocated histories for reuse. */
+static void *capture_allocate(size_t size)
+{
+#ifdef __m68k__
+    return tk_trig_stock_alloc(size);
+#else
+    return malloc(size);
+#endif
+}
 static CaptureTrack *tracks[TK_TRACKS];
 static Commit commits[COMMIT_CAPACITY];
 static volatile uint8_t read_commit, write_commit;
@@ -64,6 +86,13 @@ static uint16_t tempo, pending_lengths;
 
 volatile uint32_t tk_capture_committed, tk_capture_dropped;
 volatile uint32_t tk_capture_last_count;
+
+static CaptureVoicing *capture_voicing(CaptureTrack *t, uint8_t i)
+{
+    if (i < INLINE_VOICINGS)
+        return &t->inline_voicings[i];
+    return t->extra_voicings ? &t->extra_voicings[i - INLINE_VOICINGS] : NULL;
+}
 
 static uint8_t group_placement(const CaptureTrack *t, uint8_t index)
 {
@@ -160,8 +189,11 @@ static bool rethink(uint8_t track, uint8_t step, uint16_t group)
         shape.voicing = TK_VOICE_CLOSE;
         seed.count = 1;
         seed.change_count = opening->change_count;
-        memcpy(seed.revoice.changes, opening->changes,
-               seed.change_count * sizeof opening->changes[0]);
+        if (seed.change_count) {
+            const CaptureVoicing *detail = capture_voicing(t, (uint8_t)(opening - t->inputs));
+            memcpy(seed.revoice.changes, detail->changes,
+                   seed.change_count * sizeof detail->changes[0]);
+        }
     }
     if (!tk_service_store_edit_seed(track, step, &seed, &shape)) {
         ++tk_capture_dropped;
@@ -177,8 +209,9 @@ static bool rethink(uint8_t track, uint8_t step, uint16_t group)
     return true;
 }
 
-static bool store_segment(uint8_t track, uint8_t step, const Input *note, uint8_t first,
-                          uint8_t end, uint8_t previous, uint8_t next, uint64_t gate)
+static bool store_segment(uint8_t track, uint8_t step, const Input *note,
+                          const CaptureVoicing *detail, uint8_t first, uint8_t end,
+                          uint8_t previous, uint8_t next, uint64_t gate)
 {
     TkRecordedShape shape = note->shape;
     shape.chord = TK_CHORD_USER;
@@ -187,7 +220,7 @@ static bool store_segment(uint8_t track, uint8_t step, const Input *note, uint8_
     if (!first) {
         shape.user = initial_voicing(note);
     } else {
-        const TkVoicingChange *opening = &note->changes[first - 1u];
+        const TkVoicingChange *opening = &detail->changes[first - 1u];
         anchor = opening->ticks;
         shape.strum_ms = 0;
         shape.user = (TkRecipe){.count = (uint8_t)tk_voicing_count(opening->voicing)};
@@ -203,7 +236,7 @@ static bool store_segment(uint8_t track, uint8_t step, const Input *note, uint8_
         .notes = {{.pitch = note->pitch, .velocity = note->velocity, .gate_ticks = gate - anchor}},
     };
     for (uint8_t i = first; i < end; ++i) {
-        TkVoicingChange change = note->changes[i];
+        TkVoicingChange change = detail->changes[i];
         change.ticks -= anchor;
         seed.revoice.changes[i - first] = change;
     }
@@ -213,27 +246,28 @@ static bool store_segment(uint8_t track, uint8_t step, const Input *note, uint8_
 /* Keep the original live-recorder note and attach a new native step only
  * when its slot is free. Retain a change on the current timeline if setup
  * fails or two changes quantize to that step. */
-static void split_recorded_chord(uint8_t track, uintptr_t owner, const Input *note, uint64_t held)
+static void split_recorded_chord(uint8_t track, uintptr_t owner, const Input *note,
+                                 const CaptureVoicing *detail, uint64_t held)
 {
-    if (!tk_capture_write_native_step || !note->change_count)
+    if (!tk_capture_write_native_step)
         return;
     uint8_t step = note->step, first = 0, previous = 0;
     uint32_t anchor = 0;
     for (uint8_t i = 0; i < note->change_count; ++i) {
-        TkCaptureGrid grid = note->grid[i];
-        uint32_t ticks = note->changes[i].ticks;
+        TkCaptureGrid grid = detail->grid[i];
+        uint32_t ticks = detail->changes[i].ticks;
         if (grid.step >= TK_STEPS || grid.step == step || ticks <= anchor || ticks >= held ||
             !tk_service_capture_slot(track, grid.step) ||
             !tk_capture_write_native_step(owner, pattern, track, grid, note->pitch, note->velocity,
                                           true))
             continue;
-        if (!store_segment(track, grid.step, note, i + 1u, note->change_count, step + 1u, 0,
+        if (!store_segment(track, grid.step, note, detail, i + 1u, note->change_count, step + 1u, 0,
                            held)) {
             tk_capture_write_native_step(owner, pattern, track, grid, note->pitch, note->velocity,
                                          false);
             continue;
         }
-        store_segment(track, step, note, first, i, previous, grid.step + 1u, ticks);
+        store_segment(track, step, note, detail, first, i, previous, grid.step + 1u, ticks);
         tk_capture_write_native_length(owner, pattern, track, step, note->pitch, ticks - anchor,
                                        false);
         tk_capture_write_native_length(owner, pattern, track, grid.step, note->pitch, held - ticks,
@@ -275,7 +309,9 @@ static void flush_lengths(void)
                     pending_lengths |= bit;
                     continue;
                 }
-                split_recorded_chord(track, t->native_editor, note, ticks);
+                if (note->change_count)
+                    split_recorded_chord(track, t->native_editor, note, capture_voicing(t, i),
+                                         ticks);
             }
             note->length_pending = false;
             note->length_written = true;
@@ -319,6 +355,12 @@ static void reclaim(CaptureTrack *t, uint32_t now)
             if (!pending)
                 continue;
         }
+        if (kept != i && note.change_count) {
+            const CaptureVoicing *source = capture_voicing(t, i);
+            CaptureVoicing *dest = capture_voicing(t, kept);
+            memcpy(dest->changes, source->changes, note.change_count * sizeof dest->changes[0]);
+            memcpy(dest->grid, source->grid, note.change_count * sizeof dest->grid[0]);
+        }
         t->inputs[kept++] = note;
     }
     t->count = kept;
@@ -339,16 +381,12 @@ bool tk_capture_input_at(uint8_t track, uint8_t source, uint8_t channel, uint32_
         return false;
     CaptureTrack *t = tracks[track];
     if (!t) {
-#ifdef __m68k__
-        t = tk_trig_stock_alloc(sizeof *t);
-#else
-        t = malloc(sizeof *t);
-#endif
+        t = capture_allocate(sizeof *t);
         if (!t) {
             ++tk_capture_dropped;
             return false;
         }
-        memset(t, 0, sizeof *t);
+        memset(t, 0, offsetof(CaptureTrack, inline_voicings));
         tracks[track] = t;
     }
     uint8_t held = 0, group_count = 0;
@@ -411,12 +449,13 @@ void tk_capture_revoice(uint8_t track, const TkKey *root, const TkRecipe *recipe
         uint64_t ticks = (uint64_t)(dkrt_blocks() - note->started) * 2u * note->bpm;
         if (ticks > UINT32_MAX)
             return;
+        CaptureVoicing *detail = capture_voicing(t, i - 1u);
         uint8_t count = note->change_count;
-        bool same_tick = count && ticks == note->changes[count - 1u].ticks;
+        bool same_tick = count && ticks == detail->changes[count - 1u].ticks;
         uint8_t previous_count = (uint8_t)(count - same_tick);
         uint32_t previous;
         if (previous_count)
-            previous = note->changes[previous_count - 1u].voicing;
+            previous = detail->changes[previous_count - 1u].voicing;
         else {
             TkRecipe opening = initial_voicing(note);
             previous = pack_voicing(&opening, note->pitch);
@@ -430,11 +469,19 @@ void tk_capture_revoice(uint8_t track, const TkKey *root, const TkRecipe *recipe
                 ++tk_capture_dropped;
                 return;
             }
-            note->changes[previous_count] = (TkVoicingChange){(uint32_t)ticks, voicing};
             TkCaptureGrid grid = {.step = UNKNOWN_STEP};
             if (tk_capture_grid_position)
                 tk_capture_grid_position(pattern, track, &grid);
-            note->grid[previous_count] = grid;
+            if (!detail) {
+                t->extra_voicings = capture_allocate(EXTRA_VOICING_BYTES);
+                if (!t->extra_voicings) {
+                    ++tk_capture_dropped;
+                    return;
+                }
+                detail = capture_voicing(t, i - 1u);
+            }
+            detail->changes[previous_count] = (TkVoicingChange){(uint32_t)ticks, voicing};
+            detail->grid[previous_count] = grid;
             note->change_count = (uint8_t)(previous_count + 1u);
         }
         rethink(track, note->step, note->group);

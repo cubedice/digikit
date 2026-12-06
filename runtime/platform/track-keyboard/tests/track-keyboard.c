@@ -9,6 +9,8 @@
 
 static uint32_t capture_mode;
 extern void tk_test_capture_blocks(uint32_t now);
+extern unsigned tk_test_capture_allocations;
+extern bool tk_test_capture_reject_allocation;
 
 uint32_t tk_capture_midi_mode(void)
 {
@@ -1311,6 +1313,91 @@ bool tk_capture_write_native_length(uintptr_t editor, uint32_t pattern, uint8_t 
     return true;
 }
 
+static void capture_overflow_is_lazy_and_preserves_the_take(void)
+{
+    static TkPattern pattern;
+    enum { track = 15, native_pattern = 0x1000, note_table = native_pattern + 0x6a50 };
+    Events e = {0};
+    const TkTrackBackend backend = {.output = track_sink, .context = &e, .voices = 4};
+    const uint16_t bpm = 14400;
+    unsigned before = tk_test_capture_allocations;
+    tk_pattern_init(&pattern);
+    tk_service_edit_pattern(&pattern);
+    assert(tk_service_set_backend(track, &backend));
+    assert(tk_trig_write(track, TK_CTL_POLY, 1));
+    assert(tk_trig_write(track, TK_CTL_CHORD, TK_CHORD_PLAY));
+
+    capture_mode = TK_CAPTURE_STEP;
+    tk_capture_poll(native_pattern, bpm);
+    tk_test_capture_blocks(10);
+    assert(tk_capture_input(track, TK_USB, 0, 60, 60, 100, true));
+    tk_capture_note_commit(note_table, track, 0, 60, 100);
+    tk_capture_poll(native_pattern, bpm);
+    assert(tk_capture_input(track, TK_USB, 0, 60, 60, 0, true));
+    assert(tk_test_capture_allocations == before + 1);
+    tk_capture_poll(0, bpm);
+
+    // Eight released notes can still receive stock placement, so the next
+    // root starts in the overflow range of the capture history.
+    assert(tk_trig_write(track, TK_CTL_CHORD, TK_CHORD_BUILD));
+    TkBuild build = {.key = 1, .extension = TK_BUILD_7};
+    assert(tk_trig_build_write(track, &build));
+    capture_mode = TK_CAPTURE_LIVE;
+    tk_capture_poll(native_pattern, bpm);
+    tk_test_capture_blocks(100);
+    for (uint8_t n = 60; n < 68; ++n)
+        assert(tk_capture_input(track, TK_USB, 0, n, n, 100, false));
+    tk_test_capture_blocks(130);
+    for (uint8_t n = 60; n < 68; ++n)
+        assert(tk_capture_input(track, TK_USB, 0, n, n, 0, false));
+
+    const TkKey root = {.id = 72, .source = TK_USB, .pitch = 72};
+    const TkRecipe fifth = {.count = 1, .notes = {{.interval = 7}}};
+    const TkRecipe sixth = {.count = 1, .notes = {{.interval = 9}}};
+    tk_test_capture_blocks(200);
+    assert(tk_capture_input(track, TK_USB, 0, root.id, root.pitch, 100, false));
+    tk_capture_note_commit(note_table, track, 10, root.pitch, 100);
+    tk_capture_poll(native_pattern, bpm);
+    assert(tk_test_capture_allocations == before + 1);
+
+    tk_test_capture_blocks(250);
+    uint32_t drops = tk_capture_dropped;
+    tk_test_capture_reject_allocation = true;
+    tk_capture_revoice(track, &root, &fifth);
+    assert(tk_test_capture_allocations == before + 2 && !tk_test_capture_reject_allocation);
+    assert(tk_capture_dropped == drops + 1);
+    TkStepAttachment recorded;
+    assert(tk_pattern_step_attachment(&pattern, track, 10, &recorded));
+    assert(recorded.seed.count == 1 && recorded.seed.notes[0].pitch == root.pitch &&
+           recorded.seed.change_count == 0);
+
+    tk_test_capture_blocks(260);
+    tk_capture_revoice(track, &root, &fifth);
+    assert(tk_test_capture_allocations == before + 3);
+    // A new note reclaims the expired group and moves the revoiced root from
+    // overflow to the inline range. Its new change still follows the first.
+    tk_test_capture_blocks(1900);
+    assert(tk_capture_input(track, TK_USB, 0, 74, 74, 100, false));
+    tk_test_capture_blocks(1910);
+    tk_capture_revoice(track, &root, &sixth);
+    tk_test_capture_blocks(1920);
+    assert(tk_capture_input(track, TK_USB, 0, root.id, root.pitch, 0, false));
+    assert(tk_test_capture_allocations == before + 3 && tk_capture_dropped == drops + 1);
+    assert(tk_pattern_step_attachment(&pattern, track, 10, &recorded));
+    assert(recorded.seed.change_count == 2);
+    assert(recorded.seed.revoice.changes[0].ticks == 60u * 2u * bpm);
+    assert(recorded.seed.revoice.changes[1].ticks == 1710u * 2u * bpm);
+    assert(tk_voicing_pitch(recorded.seed.revoice.changes[0].voicing, 0) == root.pitch + 7);
+    assert(tk_voicing_pitch(recorded.seed.revoice.changes[1].voicing, 0) == root.pitch + 9);
+    assert(recorded.seed.notes[0].gate_ticks == 1720u * 2u * bpm);
+
+    capture_mode = TK_CAPTURE_OFF;
+    tk_capture_poll(0, bpm);
+    tk_service_stop();
+    tk_service_edit_pattern(NULL);
+    assert(tk_service_set_backend(track, NULL));
+}
+
 static void records_held_revoicing_in_beat_time(void)
 {
     static TkPattern pattern, restored;
@@ -1911,6 +1998,7 @@ int main(void)
     revoice_preserves_the_arp_gate_and_clock();
     recorded_build_survives_track_edits();
     automatic_inversions_keep_pitches_and_freeze_capture();
+    capture_overflow_is_lazy_and_preserves_the_take();
     records_held_revoicing_in_beat_time();
     records_linked_chords_across_loop_wrap();
 }
