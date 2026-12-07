@@ -8,12 +8,12 @@
 //   3. Any other file belongs to the project with the deepest root containing it (Nx's own rule, from the `nx graph` nodes: nested
 //      projects win over their parents). Markdown, surface baselines (isNotBuildFile) and project.json files select nothing; a test source (config/test-source-patterns.json)
 //      does not touch its project, it selects the tests that import it (rule 5).
-//   4. A touched project P selects the device tests of P itself, of every project whose authored `implicitDependencies` name P (a test
-//      project names its subject there) and of every record whose `modules` list P when P is a fixture project (tests/fixtures/modules/**); a loaded service or real module is not a subject.
+//   4. A touched project P selects its own device tests, the tests of projects whose authored `implicitDependencies` name P,
+//      and acceptance records that name P in `subjects` or load P as a fixture (tests/fixtures/modules/**).
 //   5. A changed TypeScript file selects the device test files whose import closure holds it (a harness or test-support helper),
 //      unless more than FAN_OUT_LIMIT device test files import it: such a hub file (a dk-session, test-support or devices source) selects
-//      the fixed smoke set and the device tests whose project names the file's owning project in `implicitDependencies`, and the gate
-//      prints it (`hubs`). A changed test file or a file in a record's `sources` selects that record.
+//      the fixed smoke set and device tests that declare the file's owning project as a subject. The gate prints it (`hubs`).
+//      A changed test file or a file in a record's `sources` selects that record.
 //      A project.json edit is read as data (`projectJsonChange`): fields that cannot change what runs on the device (METADATA_FIELDS) are
 //      dropped from base and head; an edit that is equal after that selects nothing and is returned in `metadataOnly`; a changed record
 //      selects that record, any other difference (targets, unknown fields, a parse error) selects the whole project.
@@ -72,9 +72,11 @@ export const fullTierOnly = (file, targets) => {
 };
 
 // Fields of a project.json that cannot change what a device test runs: the record's tags, its incidental list (loaded, not exercised),
-// its text-only reason (firmwareOnly), and the project's implicitDependencies (they name subjects: a subject edit moves selection of
-// later changes, not the test).
-export const METADATA_FIELDS = { record: ['tags', 'incidental', 'firmwareOnly'], project: ['implicitDependencies'] };
+// its explanation (firmwareOnly), and the record or project's declared subjects. Subject edits change which future changes select the test.
+export const METADATA_FIELDS = {
+  record: ['tags', 'incidental', 'firmwareOnly', 'subjects'],
+  project: ['implicitDependencies'],
+};
 
 const canonical = (v) =>
   JSON.stringify(v, (_, x) =>
@@ -118,14 +120,17 @@ export const projectJsonChange = (before, after) => {
   return { metadataOnly: !records.size && a.records.length === b.records.length, all: false, records };
 };
 
-// The names a record's subject is made of: its project, the authored implicit dependencies of the project, the modules it loads.
+// A record can add a subject without making every test of the project follow it.
+export const acceptanceSubjects = (project, record) =>
+  new Set([...(project.subjects ?? []), ...(record.subjects ?? [])]);
+
 // A loaded module selects the test only when it is a fixture (tests/fixtures/modules/**): a service or real module a test loads is
-// not its subject (most tests load machines.dks), the test names its subject in implicitDependencies.
+// not its subject unless the test declares it.
 const FIXTURE_ROOT = 'tests/fixtures/modules/';
 const subjectNames = (project, rec, byName) =>
   new Set([
     project.name,
-    ...(project.subjects ?? []),
+    ...acceptanceSubjects(project, rec),
     ...(rec.modules ?? []).filter((m) => byName.get(m)?.root?.startsWith(FIXTURE_ROOT)),
   ]);
 
@@ -209,7 +214,11 @@ export const ownershipSelection = (
     for (const [file, set] of importers) {
       if (set.size <= FAN_OUT_LIMIT) continue;
       const owner = ownerOf(file, projects);
-      const namers = owner ? projects.filter((p) => (p.subjects ?? []).includes(owner.name)) : [];
+      const namers = owner
+        ? projects.filter((p) =>
+            (p.metadata?.runtimeAcceptance ?? []).some((rec) => acceptanceSubjects(p, rec).has(owner.name)),
+          )
+        : [];
       hubs.push({ file, count: set.size, project: owner?.name, namers: namers.map((p) => p.name) });
       hubFiles.add(file);
     }
@@ -230,7 +239,8 @@ export const ownershipSelection = (
       const own = [...(rec.files ?? []).map((f) => `${root}/${f}`), ...(rec.sources ?? [])];
       changed.filter((f) => own.includes(f)).forEach((file) => why.push({ rule: 'record', file, detail: name }));
       for (const hub of hubs)
-        if (hub.namers.includes(name)) why.push({ rule: 'hub', file: hub.file, detail: hub.project });
+        if (acceptanceSubjects(project, rec).has(hub.project))
+          why.push({ rule: 'hub', file: hub.file, detail: hub.project });
       if (closureOf && tsChanged.length)
         for (const f of rec.files ?? []) {
           const closure = new Set(closureOf(root, f));

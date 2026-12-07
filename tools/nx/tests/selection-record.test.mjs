@@ -5,7 +5,7 @@ import { ownershipSelection } from '../device-owners.mjs';
 import { applyConfinement } from '../selection-files.mjs';
 import { narrowToPrimary } from '../primary-device.mjs';
 import { halvesOf, ruleOf } from '../selection-record.mjs';
-import { ranHalves, skippedHalves } from '../test-subset.mjs';
+import { namedSelection, ranHalves, skippedHalves } from '../test-subset.mjs';
 import { headline, minutesByRule, stampMs } from '../gate-history/selection.mjs';
 
 const proj = (name, root, files, subjects = []) => ({
@@ -37,6 +37,24 @@ describe('the rule of a selected test', () => {
     expect(rules('core/input')).toContain('ports ports/fw/input.toml');
     expect(rules('core/ui')).toContain('record core/ui/tests/b.device.test.ts');
     expect(rules('core/ui')).toContain('imports core/input/tests/helper.ts');
+  });
+
+  it('selects only the records that name a subject and keeps all records on an owner change', () => {
+    const keyboard = proj('core/keys', 'core/keys', []);
+    const fx = proj('core/fx', 'core/fx', ['pcm', 'locks']);
+    fx.metadata.runtimeAcceptance = [
+      { files: ['tests/pcm.device.test.ts'] },
+      { files: ['tests/locks.device.test.ts'], subjects: [keyboard.name] },
+    ];
+    const projects = [keyboard, fx];
+    const files = ({ tests }) => tests.map((test) => test.file);
+    expect(files(ownershipSelection(projects, { changed: ['core/keys/src/record.c'] }))).toEqual([
+      'tests/locks.device.test.ts',
+    ]);
+    expect(files(namedSelection([keyboard.name], projects))).toEqual(['tests/locks.device.test.ts']);
+    const both = ['tests/pcm.device.test.ts', 'tests/locks.device.test.ts'];
+    expect(files(ownershipSelection(projects, { changed: ['core/fx/src/engine.c'] }))).toEqual(both);
+    expect(files(namedSelection([fx.name], projects))).toEqual(both);
   });
 
   it('keeps the reasons of a test chosen twice', () => {
