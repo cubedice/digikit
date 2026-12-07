@@ -39,6 +39,12 @@ typedef struct {
     bool pending, attempted, warned;
 } PatternEdit;
 
+typedef struct {
+    TkPattern pattern;
+    size_t size;
+    uint8_t bytes[];
+} PatternLoad;
+
 static TkPattern *pattern_slots[PATTERNS];
 static const TkPattern *pristine;
 static PatternEdit edits[PATTERNS];
@@ -586,12 +592,44 @@ enum TkWorkNotice tk_pattern_fw_work_poll(uint32_t selected, uint32_t now)
     return TK_WORK_NONE;
 }
 
-void tk_pattern_fw_load(uint32_t address, const uint8_t *record, uint32_t result)
+/* Called before the stock load can replace the live pattern. Keep the input
+ * snapshot and decoded result private to this invocation. Small records that
+ * fit in the native tail can use the existing reader without a heap buffer. */
+uintptr_t tk_pattern_fw_prepare_load(uint32_t address, const uint8_t *record)
 {
-    if (!(result & 0xffu))
-        return;
-    if (rattle_lock_load)
-        rattle_lock_load(address, (uint32_t)(uintptr_t)record, result);
+    if (slot(address) < 0 ||
+        !temporary_address((uint32_t)(uintptr_t)record, TK_NATIVE_RECORD_BYTES))
+        return 0;
+    const uint8_t *tail = record + TK_NATIVE_TAIL_OFFSET;
+    size_t size = (size_t)tail[4] << 8 | tail[5];
+    if (size <= TK_NATIVE_TAIL_PAYLOAD || size > TK_PATTERN_BYTES ||
+        !tk_bytes_equal(tail, "TKR1", 4))
+        return 0;
+    PatternLoad *load = allocate(sizeof *load + size);
+    if (!load)
+        return 0;
+    uint32_t sr = dkrt_irq_mask();
+    load->size = tk_record_read(record, load->bytes, size);
+    dkrt_irq_restore(sr);
+    if (load->size && tk_pattern_decode(&load->pattern, load->bytes, load->size))
+        return (uintptr_t)load;
+    tk_fw_free(load);
+    return 0;
+}
+
+static void record_loaded(uint32_t address)
+{
+    ++tk_storage_info[0];
+    int index = slot(address);
+    if (index >= 0) {
+        ++edits[index].generation;
+        mark_clean(index);
+        ++revision;
+    }
+}
+
+static void load_in_place(uint32_t address, const uint8_t *record)
+{
     if (!tk_bytes_equal(record + TK_NATIVE_TAIL_OFFSET, "TKR1", 4) || !ensure_record()) {
         reset(address, false);
         return;
@@ -601,16 +639,36 @@ void tk_pattern_fw_load(uint32_t address, const uint8_t *record, uint32_t result
         return;
     uint32_t sr = dkrt_irq_mask();
     size_t size = tk_record_read(record, record_bytes, TK_PATTERN_BYTES);
-    if (size && tk_pattern_decode(p, record_bytes, size)) {
-        ++tk_storage_info[0];
-        int index = slot(address);
-        if (index >= 0) {
-            ++edits[index].generation;
-            mark_clean(index);
-            ++revision;
-        }
-    } else {
+    if (size && tk_pattern_decode(p, record_bytes, size))
+        record_loaded(address);
+    else
         reset(address, false);
-    }
     dkrt_irq_restore(sr);
+}
+
+void tk_pattern_fw_load(uint32_t address, const uint8_t *record, uint32_t result,
+                        uintptr_t prepared)
+{
+    PatternLoad *load = (PatternLoad *)prepared;
+    bool loaded = false;
+    if (result & 0xffu) {
+        if (rattle_lock_load)
+            rattle_lock_load(address, (uint32_t)(uintptr_t)record, result);
+        if (load) {
+            TkPattern *p = destination(address, PATTERN_BYTES);
+            if (p) {
+                uint32_t sr = dkrt_irq_mask();
+                if (tk_record_matches(record, load->bytes, load->size)) {
+                    *p = load->pattern;
+                    record_loaded(address);
+                    loaded = true;
+                }
+                dkrt_irq_restore(sr);
+            }
+        }
+    }
+    if (load)
+        tk_fw_free(load);
+    if ((result & 0xffu) && !loaded)
+        load_in_place(address, record);
 }

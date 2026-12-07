@@ -26,6 +26,8 @@ bool tk_record_write(uint8_t *record, const uint8_t *data, size_t size);
 bool tk_record_write_parts(uint8_t *record, const uint8_t *data, size_t size, const uint8_t *extra,
                            size_t extra_size);
 size_t tk_record_read(const uint8_t *record, uint8_t *data, size_t capacity);
+/* Check that the nonempty TKPT snapshot matches the bytes at the start of the native stream. */
+bool tk_record_matches(const uint8_t *record, const uint8_t *data, size_t size);
 /* The payload of the first entry with `tag`, at most `capacity` bytes: its length, or 0 when there is
  * none. With `data` 0 its length only (core/rattle asks whether a record holds its RTLK entry). */
 size_t tk_record_entry(const uint8_t *record, const char *tag, uint8_t *data, size_t capacity);

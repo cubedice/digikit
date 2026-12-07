@@ -827,13 +827,37 @@ static void native_record_roundtrip(void)
     assert(tk_record_write(record, bytes, SIZE));
     assert(tk_record_read(record, decoded, sizeof decoded) == SIZE);
     assert(memcmp(bytes, decoded, SIZE) == 0);
+    assert(tk_record_matches(record, decoded, SIZE));
+    assert(!tk_record_matches(record, decoded, SIZE - 1));
     assert(tk_record_read(record, decoded, sizeof decoded - 1) == 0);
     for (unsigned slot = 0; slot < TK_NATIVE_LOCKS; ++slot)
         if (slot != free_slots[0] && slot != free_slots[1])
             for (unsigned offset = 0; offset < TK_NATIVE_LOCK_STRIDE; ++offset)
                 assert(native_locks[slot * TK_NATIVE_LOCK_STRIDE + offset] == 0x11);
+
+    /* After the snapshot a stock edit and a change to a used lock's bytes are unrelated to TKPT. */
+    record[0] ^= 1;
+    native_locks[2] ^= 1;
+    assert(tk_record_matches(record, decoded, SIZE));
+
+    /* A change in either the tail or a later unused lock invalidates the snapshot. */
+    uint8_t *tail = record + TK_NATIVE_TAIL_OFFSET + 6;
+    uint8_t *last = native_locks + free_slots[1] * TK_NATIVE_LOCK_STRIDE + 2;
+    tail[TK_NATIVE_TAIL_PAYLOAD - 1] ^= 1;
+    assert(!tk_record_matches(record, decoded, SIZE));
+    tail[TK_NATIVE_TAIL_PAYLOAD - 1] ^= 1;
+    last[72] ^= 1;
+    assert(!tk_record_matches(record, decoded, SIZE));
+    last[72] ^= 1;
+    assert(tk_record_matches(record, decoded, SIZE));
+
+    /* The same bytes are no longer a complete stream when stock takes a lock back. */
+    last[-1] = 0;
+    assert(!tk_record_matches(record, decoded, SIZE));
+    last[-1] = 0xff;
     assert(tk_record_write(record, NULL, 0));
     assert(tk_record_read(record, decoded, sizeof decoded) == 0);
+    assert(!tk_record_matches(record, decoded, SIZE));
     record[TK_NATIVE_TAIL_OFFSET] = 0x55;
     assert(!tk_record_write(record, bytes, SIZE));
     assert(record[TK_NATIVE_TAIL_OFFSET] == 0x55);
@@ -863,6 +887,10 @@ static void native_record_entries(void)
            !memcmp(decoded, entry + 6, 117));
     assert(tk_record_entry(record, "RTTL", decoded, 116) == 0);
     assert(tk_record_entry(record, "XXXX", decoded, sizeof decoded) == 0);
+    assert(tk_record_matches(record, tkpt, 179));
+    entry[TK_ENTRY_HEADER] ^= 1;
+    assert(tk_record_write_parts(record, tkpt, 179, entry, sizeof entry));
+    assert(tk_record_matches(record, tkpt, 179));
     assert(!tk_record_write_parts(record, tkpt, 200, entry, sizeof entry));
     assert(tk_record_write_parts(record, tkpt, 200, NULL, 0));
     assert(tk_record_read(record, decoded, sizeof decoded) == 200);
@@ -874,6 +902,7 @@ static void native_record_entries(void)
     assert(tk_record_write_parts(record, NULL, 0, entry, sizeof entry));
     assert(record[TK_NATIVE_TAIL_OFFSET + 4] == 0 && record[TK_NATIVE_TAIL_OFFSET + 5] == 0);
     assert(tk_record_read(record, decoded, sizeof decoded) == 0);
+    assert(!tk_record_matches(record, tkpt, 0));
     assert(tk_record_entry(record, "RTTL", decoded, sizeof decoded) == 117);
     /* another owner's entry first: skipped */
     memcpy(other, "OTHR", 4);

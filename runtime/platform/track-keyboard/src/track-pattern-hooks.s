@@ -7,26 +7,40 @@
     .macro track_record_entry symbol, callback, frame, registers, resume, saving
     .globl \symbol
 \symbol:
-    lea -12(%sp),%sp
+    lea -16(%sp),%sp
     movem.l %d2/%a2-%a3,(%sp)
-    move.l 16(%sp),%a2
-    move.l 20(%sp),%a3
-    move.l 24(%sp),-(%sp)
+    move.l 20(%sp),%a2
+    move.l 24(%sp),%a3
+    .if !\saving
+    /* Prepare before the native loader updates the pattern. Keep the owned
+     * scratch on this invocation's stack until the native call returns. */
+    move.l %a3,-(%sp)
+    move.l %a2,-(%sp)
+    jsr tk_pattern_fw_prepare_load
+    addq.l #8,%sp
+    move.l %d0,12(%sp)
+    .endif
+    move.l 28(%sp),-(%sp)
     move.l %a3,-(%sp)
     move.l %a2,-(%sp)
     bsr.s 1f
     lea 12(%sp),%sp
     move.l %d0,%d2
+    .if !\saving
+    move.l 12(%sp),-(%sp)
+    .endif
     move.l %d2,-(%sp)
     move.l %a3,-(%sp)
     move.l %a2,-(%sp)
     jsr \callback
-    lea 12(%sp),%sp
     .if !\saving
+    lea 16(%sp),%sp
     move.l %d2,%d0
+    .else
+    lea 12(%sp),%sp
     .endif
     movem.l (%sp),%d2/%a2-%a3
-    lea 12(%sp),%sp
+    lea 16(%sp),%sp
     rts
 1:
     lea \frame(%sp),%sp

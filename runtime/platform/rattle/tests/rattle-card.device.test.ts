@@ -16,7 +16,7 @@ import { liveProtocol } from '@digi/regression/runtime/protocol.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
-import { pollEmulated } from '@digi/regression/runtime/waits.ts';
+import { expectPollEmulated, pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { cardAfter, overlayRecords } from '@digi/regression/runtime/write-safety.ts';
 import { withSession } from '@digi/regression/session-handle.ts';
 
@@ -294,15 +294,23 @@ describeOn('dt2', 'core/rattle values on the card: plain tracks', () => {
       await r.selectTrack(2);
       await r.extensionPage();
       await r.turnTo(ENC.RAT, 2, 'rat', 30);
-      const writes = (await r.info()).workWrites!;
-      await pollEmulated(session, () => r.info(), (i) => i.workWrites! > writes, { emulatedMs: 6000, message: 'the working copy took the edits' });
-      const work1 = await r.payloadOf(WORK_KITS + 0x3c);
-      const work2 = await r.payloadOf(WORK_KITS + 0x3c + 0x455);
+      const tag = [0xd2, 0x52, 0x54, 0x4c, 1];
+      const { work1, work2 } = await expectPollEmulated(
+        session,
+        async () => ({
+          work1: await r.payloadOf(WORK_KITS + 0x3c),
+          work2: await r.payloadOf(WORK_KITS + 0x3c + 0x455),
+        }),
+        ({ work1, work2 }) => {
+          expect(work1.slice(0, 5), "track 1's record in the working copy").toEqual(tag);
+          expect(work2.slice(0, 5), "track 2's record in the working copy").toEqual(tag);
+          expect([work1[5], work1[11]], 'DRIVE and RAT').toEqual([90, 100]);
+          expect(work2[11], "track 2's RAT").toBe(30);
+        },
+        { emulatedMs: 6000, message: 'the working copy contains both edited Sounds' },
+      );
       report.working = { info: await r.info(), track1: work1, track2: work2 };
       save();
-      expect(work1.slice(0, 5), "track 1's record in the working copy").toEqual([0xd2, 0x52, 0x54, 0x4c, 1]);
-      expect([work1[5], work1[11]], 'DRIVE and RAT').toEqual([90, 100]);
-      expect(work2[11], "track 2's RAT").toBe(30);
 
       // ---- 2. DigiKit's restart with the boot record writer alone: the boot loads the working copy, and the payloads come back
       await session.client.call('mem.cf.poke', { addr: sym('DKRT_SAVE_MODE'), value: BOOT_RECORD_ONLY });

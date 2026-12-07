@@ -344,3 +344,4 @@ occupied regions and the remaining production ownership questions.
 | [`413-track-keyboard-reload-cost.md`](findings/413-track-keyboard-reload-cost.md) | Track Keyboard reload spends 22.5% fewer ColdFire instructions in the longest masked section on a dense pattern (**[D]** paired DTII emulator calls and byte-identical saves). |
 | [`414-rattle-mix-pipeline.md`](findings/414-rattle-mix-pipeline.md) | RATTLE schedules the partial wet mix around SHARC float dependencies (**[D]** timing model and bit-identical stereo rig). |
 | [`415-canopy-startup.md`](findings/415-canopy-startup.md) | Chained writes and DSP-side BSS clears cut CANOPY startup from 7.90 to 5.37 seconds (**[D]** paired DTII emulator boot). |
+| [`416-track-keyboard-staged-reload.md`](findings/416-track-keyboard-staged-reload.md) | Preparing dense Track Keyboard reloads before the stock loader cuts the longest masked interval by 89.1% (**[D]** paired DTII emulator calls and byte-identical saves). |
