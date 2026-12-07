@@ -644,6 +644,19 @@ static void pattern_roundtrip(void)
     assert(decoded.steps[1].index == original.steps[59].index);
     assert(decoded.steps[1].locks.values[TK_CTL_OCTAVES] == -2);
     assert(decoded.steps[0].locks.user.notes[1].interval == -8);
+
+    /* A valid checksum with a later invalid seed must preserve the entire destination. */
+    memcpy(scratch, data, size);
+    size_t seed = TK_PATTERN_HEADER + TK_CONFIG_V2_BYTES + 2 * 64;
+    scratch[seed + 4] = 0; /* First note's velocity. */
+    uint32_t hash = 2166136261u;
+    for (size_t i = 12; i < size; ++i)
+        hash = (hash ^ scratch[i]) * 16777619u;
+    for (unsigned i = 0; i < 4; ++i)
+        scratch[8 + i] = (uint8_t)(hash >> (24 - 8 * i));
+    assert(!tk_pattern_decode(&decoded, scratch, size));
+    assert(tk_pattern_encode(&decoded, scratch, size) && !memcmp(scratch, data, size));
+
     data[size - 14] ^= 1;
     assert(!tk_pattern_decode(&decoded, data, size));
     assert(decoded.steps[1].locks.values[TK_CTL_OCTAVES] == -2);
