@@ -1,9 +1,10 @@
 import path from 'node:path';
+import { peak } from '@digi/signal';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { dspWords } from '@digi/regression/runtime/dsp-state.ts';
-import { peak, readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
+import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
 import { acknowledgedPanel } from '@digi/regression/runtime/panel-ack.ts';
 import { waitEmulated } from '@digi/regression/runtime/port-compat.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
