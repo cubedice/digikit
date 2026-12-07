@@ -353,7 +353,7 @@ static const uint8_t *decode_seed(TkPatternSeed *entry, const uint8_t *in, const
             return NULL;
         entry->seed.revoice.changes[i] = (TkVoicingChange){(uint32_t)ticks, (uint32_t)voicing};
     }
-    return tk_seed_valid(&entry->seed) ? in : NULL;
+    return in;
 }
 
 static unsigned pattern_track_bytes(const TkPattern *pattern)
@@ -495,32 +495,33 @@ bool tk_pattern_encode(const TkPattern *pattern, uint8_t *data, size_t size)
            tk_pattern_encode_into(pattern, data, size) == size;
 }
 
-static bool decode_step(TkPatternStep *step, const uint8_t *bytes)
+static int lock_value(const uint8_t *bytes, enum TkControl id)
+{
+    return (int)read16(bytes + VALUES + 2 * id) - (id == TK_CTL_OCTAVES ? 3 : 0);
+}
+
+static bool valid_step(const uint8_t *bytes)
 {
     unsigned mask = read16(bytes + 2);
     if (!mask || (mask & ~(TK_RECIPE_OVERRIDE | ((1u << TK_CTL_VOICES) - 1u))))
         return false;
-    *step = (TkPatternStep){.index = (uint16_t)read16(bytes)};
+    TkStepLocks locks = {0};
     for (enum TkControl id = TK_CTL_ARP; id < TK_CONTROL_COUNT; ++id) {
-        int value = (int)read16(bytes + VALUES + 2 * id);
         if (mask & (1u << id)) {
-            if (!tk_set_lock(&step->locks, id, value - (id == TK_CTL_OCTAVES ? 3 : 0)))
+            if (!tk_set_lock(&locks, id, lock_value(bytes, id)))
                 return false;
-        } else if (value) {
+        } else if (read16(bytes + VALUES + 2 * id)) {
             return false;
         }
     }
     uint8_t count = bytes[NOTE_COUNT];
     if (count > TK_NOTES || (count && !(mask & TK_RECIPE_OVERRIDE)))
         return false;
-    step->locks.mask = (uint16_t)mask;
-    step->locks.user.count = count;
     for (uint8_t i = 0; i < TK_NOTES; ++i) {
         uint8_t offset = bytes[NOTES + i * 2], velocity = bytes[NOTES + i * 2 + 1];
         if (i < count) {
             if (offset == UINT8_MAX || velocity > 127)
                 return false;
-            step->locks.user.notes[i] = (TkRecipeNote){(int8_t)(offset - 127), velocity};
         } else if (offset || velocity) {
             return false;
         }
@@ -529,6 +530,22 @@ static bool decode_step(TkPatternStep *step, const uint8_t *bytes)
         if (bytes[i])
             return false;
     return true;
+}
+
+/* The first pass has verified every field. The destination is already zeroed. */
+static void read_step(TkPatternStep *step, const uint8_t *bytes)
+{
+    unsigned mask = read16(bytes + 2);
+    step->index = (uint16_t)read16(bytes);
+    step->locks.mask = (uint16_t)mask;
+    for (enum TkControl id = TK_CTL_ARP; id < TK_CTL_VOICES; ++id)
+        if (mask & (1u << id))
+            step->locks.values[id] = (int16_t)lock_value(bytes, id);
+    uint8_t count = bytes[NOTE_COUNT];
+    step->locks.user.count = count;
+    for (uint8_t i = 0; i < count; ++i)
+        step->locks.user.notes[i] =
+            (TkRecipeNote){(int8_t)(bytes[NOTES + 2 * i] - 127), bytes[NOTES + 2 * i + 1]};
 }
 
 bool tk_pattern_decode(TkPattern *pattern, const uint8_t *data, size_t size)
@@ -564,9 +581,8 @@ bool tk_pattern_decode(TkPattern *pattern, const uint8_t *data, size_t size)
         next += track_bytes;
     }
     uint8_t seen[(TK_TRACKS * TK_STEPS) / 8] = {0};
-    TkPatternStep step;
     for (unsigned i = 0; i < count; ++i, next += STEP_BYTES)
-        if (seen_step(seen, read16(next)) || !decode_step(&step, next))
+        if (seen_step(seen, read16(next)) || !valid_step(next))
             return false;
     const uint8_t *first_seed = next;
     const uint8_t *end = data + size;
@@ -574,22 +590,24 @@ bool tk_pattern_decode(TkPattern *pattern, const uint8_t *data, size_t size)
     TkPatternSeed entry;
     for (unsigned i = 0; i < seeds; ++i) {
         next = decode_seed(&entry, next, end);
-        if (!next || seen_step(seen, entry.index))
+        if (!next || seen_step(seen, entry.index) || !tk_seed_valid(&entry.seed))
             return false;
     }
     if (next != end)
         return false;
     /* Validate the entire record before exposing any of it to playback. */
-    tk_pattern_init(pattern);
+    memset(pattern, 0, sizeof *pattern);
     next = data + header;
     for (uint8_t track = 0; track < TK_TRACKS; ++track) {
-        if (!(mask & (1u << track)))
+        if (!(mask & (1u << track))) {
+            pattern->tracks[track] = tk_track_defaults();
             continue;
+        }
         tk_config_decode(&pattern->tracks[track], next, track_bytes);
         next += track_bytes;
     }
     for (unsigned i = 0; i < count; ++i, next += STEP_BYTES)
-        decode_step(&pattern->steps[i], next);
+        read_step(&pattern->steps[i], next);
     next = first_seed;
     for (unsigned i = 0; i < seeds; ++i)
         next = decode_seed(&pattern->seeds[i], next, end);
