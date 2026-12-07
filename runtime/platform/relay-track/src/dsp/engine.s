@@ -1,6 +1,7 @@
 #include "dk_relay.inc"
 #include "dk_relay_track.inc"
 #define RT_WAVE_EMPTY 0x00ff
+#define RT_STRIDE_SHIFT 6
 .SECTION/PM seg_pmco;
 .EXTERN _relay_pool;
 .EXTERN _relay_external;
@@ -281,15 +282,15 @@ _rt_complete_once: CALL _rt_commit;
 _rt_advance:
     R0 = 0; DM(_t_throw_input) = R0; DM(_rt_dirty_mask) = R0; DM(_rt_tape_mask) = R0;
     R8 = 0; DM(_rt_launch_mask) = R8; DM(_rt_gate_mask) = R8;
+    I4 = _rtm_tracks; I5 = _rtm_tapes;
 _rt_phase_track:
-    CALL _rt_row;
     R0 = DM(RT_ARM_PLAY,I4); R1 = DM(_rt_beat); R0 = R0 AND R1;
     IF EQ JUMP _rt_step;
     R0 = 0; DM(RT_ARM_PLAY,I4) = R0;
     DM(RT_POS,I4) = R0;
     R1 = DM(RT_PLAYING,I4); R0 = 1; R1 = R1 XOR R0; DM(RT_PLAYING,I4) = R1; DM(RT_LAUNCH,I4) = R1;
 _rt_step:
-    CALL _tape_row; R0 = DM(T_ACTIVE,I5); R0 = PASS R0; IF NE JUMP _tape_track;
+    R0 = DM(T_ACTIVE,I5); R0 = PASS R0; IF NE JUMP _tape_track;
     R0 = DM(RT_PLAYING,I4); R0 = PASS R0; IF EQ JUMP _rt_passive;
     R1 = DM(RT_LENGTH,I4); R1 = PASS R1; IF LE JUMP _rt_passive;
     R0 = DM(RT_POS,I4); R2 = 32; R0 = R0 + R2;
@@ -307,6 +308,7 @@ _rt_passive:
     R6 = 0;
     JUMP _rt_masks;
 _rt_step_next:
+    // The tape helpers restore the track row and can leave I5 in the pool.
     CALL _tape_row; R6 = DM(T_MONITOR,I5);
 _rt_masks:
     // Test the word itself: a shift sets SZ, not the AZ that EQ reads.
@@ -322,10 +324,12 @@ _rt_gate:
     IF EQ JUMP _rt_next;
     R0 = LSHIFT R0 BY R8; R1 = DM(_rt_launch_mask); R1 = R1 OR R0; DM(_rt_launch_mask) = R1;
 _rt_next:
+    MODIFY(I4,1 << RT_STRIDE_SHIFT);
+    MODIFY(I5,1 << T_STRIDE_SHIFT);
     R8 = R8 + 1; R0 = 16; COMP(R8,R0); IF LT JUMP _rt_phase_track;
     JUMP _rt_report;
 _rt_row:
-    R2 = LSHIFT R8 BY 6; R3 = _rtm_tracks; R2 = R2 + R3; I4 = R2;
+    R2 = LSHIFT R8 BY RT_STRIDE_SHIFT; R3 = _rtm_tracks; R2 = R2 + R3; I4 = R2;
     RTS;
 _rt_inputs:
     R1 = RT_INPUT_MAIN; COMP(R0,R1); IF EQ JUMP _rt_main_input;
@@ -608,7 +612,7 @@ _rt_report_row: CALL _rt_row;
     R1 = DM(RT_AUDITION,I4); R1 = LSHIFT R1 BY 2; R0 = R0 OR R1; DM(8,I3) = R0;
     R0 = DM(RT_REVISION,I4); DM(9,I3) = R0;
     R1 = DM(_rt_dirty_mask); R1 = LSHIFT R1 BY 16; R0 = DM(RT_UNDONE,I4); R0 = R0 OR R1; DM(10,I3) = R0;
-    CALL _tape_row; R1 = DM(T_GRID,I5); R1 = LSHIFT R1 BY 8;
+    R1 = DM(T_GRID,I5); R1 = LSHIFT R1 BY 8;
     R0 = DM(RT_UNDOABLE,I4); R0 = R0 OR R1;
     R1 = DM(_rt_writer); COMP(R1,R8); IF NE JUMP _rt_report_details;
     R1 = DM(_t_throw_input); R1 = LSHIFT R1 BY 1; R0 = R0 OR R1;
