@@ -617,10 +617,10 @@ describe('PRISM repeater engine: no clicks', () => {
     });
   });
 
-  test('SKEW and free RATE moves', async () => {
+  test.each([0.5, 0])('SKEW and free RATE moves with COLR %s', async (colr) => {
     await withRig({ frames: 65536 }, async (rig) => {
       // one echo: with repeats a glide bends what an earlier glide bent, and the measure would follow the pitch
-      rig.set({ zone: 4, rate: 0.2, rpts: 0 });
+      rig.set({ zone: 4, rate: 0.2, rpts: 0, colr });
       const list: [number, Partial<Controls>][] = [[900, {}]];
       for (let k = 1; k <= 16; k++) list.push([20, { skew: k / 16 }]);
       for (let k = 15; k >= -16; k--) list.push([20, { skew: k / 16 }]);
@@ -630,7 +630,7 @@ describe('PRISM repeater engine: no clicks', () => {
       list.push([600, { rate: 0.2 }]);
       const { take, marks } = await runSteps(rig, TONE, list);
       const got = clicks(take, [marks[0]!, marks[1]!, marks[rateFrom]!]);
-      note(`clicks, SKEW 0 -> 1 -> -1 -> 0 in steps, then RATE 0.2 -> 0.5 in steps -> 0.2 (the bend up raises a clean tone's measure by 2.25): ${fixed(got)} x steady`);
+      note(`clicks at COLR ${colr}, SKEW 0 -> 1 -> -1 -> 0 in steps, then RATE 0.2 -> 0.5 in steps -> 0.2 (the bend up raises a clean tone's measure by 2.25): ${fixed(got)} x steady`);
       // A glide to a shorter time plays up to 1.5 times faster: a clean tone's measure rises by 1.5 squared. A tenth more
       // is the linear interpolation between frames (every other sample of that glide is a mean of two frames).
       for (const ratio of got) expect(ratio).toBeLessThan(2.25 * 1.2);

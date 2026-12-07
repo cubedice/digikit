@@ -121,10 +121,12 @@ _hl_move:
     R0 = R0 + R1;
     R4 = R0;
     R12 = DM(PS_HALO_INDEX,I5);
+    R12 = LSHIFT R12 BY 2;
+    R5 = 388;
     R13 = 1020;
+    R14 = 4;
     R15 = 0x3f3504f3; // sqrt(1/2)
-    // One sample. F8 and F9 are c and s; R12 the write index of the four lines and R14 the same in bytes; R13 the mask of
-    // a line's 256 words in bytes. The four lines share a write index and occupy consecutive 256-word planes.
+    // F8 and F9 are c and s. The four lines share the byte cursor R12 and occupy consecutive 256-word planes.
     // A line, F0 its input and its output: its delayed word d lies its length before the write index (both in bytes, the
     // difference masked); the line takes s x - c d, and the output is c x + s d. I2 reads and I3 writes.
     LCNTR = 32, DO _hl_sample UNTIL LCE;
@@ -134,12 +136,10 @@ _hl_move:
         F0 = F0 * F15;
         F7 = F6 - F7;
         F7 = F7 * F15;
-        R14 = LSHIFT R12 BY 2;
-        R3 = R14 + R4;
+        R3 = R12 + R4;
         I3 = R3;
         // the line of 97 samples
-        R1 = 388;
-        R1 = R14 - R1;
+        R1 = R12 - R5;
         R1 = R1 AND R13;
         R1 = R1 + R4;
         I2 = R1;
@@ -147,15 +147,14 @@ _hl_move:
         F2 = F0 * F9;
         F3 = F1 * F8;
         F2 = F2 - F3;
-        DM(0,I3) = R2;
-        F0 = F0 * F8;
+        F0 = F0 * F8, DM(0,I3) = F2;
         F1 = F1 * F9;
         F0 = F0 + F1;
         R6 = R0;
         R0 = R7;
         // the line of 137 samples
         R1 = 548;
-        R1 = R14 - R1;
+        R1 = R12 - R1;
         R1 = R1 AND R13;
         R1 = R1 + R4;
         I2 = R1;
@@ -173,7 +172,7 @@ _hl_move:
         F0 = F0 * F15;
         // the line of 191 samples
         R1 = 764;
-        R1 = R14 - R1;
+        R1 = R12 - R1;
         R1 = R1 AND R13;
         R1 = R1 + R4;
         I2 = R1;
@@ -189,7 +188,7 @@ _hl_move:
         R0 = R7;
         // the line of 251 samples
         R1 = 1004;
-        R1 = R14 - R1;
+        R1 = R12 - R1;
         R1 = R1 AND R13;
         R1 = R1 + R4;
         I2 = R1;
@@ -202,9 +201,9 @@ _hl_move:
         F1 = F1 * F9;
         F0 = F0 + F1;
         DM(I1,M6) = R0;
-        R12 = R12 + 1;
-        R0 = 255;
-_hl_sample: R12 = R12 AND R0;
+        R12 = R12 + R14;
+_hl_sample: R12 = R12 AND R13;
+    R12 = LSHIFT R12 BY -2;
     DM(PS_HALO_INDEX,I5) = R12;
     RTS;
 

@@ -34,3 +34,27 @@ The reduction was 15,648,720 instructions, about 1,739 per block and 0.56% of th
 Fresh CANOPY FOLD cases exercise eight onsets and seven sounding groups, with changing stage bias. The larger count of the busy and following blocks was 73,852 instructions for SYNC, 84,805 for FM, and 77,436 for wavetable FM on the protected callback. The limit is 90,000 for one instance. The 615,000 whole-block pressure threshold refers to the physical timing budget. The two quantities measure different scopes.
 
 With all 16 RATTLE tracks engaged, the baseline rig used about 640 instructions per voice block at partial mix and 871 during a cabinet crossfade. RELAY's tape and head-position rig passed alongside it. Use a coupled or physical playback measurement when combining these paths with CANOPY. [CANOPY stress case](../../modules/machine/digikit/canopy/tests/test_canopy_fold.py) · [RATTLE cost case](../../runtime/platform/rattle/tests/kernel.rig.test.ts) · [Prior hardware voice-start measurements](377-canopy-dsp-load-budget.md)
+
+## HALO diffuser cost [D]
+
+The early diffuser keeps its shared cursor in bytes for the duration of each 32-sample block. It loads the address constants once and issues the first line's delay write alongside the multiply that starts its output. It converts the cursor back to a sample index at the end of the block.
+
+| Steady HALO 0.5 | Baseline `07047a68b` | Optimized | Instructions saved per block |
+| --- | ---: | ---: | ---: |
+| FX return | 7,529 | 7,405 | 124 |
+| Return through Overloop | 7,759 | 7,635 | 124 |
+
+The five active pins matched the output, wet mailbox and tape words across 4,650 blocks. The SHARC rig also measured the same cost with HALO off on both returns. [Diffuser](../../modules/fx/digikit/prism/src/dsp/halo.s) · [Active pins and cost limits](../../modules/fx/digikit/prism/tests/active-pins.rig.test.ts)
+
+## Block-rate glide and tape reads [D]
+
+The steady forward drift path estimates its target velocity at the middle of each 32-sample block. The ramp uses two additions per sample to approach that velocity with the end velocity and displacement of the original easing curve for a fixed target. Fractional interpolation still runs at the sample rate. A linear tape pointer follows the fractional carries and borrows when the entire block fits inside the tape. Near wrap, the head uses its wrapped frame addresses with the same ramp.
+
+| Steady dark COLR, HALO off | Baseline `ee884a21d` | Ramp and pointer | Instructions saved |
+| --- | ---: | ---: | ---: |
+| FX return | 6,502 | 4,864 | 1,638 |
+| Return through Overloop | 6,732 | 5,094 | 1,638 |
+
+The ramp alone saved 774 instructions per block in the tonal run. The pointer saved a further 864 in the ring interior. On all five active workloads the pointer and the ramp-only build produced exactly the same output, wet mailbox and tape words. The wrap regression also compares both channels' output and ending delay and velocity words for positive and negative velocities across the guard boundaries.
+
+The ramp changed four of the five active pins. Their RMS difference was at least 57 dB below the baseline signal and their overall levels matched to 0.001 dB. In a separate tonal run with repeats and three RATE moves, the difference was 98 dB below the steady signal and about 46 dB below the output during the RATE move that differed most. These are SHARC rig instruction counts and captured audio measurements. [Read heads](../../modules/fx/digikit/prism/src/dsp/heads.s) · [Wrap regression](../../modules/fx/digikit/prism/tests/drift-pointer.rig.test.ts)
