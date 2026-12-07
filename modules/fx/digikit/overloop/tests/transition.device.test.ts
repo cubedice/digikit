@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { peak } from '@digi/signal';
 import { encoder, type Session } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { bounded, rpc, word } from '@digi/regression/runtime/guest-access.ts';
 import { dspWords, frames, rows } from '@digi/regression/runtime/dsp-state.ts';
-import { peak, readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
+import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { SINE } from '@digi/regression/runtime/fixtures.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';

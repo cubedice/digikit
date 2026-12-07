@@ -1,6 +1,7 @@
 import path from 'node:path';
+import { peak } from '@digi/signal';
 import { expect, test } from 'vitest';
-import { alignedCompare, peak, readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
+import { alignedCompare, readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
 import { bounded, rpc, word } from '@digi/regression/runtime/guest-access.ts';
 import { captureNote } from '@digi/regression/runtime/note-capture.ts';
 import { dspWords, frames, rows } from '@digi/regression/runtime/dsp-state.ts';
