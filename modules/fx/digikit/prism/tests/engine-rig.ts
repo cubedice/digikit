@@ -13,7 +13,8 @@
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { FxRig, SW_ALIAS_BASE, f2w, fft, w2f } from '../../../../../packages/sharc-rig-kit/src/index.ts';
+import { FxRig, SW_ALIAS_BASE, f2w, w2f } from '../../../../../packages/sharc-rig-kit/src/index.ts';
+import { fft } from '../../../../../packages/signal/src/index.ts';
 
 export const FS = 48000;
 export const BLOCK = 32;

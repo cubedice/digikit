@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from support.gen_env import clear_forced_gen_dirs
 from support.paths import REPO_ROOT
 
 ROOT = REPO_ROOT
@@ -23,6 +24,12 @@ def pinned_rustc(monkeypatch):
 def fresh_gen(monkeypatch):
     """The fake gen dirs here carry no CORE_FINGERPRINT."""
     monkeypatch.setenv("DIGI_ALLOW_STALE_GEN", "1")
+
+
+@pytest.fixture(autouse=True)
+def no_forced_gen(monkeypatch):
+    """A gen dir forced by the caller's environment (the merge gate sets them) never reaches these tests."""
+    clear_forced_gen_dirs(monkeypatch)
 
 
 @pytest.fixture(autouse=True)
