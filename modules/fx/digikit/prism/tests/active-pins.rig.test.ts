@@ -218,6 +218,10 @@ describe('PRISM repeater engine: the active path is pinned', () => {
     ] as const) {
       const [alone, withLoop] = [await steady(controls, false), await steady(controls, true)];
       expect(alone).toBeGreaterThan(1000);
+      if ('halo' in controls) {
+        expect(alone, 'steady HALO on the FX return').toBeLessThanOrEqual(7425);
+        expect(withLoop, 'steady HALO into Overloop').toBeLessThanOrEqual(7655);
+      }
       if ('colr' in controls) {
         expect(alone, 'steady forward drift on the FX return').toBeLessThanOrEqual(6600);
         expect(withLoop, 'steady forward drift into Overloop').toBeLessThanOrEqual(6850);
