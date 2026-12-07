@@ -1322,14 +1322,36 @@ _rt_cp:
 _rt_ramp:
     I2 = _rt_xb + 8;
     I8 = _rt_wb;
-    R3 = PASS R3, F8 = DM(I2, M6), F12 = PM(I8, M10);    // x and w of block 2t
-    LCNTR = 32, DO _rt_mx UNTIL LCE;
-        F0 = F8 - F12, F9 = DM(I2, M6), F13 = PM(I8, M10);  // x - w (2t); x and w of 2t + 1
-        F12 = F0 * F6, F1 = F9 - F13;                     // m (x - w); x - w (2t + 1)
-        F13 = F1 * F6, F2 = F8 - F12;                     // m (x - w); out (2t)
-        F3 = F9 - F13, F8 = DM(I2, M6), F12 = PM(I8, M10);  // out (2t + 1); the next x and w of 2t
+    R3 = PASS R3, F8 = DM(I2, M6), F12 = PM(I8, M10);
+    R3 = PASS R3, F9 = DM(I2, M6), F13 = PM(I8, M10);
+    // Prime the first output pair. Interleave the two voice blocks so every
+    // float result has an instruction between its write and its next use.
+    F0 = F8 - F12;
+    F1 = F9 - F13;
+    F14 = F0 * F6;
+    F15 = F1 * F6;
+    F2 = F8 - F14;
+    F3 = F9 - F15, F8 = DM(I2, M6), F12 = PM(I8, M10);
+    F6 = F6 + F7, F9 = DM(I2, M6), F13 = PM(I8, M10);
+    // Write the previous pair as the next pair starts, then fetch ahead.
+    LCNTR = 30, DO _rt_mx UNTIL LCE;
+        F0 = F8 - F12, DM(I4, M6) = F2, PM(I12, M10) = F3;
+        F1 = F9 - F13;
+        F14 = F0 * F6;
+        F15 = F1 * F6;
+        F2 = F8 - F14;
+        F3 = F9 - F15, F8 = DM(I2, M6), F12 = PM(I8, M10);
 _rt_mx:
-        F6 = F6 + F7, DM(I4, M6) = F2, PM(I12, M10) = F3;   // m; out
+        F6 = F6 + F7, F9 = DM(I2, M6), F13 = PM(I8, M10);
+    // Drain the final two pairs without reading past the wet buffer.
+    F0 = F8 - F12, DM(I4, M6) = F2, PM(I12, M10) = F3;
+    F1 = F9 - F13;
+    F14 = F0 * F6;
+    F15 = F1 * F6;
+    F2 = F8 - F14;
+    F3 = F9 - F15;
+    F6 = F6 + F7;
+    R3 = PASS R3, DM(I4, M6) = F2, PM(I12, M10) = F3;
     RTS;
 
 .SECTION/DM seg_dmda;

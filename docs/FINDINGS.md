@@ -342,3 +342,4 @@ occupied regions and the remaining production ownership questions.
 | [`411-relay-mod-target-declaration.md`](findings/411-relay-mod-target-declaration.md) | One RELAY declaration supplies the six native MOD mirrors and their SHARC frame reads (**[V]** identical compiled objects and modulation tests). |
 | [`412-relay-track-scan.md`](findings/412-relay-track-scan.md) | Sequential row pointers save 164 SHARC instructions per initialized RELAY block (**[D]** paired rig with exact audio and status). |
 | [`413-track-keyboard-reload-cost.md`](findings/413-track-keyboard-reload-cost.md) | Track Keyboard reload spends 22.5% fewer ColdFire instructions in the longest masked section on a dense pattern (**[D]** paired DTII emulator calls and byte-identical saves). |
+| [`414-rattle-mix-pipeline.md`](findings/414-rattle-mix-pipeline.md) | RATTLE schedules the partial wet mix around SHARC float dependencies (**[D]** timing model and bit-identical stereo rig). |
