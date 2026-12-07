@@ -1,6 +1,8 @@
 // A track's tape motor runs in the input tap even when its stock AMP is closed.
 // The voice consumes the resulting stereo block. Only pool address-cache misses
 // traverse the directory. Caches are discarded before a revision can change.
+#include "../relay-mod-targets.inc"
+
 #define T_WRITE_COUNT 26
 #define T_WRITE_POSITION 27
 #define T_WRITE_DIRECTION 28
@@ -282,21 +284,27 @@ _tape_modulate:
     R0 = 1; DM(T_MOD_PRIMED,I5) = R0; RTS;
 _tape_mod_foreign:
     R0 = 0; DM(T_MOD_PRIMED,I5) = R0; RTS;
+#define RELAY_MOD_LOW(word) R0 = DM(word,I0)
+#define RELAY_MOD_HIGH(word) R0 = DM(word,I0); R0 = LSHIFT R0 BY -16
+#define RELAY_MOD_READ(registry, word, half) half(word)
 _tape_mod_current:
     R1 = 96; R0 = R8 * R1 (SSI); R1 = _rtm_mod_frame; R0 = R0 + R1; I0 = R0;
-    R0 = DM(55,I0); CALL _tape_mod_delta;
+    RELAY_MOD_RATE(RELAY_MOD_READ); CALL _tape_mod_delta;
     R1 = 0x48800000; F0 = F0 * F1; R0 = FIX F0; R1 = DM(T_RATE,I5); R0 = R0 + R1;
     R1 = -131072; R0 = MAX(R0,R1); R1 = 131072; R0 = MIN(R0,R1); DM(T_EFF_RATE,I5) = R0;
-    R0 = DM(55,I0); R0 = LSHIFT R0 BY -16; CALL _tape_mod_delta;
+    RELAY_MOD_SPACING(RELAY_MOD_READ); CALL _tape_mod_delta;
     R1 = 0x47800000; F0 = F0 * F1; R0 = FIX F0; R1 = DM(T_SPACING,I5); R0 = R0 + R1;
     R1 = 0; R0 = MAX(R0,R1); R1 = 65536; R0 = MIN(R0,R1); DM(T_EFF_SPACING,I5) = R0;
     R3 = 0x3f800000;
-    R0 = DM(56,I0); F4 = DM(T_FEEDBACK,I5); CALL _tape_mod_level; DM(T_EFF_FEEDBACK,I5) = R0;
-    R0 = DM(57,I0); R0 = LSHIFT R0 BY -16;
+    RELAY_MOD_FEEDBACK(RELAY_MOD_READ); F4 = DM(T_FEEDBACK,I5); CALL _tape_mod_level; DM(T_EFF_FEEDBACK,I5) = R0;
+    RELAY_MOD_MIX(RELAY_MOD_READ);
     F4 = DM(T_MIX,I5); CALL _tape_mod_level; DM(T_EFF_MIX,I5) = R0;
     R3 = T_GAIN_MAX;
-    R0 = DM(58,I0); F4 = DM(T_GAIN,I5); CALL _tape_mod_level; DM(T_EFF_GAIN,I5) = R0;
-    R0 = DM(58,I0); R0 = LSHIFT R0 BY -16; CALL _tape_mod_delta; DM(T_EFF_POSITION,I5) = R0; RTS;
+    RELAY_MOD_GAIN(RELAY_MOD_READ); F4 = DM(T_GAIN,I5); CALL _tape_mod_level; DM(T_EFF_GAIN,I5) = R0;
+    RELAY_MOD_POSITION(RELAY_MOD_READ); CALL _tape_mod_delta; DM(T_EFF_POSITION,I5) = R0; RTS;
+#undef RELAY_MOD_READ
+#undef RELAY_MOD_HIGH
+#undef RELAY_MOD_LOW
 _tape_track:
     DM(_t_track) = R8;
     // Loading, sharing or enabling a tape can finish between transport edges.

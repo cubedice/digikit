@@ -331,7 +331,7 @@ static void tape_sound_tick(void)
     // depth belong to the Sound, and effective offsets live in its DSP frame.
     if (!(mod_ready & (1u << t)) || sound != b->sound || sa_seq(store, sound) != b->sequence) {
         int refresh = !(mod_ready & (1u << t));
-        for (unsigned i = 0; i < 6; ++i) {
+        for (unsigned i = 0; i < sizeof mod_mirrors / sizeof mod_mirrors[0]; ++i) {
             volatile uint16_t *cell =
                 (volatile uint16_t *)(uintptr_t)(sound + 0x14 + 2 * mod_mirrors[i]);
             if (*cell != 0x4000) {

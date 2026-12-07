@@ -11,6 +11,7 @@
 #include "files.h"
 #include "../../instrument-play/src/cf/src-pages.h"
 #include "../../../../sdk/dsp/contract/dk_relay_track.inc"
+#include "relay-mod-targets.inc"
 #include "relay-seam.h"
 
 typedef uint32_t u32;
@@ -363,18 +364,27 @@ int rtm_is_type(unsigned type)
         *(const char **)(uintptr_t)(rows_info[3] + rows_info[4] * (type - first) + rows_info[18]);
     return n && n[0] == 'R' && n[1] == 'E' && n[2] == 'L' && n[3] == 'A' && n[4] == 'Y' && !n[5];
 }
-extern const u8 rtm_mod_rate, rtm_mod_spacing, rtm_mod_feedback, rtm_mod_mix, rtm_mod_gain,
-    rtm_mod_position;
-static const u8 mod_mirrors[] = {26, 27, 28, 31, 32, 33};
+#define RELAY_MOD_DECLARE(registry, word, half) extern const u8 registry;
+RELAY_MOD_TARGETS(RELAY_MOD_DECLARE)
+#undef RELAY_MOD_DECLARE
+
+#define RELAY_MOD_LOW 0
+#define RELAY_MOD_HIGH 1
+#define RELAY_MOD_MIRROR(registry, word, half) (2 * (word) + (half) - RELAY_MOD_FRAME_FIRST),
+static const u8 mod_mirrors[] = {RELAY_MOD_TARGETS(RELAY_MOD_MIRROR)};
+#undef RELAY_MOD_MIRROR
+#undef RELAY_MOD_HIGH
+#undef RELAY_MOD_LOW
+
 u32 rtm_mod_param(u32 type, u32 mirror)
 {
     // the registry codes of the params entries (RT_VALUE: the symbol's address in the image, the image table's word in the service)
-    const u32 descriptors[] = {RT_VALUE(rtm_mod_rate),     RT_VALUE(rtm_mod_spacing),
-                               RT_VALUE(rtm_mod_feedback), RT_VALUE(rtm_mod_mix),
-                               RT_VALUE(rtm_mod_gain),     RT_VALUE(rtm_mod_position)};
+#define RELAY_MOD_DESCRIPTOR(registry, word, half) RT_VALUE(registry),
+    const u32 descriptors[] = {RELAY_MOD_TARGETS(RELAY_MOD_DESCRIPTOR)};
+#undef RELAY_MOD_DESCRIPTOR
     if (!rtm_is_type(type))
         return UINT32_MAX;
-    for (unsigned i = 0; i < 6; ++i)
+    for (unsigned i = 0; i < sizeof mod_mirrors / sizeof mod_mirrors[0]; ++i)
         if (mirror == mod_mirrors[i])
             return descriptors[i];
     return mirror == 29 || mirror == 30 ? 0 : UINT32_MAX;
