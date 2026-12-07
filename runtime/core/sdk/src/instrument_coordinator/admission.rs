@@ -152,11 +152,12 @@ impl<T: Transport> Coordinator<'_, T> {
                 return Err(AdmissionError::Memory(error));
             }
         };
-        let prepared = instrument_admission::prepare_packed(
+        let prepared = instrument_admission::prepare_section(
             &self.loads,
             ticket,
             &grant,
-            &section.packed(types),
+            section,
+            types,
             &available,
         )
         .map_err(AdmissionError::Plan);

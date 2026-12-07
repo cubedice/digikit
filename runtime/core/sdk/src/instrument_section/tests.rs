@@ -1,5 +1,7 @@
 use super::*;
-use crate::instrument_admission::{prepare_packed, Limits, Range};
+use crate::instrument_admission::{
+    prepare_packed, prepare_section, Error as AdmissionError, Limits, Range,
+};
 use crate::instrument_load::{Ledger, Loads};
 use crate::instrument_registry::Request;
 pub(crate) fn limits() -> descriptor::Limits {
@@ -158,7 +160,20 @@ fn instrument_section_composes_parsing_reservation_and_admission() {
         stack_bytes: 32,
     };
     let plan = prepare_packed(&loads, ticket, &grant, &section.packed(&[20]), &cap).unwrap();
+    let reused = prepare_section(&loads, ticket, &grant, &section, &[20], &cap).unwrap();
+    assert_eq!(reused.rows(), plan.rows());
+    assert_eq!(reused.process_cost, plan.process_cost);
     assert_eq!(plan.rows()[0].unwrap().words[4], 0x20010048);
+    // Parsing admits this descriptor at its per-instance limit. Another
+    // owner can leave less than the combined reservation for its two tracks.
+    let tight = Limits {
+        process_total: record.descriptor.cycles_process * record.descriptor.tracks - 1,
+        ..cap
+    };
+    assert!(matches!(
+        prepare_section(&loads, ticket, &grant, &section, &[20], &tight),
+        Err(AdmissionError::Budget)
+    ));
     assert_eq!(ledger.lengths[0], 128);
     assert!(loads.lookup(20).is_none());
 }
@@ -205,6 +220,14 @@ fn instrument_section_rejects_aliases_bad_counts_imports_and_relocations() {
             Err(Error::Import)
         ));
     }
+
+    let mut bad = good;
+    put(&mut bad, 112, 16); // relocate the first instruction in the descriptor
+    put(&mut bad, 140, 22); // extend the text range to cover that relocation
+    assert!(matches!(
+        Section::parse(&bad, 1, limits()),
+        Err(Error::Descriptor(descriptor::Error::Executable))
+    ));
 }
 #[test]
 fn instrument_section_all_truncations_and_byte_edits_remain_bounded() {

@@ -18,18 +18,34 @@ struct State {
     busy: Cell<bool>,
     starts: Cell<u32>,
     polls: Cell<u32>,
+    clear_mode: Cell<u32>,
+    clear_attempts: Cell<u32>,
     bytes: RefCell<Vec<u8>>,
 }
 struct Link(Rc<State>);
 unsafe impl Transport for Link {
+    fn can_request_bss_clear(&self) -> bool {
+        self.0.clear_mode.get() != 0
+    }
     unsafe fn start(&mut self, win: u32, dst: u32, src: *const u8, n: u32) -> (i32, u32) {
         if self.0.busy.get() {
             return (-1, 0);
         }
-        assert_eq!(win, 0);
         let mut bytes = self.0.bytes.borrow_mut();
         assert_eq!(dst, 0x20010000 + bytes.len() as u32);
-        bytes.extend_from_slice(core::slice::from_raw_parts(src, n as usize));
+        let data = core::slice::from_raw_parts(src, n as usize);
+        if win == 5 {
+            self.0.clear_attempts.set(self.0.clear_attempts.get() + 1);
+            if self.0.clear_mode.get() == 2 {
+                return (-2, 0);
+            }
+            let count = u32::from_le_bytes(data.try_into().unwrap()) as usize;
+            let end = bytes.len() + count * 4;
+            bytes.resize(end, 0);
+        } else {
+            assert_eq!(win, 0);
+            bytes.extend_from_slice(data);
+        }
         let id = self.0.starts.get() + 1;
         self.0.starts.set(id);
         (0, id)
@@ -131,14 +147,28 @@ impl Fixture {
 const IMAGE: [u8; 300] = [0x5a; 300];
 #[test]
 fn instrument_upload_chunks_image_and_zero_fill_but_does_not_initialize() {
+    for clear_mode in [0, 1, 2] {
+        assert_upload(clear_mode);
+    }
+}
+
+fn assert_upload(clear_mode: u32) {
     let mut f = Fixture::new();
+    let state = f.state.clone();
+    state.clear_mode.set(clear_mode);
     let mut transfer = Transfer::begin(&mut f.loads, f.ticket, &f.grant, &IMAGE, true).unwrap();
     let mut upload = Upload::new(&mut f.driver, &mut transfer, &mut f.loads, 0, 30).unwrap();
-    for now in 0..4 {
-        assert_eq!(upload.tick(now), Progress::Pending);
-    }
-    assert_eq!(upload.tick(4), Progress::ReadyToInstall);
-    assert_eq!(upload.tick(5), Progress::Finished);
+    assert_eq!(upload.tick(0), Progress::Pending);
+    assert_eq!(state.starts.get(), 1);
+    state.mode.set(0);
+    assert_eq!(upload.tick(1), Progress::Pending);
+    assert_eq!(state.starts.get(), 1);
+    state.mode.set(1);
+    assert_eq!(upload.tick(2), Progress::Pending);
+    assert_eq!(state.starts.get(), 2);
+    assert_eq!(state.clear_attempts.get(), u32::from(clear_mode != 0));
+    assert_eq!(upload.tick(3), Progress::ReadyToInstall);
+    assert_eq!(upload.tick(4), Progress::Finished);
     drop(upload);
     assert!(transfer.install_ticket(&f.loads).is_ok());
     let bytes = f.state.bytes.borrow();
@@ -266,15 +296,19 @@ fn instrument_upload_boot_loss_permanently_stops_driver_and_retains_memory() {
 #[test]
 fn instrument_upload_deadline_wins_over_final_ack_and_invalid_budgets_do_not_send() {
     let mut f = Fixture::new();
+    let state = f.state.clone();
     let mut transfer = Transfer::begin(&mut f.loads, f.ticket, &f.grant, &IMAGE, true).unwrap();
     for budget in [0, 0x80000000, u32::MAX] {
         assert!(Upload::new(&mut f.driver, &mut transfer, &mut f.loads, 0, budget).is_none());
     }
     assert_eq!(f.state.starts.get(), 0);
     let mut upload = Upload::new(&mut f.driver, &mut transfer, &mut f.loads, 0, 3).unwrap();
-    for now in 0..3 {
-        assert_eq!(upload.tick(now), Progress::Pending);
-    }
+    assert_eq!(upload.tick(0), Progress::Pending);
+    assert_eq!(upload.tick(1), Progress::Pending);
+    assert_eq!(state.starts.get(), 2);
+    state.mode.set(0);
+    assert_eq!(upload.tick(2), Progress::Pending);
+    state.mode.set(1);
     assert_eq!(
         upload.tick(3),
         Progress::Recover {

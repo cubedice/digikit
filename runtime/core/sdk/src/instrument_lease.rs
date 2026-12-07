@@ -101,6 +101,9 @@ unsafe impl Transport for OwnedApi {
     fn transaction_ready(&self) -> bool {
         self.lease != 0 && !self.uncertain && !self.releasing
     }
+    fn can_request_bss_clear(&self) -> bool {
+        true
+    }
     unsafe fn start(
         &mut self,
         window: u32,

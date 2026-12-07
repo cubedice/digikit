@@ -249,6 +249,7 @@ pub fn prepare(
 }
 
 mod packed;
+pub(crate) use packed::prepare_section;
 pub use packed::{prepare_packed, Packed};
 
 #[cfg(test)]

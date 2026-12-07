@@ -27,6 +27,11 @@ pub unsafe trait Transport {
     fn transaction_ready(&self) -> bool {
         true
     }
+    /// This owned transport may try the DSP-link BSS clear window. Older
+    /// providers can reject that start synchronously without accepting a job.
+    fn can_request_bss_clear(&self) -> bool {
+        false
+    }
     /// # Safety
     /// Source must remain valid and immutable through drainage.
     unsafe fn start(
@@ -161,6 +166,13 @@ impl<T: Transport> Driver<T> {
         }
     }
     pub fn start_image(&mut self, write: &image::Write<'_>) -> Result<Started, Error> {
+        self.start_upload(write, false)
+    }
+    pub(crate) fn start_upload(
+        &mut self,
+        write: &image::Write<'_>,
+        bss: bool,
+    ) -> Result<Started, Error> {
         self.available()?;
         let n = write.data.len();
         if n == 0
@@ -172,8 +184,18 @@ impl<T: Transport> Driver<T> {
         {
             return Err(Error::InvalidWrite);
         }
+        let target = Target::Image(write.ack);
+        if bss && self.transport.can_request_bss_clear() {
+            // Window 5 carries one little-endian word count for an entire
+            // zeroed span. ACK identity still covers the full destination.
+            self.put_word(0, (n / 4) as u32);
+            match self.start(5, write.ack.address, 4, target) {
+                Err(Error::Rejected) => {} // Older link: send the zeros.
+                result => return result,
+            }
+        }
         self.buffer[..n].copy_from_slice(write.data);
-        self.start(0, write.ack.address, n, Target::Image(write.ack))
+        self.start(0, write.ack.address, n, target)
     }
     pub fn start_mailbox(&mut self, write: &mailbox::Write) -> Result<Started, Error> {
         self.available()?;
@@ -186,18 +208,7 @@ impl<T: Transport> Driver<T> {
             return Err(Error::InvalidWrite);
         }
         for (i, word) in write.words[..write.count].iter().enumerate() {
-            // ColdFire rustc_codegen_gcc currently lowers swap_bytes to a
-            // recursive __bswapsi2 helper. Byte stores also prevent combining
-            // this serialization back into that broken intrinsic. The driver
-            // exclusively owns this buffer until start accepts the transfer.
-            for byte in 0..4 {
-                unsafe {
-                    core::ptr::write_volatile(
-                        self.buffer.as_mut_ptr().add(4 * i + byte),
-                        (word >> (8 * byte)) as u8,
-                    );
-                }
-            }
+            self.put_word(i, *word);
         }
         self.start(
             4,
@@ -208,6 +219,18 @@ impl<T: Transport> Driver<T> {
                 stage: write.stage,
             },
         )
+    }
+    fn put_word(&mut self, index: usize, word: u32) {
+        // ColdFire codegen lowers swap_bytes to a recursive helper. Volatile
+        // byte stores prevent it from folding this into that intrinsic.
+        for byte in 0..4 {
+            unsafe {
+                core::ptr::write_volatile(
+                    self.buffer.as_mut_ptr().add(4 * index + byte),
+                    (word >> (8 * byte)) as u8,
+                );
+            }
+        }
     }
     fn start(
         &mut self,

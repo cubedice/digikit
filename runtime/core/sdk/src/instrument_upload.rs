@@ -137,14 +137,13 @@ impl PumpState {
             Err(_) => return self.block(Failure::Link),
             Ok(LinkProgress::Pending) => return Progress::Pending,
             Ok(LinkProgress::Failed(_)) => return self.recover(transfer, loads, Failure::Link),
-            Ok(LinkProgress::Complete(completed)) => {
-                return match completed.image(transfer, loads) {
-                    Ok(()) => Progress::Pending,
-                    // a streamed image's source failed after a good write: nothing it sent is initialized, so detach as after a link failure
-                    Err(ImageError::Source) => self.recover(transfer, loads, Failure::Link),
-                    Err(_) => self.block(Failure::Protocol),
-                };
-            }
+            Ok(LinkProgress::Complete(completed)) => match completed.image(transfer, loads) {
+                // The tagged poll has drained the END frames. The cursor and
+                // source chunk can advance and start one new write this pass.
+                Ok(()) => {}
+                Err(ImageError::Source) => return self.recover(transfer, loads, Failure::Link),
+                Err(_) => return self.block(Failure::Protocol),
+            },
             Ok(LinkProgress::Idle) => {}
         }
         let write = match transfer.next(loads) {
@@ -155,7 +154,7 @@ impl PumpState {
             }
             Err(_) => return self.block(Failure::Protocol),
         };
-        match driver.start_image(&write) {
+        match driver.start_upload(&write, transfer.writing_bss()) {
             Ok(_) => Progress::Pending,
             Err(LinkError::Uncertain | LinkError::Busy) => self.block(Failure::Link),
             Err(_) => self.recover(transfer, loads, Failure::Link),

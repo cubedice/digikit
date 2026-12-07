@@ -3,7 +3,7 @@
 // The ColdFire writes a chunk into the tail of its per-block frame (the data halves of the last frame entries, which no
 // stock code reads, finding 23 S4b). This routine runs once per block at the very end of the block handler, reads the chunk
 // from the receive ring that handler worked on, checks it and copies the payload into a reserved area of free L2 (_dl_area).
-// After the last chunk it invalidates the instruction caches, so that code written to the area can run. It reports progress
+// After the last upload chunk it invalidates the instruction caches, so that code written to the area can run. It reports progress
 // in a 12-byte acknowledgement written into the record the DSP sends back to the ColdFire (offset DL_ACK_OFF).
 //
 // Where it runs. The hook replaces `DM(<ring toggle>) = R1`, the second last instruction of the block handler's common tail
@@ -31,7 +31,9 @@
 // when their registry is not in the image (the externs are 0). Window 3 is the stats control (P8d, below): 3 words, `_dl_stctl`.
 // Window 4 is the optional V2 registration data (core/instrument-registry): `_dl_irows` is its 4-aligned byte address, `_dl_iwords` the address of
 // its word count (1 to DL_AREA_WORDS). An absent or invalid provider refuses every write. A transfer ACK confirms the bytes only, not V2 initialization.
-// Windows 5 to 7 refuse every write.
+// Owned window 5 clears BSS: off is relative to _dl_area (the slots are outside the window). Its only data chunk has idx=0, n=1, LAST,
+// and a payload that counts 32-bit words to clear. The normal checksum covers that count, and END still drains the transfer.
+// Windows 6 and 7 refuse every write.
 //   w2 ... w(n+1)  the payload
 //   w(n+2)  check = s1 XOR s2 over w0 ... w(n+1), where s1 += w and s2 += s1 for each word w (both start at 0)
 // A chunk is taken when xid and magic are right, idx equals the number of chunks taken so far (cum) and the check holds.
@@ -100,6 +102,11 @@
 #define DL_STATS_PAGES 50
 #define DL_STATS_ROWS 16
 #define DL_STATS_CTL_WORDS 3
+#define DL_WIN_ZERO 5
+#define DL_ZERO_WORDS 1024
+// Header bits 29-31 as a group: window 5 is 0b011, and window 3 is 0b110.
+#define DL_WIN_ZERO_BITS 3
+#define DL_WIN_STATS_BITS 6
 
 .SECTION/PM seg_pmco;
 .GLOBAL _dl_hook;
@@ -235,7 +242,7 @@ _dl_win3:
 _dl_win4:
     R3 = 4;
     COMP(R0, R3);
-    IF NE JUMP _dl_range;                 // windows 5 to 7: none
+    IF NE JUMP _dl_win5;
     R3 = _dl_iwords;                      // window 4: the V2 registration data (0 when core/instrument-registry is not in the image)
     R3 = PASS R3;
     IF EQ JUMP _dl_range;
@@ -252,6 +259,21 @@ _dl_win4:
     R0 = 3;
     R0 = R4 AND R0;
     IF NE JUMP _dl_range;
+    JUMP _dl_wdone;
+_dl_win5:
+    R3 = DL_WIN_ZERO;
+    COMP(R0, R3);
+    IF NE JUMP _dl_range;
+    R3 = 1;
+    COMP(R5, R3);
+    IF NE JUMP _dl_range;
+    R13 = PASS R13;
+    IF NE JUMP _dl_range;
+    R3 = FEXT R14 BY 25:1;               // LAST: a clear must fit in one chunk
+    R3 = PASS R3;
+    IF EQ JUMP _dl_range;
+    R3 = DL_AREA_WORDS - DK_SLOTS;
+    R4 = _dl_area;
 _dl_wdone:
     DM(_dl_wbase) = R4;
     R4 = R5 + R6;
@@ -284,6 +306,10 @@ _dl_sumdone:
     DM(_dl_nerr) = R3;
     JUMP _dl_ack;
 _dl_good:
+    R11 = FEXT R10 BY 29:3;               // all three window bits, kept through completion
+    R3 = DL_WIN_ZERO_BITS;
+    COMP(R11, R3);
+    IF EQ JUMP _dl_zero;
     // copy the payload to the window base + 4 off
     R0 = LSHIFT R6 BY 2;
     R3 = DM(_dl_wbase);
@@ -295,9 +321,8 @@ _dl_good:
         R0 = DM(I3, M6);
 _dl_copyl: DM(I2, M6) = R0;
 _dl_copied:
-    R0 = FEXT R10 BY 30:2;                // a write of window 3 sets the stats state (of the windows that get here, only 3 has both bits 30-31 set)
-    R3 = 3;
-    COMP(R0, R3);
+    R3 = DL_WIN_STATS_BITS;                // only window 3 sets the stats state
+    COMP(R11, R3);
     IF EQ JUMP _dl_stw;
 _dl_cdone:
     R3 = DM(_dl_cum);
@@ -316,7 +341,11 @@ _dl_cdone:
     // as 1. With C = the register without them, each operation is a write of C with its own bits set, and C is written between them
     // (a 0 to 1 change for an edge trigger, no stale bit for a level trigger). Correct for both.
     .NOCOMPRESS;
+    R3 = DL_WIN_ZERO_BITS;
+    COMP(R11, R3);
+    IF EQ JUMP _dl_data_only;
     FLUSH CACHE;
+_dl_data_only:
     R0 = DM(DL_SHL1C_CFG);
     R3 = 0xFF3F3FBF;
     R0 = R0 AND R3;                       // C
@@ -326,6 +355,10 @@ _dl_cdone:
     NOP; NOP; NOP; NOP; NOP; NOP; NOP; NOP; NOP; NOP; NOP; NOP;
     DM(DL_SHL1C_CFG) = R0;                // C
     NOP; NOP; NOP; NOP; NOP; NOP; NOP; NOP; NOP; NOP; NOP; NOP;
+    // The clear wrote BSS only. Both data caches have been synchronized; no instruction cache contains these words.
+    R3 = DL_WIN_ZERO_BITS;
+    COMP(R11, R3);
+    IF EQ JUMP _dl_complete;
     R3 = BSET R0 BY 6;                    // ICAINV
     DM(DL_SHL1C_CFG) = R3;
     LCNTR = 40, DO _dl_wait UNTIL LCE;    // the invalidation takes about 32 cycles; keep the bit set that long
@@ -334,9 +367,29 @@ _dl_wait: NOP;
     DM(DL_SHL1C_CFG) = R0;                // C
     NOP; NOP; NOP; NOP; NOP; NOP; NOP; NOP; NOP; NOP; NOP; NOP;
     .COMPRESS;
+_dl_complete:
     R3 = 1;
     DM(_dl_status) = R3;
     JUMP _dl_ack;
+_dl_zero:
+    R5 = DM(I3, M5);                     // count, from the verified payload
+    R5 = PASS R5;
+    IF LE JUMP _dl_range;
+    R3 = DL_ZERO_WORDS;
+    COMP(R5, R3);
+    IF GT JUMP _dl_range;
+    R4 = R5 + R6;
+    R3 = DL_AREA_WORDS - DK_SLOTS;
+    COMP(R4, R3);
+    IF GT JUMP _dl_range;
+    R3 = DM(_dl_wbase);
+    R0 = LSHIFT R6 BY 2;
+    R0 = R3 + R0;
+    I2 = R0;
+    R0 = 0;
+    LCNTR = R5, DO _dl_zerol UNTIL LCE;
+_dl_zerol: DM(I2, M6) = R0;
+    JUMP _dl_cdone;
 _dl_range:
     R3 = 3;
     DM(_dl_status) = R3;

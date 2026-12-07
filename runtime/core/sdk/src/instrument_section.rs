@@ -151,8 +151,11 @@ impl<'a> Section<'a> {
                 return Err(Error::Relocation);
             }
         }
+        // Every relocation is wholly inside executable text and no descriptor
+        // can overlap text. The raw record decoder only needs to check the
+        // descriptor against relocations when it has no such section bounds.
         let decoded =
-            descriptor::records(records, image, relocations, limits).map_err(Error::Descriptor)?;
+            descriptor::records(records, image, &[], limits).map_err(Error::Descriptor)?;
         descriptor::validate_executables(records, &ranges).map_err(Error::Descriptor)?;
         let mut state_bytes = 0u32;
         for record in decoded.iter().flatten() {
@@ -194,6 +197,11 @@ impl<'a> Section<'a> {
     }
     pub fn records(&self) -> &[Option<Record>; 8] {
         &self.decoded
+    }
+    pub(crate) fn text_ranges(
+        &self,
+    ) -> Result<[Option<descriptor::Executable>; 32], descriptor::Error> {
+        descriptor::executable_ranges(self.executable, self.image.len() as u32)
     }
     /// Fixed-width NUL-padded names to resolve through the trusted import table.
     pub fn imports(&self) -> &[u8] {
