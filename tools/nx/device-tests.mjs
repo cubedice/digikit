@@ -6,6 +6,7 @@ import { deviceShortsWhere, noDspShorts } from './device-files.mjs';
 import { packAliasesTarget } from './module-build.mjs';
 import { isUploadable, manifestClosure, packDevices, read, records } from './module-manifests.mjs';
 import { declaredArtifacts, serviceIds, deviceInputs, forDevice, serviceLeaves } from './device-test-keys.mjs';
+import { acceptanceSubjects } from './device-owners.mjs';
 
 export const IMAGE_BUILD = { target: 'build-objects', projects: ['tag:acceptance-image'] };
 
@@ -163,15 +164,15 @@ export const checkRecordsCover = (root, recs, deviceTests) => {
     throw new Error(`metadata.runtimeAcceptance of ${root} has no record for the device tests: ${missing.join(', ')}`);
 };
 
-// Throws when a record loads a real service or module (not a fixture) that the project neither names as a subject nor lists
-// as `incidental: [{ module, reason }]` (loaded, not exercised). The gate selects a test by its subjects only
+// Throws when a record loads a real service or module (not a fixture) that has neither a subject declaration nor an entry in
+// `incidental: [{ module, reason }]` (loaded, not exercised). The gate selects a test by its subjects only
 // (tools/nx/device-owners.mjs), so a loaded module that is missing there never selects the test. A service is named by its dks
 // project (the module id) and its crate (`dkrt-svc-<service>`): they select on different changes, so naming one is reported.
 // `own`: the id of the module of a module project (its own tests need no subject). `byId`: id -> { manifest }.
 export const checkSubjectCoverage = (root, recs, subjects, byId, own) => {
-  const named = new Set(subjects ?? []);
   const problems = [];
   for (const rec of recs) {
+    const named = acceptanceSubjects({ subjects }, rec);
     const where = rec.files?.join(', ') ?? 'a record without files';
     const incidental = new Map();
     for (const entry of rec.incidental ?? []) {
@@ -192,7 +193,7 @@ export const checkSubjectCoverage = (root, recs, subjects, byId, own) => {
   }
   if (problems.length)
     throw new Error(
-      `${root}: a loaded service or module must be a subject (implicitDependencies) or listed in the record's incidental [{ module, reason }]:\n  ${problems.join('\n  ')}`,
+      `${root}: a loaded service or module must be a subject (implicitDependencies or record subjects) or listed in the record's incidental [{ module, reason }]:\n  ${problems.join('\n  ')}`,
     );
 };
 

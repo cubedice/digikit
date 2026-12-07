@@ -1,7 +1,7 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "core/rattle",
-  "implicitDependencies": ["core/services/fx", "dkrt-svc-fx", "core/sound-watch", "core/copy-watch", "core/fxview", "core/dsp-link", "core/pattern-position", "core/lock-watch", "core/track-keyboard", "core/ui"],
+  "implicitDependencies": ["core/services/fx", "dkrt-svc-fx", "core/sound-watch", "core/copy-watch", "core/fxview", "core/dsp-link", "core/pattern-position", "core/lock-watch", "core/ui"],
   "metadata": {
     "runtimeAcceptance": [
       {
@@ -16,10 +16,9 @@
         "patchModules": ["core/rattle", "core/health"]
       },
       {
-        "firmwareOnly": "the Track FX extension page of the fx service with RAT on cell H, the stock panel gestures, the stock lock lanes and due events, the stock mirror copy at a trig and a queued pattern switch against stock OVER in the TX frame, the Sound copies, loads and saves of the stock firmware and the card records they write (the store and the codecs are host-tested: tests/cf.test.ts)",
+        "firmwareOnly": "the Track FX extension page of the fx service with RAT on cell H, the stock mirror copy at a trig and a queued pattern switch against stock OVER in the TX frame, and the stock Sound copy, load and save paths (the store and the codecs are host-tested: tests/cf.test.ts)",
         "files": [
           "tests/rattle-ui.device.test.ts",
-          "tests/rattle-facts.device.test.ts",
           "tests/rattle-values.device.test.ts",
           "tests/rattle-follow.device.test.ts"
         ],
@@ -30,8 +29,29 @@
         "plusdrive": true
       },
       {
-        "firmwareOnly": "the stock Sound, kit, pool and project serializers and loaders, the +Drive slot's sector write and read, the firmware's working copy and boot record, the stock reloads from Temp and a cold boot of the written card, beside CANOPY's own record payload (the codecs and entries are host-tested: tests/cf.test.ts)",
+        "firmwareOnly": "the stock lock lanes, due events and frame order, and the lane IDs written through the shared pattern serializer",
+        "files": ["tests/rattle-facts.device.test.ts"],
+        "subjects": ["core/track-keyboard"],
+        "devices": ["dt2"],
+        "dsp": "sharc",
+        "modules": ["core/services/fx"],
+        "patchModules": ["core/rattle", "core/health"],
+        "plusdrive": true
+      },
+      {
+        "firmwareOnly": "the stock Sound, kit, pool and project serializers and loaders, +Drive, the working copy and boot record, the stock reloads from Temp and cold boots of the written card with and without RATTLE (the codecs and entries are host-tested: tests/cf.test.ts)",
         "files": ["tests/rattle-card.device.test.ts"],
+        "subjects": ["core/track-keyboard"],
+        "devices": ["dt2"],
+        "dsp": "sharc",
+        "modules": ["core/services/fx"],
+        "patchModules": ["core/rattle", "core/health"],
+        "plusdrive": true
+      },
+      {
+        "firmwareOnly": "the RATTLE kit entry and +Drive Sound trailer beside CANOPY's own record payload, through saves, reloads and a cold boot of the written card (the codecs and entries are host-tested: tests/cf.test.ts)",
+        "files": ["tests/rattle-card-canopy.device.test.ts"],
+        "subjects": ["core/track-keyboard"],
         "devices": ["dt2"],
         "dsp": "sharc",
         "modules": ["core/services/fx", "digikit/canopy", "core/services/instrument", "core/services/machines", "core/services/track-keyboard"],
@@ -59,6 +79,7 @@
       {
         "firmwareOnly": "the stock lock lanes and lock routines under held turns, a trigless lock trig and an encoder's clear, and the stock due events and TX frame at playback (the codes are host-tested: tests/cf.test.ts)",
         "files": ["tests/rattle-locks-held.device.test.ts"],
+        "subjects": ["core/track-keyboard"],
         "devices": ["dt2"],
         "dsp": "sharc",
         "modules": ["core/services/fx", "core/services/track-keyboard"],
@@ -74,6 +95,7 @@
       {
         "firmwareOnly": "the stock trig copy, paste and undo of RATTLE's lane beside a stock OVER lock",
         "files": ["tests/rattle-locks-copies.device.test.ts"],
+        "subjects": ["core/track-keyboard"],
         "devices": ["dt2"],
         "dsp": "sharc",
         "modules": ["core/services/fx", "core/services/track-keyboard"],
@@ -89,6 +111,7 @@
       {
         "firmwareOnly": "the stock track and pattern copy, paste and undo of RATTLE's lanes",
         "files": ["tests/rattle-locks-pattern.device.test.ts"],
+        "subjects": ["core/track-keyboard"],
         "devices": ["dt2"],
         "modules": ["core/services/fx", "core/services/track-keyboard"],
         "patchModules": ["core/rattle", "core/pattern-position", "core/health"],
@@ -103,6 +126,7 @@
       {
         "firmwareOnly": "the stock live recording (RECORD + PLAY) of OVER and of RAT on the playing steps, and a pattern whose 80 lock lanes are taken",
         "files": ["tests/rattle-locks-live.device.test.ts"],
+        "subjects": ["core/track-keyboard"],
         "devices": ["dt2"],
         "dsp": "sharc",
         "modules": ["core/services/fx", "core/services/track-keyboard"],
@@ -118,6 +142,7 @@
       {
         "firmwareOnly": "the preset save of a held trig, the stock lane writers into the working copy and the boot record (RTLK and the rebuild are host-tested: tests/cf.test.ts)",
         "files": ["tests/rattle-locks-store.device.test.ts"],
+        "subjects": ["core/track-keyboard"],
         "devices": ["dt2"],
         "modules": ["core/services/fx", "core/services/track-keyboard"],
         "patchModules": ["core/rattle", "core/pattern-position", "core/health"],
@@ -132,6 +157,7 @@
       {
         "firmwareOnly": "the pattern serializer of a project save, a cold boot of the written card and the stock project load (RTLK, the rebuild and a sound lock are host-tested: tests/cf.test.ts)",
         "files": ["tests/rattle-locks-cold.device.test.ts"],
+        "subjects": ["core/track-keyboard"],
         "devices": ["dt2"],
         "modules": ["core/services/fx", "core/services/track-keyboard"],
         "patchModules": ["core/rattle", "core/pattern-position", "core/health"],
@@ -146,6 +172,7 @@
       {
         "firmwareOnly": "CANOPY's packed lock beside RATTLE's on one trig of a CANOPY track: the stock lock lanes, the due event both captures read, a project save, CLEAR LOCKS and the pattern reload from Temp",
         "files": ["tests/rattle-locks-canopy.device.test.ts"],
+        "subjects": ["core/track-keyboard"],
         "devices": ["dt2"],
         "dsp": "sharc",
         "modules": ["core/services/fx", "core/services/track-keyboard", "digikit/canopy", "core/services/instrument", "core/services/machines"],

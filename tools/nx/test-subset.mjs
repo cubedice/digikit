@@ -2,7 +2,7 @@
 // targets, plus gate-smoke and gate-pins when Nx `affected` selects them (against --base, else DIGI_GATE_BASE, else origin/main, as gate.mjs;
 // if the affected call fails it stops with one line naming the base). Without --run it prints them and how many start at once by DSP
 // mode; with --run it runs them through `pnpm nx:pilot run-many` (DIGI_EMU_SLOTS and the other emulator settings pass through the environment).
-// A named project selects its own device tests and the tests of every project that names it in `implicitDependencies`.
+// A named project selects its own device tests and tests that declare it as a subject.
 // `--why` adds a line to each selected file: the names that selected it, and the changed files that selected it with `--base`.
 // `--base REF` (and `--gate`) adds the tests the changed files select by ownership (tools/nx/device-owners.mjs, docs/TESTING.md
 // "Device test selection"): the owned tests of the touched projects, the tests that name them, the tests that load a changed fixture
@@ -23,7 +23,14 @@ import { feedsOf, objectGated } from './object-feeds.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { applyConfinement, confinedToSelection, isDocumentationFile } from './selection-files.mjs';
 import { narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './primary-device.mjs';
-import { DEVICES, FAN_OUT_LIMIT, leavesOf, ownedConformance, ownershipSelection } from './device-owners.mjs';
+import {
+  DEVICES,
+  FAN_OUT_LIMIT,
+  acceptanceSubjects,
+  leavesOf,
+  ownedConformance,
+  ownershipSelection,
+} from './device-owners.mjs';
 import { runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
 
 export { DEVICES, FAN_OUT_LIMIT };
@@ -57,17 +64,18 @@ export const fanOut = (tests, limit = FAN_OUT_LIMIT, shown = 5) => {
 };
 
 // `projects`: [{ name, root, subjects, targets: string[], metadata }] (the nodes of the Nx project graph).
-// The device tests of the named projects: a project's own records and the records of every project that names it in
-// `implicitDependencies`. Returns { tests: [{ project, file, named: [], changed, dsp, targets }], unknown } where `targets` are the leaf
+// The device tests of the named projects: a project's own records and the records that declare it as a subject.
+// Returns { tests: [{ project, file, named: [], changed, dsp, targets }], unknown } where `targets` are the leaf
 // targets of the file, one per device (leavesOf). `unknown` lists the names that are no project or select no device test.
 export const namedSelection = (names, projects) => {
   const wanted = new Set(names);
   const found = new Set();
   const tests = [];
-  for (const { name, subjects = [], targets, metadata } of projects) {
-    const via = [name, ...subjects].filter((n) => wanted.has(n));
-    if (!via.length) continue;
-    for (const rec of metadata?.runtimeAcceptance ?? [])
+  for (const project of projects) {
+    const { name, targets, metadata } = project;
+    for (const rec of metadata?.runtimeAcceptance ?? []) {
+      const via = [name, ...acceptanceSubjects(project, rec)].filter((n) => wanted.has(n));
+      if (!via.length) continue;
       for (const file of rec.files ?? []) {
         const leaves = leavesOf(file, targets);
         if (!leaves.length) continue;
@@ -82,6 +90,7 @@ export const namedSelection = (names, projects) => {
           targets: leaves,
         });
       }
+    }
   }
   return { tests, unknown: names.filter((n) => !found.has(n)) };
 };

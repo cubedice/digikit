@@ -1,6 +1,6 @@
-import { copyFileSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { repoRoot } from '@digi/test-support';
+import { emulatorRead, oledPng, readViewStack, repoRoot, viewStackFacts } from '@digi/test-support';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
@@ -8,7 +8,7 @@ import { word } from '@digi/regression/runtime/guest-access.ts';
 import { acknowledgedPanel } from '@digi/regression/runtime/panel-ack.ts';
 import { selectDt2, trackType } from '@digi/regression/runtime/project-kit.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
-import { captureRemoteOled } from '@digi/regression/runtime/remote.ts';
+import { bootIdentityGuard } from '@digi/regression/runtime/rig/boot-guard.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
@@ -17,7 +17,8 @@ import { expect, test } from 'vitest';
 import { trackKeyboardCard, trackKeyboardSymbols } from './track-card.ts';
 
 describeOn('dt2', 'shared track keyboard panel proof', () => {
-  const handle = withSession({ ...trackKeyboardCard(liveOptions('dt2', { fresh: true })), dsp: 'sharc', restart: false });
+  const options = trackKeyboardCard(liveOptions('dt2', { fresh: true }));
+  const handle = withSession({ ...options, dsp: 'sharc', runtime: { reuse: true }, startEmpty: true, restart: false });
   test(
     'preserves stock audio and MIDI TRIG pages and plays ARP while stopped',
     {
@@ -28,14 +29,14 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
       const results = path.join(repoRoot(), 'dist/track-keyboard');
       mkdirSync(results, { recursive: true });
       const captures = mkdtempSync(path.join(results, 'panel-'));
-      const capture = async (name: string) =>
-        copyFileSync(await captureRemoteOled(session, name), path.join(captures, name + '.png'));
       const pixels = async () => {
         const frame = await session.client.framebufferGet({ data: true });
         const bytes = Buffer.from(frame.data_b64 ?? '', 'base64');
         expect(bytes.length).toBe(1024);
         return bytes;
       };
+      const capture = async (name: string, frame?: Buffer) =>
+        writeFileSync(path.join(captures, name + '.png'), oledPng(frame ?? (await pixels())));
       const crop = (frame: Buffer, x0: number, y0: number, x1: number, y1: number) => {
         const result: number[] = [];
         for (let x = x0; x <= x1; x++) {
@@ -73,6 +74,61 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
         return crop(frame, x, y, Math.min(122, x + 22), y + 18);
       };
       const inverse = (pixels: Buffer) => Buffer.from(pixels.map((value) => 1 - value));
+      const protectedPixels = (frame: Buffer) => {
+        const result: number[] = [];
+        for (let x = 0; x <= 122; x++) {
+          // Right-side page marks and the temporary page title can change.
+          // The track identifier and every pixel in the native body stay comparable.
+          const firstRow = x < 17 ? 0 : 11;
+          for (let y = firstRow; y < 64; y++) {
+            const cell = frame[8 * x + 7 - Math.floor(y / 8)] ?? 0;
+            result.push((cell >> (y % 8)) & 1);
+          }
+        }
+        return Buffer.from(result);
+      };
+      const waitFrame = (message: string, matches: (frame: Buffer) => boolean) =>
+        pollEmulated(session, pixels, matches, { emulatedMs: 2000, intervalMs: 20, message });
+      const body = (frame: Buffer) => crop(frame, 23, 12, 122, 63);
+      const waitRedraw = (message: string, previous: Buffer) => {
+        const before = body(previous);
+        return waitFrame(message, (frame) => !body(frame).equals(before));
+      };
+      const viewFacts = viewStackFacts(options.device);
+      if (!viewFacts) throw new Error('Missing stock view stack facts');
+      const read = emulatorRead(session);
+      const trigVtable = portAnchorAddress(options.device, options.firmware, 'cf.page.site.track_trig_draw_slot') - 16;
+      const trigView = async () =>
+        (await readViewStack(read, viewFacts)).find((view) => view.vptr === trigVtable)?.view;
+      const waitTrigPage = async (page: number) => {
+        const view = await pollEmulated(session, trigView, (address) => address !== undefined, {
+          emulatedMs: 2000,
+          message: 'the native TRIG view is open',
+        });
+        if (view === undefined) throw new Error('Missing stock TRIG view');
+        // DTII ParameterPageView::PAGE_INDEX and SHOW_VALUES, also read by trig-view.c.
+        await pollEmulated(
+          session,
+          () => word(session, view + 0x90),
+          (index) => index === page,
+          {
+            emulatedMs: 2000,
+            message: `the native TRIG view selected page ${page + 1}`,
+          },
+        );
+        return view;
+      };
+      const waitValues = (view: number, held: boolean) =>
+        pollEmulated(
+          session,
+          () => read(view + 0x190, 1),
+          (bytes) => Boolean(bytes[0]) === held,
+          {
+            emulatedMs: 2000,
+            intervalMs: 20,
+            message: held ? 'TRIG view entered show-values mode' : 'TRIG view released show-values mode',
+          },
+        );
       const selectedTrackOperand = portAnchorAddress(
         session.options.device,
         session.options.firmware,
@@ -97,22 +153,39 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
               throw error;
             }
           }
+          const wasTrig = await trigView();
+          const beforeSrc = await pixels();
           await tap('SRC');
+          let idle =
+            wasTrig === undefined ? await pixels() : await waitRedraw(`${build} ${kind} SRC rendered`, beforeSrc);
+          let view = 0;
           for (let page = 1; page <= 2; page++) {
             await tap('PAGE TRIG');
-            await session.wait(1500);
             const name = `${kind}-trig-${page}`;
-            views.set(name, await pixels());
-            await capture(`${build}-${name}`);
+            view = await waitTrigPage(page - 1);
+            idle = await waitRedraw(`${build} ${name} rendered`, idle);
+            views.set(name, idle);
+            await capture(`${build}-${name}`, idle);
           }
           await hold('PAGE TRIG', async () => {
-            await session.wait(800);
-            views.set(`${kind}-trig-2-values`, await pixels());
-            await capture(`${build}-${kind}-trig-2-values`);
+            await waitValues(view, true);
+            // MIDI only has switches and text here, so its visible cells do not
+            // change. Audio must render both native knob values before we capture.
+            const shown =
+              kind === 'midi'
+                ? await pixels()
+                : await waitFrame(`${build} audio shows VFAD and PTIM`, (frame) =>
+                    [1, 6].every((encoder) => !cellCaption(frame, encoder).equals(cellCaption(idle, encoder))),
+                  );
+            views.set(`${kind}-trig-2-values`, shown);
+            await capture(`${build}-${kind}-trig-2-values`, shown);
           });
-          await session.wait(1500);
-          views.set(`${kind}-trig-2-released`, await pixels());
-          await capture(`${build}-${kind}-trig-2-released`);
+          await waitValues(view, false);
+          const idlePixels = protectedPixels(idle);
+          const idleAgain = (frame: Buffer) => protectedPixels(frame).equals(idlePixels);
+          const released = await waitFrame(`${build} ${kind} restored the idle TRIG page`, idleAgain);
+          views.set(`${kind}-trig-2-released`, released);
+          await capture(`${build}-${kind}-trig-2-released`, released);
           // Compare the native RATE or COND focus on an edited step before
           // the custom pages run. Remove the fixture trig after the capture.
           const encoder = kind === 'audio' ? 3 : 7;
@@ -121,8 +194,11 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
           await hold('TRIG 8', async () => {
             const before = await pixels();
             for (let turnIndex = 0; turnIndex < 3; ++turnIndex) await turn(encoder + 1, 8);
-            const focused = await pixels();
-            await capture(`${build}-${kind}-trig-2-step-focus`);
+            const focused = await waitFrame(
+              `${build} edits native ${kind} step`,
+              (frame) => !cellGraphic(frame, encoder).equals(cellGraphic(before, encoder)),
+            );
+            await capture(`${build}-${kind}-trig-2-step-focus`, focused);
             expect(cellGraphic(focused, encoder), `${build} edits native ${kind} step`).not.toEqual(
               cellGraphic(before, encoder),
             );
@@ -131,90 +207,35 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
           });
           await tap('TRIG 8');
           await tap('RECORD');
-          await session.wait(2000);
+          await waitFrame(`${build} ${kind} cleared the fixture step and restored the idle page`, idleAgain);
         }
         return views;
       };
-      const protectedPixels = (frame: Buffer) => {
-        const result: number[] = [];
-        for (let x = 0; x <= 122; x++) {
-          // Right-side page marks and the temporary page title can change.
-          // The track identifier and every pixel in the native body stay comparable.
-          const firstRow = x < 17 ? 0 : 11;
-          for (let y = firstRow; y < 64; y++) {
-            const cell = frame[8 * x + 7 - Math.floor(y / 8)] ?? 0;
-            result.push((cell >> (y % 8)) & 1);
-          }
-        }
-        return Buffer.from(result);
+      // Load both comparison images from the same card. The stock ready snapshot
+      // was made without that card, so its default level differs from the card's.
+      const cardImage = await options.cardImage?.();
+      if (!cardImage) throw new Error('Missing Track Keyboard test card');
+      const loadComparison = async (modules: string[]) => {
+        const image = await prepareRuntimePlanModulesOffline(
+          session.options,
+          session.runDir,
+          session.runDir,
+          ['DKRT_BOOT'],
+          { modules },
+        );
+        if (!image.preparedImage) throw new Error('Missing prepared comparison image');
+        await session.reloadRuntimeBaseline({
+          cardImage,
+          preparedImage: image.preparedImage,
+          guard: bootIdentityGuard(image, true),
+        });
+        await expectRuntimeUi(session, image.plan, session.runDir);
+        return image.plan;
       };
-      await session.client.call('run.mode', { mode: 'free' });
-      await pollEmulated(
-        session,
-        () => session.status(),
-        (status) => status.cf.main_ui_reached,
-        {
-          emulatedMs: 30_000,
-          message: 'unmodified firmware reached the stock UI',
-        },
-      );
-      await tap('NO'); // Dismiss the stock first-boot filesystem message.
-      await pollEmulated(
-        session,
-        () => session.status(),
-        (status) => status.cf.ready,
-        {
-          emulatedMs: 30_000,
-          message: 'stock setup finished before capturing TRIG pages',
-        },
-      );
-      // The reference pages come from the same card booted cold by an image without the track keyboard. A stock MAIN starts from the ready
-      // snapshot, which the emulator made without a card (its project is not the card's boot project: track level 100 against 106 on the
-      // live card of the upstream harness), and a patched image boots cold from the card: only two cold boots of the card compare.
-      const reference = await prepareRuntimePlanModulesOffline(
-        session.options,
-        session.runDir,
-        session.runDir,
-        ['DKRT_BOOT'],
-        {
-          modules: ['core/health'],
-        },
-      );
-      await session.client.firmwareLoad({
-        syx: reference.syx,
-        base_sha256: reference.plan.base.syx_sha256,
-        start: 'auto',
-        force: true,
-        auto_no: true,
-        card: session.cardPath,
-      });
-      await session.client.call('run.mode', { mode: 'free' });
-      await expectRuntimeUi(session, reference.plan, session.runDir);
-      await tap('NO');
+      await loadComparison(['core/health']);
       const stock = await readPages('stock');
-      const image = await prepareRuntimePlanModulesOffline(
-        session.options,
-        session.runDir,
-        session.runDir,
-        ['DKRT_BOOT'],
-        {
-          modules: ['core/track-keyboard', 'core/health'],
-        },
-      );
-      await session.client.firmwareLoad({
-        syx: image.syx,
-        base_sha256: image.plan.base.syx_sha256,
-        start: 'auto',
-        force: true,
-        auto_no: true,
-        card: session.cardPath,
-      });
-      await session.client.call('run.mode', { mode: 'free' });
-      await expectRuntimeUi(session, image.plan, session.runDir);
-      const sym = await trackKeyboardSymbols(session, image.plan);
-      // The runtime hook can report ready while the stock FILE SYSTEM OK
-      // acknowledgement still covers the page after the firmware reload.
-      await tap('NO');
+      const plan = await loadComparison(['core/track-keyboard', 'core/health']);
+      const sym = await trackKeyboardSymbols(session, plan);
       const shared = await readPages('shared');
       for (const [name, reference] of stock) {
         expect(protectedPixels(shared.get(name)!), `${name} preserves stock pixels`).toEqual(
@@ -223,16 +244,16 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
       }
       await tap('PAGE TRIG');
       await capture('track-midi-arp-entry');
-      await session.wait(1500);
-      const midiArp = await pixels();
+      await waitTrigPage(2);
+      const midiArp = await waitRedraw('the MIDI ARP page rendered', shared.get('midi-trig-2')!);
       expect(trackColumn(midiArp)).toEqual(trackColumn(shared.get('midi-trig-2')!));
-      await capture('track-midi-arp');
+      await capture('track-midi-arp', midiArp);
       await tap('PAGE TRIG');
       await capture('track-midi-keys-entry');
-      await session.wait(1500);
-      const midiKeys = await pixels();
+      await waitTrigPage(3);
+      const midiKeys = await waitRedraw('the MIDI KEYS page rendered', midiArp);
       expect(trackColumn(midiKeys)).toEqual(trackColumn(shared.get('midi-trig-2')!));
-      await capture('track-midi-keys');
+      await capture('track-midi-keys', midiKeys);
 
       await modified('TRK', 'TRIG 1');
       await tap('SRC');
@@ -298,8 +319,7 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
       await tap('KEYBOARD');
       // The generated route skips the stock audition counter. Track bit 0
       // reports an accepted onset still awaiting its backend release.
-      const held = async () =>
-        ((await session.client.memPeek(sym('tk_native_audio_active'))) ?? 0) & 1;
+      const held = async () => ((await session.client.memPeek(sym('tk_native_audio_active'))) ?? 0) & 1;
       const claims = () => session.client.memPeek(sym('tk_panel_claim_hits'));
       await edge('TRIG 9', true);
       try {
