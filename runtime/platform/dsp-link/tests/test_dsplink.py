@@ -818,8 +818,10 @@ def wire_window(w0: int) -> int:
 def test_both_sides_agree_on_the_idx_and_window_bits():
     c = (MOD / "src/cf/dsp-link.c").read_text()
     s = (MOD / "src/dsp/dsp-link.inc").read_text()
-    # the sender: 13 idx bits (at most 8192 chunks), windows up to 4, bit 29 the window's third bit
+    # The sender has 13 idx bits, four public windows besides the area, and uses bit 29 as the window's third bit.
     assert define(c, "DL_MAX_CHUNKS") == 1 << 13 and define(c, "DL_WIN_LAST") == 4
+    assert define(c, "DL_WIN_ZERO") == define(s, "DL_WIN_ZERO") == 5
+    assert define(c, "DL_ZERO_WORDS") == define(s, "DL_ZERO_WORDS") == 1024
     assert "((l->win & 3u) << 30) | ((l->win >> 2) << 29)" in c
     # the receiver: the same fields
     assert "R13 = FEXT R10 BY 16:13;" in s
@@ -857,7 +859,7 @@ def test_stats_and_v2_windows_have_headers_of_their_own(
 
 @pytest.mark.integration
 @needs_gcc
-def test_no_entry_takes_a_window_past_the_v2_window(machine, built):
+def test_no_entry_takes_an_unsupported_window(machine, built):
     src, lease, ticket = DATA + 0x4000, DATA + 0x5000, DATA + 0x5100
     calls = [call(built, "dl_claim", [lease])]
     for win in (5, 6, 7, 8, 0xFFFFFFFF):
@@ -867,13 +869,13 @@ def test_no_entry_takes_a_window_past_the_v2_window(machine, built):
     calls.append(call(built, "dl_release", [1]))
     for win in (5, 7, 8):
         calls += [
-            call(built, "dl_send_win", [win, 0, src, 4]),
-            call(built, "dl_send_tagged", [win, 0, src, 4, ticket], [(ticket, 4)]),
+            call(built, "dl_send_win", [win, AREA, src, 4]),
+            call(built, "dl_send_tagged", [win, AREA, src, 4, ticket], [(ticket, 4)]),
         ]
     calls.append(
         call(built, "dl_send_tagged", [4, 0, src, 4, ticket], [(ticket, 4)])
     )  # the last window, so the refusals above consumed no identity
-    r = run(machine, built, {src: b"abcd", ticket: b"\xcc" * 4}, calls)
+    r = run(machine, built, {src: struct.pack("<I", 1), ticket: b"\xcc" * 4}, calls)
     assert r[0].d0 == 0 and r[6].d0 == 0
     refused = r[1:6] + r[7:-1]
     assert [x.d0 for x in refused] == [0xFFFFFFFE] * len(refused)
@@ -1220,17 +1222,22 @@ def test_lease_survives_terminal_drain_and_registry_reply_gap(machine, built, st
 
 @pytest.mark.integration
 @needs_gcc
-@pytest.mark.parametrize("window", [0, 1, 2, 3, 4])
+@pytest.mark.parametrize("window", [0, 1, 2, 3, 4, 5])
 def test_owned_send_requires_current_lease_and_preserves_wire_window(
     machine, built, window
 ):
     src, lease, ticket = (DATA + n for n in (0x4000, 0x5000, 0x5100))
-    dst = AREA if window == 0 else 3
+    dst = 3
+    if window == 0:
+        dst = AREA
+    elif window == 5:
+        dst = AREA + 12
+    data = struct.pack("<I", 1024) if window == 5 else b"abcd"
     args = [window, dst, src, 4, ticket]
     results = run(
         machine,
         built,
-        {src: b"abcd", ticket: b"\xcc" * 4},
+        {src: data, ticket: b"\xcc" * 4},
         [
             call(built, "dl_send_owned", [0, *args], [(ticket, 4)]),
             call(built, "dl_send_owned", [1, *args], [(ticket, 4)]),
@@ -1262,9 +1269,49 @@ def test_owned_send_requires_current_lease_and_preserves_wire_window(
     words = tail_words(results[8].reads[0], 0x402, 174)
     assert wire_window(words[0]) == window
     # window 0: word 16 is the area start (the slot block is words 0-15)
-    assert words[1] & 0x1FFFF == (16 if window == 0 else dst)
-    assert words[2] == int.from_bytes(b"abcd", "little")
+    off = 16 if window == 0 else 3
+    assert words[1] == 1 << 27 | 1 << 25 | 1 << 17 | off
+    assert words[2] == int.from_bytes(data, "little")
     assert words[3] == check_word(words[:3])
+
+
+@pytest.mark.integration
+@needs_gcc
+def test_owned_clear_rejects_invalid_ranges_and_counts(machine, built):
+    src, lease, ticket = (DATA + n for n in (0x4000, 0x5000, 0x5100))
+    end = AREA + (0x20000 - 16) * 4
+    bad = [
+        (AREA - 4, src, 4),  # the last slot word
+        (AREA + 1, src, 4),
+        (end, src, 4),
+        (end - 4, src + 4, 4),  # two words straddle the end
+        (AREA, src + 8, 4),  # zero words
+        (AREA, src + 12, 4),  # more than 1024 words
+        (AREA, src, 8),  # extra payload
+    ]
+    res = run(
+        machine,
+        built,
+        {src: struct.pack("<4I", 1, 2, 0, 1025), ticket: b"\xcc" * 4},
+        [
+            call(built, "dl_claim", [lease]),
+            *[
+                call(
+                    built,
+                    "dl_send_owned",
+                    [1, 5, dst, buf, size, ticket],
+                    [(ticket, 4)],
+                )
+                for dst, buf, size in bad
+            ],
+            call(
+                built, "dl_send_owned", [1, 5, end - 4, src, 4, ticket], [(ticket, 4)]
+            ),
+        ],
+    )
+    assert res[0].d0 == res[-1].d0 == 0
+    assert all(r.d0 == 0xFFFFFFFE and r.reads[0] == b"\xcc" * 4 for r in res[1:-1])
+    assert res[-1].reads[0] == struct.pack(">I", 1)
 
 
 @pytest.mark.integration
@@ -1496,7 +1543,7 @@ def test_stats_pages_in_the_acknowledgement_slot_go_to_the_runtime_feed(machine,
     assert r[1].reads[0] == bytes(12)
 
 
-# ---- the DSP half on the SHARC core: the stats window (3) and the V2 registration window (4) ------------------------
+# ---- the DSP half on the SHARC core: stats, V2 registration, and owned BSS clear ------------------------
 
 RX, REPLY, FRAME, ROWS, BACK = 0x20010000, 0x20020000, 0x20030000, 0x20040000, 0xB9F000
 # the provider's word count constant (`_dl_iwords` holds its address)
@@ -1534,8 +1581,19 @@ def dsp_tail(request):
     return dev, obj, syms, initial, externs
 
 
-def dsp_chunk(dsp_tail, win, off, payload, rows=ROWS, count=16):
-    """One block of the tail with a single chunk (transfer 1, chunk 0, not the last) into window `win` in the ring. The image has a V2 provider:
+def dsp_chunk(
+    dsp_tail,
+    win,
+    off,
+    payload,
+    rows=ROWS,
+    count=16,
+    *,
+    last=False,
+    corrupt=False,
+    clear_words=None,
+):
+    """One block of the tail with a single chunk (transfer 1, chunk 0) into window `win` in the ring. The image has a V2 provider:
     its rows at `rows` (0: none), its word count `count` (None: `_dl_iwords` is 0). Returns the reads and the data symbols."""
     from tools.patchkit import pk_sharc
 
@@ -1548,8 +1606,8 @@ def dsp_chunk(dsp_tail, win, off, payload, rows=ROWS, count=16):
         | syms,
     )
     w0 = MAGIC | (win & 3) << 30 | (win >> 2) << 29
-    words = [w0, 1 << 27 | len(payload) << 17 | off, *payload]
-    words.append(check_word(words))
+    words = [w0, 1 << 27 | last << 25 | len(payload) << 17 | off, *payload]
+    words.append(check_word(words) ^ corrupt)
     tail = RX + define(gen_inc(dev), "DL_TAIL_OFF")
     dm = dict(initial)
     dm.update({tail // 4 + i: w for i, w in enumerate(words)})
@@ -1558,21 +1616,29 @@ def dsp_chunk(dsp_tail, win, off, payload, rows=ROWS, count=16):
     if count is not None:
         dm[COUNT_AT // 4] = count
     word = {
-        n: syms[n] // 4 for n in ("_dl_stctl", "_dl_stptr", "_dl_status", "_dl_cum")
+        n: syms[n] // 4
+        for n in ("_dl_stctl", "_dl_stptr", "_dl_status", "_dl_cum", "_dl_nerr")
     }
+    reads = {
+        # the word before the rows, the 16 rows, the word after
+        "rows": (ROWS // 4 - 1, 18),
+        "stctl": (word["_dl_stctl"], 3),
+        "stptr": (word["_dl_stptr"], 1),
+        "status": (word["_dl_status"], 1),
+        "cum": (word["_dl_cum"], 1),
+        "nerr": (word["_dl_nerr"], 1),
+    }
+    if clear_words is not None:
+        guard = syms["_dl_area"] // 4 + off - 1
+        span = clear_words + 2
+        dm.update({guard + i: SENTINEL for i in range(span)})
+        reads["clear"] = (guard, span)
     result = pk_sharc.run_call(
         linked,
         "_dl_hook",
         regs={"I4": REPLY, "I6": FRAME},
         dm_words=dm,
-        reads={
-            # the word before the rows, the 16 rows, the word after
-            "rows": (ROWS // 4 - 1, 18),
-            "stctl": (word["_dl_stctl"], 3),
-            "stptr": (word["_dl_stptr"], 1),
-            "status": (word["_dl_status"], 1),
-            "cum": (word["_dl_cum"], 1),
-        },
+        reads=reads,
         return_sw=BACK,
         max_steps=5000,
     )
@@ -1645,11 +1711,44 @@ def test_stats_window_keeps_its_three_control_words_beside_a_v2_provider(
 
 @pytest.mark.integration
 @pytest.mark.parametrize("win", [5, 6, 7])
-def test_windows_past_the_v2_window_refuse_every_write(dsp_tail, win):
-    """Window 7 has bits 30-31 of window 3: it is neither the stats control nor the V2 rows."""
+def test_unsupported_windows_reject_and_clear_window_rejects_other_writes(
+    dsp_tail, win
+):
+    """Window 7 has bits 30-31 of window 3. Window 5 accepts only a canonical clear command."""
     r, _ = dsp_chunk(dsp_tail, win, 0, [1, 7, 0])
     assert r["status"] == [3] and r["cum"] == [0]
     assert r["rows"] == [SENTINEL] * 18
+    assert r["stctl"] == [0, 0, 0] and r["stptr"] == [0]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "payload,last,corrupt,off_end,clear_words,status,nerr",
+    [
+        ([1], True, False, None, 1, 1, 0),
+        ([1024], True, False, 1024, 1024, 1, 0),  # exactly fits
+        ([2], True, False, 1, 2, 3, 0),  # crosses the real area end
+        ([0], True, False, None, 2, 3, 0),
+        ([1025], True, False, None, 2, 3, 0),
+        ([2], False, False, None, 2, 3, 0),  # no LAST
+        ([2, 2], True, False, None, 2, 3, 0),  # not a one-word payload
+        ([2], True, True, None, 2, 0, 1),  # checksum fails
+    ],
+)
+def test_clear_window_requires_canonical_frame_and_bounded_count(
+    dsp_tail, payload, last, corrupt, off_end, clear_words, status, nerr
+):
+    off = 2 if off_end is None else area_words(dsp_tail) - 16 - off_end
+    r, _ = dsp_chunk(
+        dsp_tail, 5, off, payload, last=last, corrupt=corrupt, clear_words=clear_words
+    )
+    assert r["status"] == [status] and r["nerr"] == [nerr]
+    assert r["cum"] == [int(status == 1)]
+    assert r["clear"] == [
+        SENTINEL,
+        *([0 if status == 1 else SENTINEL] * clear_words),
+        SENTINEL,
+    ]
     assert r["stctl"] == [0, 0, 0] and r["stptr"] == [0]
 
 

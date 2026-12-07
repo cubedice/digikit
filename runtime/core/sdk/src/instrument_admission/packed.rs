@@ -1,6 +1,7 @@
 //! Compose bounded decoding with admission; no allocation or DSP writes.
 use super::*;
 use crate::instrument_descriptor as descriptor;
+use crate::instrument_section::Section;
 
 /// Slices bounded by a separately validated DKDS8 header. The image must be the
 /// exact immutable source covered by the allocation grant. The loader resolves
@@ -23,14 +24,9 @@ pub fn prepare_packed(
     packed: &Packed<'_>,
     limits: &Limits,
 ) -> Result<Plan, Error> {
-    let entries = loads.admission_entries(ticket).map_err(Error::Load)?;
+    loads.admission_entries(ticket).map_err(Error::Load)?;
     let image_bytes = u32::try_from(packed.image.len()).map_err(|_| Error::Grant)?;
-    if !grant.image.valid()
-        || !grant.state.valid()
-        || grant.image.end - grant.image.start != image_bytes
-    {
-        return Err(Error::Grant);
-    }
+    check_grant(grant, image_bytes)?;
     let records = descriptor::records(
         packed.records,
         packed.image,
@@ -47,8 +43,62 @@ pub fn prepare_packed(
     let ranges =
         descriptor::executable_ranges(packed.executable, image_bytes).map_err(Error::Descriptor)?;
     descriptor::validate_executables(packed.records, &ranges).map_err(Error::Descriptor)?;
+    prepare_records(
+        loads,
+        ticket,
+        grant,
+        &records,
+        &ranges,
+        packed.resolved_types,
+        limits,
+    )
+}
+
+/// Reuse a section's checked descriptors. The placed extents, registry and
+/// budget checks still use this admission's grant and current limits.
+pub(crate) fn prepare_section(
+    loads: &Loads,
+    ticket: Ticket,
+    grant: &Grant,
+    section: &Section<'_>,
+    types: &[u32],
+    limits: &Limits,
+) -> Result<Plan, Error> {
+    check_grant(grant, section.memory_request().image_bytes)?;
+    let ranges = section.text_ranges().map_err(Error::Descriptor)?;
+    prepare_records(
+        loads,
+        ticket,
+        grant,
+        section.records(),
+        &ranges,
+        types,
+        limits,
+    )
+}
+
+fn check_grant(grant: &Grant, image_bytes: u32) -> Result<(), Error> {
+    if !grant.image.valid()
+        || !grant.state.valid()
+        || grant.image.end - grant.image.start != image_bytes
+    {
+        return Err(Error::Grant);
+    }
+    Ok(())
+}
+
+fn prepare_records(
+    loads: &Loads,
+    ticket: Ticket,
+    grant: &Grant,
+    records: &[Option<descriptor::Record>; MAX_ROWS],
+    ranges: &[Option<descriptor::Executable>; 32],
+    types: &[u32],
+    limits: &Limits,
+) -> Result<Plan, Error> {
+    let entries = loads.admission_entries(ticket).map_err(Error::Load)?;
     let count = records.iter().flatten().count();
-    if packed.resolved_types.len() != count {
+    if types.len() != count {
         return Err(Error::Types);
     }
     let extent = |offset: u32| -> Result<Range, Error> {
@@ -106,15 +156,11 @@ pub fn prepare_packed(
         })
     };
     // The decoder guarantees at least one record; a fixed array avoids heap use.
-    let first = make(
-        records[0].ok_or(Error::Types)?,
-        packed.resolved_types[0],
-        grant.state.start,
-    )?;
+    let first = make(records[0].ok_or(Error::Types)?, types[0], grant.state.start)?;
     let mut specs = [first; MAX_ROWS];
     let mut state = grant.state.start;
     for (i, record) in records.iter().flatten().enumerate() {
-        specs[i] = make(*record, packed.resolved_types[i], state)?;
+        specs[i] = make(*record, types[i], state)?;
         state = state
             .checked_add(record.descriptor.allocation_bytes)
             .ok_or(Error::State)?;

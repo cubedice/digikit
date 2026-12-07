@@ -182,6 +182,10 @@ impl<'a> Transfer<'a> {
             data,
         }))
     }
+    /// The offered write covers only BSS or alignment padding.
+    pub(crate) fn writing_bss(&self) -> bool {
+        self.cursor - self.base >= self.image_len
+    }
     /// A streamed image gets its next chunk here. When the source fails, the cursor stays on the acknowledged chunk and the error is
     /// `Source`: the transfer never reaches its end, so only `failed` (detach) follows.
     pub fn acknowledged(&mut self, loads: &Loads, ack: Ack) -> Result<(), Error> {

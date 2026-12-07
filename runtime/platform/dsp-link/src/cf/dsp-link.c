@@ -23,6 +23,7 @@
  *   int dl_claim(u32 *lease); 0 acquired; -1 busy; -2 null output/exhausted counter
  *   int dl_release(u32 lease); 0 released; -1 not drained; -2 stale/zero lease
  *   int dl_send_owned(u32 lease, u32 win, u32 dst, const void *buf, u32 len, u32 *ticket);
+ *       window 5 takes a 4-aligned L2 byte address in the area and one little-endian word containing the count of BSS words to clear.
  *   int dl_diag(u32 *out, u32 n);                        the DSP's diagnostic words of the last block (layout: README.md and
  *       src/dsp/dsp-link.inc); returns the number of words written (at most n, at most DL_DG_WORDS), -1 when the image has no record
  *       address, -2 when the reply carries no diagnostic block (core/dsp-voice absent from the image, or the DSP halted
@@ -34,8 +35,8 @@
  *       acknowledgement slot holds a page of the stats window (tag magic DL_STATS_MAGIC, src/dsp/dsp-link.inc). Set by the runtime while the counters run and cleared when they stop or their owner is gone (with stats off the slot holds stock data); off costs one pointer test per block.
  * dst_l2 is a byte address in window 0 of the DSP: the reserved area (_dl_area; DL_AREA_BYTES - DL_SLOT_WORDS * 4 long) or the slot block of the hook stubs (DL_SLOT_WORDS words directly
  * below _dl_area, which a write may not leave), 4-aligned; len is a multiple of 4;
- * buf must stay valid until the state is DL_DONE or DL_ERROR. DL_DONE means the DSP has taken every chunk, has the bytes
- * in L2 and has invalidated its instruction caches. */
+ * buf must stay valid until the state is DL_DONE or DL_ERROR. DL_DONE means the DSP has taken every chunk and has the bytes in L2.
+ * A completed data or code upload also invalidates the instruction caches. A BSS clear only writes back and invalidates the data caches. */
 
 #include <stdint.h>
 
@@ -60,9 +61,11 @@ typedef unsigned char u8;
 #define DL_AREA_BYTES DL_AREA_MAX_BYTES
 /* DL_SLOT_WORDS (generated, sdk.toml [dsp.slots]): window 0 words 0 to DL_SLOT_WORDS - 1 are the slot block, the next word is the first word of the area. */
 #define DL_WINDOW 12u
-/* The last window: 4, the V2 registration data. Its number needs a third bit, bit 29 of the header word, which windows 0 to 3 leave clear
+/* The last public window: 4, the V2 registration data. Its number needs a third bit, bit 29 of the header word, which windows 0 to 3 leave clear
  * (write_chunk, src/dsp/dsp-link.inc); idx keeps the 13 bits below it. */
 #define DL_WIN_LAST 4u
+#define DL_WIN_ZERO 5u
+#define DL_ZERO_WORDS 1024u
 /* A transfer has at most 2^13 chunks. The most a device needs: the whole DT2 area (131072 words) in chunks of 17 words, the smallest DT2 chunk (every
  * frame provider in the image), is 7711; the DN2 area (81920 words) in its 12-word chunks is 6827. */
 #define DL_MAX_CHUNKS 8192u
@@ -324,21 +327,34 @@ static int send_area(u32 lease, u32 dst_l2, const void *buf, u32 len)
     return 0;
 }
 
-static int send_window(u32 lease, u32 win, u32 dst_word, const void *buf, u32 len)
+static int send_window(u32 lease, u32 win, u32 dst, const void *buf, u32 len)
 {
     DlLink *l = &dl_link;
     int ready = can_send(lease);
     if (ready)
         return ready;
-    if (win == 0u || win > DL_WIN_LAST || (len & 3u) || len == 0u ||
-        dst_word >= DL_AREA_MAX_WORDS || buf == 0)
+    if (!win || !buf || !len || (len & 3u))
         return -2;
+    if (win == DL_WIN_ZERO && lease) {
+        u32 lo = (u32)_dl_area;
+        u32 count;
+        u32 words = DL_AREA_MAX_WORDS - DL_SLOT_WORDS;
+        if (len != 4u || (dst & 3u) || dst < lo)
+            return -2;
+        dst = (dst - lo) >> 2;
+        count = word_at(buf);
+        /* The shared sender knows the largest port's area. Each DSP also checks its actual area before writing. */
+        if (!count || count > DL_ZERO_WORDS || dst >= words || count > words - dst)
+            return -2;
+    } else if (win > DL_WIN_LAST || dst >= DL_AREA_MAX_WORDS) {
+        return -2;
+    }
     if (l->serial == 0xffffffffu)
         return -2;
     l->serial++;
     l->win = win;
     l->buf = (u32)buf;
-    l->dst_off = dst_word;
+    l->dst_off = dst;
     l->nwords = len >> 2;
     l->err = 0;
     l->acked = 0;
