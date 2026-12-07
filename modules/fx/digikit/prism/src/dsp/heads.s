@@ -672,36 +672,96 @@ _ph_next:
     DM(CH_A_FRAC,I3) = R9;
     RTS;
 
-// The continuous colour drift of a forward head clear of its seam. Keep the
-// same per-sample glide and interpolation as the general path. Nonzero drift
-// precludes snapping to the target, and neither head B nor a turn can start.
+// A forward head clear of its seam, with the reference advancing one frame per
+// sample. Nonzero drift precludes snapping to the target. Predict the delay at
+// mid-block and ramp the velocity there, retaining the fractional read.
 _ph_drift:
-    R14 = DM(CH_TARGET,I3);
-    R15 = PRISM_GLIDE_MAX;
-    F3 = 1.0;
-    LCNTR = 32, DO _ph_drift_next UNTIL LCE;
-    R0 = R14 - R8;
+    R0 = DM(CH_TARGET,I3);
+    R0 = R0 - R8;
     F0 = FLOAT R0;
     F0 = F0 - F9;
     F0 = F0 + F7;
     R1 = PRISM_GLIDE_RATE;
     F2 = F0 * F1;
-    F2 = MIN(F2,F15);
-    F1 = -F15;
+    R1 = PRISM_GLIDE_MAX;
+    F2 = MIN(F2,F1);
+    F1 = -F1;
     F2 = MAX(F2,F1);
     F6 = DM(CH_VEL,I3);
     F2 = F2 - F6;
-    R1 = PRISM_GLIDE_EASE;
-    F2 = F2 * F1;
-    F6 = F6 + F2;
-    DM(CH_VEL,I3) = F6;
+    R1 = PRISM_GLIDE_MIDPOINT;
+    F4 = F2 * F1;
+    F4 = F4 + F6;
+    F1 = 16.0;
+    F4 = F4 * F1;
+    F0 = F0 - F4;
+    R1 = PRISM_GLIDE_RATE;
+    F2 = F0 * F1;
+    R1 = PRISM_GLIDE_MAX;
+    F2 = MIN(F2,F1);
+    F1 = -F1;
+    F2 = MAX(F2,F1);
+    F2 = F2 - F6;
+    R1 = PRISM_GLIDE_RAMP_STEP;
+    F7 = F2 * F1;
+    R1 = PRISM_GLIDE_RAMP_CURVE;
+    F14 = F2 * F1;
+    F3 = 1.0;
+    R2 = 0;
+    // At most two frames of pointer advance per sample. The first read can
+    // move back a frame and interpolate from the one before it.
+    R0 = R10 - R8;
+    IF LT R0 = R0 + R13;
+    COMP(R0,R13);
+    IF GE R0 = R0 - R13;
+    R1 = 2;
+    COMP(R0,R1);
+    IF LT JUMP _ph_drift_wrap;
+    R1 = 64;
+    R1 = R0 + R1;
+    COMP(R1,R13);
+    IF GE JUMP _ph_drift_wrap;
+    R1 = LSHIFT R0 BY 2;
+    R1 = R1 + R11;
+    I2 = R1;
+    LCNTR = 32, DO _ph_pointer_out UNTIL LCE;
+        F6 = F6 + F7;
+        F7 = F7 + F14;
+        F9 = F9 + F6;
+        COMP(F9,F3);
+        IF LT JUMP _ph_pointer_borrow;
+        F9 = F9 - F3;
+        R8 = R8 + 1;
+        MODIFY(I2,-1) (NW);
+        JUMP _ph_pointer_read;
+_ph_pointer_borrow:
+        COMP(F9,F2);
+        IF GE JUMP _ph_pointer_read;
+        F9 = F9 + F3;
+        R8 = R8 - 1;
+        MODIFY(I2,1) (NW);
+_ph_pointer_read:
+        F4 = DM(I2,M6);
+        R9 = PASS R9;
+        IF EQ JUMP _ph_pointer_out;
+        F5 = DM(-2,I2); // the previous frame, relative to the advanced pointer
+        F5 = F5 - F4;
+        F5 = F5 * F9;
+        F4 = F4 + F5;
+_ph_pointer_out:
+        DM(I1,M6) = F4;
+    JUMP _ph_drift_done;
+
+_ph_drift_wrap:
+    LCNTR = 32, DO _ph_drift_next UNTIL LCE;
+    F6 = F6 + F7;
+    F7 = F7 + F14;
     F9 = F9 + F6;
     COMP(F9,F3);
     IF LT JUMP _ph_drift_no_carry;
     F9 = F9 - F3;
     R8 = R8 + 1;
 _ph_drift_no_carry:
-    R2 = 0;
     COMP(F9,F2);
     IF GE JUMP _ph_drift_read;
     F9 = F9 + F3;
@@ -730,6 +790,8 @@ _ph_drift_write:
     DM(I1,M6) = F4;
 _ph_drift_next:
     R10 = R10 + R12;
+_ph_drift_done:
+    DM(CH_VEL,I3) = F6;
     DM(CH_A_DINT,I3) = R8;
     DM(CH_A_FRAC,I3) = R9;
     RTS;

@@ -1,9 +1,8 @@
 /**
  * PRISM's engine while it plays, pinned bit for bit on the SHARC-only rig: the output block, the wet mailbox and the tape of
- * five runs through every part of the block. The pins were taken from the engine of commit ee79d7018, before rest
- * (docs/findings/377) and the path-length changes that followed it, so a change that is meant to cost fewer instructions and
- * no more keeps them. The input sounds in every block, so the engine never rests here. A change that is meant to be heard
- * moves a pin: set it from the numbers of engine.rig.test.ts, not from the hash.
+ * five runs through every part of the block. The original pins came from ee79d7018. The block-rate dark COLR glide
+ * refreshed four pins following the audio comparison in finding 394. The input sounds in every block, so the engine
+ * never rests here. Evaluate the audio before refreshing a pin.
  */
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -44,7 +43,7 @@ const RUNS: Run[] = [
     // every mode of the heads, both ends of COLR, HALO and its late network coming and going
     name: 'modes',
     frames: 16384,
-    pin: '19c9646409229dbe553b1c8858870fa0ede2dbead254849213c70db2d58ad711',
+    pin: '3de31fbb7da247c0a6f5fb0a4b4a6d79d7f9efbca5f1b204433b951817af8372',
     body: (rig) =>
       steps(rig, sine(220, 0.08), [
         [300, { zone: 4, rate: 0.5, rpts: 0.6 }],
@@ -66,7 +65,7 @@ const RUNS: Run[] = [
     // the limiter above its knee, the glide with the drift, crossfades between frames, releases
     name: 'heavy',
     frames: 65536,
-    pin: 'a9cf193fce358276fb52edd95a3071f351c930e04bbf91f0195785f59f7cbfba',
+    pin: '1746821b3d8716eb4a2be059f2f5823aef4cd788ea3f4757fcb6e933297286f0',
     body: async (rig) => {
       const input = sine(220, 0.9);
       const list: [number, Partial<Controls>][] = [[300, { zone: 4, rate: 0.5, rpts: 1, colr: -1, halo: 1, skew: 0.3 }]];
@@ -111,7 +110,7 @@ const RUNS: Run[] = [
     // a random walk through the controls from an empty tape
     name: 'walk',
     frames: 8192,
-    pin: '27fa0a53c7f4d84cfd6a755f5393015c7a78673c4837917f76bb0a524c78bf29',
+    pin: '193066a382d4f10785cb594f32593c1a686727888e2bd8bb0efb16139240848d',
     body: async (rig) => {
       let state = 0x9e3779b1;
       const random = () => {
@@ -149,7 +148,7 @@ const RUNS: Run[] = [
     // at the three kinds of colour, with HALO, into the loop effect, and held
     name: 'sparse',
     frames: 8192,
-    pin: '02bd56fe97fa28db868e3b0e1f07f84d4daf8842f345baa2951418e4ac358964',
+    pin: '16e3ff5b19eeba509de960c34811fee83281ce17e278fd2536e86b6c7cc52c69',
     body: async (rig) => {
       const input = (n: number): number => (n % 1777 === 5 ? (Math.floor(n / 1777) % 2 ? -0.4 : 0.3) : 0);
       const takes: Take[] = [];
@@ -223,8 +222,8 @@ describe('PRISM repeater engine: the active path is pinned', () => {
         expect(withLoop, 'steady HALO into Overloop').toBeLessThanOrEqual(7655);
       }
       if ('colr' in controls) {
-        expect(alone, 'steady forward drift on the FX return').toBeLessThanOrEqual(6600);
-        expect(withLoop, 'steady forward drift into Overloop').toBeLessThanOrEqual(6850);
+        expect(alone, 'steady forward drift on the FX return').toBeLessThanOrEqual(4900);
+        expect(withLoop, 'steady forward drift into Overloop').toBeLessThanOrEqual(5130);
       }
       rows.push(`${name} ${alone} (into the loop effect ${withLoop})`);
     }

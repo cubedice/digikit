@@ -20,6 +20,12 @@
 #define PRISM_GLIDE_MAX 0x3f000000
 #define PRISM_GLIDE_RATE 0x3a800000
 #define PRISM_GLIDE_EASE 0x3b800000
+/* The 32-sample ramp predicts the midpoint delay with half the 16-sample velocity response.
+ * Its first increment and the change per sample match the end velocity and distance of the one-pole
+ * at a fixed target. Recompute these three coefficients if PRISM_GLIDE_EASE or the block size changes. */
+#define PRISM_GLIDE_MIDPOINT 0x3cf8a28f   /* (1 - (255 / 256)^16) / 2 */
+#define PRISM_GLIDE_RAMP_STEP 0x3b7fb5eb  /* 0.00390183434451 */
+#define PRISM_GLIDE_RAMP_CURVE 0xb7717f63 /* -0.0000143943789798 */
 /* COLR's table (loop.s, _prism_colours) has this many rows, from COLR -1 to 1; the repeats are uncoloured at
  * PRISM_COLOUR_CLEAN (0.5: three quarters of the way up, the seventh row). */
 #define PRISM_COLOUR_ROWS 9
