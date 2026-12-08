@@ -284,6 +284,13 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         await expectDelta(() => tap('TRIG 14'), [], [], 'clearing MIN preserves the scale’s minor third');
         await buildLeds('KEYBOARD after clearing MIN');
         await expectDelta(() => edge('TRIG 3', false), [], [62, 65, 69, 72], 'KEYBOARD releases the whole Dm7');
+        await edge('KEYBOARD', true);
+        try {
+          await tap('UP');
+        } finally {
+          await edge('KEYBOARD', false);
+        }
+        await expectChord((down) => edge('TRIG 3', down), [74, 77, 81, 84], 'KEYBOARD Dm7 one octave up');
       } finally {
         // Switching off drains any notes left held by a failed assertion.
         await tap('KEYBOARD');
@@ -291,6 +298,9 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       await expectDelta(() => tap('TRIG 3'), [], [], 'with KEYBOARD off TRIG 3 no longer plays the MIDI track BUILD root');
       await selectTrack(2); // TRIG 3 selected its own track outside KEYBOARD.
       await tap('PUSH B'); // Return to CHORD for the recording and editing checks below.
+      await expectChord((down) => edge('TRIG 3', down), [74, 77, 81, 84], 'CHORD inherits the KEYBOARD octave');
+      await expectUsbChord(62, [62, 65, 69, 72], 'USB Dm7 retains its absolute pitch');
+      await tap('DOWN'); // Restore this track's original keyboard octave.
 
       await expectDelta(() => rootEdge(62, true), [62, 65, 69, 72], [], 'begin held Dm7');
       await expectDelta(() => tap('TRIG 15'), [66], [65], 'MAJ replaces the third of the held chord');

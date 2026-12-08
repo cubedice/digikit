@@ -43,7 +43,6 @@ extern uint16_t tk_chord_view_scale(uint8_t track);
 extern uint8_t tk_chord_view_type(uint8_t track);
 extern bool tk_chord_view_memories(uint8_t track);
 extern int tk_chord_memory_led(uint8_t slot);
-extern uint8_t tk_chord_view_root_base(void);
 /* The claims of TRIG presses outside keyboard mode (tk_panel_trig_on): each belongs to its key's track, so the keyboard's focus
  * leaves them alone and only their release (or a cancel) ends them. */
 static uint16_t trig_claims;
@@ -191,7 +190,7 @@ uint32_t tk_panel_build_key(uint32_t key, uint32_t track)
                                             !tk_service_build_keys((uint8_t)track, NULL))))
         return 0;
     if (key < 12u)
-        return 2u + tk_chord_view_root_base() + key;
+        return 2u + tk_chord_view_root_base((uint8_t)track) + key;
     uint16_t mask = (uint16_t)(1u << key);
     if (!((panel_claims | canceled_panel) & mask)) {
         tk_service_build_type((uint8_t)track, TK_PANEL, 0, key, (uint8_t)(TK_BUILD_DIM + key - 12u),

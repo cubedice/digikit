@@ -96,6 +96,15 @@ describeOn('dt2', 'track 10 arpeggio phase', () => {
     const reached = async () => ({ sequence: await word(hits), boundaries: await readPosition(3) });
     await tap('PLAY');
     try {
+      await pollEmulated(session, reached, (value) => value.sequence > sequenceBefore && value.boundaries >= boundariesBefore + 5, {
+        emulatedMs: 4000,
+        intervalMs: 20,
+        message: 'the first seed played several short-gate notes',
+      });
+      const beforeGateEdit = await readPosition(3);
+      await turn(3, 30);
+      await turn(3, 30); // GATE 61% while the first native seed is still playing.
+      const afterGateEdit = await readPosition(3);
       await pollEmulated(session, reached, (value) => value.sequence > sequenceBefore && value.boundaries >= boundariesBefore + 17, {
         emulatedMs: 6000,
         intervalMs: 20,
@@ -131,12 +140,28 @@ describeOn('dt2', 'track 10 arpeggio phase', () => {
         .filter((hit) => (hit.flags & 3) === 3 && hit.boundary < boundariesBefore + 17);
       const onsets = sends.filter((hit) => hit.velocity > 0);
       const gateOffs = sends.filter((hit) => hit.velocity === 0);
+      expect(gateOffs.length, 'generated notes reached the native audio note-off path').toBe(onsets.length);
+      const gates = onsets.map(({ boundary, phase, residual }, index) => {
+        const duration = (gateOffs[index]!.phase - phase) | 0;
+        return {
+          boundary,
+          duration: (duration * 100) / SLOT_TICKS,
+          releaseFromSlot: ((duration + residual) * 100) / SLOT_TICKS,
+        };
+      });
+      // Late short notes get a new gate from dispatch, while long gates
+      // normally release relative to their grid slot.
+      const earlyGates = gates.filter((gate) => gate.boundary < beforeGateEdit).map((gate) => gate.duration);
+      const extendedGates = gates.filter((gate) => gate.boundary > afterGateEdit).map((gate) => gate.releaseFromSlot);
+      const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
       const offsetsMs = onsets.map((hit) => hit.residual / ticksPerMs);
       const nativeSlots = onsets.map((hit) => [hit.step, hit.slot]);
       console.info('Track 10 1/32 native phase', {
         tempo: tempo / 120,
         count: onsets.length,
         gateOffs: gateOffs.length,
+        earlyGates,
+        extendedGates,
         offsetsMs: offsetsMs.map((offset) => Math.round(offset * 100) / 100),
         spreadMs: Math.max(...offsetsMs) - Math.min(...offsetsMs),
         nativeSlots,
@@ -146,7 +171,12 @@ describeOn('dt2', 'track 10 arpeggio phase', () => {
       expect(nativeSlots, 'one native note-on per 1/32 subdivision in order').toEqual(
         Array.from({ length: 32 }, (_, slot) => [slot >> 1, slot & 1]),
       );
-      expect(gateOffs.length, 'generated notes reached the native audio note-off path').toBe(onsets.length);
+      expect(earlyGates.length).toBeGreaterThanOrEqual(4);
+      expect(extendedGates.length).toBeGreaterThanOrEqual(4);
+      expect(Math.min(...earlyGates), 'each release follows its onset').toBeGreaterThanOrEqual(0);
+      expect(median(earlyGates), 'short native gates before the edit').toBeLessThan(20);
+      expect(median(extendedGates), 'the next notes took the new gate').toBeGreaterThan(45);
+      expect(median(extendedGates), 'new gates still released before the next slot').toBeLessThan(90);
     } finally {
       await session.client.pcProbeSet({ probes: [] });
       await tap('STOP');

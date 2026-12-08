@@ -202,7 +202,7 @@ codegen = false
 sig = "u32 (u32 project)"
 rule = { kind = "cf_func", hash = "2cbffb70e16a6459e9657de30ece843f", offset = 0x0, len = 4 }
 mark = "D"
-users = ["core/rattle"]
+users = ["core/rattle", "core/services/track-keyboard"]
 doc = "DT2 1.17 0x400428ea: the track editors of the current pattern (project + 0x43d0 + pattern * 0x954)."
 
 [[fn]]
@@ -213,7 +213,7 @@ codegen = false
 sig = "u32 (u32 editors, u32 track)"
 rule = { kind = "cf_func", hash = "7dee1fc4b084c30b0d79bd7724e779ee", offset = 0x0, len = 4 }
 mark = "D"
-users = ["core/rattle"]
+users = ["core/rattle", "core/services/track-keyboard"]
 doc = "DT2 1.17 0x4003f304: a track's editor (editors + 0x70 + track * 0x84; lock owner +0x2c, track +0x3c), as SoundParameterSet::vfunc_17 and the preset snapshot take it."
 
 [[fn]]

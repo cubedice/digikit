@@ -263,6 +263,8 @@ static bool prepare_seed(uint8_t track, TkParams *params, TkRecipe *recipe, TkSe
         if (id == 34)
             wave = (int32_t)value;
     }
+    if (seen & (UINT64_C(1) << CP_GATE))
+        *pinned_controls |= 1u << TK_CTL_GATE;
     if (seen & (UINT64_C(1) << CP_RATE))
         *pinned_controls |= 1u << TK_CTL_RATE;
     if (seen & (UINT64_C(1) << CP_ORDER))
