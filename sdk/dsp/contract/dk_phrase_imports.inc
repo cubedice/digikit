@@ -30,3 +30,6 @@
 // moves: the engine then hears the tracks only and gives its whole output to the FX return.
 .EXTERN _loop_tap;
 .EXTERN _loop_wet;
+// PRISM writes the live send (LI_*); Overloop publishes the captured send (LT_*).
+.EXTERN _loop_send;
+.EXTERN _loop_send_tap;

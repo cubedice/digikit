@@ -62,8 +62,9 @@ A switch that is on takes its cell's caption, inverted as the stock pages mark o
 tracks. Before a capture XFAD's slider has no knob. `NO LINK` in RATE's graphic: the engine does not report.
 
 The LIVE input graphic shows tracks 1–8 on top and 9–16 below. Selected tracks are larger dots. With G held, INPT's
-caption is `TRIGS`, inverted: the TRIG keys are editing this routing. Hold FUNC + FX to see the count. The LOOP input
-graphic closes once captured audio is available.
+caption is `TRIGS`, inverted: the TRIG keys are editing the LIVE routing. Hold FUNC + FX to see the count. The LOOP input
+graphic closes once captured audio is available. In LOOP, new echoes come from the tracks that were sent to PRISM during
+the captured pattern. You can prepare a different LIVE selection with G + TRIG while the loop plays.
 
 | Control | Does |
 | --- | --- |
@@ -161,8 +162,8 @@ is a crossfade of 20 ms between two read heads with equal power.
   └───── + ◄──── limiter ◄──── x gain of RPTS ◄┘
 ```
 
-- `src/dsp/prism.s`: the entry, the checks of the mailbox and the lease, the plan of a block (times, hold state, each
-  side's head program), the status.
+- `src/dsp/prism.s`: the entry, the checks of the mailbox and the lease, the capture of the selected send before it
+  enters the repeater, the plan of a block (times, hold state, each side's head program), and the status.
 - `src/dsp/heads.s`: the read heads: glide, crossfade, reverse segments, the held loop.
 - `src/dsp/loop.s`: the colour filter (its high pass is the DC blocker where the repeats are uncoloured) and its
   table; the output, the limiter and the write to the tape.

@@ -70,6 +70,7 @@ describeOn('dt2', 'DTII PRISM and Overloop: a transition from PRISM\'s page', ()
         '_phrase_status',
         '_loop_ui_status',
         '_loop_wet',
+        '_loop_send_tap',
         '_loop_buffer_info',
       ],
       policy: 'fx-routes',
@@ -105,16 +106,17 @@ describeOn('dt2', 'DTII PRISM and Overloop: a transition from PRISM\'s page', ()
       const w = await dspWords(session, sym('_phrase_status'), 32);
       return { input: w[PH.PH_S_INPUT! / 4]!, feed: w[PH.PH_S_LOOP! / 4]!, route: w[PH.PH_S_ROUTE! / 4]!, error: w[PH.PH_S_ERROR! / 4]! };
     };
-    /** PRISM's output as it went to Overloop in the last block (the wet mailbox), its peak over some reads. */
-    const wet = async (reads = 20) => {
+    /** Peak across several blocks of one stereo DSP mailbox. */
+    const mailboxPeak = async (mailbox: string, reads: number) => {
       let top = 0;
       for (let i = 0; i < reads; i++) {
-        const w = await dspWords(session, sym('_loop_wet'), L.LW_WORDS!);
+        const w = await dspWords(session, sym(mailbox), L.LW_WORDS!);
         for (let k = L.LW_LEFT!; k < L.LW_WORDS!; k++) top = Math.max(top, Math.abs(float(w[k]!)));
         await advance(session, 23);
       }
       return top;
     };
+    const wet = () => mailboxPeak('_loop_wet', 20);
     const turn = async (knob: string, target: number, current: () => Promise<number>) => {
       for (let attempt = 0; attempt < 40 && (await current()) !== target; attempt++) {
         const delta = Math.max(-8, Math.min(8, target - (await current())));
@@ -202,6 +204,7 @@ describeOn('dt2', 'DTII PRISM and Overloop: a transition from PRISM\'s page', ()
       expect(await inpt(), 'INPT went to LOOP by itself').toBe(1);
       expect(await xfad(), 'the crossfader stands at LOOP').toBe(127);
       expect(await prism()).toMatchObject({ input: 1, feed: 1, route: 1 });
+      expect(await mailboxPeak('_loop_send_tap', 8), 'the selected send survived the real SEND-to-MASTER handoff').toBeGreaterThan(0.001);
       p = await page();
       expect(p.cells[6]!.value).toBe('LOOP');
       expect(p.cells[7]!.value).toBe('LOOP');

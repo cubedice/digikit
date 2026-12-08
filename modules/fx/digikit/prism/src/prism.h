@@ -62,8 +62,8 @@
 #define PRISM_SMOOTH_NEAR 0x38d1b717
 /* The shortest time: a head never reads the block being written. */
 #define PRISM_TIME_MIN 32
-/* The loop as PRISM's input (INPT at LOOP): the loop effect's tap, which is the loop at the level of the mix before the master
- * stage (the whole mix at full send), times this trim: -6 dB (10^(-6/20)). Set by ear. */
+/* The loop as PRISM's input (INPT at LOOP): the captured track send, or the master mix tap from older Overloop engines,
+ * times this trim: -6 dB (10^(-6/20)). Set by ear. */
 #define PRISM_LOOP_TRIM 0x3f004dce
 /* The step a sample of INPT's crossfade and of the output's move between the FX return and the loop effect: 1/256, a move
  * over 256 frames (5.3 ms). */
@@ -158,6 +158,8 @@
 /* Current tape-routing blend. Exact 0 and 1 once the short mode crossfade settles. */
 #define PS_PING_FB 60
 #define PS_PING_MONO 61
+/* Last Overloop block observed by the raw send writer, including during a control-link gap. */
+#define PS_SEND_SEEN 62
 #define PS_CONTROL 64
 /* The snapshot of the control mailbox (at the mailbox's offsets; PH_CONTROL_WORDS words of room) and the words the engine
  * reads in it, which are the ones it copies: PRISM_IDLE_KEYS words from ZONE on, and the owner's generation. */

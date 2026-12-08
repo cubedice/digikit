@@ -534,9 +534,14 @@ describe('Overloop engine: the boundary cases', () => {
     });
   });
 
-  test.each([false, true])('START during a crossfade and playback across the seam, with wet return %s', async (wet) => {
+  test.each([
+    [false, false],
+    [true, false],
+    [true, true],
+  ])('START during a crossfade and playback across the seam, with wet return %s and selected send %s', async (wet, send) => {
     // The short bank makes preservation run in the same block as the restart, fade and wet mix.
     await withRig({ frames: 4096, tap: true }, async (rig) => {
+      if (send) rig.send = SOUND_A;
       // This START is block 322 of the performance. Place it at the end of
       // a 16-block display interval so packing its extrema also runs here.
       await rig.run(13);
@@ -561,8 +566,12 @@ describe('Overloop engine: the boundary cases', () => {
         worst = Math.max(worst, Math.abs(turn.tapLeft[k]! - Math.fround(Math.fround(loop * g) * inv)));
       }
       expect(worst, 'the tap at a crossfader of 30').toBe(0);
+      if (send) {
+        const tap = await rig.sendTapWords();
+        expect(tap[LP.LT_FLAGS!]! & LP.LT_AUDIBLE!, 'the selected send tap was rendered').toBe(LP.LT_AUDIBLE);
+      }
       note(
-        `heaviest blocks (wet return ${wet}): the restart with the crossfader moving ${Math.max(...moving.instructions)} instructions, the seam at a crossfader of 30 ${Math.max(...turn.instructions)}`,
+        `heaviest blocks (wet return ${wet}, selected send ${send}): the restart with the crossfader moving ${Math.max(...moving.instructions)} instructions, the seam at a crossfader of 30 ${Math.max(...turn.instructions)}`,
       );
     });
   });

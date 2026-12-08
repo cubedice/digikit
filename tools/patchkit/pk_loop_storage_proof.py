@@ -30,6 +30,7 @@ RELAY_BYTES = 32 * 1024 * 1024
 BUFFER_BYTES = 0x00800000
 PHRASE_BANK_BYTES = 0x00800000
 PHRASE_BANK_FRAMES = 1_032_192
+PRISM_SEND_BYTES = 2 * PHRASE_BANK_BYTES
 DSP_SAMPLE_BASE = 0x8422B9C8
 PHRASE_BANK0 = DSP_SAMPLE_BASE + POOL_BYTES
 PHRASE_BANK1 = PHRASE_BANK0 + PHRASE_BANK_BYTES
@@ -68,16 +69,25 @@ def main_image(syx: Path) -> bytes:
     return depack_section(data) if kind == "packed" else data
 
 
-def audit_main(stock: bytes, patched: bytes, relay: bool = False) -> None:
+def sample_pool_bytes(relay: bool = False, prism: bool = False) -> int:
+    return (
+        POOL_BYTES - (RELAY_BYTES if relay else 0) - (PRISM_SEND_BYTES if prism else 0)
+    )
+
+
+def audit_main(
+    stock: bytes, patched: bytes, relay: bool = False, prism: bool = False
+) -> None:
     """Require exactly the six reviewed writes; reject preview/table edits."""
     if hashlib.sha256(stock).hexdigest() != MAIN_SHA:
         raise ValueError("Stock MAIN SHA-256 is not DT2 1.17")
     expected = bytearray(stock)
+    extra_reserved = POOL_BYTES - sample_pool_bytes(relay, prism)
     for address, (before, after) in PATCH_SITES.items():
         offset = address - MAIN_BASE
         if struct.unpack_from(">I", stock, offset)[0] != before:
             raise ValueError(f"Unexpected allocator operand at {address:#x}")
-        struct.pack_into(">I", expected, offset, after - (RELAY_BYTES if relay else 0))
+        struct.pack_into(">I", expected, offset, after - extra_reserved)
     if patched != expected:
         raise ValueError("Patched MAIN differs beyond the six reservation operands")
 
@@ -198,13 +208,24 @@ def main() -> int:
     parser.add_argument(
         "--relay", action="store_true", help="check the extra 32 MiB RELAY reservation"
     )
+    parser.add_argument(
+        "--prism",
+        action="store_true",
+        help="check the extra 16 MiB PRISM send reservation",
+    )
     args = parser.parse_args()
     if args.timeout <= 0 or args.timeout > 900:
         parser.error("--timeout must be in (0, 900] seconds per process")
     if hashlib.sha256(args.stock.read_bytes()).hexdigest() != STOCK_SHA:
         raise ValueError("Stock firmware SHA-256 is not DT2 1.17")
-    audit_main(main_image(args.stock), main_image(args.patched), relay=args.relay)
-    reserved_capacity = POOL_BYTES - (RELAY_BYTES if args.relay else 0)
+    audit_main(
+        main_image(args.stock),
+        main_image(args.patched),
+        relay=args.relay,
+        prism=args.prism,
+    )
+    reserved_capacity = sample_pool_bytes(args.relay, args.prism)
+    send_base = DSP_SAMPLE_BASE + reserved_capacity
     args.work.mkdir(parents=True, exist_ok=True)
     report = {
         "status": "failed",
@@ -217,6 +238,9 @@ def main() -> int:
         "phrase_bank_frames": PHRASE_BANK_FRAMES,
         "sample_pool_bytes": reserved_capacity,
         "relay_bytes": RELAY_BYTES if args.relay else 0,
+        "prism_send_bank_bases": [send_base, send_base + PHRASE_BANK_BYTES]
+        if args.prism
+        else [],
         "scope": "Real ColdFire allocator helpers with synthetic records; no sample-load integration",
         "runs": {},
     }

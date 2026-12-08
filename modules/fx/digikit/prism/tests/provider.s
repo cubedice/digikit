@@ -14,3 +14,5 @@
 .PKDATA _phrase_status, 128;
 .PKDATA _loop_tap, 272;
 .PKDATA _loop_wet, 272;
+.PKDATA _loop_send, 272;
+.PKDATA _loop_send_tap, 272;

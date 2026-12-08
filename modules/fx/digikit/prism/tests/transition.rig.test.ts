@@ -6,7 +6,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { afterAll, describe, expect, test } from 'vitest';
 import type { Pattern } from '../../overloop/tests/loop-rig.ts';
-import { BLOCK, TRIM, f2w, levelAt, peak, rms, type Signal } from './engine-rig.ts';
+import { BLOCK, FS, TRIM, f2w, levelAt, peak, rms, sum, type Signal } from './engine-rig.ts';
 import { BOOST, PairRig, differ, type PairTake } from './pair-rig.ts';
 
 const measures: string[] = [];
@@ -52,7 +52,7 @@ const ECHO = { sync: true, syncTime: 960, rpts: 0.5, mix: 1 } as const;
 
 const join = (takes: PairTake[]): PairTake => {
   const n = takes.reduce((s, t) => s + t.left.length, 0);
-  const keys = ['left', 'right', 'masterLeft', 'masterRight', 'returnLeft', 'wetLeft', 'tapLeft'] as const;
+  const keys = ['left', 'right', 'masterLeft', 'masterRight', 'returnLeft', 'wetLeft', 'wetRight', 'tapLeft'] as const;
   const out = Object.fromEntries(keys.map((k) => [k, new Float32Array(n)])) as unknown as PairTake;
   let at = 0;
   for (const t of takes) {
@@ -220,5 +220,49 @@ describe('PRISM and Overloop: where PRISM is heard', () => {
       expect(b).toBeGreaterThan(0.01);
       note(`INPT LIVE at LOOP: pattern B's echoes are heard over the loop (B ${b.toFixed(3)}, A ${a.toFixed(3)})`);
     });
+  });
+
+  test('LOOP feeds PRISM only the captured sends, even after the live input tracks change', async () => {
+    await withPair(async (pair) => {
+      const cycleBlocks = CYCLE / BLOCK;
+      const change = 3 * CYCLE;
+      const newTrack = periodic(23, 37, 0.28);
+      const newHz = (23 * FS) / CYCLE;
+      const dry = switchAt(change, sum(SOUND_A, SOUND_B), newTrack);
+      const selected = switchAt(change, SOUND_A, newTrack);
+
+      pair.prism.set({ ...ECHO, rpts: 0 });
+      pair.loop.start(A);
+      await pair.run(2 * cycleBlocks, dry, selected);
+      pair.loop.arm();
+      pair.loop.changeAtEnd(B);
+      await pair.run(cycleBlocks + 10, dry, selected);
+      pair.prism.set({ input: 1 });
+      const held = await pair.run(2 * cycleBlocks - 10, dry, selected);
+      expect(await pair.loop.status()).toMatchObject({ loop: true, count: 1, loopFrames: CYCLE });
+
+      const from = held.left.length - CYCLE;
+      const dryLoop = Float32Array.from(held.left, (sample, n) => sample - BOOST * held.wetLeft[n]!);
+      expect(levelAt(dryLoop, HZ_A, from), 'selected track is audible in the master loop').toBeGreaterThan(0.08);
+      expect(levelAt(dryLoop, HZ_B, from), 'omitted track is still audible in the master loop').toBeGreaterThan(0.08);
+      expect(levelAt(dryLoop, newHz, from), 'the new track is absent from the master loop').toBeLessThan(1e-4);
+
+      for (const wet of [held.wetLeft, held.wetRight]) {
+        const selectedLevel = levelAt(wet, HZ_A, from);
+        expect(selectedLevel, 'PRISM echoes the captured selected track').toBeGreaterThan(0.01);
+        expect(levelAt(wet, HZ_B, from) / selectedLevel, 'PRISM omits the other captured track').toBeLessThan(1e-3);
+        expect(levelAt(wet, newHz, from) / selectedLevel, 'PRISM ignores the new LIVE selection at LOOP').toBeLessThan(1e-3);
+      }
+
+      pair.loop.setXfad(0);
+      pair.prism.set({ input: 0 });
+      const live = await pair.run(2 * cycleBlocks, dry, selected);
+      for (const wet of [live.wetLeft, live.wetRight]) {
+        const from = wet.length - CYCLE;
+        const selectedLevel = levelAt(wet, newHz, from);
+        expect(selectedLevel, 'INPT LIVE echoes the new track').toBeGreaterThan(0.01);
+        expect(levelAt(wet, HZ_A, from) / selectedLevel, 'INPT LIVE stops echoing the old track').toBeLessThan(1e-3);
+      }
+    }, 4096);
   });
 });

@@ -28,6 +28,8 @@ export const FS = 48000;
 export const BLOCK = 32;
 /** The stand-in buffers (external memory, as the device leases them). */
 export const BUFFERS = [0x9aa2b9c8, 0x9b22b9c8] as const;
+/** The separate selected-send buffers (provider.s). */
+const SEND_BUFFERS = [0x98a2b9c8, 0x9922b9c8] as const;
 /** Frames of a buffer as the device leases the two: what the smaller one holds. */
 export const DEVICE_FRAMES = 1032192;
 const HERE = import.meta.dirname;
@@ -161,7 +163,7 @@ export class LoopRig {
   clock = 0;
   /** the crossfader the home holds, 0 .. 127 */
   xfad = 0;
-  /** stores of the module's code outside its own memory, the two buffers and the two mailboxes, as text (with `stores`) */
+  /** stores of the module's code outside its own memory, buffers and mailboxes, as text (with `stores`) */
   readonly foreign: string[] = [];
   private armSeq = 0;
   private dropSeq = 0;
@@ -170,6 +172,8 @@ export class LoopRig {
   private readonly o: LoopRigOptions;
   /** the send effect, while it runs */
   wet: Wet | undefined;
+  /** The selected dry send when the rig plays PRISM itself. The paired rig supplies the real mailbox instead. */
+  send: Signal | undefined;
   private wetSeq = 0;
   // the sequencer
   private running = false;
@@ -203,7 +207,7 @@ export class LoopRig {
   static async open(o: LoopRigOptions = {}): Promise<LoopRig> {
     const frames = o.frames ?? 16384;
     const fx = await FxRig.open([{ pc: '_bl_process', state: '', desc: '_bl_desc', params: [0, 0, 0, 0] }], {
-      sources: [path.join(HERE, '../src/dsp/overloop.s'), path.join(HERE, 'provider.s')],
+      sources: ['../src/dsp/overloop.s', '../src/dsp/send.s', 'provider.s'].map((file) => path.join(HERE, file)),
       stepLimit: 400_000,
       recordStores: o.stores ?? false,
     });
@@ -268,6 +272,17 @@ export class LoopRig {
   /** The tap's words as they are (LT_WORDS). */
   async tapWords(): Promise<number[]> {
     return (await this.fx.peek(this.fx.built.data._loop_tap!, LP.LT_WORDS!)).map((x) => x ?? 0);
+  }
+
+  /** The captured PRISM send tap (LT_WORDS), separate from the full master tap. */
+  async sendTapWords(): Promise<number[]> {
+    return (await this.fx.peek(this.fx.built.data._loop_send_tap!, LP.LT_WORDS!)).map((x) => x ?? 0);
+  }
+
+  /** Copy the current raw send mailbox PRISM left before the master block. */
+  pokeSend(words: readonly number[]): void {
+    const address = this.fx.built.data._loop_send!;
+    words.forEach((word, index) => this.fx.poke(address + 4 * index, word));
   }
 
   /** The wet mailbox's count of blocks the engine finished (LW_TAKEN). */
@@ -546,6 +561,7 @@ export class LoopRig {
         take.dryLeft[b * BLOCK + k] = l;
         take.dryRight[b * BLOCK + k] = r;
       }
+      this.writeSend();
       this.writeWet(take, b);
       this.writePosition();
       for (const [word, value] of this.positionPatch)
@@ -590,6 +606,20 @@ export class LoopRig {
     return take;
   }
 
+  /** The dry send before the master adapter increments its block counter. */
+  private writeSend(): void {
+    if (!this.send) return;
+    const at = this.fx.built.data._loop_send!;
+    for (let k = 0; k < BLOCK; k++) {
+      const sample = this.send(this.clock + k);
+      const [l, r] = typeof sample === 'number' ? [sample, sample] : sample;
+      this.fx.poke(at + 4 * (LP.LI_LEFT! + k), f2w(l));
+      this.fx.poke(at + 4 * (LP.LI_RIGHT! + k), f2w(r));
+    }
+    this.fx.poke(at + 4 * LP.LI_BLOCK!, this.clock / BLOCK);
+    this.fx.poke(at + 4 * LP.LI_MAGIC!, LP.LI_MAGIC_VALUE!);
+  }
+
   /** The send effect's block in the wet mailbox, as PRISM writes it: the samples, then a new count. */
   private writeWet(take: Take, b: number): void {
     if (!this.wet) return;
@@ -620,7 +650,7 @@ export class LoopRig {
     }
   }
 
-  /** The module's code may store to its state, its output block, the two buffers, the status mailbox and the tap; never to the records it reads. */
+  /** The module's code may store to its state, its output block, the buffers, the status mailbox and the taps. */
   private checkStores(stores: [pc: number, address: number, width: number][], where: string): void {
     const built = this.fx.built;
     const state = { address: this.fx.stateAddress(0), bytes: this.fx.descWords('_bl_desc')[3]! };
@@ -629,9 +659,10 @@ export class LoopRig {
       { address: built.data._fx_scratch!, bytes: 256 },
       { address: built.data._loop_ui_status!, bytes: 64 },
       { address: built.data._loop_tap!, bytes: 272 },
+      { address: built.data._loop_send_tap!, bytes: 4 * LP.LT_WORDS! },
       // of the wet mailbox only its own count
       { address: built.data._loop_wet! + 4 * LP.LW_TAKEN!, bytes: 4 },
-      ...BUFFERS.map((address) => ({ address, bytes: 8 * this.frames })),
+      ...[...BUFFERS, ...SEND_BUFFERS].map((address) => ({ address, bytes: 8 * this.frames })),
     ];
     for (const [pc, at, width] of stores) {
       if (!built.moduleCode.some(([lo, hi]) => lo <= pc && pc < hi)) continue;

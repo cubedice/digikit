@@ -526,8 +526,8 @@ describe('PRISM rest: what the ColdFire and the loop effect see', () => {
       const taking = Math.min(...sounding.loopInstructions.slice(20));
       const skipping = Math.max(...rest.loopInstructions);
       // Bound the resting cost independently so a faster wet mix can still pass.
-      // The 100-block window includes Overloop's periodic waveform publications.
-      expect(skipping).toBeLessThanOrEqual(1221);
+      // The window includes Overloop's periodic waveform publications and the rolling selected send.
+      expect(skipping).toBeLessThanOrEqual(1420);
       expect(skipping).toBeLessThan(taking);
       expect(await pair.loop.state(OL.OL_WET_OK!)).toEqual([0]);
       const from = pair.clock;

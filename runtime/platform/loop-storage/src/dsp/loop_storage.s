@@ -8,9 +8,23 @@
 // has one owner; neither is an allocator for several clients.
 // Capture must overwrite every readable frame before publishing valid audio.
 
-// The object builder requires a PM section; this provider has no entry point.
+// Match the optional leases in the six allocator operands. The two send banks
+// are below the phrase banks and, when present, the RELAY pool.
 .SECTION/PM seg_pmco;
-    NOP;
+.EXTERN _phrase_control_info;
+.EXTERN _relay_storage_info;
+.GLOBAL _loop_send_base;
+_loop_send_base:
+    R0 = 0;
+    R1 = _phrase_control_info;
+    R1 = PASS R1;
+    IF EQ RTS;
+    R0 = 0x9aa2b9c8;
+    R1 = _relay_storage_info;
+    R1 = PASS R1;
+    IF EQ RTS;
+    R0 = 0x98a2b9c8;
+    RTS;
 
 .SECTION/DM seg_dmda;
 .GLOBAL _loop_buffer_info;
@@ -37,3 +51,6 @@
 // one writer. Both start as zero: no magic, and LW_TAKEN does not move without a loop effect.
 .PKDATA _loop_tap, 272;
 .PKDATA _loop_wet, 272;
+// PRISM writes its live send block. Overloop writes the corresponding captured tap.
+.PKDATA _loop_send, 272;
+.PKDATA _loop_send_tap, 272;
