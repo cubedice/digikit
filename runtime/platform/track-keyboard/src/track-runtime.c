@@ -35,6 +35,14 @@ extern void tk_mod_poll(uint8_t track, bool midi);
 static uint32_t pattern, editing_pattern, revision, block, boundary, block_fraction;
 static uint32_t stopped_boundary;
 static bool was_running;
+static uint8_t progression_preview_step;
+extern uint8_t tk_prog_view_track(void);
+extern uint8_t tk_prog_view_step(void);
+extern bool tk_prog_view_pad(uint8_t index);
+extern int tk_prog_view_led(uint32_t logical);
+extern bool tk_prog_view_learning(uint8_t track);
+extern bool tk_prog_view_note(uint8_t track, uint8_t pitch);
+extern void tk_prog_view_reset(void);
 static uint16_t registered;
 static uint8_t kind[TK_TRACKS], panel_track[TK_NOTES];
 static uint8_t keyboard_track = TK_TRACKS;
@@ -124,11 +132,16 @@ bool tk_runtime_learn_note(uint8_t track, uint8_t pitch, uint8_t velocity)
 
 uint16_t tk_runtime_edit_mask(void)
 {
+    uint8_t track = tk_prog_view_track();
+    if (tk_prog_view_learning(track))
+        return (uint16_t)(1u << track);
     return tk_step_keys_active(draft.track) ? (uint16_t)(1u << draft.track) : 0;
 }
 
 bool tk_runtime_edit_note(uint8_t track, uint8_t pitch, uint8_t velocity)
 {
+    if (tk_prog_view_learning(track))
+        return velocity && tk_prog_view_note(track, pitch);
     return tk_step_keys_note(track, pitch, velocity);
 }
 
@@ -140,6 +153,15 @@ static uint32_t pattern_snapshot(void)
     if ((flags & 2u) && committed != stopped_boundary)
         return (flags & 1u) && audible ? audible : pattern;
     return pp_current_pattern();
+}
+
+static uint8_t playing_step(uint32_t address)
+{
+    uint32_t step =
+        (pp_position[5] & 1u) && pp_position[6] == address && pp_position[3] != stopped_boundary
+            ? pp_position[7]
+            : 0;
+    return (uint8_t)(step < TK_STEPS ? step : TK_STEPS - 1u);
 }
 
 void tk_panel_cancel(void)
@@ -185,17 +207,30 @@ void tk_panel_focus(uint32_t track)
 static uint16_t fold_layout(uint32_t track, uint8_t *base)
 {
     if (track >= TK_TRACKS || track == tk_chord_view_track() ||
-        (tk_runtime_learn_mask() & (1u << track)) || !tk_chord_keyboard_fold((uint8_t)track))
+        (tk_runtime_learn_mask() & (1u << track)) ||
+        (!tk_chord_keyboard_fold((uint8_t)track) &&
+         !tk_service_follows_progression((uint8_t)track)))
         return 0;
+    int step =
+        tk_capture_midi_mode() == TK_CAPTURE_STEP ? tk_progression_step_cursor((uint8_t)track) : -1;
     uint8_t tonic = 0;
-    uint16_t notes = tk_service_fold_notes((uint8_t)track, &tonic);
+    uint16_t notes =
+        tk_service_fold_notes((uint8_t)track, step < 0 ? TK_STEPS : (uint8_t)step, &tonic);
     if (notes)
         *base = (uint8_t)(tk_chord_view_root_base((uint8_t)track) + tonic);
     return notes;
 }
 
-/* 0 defers to the original mapping, 1 consumes an unavailable pad, and
- * pitches are encoded as pitch + 2, including MIDI note zero. */
+static int progression_key(uint8_t track, uint16_t notes, uint8_t base, uint8_t key)
+{
+    if (tk_chord_keyboard_fold(track))
+        return tk_fold_pitch(notes, base, key);
+    int pitch = base - base % 12u + key;
+    return pitch <= 127 ? pitch : -1;
+}
+
+/* Zero defers to the stock mapping. One consumes an unavailable pad.
+ * Pitches are encoded as pitch + 2, with bit 8 set for a full chord. */
 uint32_t tk_panel_fold_key(uint32_t key, uint32_t track)
 {
     if (key >= TK_NOTES)
@@ -204,8 +239,10 @@ uint32_t tk_panel_fold_key(uint32_t key, uint32_t track)
     uint16_t notes = fold_layout(track, &base);
     if (!notes)
         return 0;
-    int pitch = tk_fold_pitch(notes, base, (uint8_t)key);
-    return pitch < 0 ? 1u : (uint32_t)pitch + 2u;
+    int pitch = progression_key((uint8_t)track, notes, base, (uint8_t)key);
+    if (pitch < 0)
+        return 1u;
+    return ((uint32_t)pitch + 2u) | (tk_chord_keyboard_fold((uint8_t)track) ? 0u : 0x100u);
 }
 
 /* The CHORD editor and the unfolded keyboard share chromatic roots
@@ -237,6 +274,7 @@ static bool refresh_pattern(void)
     if (!running)
         stopped_boundary = pp_position[3];
     uint32_t next = running ? pattern_snapshot() : 0;
+    uint8_t next_step = running ? playing_step(next) : 0;
     dkrt_irq_restore(sr);
     uint32_t edit = tk_pattern_fw_selected();
     if (!edit)
@@ -246,8 +284,11 @@ static bool refresh_pattern(void)
     if (running != was_running)
         tk_notes_stop_audition();
     if (next != pattern || edit != editing_pattern || project_data_changed) {
-        if (edit != editing_pattern || project_data_changed)
+        if (edit != editing_pattern || project_data_changed) {
             close_notes();
+            tk_prog_view_reset();
+            progression_preview_step = 0;
+        }
         if (project_data_changed) {
             clear_retrigs();
             tk_panel_cancel();
@@ -260,7 +301,8 @@ static bool refresh_pattern(void)
             tk_service_edit_address(edit, tk_pattern_fw_read(edit));
             tk_capture_poll(edit, (uint16_t)pp_selected_tempo());
         }
-        tk_service_play_address(next, tk_pattern_fw_read(next));
+        tk_service_play_address_at(next, tk_pattern_fw_read(next),
+                                   running ? next_step : progression_preview_step);
         pattern = next;
         editing_pattern = edit;
         revision = stamp;
@@ -396,6 +438,10 @@ static void poll(void)
     }
     uint32_t time = elapsed * 2000u + block_fraction;
     block_fraction = time % 3u;
+    uint8_t cursor = tk_prog_view_step();
+    if (cursor < TK_STEPS)
+        progression_preview_step = cursor;
+    tk_service_progression_position(was_running ? playing_step(pattern) : progression_preview_step);
     tk_service_tick(time / 3u, (uint16_t)pp_selected_tempo());
     tk_midi_poll();
     tk_sequence_poll(pattern ? pattern : editing_pattern, was_running);
@@ -933,6 +979,16 @@ static bool open_step_keys(void)
             TkRecipe opening = {.count = 1};
             opened = tk_step_keys_open(&draft, &notes->notes[0], &opening, NULL, false, NULL);
         }
+    } else if (params.chord == TK_CHORD_PROG) {
+        int position = tk_progression_master_step(editing_pattern, draft.track, draft.step);
+        if (position < 0)
+            return false;
+        const TkSeedNote root = notes->notes[0];
+        uint8_t tonic = root.pitch;
+        TkRecipe chord = tk_trig_progression_recipe((uint8_t)position, params.voicing, &tonic);
+        for (uint8_t i = 0; i < chord.count; ++i)
+            chord.notes[i].interval += (int)tonic - root.pitch;
+        opened = tk_step_keys_open(&draft, &root, &chord, NULL, false, NULL);
     } else if (params.chord != TK_CHORD_BUILD) {
         const TkParams *fixed = params.chord == TK_CHORD_USER ? NULL : &params;
         opened = tk_step_keys_open(&draft, &notes->notes[0], &draft.recipe, NULL, false, fixed);
@@ -1218,6 +1274,11 @@ int tk_picker_key(uint32_t key, uint32_t flags)
         return 1;
     if (!(flags & 1u) || (flags & 8u) || (picker_foreign & bit))
         return 0;
+    if (!(flags & 2u) && !dk_fw_input_key_down(KEY_TRACK) && !dk_fw_input_key_down(KEY_PATTERN) &&
+        tk_prog_view_pad((uint8_t)index)) {
+        picker_held |= bit;
+        return 1;
+    }
     if (tk_step_keys_active(draft.track))
         return 0; /* The editor owns the keys through its screen callback. */
     unsigned mode = picker_front();
@@ -1278,6 +1339,9 @@ int tk_picker_key(uint32_t key, uint32_t flags)
 
 int tk_picker_led(uint32_t logical)
 {
+    int chord = tk_prog_view_led(logical);
+    if (chord >= 0)
+        return chord;
     int editor = tk_step_keys_led(logical - LED_TRIG);
     if (editor >= 0)
         return editor;
@@ -1303,8 +1367,8 @@ int tk_picker_led(uint32_t logical)
             uint8_t base = 0;
             uint16_t notes = fold_layout(owner, &base);
             if (notes) {
-                int pitch = tk_fold_pitch(notes, base, (uint8_t)track);
-                if (pitch < 0)
+                int pitch = progression_key(owner, notes, base, (uint8_t)track);
+                if (pitch < 0 || !(notes & (1u << (pitch % 12))))
                     return 0x01;
                 if (pitch % 12 == base % 12)
                     return 0x41;

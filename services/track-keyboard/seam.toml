@@ -8,7 +8,7 @@
 # firmware runs stock: no ARP or KEYS page, no track keyboard, the stock step edits, MIDI routes and sequencer records.
 # Changing the order or the count changes the layout: bump `version`.
 # Match the shared CpPreset Sound and track-keyboard layout.
-version = 17
+version = 18
 
 [output]
 service_file = "services/track-keyboard.dks"
@@ -45,11 +45,6 @@ entries = [
     ["tk_step_paste", "jmp:tk_stock_step_paste"],
     ["tk_step_clear", "jmp:tk_stock_step_clear"],
     ["tk_step_toggle", "jmp:tk_stock_step_toggle"],
-    # the TRIG page vtable slots: the stock handlers (tk_trig_title stays image code, image.c turns the interface slot)
-    ["tk_trig_key", "jmp:tk_trig_stock_key"],
-    ["tk_trig_draw", "jmp:tk_trig_stock_draw"],
-    ["tk_trig_turn", "jmp:tk_trig_stock_turn"],
-    ["tk_trig_parameter", "jmp:tk_trig_stock_parameter"],
     # core/keyboard-panel (the KEYBOARD view), core/midi-events (the channel router) and core/fxview (the TRIG picker): 0 is
     # "not the track keyboard's", -1 "no LED of its own"
     ["tk_panel_on", "zero"],
@@ -73,11 +68,31 @@ entries = [
     ["tk_notes_timeline_commit", "zero"],
     ["tk_notes_audition", "zero"],
     ["tk_notes_stop_audition", "rts"],
-    ["tk_trig_decimal", "zero"],
-    ["tk_trig_pitch_name", "zero"],
     ["tk_notes_commit", "zero"],
     ["tk_notes_play_commit", "zero"],
     ["tk_panel_fold_key", "zero"],
+    # The image's TRIG editor shows stock pages until the player answers ready.
+    ["tk_runtime_touch", "rts"],
+    ["tk_native_kind", "minus1"],
+    ["tk_trig_ready", "zero"],
+    ["tk_trig_display", "zero"],
+    ["tk_trig_build_display", "zero"],
+    ["tk_trig_memories", "zero"],
+    ["tk_trig_build_write", "zero"],
+    ["tk_trig_voice_capacity", "zero"],
+    ["tk_trig_lock_display", "zero"],
+    ["tk_trig_lock_batch", "zero"],
+    ["tk_trig_lock_write", "zero"],
+    ["tk_trig_write", "zero"],
+    ["tk_trig_pitch_display", "zero"],
+    ["tk_trig_voice_group", "zero"],
+    ["tk_trig_open_notes", "zero"],
+    ["tk_trig_open_pool", "zero"],
+    ["tk_trig_progression_read", "zero"],
+    ["tk_trig_progression_write", "zero"],
+    ["tk_trig_progression_memory", "zero"],
+    ["tk_trig_progression_audition", "zero"],
+    ["tk_trig_progression_fill", "zero"],
 ]
 
 # The image table `tk_image` of core/track-keyboard (its [[info]]): what the service takes from the image. The service copies it at
@@ -95,7 +110,7 @@ functions = [
     "tk_defaults", "tk_track_defaults", "tk_rate_division", "tk_valid", "tk_valid_recipe", "tk_seed_valid", "tk_pattern_seed",
     "tk_get_control", "tk_set_control", "tk_assign_helpers", "tk_set_lock", "tk_clear_lock", "tk_resolve_step",
     "tk_pattern_attach_batch", "tk_pattern_has_track", "tk_pattern_step_attachment",
-    "tk_pattern_set_attachment",
+    "tk_pattern_set_attachment", "tk_pattern_chord_at", "tk_pattern_chord_exact", "tk_pattern_set_chord",
     "tk_pattern_fw_changed", "tk_pattern_fw_existing", "tk_pattern_fw_get", "tk_pattern_fw_note_step", "tk_pattern_fw_peek",
     "tk_pattern_fw_revision", "tk_pattern_fw_selected", "tk_pattern_fw_track_base", "tk_pattern_fw_work_poll",
     "tk_pattern_fw_read", "tk_pattern_fw_generation", "tk_pattern_fw_dirty",
@@ -104,12 +119,17 @@ functions = [
     "tk_stock_step_copy", "tk_stock_step_paste", "tk_stock_step_clear", "tk_stock_step_toggle", "tk_stock_step_clip_get",
     "dk_ui_core_handle", "dk_ui_core_list_title", "dk_ui_core_menu_front",
     "dkrt_blocks", "dkrt_instrument_type", "dkrt_irq_mask", "dkrt_irq_restore", "dkrt_module", "dkrt_poll_add",
-    "pp_current_pattern", "pp_selected_tempo", "pp_transport_running",
+    "pp_current_pattern", "pp_selected_tempo", "pp_transport_running", "pp_step_for_onset",
     "tk_timeline_open", "tk_timeline_close",
     "tk_step_keys_init", "tk_step_keys_open", "tk_step_keys_close",
     "tk_step_keys_active", "tk_step_keys_note", "tk_step_keys_led",
+    "tk_trig_decimal", "tk_trig_pitch_name", "tk_trig_notes_title", "tk_trig_refresh_keys",
+    "tk_chord_view_track", "tk_chord_view_root_base", "tk_chord_view_scale",
+    "tk_chord_view_type", "tk_chord_view_memories", "tk_chord_keyboard_fold", "tk_chord_memory_led",
+    "tk_prog_view_track", "tk_prog_view_step", "tk_prog_view_pad", "tk_prog_view_led",
+    "tk_prog_view_learning", "tk_prog_view_note", "tk_prog_view_reset",
     "tk_build_chord", "tk_memory_chord", "tk_resolve_build", "tk_build_scale", "tk_build_limit", "tk_held_build",
-    "tk_set_build", "tk_set_memory", "tk_revoice_build", "tk_init", "tk_set_backend", "tk_set_copies", "tk_configure",
+    "tk_set_build", "tk_set_memory", "tk_revoice_build", "tk_revoice_progression", "tk_init", "tk_set_backend", "tk_set_copies", "tk_configure",
     "tk_arp_traversal", "tk_press", "tk_press_gesture", "tk_release", "tk_pedal", "tk_clear_source", "tk_panic",
     "tk_mute_output", "tk_retire_arp", "tk_manual_retrig_voice", "tk_retrig_live", "tk_seed", "tk_stop_seed",
     "tk_stop_transport", "tk_pattern_boundary", "tk_valid_tempo", "tk_tick", "tk_press_tone",
@@ -121,6 +141,5 @@ optional = [
     "instrument_track_keyboard_lanes", "instrument_track_keyboard_legacy", "instrument_track_keyboard_locked_note",
     "instrument_track_keyboard_controller", "instrument_track_owned", "rtm_is_type", "ip_glide_live_event",
 ]
-# addresses the moved code reads or compares with: image data, and a forwarder that a firmware table holds (the KEYS refresh
-# finds the TRIG view by its vtable draw entry, which is the image forwarder tk_trig_draw)
-data = ["pp_position", "tk_trig_draw"]
+# The pattern position publisher's snapshot.
+data = ["pp_position"]

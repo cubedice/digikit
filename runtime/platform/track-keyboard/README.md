@@ -65,7 +65,7 @@ play their own.
 MIDI tracks show their configured channel, output routes and transmit
 budgets. CANOPY shows its internal voice limit.
 
-Click CHRD to open NOTES. Choose LEARN, play notes from the panel or an
+In PLAY or USER, press CHRD to open NOTES. Choose LEARN, play notes from the panel or an
 external keyboard, then click CHRD again and choose APPLY USER. Open a
 note row to edit its interval or velocity. Use RIGHT to insert, move or remove
 an entry, choose a reference note, clear the recipe or configure a silent
@@ -199,6 +199,49 @@ Stock sample tracks use individually gated voices for live BUILD. If a
 four-note revoicing moves the stock voice, three held notes can retain
 its envelope. An available helper plays the replacement pitch. When
 the pattern has no available helper, those three pitches keep sounding.
+
+### Share a pattern chord progression
+
+On TRIG **KEYS**, hold FUNC and press **B (CHRD)** to open **CHORDS**.
+On **ARP**, use **FUNC + H (CHRD)**. A track with CHRD set to **PROG** opens the
+same editor with a plain encoder press. CHORDS stores up to 16 changes
+within the first 128 steps. Each chord applies from its saved step up to
+the next change or the end of the pattern. Steps before the first saved
+chord use their played or sequenced pitch.
+
+1. Tap a TRIG to select a step. PAGE moves through 16-step banks, and
+   LEFT and RIGHT move one step at a time. Blue pads mark saved changes
+   and the white pad marks the selected step. An empty step starts with
+   the chord in effect there, or a major triad before the first change.
+2. Turn A–D to set ROOT, TYPE, EXT and VOIC. To capture your own voicing,
+   press **E (LEARN)** and play up to four notes on TRIG 1–12 or a routed
+   MIDI keyboard. Turn **F** to recall M1–M4 from this track or press F
+   to recall the displayed slot. In BUILD, play a chord and open CHORDS
+   with FUNC + CHRD to bring the last or held voicing into the draft.
+3. Press **A** to audition while stopped. Press **YES** to save the draft
+   at the selected step. **FUNC + NO** removes that step’s chord change,
+   and **NO** closes CHORDS. Moving to another step discards unsaved edits.
+
+On each audio or MIDI track that should follow the progression, enable
+**POLY** or **ARP** and set **CHRD** to **PROG**. Sequenced notes use the
+chord active at their onset. A **CHRD parameter lock** supplies that
+trig’s chord mode. On the regular keyboard, **KB FOLD** maps pads to
+individual tones of the active chord. With Fold off, play the full
+voicing, or use ARP to play its notes in order. Tracks can apply their
+own VOIC and STRM settings to the shared chords. When stopped, the
+keyboard previews the last step selected in CHORDS. During step recording,
+it follows the stock step cursor.
+
+With the sequencer stopped, press **H (FILL)** in CHORDS to place regular
+note trigs at the saved changes on the selected track and set its CHRD
+to PROG. Each new trig gets a length up to the next change or pattern
+end. Existing trigs and step recipes are preserved. Fill needs the
+track’s grid to align with the progression and its cycle to match the
+pattern’s.
+
+Copy an entire pattern to copy its progression. Copy a track to carry
+its trigs, memories, locks and PROG setting. A pasted PROG track follows
+the progression in the destination pattern.
 
 The pattern extension also carries track defaults, helper requests and
 sparse step locks. It is saved alongside the stock pattern and follows

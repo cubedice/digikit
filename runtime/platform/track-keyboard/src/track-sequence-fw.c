@@ -17,6 +17,8 @@ extern void tk_seq_set_recorded_pitch(const uint32_t *editor, uint32_t step, int
 extern void tk_seq_set_recorded_velocity(const uint32_t *editor, uint32_t step, int velocity);
 extern void tk_seq_set_recorded_micro(const uint32_t *editor, uint32_t step, int micro);
 extern uintptr_t tk_fw_project(void);
+extern uint32_t tk_trig_pattern_editors(uint32_t project);
+extern uint32_t tk_trig_track_editor(uint32_t editors, uint32_t track);
 
 extern const uint8_t tk_seq_retrig_state_lit[];
 extern const uint8_t tk_seq_audio_mute_lit[], tk_seq_audio_solo_lit[];
@@ -43,6 +45,18 @@ enum {
     DEFAULT_VELOCITY = 0x480,
     DEFAULT_LENGTH = 0x481,
     DEFAULT_PITCH = 0x485,
+    TRACK_LENGTH = 0x48c,
+    TRACK_SCALE = 0x48f,
+    TRACK_EUCLIDEAN_COUNT = 0x5a4,
+    PATTERN_LENGTH = 0x1db74,
+    PATTERN_MODE = 0x1db79,
+    PATTERN_SCALE = 0x1db7a,
+    PATTERN_SLOT = 0x1db88,
+    RECORD_HELD_STEPS = 0x258,
+    RECORD_ACTIVE = 0x269,
+    RECORD_LIVE = 0x271,
+    RECORD_STEP = 0x272,
+    RECORD_STEP_CURSOR = 0x274,
     SOUND_LOCKS = 0x400,
     STAGED_EVENTS = 257,
     NATIVE_NOTE = 1,
@@ -142,11 +156,11 @@ uint32_t tk_capture_midi_mode(void)
     if (!ui)
         return TK_CAPTURE_OFF;
     const volatile uint8_t *state = (const volatile uint8_t *)ui;
-    if (state[0x269] && state[0x272])
+    if (state[RECORD_ACTIVE] && state[RECORD_STEP])
         return TK_CAPTURE_STEP;
-    if (state[0x271] && (pp_position[5] & 1u))
+    if (state[RECORD_LIVE] && (pp_position[5] & 1u))
         return TK_CAPTURE_LIVE;
-    const volatile uint32_t *held = (const volatile uint32_t *)(ui + 0x258);
+    const volatile uint32_t *held = (const volatile uint32_t *)(ui + RECORD_HELD_STEPS);
     return (held[0] | held[1] | held[2] | held[3]) ? TK_CAPTURE_HELD : TK_CAPTURE_OFF;
 }
 
@@ -179,9 +193,47 @@ static uint32_t editor_note_table(const uint32_t *track_editor)
     return ((EditNotes)note_table)((const uint32_t *)editor);
 }
 
+static bool progression_step_pulses(const uint8_t *pattern, uint8_t track, unsigned *master,
+                                    unsigned *local)
+{
+    /* DTII 1.17 scale table (0x4020e28c), in twenty-fourths of a quarter note. */
+    static const uint8_t scale[] = {3, 4, 6, 8, 12, 24, 48};
+    unsigned mode = pattern[PATTERN_MODE];
+    unsigned master_scale = mode == 1 ? 2u : pattern[PATTERN_SCALE];
+    unsigned local_scale = mode == 1 ? pattern[TRACK_BYTES * track + TRACK_SCALE] : master_scale;
+    if (mode > 1 || master_scale >= sizeof scale || local_scale >= sizeof scale)
+        return false;
+    *master = scale[master_scale];
+    *local = scale[local_scale];
+    return true;
+}
+
+int tk_progression_master_step(uint32_t pattern, uint8_t track, uint8_t step)
+{
+    unsigned master, local;
+    if (track >= TK_TRACKS || step >= TK_STEPS || !editor_ram(pattern, PATTERN_SLOT + 4) ||
+        !progression_step_pulses((const uint8_t *)(uintptr_t)pattern, track, &master, &local))
+        return -1;
+    unsigned position = step * local / master;
+    return position < TK_STEPS ? (int)position : TK_STEPS - 1;
+}
+
+int tk_progression_step_cursor(uint8_t track)
+{
+    uintptr_t ui = read32(tk_seq_record_ui_lit);
+    if (track >= TK_TRACKS || !editor_ram(ui, RECORD_STEP_CURSOR + 4u * TK_TRACKS))
+        return -1;
+    const volatile uint8_t *state = (const volatile uint8_t *)ui;
+    if (!state[RECORD_ACTIVE] || !state[RECORD_STEP])
+        return -1;
+    /* Use the same per-track cursor as the stock keyboard LEDs (0x4005b38e). */
+    const volatile uint32_t *cursor = (const volatile uint32_t *)(ui + RECORD_STEP_CURSOR);
+    uint32_t step = cursor[track];
+    return step < TK_STEPS ? tk_progression_master_step(tk_pattern_fw_selected(), track, step) : -1;
+}
+
 bool tk_capture_grid_position(uint32_t pattern, uint8_t track, TkCaptureGrid *grid)
 {
-    enum { TRACK_EUCLIDEAN_COUNT = 0x5a4, PATTERN_SLOT = 0x1db88 };
     if (track >= TK_TRACKS || !editor_ram(pattern, PATTERN_SLOT + 4) ||
         tk_pattern_fw_selected() != pattern || !pp_transport_running())
         return false;
@@ -300,6 +352,26 @@ static int signed16(const uint8_t *addr)
     return (int16_t)((uint16_t)addr[0] << 8 | addr[1]);
 }
 
+static bool take_progression_start(uint32_t track, uintptr_t table, uintptr_t track_data,
+                                   int32_t head, TkSequenceHit *hit)
+{
+    /* A stock START event can reach the due hook without a matching tag.
+     * Recover only a PROG onset identified by the current step-one note head. */
+    if (track >= TK_TRACKS || !tk_service_follows_progression((uint8_t)track) ||
+        table < NOTE_TABLE || head < 0 || head >= NOTE_COUNT)
+        return false;
+    uintptr_t pattern = table - NOTE_TABLE;
+    if (!editor_ram(pattern, PATTERN_SLOT + 4) || track_data != pattern + track * TRACK_BYTES)
+        return false;
+    const uint8_t *notes = (const uint8_t *)table;
+    const uint8_t *record = notes + 6u * (unsigned)head;
+    if (signed16(notes + NOTE_HEAD + 2u * (TK_STEPS * track)) != head || record[0] != track ||
+        record[1] || !tk_pattern_fw_note_step((uint32_t)pattern, (uint8_t)track, 0))
+        return false;
+    *hit = (TkSequenceHit){.pattern = pattern, .track = (uint8_t)track};
+    return true;
+}
+
 static int inherited(int8_t value, uint8_t fallback)
 {
     return value < 0 ? (int8_t)fallback : value;
@@ -388,6 +460,91 @@ TkCaptureLength tk_capture_write_native_length(uintptr_t owner, uint32_t pattern
     if (!note || !tk_pattern_fw_note_step(pattern, track, step))
         return TK_CAPTURE_LENGTH_STALE;
     return note[4] == length ? TK_CAPTURE_LENGTH_WRITTEN : TK_CAPTURE_LENGTH_PENDING;
+}
+
+int tk_progression_fill_track(uint32_t pattern, uint8_t track, const TkPattern *progression)
+{
+    if (!progression || progression->chord_count > TK_PATTERN_CHORDS || track >= TK_TRACKS ||
+        !editor_ram(pattern, PATTERN_SLOT + 4) || tk_pattern_fw_selected() != pattern ||
+        pp_transport_running())
+        return TK_PROG_FILL_UNAVAILABLE;
+    if (!progression->chord_count)
+        return 0;
+
+    const uint8_t *base = (const uint8_t *)(uintptr_t)pattern;
+    const uint8_t *native = base + TRACK_BYTES * track;
+    int master_length = signed16(base + PATTERN_LENGTH);
+    int track_length = base[PATTERN_MODE] == 1 ? signed16(native + TRACK_LENGTH) : master_length;
+    unsigned master_pulses, track_pulses;
+    if (master_length <= 0 || master_length > 1024 || track_length <= 0 ||
+        track_length > TK_STEPS || native[TRACK_EUCLIDEAN_COUNT] ||
+        !progression_step_pulses(base, track, &master_pulses, &track_pulses))
+        return TK_PROG_FILL_TIMING;
+
+    if ((unsigned)master_length * master_pulses != track_length * track_pulses)
+        return TK_PROG_FILL_TIMING;
+
+    struct {
+        TkCaptureGrid grid;
+        uint8_t pitch;
+        unsigned pulses;
+    } fill[TK_PATTERN_CHORDS];
+    unsigned count = 0;
+    unsigned octave = tk_chord_view_root_base(track);
+    for (unsigned i = 0; i < progression->chord_count; ++i) {
+        const TkPatternChord *chord = &progression->chords[i];
+        if (chord->step >= master_length)
+            break;
+        unsigned start = chord->step * master_pulses;
+        if (start % track_pulses)
+            return TK_PROG_FILL_TIMING;
+        unsigned step = start / track_pulses;
+        TkStepAttachment attachment;
+        if ((native[2u * step + 1u] & 3u) ||
+            tk_pattern_step_attachment(progression, track, step, &attachment))
+            continue;
+        unsigned end = master_length;
+        if (i + 1 < progression->chord_count && progression->chords[i + 1].step < end)
+            end = progression->chords[i + 1].step;
+        unsigned pitch = octave + chord->root % 12u;
+        fill[count].grid = (TkCaptureGrid){.step = step, .micro = 0};
+        fill[count].pitch = pitch >= 128u ? pitch - 12u : pitch;
+        fill[count].pulses = end * master_pulses - start;
+        ++count;
+    }
+    if (!count)
+        return 0;
+
+    uintptr_t project = tk_fw_project();
+    uint32_t editors = project ? tk_trig_pattern_editors((uint32_t)project) : 0;
+    uintptr_t owner = editors ? tk_trig_track_editor(editors, track) : 0;
+    if (!editor_ram(owner, 0x40))
+        return TK_PROG_FILL_UNAVAILABLE;
+
+    uint8_t velocity = native[DEFAULT_VELOCITY];
+    if (!velocity || velocity >= 128)
+        velocity = 100;
+    unsigned written = 0;
+    while (written < count) {
+        TkCaptureGrid grid = fill[written].grid;
+        uint8_t pitch = fill[written].pitch;
+        if (pp_transport_running() ||
+            !tk_capture_write_native_step(owner, pattern, track, grid, pitch, velocity, true))
+            break;
+        uint64_t ticks = (uint64_t)fill[written].pulses * (TK_TICKS_PER_QUARTER / 24u);
+        ++written;
+        if (tk_capture_write_native_length(owner, pattern, track, grid.step, pitch, ticks, false) !=
+            TK_CAPTURE_LENGTH_WRITTEN)
+            break;
+        if (written == count)
+            return (int)count;
+    }
+    while (written) {
+        --written;
+        tk_capture_write_native_step(owner, pattern, track, fill[written].grid, fill[written].pitch,
+                                     velocity, false);
+    }
+    return TK_PROG_FILL_UNAVAILABLE;
 }
 
 static bool decode(TkSequenceHit *hit, const uint8_t *table, const uint8_t *track, int head,
@@ -562,7 +719,9 @@ int tk_fw_seq_audio_due(const uint32_t *event)
     if (reserved && !event[0])
         return true;
     TkSequenceHit hit;
-    if (!take(event, track_index, event[7], event[0xb], event[0] == 1, &hit))
+    if (!take(event, track_index, event[7], event[0xb], event[0] == 1, &hit) &&
+        (!(flags & NATIVE_NOTE_ON) ||
+         !take_progression_start(track_index, event[7], event[0xb], (int32_t)event[8], &hit)))
         return false;
     if (reserved)
         return true;
@@ -625,7 +784,8 @@ int tk_fw_seq_midi_due(const uint32_t *event, int32_t channel)
         return false;
     ++tk_sequence_midi_info[1];
     TkSequenceHit hit;
-    if (!take(event, event[2], event[5], event[0xb], false, &hit))
+    if (!take(event, event[2], event[5], event[0xb], false, &hit) &&
+        !take_progression_start(event[2], event[5], event[0xb], (int32_t)event[6], &hit))
         return false;
     ++tk_sequence_midi_info[2];
     if (channel < 0 || channel > 15 || !tk_sequence_wants_seed(hit.pattern, hit.track, hit.step))

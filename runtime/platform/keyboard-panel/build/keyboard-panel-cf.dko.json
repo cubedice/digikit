@@ -676,189 +676,189 @@
   },
   {
    "addend": 0,
-   "offset": 82,
+   "offset": 84,
    "section": ".text.ip_panel_key_event",
    "symbol": "tk_capture_panel_release",
    "type": "cf.32"
   },
   {
    "addend": 4,
-   "offset": 102,
+   "offset": 112,
    "section": ".text.ip_panel_key_event",
    "symbol": ".sec..bss.mapped_root",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 110,
-   "section": ".text.ip_panel_key_event",
-   "symbol": ".sec..bss.mapped_root",
-   "type": "cf.32"
-  },
-  {
-   "addend": 3,
-   "offset": 116,
-   "section": ".text.ip_panel_key_event",
-   "symbol": ".sec..bss.mapped_root",
-   "type": "cf.32"
-  },
-  {
-   "addend": 1,
-   "offset": 122,
-   "section": ".text.ip_panel_key_event",
-   "symbol": ".sec..bss.mapped_root",
-   "type": "cf.32"
-  },
-  {
-   "addend": 2,
-   "offset": 128,
+   "offset": 118,
    "section": ".text.ip_panel_key_event",
    "symbol": ".sec..bss.mapped_root",
    "type": "cf.32"
   },
   {
    "addend": 4,
+   "offset": 126,
+   "section": ".text.ip_panel_key_event",
+   "symbol": ".sec..bss.mapped_root",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
    "offset": 134,
    "section": ".text.ip_panel_key_event",
    "symbol": ".sec..bss.mapped_root",
    "type": "cf.32"
   },
   {
-   "addend": 0,
-   "offset": 148,
+   "addend": 1,
+   "offset": 140,
    "section": ".text.ip_panel_key_event",
    "symbol": ".sec..bss.mapped_root",
    "type": "cf.32"
   },
   {
-   "addend": 0,
+   "addend": 2,
+   "offset": 146,
+   "section": ".text.ip_panel_key_event",
+   "symbol": ".sec..bss.mapped_root",
+   "type": "cf.32"
+  },
+  {
+   "addend": 3,
    "offset": 154,
    "section": ".text.ip_panel_key_event",
-   "symbol": "ip_panel_stock_key",
+   "symbol": ".sec..bss.mapped_root",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 160,
    "section": ".text.ip_panel_key_event",
+   "symbol": "ip_panel_stock_key",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 166,
+   "section": ".text.ip_panel_key_event",
    "symbol": ".sec..bss.mapped_root",
    "type": "cf.32"
   },
   {
    "addend": 4,
-   "offset": 174,
+   "offset": 178,
    "section": ".text.ip_panel_key_event",
    "symbol": ".sec..bss.mapped_root",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 184,
+   "offset": 188,
    "section": ".text.ip_panel_key_event",
    "symbol": ".sec..bss.shared_record",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 202,
+   "offset": 206,
    "section": ".text.ip_panel_key_event",
    "symbol": ".sec..text.ip_panel_off",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 212,
+   "offset": 216,
    "section": ".text.ip_panel_key_event",
    "symbol": ".sec..text.ip_panel_update",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 246,
+   "offset": 250,
    "section": ".text.ip_panel_key_event",
    "symbol": "ip_panel_step_record",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 262,
+   "offset": 266,
    "section": ".text.ip_panel_key_event",
    "symbol": "ip_panel_key_down",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 284,
+   "offset": 288,
    "section": ".text.ip_panel_key_event",
    "symbol": "ip_panel_active",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 312,
+   "offset": 314,
    "section": ".text.ip_panel_key_event",
    "symbol": "ip_panel_selected_track",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 334,
+   "offset": 338,
    "section": ".text.ip_panel_key_event",
    "symbol": "ip_panel_key_down",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 350,
+   "offset": 356,
    "section": ".text.ip_panel_key_event",
    "symbol": "ip_panel_key_down",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 362,
+   "offset": 368,
    "section": ".text.ip_panel_key_event",
    "symbol": "tk_panel_fold_key",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 418,
+   "offset": 422,
    "section": ".text.ip_panel_key_event",
    "symbol": "tk_capture_panel_press",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 462,
+   "offset": 476,
    "section": ".text.ip_panel_key_event",
    "symbol": "ip_panel_trig_held",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 484,
+   "offset": 520,
    "section": ".text.ip_panel_key_event",
    "symbol": "tk_panel_build_key",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 576,
+   "offset": 592,
    "section": ".text.ip_panel_key_event",
    "symbol": ".sec..bss.shared_step_keys",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 586,
+   "offset": 600,
    "section": ".text.ip_panel_key_event",
    "symbol": "tk_panel_off",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 600,
+   "offset": 618,
    "section": ".text.ip_panel_key_event",
    "symbol": ".sec..bss.shared_step_keys",
    "type": "cf.32"
@@ -979,10 +979,10 @@
   },
   {
    "align": 2,
-   "hex": "4fefffd048d77cfc286f0038266f00344a8c67000216262c000c700f0683ffffffe7b08365000206242c00102c02e88e72017009c0827a01c286e7ad53802c414a80670000a242044202420742069bcd41f9000000004a88670a4a8e67062f034e90588f123900000000300d24790000000013c20000000013c60000000013c70000000013c4000000001f41002f2f0c2f0b13c0000000004eb90000000023ca0000000041ef0037508f240013d0000000004a8e671a41f9000000004a703a006700017c2f032f0b4eb900000000508f2f0b4eb900000000588f20024cd77cfc4fef00304e75282b00982e2b00a04a8467262f044eb900000000588f4a006718487800124eb900000000588f4a806700ff363a7c0001601a2f074eb900000000588f3a404a00670000ee4a846600009c9bcd2f0778024eb900000000c882588f2440080200016642487800104eb900000000588f4a806632487800174eb900000000588f4a80662241f9000000004a8867182f0a2f034e90508f24007001b0826700ff584a826600008a4a8d6700feb8720bb283644842069bcd42024207420441f9000000004a886700fea671842f004878000148780064487800802f0a2f034e904fef00186000fe882f044eb900000000588f4a006600fe6e6000ff544a8466b441f9000000004a8867aa2f0a2f034e90508f24007001b082649a4a8456c41c033e0a558244844a8d67163a7c0001608e280260e642044202420742066000fe303a7c00016000fe2876109bcd420242074206420442859dce6000fe282039000000002200c28541f9000000004a81670a4685ca8023c5000000004a886700fe702f034e90588f6000fe66",
+   "hex": "4fefffd048d77cfc286f0038266f00344a8c67000226282c000c700f0684ffffffe7b08465000216242c00102002e88872017a01e9adc2807009c0822c45244153804a80670000a44203420242064205420041f9000000004a8867124a8a670e2f042f4000304e90588f202f002c1239000000002e39000000002f0c13c3000000002f0b13c00000000013c50000000013c6000000003a4113c2000000004eb90000000023c700000000508f2600300d13c0000000004a8a671a41f9000000004a704a00670001882f042f0b4eb900000000508f2f0b4eb900000000588f20034cd77cfc4fef00304e75262b00982c2b00a04a8367262f034eb900000000588f4a006718487800124eb900000000588f4a806700ff343a7c000160182f064eb900000000588f4a00670001044a83660000a89bcd2f067c024eb900000000cc82588f2e0008020001660000a2487800104eb900000000588f4a8066000090487800174eb900000000588f4a80667e41f9000000004a8867742f072f044e90508f26007001b0836700ff564a83675e2403e08b1a041c075582c680b1834a8d6700feb2700141f9000000004a886700fea47201c2832f014878000148780064487800802f072f042f4000444e904fef0018202f002c6000fe7c2f034eb900000000588f4a006600fe626000ff484a8d6700fe58720bb28465044a86670a4205420042024206602241f9000000004a8867ec2f072f044e90508f7201b28064de558014001a041c07700142036000ff7842034202420642056000fe1a7810420042024206420542039dce95ca6000fe22203900000000220e41f900000000c2804a81670c2a0e4685ca8023c5000000004a886700fe622f044e90588f6000fe58",
    "kind": "text",
    "name": ".text.ip_panel_key_event",
-   "size": 620
+   "size": 638
   },
   {
    "align": 2,
@@ -1062,7 +1062,7 @@
    "size": 82
   }
  ],
- "source_sha256": "ed12fac187fbee15997f9954761b1c30e82d4ababe0a3c6b5e800283c25c4bca",
+ "source_sha256": "1ebadc1ae31aba33f915999e88b0bba1b8f0133346f7a47a3af08992477cb8c4",
  "symbols": [
   {
    "global": false,
@@ -1483,8 +1483,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "1040",
-  "isa_check": "6a814726f3bd77da8904dacdf7797bc09b29c3b794f98dced45da84eabdd5206",
+  "instructions_redecoded": "1047",
+  "isa_check": "7dfbffb60ace455313dc6d7d0612b492bf27d84d0e3e904253436a3535d8596c",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

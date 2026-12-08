@@ -344,8 +344,8 @@ uint32_t ip_panel_key_event(uint8_t *view, uint8_t *event)
             if (!mapped && step_entry && key < 12u && !(flags & 2u) && IP_HAVE(tk_panel_build_key))
                 mapped = tk_panel_build_key(key, track);
             if (mapped > 1)
-                root = (PanelRoot){1, (uint8_t)key, (uint8_t)track, (uint8_t)(mapped - 2),
-                                   folded != 0};
+                root = (PanelRoot){1, (uint8_t)key, (uint8_t)track, (uint8_t)((mapped & 0xffu) - 2),
+                                   folded != 0 && !(folded & 0x100u)};
             if (step_entry && IP_HAVE(tk_capture_panel_press))
                 tk_capture_panel_press(key, track, 128, 100, 1, root.tone);
         }

@@ -165,7 +165,8 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
 
       for (let page = 0; page < 4; ++page) await tap('PAGE TRIG');
       await turn(1, 12); // POLY on.
-      for (let move = 0; move < 3; ++move) await turn(2, 30); // CHRD to BUILD.
+      for (let move = 0; move < 3; ++move) await turn(2, 30); // CHRD to PROG.
+      await turn(2, -4); // PROG → BUILD.
       await tap('PUSH B');
       await turn(4, 4); // KEY OFF → C major.
       await turn(2, 8); // EXT triad → 6 → 7.
@@ -544,7 +545,109 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       } finally {
         await tap('KEYBOARD');
       }
-      await session.expectNoFault('shared chord recording, editing, memories and folding');
+      const nativeNote = async (step: number) => {
+        const flags = await session.client.memPeek(pattern + 0x6a5 + 2 * step);
+        if (flags === null || !((flags >>> 16) & 1)) return null;
+        const table = pattern + 0x6a50;
+        const head = await session.client.memPeek(table + 0xc000 + 2 * (128 + step));
+        if (head === null || head >>> 16 >= 8192) return null;
+        const note = await session.client.memPeek(table + 6 * (head >>> 16) + 2);
+        if (note === null) return null;
+        return { pitch: note >>> 24, length: (note >>> 8) & 0xff, note };
+      };
+      const openingAnchor = 10;
+      const lastAnchor = 14;
+      const preserved = await nativeNote(changedStep);
+      expect(preserved, 'the recorded step still has its native note and LEN').not.toBeNull();
+      expect(await nativeNote(openingAnchor)).toBeNull();
+      expect(await nativeNote(lastAnchor)).toBeNull();
+
+      await turn(2, 30); // BUILD → PROG on the KEYS page.
+      await tap('PUSH B'); // Open CHORDS.
+      await tap('TRIG ' + (changedStep + 1));
+      await tap('YES'); // The existing recorded trig protects this anchor from Fill.
+      await tap('TRIG ' + (openingAnchor + 1));
+      await tap('YES'); // C major after the recorded phrase.
+      await tap('TRIG ' + (lastAnchor + 1));
+      await turn(1, 16);
+      await tap('YES'); // E major.
+      await tap('PUSH H'); // FILL.
+      const [opening, ending] = await pollEmulated(
+        session,
+        () => Promise.all([nativeNote(openingAnchor), nativeNote(lastAnchor)]),
+        (notes) => notes.every((note) => note !== null),
+        { emulatedMs: 1800, intervalMs: 20, message: 'FILL writes native trigs for both open anchors' },
+      );
+      expect(opening?.pitch).toBe(60);
+      expect(ending?.pitch).toBe(64);
+      expect(opening?.length).toBeLessThan(127);
+      expect(ending?.length).toBeLessThan(127);
+      expect(opening?.length, 'stock LEN tracks each anchor’s span').not.toBe(ending?.length);
+      expect(await nativeNote(changedStep), 'FILL leaves the recorded note and LEN intact').toEqual(preserved);
+
+      await turn(1, 8); // E → F-sharp on the same anchor. Leave the native trig as it was.
+      await tap('YES');
+      await tap('NO');
+      expect(await nativeNote(lastAnchor)).toEqual(ending);
+      await tap('KEYBOARD');
+      try {
+        await expectChord((down) => edge('TRIG 9', down), [66, 70, 73], 'the selected shared F-sharp chord');
+        await setFold(true);
+        await folded(9, 66, 'the folded progression starts on F-sharp');
+        await folded(10, 70, 'the folded progression plays the major third alone');
+        await setFold(false);
+      } finally {
+        await tap('KEYBOARD');
+      }
+      await outgoing();
+      await tap('PLAY');
+      try {
+        const wire: number[] = [];
+        await pollEmulated(
+          session,
+          async () => {
+            wire.push(...(await outgoing()));
+            const events = noteEvents(wire);
+            return { on: events.filter((note) => note.on).map((note) => note.pitch), events };
+          },
+          ({ on }) => [60, 64, 67, 66, 70, 73].every((note) => on.includes(note)),
+          { emulatedMs: 3000, intervalMs: 20, message: 'filled trigs sound the current C and F-sharp chords' },
+        );
+      } finally {
+        await tap('STOP');
+      }
+
+      await tap('PUSH B');
+      await tap('TRIG 1');
+      await tap('YES');
+      await tap('PUSH H');
+      await tap('NO');
+      expect((await nativeNote(0))?.pitch).toBe(60);
+      await expectUsbChord(60, [60, 64, 67], 'the first anchor before starting the transport');
+      const midiInfo = sym('tk_sequence_midi_info');
+      const sequenceCounters = () =>
+        Promise.all([0, 4, 8, 12, 16].map((offset) => session.client.memPeek(midiInfo + offset)));
+      const beforeStart = await sequenceCounters();
+      await outgoing();
+      await tap('PLAY');
+      try {
+        const wire: number[] = [];
+        await pollEmulated(
+          session,
+          async () => {
+            wire.push(...(await outgoing()));
+            return { flags: await session.client.memPeek(position + 20), step: await session.client.memPeek(position + 28) };
+          },
+          ({ flags, step }) => ((flags ?? 0) & 3) === 3 && step === 1,
+          { emulatedMs: 1000, intervalMs: 5, message: 'transport advances past the first filled trig' },
+        );
+        wire.push(...(await outgoing()));
+        const counters = (await sequenceCounters()).map((value, index) => (value ?? 0) - (beforeStart[index] ?? 0));
+        expect(pitches(wire, true), JSON.stringify({ wire, counters })).toEqual([60, 64, 67]);
+      } finally {
+        await tap('STOP');
+      }
+      await session.expectNoFault('shared chord recording, editing, memories, folding and progression fill');
     },
   );
 });

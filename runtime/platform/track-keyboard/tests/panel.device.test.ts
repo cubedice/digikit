@@ -430,8 +430,8 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
         );
         await capture(`${stem}-released`);
         if (isArp) {
-          // Move from BUILD past AUG to the four-glyph MAJ7, exercising the rightmost cell.
-          await turn(8, -8);
+          // Move from PROG to the four-glyph MAJ7, exercising the rightmost cell.
+          await turn(8, -12);
           await hold('PAGE TRIG', async () => {
             await pollEmulated(
               session,

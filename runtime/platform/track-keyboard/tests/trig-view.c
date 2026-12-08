@@ -21,6 +21,12 @@ void tk_trig_notes_title(char *, uint8_t, int, int);
 uint8_t tk_chord_view_track(void);
 uint16_t tk_chord_view_scale(uint8_t track);
 bool tk_chord_keyboard_fold(uint8_t track);
+bool tk_prog_view_pad(uint8_t index);
+bool tk_prog_view_note(uint8_t track, uint8_t pitch);
+bool tk_prog_view_learning(uint8_t track);
+int tk_prog_view_led(uint32_t logical);
+uint8_t tk_prog_view_step(void);
+void tk_prog_view_reset(void);
 
 _Alignas(4) static uint8_t view[0x194], editor[0x270], bitmap[1];
 _Alignas(4) static uint8_t manager[0x20], node[12];
@@ -45,6 +51,8 @@ static bool active, held, record;
 static TkParams config;
 static TkBuild build = {.type = TK_BUILD_MAJ};
 static int build_root = -1;
+static TkPatternChord anchors[TK_STEPS], audition;
+static unsigned fills;
 const uint32_t tk_trig_label_font = 0;
 
 static uint32_t read(const uint8_t *p, unsigned offset)
@@ -284,6 +292,8 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
         }
         return 0;
     }
+    if (tk_prog_view_step() < TK_STEPS)
+        return 0;
     assert(align == 1 && flags == 0 && !prefix);
     (void)f;
     /* the stock cell centres; a text value on the stock text graphic's rows (19 to 23, 46 to 50) */
@@ -390,6 +400,51 @@ bool tk_trig_open_notes(uint8_t track, int step)
 {
     assert(track == 0 && !record && step == (held ? 17 : -1));
     ++notes;
+    return true;
+}
+
+bool tk_trig_progression_read(uint8_t step, bool exact, uint8_t *root, TkChordMemory *voicing)
+{
+    assert(step < TK_STEPS);
+    while (!anchors[step].voicing.count) {
+        if (exact || !step)
+            return false;
+        --step;
+    }
+    *root = anchors[step].root;
+    *voicing = anchors[step].voicing;
+    return true;
+}
+
+bool tk_trig_progression_write(uint8_t step, uint8_t root, const TkChordMemory *voicing)
+{
+    assert(step < TK_STEPS);
+    anchors[step] = (TkPatternChord){.step = step, .root = root};
+    if (voicing)
+        anchors[step].voicing = *voicing;
+    return true;
+}
+
+bool tk_trig_progression_memory(uint8_t track, uint8_t slot, TkChordMemory *out)
+{
+    assert(track == 0);
+    if (slot)
+        return false;
+    *out = (TkChordMemory){.count = 4, .intervals = {0, 3, 7, 10}};
+    return true;
+}
+
+bool tk_trig_progression_audition(uint8_t track, uint8_t root, const TkChordMemory *voicing)
+{
+    assert(track == 0);
+    audition = (TkPatternChord){.root = root, .voicing = *voicing};
+    return true;
+}
+
+bool tk_trig_progression_fill(uint8_t track)
+{
+    assert(track == 0);
+    ++fills;
     return true;
 }
 
@@ -507,6 +562,40 @@ static void build_controls_follow_the_trig_view(void)
     assert(turn(2, 4) && lock_writes == old_locks + 1);
     assert(tk_chord_view_track() == TK_TRACKS);
     held = false;
+}
+
+static void progression_controls_use_the_pattern_grid(void)
+{
+    config.chord = TK_CHORD_PROG;
+    assert(key(42, 1) && key(42, 16) && tk_prog_view_step() == 0);
+    assert(key(46, 1) && key(46, 16));
+    assert(!anchors[0].voicing.count);
+    assert(key(10, 1) && key(10, 16) && anchors[0].voicing.intervals[3] == 10);
+    assert(tk_prog_view_pad(1) && tk_prog_view_led(26) == 0x41 && tk_prog_view_led(27) == 0x71);
+    assert(tk_prog_view_pad(16) && tk_prog_view_step() == 16 && tk_prog_view_led(43) == 0x0a);
+    assert(tk_prog_view_pad(2) && tk_prog_view_step() == 18);
+
+    assert(key(45, 1) && key(45, 16) && tk_prog_view_learning(0));
+    assert(!tk_prog_view_note(1, 64));
+    assert(tk_prog_view_note(0, 64) && tk_prog_view_note(0, 60));
+    assert(tk_prog_view_note(0, 67) && tk_prog_view_note(0, 71) && tk_prog_view_note(0, 64));
+    assert(key(41, 1) && key(41, 16));
+    assert(audition.root == 64 && audition.voicing.count == 4);
+    assert(!memcmp(audition.voicing.intervals, (int8_t[]){-4, 0, 3, 7}, 4));
+    assert(key(48, 1) && key(48, 16) && !fills);
+    assert(key(10, 1) && key(10, 16) && !tk_prog_view_learning(0));
+    assert(anchors[18].root == 64 && anchors[18].voicing.count == 4);
+    assert(key(48, 1) && key(48, 16) && fills == 1);
+    tk_trig_draw(view, bitmap);
+
+    assert(key(12, 3) && key(12, 16));
+    assert(!anchors[18].voicing.count && tk_prog_view_step() == 18);
+    assert(key(12, 1) && key(12, 16) && tk_prog_view_step() == TK_STEPS);
+    assert(tk_prog_view_led(26) == -1 && !tk_prog_view_pad(0));
+    assert(key(42, 1) && key(42, 16) && tk_prog_view_step() == 18);
+    tk_prog_view_reset();
+    assert(key(42, 1) && key(42, 16) && tk_prog_view_step() == 0);
+    tk_prog_view_reset();
 }
 
 int main(void)
@@ -647,5 +736,6 @@ int main(void)
     assert(!strcmp(title, "T01 S1 NOTES --"));
     note_driven_keyboard_redraw();
     build_controls_follow_the_trig_view();
+    progression_controls_use_the_pattern_grid();
     return 0;
 }

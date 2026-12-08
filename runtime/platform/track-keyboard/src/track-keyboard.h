@@ -31,6 +31,7 @@ enum TkChord {
     TK_CHORD_MAJ7,
     TK_CHORD_AUG,
     TK_CHORD_BUILD,
+    TK_CHORD_PROG,
     TK_CHORD_COUNT
 };
 enum TkVoicing { TK_VOICE_CLOSE, TK_VOICE_OPEN, TK_VOICE_INV1, TK_VOICE_INV2 };
@@ -232,6 +233,9 @@ void tk_set_build(TkState *state, TkBuild build);
 void tk_set_memory(TkState *state, const TkChordMemory *memory);
 /* Apply the current builder settings to held live roots. Sequencer seeds keep their snapshot. */
 void tk_revoice_build(TkState *state);
+/* Move held full chords to the next pattern chord without retuning folded notes.
+ * Tonic 12 keeps each held root when there is no active chord. */
+void tk_revoice_progression(TkState *state, uint8_t tonic, const TkChordMemory *memory);
 bool tk_rate_division(uint8_t rate, uint8_t *numerator, uint8_t *denominator);
 void tk_init(TkState *state, TkOutput output, void *context);
 void tk_set_backend(TkState *state, uint8_t max_voices, bool mix_direct_and_arp);

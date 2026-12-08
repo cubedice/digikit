@@ -415,7 +415,7 @@ static uint8_t fixed_chord(const TkParams *params, TkKey root, TkPitch *notes)
 bool tk_fixed_chord_recipe(const TkParams *params, uint8_t root, TkRecipe *out)
 {
     if (!tk_valid(params) || root > 127 || params->chord == TK_CHORD_PLAY ||
-        params->chord == TK_CHORD_USER || params->chord == TK_CHORD_BUILD)
+        params->chord == TK_CHORD_USER || params->chord >= TK_CHORD_BUILD)
         return false;
     TkPitch pitches[TK_BUILD_NOTES];
     *out = (TkRecipe){.count = fixed_chord(params, (TkKey){.pitch = root}, pitches)};
@@ -688,6 +688,30 @@ void tk_revoice_build(TkState *s)
         rebuild_output(s, false, true);
 }
 
+void tk_revoice_progression(TkState *s, uint8_t tonic, const TkChordMemory *memory)
+{
+    tk_set_memory(s, memory);
+    bool changed = false;
+    for (uint8_t i = 0; i < s->key_count; ++i) {
+        TkKey *key = &s->keys[i];
+        if (key->source == TK_SEQUENCER || key->tone)
+            continue;
+        uint8_t pitch = key->pitch;
+        if (tonic < 12) {
+            pitch = (uint8_t)(12 * (pitch / 12) + tonic);
+            if (pitch > 127)
+                pitch -= 12;
+        }
+        if (pitch != key->pitch || !tk_bytes_equal(&key->memory, &s->memory, sizeof s->memory)) {
+            key->pitch = pitch;
+            key->memory = s->memory;
+            changed = true;
+        }
+    }
+    if (changed)
+        rebuild_output(s, false, true);
+}
+
 bool tk_retrig_live(TkState *s, uint8_t root)
 {
     if (!s->params.poly || s->params.arp || !s->direct_count)
@@ -730,7 +754,7 @@ void tk_set_copies(TkState *s, uint8_t copies)
 
 bool tk_configure(TkState *s, const TkParams *params, const TkRecipe *user)
 {
-    if (!tk_valid(params) || !tk_valid_recipe(user))
+    if (!tk_valid(params) || params->chord == TK_CHORD_PROG || !tk_valid_recipe(user))
         return false;
     if (s->params.rate != params->rate)
         s->interval_remainder = 0;

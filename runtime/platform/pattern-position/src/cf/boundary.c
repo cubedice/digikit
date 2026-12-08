@@ -148,7 +148,27 @@ void pp_commit(u32 clock, u32 kind, u32 block)
     valid = 1;
 }
 
+u32 pp_step_at(u32 pattern, u32 clock)
+{
+    u32 step = valid && pp_position[6] == pattern ? pp_position[7] : 0;
+    for (u32 i = 0; i < count; ++i) {
+        const struct marker *m = &pending[(head + i) & (N - 1)];
+        if ((int)(clock - m->clock) < 0)
+            break;
+        if (m->pattern == pattern)
+            step = m->step;
+    }
+    return step;
+}
+
 #ifndef PP_QUEUE_TEST
+/* A note event and a master boundary can have the same deadline. The note
+ * callback can run first, while the boundary is still pending. */
+u32 pp_step_for_onset(u32 pattern)
+{
+    return pp_step_at(pattern, U32(0x80004880));
+}
+
 /* The literal of the stock tick's `lea playing,a6` (anchor cf.pattern.site.playing_lit): 16 words, the pattern each
  * track's current step belongs to, which the tick copies when that step becomes current and START sets. Track 1's is
  * the first. */

@@ -71,5 +71,14 @@ int main(void)
     /* a playing pattern that is neither the scheduled one nor the one before: its own length */
     boundary(2300, 0, 1, P3, P1, 16, 12, 3);
     assert(pp_position[6] == P3 && pp_position[8] == 12);
+
+    /* A note event can arrive ahead of the marker at the same deadline. */
+    pp_observe(0, 2400, P3, 4, 12);
+    pp_observe(0, 2500, P1, 0, 16);
+    assert(pp_step_at(P3, 2399) == 3);
+    assert(pp_step_at(P3, 2400) == 4);
+    assert(pp_step_at(P1, 2500) == 0);
+    pp_commit(2400, 5, 24);
+    assert(pp_step_at(P3, 2400) == 4);
     return 0;
 }

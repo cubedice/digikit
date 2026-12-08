@@ -8,7 +8,7 @@ service = "track-keyboard"
 type = "raw"
 author = "digikit"
 status = "stable"
-summary = "The player of the track keyboard and arpeggiator (TRIG and KEYS pages, MIDI routes, capture, pool admission and its runtime), moved out of the image of core/track-keyboard; it fills its forwarding slot"
+summary = "The track keyboard and arpeggiator player, MIDI routes, capture, pool admission and runtime for core/track-keyboard"
 requires = ["core/track-keyboard"]
 conflicts = []
 
@@ -39,7 +39,6 @@ sources = [
     "../../../runtime/platform/track-keyboard/src/track-mod.c",
     "../../../runtime/platform/track-keyboard/src/track-native.c",
     "../../../runtime/platform/track-keyboard/src/track-native-fw.c",
-    "../../../runtime/platform/track-keyboard/src/trig-view.c",
     "../../../runtime/platform/track-keyboard/src/track-step-fw.c",
     "../../../runtime/platform/track-keyboard/src/track-midi.c",
     "../../../runtime/platform/track-keyboard/src/track-midi-fw.c",
@@ -54,23 +53,9 @@ place = "cf.expansion"
 
 # The firmware names of the moved C (the aliases core/track-keyboard used), as imports `patchkit bind` resolves for the user's firmware.
 [object.externs]
-tk_trig_stock_track = "cf.page.site.instrument_src_track"
 tk_trig_stock_alloc = "cf.mem.fn.new"
-tk_trig_stock_held = "cf.page.site.instrument_trig_held"
-tk_trig_stock_live_record = "cf.page.site.instrument_live_record"
-tk_trig_stock_mark_edited = "cf.page.site.instrument_lock_mark_edited"
-tk_trig_focus_touch = "cf.page.site.instrument_focus_touch"
-tk_trig_focus_active = "cf.page.site.instrument_focus_active"
-tk_trig_label_font = "cf.page.site.instrument_label_font"
-tk_trig_stock_key = "cf.page.site.track_trig_stock_key"
-tk_trig_stock_draw = "cf.page.site.track_trig_stock_draw"
-tk_trig_stock_turn = "cf.page.site.track_trig_stock_turn"
-tk_trig_stock_parameter = "cf.page.site.track_trig_stock_parameter"
 tk_trig_pattern_editors = "cf.track_steps.fn.pattern_editors"
 tk_trig_track_editor = "cf.track_steps.fn.track_editor"
-tk_trig_keyboard_fold = "cf.track_keys.fn.keyboard_fold"
-tk_trig_keyboard_octave = "cf.track_keys.fn.keyboard_octave"
-tk_trig_keyboard_octave_step = "cf.track_keys.fn.keyboard_octave_step"
 tk_fw_project = "cf.project.fn.singleton"
 tk_fw_active_kit = "cf.project.fn.active_kit"
 tk_mod_audio_lfo_literal = "cf.track_keys.site.mod_audio_lfo_literal"

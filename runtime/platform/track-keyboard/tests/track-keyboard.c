@@ -763,6 +763,66 @@ static void copy_track_attachment(void)
     assert(tk_pattern_seed(&target, 2, 0));
 }
 
+static void pattern_progression_roundtrip(void)
+{
+    static TkPattern source, destination;
+    static uint8_t record[TK_NATIVE_RECORD_BYTES];
+    uint8_t bytes[TK_NATIVE_TAIL_PAYLOAD];
+    const TkChordMemory minor_seventh = {.count = 4, .intervals = {0, 3, 7, 10}};
+    const TkChordMemory inversion = {.count = 3, .intervals = {-5, 0, 4}};
+    tk_pattern_init(&source);
+    tk_pattern_init(&destination);
+    source.tracks[4].params.chord = TK_CHORD_PROG;
+    assert(tk_pattern_set_chord(&source, 24, 67, &inversion));
+    assert(tk_pattern_set_chord(&source, 8, 62, &minor_seventh));
+    assert(!tk_pattern_chord_at(&source, 7));
+    assert(!tk_pattern_chord_exact(&source, 23));
+    assert(tk_pattern_chord_exact(&source, 8)->root == 62);
+    assert(tk_pattern_chord_at(&source, 23)->voicing.intervals[1] == 3);
+    assert(tk_pattern_chord_at(&source, 127)->voicing.intervals[0] == -5);
+
+    assert(tk_pattern_copy_track(&destination, 2, &source, 4));
+    assert(destination.tracks[2].params.chord == TK_CHORD_PROG && !destination.chord_count);
+    size_t size = tk_pattern_encoded_size(&destination);
+    assert(size < sizeof bytes && tk_pattern_encode(&destination, bytes, size));
+    tk_pattern_init(&destination);
+    assert(tk_pattern_decode(&destination, bytes, size));
+    assert(destination.tracks[2].params.chord == TK_CHORD_PROG && !destination.chord_count);
+
+    /* Even a full progression and a following track fit alongside populated native locks. */
+    for (uint8_t step = 48; step < 48 + TK_PATTERN_CHORDS - 2; ++step)
+        assert(tk_pattern_set_chord(&source, step, 60, &minor_seventh));
+    assert(!tk_pattern_set_chord(&source, 127, 60, &minor_seventh));
+    assert(!tk_pattern_set_chord(&source, 24, 1, &inversion));
+    assert(tk_pattern_chord_exact(&source, 24)->root == 67);
+    size = tk_pattern_encoded_size(&source);
+    assert(size <= sizeof bytes && tk_pattern_encode(&source, bytes, size));
+    memset(record, 0, sizeof record);
+    assert(tk_record_write(record, bytes, size));
+    memset(bytes, 0, sizeof bytes);
+    assert(tk_record_read(record, bytes, sizeof bytes) == size);
+    assert(tk_pattern_decode(&destination, bytes, size));
+    assert(destination.chord_count == TK_PATTERN_CHORDS);
+    assert(destination.tracks[4].params.chord == TK_CHORD_PROG);
+    assert(tk_pattern_chord_exact(&destination, 24)->voicing.intervals[0] == -5);
+    assert(tk_pattern_chord_at(&destination, 61)->root == 60);
+
+    /* A record with a good checksum but repeated changes fails before replacing live data. */
+    bytes[size - TK_PATTERN_CHORD_BYTES] = 60;
+    uint32_t hash = 2166136261u;
+    for (size_t i = 12; i < size; ++i)
+        hash = (hash ^ bytes[i]) * 16777619u;
+    for (unsigned i = 0; i < 4; ++i)
+        bytes[8 + i] = (uint8_t)(hash >> (24 - 8 * i));
+    assert(!tk_pattern_decode(&destination, bytes, size));
+    assert(tk_pattern_chord_exact(&destination, 61)->root == 60);
+    assert(tk_pattern_set_chord(&destination, 24, 0, NULL));
+    assert(!tk_pattern_chord_exact(&destination, 24));
+    assert(tk_pattern_chord_at(&destination, 24)->root == 62);
+    assert(tk_pattern_set_chord(&destination, 127, 65, &minor_seventh));
+    assert(tk_pattern_chord_at(&destination, 127)->root == 65);
+}
+
 static void copy_step_attachment(void)
 {
     static TkPattern pattern;
@@ -2245,6 +2305,66 @@ static void named_step_recipe_matches_fixed_voicing(void)
     assert(!tk_fixed_chord_recipe(&params, 62, &recipe));
 }
 
+static bool progression_sink(void *context, uint8_t track, const TkNoteEvent *event)
+{
+    Events *captured = context;
+    assert(track < 2);
+    return sink(&captured[track], event);
+}
+
+static void follows_shared_harmony(void)
+{
+    static TkPattern pattern;
+    Events captured[2] = {0};
+    Events *a = &captured[0], *b = &captured[1];
+    TkTrackBackend backend = {.output = progression_sink, .context = captured, .voices = 4};
+    tk_pattern_init(&pattern);
+    tk_service_edit_pattern(&pattern);
+    assert(tk_service_set_backend(0, &backend));
+    assert(tk_service_set_backend(1, &backend));
+    assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_PROG));
+    assert(tk_trig_write(1, TK_CTL_CHORD, TK_CHORD_PROG));
+    assert(tk_service_write_selector(0, 5, -1));
+    int8_t octave, channel;
+    assert(tk_service_selector(0, true, &octave, &channel) && octave == -1 && channel == -1);
+    const TkChordMemory major = {.count = 3, .intervals = {0, 4, 7}};
+    const TkChordMemory minor = {.count = 3, .intervals = {0, 3, 7}};
+    assert(tk_trig_progression_write(0, 60, &major));
+    assert(tk_trig_progression_write(8, 62, &minor));
+    tk_service_progression_position(0);
+    uint8_t tonic;
+    assert(tk_service_fold_notes(0, TK_STEPS, &tonic) == 0x091 && tonic == 0);
+    assert(tk_service_fold_notes(1, 8, &tonic) == 0x224 && tonic == 2);
+
+    assert(tk_service_press(0, TK_USB, 0, 60, 60, 100));
+    assert(tk_service_panel_tone(1, 0, 64, 100, false, -1));
+    expect(a, 0, true, 60, TK_DIRECT);
+    expect(a, 1, true, 64, TK_DIRECT);
+    expect(a, 2, true, 67, TK_DIRECT);
+    expect(b, 0, true, 64, TK_DIRECT);
+    tk_service_progression_position(8);
+    expect(a, 6, true, 62, TK_DIRECT);
+    expect(a, 7, true, 65, TK_DIRECT);
+    expect(a, 8, true, 69, TK_DIRECT);
+    assert(b->count == 1); /* A folded pad keeps its pitch through a chord change. */
+    tk_service_release(0, TK_USB, 0, 60);
+    tk_service_release(1, TK_PANEL, 0, 0);
+
+    a->count = b->count = 0;
+    assert(tk_trig_lock_write(1, 2, TK_CTL_CHORD, TK_CHORD_PLAY, false));
+    const TkSeed note = {.count = 1, .notes = {{48, 100, 0, 0}}};
+    assert(tk_service_seed_at_position(&pattern, 0, 0, 2, 8, &note, false));
+    assert(tk_service_seed_at_position(&pattern, 0, 1, 2, 8, &note, false));
+    expect(a, 0, true, 50, TK_DIRECT);
+    expect(a, 1, true, 53, TK_DIRECT);
+    expect(a, 2, true, 57, TK_DIRECT);
+    expect(b, 0, true, 48, TK_DIRECT);
+    assert(a->count == 3 && b->count == 1);
+    tk_service_stop();
+    tk_service_edit_pattern(NULL);
+    assert(tk_service_set_backend(0, NULL) && tk_service_set_backend(1, NULL));
+}
+
 int main(void)
 {
     notes_timeline_edits_and_audition();
@@ -2271,6 +2391,8 @@ int main(void)
     panel_build_types_latch_while_midi_types_stay_momentary();
     harmony_mod_offsets_leave_saved_chords_intact();
     copy_track_attachment();
+    pattern_progression_roundtrip();
+    follows_shared_harmony();
     copy_step_attachment();
     native_record_roundtrip();
     native_record_entries();
