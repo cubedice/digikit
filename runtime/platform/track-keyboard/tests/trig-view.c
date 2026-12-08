@@ -19,7 +19,6 @@ uint8_t tk_trig_turn_interface(uint8_t *, uint8_t *);
 uint32_t tk_trig_parameter(uint8_t *, uint32_t);
 void tk_trig_notes_title(char *, uint8_t, int, int);
 uint8_t tk_chord_view_track(void);
-uint8_t tk_chord_view_root_base(void);
 uint16_t tk_chord_view_scale(uint8_t track);
 
 _Alignas(4) static uint8_t view[0x194], editor[0x270], bitmap[1];
@@ -37,6 +36,7 @@ static uint16_t held_pitches, sounding_pitches;
 static bool keyboard_drawn, audio_retrig;
 static char last_toast[32];
 static uint8_t selected_track;
+static uint8_t stock_octaves[TK_TRACKS] = {5, 3};
 static unsigned allocations, stock_keys, stock_turns, drawn, invalidations, edited, notes;
 static unsigned lock_writes, track_writes;
 static bool active, held, record;
@@ -55,6 +55,37 @@ static uint32_t read(const uint8_t *p, unsigned offset)
 static void write(uint8_t *p, unsigned offset, uint32_t value)
 {
     memcpy(p + offset, &value, sizeof value);
+}
+
+uintptr_t tk_fw_project(void)
+{
+    return 1;
+}
+
+uint32_t tk_trig_pattern_editors(uint32_t project)
+{
+    assert(project == 1);
+    return 2;
+}
+
+uint32_t tk_trig_track_editor(uint32_t editors, uint32_t track)
+{
+    assert(editors == 2 && track < TK_TRACKS);
+    return track + 1;
+}
+
+uint8_t tk_trig_keyboard_octave(uint32_t editor)
+{
+    assert(editor > 0 && editor <= TK_TRACKS);
+    return stock_octaves[editor - 1];
+}
+
+void tk_trig_keyboard_octave_step(uint32_t editor, int32_t delta)
+{
+    assert(editor > 0 && editor <= TK_TRACKS && (delta == 1 || delta == -1));
+    int octave = stock_octaves[editor - 1] + delta;
+    if (octave >= 0 && octave < 10)
+        stock_octaves[editor - 1] = (uint8_t)octave;
 }
 
 uint32_t tk_trig_stock_track(uint32_t model)
@@ -428,8 +459,15 @@ static void build_controls_follow_the_trig_view(void)
     tk_trig_draw(view, bitmap);
     assert(!strcmp(chord_voicing, "-1"));
     assert(turn(3, 20) && build.inversion == TK_BUILD_AUTO_INV);
-    assert(key(11, 1) && key(11, 16) && tk_chord_view_root_base() == 72);
-    assert(key(14, 1) && key(14, 16) && tk_chord_view_root_base() == 60);
+    stock_octaves[0] = 6; /* An ordinary KEYBOARD octave change. */
+    assert(tk_chord_view_root_base(0) == 72 && tk_chord_view_root_base(1) == 36);
+    assert(key(11, 1) && key(11, 16) && tk_chord_view_root_base(0) == 84);
+    assert(key(14, 1) && key(14, 16) && tk_chord_view_root_base(0) == 72);
+    stock_octaves[0] = 9;
+    assert(key(11, 1) && key(11, 16) && tk_chord_view_root_base(0) == 108);
+    stock_octaves[0] = 0;
+    assert(key(14, 1) && key(14, 16) && tk_chord_view_root_base(0) == 0);
+    stock_octaves[0] = 5;
     assert(track_writes == old_writes);
 
     tk_trig_draw(view, bitmap);

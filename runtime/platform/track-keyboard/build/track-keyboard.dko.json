@@ -7893,21 +7893,21 @@
   },
   {
    "addend": 0,
-   "offset": 84,
+   "offset": 90,
    "section": ".text.tk_arp_traversal",
    "symbol": ".sec..text.live_input",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 106,
+   "offset": 112,
    "section": ".text.tk_arp_traversal",
    "symbol": ".sec..text.input",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 126,
+   "offset": 132,
    "section": ".text.tk_arp_traversal",
    "symbol": ".sec..text.rebuild_arp",
    "type": "cf.32"
@@ -10086,10 +10086,10 @@
   },
   {
    "align": 2,
-   "hex": "4fefffd02f0e2f02206f00402c6f003c1028000475ae00047380b28267081d40000442ae07641028000275ae00027380b282660c752e000573280005b28267461d4000021d68000500054a2e077667362f0e4eb900000000588f240f50822f0242a771802f002f0e4eb9000000004878000142a771802f002f022f0e4eb9000000004fef0024241f2c5f4fef00304e75",
+   "hex": "4fefffd02f0e2f022c6f003c206f00401d680003000375ae0004102800047380b28267081d40000442ae07641028000275ae00027380b282660c752e000573280005b28267461d4000021d68000500054a2e077667362f0e4eb900000000588f240f50822f0242a771802f002f0e4eb9000000004878000142a771802f002f022f0e4eb9000000004fef0024241f2c5f4fef00304e75",
    "kind": "text",
    "name": ".text.tk_arp_traversal",
-   "size": 144
+   "size": 150
   },
   {
    "align": 2,
@@ -10400,7 +10400,7 @@
    "size": 10
   }
  ],
- "source_sha256": "61d31a36020161e8d36922e50d5c93380cc58f0bbfccb5e33254de2cb1bd6cd4",
+ "source_sha256": "e768199852b82c7575a3e1476ee1edd21ac4d5ac89a7c203ae3e959fdb50805b",
  "symbols": [
   {
    "global": false,
@@ -13881,8 +13881,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "13650",
-  "isa_check": "2af3bee2b1c7cbac16741883f377d2f5d0cc18efd875d0b651131859fcc434c5",
+  "instructions_redecoded": "13651",
+  "isa_check": "31a9c41671f655d8c1fc0ae76782733ce13e52a0b1ca119d863f96fb4d172c42",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

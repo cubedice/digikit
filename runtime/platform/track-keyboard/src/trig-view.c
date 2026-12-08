@@ -24,6 +24,11 @@ extern uint8_t tk_trig_stock_live_record(uint32_t);
 extern void tk_trig_stock_mark_edited(uint32_t, uint32_t);
 extern void tk_trig_focus_touch(uint8_t *, uint32_t);
 extern uint8_t tk_trig_focus_active(uint8_t *, uint32_t);
+extern uintptr_t tk_fw_project(void);
+extern uint32_t tk_trig_pattern_editors(uint32_t project);
+extern uint32_t tk_trig_track_editor(uint32_t editors, uint32_t track);
+extern uint8_t tk_trig_keyboard_octave(uint32_t editor);
+extern void tk_trig_keyboard_octave_step(uint32_t editor, int32_t delta);
 extern const uint32_t tk_trig_label_font;
 extern void tk_runtime_touch(uint8_t track);
 extern bool tk_trig_lock_batch(uint8_t track, const uint32_t steps[4], enum TkControl control,
@@ -190,7 +195,6 @@ static uint8_t keys_track = TK_TRACKS;
 static uint32_t keys_pitches;
 static uint8_t chord_track = TK_TRACKS, chord_page, chord_exit_key, chord_poll;
 static uint32_t chord_frame;
-static uint8_t chord_root_base = 60;
 static uint8_t chord_cached_type = TK_BUILD_MAJ, chord_cached_key = UINT8_MAX;
 static uint16_t chord_scale;
 static uint8_t chord_slots, chord_selected_slot;
@@ -207,9 +211,24 @@ void tk_chord_view_close(void)
     }
 }
 
-uint8_t tk_chord_view_root_base(void)
+static uint32_t keyboard_editor(uint8_t track)
 {
-    return chord_root_base;
+    uintptr_t project = tk_fw_project();
+    if (!project || track >= TK_TRACKS)
+        return 0;
+    return tk_trig_track_editor(tk_trig_pattern_editors((uint32_t)project), track);
+}
+
+static uint8_t keyboard_root_base(uint32_t editor)
+{
+    uint8_t octave = editor ? tk_trig_keyboard_octave(editor) : 5;
+    /* BUILD keeps its fixed chromatic C–B pads in the stock keyboard octave. */
+    return (uint8_t)(12u * (octave < 10u ? octave : 5u));
+}
+
+uint8_t tk_chord_view_root_base(uint8_t track)
+{
+    return keyboard_root_base(keyboard_editor(track));
 }
 
 static uint32_t word(const uint8_t *p, uint16_t offset)
@@ -676,7 +695,7 @@ static void draw_chord(uint8_t *bitmap, uint8_t *font, uint8_t track)
         dk_fw_text_draw_box(bitmap, font, 73, 34, 1, 0, 0, "%s", pitches);
     } else {
         char octave[5];
-        *tk_trig_pitch_name(octave, chord_root_base) = 0;
+        *tk_trig_pitch_name(octave, tk_chord_view_root_base(track)) = 0;
         dk_fw_text_draw_box(bitmap, font, 73, 34, 1, 0, 0, "ROOT %s OR MIDI", octave);
     }
     for (unsigned i = 0; i < 4; ++i)
@@ -946,11 +965,14 @@ uint8_t tk_trig_key(uint8_t *view, uint8_t *event)
     }
     if (chord_open && (key == KEY_UP || key == KEY_DOWN) && !(flags & 2u)) {
         if ((flags & 1u) && !(flags & 8u)) {
-            int octave = chord_root_base + (key == KEY_UP ? 12 : -12);
-            if (octave >= 0 && octave <= 108) {
-                chord_root_base = (uint8_t)octave;
+            uint32_t editor = keyboard_editor(track);
+            uint8_t before = keyboard_root_base(editor);
+            if (editor)
+                tk_trig_keyboard_octave_step(editor, key == KEY_UP ? 1 : -1);
+            uint8_t after = keyboard_root_base(editor);
+            if (after != before) {
                 char name[5];
-                *tk_trig_pitch_name(name, chord_root_base) = 0;
+                *tk_trig_pitch_name(name, after) = 0;
                 dk_fw_window_toast(dk_fw_window_ui_states(), "Root octave %s", name);
                 dk_fw_view_invalidate(view);
             }

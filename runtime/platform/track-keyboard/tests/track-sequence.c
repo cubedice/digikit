@@ -460,6 +460,54 @@ static void short_native_gate(void)
     pending_helper = false;
 }
 
+static void edit_arp_gate(void)
+{
+    const TkTrackBackend backend = {.output = output, .voices = 4};
+    const TkSeed seed = {
+        .count = 1, .length_ticks = TK_TICKS_PER_QUARTER, .notes = {{60, 100, 0, 0}}};
+    for (unsigned mode = 0; mode < 3; ++mode) {
+        bool sequence = mode != 0;
+        bool locked = mode == 2;
+        tk_service_stop();
+        tk_pattern_init(&bank_b);
+        tk_service_edit_pattern(&bank_b);
+        assert(tk_service_set_backend(0, &backend));
+        assert(tk_trig_write(0, TK_CTL_ARP, 1));
+        if (locked)
+            assert(tk_trig_lock_write(0, 3, TK_CTL_GATE, 50, false));
+
+        count = 0;
+        if (sequence) {
+            tk_service_play_pattern(&bank_b);
+            assert(tk_service_seed(0, 3, &seed));
+        } else {
+            assert(tk_service_press(0, TK_PANEL, 0, 60, 60, 100));
+            tk_service_tick(0, 14400);
+        }
+        assert(count == 1 && events[0].on && events[0].lane == TK_ARP);
+
+        /* 1/16 at 120 BPM: the first gate keeps its 50% release, and the next
+         * onset stays on the grid with the new gate unless the seed locks it. */
+        tk_service_tick(20000, 14400);
+        assert(tk_trig_write(0, TK_CTL_GATE, 80));
+        tk_service_tick(42499, 14400);
+        assert(count == 1);
+        tk_service_tick(1, 14400);
+        assert(count == 2 && !events[1].on);
+        tk_service_tick(62499, 14400);
+        assert(count == 2);
+        tk_service_tick(1, 14400);
+        assert(count == 3 && events[2].on && events[2].lane == TK_ARP);
+        tk_service_tick(locked ? 62499 : 99999, 14400);
+        assert(count == 3);
+        tk_service_tick(1, 14400);
+        assert(count == 4 && !events[3].on && events[3].token == events[2].token);
+        if (!sequence)
+            tk_service_release(0, TK_PANEL, 0, 60);
+    }
+    tk_service_stop();
+}
+
 static void native_retrigs(void)
 {
     const uint32_t lengths[128] = {[127] = 10800000};
@@ -578,6 +626,7 @@ int main(void)
     recorded_held_chord();
     full_recording_pool();
     short_native_gate();
+    edit_arp_gate();
     native_retrigs();
     live_retrig_queue();
     return 0;

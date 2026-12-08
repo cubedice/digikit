@@ -169,6 +169,7 @@ bool tk_service_build_type(uint8_t track, uint8_t source, uint8_t channel, uint3
 bool tk_service_select_key(uint8_t track, uint8_t source, uint8_t channel, uint32_t id,
                            uint8_t pitch, bool down);
 uint8_t tk_chord_view_track(void);
+uint8_t tk_chord_view_root_base(uint8_t track);
 void tk_chord_view_close(void);
 bool tk_trig_write(uint8_t track, enum TkControl control, int value);
 bool tk_trig_lock_display(uint8_t track, uint8_t step, TkParams *out, uint16_t *lock_mask);

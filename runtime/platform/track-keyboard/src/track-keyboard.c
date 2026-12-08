@@ -728,6 +728,8 @@ bool tk_configure(TkState *s, const TkParams *params, const TkRecipe *user)
 
 void tk_arp_traversal(TkState *s, const TkParams *params)
 {
+    /* The next onset uses the new gate. The sounding note keeps its deadline. */
+    s->params.gate = params->gate;
     if (s->params.rate != params->rate) {
         s->params.rate = params->rate;
         s->interval_remainder = 0;

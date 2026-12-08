@@ -16,8 +16,8 @@ or playing. MIDI tracks use the configured output channel.
 
 Turn A on ARP to enable the arpeggiator. Its controls set traversal order,
 note gate, rate, signed octave spread, swing and restart behavior. Changes
-to rate, spread or order apply from the next onset and preserve an open
-gate. A sequenced phrase keeps any of those values locked by its seed.
+to gate, rate, spread or order apply from the next onset and preserve an
+open gate. A sequenced phrase keeps any of those values locked by its seed.
 Holding a pad in stock RETRIGS mode pauses generated arp notes for the
 selected audio track. CANOPY plays the native repeat pulses, including while
 transport is stopped. Releasing the pad ends the held retrig and allows the
@@ -97,8 +97,8 @@ CHORD. In this view, TRIG 1–12 play C through B and
 UP/DOWN change the root octave. TRIG 13–16 select DIM, MIN, MAJ and SUS.
 With BUILD selected, the regular KEYBOARD mode uses the same twelve root
 pads, scale lights, and four chord-type pads. Available type pads are dim
-white and the selected pad is bright white. The octave set in CHORD
-applies in either view.
+white and the selected pad is bright white. Both views use the track's
+keyboard octave, including when step recording.
 The track's existing MIDI input also plays roots. In BUILD, the first four
 semitones of a configured silent selector octave or channel select the
 same four types. The rest of the reserved range stays silent.

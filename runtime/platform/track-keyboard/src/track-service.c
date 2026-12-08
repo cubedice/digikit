@@ -1477,9 +1477,10 @@ bool tk_trig_write(uint8_t track, enum TkControl control, int value)
     if (control == TK_CTL_CHORD && value == TK_CHORD_BUILD && !config.params.arp)
         config.params.poly = 1;
     config.override = true;
-    bool traversal = control == TK_CTL_RATE || control == TK_CTL_ORDER || control == TK_CTL_OCTAVES;
+    bool arp_setting = control == TK_CTL_GATE || control == TK_CTL_RATE ||
+                       control == TK_CTL_ORDER || control == TK_CTL_OCTAVES;
     TkTrack *t = &tracks[track];
-    if (traversal && (editing->tracks[track].override || !t->backend.inherit)) {
+    if (arp_setting && (editing->tracks[track].override || !t->backend.inherit)) {
         TkPattern *pattern = edit_for_write();
         if (!pattern)
             return false;
@@ -1490,7 +1491,7 @@ bool tk_trig_write(uint8_t track, enum TkControl control, int value)
     } else if (!apply_track_settings(track, &config)) {
         return false;
     }
-    if (traversal && t->sequence_pattern == editing && t->sequence_address == editing_address &&
+    if (arp_setting && t->sequence_pattern == editing && t->sequence_address == editing_address &&
         !(t->sequence_pinned & (1u << control))) {
         TkParams params = t->sequence.params;
         tk_set_control(&params, control, value);
