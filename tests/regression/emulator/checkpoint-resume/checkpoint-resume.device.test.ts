@@ -17,8 +17,8 @@ import { cardOverlay, linkCard } from '@digi/regression/runtime/write-safety.ts'
  *
  * Firmware only: what the firmware keeps. The guest's card write (the module selection through the mailbox) and a word of its RAM
  * must come back from the restored pair, and the restored pair must run (emulated time and DSP frames advance). Whether a
- * saved state restores exactly is the emulator's: no host-side check can see it. Which card changes miss, and why, is the controller's key
- * and is proved by its Rust tests (`controller/checkpoint/resume/tests.rs`), not here.
+ * saved state restores exactly is the emulator's: no host-side check can see it. The engine's Rust tests
+ * (`packages/emulator/engine/src/resume/tests.rs`) cover which card changes invalidate its resume key.
  */
 const SENTINEL = 0x5a17c0de;
 const SESSION_MARKER = '.workbench-session';
