@@ -85,6 +85,16 @@
 // in the block after the one it was taken in).
 #define LT_AUDIBLE 1
 #define LT_COUNT_SHIFT 8
+// The live send of PRISM, before the repeater. PRISM writes _loop_send before the master callback. Overloop reads a
+// current block and publishes the corresponding captured send as _loop_send_tap. The send tap uses the LT layout and
+// carries the same LT_BLOCK as the master tap. It is already at send level, scaled by the applied crossfader.
+#define LI_MAGIC_VALUE 0x4c534e44
+#define LI_WORDS 68
+#define LI_MAGIC 0
+#define LI_BLOCK 2
+#define LI_LEFT 4
+#define LI_RIGHT 36
+#define LI_BANK_BYTES 0x00800000
 // The wet mailbox: a send effect's output that the loop effect adds behind its crossfader, at the master stage's gain after
 // its sum, in the same block (the send effects run before the master stage, the loop effect after it). One writer a word:
 // the send effect writes the head, LW_SEQ and the samples, the loop effect LW_TAKEN. LW_SEQ counts the blocks the send effect

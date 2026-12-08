@@ -129,5 +129,21 @@
 #define OL_WAVE_LAST 71
 #define OL_WAVE_EDGE 72
 #define OL_WAVE_PART 73
-#define OL_STATE_WORDS 74
-#define OL_STATE_BYTES 296
+// PRISM's selected send follows the master loop's rolling and preserved frame indices.
+#define OL_SEND0 74
+#define OL_SEND1 75
+#define OL_SEND_VALID 76
+#define OL_SEND_SILENT 77
+#define OL_SEND_PRE 78
+#define OL_SEND_NOW 79
+#define OL_SEND_SET 80
+// The send pass borrows the mix state and restores it before the master pass.
+#define OL_MAIN_BUF0 81
+#define OL_MAIN_BUF1 82
+#define OL_MAIN_SILENT 83
+#define OL_MAIN_PRE 84
+#define OL_MAIN_JUMP 85
+#define OL_MAIN_OLD 86
+#define OL_MAIN_TF 87
+#define OL_STATE_WORDS 88
+#define OL_STATE_BYTES 352

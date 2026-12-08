@@ -2,7 +2,10 @@
 // core/loop-storage (a test sets their bytes and frames) with its tap and wet mailbox, the position record of
 // core/pattern-position, the status mailbox of core/loop-control, and the master stage's volume ramp (a test sets it).
 .SECTION/PM seg_pmco;
-    NOP;
+.GLOBAL _loop_send_base;
+_loop_send_base:
+    R0 = 0x98a2b9c8;
+    RTS;
 .SECTION/DM seg_dmda;
 .GLOBAL _loop_buffer_info;
 .VAR _loop_buffer_info = 0x4c425546;
@@ -24,3 +27,5 @@
 .PKDATA _loop_ui_status, 64;
 .PKDATA _loop_tap, 272;
 .PKDATA _loop_wet, 272;
+.PKDATA _loop_send, 272;
+.PKDATA _loop_send_tap, 272;

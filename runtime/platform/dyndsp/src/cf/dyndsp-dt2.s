@@ -102,6 +102,9 @@ dyndsp_info:
     DSP_IMPORT _loop_ui_status
     DSP_IMPORT _loop_tap
     DSP_IMPORT _loop_wet
+    DSP_IMPORT _loop_send_base
+    DSP_IMPORT _loop_send
+    DSP_IMPORT _loop_send_tap
     | The master stage's volume ramp (the loop effect adds the phrase effect's output at the master's gain): its start and its step a sample.
     DSP_IMPORT _fw_master_gain
     DSP_IMPORT _fw_master_step

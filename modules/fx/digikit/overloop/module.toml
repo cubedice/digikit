@@ -24,7 +24,7 @@ dsp = "bl"
 
 [[object]]
 path = "build/overloop-dsp.dko.json"
-sources = ["src/dsp/overloop.s"]
+sources = ["src/dsp/overloop.s", "src/dsp/send.s"]
 place = "dsp.l2"
 devices = ["dt2"]
 
@@ -46,6 +46,6 @@ rig_skip = "reads core/loop-storage and core/pattern-position data the rig does 
 "machines.param_rows" = 0
 "machines.page_rows" = 0
 "core.arena" = 436
-"fx.cost" = 5454
+"fx.cost" = 9169
 "fx.param_rows" = 5
 "fx.send_rows" = 0

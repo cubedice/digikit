@@ -7,7 +7,7 @@ role = "adapter"
 type = "framework"
 author = "digikit"
 status = "experimental"
-summary = "Reserves 24 MiB of DT2 1.17 sample memory: the existing 8 MiB loop buffer and two independent 8 MiB phrase banks; the sample pool is 376 MiB."
+summary = "Reserves the loop and phrase buffers in DT2 1.17 sample memory, plus two send buffers when phrase control is linked."
 requires = []
 conflicts = []
 ports = ["dt2-1.17"]
@@ -20,6 +20,7 @@ path = "build/loop-storage-dsp.dko.json"
 sources = ["src/dsp/loop_storage.s"]
 place = "dsp.l2"
 devices = ["dt2"]
+optional = ["_phrase_control_info", "_relay_storage_info"]
 
 # cf.main is the resolver's built-in anchor for a pinned firmware. Its full
 # SHA-256 is checked before any write. DT2 1.17 MAIN:
@@ -28,13 +29,14 @@ devices = ["dt2"]
 # These six operands are allocator capacity/end operands. The preview region
 # begins at CF sample offset 0x19000400 and is deliberately left where stock
 # puts it. See README.md and pk_loop_storage_proof.py for coordinate mapping.
+# The send buffers take 16 MiB below the other leases when phrase control is linked.
 
 # Nonempty free-space getter: end of allocatable sample offsets.
 [[op]]
 op = "write"
 anchor = "cf.main"
 offset = 0x1536e2
-value = "0x17800400 - 0x02000000 * defined(_relay_storage_info)"
+value = "0x17800400 - 0x02000000 * defined(_relay_storage_info) - 0x01000000 * defined(_phrase_control_info)"
 width = 4
 
 # Empty free-space getter.
@@ -42,7 +44,7 @@ width = 4
 op = "write"
 anchor = "cf.main"
 offset = 0x1536f2
-value = "0x17800000 - 0x02000000 * defined(_relay_storage_info)"
+value = "0x17800000 - 0x02000000 * defined(_relay_storage_info) - 0x01000000 * defined(_phrase_control_info)"
 width = 4
 
 # Total-capacity getter.
@@ -50,7 +52,7 @@ width = 4
 op = "write"
 anchor = "cf.main"
 offset = 0x1536fc
-value = "0x17800000 - 0x02000000 * defined(_relay_storage_info)"
+value = "0x17800000 - 0x02000000 * defined(_relay_storage_info) - 0x01000000 * defined(_phrase_control_info)"
 width = 4
 
 # Allocation at the end of a nonempty pool (also used by preflight).
@@ -58,7 +60,7 @@ width = 4
 op = "write"
 anchor = "cf.main"
 offset = 0x15430c
-value = "0x17800400 - 0x02000000 * defined(_relay_storage_info)"
+value = "0x17800400 - 0x02000000 * defined(_relay_storage_info) - 0x01000000 * defined(_phrase_control_info)"
 width = 4
 
 # Preflight for the first allocation.
@@ -66,7 +68,7 @@ width = 4
 op = "write"
 anchor = "cf.main"
 offset = 0x154364
-value = "0x17800000 - 0x02000000 * defined(_relay_storage_info)"
+value = "0x17800000 - 0x02000000 * defined(_relay_storage_info) - 0x01000000 * defined(_phrase_control_info)"
 width = 4
 
 # The loader's first allocation.
@@ -74,7 +76,7 @@ width = 4
 op = "write"
 anchor = "cf.main"
 offset = 0x1546ec
-value = "0x17800000 - 0x02000000 * defined(_relay_storage_info)"
+value = "0x17800000 - 0x02000000 * defined(_relay_storage_info) - 0x01000000 * defined(_phrase_control_info)"
 width = 4
 
 [[claim]]

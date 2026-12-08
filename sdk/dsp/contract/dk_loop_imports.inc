@@ -11,6 +11,12 @@
 .EXTERN _loop_tap;
 .EXTERN _loop_wet;
 
+// _loop_send_base returns the first send bank in R0, with the second LI_BANK_BYTES higher. R0 is 0 if the banks are
+// absent. The function clobbers only R0, R1 and flags. _loop_send uses the LI layout; _loop_send_tap uses LT.
+.EXTERN _loop_send_base;
+.EXTERN _loop_send;
+.EXTERN _loop_send_tap;
+
 // The master stage's volume ramp (DTII 1.17, anchors of ports/fw/dsp/master.toml through core/dyndsp's import table): the
 // gain the master function gives the first sample of this block, and its step a sample (the gain before sample k is the
 // start plus k steps). Read-only; the master function writes them once a block, before the effects of the master chain run.

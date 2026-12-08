@@ -21,15 +21,20 @@ def stock_main():
     return proof.main_image(firmware)
 
 
-def patched_from_manifest(stock, relay=False):
+def patched_from_manifest(stock, relay=False, prism=False):
     manifest = tomllib.loads((MODULE / "module.toml").read_text(encoding="utf-8"))
     patched = bytearray(stock)
     for op in manifest["op"]:
         assert op["op"] == "write" and op["anchor"] == "cf.main"
         assert op["width"] == 4
-        base, adjustment = op["value"].split(" - ")
-        assert adjustment == "0x02000000 * defined(_relay_storage_info)"
-        limit = int(base, 16) - (proof.RELAY_BYTES if relay else 0)
+        base, *adjustments = op["value"].split(" - ")
+        assert adjustments == [
+            "0x02000000 * defined(_relay_storage_info)",
+            "0x01000000 * defined(_phrase_control_info)",
+        ]
+        limit = (
+            int(base, 16) - (0x02000000 if relay else 0) - (0x01000000 if prism else 0)
+        )
         struct.pack_into(">I", patched, op["offset"], limit)
     return bytes(patched)
 
@@ -57,15 +62,18 @@ def test_sample_offset_bias_and_preview_boundary():
 
 
 @pytest.mark.integration
-def test_manifest_changes_only_reviewed_six_operands(stock_main):
+@pytest.mark.parametrize(
+    "relay, prism", [(False, False), (True, False), (False, True), (True, True)]
+)
+def test_manifest_changes_only_reviewed_six_operands(stock_main, relay, prism):
     manifest = tomllib.loads((MODULE / "module.toml").read_text(encoding="utf-8"))
     assert manifest["module"]["ports"] == ["dt2-1.17"]
     assert len(manifest["op"]) == 6
     assert {proof.MAIN_BASE + op["offset"] for op in manifest["op"]} == set(
         proof.PATCH_SITES
     )
-    patched = patched_from_manifest(stock_main)
-    proof.audit_main(stock_main, patched)
+    patched = patched_from_manifest(stock_main, relay, prism)
+    proof.audit_main(stock_main, patched, relay=relay, prism=prism)
     for address in proof.EXCLUDED_SITES:
         offset = address - proof.MAIN_BASE
         assert patched[offset : offset + 4] == stock_main[offset : offset + 4]

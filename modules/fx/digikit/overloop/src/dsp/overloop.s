@@ -35,9 +35,15 @@
 
 .SECTION/PM seg_pmco;
 .GLOBAL _bl_process;
+.GLOBAL _ol_mix_block;
 .EXTERN _loop_buffer_info;
 .EXTERN _phrase_storage_info;
 .EXTERN _pattern_position_info;
+.EXTERN _ol_send_init;
+.EXTERN _ol_send_check;
+.EXTERN _ol_send_mix;
+.EXTERN _ol_send_record;
+.EXTERN _ol_send_preserve;
 
 _bl_process:
     I5 = R4;
@@ -118,6 +124,7 @@ _bl_process:
     R0 = 1;
     DM(OL_INIT,I5) = R0;
     CALL _ol_count_on;
+    CALL _ol_send_init;
     JUMP _ol_controls;
 _ol_same:
     R0 = DM(OL_N,I5);
@@ -148,6 +155,7 @@ _ol_moved_clear: DM(I4,M6) = R0;
     DM(OL_WAVE_MIN_R,I5) = R0; DM(OL_WAVE_MAX_R,I5) = R0;
     DM(OL_WAVE_LAST,I5) = R0;
     CALL _ol_count_on;
+    CALL _ol_send_init;
 
     // ---- The controls. The counters come as floats 0 .. 127; a change of ARM arms or disarms, a change of DROP drops.
 _ol_controls:
@@ -201,6 +209,7 @@ _ol_ctl_store:
     // ---- The position. A boundary is known to the block: it begins with the block whose record counts it, as the
     // notes of that step do.
 _ol_track:
+    CALL _ol_send_check;
     I4 = _pattern_position_info;
     R0 = DM(0,I4);
     R1 = 0x50504f53;
@@ -510,15 +519,6 @@ _ol_xfad_finite:
 
 _ol_audio:
     DM(OL_TARGET,I5) = R14;
-    I0 = DM(OL_IN,I5);
-    R0 = I0;
-    R1 = 128;
-    R0 = R0 + R1;
-    I1 = R0;
-    I2 = DM(OL_OUT,I5);
-    R0 = I2;
-    R0 = R0 + R1;
-    I3 = R0;
     R0 = DM(OL_LOOP,I5);
     R0 = PASS R0;
     IF EQ JUMP _ol_live;
@@ -549,6 +549,8 @@ _ol_live:
 _ol_tap_clear: DM(I4,M6) = R0;
     DM(OL_TAP_SET,I5) = R0;
 _ol_live_record:
+    CALL _ol_send_record;
+    CALL _ol_master_pointers;
     // Write the input to both the output and the tape in the same pass.
     CALL _ol_record_buffer;
     LCNTR = DK_BLOCK, DO _ol_live_end UNTIL LCE;
@@ -563,7 +565,39 @@ _ol_live_end: F12 = MAX(F12,F8), DM(I4,M6) = R4;
     // ---- A loop is held. R5 the phase, R6 the loop's frames, R7 the buffer's frames, R15 the crossfader, R14 its
     // target, R13 its step a frame (1/256), R12 the tap's next word, R11 the transport fade direction (-1, 0, +1).
 _ol_mix:
+    R0 = DM(OL_SEND_NOW,I5);
+    R0 = PASS R0;
+    IF EQ JUMP _ol_master_mix;
+    R0 = DM(OL_GAIN,I5);
+    R0 = R0 OR R14;
+    R0 = PASS R0;
+    IF EQ JUMP _ol_mix_send_dry;
+    CALL _ol_send_mix;
+    JUMP _ol_master_mix;
+_ol_mix_send_dry:
+    CALL _ol_send_record;
+_ol_master_mix:
+    CALL _ol_master_pointers;
     CALL _ol_tap_gain;
+    R12 = _loop_tap;
+    CALL _ol_mix_block;
+    DM(OL_PHASE,I5) = R5;
+    DM(OL_GAIN,I5) = R15;
+    R0 = 1;
+    DM(OL_TAP_SET,I5) = R0;
+    // a dropped loop is gone when the crossfader has reached LIVE
+    R0 = DM(OL_DROP,I5);
+    R0 = PASS R0;
+    IF EQ JUMP _ol_record;
+    R0 = 0;
+    COMP(F15,F0);
+    IF NE JUMP _ol_record;
+    CALL _ol_gone;
+    JUMP _ol_record;
+
+// I0/I1 are the input, I2/I3 the output, R12 the tap's header. Both calls advance the same mix and transport ramps.
+// The master caller commits the phase and gain left in R5/R15; the send caller uses the same starting state.
+_ol_mix_block:
     R15 = DM(OL_GAIN,I5);
     R13 = 0x3b800000;
     // The target is fixed for this block. Once the remaining distance fits in
@@ -587,7 +621,6 @@ _ol_transport_target:
     R6 = DM(OL_L,I5);
     R7 = DM(OL_N,I5);
     M2 = R7;
-    R12 = _loop_tap;
     R0 = LT_LEFT * 4;
     R12 = R12 + R0;
     R0 = DM(OL_X,I5);
@@ -752,18 +785,7 @@ _ol_out:
         R0 = R5 - R6;
         IF GE R5 = PASS R0;
 _ol_mix_end: DM(I3,M6) = R10;
-    DM(OL_PHASE,I5) = R5;
-    DM(OL_GAIN,I5) = R15;
-    R0 = 1;
-    DM(OL_TAP_SET,I5) = R0;
-    // a dropped loop is gone when the crossfader has reached LIVE
-    R0 = DM(OL_DROP,I5);
-    R0 = PASS R0;
-    IF EQ JUMP _ol_record;
-    R0 = 0;
-    COMP(F15,F0);
-    IF NE JUMP _ol_record;
-    CALL _ol_gone;
+    RTS;
 
     // ---- What was heard goes to the rolling record. Its next frame is a whole number of blocks, so a block never wraps.
 _ol_record:
@@ -803,6 +825,14 @@ _ol_record_advance:
     DM(OL_WAVE_MIN_L,I5) = R9; DM(OL_WAVE_MAX_L,I5) = R9;
     DM(OL_WAVE_MIN_R,I5) = R9; DM(OL_WAVE_MAX_R,I5) = R9;
 _ol_wave_ready:
+    R0 = DM(OL_SEND_VALID,I5);
+    R1 = DK_BLOCK;
+    R0 = R0 + R1;
+    R0 = MIN(R0,R7);
+    R1 = DM(OL_SEND_NOW,I5);
+    R1 = PASS R1;
+    IF EQ R0 = R0 - R0;
+    DM(OL_SEND_VALID,I5) = R0;
 
     // ---- The send effect's output (the wet mailbox), behind the crossfader and after the record: what the master stage
     // would have made of it, its +10 dB and its volume ramp sample by sample (the gain before sample k is the ramp's start
@@ -854,6 +884,20 @@ _ol_publish:
     R1 = LSHIFT R1 BY LT_COUNT_SHIFT;
     R0 = R0 OR R1;
     DM(LT_FLAGS,I4) = R0;
+    R0 = DM(OL_SEND0,I5);
+    R0 = PASS R0;
+    IF EQ JUMP _ol_status;
+    I4 = _loop_send_tap;
+    R0 = LT_MAGIC_VALUE;
+    DM(LT_MAGIC,I4) = R0;
+    R0 = LT_VERSION_VALUE;
+    DM(LT_VERSION,I4) = R0;
+    R0 = DM(OL_BLOCK,I5);
+    DM(LT_BLOCK,I4) = R0;
+    R0 = DM(OL_SEND_SET,I5);
+    R0 = R0 OR R1;
+    DM(LT_FLAGS,I4) = R0;
+_ol_status:
     I4 = _loop_ui_status;
     R0 = LS_MAGIC_VALUE;
     DM(LS_MAGIC,I4) = R0;
@@ -1042,6 +1086,18 @@ _ol_preserve:
         R4 = DM(I0,M6);
         DM(M2,I1) = R8;
 _ol_preserve_end: DM(I1,M6) = R4;
+    JUMP _ol_send_preserve;
+
+_ol_master_pointers:
+    I0 = DM(OL_IN,I5);
+    R0 = I0;
+    R1 = DK_BLOCK * 4;
+    R0 = R0 + R1;
+    I1 = R0;
+    I2 = DM(OL_OUT,I5);
+    R0 = I2;
+    R0 = R0 + R1;
+    I3 = R0;
     RTS;
 
 // Locate the next tape block and fetch its rolling waveform extrema. The stereo audio pointers I0–I3 are kept.
@@ -1235,6 +1291,18 @@ _ol_capture_base:
 _ol_capture_seam:
     DM(OL_PRE,I5) = R2;
     DM(OL_COPY_FLOOR,I5) = R3;
+    R6 = DM(OL_SEND_VALID,I5);
+    R0 = R5 - R6;
+    R1 = 0;
+    R0 = MAX(R0,R1);
+    DM(OL_SEND_SILENT,I5) = R0;
+    R0 = DM(OL_X,I5);
+    R0 = R0 + R5;
+    R2 = 0;
+    R1 = 1;
+    COMP(R6,R0);
+    IF GE R2 = PASS R1;
+    DM(OL_SEND_PRE,I5) = R2;
     R0 = DM(OL_LEN,I5);
     DM(OL_STEPS,I5) = R0;
     R0 = DM(OL_COUNT,I5);

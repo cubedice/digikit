@@ -491,24 +491,31 @@ export class PrismRig {
     return (await this.fx.peek(this.fx.built.data._loop_wet!, LOOP.LW_WORDS!)).map((w) => w ?? 0);
   }
 
+  /** The live send before PRISM replaces its input with the loop. */
+  async sendWords(): Promise<number[]> {
+    return (await this.fx.peek(this.fx.built.data._loop_send!, LOOP.LI_WORDS!)).map((w) => w ?? 0);
+  }
+
   /** Write one word of the tap or the wet mailbox (a case that writes what the loop effect would). */
   pokeTap(word: number, value: number): void {
     this.fx.poke(this.fx.built.data._loop_tap! + 4 * word, value);
   }
 
-  /** What a real loop effect left after its block: its tap (LT_WORDS words) and its count LW_TAKEN (with `loop` undefined). */
-  pokeLoop(tap: readonly number[], taken: number): void {
+  /** What Overloop published in its last block: the master and selected-send taps and its count LW_TAKEN. */
+  pokeLoop(tap: readonly number[], sendTap: readonly number[], taken: number): void {
     tap.forEach((w, k) => this.fx.poke(this.fx.built.data._loop_tap! + 4 * k, w >>> 0));
+    sendTap.forEach((w, k) => this.fx.poke(this.fx.built.data._loop_send_tap! + 4 * k, w >>> 0));
     this.fx.poke(this.fx.built.data._loop_wet! + 4 * LOOP.LW_TAKEN!, taken >>> 0);
   }
 
-  /** The module's code may store to its output block, its state and data, its bank, and the wet mailbox but its LW_TAKEN; never to the mailbox it reads, the descriptor or the tap. */
+  /** PRISM owns its output, memory and bank, the raw send mailbox, and the wet mailbox except for LW_TAKEN. */
   private checkStores(stores: [pc: number, address: number, width: number][], where: string): void {
     const built = this.fx.built;
     const readOnly = [
       { address: built.data._phrase_control_info!, bytes: 256 },
       { address: built.data._phrase_storage_info!, bytes: 24 },
       { address: built.data._loop_tap!, bytes: 4 * LOOP.LT_WORDS! },
+      { address: built.data._loop_send_tap!, bytes: 4 * LOOP.LT_WORDS! },
       { address: built.data._loop_wet! + 4 * LOOP.LW_TAKEN!, bytes: 4 },
     ];
     // the state lies in the rig's auto-state area: a store there stays inside the descriptor's state_bytes
@@ -516,6 +523,7 @@ export class PrismRig {
     const autoStates = { address: state.address, bytes: 4 * 4096 };
     const own = [
       { address: built.data._fx_scratch!, bytes: 256 },
+      { address: built.data._loop_send!, bytes: 4 * LOOP.LI_WORDS! },
       // the wet mailbox's head, LW_SEQ and the samples: everything but LW_TAKEN
       { address: built.data._loop_wet!, bytes: 4 * LOOP.LW_TAKEN! },
       { address: built.data._loop_wet! + 4 * LOOP.LW_LEFT!, bytes: 4 * (LOOP.LW_WORDS! - LOOP.LW_LEFT!) },

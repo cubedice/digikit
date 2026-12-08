@@ -219,11 +219,11 @@ describe('PRISM repeater engine: the active path is pinned', () => {
       expect(alone).toBeGreaterThan(1000);
       if ('halo' in controls) {
         expect(alone, 'steady HALO on the FX return').toBeLessThanOrEqual(7425);
-        expect(withLoop, 'steady HALO into Overloop').toBeLessThanOrEqual(7655);
+        expect(withLoop, 'steady HALO into Overloop with the selected send copy').toBeLessThanOrEqual(7795);
       }
       if ('colr' in controls) {
         expect(alone, 'steady forward drift on the FX return').toBeLessThanOrEqual(4900);
-        expect(withLoop, 'steady forward drift into Overloop').toBeLessThanOrEqual(5130);
+        expect(withLoop, 'steady forward drift into Overloop with the selected send copy').toBeLessThanOrEqual(5270);
       }
       rows.push(`${name} ${alone} (into the loop effect ${withLoop})`);
     }

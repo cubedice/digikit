@@ -10,7 +10,8 @@
 //   loop (loop.s)       output = wet * MIX; feedback = limit(wet * gain); the tape takes input + feedback
 //   late (halo.s)       a damped stereo reverb added to the wet output, after the tape write
 //
-// Before the plan, the input (this file): the tracks' send bus (INPT LIVE) or the loop effect's tap (INPT LOOP), crossfaded.
+// Before the plan, the input (this file): the tracks' send bus (INPT LIVE) or the loop effect's selected-send tap
+// (INPT LOOP), crossfaded. Overloop records a copy of the original send before the repeater mixes or rests.
 // After the loop, the route (this file): while the loop effect runs, the output goes to the wet mailbox, which the loop
 // effect adds behind its crossfader in the same block, instead of the FX return (dk_loop.inc).
 //
@@ -44,6 +45,12 @@ _prism_process:
     DM(PS_OUTPUT,I5) = R0;
     R0 = DM(DK_FX_IN_W_BLOCK,I4);
     DM(PS_BLOCK,I5) = R0;
+    I4 = _loop_wet;
+    R0 = DM(LW_TAKEN,I4);
+    R1 = DM(PS_SEND_SEEN,I5);
+    DM(PS_SEND_SEEN,I5) = R0;
+    COMP(R0,R1);
+    IF NE CALL _prism_capture_send;
     I4 = _phrase_control_info;
     R0 = DM(PH_C_MAGIC / 4,I4);
     R1 = PH_CONTROL_MAGIC;
@@ -213,6 +220,30 @@ _prism_awake:
     R0 = DK_FX_OK;
     JUMP (M13,I13);
 
+// The send framework runs before Overloop in this DSP block. Copy the original 32 left then 32 right words, including
+// silence, before the delay engine checks its link or changes PS_INPUT. Publish the stamp and magic after the
+// samples, so a skipped callback cannot supply stale audio. Uses R0 to R3, I0, I1 and I4.
+_prism_capture_send:
+    I0 = DM(PS_INPUT,I5);
+    R0 = _loop_send;
+    I4 = R0;
+    I1 = R0;
+    MODIFY(I1,LI_LEFT) (NW);
+    LCNTR = DK_FX_BLOCK / 4, DO _prism_send_copy UNTIL LCE;
+        R0 = DM(I0,M6);
+        R1 = DM(I0,M6);
+        R2 = DM(I0,M6);
+        R3 = DM(I0,M6);
+        DM(I1,M6) = R0;
+        DM(I1,M6) = R1;
+        DM(I1,M6) = R2;
+_prism_send_copy: DM(I1,M6) = R3;
+    R0 = DM(PS_BLOCK,I5);
+    DM(LI_BLOCK,I4) = R0;
+    R0 = LI_MAGIC_VALUE;
+    DM(LI_MAGIC,I4) = R0;
+    RTS;
+
 _prism_new_owner:
     R0 = PH_ERROR_LINK;
     JUMP _prism_fault;
@@ -244,7 +275,8 @@ _prism_silent: DM(I0,M6) = R0;
 // 1 by PRISM_SWITCH_STEP a sample: input = send * (1 - w) + tap * PRISM_LOOP_TRIM * w, w = c c (3 - 2 c), written to PS_IN,
 // which the tape then takes. While c is 0 and stays 0 the send bus is the input as it is. Uses R0 to R5, R8 to R13, I0 to I4.
 // Two parts. _pi_head: what the loop effect does and where the switch stands, every block; it leaves R4 (the loop feeds the
-// input), R12 (the switch's target, the bits of 0.0 or 1.0) and R13 (where it stands) to _pi_mix, which makes the input.
+// input), R5 (the selected tap's address), R12 (the switch's target, the bits of 0.0 or 1.0) and R13 (where it stands)
+// to _pi_mix, which makes the input.
 _pi_head:
     I4 = _loop_wet;
     R0 = DM(LW_TAKEN,I4);
@@ -259,9 +291,10 @@ _pi_head:
     IF NE R2 = R2 - R2;
     DM(PS_ALIVE,I5) = R2;
     R4 = 0;
+    R5 = _loop_tap;
     R2 = PASS R2;
     IF EQ JUMP _pi_feed;
-    I4 = _loop_tap;
+    I4 = R5;
     R0 = DM(LT_MAGIC,I4);
     R1 = LT_MAGIC_VALUE;
     COMP(R0,R1);
@@ -282,13 +315,37 @@ _pi_head:
     R4 = PASS R4;
     IF EQ JUMP _pi_feed;
     R1 = PASS R1;
-    IF EQ JUMP _pi_feed;
+    IF EQ JUMP _pi_selected_tap;
     COMP(R0,R1);
-    IF EQ JUMP _pi_feed;
+    IF EQ JUMP _pi_selected_tap;
     R0 = PRISM_AUTO_BLOCKS;
     DM(PS_AUTO,I5) = R0;
     R0 = 0x3f800000;
     DM(PS_INPT,I5) = R0;
+_pi_selected_tap:
+    // Keep the master tap for older Overloop engines. A current selected-send tap can be silent: its flag then
+    // suppresses the loop input without letting the legacy master mix through. The loop count above still drives INPT.
+    R2 = DM(LT_BLOCK,I4);
+    I4 = _loop_send_tap;
+    R0 = DM(LT_MAGIC,I4);
+    R1 = LT_MAGIC_VALUE;
+    COMP(R0,R1);
+    IF NE JUMP _pi_feed;
+    R0 = DM(LT_VERSION,I4);
+    R1 = LT_VERSION_VALUE;
+    COMP(R0,R1);
+    IF NE JUMP _pi_feed;
+    R0 = DM(LT_BLOCK,I4);
+    COMP(R0,R2);
+    IF NE JUMP _pi_feed;
+    R5 = I4;
+    R0 = DM(LT_FLAGS,I4);
+    R1 = LT_AUDIBLE;
+    R4 = R0 AND R1;
+    // The producer may leave old samples in a silent tap. Read zeros so even stale nonfinite samples stay out.
+    R1 = _prism_zero_tap;
+    R4 = PASS R4;
+    IF EQ R5 = PASS R1;
 _pi_feed:
     DM(PS_FEED,I5) = R4;
     // the switch's target (R12): LOOP when INPT says so, or for a while after a new loop until it does; where it stands (R13)
@@ -324,7 +381,7 @@ _pi_mix:
     IF EQ R11 = R11 - R11;
     R8 = 0x3f800000;
     I0 = DM(PS_INPUT,I5);
-    I2 = _loop_tap;
+    I2 = R5;
     MODIFY(I2,LT_LEFT) (NW);
     R0 = I5;
     R1 = PS_IN * 4;
@@ -540,7 +597,8 @@ _prism_settle:
 _ps_key: DM(I1,M6) = R0;
     RTS;
 
-// A block at rest. From _pi_head: R4 the loop feeds the input, R12 the switch's target, R13 where it stands; kept for
+// A block at rest. From _pi_head: R4 the loop feeds the input, R5 the selected tap, R12 the switch's target,
+// R13 where it stands; kept for
 // _pi_mix when the block runs after all. Uses R0 to R3, R10, I0 to I4.
 _prism_rest:
     R0 = I5;
@@ -567,10 +625,8 @@ _rs_key: R2 = R2 OR R0;
     IF EQ JUMP _rs_scan;
     R4 = PASS R4;
     IF EQ JUMP _rs_silent;
-    R0 = _loop_tap;
-    R1 = LT_LEFT * 4;
-    R0 = R0 + R1;
-    I0 = R0;
+    I0 = R5;
+    MODIFY(I0,LT_LEFT) (NW);
 _rs_scan:
     R2 = 0;
     R0 = DM(I0,M6);
@@ -1210,6 +1266,7 @@ _prism_status_clear: DM(I3,M6) = R0;
     RTS;
 
 .SECTION/DM seg_dmda;
+.VAR _prism_zero_tap[LT_WORDS];
 .GLOBAL _prism_desc;
 .VAR _prism_desc = DK_FX_MAGIC;
 .VAR _prism_desc1 = DK_FX_V1;

@@ -10,6 +10,9 @@ Steps 1 to 4 of [the redesign](../../../../docs/plans/prism-overloop-redesign.md
 crossfader and gives PRISM the loop ([finding 361](../../../../docs/findings/361-prism-loop-input-and-return.md)). Digitakt II
 OS 1.17, proven on the SHARC-only rig and on the emulated device. Nothing ran on hardware, and nobody has listened.
 
+With PRISM active, Overloop records its selected track send alongside the master mix. Both captures follow the same
+playhead and crossfader. The master loop plays the whole mix, and PRISM's LOOP input plays the recorded send.
+
 ## Playing it
 
 FUNC + FX opens the FX pages; Overloop's is one of them.
@@ -71,8 +74,9 @@ any more: the kit loads as any kit does and changes nothing in Overloop.
  input (the master mix) ──┬──────────────────────────────► x (1 - XFAD) ──┐
                           │                                               ├──► rolling record
                           │        loop ──► seam ──► x XFAD ──────────────┘          │
-                          │                              └──► tap (PRISM's input)    ├──► output
+                          │                                                         ├──► output
  PRISM's output (the wet mailbox) ──► x +10 dB x the master volume ramp ─────────────┘
+ PRISM's selected tracks ──► selected send recording ──► same loop phase and XFAD ──► PRISM's LOOP input
 ```
 
 - **Two buffers** of 1,032,192 frames (21.5 s) from `core/loop-storage`: its loop lease and the second phrase bank
@@ -105,15 +109,16 @@ any more: the kit loads as any kit does and changes nothing in Overloop.
   sample by sample; the ramp is read from two words of the stock master, anchors `dsp.master.value.volume_ramp.*`). PRISM
   is heard in full at every crossfader position, and the loop never holds PRISM's echoes. The master's compressor,
   overdrive and clip do not act on it. Without this engine PRISM goes to the FX return as before.
-- **The tap** is the loop times the crossfader, divided by the master's gain at the block's end (at most 1024 times): the
-  loop at the level of the mix before the master stage. PRISM reads it in the next block, and the loop count in its flags.
+- **PRISM's input** is the recorded selected send times the crossfader. Its recording follows the same transport, seam,
+  and re-arm behavior as the master recording. PRISM reads the tap and loop count in the next block.
 - **The controls** are held by `core/loop-control`, outside the kit; the fx service hands them to the engine as the
   parameter words of the effect's row. The engine publishes its status there; the tap and the wet mailbox are
   `core/loop-storage`'s, which PRISM also requires (`sdk/dsp/contract/dk_loop.inc`). A new engine goes on counting loops
   from its status, so a loop taken after a restart always has a new count.
 - **The page** is `core/loop-display`.
 
-Sources: `src/dsp/overloop.s` (the engine), `src/overloop.h` (its state and the constants that can be tuned),
+Sources: `src/dsp/overloop.s` (the engine), `src/dsp/send.s` (the selected send recording),
+`src/overloop.h` (the state and the constants that can be tuned),
 `src/module.c` (the effect's declaration).
 
 ## Verification
