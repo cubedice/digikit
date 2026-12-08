@@ -6,8 +6,8 @@
 #define DK_TRACK_KEYBOARD_SEAM_H
 #include <stdint.h>
 #define TK_SEAM_MAGIC 0x544b5331u
-#define TK_SEAM_VERSION 16u
-#define TK_SEAM_WORDS 110u
+#define TK_SEAM_VERSION 17u
+#define TK_SEAM_WORDS 111u
 #define TKX_tk_defaults 3u
 #define TKX_tk_track_defaults 4u
 #define TKX_tk_rate_division 5u
@@ -101,20 +101,21 @@
 #define TKX_tk_pattern_boundary 93u
 #define TKX_tk_valid_tempo 94u
 #define TKX_tk_tick 95u
-#define TKX_cp_valid 96u
-#define TKX_ilp_event_pair 97u
-#define TKX_instrument_lock_source 98u
-#define TKX_instrument_locked_sound 99u
-#define TKX_instrument_src_track_keyboard 100u
-#define TKX_instrument_track_keyboard_lanes 101u
-#define TKX_instrument_track_keyboard_legacy 102u
-#define TKX_instrument_track_keyboard_locked_note 103u
-#define TKX_instrument_track_keyboard_controller 104u
-#define TKX_instrument_track_owned 105u
-#define TKX_rtm_is_type 106u
-#define TKX_ip_glide_live_event 107u
-#define TKX_pp_position 108u
-#define TKX_tk_trig_draw 109u
+#define TKX_tk_press_tone 96u
+#define TKX_cp_valid 97u
+#define TKX_ilp_event_pair 98u
+#define TKX_instrument_lock_source 99u
+#define TKX_instrument_locked_sound 100u
+#define TKX_instrument_src_track_keyboard 101u
+#define TKX_instrument_track_keyboard_lanes 102u
+#define TKX_instrument_track_keyboard_legacy 103u
+#define TKX_instrument_track_keyboard_locked_note 104u
+#define TKX_instrument_track_keyboard_controller 105u
+#define TKX_instrument_track_owned 106u
+#define TKX_rtm_is_type 107u
+#define TKX_ip_glide_live_event 108u
+#define TKX_pp_position 109u
+#define TKX_tk_trig_draw 110u
 #ifdef DK_SERVICE
 extern volatile uint32_t tk_img[TK_SEAM_WORDS];
 #define TK_HAVE(f) (tk_img[TKX_##f] != 0)

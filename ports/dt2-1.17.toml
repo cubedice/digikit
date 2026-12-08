@@ -5247,6 +5247,16 @@ mark = "D"
 rule = "fw/track-keys:cf_window_hash"
 
 [[anchor]]
+name = "cf.track_keys.fn.keyboard_fold"
+cpu = "cf"
+kind = "code"
+addr = 0x40055772
+len = 6
+sha256 = "3b0c5c01811e577f38afbb5e5c9634a2547243f68da55fa858a49b3b7aa2d31a"
+mark = "D"
+rule = "fw/track-keys:cf_window_hash"
+
+[[anchor]]
 name = "cf.track_keys.fn.keyboard_octave"
 cpu = "cf"
 kind = "code"

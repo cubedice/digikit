@@ -59,10 +59,11 @@ static void start_event(TkState *s, TkVoice *voice, TkNoteEvent event)
 }
 
 static bool live_input(const TkState *s);
+static const TkKey *chord_root(const TkState *s, bool live);
 
-static bool split_chord(const TkState *s, bool live)
+static bool split_chord(const TkState *s, bool live, const TkKey *root)
 {
-    return live ? s->params.chord == TK_CHORD_BUILD
+    return live ? s->params.chord == TK_CHORD_BUILD && root && !root->tone
                 : (s->seed.change_count || s->seed.previous_step || s->seed.next_step) &&
                       s->params.chord == TK_CHORD_USER;
 }
@@ -74,11 +75,14 @@ static void start(TkState *s, TkVoice *voice, TkPitch pitch, uint8_t lane)
                          .glide_ticket = pitch.glide_ticket,
                          .lane = lane,
                          .on = 1,
-                         .independent_chord = lane == TK_DIRECT && split_chord(s, live_input(s)),
                          .lanes = s->params.poly | s->params.arp << 1};
-    if (lane == TK_DIRECT && s->direct_copies) {
-        event.copies = s->direct_copies;
-        memcpy(event.intervals, s->direct_intervals, sizeof event.intervals);
+    if (lane == TK_DIRECT) {
+        bool live = live_input(s);
+        event.independent_chord = split_chord(s, live, live ? chord_root(s, true) : NULL);
+        if (s->direct_copies) {
+            event.copies = s->direct_copies;
+            memcpy(event.intervals, s->direct_intervals, sizeof event.intervals);
+        }
     }
     start_event(s, voice, event);
 }
@@ -126,6 +130,19 @@ static bool live_input(const TkState *s)
 static bool selected(TkKey key, bool live)
 {
     return (key.source != TK_SEQUENCER) == live;
+}
+
+/* The latest eligible press selects either a full chord or the folded note pool.
+ * Keys of the other kind keep their owners and resume when the newer kind ends. */
+static const TkKey *chord_root(const TkState *s, bool live)
+{
+    if (s->params.chord != TK_CHORD_PLAY)
+        for (uint8_t i = s->key_count; i > 0; --i) {
+            const TkKey *key = &s->keys[i - 1u];
+            if (selected(*key, live) && (!key->tone || !key->stolen || s->params.arp))
+                return key;
+        }
+    return NULL;
 }
 
 static const uint8_t *scale_steps(uint8_t key)
@@ -348,7 +365,7 @@ TkRecipe tk_held_build(const TkState *s, uint8_t root)
     if (s->params.chord == TK_CHORD_BUILD)
         for (uint8_t i = s->key_count; i > 0; --i) {
             const TkKey *key = &s->keys[i - 1];
-            if (key->source != TK_SEQUENCER && key->pitch == root)
+            if (key->source != TK_SEQUENCER && !key->tone && key->pitch == root)
                 return key->memory.count ? tk_memory_chord(&key->memory, root, tk_build_limit(s))
                                          : tk_build_chord(key->build, root, tk_build_limit(s));
         }
@@ -430,21 +447,24 @@ static uint8_t chord(const TkState *s, TkKey root, bool direct, TkPitch *notes)
     return fixed_chord(&s->params, root, notes);
 }
 
-static uint8_t input(TkState *s, bool live, bool direct, TkPitch *notes)
+static uint8_t single_input(const TkState *s, bool live, bool direct, bool tones, TkPitch *notes)
 {
     uint8_t n = 0;
-    if (s->params.chord != TK_CHORD_PLAY) {
-        for (uint8_t i = s->key_count; i > 0; --i)
-            if (selected(s->keys[i - 1], live))
-                return chord(s, s->keys[i - 1], direct, notes);
-        return 0;
-    }
     for (uint8_t i = 0; i < s->key_count; ++i) {
         TkKey key = s->keys[i];
-        if (selected(key, live) && (!direct || !key.stolen))
+        if (selected(key, live) && (!tones || key.tone) && (!direct || !key.stolen))
             append(notes, &n, TK_NOTES, key.pitch, key.velocity, key.glide_ticket);
     }
     return n;
+}
+
+static uint8_t input(const TkState *s, const TkKey *root, bool live, bool direct, TkPitch *notes)
+{
+    if (root && !root->tone)
+        return chord(s, *root, direct, notes);
+    if (root || s->params.chord == TK_CHORD_PLAY)
+        return single_input(s, live, direct, root != NULL, notes);
+    return 0;
 }
 
 static uint8_t duration_count(const TkState *s)
@@ -545,21 +565,23 @@ static void remember_build(TkState *s, const TkPitch *notes, uint8_t count)
 static void rebuild_output(TkState *s, bool restart, bool revoice)
 {
     bool live = live_input(s);
+    const TkKey *root = chord_root(s, live);
+    bool play = s->params.chord == TK_CHORD_PLAY || (root && root->tone);
+    bool split = split_chord(s, live, root);
+    bool live_build = live && split;
     TkPitch notes[TK_NOTES];
-    uint8_t n = input(s, live, false, notes);
+    uint8_t n = input(s, root, live, false, notes);
     rebuild_arp(s, notes, n, restart, revoice);
-    bool live_build = live && split_chord(s, live);
     if (live_build && s->params.arp)
         remember_build(s, notes, n);
     n = 0;
     if (s->params.poly && (!s->params.arp || s->blend))
-        n = input(s, live, true, notes);
+        n = input(s, root, live, true, notes);
     uint8_t copies = 0;
     int8_t intervals[TK_COPIES] = {0};
     if (live_build && !s->params.arp)
         remember_build(s, notes, n);
-    if (n > 1 && s->copies && s->params.chord != TK_CHORD_PLAY && !s->params.strum_ms &&
-        !split_chord(s, live)) {
+    if (n > 1 && s->copies && !play && !s->params.strum_ms && !split) {
         /* A chord without strum on a backend that copies a voice: its first note, the others as copies of that note's voice (one voice, no
          * helper). VOIC still limits the notes. A chord with more notes, a velocity of its own or an interval past -32 .. 31 keeps a voice per note. */
         uint8_t keep = n < s->params.voices ? n : s->params.voices;
@@ -577,7 +599,7 @@ static void rebuild_output(TkState *s, bool restart, bool revoice)
         }
     }
     uint8_t limit = s->params.voices < s->voice_limit ? s->params.voices : s->voice_limit;
-    if (n > limit && s->params.chord == TK_CHORD_PLAY) {
+    if (n > limit && play) {
         while (n > limit) {
             uint8_t cut = 0;
             uint64_t oldest = UINT64_MAX;
@@ -590,7 +612,8 @@ static void rebuild_output(TkState *s, bool restart, bool revoice)
                 }
             }
             for (uint8_t i = 0; i < s->key_count; ++i)
-                if (selected(s->keys[i], live) && s->keys[i].pitch == notes[cut].pitch)
+                if (selected(s->keys[i], live) && (!root || s->keys[i].tone) &&
+                    s->keys[i].pitch == notes[cut].pitch)
                     s->keys[i].stolen = true;
             --n;
             for (uint8_t i = cut; i < n; ++i)
@@ -606,7 +629,7 @@ static void rebuild_output(TkState *s, bool restart, bool revoice)
         uint8_t next = find_pitch(notes, n, voice->pitch);
         if (next == n) {
             stop(s, &s->voices[i]);
-        } else if (s->params.chord != TK_CHORD_PLAY && notes[next].glide_ticket &&
+        } else if (!play && notes[next].glide_ticket &&
                    voice->glide_ticket != notes[next].glide_ticket) {
             if (live_build && (s->memory.count || s->build.inversion == TK_BUILD_AUTO_INV))
                 voice->glide_ticket =
@@ -634,7 +657,7 @@ static void rebuild_output(TkState *s, bool restart, bool revoice)
         revoice = false;
     }
     /* A held voicing changes now. STRM times the attack of a new root. */
-    strum(s, revoice);
+    strum(s, play || revoice);
 }
 
 static void rebuild(TkState *s, bool restart)
@@ -649,7 +672,7 @@ void tk_revoice_build(TkState *s)
     bool changed = false;
     for (uint8_t i = 0; i < s->key_count; ++i) {
         TkKey *key = &s->keys[i];
-        if (key->source == TK_SEQUENCER)
+        if (key->source == TK_SEQUENCER || key->tone)
             continue;
         TkBuild build = s->memory.count ? s->build
                                         : tk_resolve_build(s->build, key->pitch, tk_build_limit(s),
@@ -669,14 +692,10 @@ bool tk_retrig_live(TkState *s, uint8_t root)
 {
     if (!s->params.poly || s->params.arp || !s->direct_count)
         return false;
-    bool play = s->params.chord == TK_CHORD_PLAY;
-    if (!play) {
-        uint8_t key = s->key_count;
-        while (key && !selected(s->keys[key - 1], true))
-            --key;
-        if (!key || s->keys[key - 1].pitch != root)
-            return false;
-    }
+    const TkKey *key = chord_root(s, true);
+    bool play = s->params.chord == TK_CHORD_PLAY || (key && key->tone);
+    if (!play && (!key || key->pitch != root))
+        return false;
     TkNoteEvent notes[TK_NOTES];
     uint8_t count = 0;
     for (uint8_t i = 0; i < TK_NOTES; ++i) {
@@ -740,7 +759,8 @@ void tk_arp_traversal(TkState *s, const TkParams *params)
     s->params.octaves = params->octaves;
     if (s->playing) {
         TkPitch notes[TK_NOTES];
-        uint8_t count = input(s, live_input(s), false, notes);
+        bool live = live_input(s);
+        uint8_t count = input(s, chord_root(s, live), live, false, notes);
         rebuild_arp(s, notes, count, false, true);
     }
 }
@@ -882,8 +902,8 @@ bool tk_press(TkState *s, uint8_t source, uint8_t channel, uint32_t id, int pitc
     return tk_press_gesture(s, source, channel, id, pitch, velocity, 0, -1);
 }
 
-bool tk_press_gesture(TkState *s, uint8_t source, uint8_t channel, uint32_t id, int pitch,
-                      int velocity, uint8_t ticket, int8_t retrig_rate)
+static bool press_gesture(TkState *s, uint8_t source, uint8_t channel, uint32_t id, int pitch,
+                          int velocity, uint8_t ticket, int8_t retrig_rate, bool tone)
 {
     if (source >= TK_SEQUENCER || channel > 15 || pitch < 0 || pitch > 127 || velocity < 1 ||
         velocity > 127)
@@ -899,10 +919,9 @@ bool tk_press_gesture(TkState *s, uint8_t source, uint8_t channel, uint32_t id, 
     if (i == s->key_count && live_keys == TK_INPUT_KEYS)
         return false;
     bool live = live_input(s);
-    bool audible = source != TK_SEQUENCER || !live;
-    if (audible && s->params.chord == TK_CHORD_PLAY) {
+    if (tone || s->params.chord == TK_CHORD_PLAY) {
         TkPitch pitches[TK_NOTES];
-        uint8_t n = input(s, source != TK_SEQUENCER, false, pitches);
+        uint8_t n = single_input(s, true, false, s->params.chord != TK_CHORD_PLAY, pitches);
         if (n == TK_NOTES && find_pitch(pitches, n, (uint8_t)pitch) == n)
             return false;
     }
@@ -917,14 +936,27 @@ bool tk_press_gesture(TkState *s, uint8_t source, uint8_t channel, uint32_t id, 
         .glide_ticket = ticket,
         .retrig_rate = retrig_rate,
         .down = true,
+        .tone = tone,
         .build =
-            s->params.chord == TK_CHORD_BUILD && !s->memory.count
+            !tone && s->params.chord == TK_CHORD_BUILD && !s->memory.count
                 ? tk_resolve_build(s->build, (uint8_t)pitch, tk_build_limit(s), &s->build_reference)
                 : s->build,
         .memory = s->memory,
     };
-    rebuild(s, !live && source != TK_SEQUENCER);
+    rebuild(s, !live);
     return true;
+}
+
+bool tk_press_gesture(TkState *s, uint8_t source, uint8_t channel, uint32_t id, int pitch,
+                      int velocity, uint8_t ticket, int8_t retrig_rate)
+{
+    return press_gesture(s, source, channel, id, pitch, velocity, ticket, retrig_rate, false);
+}
+
+bool tk_press_tone(TkState *s, uint32_t id, int pitch, int velocity, uint8_t ticket,
+                   int8_t retrig_rate)
+{
+    return press_gesture(s, TK_PANEL, 0, id, pitch, velocity, ticket, retrig_rate, true);
 }
 
 void tk_release(TkState *s, uint8_t source, uint8_t channel, uint32_t id)

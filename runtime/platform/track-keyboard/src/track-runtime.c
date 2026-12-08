@@ -39,6 +39,7 @@ static uint16_t registered;
 static uint8_t kind[TK_TRACKS], panel_track[TK_NOTES];
 static uint8_t keyboard_track = TK_TRACKS;
 static uint16_t panel_claims, canceled_panel, build_claims, selector_claims, chord_keys;
+extern bool tk_chord_keyboard_fold(uint8_t track);
 extern uint16_t tk_chord_view_scale(uint8_t track);
 extern uint8_t tk_chord_view_type(uint8_t track);
 extern bool tk_chord_view_memories(uint8_t track);
@@ -181,8 +182,34 @@ void tk_panel_focus(uint32_t track)
     keyboard_track = track < TK_TRACKS ? (uint8_t)track : TK_TRACKS;
 }
 
-/* BUILD uses the same chromatic roots and silent modifiers in CHORD
- * and in the stock keyboard, including live and step recording. */
+static uint16_t fold_layout(uint32_t track, uint8_t *base)
+{
+    if (track >= TK_TRACKS || track == tk_chord_view_track() ||
+        (tk_runtime_learn_mask() & (1u << track)) || !tk_chord_keyboard_fold((uint8_t)track))
+        return 0;
+    uint8_t tonic = 0;
+    uint16_t notes = tk_service_fold_notes((uint8_t)track, &tonic);
+    if (notes)
+        *base = (uint8_t)(tk_chord_view_root_base((uint8_t)track) + tonic);
+    return notes;
+}
+
+/* 0 defers to the original mapping, 1 consumes an unavailable pad, and
+ * pitches are encoded as pitch + 2, including MIDI note zero. */
+uint32_t tk_panel_fold_key(uint32_t key, uint32_t track)
+{
+    if (key >= TK_NOTES)
+        return 0;
+    uint8_t base = 0;
+    uint16_t notes = fold_layout(track, &base);
+    if (!notes)
+        return 0;
+    int pitch = tk_fold_pitch(notes, base, (uint8_t)key);
+    return pitch < 0 ? 1u : (uint32_t)pitch + 2u;
+}
+
+/* The CHORD editor and the unfolded keyboard share chromatic roots
+ * and silent modifiers, including live and step recording. */
 uint32_t tk_panel_build_key(uint32_t key, uint32_t track)
 {
     if (key >= 16u || track >= TK_TRACKS ||
@@ -433,7 +460,7 @@ void tk_runtime_touch(uint8_t track)
 /* A panel key of a track the track keyboard plays. `keyboard`: a key of KEYBOARD mode, which a NOTES learn takes and the chord
  * selector's octave turns into a chord choice; otherwise a TRIG press that plays the track. */
 static int panel_press(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity,
-                       bool keyboard, bool performance, int rate)
+                       bool keyboard, bool performance, int rate, bool tone)
 {
     if (key >= TK_NOTES || track >= TK_TRACKS || pitch > 127 || !velocity || velocity > 127)
         return 0;
@@ -456,6 +483,10 @@ static int panel_press(uint32_t key, uint32_t track, uint32_t pitch, uint32_t ve
         selector_claims |= mask;
         if (!tk_service_select_key((uint8_t)track, TK_PANEL, 0, key, (uint8_t)pitch, true))
             tk_capture_shape_changed((uint8_t)track);
+    } else if (tone) {
+        if (!tk_service_panel_tone((uint8_t)track, key, (uint8_t)pitch, (uint8_t)velocity,
+                                   performance, rate))
+            return 0;
     } else {
         bool claimed = performance && !learned
                            ? tk_service_play_press((uint8_t)track, TK_PANEL, 0, key, (uint8_t)pitch,
@@ -479,9 +510,9 @@ static int panel_press(uint32_t key, uint32_t track, uint32_t pitch, uint32_t ve
     return 1;
 }
 
-int tk_panel_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity)
+int tk_panel_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity, uint32_t tone)
 {
-    return panel_press(key, track, pitch, velocity, true, false, -1);
+    return panel_press(key, track, pitch, velocity, true, false, -1, tone != 0);
 }
 
 /* A TRIG press outside keyboard mode (core/keyboard-panel): the stock path auditions the key's track with one note of its own
@@ -490,21 +521,22 @@ int tk_panel_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity)
  * (0) and the stock audition plays. */
 int tk_panel_trig_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity)
 {
-    return panel_press(key, track, pitch, velocity, false, false, -1);
+    return panel_press(key, track, pitch, velocity, false, false, -1, false);
 }
 
 int tk_panel_play_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity, int32_t rate,
-                     uint32_t keyboard)
+                     uint32_t keyboard, uint32_t tone)
 {
-    return panel_press(key, track, pitch, velocity, keyboard != 0, true, rate);
+    return panel_press(key, track, pitch, velocity, keyboard != 0, true, rate, tone != 0);
 }
 
 /* Live recording on an audio or CANOPY track: the stock note action records the note and the track keyboard sounds it. */
-int tk_panel_native_record_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity)
+int tk_panel_native_record_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity,
+                              uint32_t tone)
 {
     return track < TK_TRACKS &&
            (kind[track] == TK_NATIVE_AUDIO || kind[track] == TK_NATIVE_CANOPY) &&
-           tk_panel_on(key, track, pitch, velocity);
+           tk_panel_on(key, track, pitch, velocity, tone);
 }
 
 static void notes_apply(void *unused, int32_t value)
@@ -1196,6 +1228,7 @@ int tk_picker_key(uint32_t key, uint32_t flags)
          * callback. Own both edges at the raw picker so it cannot get stuck. */
         if (recording == TK_CAPTURE_STEP && index >= 12 && !(flags & 2u) &&
             dk_fw_input_key_down(KEY_KEYBOARD) &&
+            !tk_panel_fold_key(index, tk_midi_selected_track()) &&
             tk_panel_build_key(index, tk_midi_selected_track()) == 1) {
             chord_keys |= (uint16_t)bit;
             return 1;
@@ -1218,8 +1251,9 @@ int tk_picker_key(uint32_t key, uint32_t flags)
                 if (flags & 2u)
                     return 0;
                 uint32_t mapped = tk_panel_build_key(index, track);
-                if (mapped == 1 || (mapped > 1 && panel_press(index, track, mapped - 2u, 100, true,
-                                                              true, TK_RETRIG_TRACK_DEFAULT))) {
+                if (mapped == 1 ||
+                    (mapped > 1 && panel_press(index, track, mapped - 2u, 100, true, true,
+                                               TK_RETRIG_TRACK_DEFAULT, false))) {
                     chord_keys |= (uint16_t)bit;
                     return 1;
                 }
@@ -1266,6 +1300,16 @@ int tk_picker_led(uint32_t logical)
                    !dk_fw_input_key_down(KEY_TRACK) && !dk_fw_input_key_down(KEY_PATTERN) &&
                    (recording == TK_CAPTURE_OFF || recording == TK_CAPTURE_LIVE || step_keys)) {
             owner = keyboard_track;
+            uint8_t base = 0;
+            uint16_t notes = fold_layout(owner, &base);
+            if (notes) {
+                int pitch = tk_fold_pitch(notes, base, (uint8_t)track);
+                if (pitch < 0)
+                    return 0x01;
+                if (pitch % 12 == base % 12)
+                    return 0x41;
+                return (panel_claims & (1u << track)) ? 0x71 : 0x72;
+            }
             scale = tk_service_build_keys(owner, &type);
         }
         if (scale) {

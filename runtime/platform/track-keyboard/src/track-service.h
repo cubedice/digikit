@@ -121,12 +121,17 @@ bool tk_service_active_settings(uint8_t track, TkTrackConfig *out);
 /* Playback offsets for BUILD. Zero depth gives the saved chord memory and key. */
 void tk_service_harmony_mod(uint8_t track, int8_t memory_delta, int8_t key_delta);
 bool tk_service_enabled(uint8_t track);
+/* Resolve a physical pad in the native folded layout from absolute pitch classes. */
+int tk_fold_pitch(uint16_t pitch_classes, uint8_t base, uint8_t key);
 uint16_t tk_service_build_keys(uint8_t track, uint8_t *type);
+uint16_t tk_service_fold_notes(uint8_t track, uint8_t *tonic);
 bool tk_service_press(uint8_t track, uint8_t source, uint8_t channel, uint32_t id, uint8_t pitch,
                       uint8_t velocity);
 enum { TK_RETRIG_TRACK_DEFAULT = -2 };
 bool tk_service_play_press(uint8_t track, uint8_t source, uint8_t channel, uint32_t id,
                            uint8_t pitch, uint8_t velocity, int rate);
+bool tk_service_panel_tone(uint8_t track, uint32_t id, uint8_t pitch, uint8_t velocity,
+                           bool performance, int rate);
 void tk_service_live_retrig(uint8_t track, uint32_t ticket, uint8_t pitch);
 void tk_service_live_shadow_due(uint8_t track, uint8_t ticket, uint8_t pitch, bool on);
 void tk_service_live_shadow_clear(uint8_t track, bool sequenced);

@@ -99,6 +99,15 @@ With BUILD selected, the regular KEYBOARD mode uses the same twelve root
 pads, scale lights, and four chord-type pads. Available type pads are dim
 white and the selected pad is bright white. Both views use the track's
 keyboard octave, including when step recording.
+Turn **KB FOLD** on in **FUNC + KEYBOARD** to play individual notes on all
+16 pads of the regular keyboard. TRIG 9 starts at the tonic. The lower row
+walks through the notes, and the upper row starts an octave higher. With
+automatic chord quality, the selected **KEY** supplies the scale. A recalled
+memory or a fixed chord quality supplies the chord tones around the last
+BUILD root. Playing those tones keeps that root in place. Record the folded
+notes from the regular keyboard in live or step recording.
+Use **CHORD** to play full chords or reach the four quality pads while Fold
+is on.
 The track's existing MIDI input also plays roots. In BUILD, the first four
 semitones of a configured silent selector octave or channel select the
 same four types. The rest of the reserved range stays silent.

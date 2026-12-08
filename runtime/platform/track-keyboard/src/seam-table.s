@@ -6,8 +6,8 @@
     .globl tk_image
 tk_image:
     .long 0x544b5331
-    .long 16
-    .long 110
+    .long 17
+    .long 111
     .long tk_defaults
     .long tk_track_defaults
     .long tk_rate_division
@@ -101,6 +101,7 @@ tk_image:
     .long tk_pattern_boundary
     .long tk_valid_tempo
     .long tk_tick
+    .long tk_press_tone
     .long cp_valid
     .long ilp_event_pair
     .long instrument_lock_source

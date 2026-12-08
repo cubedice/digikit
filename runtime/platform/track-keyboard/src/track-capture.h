@@ -27,7 +27,7 @@ bool tk_capture_input_at(uint8_t track, uint8_t source, uint8_t channel, uint32_
 void tk_capture_shape_changed(uint8_t track);
 void tk_capture_revoice(uint8_t track, const TkKey *root, const TkRecipe *recipe);
 void tk_capture_panel_press(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity,
-                            uint32_t step_record);
+                            uint32_t step_record, uint32_t tone);
 void tk_capture_panel_release(uint32_t key);
 void tk_capture_note_commit(uint32_t note_table, uint32_t track, uint32_t step, uint32_t pitch,
                             uint32_t velocity);

@@ -516,8 +516,10 @@ static void revoice_build(TkTrack *t, TkBuild build)
 {
     configure_build(t, build);
     tk_revoice_build(&t->live);
-    if (t->live.params.chord == TK_CHORD_BUILD && t->live.key_count) {
-        const TkKey *root = &t->live.keys[t->live.key_count - 1u];
+    if (t->live.params.chord != TK_CHORD_BUILD || !t->live.key_count)
+        return;
+    const TkKey *root = &t->live.keys[t->live.key_count - 1u];
+    if (!root->tone) {
         TkRecipe voiced = tk_held_build(&t->live, root->pitch);
         tk_capture_revoice(t->number, root, &voiced);
     }
@@ -710,6 +712,26 @@ void tk_service_harmony_mod(uint8_t track, int8_t memory_delta, int8_t key_delta
     }
 }
 
+int tk_fold_pitch(uint16_t pitch_classes, uint8_t base, uint8_t key)
+{
+    pitch_classes &= 0xfffu;
+    if (key >= 16u || !pitch_classes)
+        return -1;
+
+    uint8_t tonic = base % 12u;
+    uint16_t relative = (pitch_classes >> tonic) | (pitch_classes << (12u - tonic));
+    uint8_t offsets[12], count = 0;
+    for (uint8_t semitone = 0; semitone < 12u; ++semitone)
+        if (relative & (1u << semitone))
+            offsets[count++] = semitone;
+
+    /* The lower row starts at the tonic. The upper row skips up to an octave
+     * of degrees, even when some of those notes also occur on the lower row. */
+    uint8_t degree = key < 8u ? key + (count < 8u ? count : 8u) : key - 8u;
+    int pitch = base + 12 * (degree / count) + offsets[degree % count];
+    return pitch <= 127 ? pitch : -1;
+}
+
 uint16_t tk_service_build_keys(uint8_t track, uint8_t *type)
 {
     if (!tk_service_enabled(track) || tracks[track].live.params.chord != TK_CHORD_BUILD)
@@ -721,6 +743,32 @@ uint16_t tk_service_build_keys(uint8_t track, uint8_t *type)
     return t->memory_slot ? 0xfffu : tk_build_scale(build.key);
 }
 
+uint16_t tk_service_fold_notes(uint8_t track, uint8_t *tonic)
+{
+    if (!tk_service_enabled(track) || tracks[track].live.params.chord != TK_CHORD_BUILD)
+        return 0;
+    const TkTrack *t = &tracks[track];
+    TkBuild build = t->base_build;
+    uint8_t key_tonic = build.key ? (uint8_t)((build.key - 1u) % 12u) : 0;
+    const TkChordMemory *memory = memory_at(tk_service_active_config(track), t->memory_slot);
+    if (memory && !memory->count)
+        memory = NULL;
+    if (!memory && build.key && build.type == TK_BUILD_AUTO) {
+        *tonic = key_tonic;
+        return tk_build_scale(build.key);
+    }
+    /* A played BUILD root sets the chord's tonic. Folding a pad to a single
+     * note leaves that root alone, so its neighbours keep their pitches. */
+    *tonic = t->played_build ? (uint8_t)(t->last_root % 12u) : key_tonic;
+    uint8_t root = (uint8_t)(60u + *tonic);
+    TkRecipe recipe = memory ? tk_memory_chord(memory, root, TK_BUILD_NOTES)
+                             : tk_build_chord(build, root, TK_BUILD_NOTES);
+    uint16_t notes = 0;
+    for (uint8_t i = 0; i < recipe.count; ++i)
+        notes |= (uint16_t)(1u << ((root + recipe.notes[i].interval) % 12));
+    return notes;
+}
+
 static void live_priority(TkTrack *t, bool muting)
 {
     muting = muting && (t->live.params.arp || t->live.params.poly);
@@ -730,54 +778,61 @@ static void live_priority(TkTrack *t, bool muting)
     tk_mute_output(&t->sequence, muting);
 }
 
-bool tk_service_press(uint8_t track, uint8_t source, uint8_t channel, uint32_t id, uint8_t pitch,
-                      uint8_t velocity)
+static bool press_live(uint8_t track, uint8_t source, uint8_t channel, uint32_t id, uint8_t pitch,
+                       uint8_t velocity, bool performance, int rate, bool tone)
 {
     if (!tk_service_enabled(track))
         return false;
     TkTrack *t = &tracks[track];
-    live_priority(t, true);
-    if (t->live.params.chord == TK_CHORD_BUILD) {
+    if (!tone && t->live.params.chord == TK_CHORD_BUILD) {
         t->last_root = pitch;
         t->played_build = true;
     }
-    tk_press(&t->live, source, channel, id, pitch, velocity);
+    bool native = performance && t->backend.live_native;
+#ifndef __m68k__
+    native = native && tk_native_canopy_retrig_rate && tk_native_try_canopy_shadow;
+#endif
+    live_priority(t, true);
+    uint8_t ticket = 0;
+    int8_t retrig_rate = -1;
+    if (native) {
+        if (rate == TK_RETRIG_TRACK_DEFAULT)
+            rate = tk_native_canopy_retrig_rate(track);
+        if (rate >= -1 && rate <= INT8_MAX && !t->live.params.arp)
+            retrig_rate = (int8_t)rate;
+        ticket = next_glide_ticket(t);
+        glide_event(track, ticket, LIVE_GLIDE_EXPECT);
+    }
+    bool accepted = tone ? tk_press_tone(&t->live, id, pitch, velocity, ticket, retrig_rate)
+                         : tk_press_gesture(&t->live, source, channel, id, pitch, velocity, ticket,
+                                            retrig_rate);
+    if (native) {
+        if (accepted)
+            sync_live_shadow(t);
+        else
+            glide_event(track, ticket, LIVE_GLIDE_SKIP);
+    }
     live_priority(t, t->live.key_count != 0);
-    /* Capacity declines still belong here so a matching stock note does not
-     * start outside the ownership ledger.
-     */
+    /* Capacity declines still belong here so stock cannot start an unowned note. */
     return true;
+}
+
+bool tk_service_press(uint8_t track, uint8_t source, uint8_t channel, uint32_t id, uint8_t pitch,
+                      uint8_t velocity)
+{
+    return press_live(track, source, channel, id, pitch, velocity, false, -1, false);
 }
 
 bool tk_service_play_press(uint8_t track, uint8_t source, uint8_t channel, uint32_t id,
                            uint8_t pitch, uint8_t velocity, int rate)
 {
-    if (!tk_service_enabled(track))
-        return false;
-    TkTrack *t = &tracks[track];
-    if (!t->backend.live_native)
-        return tk_service_press(track, source, channel, id, pitch, velocity);
-#ifndef __m68k__
-    if (!tk_native_canopy_retrig_rate || !tk_native_try_canopy_shadow)
-        return tk_service_press(track, source, channel, id, pitch, velocity);
-#endif
-    if (rate == TK_RETRIG_TRACK_DEFAULT)
-        rate = tk_native_canopy_retrig_rate(track);
-    if (rate < -1 || rate > INT8_MAX || t->live.params.arp)
-        rate = -1;
-    uint8_t ticket = next_glide_ticket(t);
-    live_priority(t, true);
-    glide_event(track, ticket, LIVE_GLIDE_EXPECT);
-    if (t->live.params.chord == TK_CHORD_BUILD) {
-        t->last_root = pitch;
-        t->played_build = true;
-    }
-    if (tk_press_gesture(&t->live, source, channel, id, pitch, velocity, ticket, (int8_t)rate))
-        sync_live_shadow(t);
-    else
-        glide_event(track, ticket, LIVE_GLIDE_SKIP);
-    live_priority(t, t->live.key_count != 0);
-    return true;
+    return press_live(track, source, channel, id, pitch, velocity, true, rate, false);
+}
+
+bool tk_service_panel_tone(uint8_t track, uint32_t id, uint8_t pitch, uint8_t velocity,
+                           bool performance, int rate)
+{
+    return press_live(track, TK_PANEL, 0, id, pitch, velocity, performance, rate, true);
 }
 
 void tk_service_release(uint8_t track, uint8_t source, uint8_t channel, uint32_t id)
@@ -1358,7 +1413,7 @@ bool tk_trig_build_display(uint8_t track, TkBuild *build, int *root, TkRecipe *v
     *root = t->played_build ? t->last_root : -1;
     for (uint8_t i = t->live.key_count; i > 0; --i) {
         const TkKey *key = &t->live.keys[i - 1u];
-        if (!key->stolen) {
+        if (!key->stolen && !key->tone) {
             *root = key->pitch;
             *voiced = tk_held_build(&t->live, key->pitch);
             break;

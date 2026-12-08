@@ -171,7 +171,7 @@ typedef struct {
     uint32_t id;
     uint8_t source, channel, pitch, velocity, glide_ticket;
     int8_t retrig_rate;
-    bool down, stolen;
+    bool down, stolen, tone;
     TkBuild build;
     TkChordMemory memory;
 } TkKey;
@@ -245,6 +245,9 @@ bool tk_press(TkState *state, uint8_t source, uint8_t channel, uint32_t id, int 
 /* Accepted live keys carry a native articulation ticket through their resolved voices. */
 bool tk_press_gesture(TkState *state, uint8_t source, uint8_t channel, uint32_t id, int pitch,
                       int velocity, uint8_t ticket, int8_t retrig_rate);
+/* A folded panel press contributes one pitch, released by the usual panel key ID. */
+bool tk_press_tone(TkState *state, uint32_t id, int pitch, int velocity, uint8_t ticket,
+                   int8_t retrig_rate);
 void tk_release(TkState *state, uint8_t source, uint8_t channel, uint32_t id);
 void tk_pedal(TkState *state, uint8_t source, uint8_t channel, bool down);
 void tk_clear_source(TkState *state, uint8_t source, uint8_t channel);

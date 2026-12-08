@@ -11,7 +11,7 @@ import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runti
 import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { withSession } from '@digi/regression/session-handle.ts';
-import { litPixels, repoRoot } from '@digi/test-support';
+import { litPixels, repoRoot, scheduledTurns } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { trackKeyboardCard, trackKeyboardSymbols } from './track-card.ts';
 
@@ -499,7 +499,52 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       await expectUsbChord(62, [62, 66, 69, 73], 'memory 2 follows a new root');
       await tap('TRIG 14');
       await expectUsbChord(62, [62, 65, 69, 72], 'tapping the active slot restores scale-based BUILD');
-      await session.expectNoFault('shared chord recording, editing and memories');
+
+      const turns = scheduledTurns(session, sessionRt(session).clock);
+      const setFold = async (enabled: boolean) => {
+        const foldWord = pattern + 0x1db7c;
+        await holdKey('FUNC', () => tap('KEYBOARD'));
+        // The stock filter discards the first isolated turn after rest.
+        await turns.burst('ENC H', 4, enabled ? 12 : -12, 35);
+        await pollEmulated(
+          session,
+          () => session.client.memPeek(foldWord),
+          (word) => word !== null && ((word >>> 8) & 0xff) === Number(enabled),
+          { emulatedMs: 1000, message: 'Keyboard Setup updates the native Fold setting' },
+        );
+        await tap('NO');
+      };
+      const folded = (key: number, pitch: number, label: string) =>
+        expectDelta(() => tap(`TRIG ${key}`), [pitch], [pitch], label);
+
+      await tap('NO'); // Leave CHORD for the regular keyboard.
+      await tap('KEYBOARD');
+      try {
+        await setFold(true);
+        await folded(9, 60, 'the folded C major layout starts on its tonic');
+        await folded(12, 65, 'the folded scale uses the selected fourth degree');
+        await folded(16, 72, 'the folded lower row repeats the next tonic');
+        await folded(1, 72, 'the folded upper row begins at the next octave');
+      } finally {
+        await tap('KEYBOARD');
+      }
+
+      await tap('PUSH B'); // CHORD.
+      await tap('LEFT'); // Memory bank.
+      await tap('TRIG 13');
+      await expectUsbChord(60, [60, 63, 67, 70], 'MIDI plays the recalled minor seventh shape at C');
+      await tap('NO');
+      await tap('KEYBOARD');
+      try {
+        await folded(10, 63, 'the recalled chord supplies E-flat outside C major');
+        await folded(12, 70, 'the recalled chord supplies B-flat');
+        await folded(9, 60, 'folded notes leave the recalled chord rooted at C');
+        await setFold(false);
+        await expectChord((down) => edge('TRIG 3', down), [62, 65, 69, 72], 'the unfolded keyboard builds Dm7');
+      } finally {
+        await tap('KEYBOARD');
+      }
+      await session.expectNoFault('shared chord recording, editing, memories and folding');
     },
   );
 });

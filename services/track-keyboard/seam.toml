@@ -8,7 +8,7 @@
 # firmware runs stock: no ARP or KEYS page, no track keyboard, the stock step edits, MIDI routes and sequencer records.
 # Changing the order or the count changes the layout: bump `version`.
 # Match the shared CpPreset Sound and track-keyboard layout.
-version = 16
+version = 17
 
 [output]
 service_file = "services/track-keyboard.dks"
@@ -77,6 +77,7 @@ entries = [
     ["tk_trig_pitch_name", "zero"],
     ["tk_notes_commit", "zero"],
     ["tk_notes_play_commit", "zero"],
+    ["tk_panel_fold_key", "zero"],
 ]
 
 # The image table `tk_image` of core/track-keyboard (its [[info]]): what the service takes from the image. The service copies it at
@@ -111,7 +112,7 @@ functions = [
     "tk_set_build", "tk_set_memory", "tk_revoice_build", "tk_init", "tk_set_backend", "tk_set_copies", "tk_configure",
     "tk_arp_traversal", "tk_press", "tk_press_gesture", "tk_release", "tk_pedal", "tk_clear_source", "tk_panic",
     "tk_mute_output", "tk_retire_arp", "tk_manual_retrig_voice", "tk_retrig_live", "tk_seed", "tk_stop_seed",
-    "tk_stop_transport", "tk_pattern_boundary", "tk_valid_tempo", "tk_tick",
+    "tk_stop_transport", "tk_pattern_boundary", "tk_valid_tempo", "tk_tick", "tk_press_tone",
 ]
 # functions of other adapters that may be missing from the image (0 then): the moved code tests TK_HAVE(name) before a call.
 # CANOPY's host (core/instrument-play, its forwarders into services/instrument.dks) and RELAY's type check (core/relay-track).

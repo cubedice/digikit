@@ -250,7 +250,7 @@ static void recorded_notes(void)
     const uint32_t note_table = id + 0x6a50u;
     tk_capture_poll(id, 14400);
     blocks = 100;
-    tk_capture_panel_press(0, 0, 128, 90, 1);
+    tk_capture_panel_press(0, 0, 128, 90, 1, 0);
     tk_capture_note_commit(note_table, 0, 13, 67, 91);
     blocks = 160;
     assert(tk_capture_input_at(0, TK_USB, 2, 30, 60, 75, true, blocks));

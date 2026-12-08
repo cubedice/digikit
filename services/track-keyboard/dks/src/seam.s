@@ -49,6 +49,7 @@ tk_vec_table:
     .long tk_trig_pitch_name
     .long tk_notes_commit
     .long tk_notes_play_commit
+    .long tk_panel_fold_key
     .text
     .even
     .globl tk_defaults
@@ -423,55 +424,59 @@ tk_valid_tempo:
 tk_tick:
     movea.l tk_img+380,%a1
     jmp (%a1)
+    .globl tk_press_tone
+tk_press_tone:
+    movea.l tk_img+384,%a1
+    jmp (%a1)
     .globl cp_valid
 cp_valid:
-    movea.l tk_img+384,%a1
+    movea.l tk_img+388,%a1
     jmp (%a1)
     .globl ilp_event_pair
 ilp_event_pair:
-    movea.l tk_img+388,%a1
+    movea.l tk_img+392,%a1
     jmp (%a1)
     .globl instrument_lock_source
 instrument_lock_source:
-    movea.l tk_img+392,%a1
+    movea.l tk_img+396,%a1
     jmp (%a1)
     .globl instrument_locked_sound
 instrument_locked_sound:
-    movea.l tk_img+396,%a1
+    movea.l tk_img+400,%a1
     jmp (%a1)
     .globl instrument_src_track_keyboard
 instrument_src_track_keyboard:
-    movea.l tk_img+400,%a1
+    movea.l tk_img+404,%a1
     jmp (%a1)
     .globl instrument_track_keyboard_lanes
 instrument_track_keyboard_lanes:
-    movea.l tk_img+404,%a1
+    movea.l tk_img+408,%a1
     jmp (%a1)
     .globl instrument_track_keyboard_legacy
 instrument_track_keyboard_legacy:
-    movea.l tk_img+408,%a1
+    movea.l tk_img+412,%a1
     jmp (%a1)
     .globl instrument_track_keyboard_locked_note
 instrument_track_keyboard_locked_note:
-    movea.l tk_img+412,%a1
+    movea.l tk_img+416,%a1
     jmp (%a1)
     .globl instrument_track_keyboard_controller
 instrument_track_keyboard_controller:
-    movea.l tk_img+416,%a1
+    movea.l tk_img+420,%a1
     jmp (%a1)
     .globl instrument_track_owned
 instrument_track_owned:
-    movea.l tk_img+420,%a1
+    movea.l tk_img+424,%a1
     jmp (%a1)
     .globl rtm_is_type
 rtm_is_type:
-    movea.l tk_img+424,%a1
+    movea.l tk_img+428,%a1
     jmp (%a1)
     .globl ip_glide_live_event
 ip_glide_live_event:
-    movea.l tk_img+428,%a1
+    movea.l tk_img+432,%a1
     jmp (%a1)
     .bss
     .balign 4
     .globl tk_img
-tk_img: .space 440
+tk_img: .space 444

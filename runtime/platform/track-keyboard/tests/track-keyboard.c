@@ -1051,6 +1051,33 @@ static void chord_building(void)
     expect_build(tk_build_chord(build, 127, 4), (const int8_t[]){0}, 1);
 }
 
+static void folded_keyboard_pitches(void)
+{
+    uint16_t d_major = tk_build_scale(3);
+    const uint8_t d_major_pads[16] = {
+        74, 76, 78, 79, 81, 83, 85, 86, 62, 64, 66, 67, 69, 71, 73, 74,
+    };
+    for (uint8_t key = 0; key < 16u; ++key)
+        assert(tk_fold_pitch(d_major, 62, key) == d_major_pads[key]);
+
+    uint16_t dm7 = (1u << 2) | (1u << 5) | (1u << 9) | 1u;
+    const uint8_t dm7_pads[16] = {
+        74, 77, 81, 84, 86, 89, 93, 96, 62, 65, 69, 72, 74, 77, 81, 84,
+    };
+    for (uint8_t key = 0; key < 16u; ++key)
+        assert(tk_fold_pitch(dm7, 62, key) == dm7_pads[key]);
+    assert(tk_fold_pitch(dm7, 61, 8) == 62);
+
+    assert(tk_fold_pitch(0xfffu, 61, 0) == 69);
+    assert(tk_fold_pitch(0xfffu, 61, 15) == 68);
+    assert(tk_fold_pitch(1u << 7, 127, 8) == 127);
+    assert(tk_fold_pitch(1u << 7, 127, 9) == -1);
+    assert(tk_fold_pitch(1u << 7, 127, 0) == -1);
+    assert(tk_fold_pitch(0xfffu, 128, 8) == -1);
+    assert(tk_fold_pitch(0xfffu, 60, 16) == -1);
+    assert(tk_fold_pitch(0, 60, 8) == -1);
+}
+
 static void chord_build_keeps_held_voicings(void)
 {
     Events e = {0};
@@ -1095,6 +1122,95 @@ static void chord_build_keeps_held_voicings(void)
     assert(s.candidate_count == 4 && s.candidates[3].pitch == 76);
     expect_build(tk_held_build(&s, 62), (const int8_t[]){4, 10, 12, 14}, 4);
     tk_panic(&s);
+}
+
+static void folded_tones_play_individually_and_restore_held_chords(void)
+{
+    Events e = {0};
+    TkState s;
+    tk_init(&s, sink, &e);
+    tk_set_backend(&s, 4, false);
+    tk_set_copies(&s, TK_COPIES);
+    TkParams params = tk_defaults();
+    params.poly = true;
+    params.voices = 4;
+    params.chord = TK_CHORD_BUILD;
+    params.strum_ms = 24;
+    const TkRecipe empty = {0};
+    assert(tk_configure(&s, &params, &empty));
+    tk_set_build(&s, (TkBuild){.type = TK_BUILD_MIN, .extension = TK_BUILD_7});
+    assert(tk_press(&s, TK_USB, 0, 62, 62, 100));
+    tk_tick(&s, 24000, 14400);
+    assert(e.count == 4);
+    TkVoicingReference reference = s.build_reference;
+
+    /* The first tone takes focus from the still-held chord. Subsequent
+     * tones have their own key owners and start immediately despite STRM. */
+    assert(tk_press_tone(&s, 0, 60, 90, 7, -1));
+    assert(e.count == 9);
+    expect(&e, 8, true, 60, TK_DIRECT);
+    assert(e.events[8].glide_ticket == 7 && !e.events[8].independent_chord);
+    assert(tk_press_tone(&s, 1, 67, 93, 8, -1));
+    expect(&e, 9, true, 67, TK_DIRECT);
+    assert(e.count == 10 && !e.events[9].copies && !e.events[9].independent_chord);
+    assert(!tk_held_build(&s, 67).count);
+    assert(!memcmp(&s.build_reference, &reference, sizeof reference));
+
+    /* Two pads on the same pitch keep it held until both are released. */
+    assert(tk_press_tone(&s, 2, 67, 97, 0, -1));
+    tk_release(&s, TK_PANEL, 0, 1);
+    assert(e.count == 10);
+
+    assert(tk_press(&s, TK_DIN, 0, 65, 65, 100));
+    assert(s.direct_count == 4 && s.direct[0].pitch == 65);
+    tk_release(&s, TK_DIN, 0, 65);
+    assert(s.direct_count == 2 && s.direct[0].pitch == 60 && s.direct[1].pitch == 67);
+    expect(&e, e.count - 1u, true, 67, TK_DIRECT);
+    tk_release(&s, TK_PANEL, 0, 2);
+    expect(&e, e.count - 1u, false, 67, TK_DIRECT);
+    tk_release(&s, TK_PANEL, 0, 0);
+    assert(s.direct_count == 4 && s.direct[0].pitch == 62);
+    expect(&e, e.count - 1u, true, 62, TK_DIRECT);
+    tk_release(&s, TK_USB, 0, 62);
+    assert(!s.key_count && !s.direct_count);
+}
+
+static void folded_tones_bypass_packed_chords_and_feed_the_arp(void)
+{
+    Events e = {0};
+    TkState s;
+    tk_init(&s, sink, &e);
+    tk_set_backend(&s, 4, false);
+    tk_set_copies(&s, TK_COPIES);
+    TkParams params = tk_defaults();
+    params.poly = true;
+    params.voices = 4;
+    params.chord = TK_CHORD_MIN;
+    const TkRecipe empty = {0};
+    assert(tk_configure(&s, &params, &empty));
+    assert(tk_press_tone(&s, 0, 67, 100, 0, -1));
+    assert(tk_press_tone(&s, 1, 60, 100, 0, -1));
+    assert(e.count == 2);
+    expect(&e, 0, true, 67, TK_DIRECT);
+    expect(&e, 1, true, 60, TK_DIRECT);
+    assert(!e.events[0].copies && !e.events[1].copies);
+
+    params.poly = false;
+    params.arp = true;
+    params.order = TK_ORDER_UP;
+    params.gate = 100;
+    assert(tk_configure(&s, &params, &empty));
+    assert(e.count == 4);
+    tk_tick(&s, 0, 14400);
+    tk_tick(&s, 125000, 0);
+    assert(e.count == 7);
+    expect(&e, 4, true, 60, TK_ARP);
+    expect(&e, 5, false, 60, TK_ARP);
+    expect(&e, 6, true, 67, TK_ARP);
+    tk_release(&s, TK_PANEL, 0, 0);
+    expect(&e, 7, false, 67, TK_ARP);
+    tk_release(&s, TK_PANEL, 0, 1);
+    assert(!s.key_count && !s.candidate_count);
 }
 
 static void revoice_changes_only_different_pitches(void)
@@ -2162,7 +2278,10 @@ int main(void)
     track_pool_checks();
     chord_copies();
     chord_building();
+    folded_keyboard_pitches();
     chord_build_keeps_held_voicings();
+    folded_tones_play_individually_and_restore_held_chords();
+    folded_tones_bypass_packed_chords_and_feed_the_arp();
     revoice_changes_only_different_pitches();
     revoice_preserves_the_arp_gate_and_clock();
     recorded_build_survives_track_edits();

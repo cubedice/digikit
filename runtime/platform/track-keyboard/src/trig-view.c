@@ -27,6 +27,7 @@ extern uint8_t tk_trig_focus_active(uint8_t *, uint32_t);
 extern uintptr_t tk_fw_project(void);
 extern uint32_t tk_trig_pattern_editors(uint32_t project);
 extern uint32_t tk_trig_track_editor(uint32_t editors, uint32_t track);
+extern uint8_t tk_trig_keyboard_fold(uint32_t editor);
 extern uint8_t tk_trig_keyboard_octave(uint32_t editor);
 extern void tk_trig_keyboard_octave_step(uint32_t editor, int32_t delta);
 extern const uint32_t tk_trig_label_font;
@@ -217,6 +218,12 @@ static uint32_t keyboard_editor(uint8_t track)
     if (!project || track >= TK_TRACKS)
         return 0;
     return tk_trig_track_editor(tk_trig_pattern_editors((uint32_t)project), track);
+}
+
+bool tk_chord_keyboard_fold(uint8_t track)
+{
+    uint32_t editor = keyboard_editor(track);
+    return editor && tk_trig_keyboard_fold(editor);
 }
 
 static uint8_t keyboard_root_base(uint32_t editor)

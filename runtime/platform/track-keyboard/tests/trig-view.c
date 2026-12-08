@@ -20,6 +20,7 @@ uint32_t tk_trig_parameter(uint8_t *, uint32_t);
 void tk_trig_notes_title(char *, uint8_t, int, int);
 uint8_t tk_chord_view_track(void);
 uint16_t tk_chord_view_scale(uint8_t track);
+bool tk_chord_keyboard_fold(uint8_t track);
 
 _Alignas(4) static uint8_t view[0x194], editor[0x270], bitmap[1];
 _Alignas(4) static uint8_t manager[0x20], node[12];
@@ -37,6 +38,7 @@ static bool keyboard_drawn, audio_retrig;
 static char last_toast[32];
 static uint8_t selected_track;
 static uint8_t stock_octaves[TK_TRACKS] = {5, 3};
+static bool stock_fold;
 static unsigned allocations, stock_keys, stock_turns, drawn, invalidations, edited, notes;
 static unsigned lock_writes, track_writes;
 static bool active, held, record;
@@ -78,6 +80,12 @@ uint8_t tk_trig_keyboard_octave(uint32_t editor)
 {
     assert(editor > 0 && editor <= TK_TRACKS);
     return stock_octaves[editor - 1];
+}
+
+uint8_t tk_trig_keyboard_fold(uint32_t editor)
+{
+    assert(editor > 0 && editor <= TK_TRACKS);
+    return stock_fold;
 }
 
 void tk_trig_keyboard_octave_step(uint32_t editor, int32_t delta)
@@ -459,6 +467,10 @@ static void build_controls_follow_the_trig_view(void)
     tk_trig_draw(view, bitmap);
     assert(!strcmp(chord_voicing, "-1"));
     assert(turn(3, 20) && build.inversion == TK_BUILD_AUTO_INV);
+    assert(!tk_chord_keyboard_fold(0));
+    stock_fold = true;
+    assert(tk_chord_keyboard_fold(0) && !tk_chord_keyboard_fold(TK_TRACKS));
+    stock_fold = false;
     stock_octaves[0] = 6; /* An ordinary KEYBOARD octave change. */
     assert(tk_chord_view_root_base(0) == 72 && tk_chord_view_root_base(1) == 36);
     assert(key(11, 1) && key(11, 16) && tk_chord_view_root_base(0) == 84);
