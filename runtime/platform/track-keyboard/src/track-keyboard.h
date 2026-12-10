@@ -31,10 +31,25 @@ enum TkChord {
     TK_CHORD_MAJ7,
     TK_CHORD_AUG,
     TK_CHORD_BUILD,
-    TK_CHORD_PROG,
+    TK_CHORD_PROG,      /* The pattern's chord, voiced in full. */
+    TK_CHORD_PROG_ROOT, /* Its root alone: a bass line under the chords. */
+    TK_CHORD_PROG_TONE, /* One of its notes, chosen by the trig's pitch. */
     TK_CHORD_COUNT
 };
-enum TkVoicing { TK_VOICE_CLOSE, TK_VOICE_OPEN, TK_VOICE_INV1, TK_VOICE_INV2 };
+
+/* PROG, ROOT and TONE take their harmony from the pattern's chord progression. */
+static inline bool tk_chord_follows(uint8_t chord)
+{
+    return chord >= TK_CHORD_PROG && chord < TK_CHORD_COUNT;
+}
+/* ROOT and TONE sound one note of the pattern's chord. */
+static inline bool tk_chord_single(uint8_t chord)
+{
+    return chord == TK_CHORD_PROG_ROOT || chord == TK_CHORD_PROG_TONE;
+}
+/* LEAD keeps a pattern chord within the octave above the played pitch, so chord
+ * changes move each voice as little as possible. Other chords voice it as CLOSE. */
+enum TkVoicing { TK_VOICE_CLOSE, TK_VOICE_OPEN, TK_VOICE_INV1, TK_VOICE_INV2, TK_VOICE_LEAD };
 enum TkLane { TK_DIRECT, TK_ARP };
 enum TkSource { TK_PANEL, TK_USB, TK_DIN, TK_SEQUENCER };
 
@@ -74,7 +89,17 @@ typedef struct {
     uint8_t legacy_swing; /* CANOPY Sound's exact alternating interval deviation. */
     uint16_t strum_ms;
     uint8_t voices;
+    /* A track that follows the pattern's chords (PROG, ROOT, TONE): zero takes the octave
+     * of each trig or key, 1 to TK_FOLLOW_OCTAVES play in the octave from C0 on up. */
+    uint8_t follow_octave;
 } TkParams;
+enum { TK_FOLLOW_OCTAVES = 8 };
+/* Whether the keyboard plays the track: with ARP or POLY on, or on a ROOT or TONE track,
+ * which needs neither. */
+static inline bool tk_keyed(const TkParams *p)
+{
+    return p->arp || p->poly || tk_chord_single(p->chord);
+}
 
 typedef struct {
     uint8_t count, pitches[TK_BUILD_NOTES]; /* Ascending MIDI pitches. */
@@ -228,6 +253,24 @@ TkBuild tk_resolve_build(TkBuild build, uint8_t root, uint8_t limit,
 uint16_t tk_build_scale(uint8_t key);
 uint8_t tk_build_limit(const TkState *state);
 TkRecipe tk_held_build(const TkState *state, uint8_t root);
+
+/* The type key that names a chord's quality, from its third and fifth, or
+ * TK_BUILD_AUTO for fewer than two notes or no such quality. */
+static inline uint8_t tk_recipe_type(const TkRecipe *chord)
+{
+    uint16_t classes = 0;
+    for (uint8_t i = 0; i < chord->count; ++i)
+        classes |= (uint16_t)(1u << ((chord->notes[i].interval + 132) % 12));
+    if (chord->count < 2)
+        return TK_BUILD_AUTO;
+    if ((classes & 0x48u) == 0x48u)
+        return TK_BUILD_DIM;
+    if (classes & 0x8u)
+        return TK_BUILD_MIN;
+    if (classes & 0x10u)
+        return TK_BUILD_MAJ;
+    return classes & 0x24u ? TK_BUILD_SUS : TK_BUILD_AUTO;
+}
 /* BUILD settings are read only at note-on. A held root keeps its voicing. */
 void tk_set_build(TkState *state, TkBuild build);
 void tk_set_memory(TkState *state, const TkChordMemory *memory);
@@ -236,6 +279,11 @@ void tk_revoice_build(TkState *state);
 /* Move held full chords to the next pattern chord without retuning folded notes.
  * Tonic 12 keeps each held root when there is no active chord. */
 void tk_revoice_progression(TkState *state, uint8_t tonic, const TkChordMemory *memory);
+/* The chord's pitch classes placed in the octave that starts at `floor`, as intervals
+ * from it. No classes give the floor pitch alone. */
+TkChordMemory tk_window_memory(uint16_t pitch_classes, uint8_t floor);
+/* LEAD: held full chords keep their played pitch as the floor of the next chord. */
+void tk_revoice_window(TkState *state, uint16_t pitch_classes);
 bool tk_rate_division(uint8_t rate, uint8_t *numerator, uint8_t *denominator);
 void tk_init(TkState *state, TkOutput output, void *context);
 void tk_set_backend(TkState *state, uint8_t max_voices, bool mix_direct_and_arp);
@@ -249,9 +297,9 @@ bool tk_press(TkState *state, uint8_t source, uint8_t channel, uint32_t id, int 
 /* Accepted live keys carry a native articulation ticket through their resolved voices. */
 bool tk_press_gesture(TkState *state, uint8_t source, uint8_t channel, uint32_t id, int pitch,
                       int velocity, uint8_t ticket, int8_t retrig_rate);
-/* A folded panel press contributes one pitch, released by the usual panel key ID. */
-bool tk_press_tone(TkState *state, uint32_t id, int pitch, int velocity, uint8_t ticket,
-                   int8_t retrig_rate);
+/* A folded panel press or a chord-tone key contributes one pitch, released by its usual key ID. */
+bool tk_press_tone(TkState *state, uint8_t source, uint8_t channel, uint32_t id, int pitch,
+                   int velocity, uint8_t ticket, int8_t retrig_rate);
 void tk_release(TkState *state, uint8_t source, uint8_t channel, uint32_t id);
 void tk_pedal(TkState *state, uint8_t source, uint8_t channel, bool down);
 void tk_clear_source(TkState *state, uint8_t source, uint8_t channel);

@@ -45,9 +45,11 @@ enum {
     DEFAULT_VELOCITY = 0x480,
     DEFAULT_LENGTH = 0x481,
     DEFAULT_PITCH = 0x485,
+    TRACK_TRIG_TYPES = 0x482, /* The trig types a step without its own plays: a 16-bit word. */
     TRACK_LENGTH = 0x48c,
     TRACK_SCALE = 0x48f,
-    TRACK_EUCLIDEAN_COUNT = 0x5a4,
+    TRACK_EUCLIDEAN = 0x498, /* One with EUC on: trig n then takes what step n holds. */
+    TRACK_STEP_MAP = 0x5a4,  /* Not zero: stock takes each step from a second map of this length. */
     PATTERN_LENGTH = 0x1db74,
     PATTERN_MODE = 0x1db79,
     PATTERN_SCALE = 0x1db7a,
@@ -62,6 +64,9 @@ enum {
     NATIVE_NOTE = 1,
     NATIVE_RETRIG = 2,
     NATIVE_NOTE_ON = 0x80,
+    NATIVE_TRIG_TYPES = 0x780,      /* The note and the three other trig types of a trig. */
+    NATIVE_OWN_TRIG_TYPES = 0x7800, /* The step sets that trig type itself. */
+    NATIVE_OWN_RETRIG = 0x8000,
     NATIVE_PANEL = 0x10000,
     NATIVE_RETRIG_COPY = 0x40000,
     RETRIG_STATE_BYTES = 0x24,
@@ -232,15 +237,21 @@ int tk_progression_step_cursor(uint8_t track)
     return step < TK_STEPS ? tk_progression_master_step(tk_pattern_fw_selected(), track, step) : -1;
 }
 
+/* A step of the track is the place it plays at. It is not in Euclidean mode, where trig n
+ * takes what step n holds, nor with a step map, which the record adapter would apply. */
+static bool steps_are_places(const uint8_t *track_data)
+{
+    return track_data[TRACK_EUCLIDEAN] != 1 && !track_data[TRACK_STEP_MAP];
+}
+
 bool tk_capture_grid_position(uint32_t pattern, uint8_t track, TkCaptureGrid *grid)
 {
     if (track >= TK_TRACKS || !editor_ram(pattern, PATTERN_SLOT + 4) ||
         tk_pattern_fw_selected() != pattern || !pp_transport_running())
         return false;
     const uint8_t *native = (const uint8_t *)(uintptr_t)pattern;
-    /* The record adapter would additionally remap Euclidean steps. Leave the
-     * live phrase on its root timeline until that mapping is available here. */
-    if (native[track * TRACK_BYTES + TRACK_EUCLIDEAN_COUNT])
+    /* Otherwise the live phrase stays on its root timeline. */
+    if (!steps_are_places(native + track * TRACK_BYTES))
         return false;
     uintptr_t project = tk_fw_project();
     if (!project)
@@ -276,9 +287,41 @@ static Staged *slot_for(const uint32_t *event)
     return &staged[((uintptr_t)event >> 2) % STAGED_EVENTS];
 }
 
+/* The stock builders (DTII 1.17 0x400d6982 audio, 0x400d6e88 MIDI) give a Euclidean trig the
+ * trig word of the step with its number. A lock trig there, a trig without a note, leaves
+ * that Euclidean trig silent. A track that follows the pattern's chords plays every
+ * Euclidean trig: give such a trig the trig types of a step that sets none itself, which is
+ * what the builders give one whose step is empty. Its locks stay. */
+static void sound_euclidean_trig(const uint32_t *event, uint32_t track, uint32_t step,
+                                 uintptr_t note_table)
+{
+    uintptr_t pattern = note_table - NOTE_TABLE;
+    const uint8_t *data = (const uint8_t *)(pattern + track * TRACK_BYTES);
+    uint32_t types = (uint32_t)data[TRACK_TRIG_TYPES] << 8 | data[TRACK_TRIG_TYPES + 1];
+    if (!staged || data[TRACK_EUCLIDEAN] != 1 || !(types & NATIVE_NOTE_ON) ||
+        !tk_service_follows_progression((uint8_t)track))
+        return;
+    /* The audio event has its track in word 4 and its flags in word 14, the MIDI record its
+     * track in word 2 and its flags in word 4. */
+    bool audio = event[4] == track && event[7] == note_table;
+    bool midi = event[2] == track && event[5] == note_table;
+    if (audio == midi)
+        return;
+    uint32_t *flags = (uint32_t *)(uintptr_t)(event + (audio ? 0xe : 4));
+    if (!(*flags & NATIVE_NOTE) || (*flags & NATIVE_NOTE_ON) ||
+        !tk_sequence_wants_seed(pattern, (uint8_t)track, (uint8_t)step))
+        return;
+    uint32_t sounding = (*flags & ~(uint32_t)(NATIVE_TRIG_TYPES | NATIVE_OWN_TRIG_TYPES)) |
+                        (types & NATIVE_TRIG_TYPES);
+    if (audio && !(sounding & NATIVE_OWN_RETRIG)) /* The MIDI builder leaves the retrig bit. */
+        sounding = (sounding & ~(uint32_t)NATIVE_RETRIG) | (types & NATIVE_RETRIG);
+    *flags = sounding;
+}
+
 static void stage(Staged *slot, const uint32_t *event, uint32_t track, uint32_t step,
                   uintptr_t note_table, bool from_start)
 {
+    sound_euclidean_trig(event, track, step, note_table);
     slot->event = NULL;
     barrier();
     slot->pattern = note_table - NOTE_TABLE;
@@ -462,7 +505,16 @@ TkCaptureLength tk_capture_write_native_length(uintptr_t owner, uint32_t pattern
     return note[4] == length ? TK_CAPTURE_LENGTH_WRITTEN : TK_CAPTURE_LENGTH_PENDING;
 }
 
-int tk_progression_fill_track(uint32_t pattern, uint8_t track, const TkPattern *progression)
+unsigned tk_progression_length(uint32_t pattern)
+{
+    if (!editor_ram(pattern, PATTERN_SLOT + 4))
+        return TK_STEPS;
+    int length = signed16((const uint8_t *)(uintptr_t)pattern + PATTERN_LENGTH);
+    return length > 0 && length < TK_STEPS ? (unsigned)length : TK_STEPS;
+}
+
+int tk_progression_fill_track(uint32_t pattern, uint8_t track, const TkPattern *progression,
+                              unsigned every, bool level)
 {
     if (!progression || progression->chord_count > TK_PATTERN_CHORDS || track >= TK_TRACKS ||
         !editor_ram(pattern, PATTERN_SLOT + 4) || tk_pattern_fw_selected() != pattern ||
@@ -477,36 +529,47 @@ int tk_progression_fill_track(uint32_t pattern, uint8_t track, const TkPattern *
     int track_length = base[PATTERN_MODE] == 1 ? signed16(native + TRACK_LENGTH) : master_length;
     unsigned master_pulses, track_pulses;
     if (master_length <= 0 || master_length > 1024 || track_length <= 0 ||
-        track_length > TK_STEPS || native[TRACK_EUCLIDEAN_COUNT] ||
+        track_length > TK_STEPS || !steps_are_places(native) ||
         !progression_step_pulses(base, track, &master_pulses, &track_pulses))
         return TK_PROG_FILL_TIMING;
 
     if ((unsigned)master_length * master_pulses != track_length * track_pulses)
         return TK_PROG_FILL_TIMING;
 
+    enum { FILLS = 48 };
     struct {
         TkCaptureGrid grid;
         uint8_t pitch;
         unsigned pulses;
-    } fill[TK_PATTERN_CHORDS];
+    } fill[FILLS];
     unsigned count = 0;
     unsigned octave = tk_chord_view_root_base(track);
-    for (unsigned i = 0; i < progression->chord_count; ++i) {
-        const TkPatternChord *chord = &progression->chords[i];
-        if (chord->step >= master_length)
-            break;
-        unsigned start = chord->step * master_pulses;
-        if (start % track_pulses)
-            return TK_PROG_FILL_TIMING;
+    unsigned length = (unsigned)master_length;
+    unsigned limit = length < TK_STEPS ? length : TK_STEPS;
+    for (unsigned position = progression->chords[0].step; position < limit; ++position) {
+        const TkPatternChord *chord = tk_pattern_chord_at(progression, (uint8_t)position);
+        bool change = chord->step == position;
+        if (!change && !(every && position % every == 0))
+            continue;
+        /* A trig lasts to the next change or grid line, or to the pattern end. */
+        unsigned end = position + 1;
+        while (end < length && !(every && end % every == 0) &&
+               !(end < TK_STEPS && tk_pattern_chord_exact(progression, (uint8_t)end)))
+            ++end;
+        unsigned start = position * master_pulses;
+        if (start % track_pulses) {
+            if (change)
+                return TK_PROG_FILL_TIMING;
+            continue;
+        }
         unsigned step = start / track_pulses;
         TkStepAttachment attachment;
         if ((native[2u * step + 1u] & 3u) ||
             tk_pattern_step_attachment(progression, track, step, &attachment))
             continue;
-        unsigned end = master_length;
-        if (i + 1 < progression->chord_count && progression->chords[i + 1].step < end)
-            end = progression->chords[i + 1].step;
-        unsigned pitch = octave + chord->root % 12u;
+        if (count == FILLS)
+            return TK_PROG_FILL_UNAVAILABLE;
+        unsigned pitch = octave + (level ? progression->chords[0].root : chord->root) % 12u;
         fill[count].grid = (TkCaptureGrid){.step = step, .micro = 0};
         fill[count].pitch = pitch >= 128u ? pitch - 12u : pitch;
         fill[count].pulses = end * master_pulses - start;
@@ -625,6 +688,32 @@ static bool end_stock(uint8_t source, TkSequenceHit *hit)
     return false;
 }
 
+/* The stock audio callback skips an event whose source is below the source of the note that
+ * holds its track (DTII 1.17 0x4002e284): a key held on the keyboard silences the pattern's
+ * trigs of that track. The track keyboard sends its notes as keyboard notes (source 2), so
+ * one that lasts into the next trig would silence that trig too. `seed_hold` is the
+ * pitch + 1 of such a note while it holds its own track; the pattern's events then go on as
+ * if no key were held. A key that the player holds still silences the pattern. */
+static volatile uint8_t seed_expect[TK_TRACKS], seed_hold[TK_TRACKS];
+
+void tk_fw_seq_seed_expect(uint8_t track, uint8_t pitch)
+{
+    if (track < TK_TRACKS)
+        seed_expect[track] = (uint8_t)(pitch + 1u);
+}
+
+/* Every keyboard event of a track passes here just before stock handles it. */
+static void seed_hold_edge(const uint32_t *event, uint8_t track)
+{
+    uint8_t key = (uint8_t)(((const uint8_t *)(event + 9))[2] + 1u);
+    if (event[1] == 1 && seed_expect[track] == key) {
+        seed_expect[track] = 0;
+        seed_hold[track] = key;
+    } else if (event[1] == 1 || (event[1] == 2 && seed_hold[track] == key)) {
+        seed_hold[track] = 0; /* Another keyboard note took the track, or the note ended. */
+    }
+}
+
 static void canopy_manual_retrig(const uint32_t *event, uint8_t track)
 {
     uint32_t id = tk_service_manual_retrig_id(track);
@@ -686,7 +775,7 @@ static void canopy_live_shadow(const uint32_t *event, uint8_t track, uint8_t tic
     tk_sequence_offer(TK_SEQUENCE_AUDIO, &hit);
 }
 
-int tk_fw_seq_audio_due(const uint32_t *event)
+static bool audio_due(const uint32_t *event)
 {
     const uint32_t flags = event[0xe];
     /* The audio builder uses type 0 for heap events and type 1 for a
@@ -776,6 +865,24 @@ int tk_fw_seq_audio_due(const uint32_t *event)
      * Its instrument event adapter discards stock key events while the
      * shared keyboard owns note generation. */
     return !canopy;
+}
+
+/* `masked` is set for an event that the stock priority check would skip. The result tells
+ * the hook what to do: 0 leaves the event to stock, which skips a masked one; 1 skips it;
+ * 2 lets a masked one go on. */
+int tk_fw_seq_audio_due(const uint32_t *event, uint32_t masked)
+{
+    if (event[0] > 1 || event[4] >= TK_TRACKS)
+        return 0;
+    uint8_t track = (uint8_t)event[4];
+    if (!masked) {
+        if (event[5] == 2)
+            seed_hold_edge(event, track);
+        return audio_due(event);
+    }
+    if (event[5] != 1 || !seed_hold[track] || tk_canopy_routed(track))
+        return 0;
+    return audio_due(event) ? 1 : 2;
 }
 
 int tk_fw_seq_midi_due(const uint32_t *event, int32_t channel)

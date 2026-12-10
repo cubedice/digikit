@@ -83,26 +83,44 @@ tk_seq_start_copy:
 tk_seq_sync_start_copy:
     start_copy %d2,%a3,tk_seq_sync_start_copy_resume
 
-/* The audio callback has applied native mute/solo, retrig relevance and
- * event priority at this point. Preserve its temporaries across the C call.
+/* The audio callback has applied native mute/solo and retrig relevance at
+ * this point. The site holds its priority check (an event below the source
+ * of the note that holds the track is skipped) and the two loads after it.
+ * Replay the check and tell the C side its result: a masked event goes on
+ * only when the service says so (2), any other event unless it says skip.
+ * Preserve the callback's temporaries across the C call.
  */
     .globl tk_seq_audio_due
 tk_seq_audio_due:
-    lea -16(%sp),%sp
+    lea -20(%sp),%sp
     movem.l %d0-%d1/%a0-%a1,(%sp)
+    moveq #0,%d0
+    cmpa.l (%a1,%d2.l*4),%a5
+    bge.s 1f
+    moveq #1,%d0
+1:
+    move.l %d0,16(%sp)
+    move.l %d0,-(%sp)
     move.l %a0,-(%sp)
     jsr tk_fw_seq_audio_due
-    addq.l #4,%sp
+    addq.l #8,%sp
+    tst.l 16(%sp)
+    beq.s 2f
+    subq.l #2,%d0
+    beq.s 3f
+    bra.s 4f
+2:
     tst.l %d0
-    bne.s 1f
+    bne.s 4f
+3:
     movem.l (%sp),%d0-%d1/%a0-%a1
-    lea 16(%sp),%sp
+    lea 20(%sp),%sp
     movea.l 56(%a0),%a1
     move.l 32(%a0),%d0
     jmp tk_seq_audio_due_resume
-1:
+4:
     movem.l (%sp),%d0-%d1/%a0-%a1
-    lea 16(%sp),%sp
+    lea 20(%sp),%sp
     jmp tk_seq_audio_due_skip
 
 /* The MIDI task has already applied the selected route, mute/solo and CC

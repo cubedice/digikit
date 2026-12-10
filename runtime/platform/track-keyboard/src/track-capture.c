@@ -401,7 +401,7 @@ static bool capture_input(uint8_t track, uint8_t source, uint8_t channel, uint32
     TkRecordedShape shape;
     bool unset_pitch = step_record && source == TK_PANEL && pitch == UNKNOWN_PITCH;
     if ((!unset_pitch && pitch > 127) || velocity > 127 || !tk_trig_display(track, &params) ||
-        !(params.arp || params.poly) || !tk_service_edit_shape(track, &shape))
+        !tk_keyed(&params) || !tk_service_edit_shape(track, &shape))
         return false;
     if (tone)
         shape = (TkRecordedShape){.chord = TK_CHORD_PLAY};

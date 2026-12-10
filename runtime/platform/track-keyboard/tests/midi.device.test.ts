@@ -165,8 +165,8 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
 
       for (let page = 0; page < 4; ++page) await tap('PAGE TRIG');
       await turn(1, 12); // POLY on.
-      for (let move = 0; move < 3; ++move) await turn(2, 30); // CHRD to PROG.
-      await turn(2, -4); // PROG → BUILD.
+      for (let move = 0; move < 3; ++move) await turn(2, 30); // CHRD to its last value, TONE.
+      await turn(2, -12); // TONE → ROOT → PROG → BUILD.
       await tap('PUSH B');
       await turn(4, 4); // KEY OFF → C major.
       await turn(2, 8); // EXT triad → 6 → 7.
@@ -276,14 +276,14 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       try {
         await buildLeds('KEYBOARD after CHORD latched MAJ', 2);
         await tap('TRIG 15');
-        await buildLeds('KEYBOARD after clearing MAJ');
+        await buildLeds('KEYBOARD after clearing MAJ: the D minor of the key lights MIN', 1);
         await expectDelta(() => edge('TRIG 3', true), [62, 65, 69, 72], [], 'KEYBOARD TRIG 3 plays Dm7');
         await expectDelta(() => tap('TRIG 15'), [66], [65], 'KEYBOARD MAJ latches the major third');
         await buildLeds('KEYBOARD with MAJ latched', 2);
         await expectDelta(() => tap('TRIG 14'), [65], [66], 'KEYBOARD MIN replaces the MAJ latch');
         await buildLeds('KEYBOARD with MIN latched', 1);
         await expectDelta(() => tap('TRIG 14'), [], [], 'clearing MIN preserves the scale’s minor third');
-        await buildLeds('KEYBOARD after clearing MIN');
+        await buildLeds('KEYBOARD after clearing MIN: the held D minor still lights MIN', 1);
         await expectDelta(() => edge('TRIG 3', false), [], [62, 65, 69, 72], 'KEYBOARD releases the whole Dm7');
         await edge('KEYBOARD', true);
         try {
@@ -562,15 +562,15 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       expect(await nativeNote(openingAnchor)).toBeNull();
       expect(await nativeNote(lastAnchor)).toBeNull();
 
-      await turn(2, 30); // BUILD → PROG on the KEYS page.
+      await turn(2, 4); // BUILD → PROG on the KEYS page.
       await tap('PUSH B'); // Open CHORDS.
       await tap('TRIG ' + (changedStep + 1));
       await tap('YES'); // The existing recorded trig protects this anchor from Fill.
       await tap('TRIG ' + (openingAnchor + 1));
       await tap('YES'); // C major after the recorded phrase.
       await tap('TRIG ' + (lastAnchor + 1));
-      await turn(1, 16);
-      await tap('YES'); // E major.
+      await turn(1, 16); // A new chord walks the track's key: C, D, E, F, G.
+      await tap('YES'); // G major, the fifth degree of C major.
       await tap('PUSH H'); // FILL.
       const [opening, ending] = await pollEmulated(
         session,
@@ -579,22 +579,22 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         { emulatedMs: 1800, intervalMs: 20, message: 'FILL writes native trigs for both open anchors' },
       );
       expect(opening?.pitch).toBe(60);
-      expect(ending?.pitch).toBe(64);
+      expect(ending?.pitch).toBe(67);
       expect(opening?.length).toBeLessThan(127);
       expect(ending?.length).toBeLessThan(127);
       expect(opening?.length, 'stock LEN tracks each anchor’s span').not.toBe(ending?.length);
       expect(await nativeNote(changedStep), 'FILL leaves the recorded note and LEN intact').toEqual(preserved);
 
-      await turn(1, 8); // E → F-sharp on the same anchor. Leave the native trig as it was.
+      await turn(1, 8); // A saved chord is transposed: G → A major. Leave the native trig as it was.
       await tap('YES');
       await tap('NO');
       expect(await nativeNote(lastAnchor)).toEqual(ending);
       await tap('KEYBOARD');
       try {
-        await expectChord((down) => edge('TRIG 9', down), [66, 70, 73], 'the selected shared F-sharp chord');
+        await expectChord((down) => edge('TRIG 9', down), [69, 73, 76], 'the selected shared A major chord');
         await setFold(true);
-        await folded(9, 66, 'the folded progression starts on F-sharp');
-        await folded(10, 70, 'the folded progression plays the major third alone');
+        await folded(9, 60, 'the folded progression keeps the tonic of the track key');
+        await folded(10, 61, 'the chord adds its C-sharp to the scale of C major');
         await setFold(false);
       } finally {
         await tap('KEYBOARD');
@@ -610,15 +610,67 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
             const events = noteEvents(wire);
             return { on: events.filter((note) => note.on).map((note) => note.pitch), events };
           },
-          ({ on }) => [60, 64, 67, 66, 70, 73].every((note) => on.includes(note)),
-          { emulatedMs: 3000, intervalMs: 20, message: 'filled trigs sound the current C and F-sharp chords' },
+          ({ on }) => [60, 64, 67, 69, 73, 76].every((note) => on.includes(note)),
+          { emulatedMs: 3000, intervalMs: 20, message: 'filled trigs sound the current C and A chords' },
         );
       } finally {
         await tap('STOP');
       }
 
+      // The sequencer's own page lights for this pattern, before CHORDS takes them.
+      const allLeds = async () => Buffer.from((await session.leds()).leds, 'hex');
+      const stockPages = Buffer.from((await allLeds()).subarray(41, 49));
+      expect(
+        stockPages[0] === 0x0a && [...stockPages].every((led) => led === 0x0a || led === 0x02),
+        'the stopped sequencer lights the pages of the pattern',
+      ).toBe(true);
       await tap('PUSH B');
       await tap('TRIG 1');
+      // CHORDS lights them as GRID RECORDING does: the page shown, then the pattern's other pages.
+      const shownPages = Buffer.from(stockPages);
+      shownPages[0] = 0x21;
+      await pollEmulated(session, allLeds, (leds) => leds.subarray(41, 49).equals(shownPages), {
+        emulatedMs: 3000,
+        message: 'CHORDS lights the page shown and the other pages of the pattern',
+      });
+      copyFileSync(await captureRemoteOled(session, 'progression-steps'), join(linkCaptures, 'progression-steps.png'));
+      await tap('PLAY');
+      try {
+        // The sequencer's red step light runs over the pads, and the playing page goes dark on the second half of each beat.
+        const steps = new Set<number>();
+        const page = new Set<number>();
+        await pollEmulated(
+          session,
+          allLeds,
+          (leds) => {
+            const pads = leds.subarray(25, 41);
+            const at = pads.indexOf(0x11);
+            if (at >= 0 && pads.lastIndexOf(0x11) === at) steps.add(at);
+            page.add(leds[41]!);
+            return steps.size >= 4 && page.has(0x21) && page.has(0x02);
+          },
+          { emulatedMs: 3000, intervalMs: 20, message: 'the red step light and the playing page follow the sequencer in CHORDS' },
+        );
+      } finally {
+        await tap('STOP');
+      }
+      await pollEmulated(
+        session,
+        allLeds,
+        (leds) => !leds.subarray(25, 41).includes(0x11) && leds[25] === 0x71 && leds.subarray(41, 49).equals(shownPages),
+        { emulatedMs: 3000, message: 'stopped, the selected step is white and the pages are steady' },
+      );
+      await tap('KEYBOARD'); // As E (LEARN): TRIG 1–12 are note keys, TRIG 13–16 chord types.
+      await buildLeds('CHORDS', 2); // The same lights as the chord builder; MAJ for the C major in hand.
+      await tap('TRIG 3'); // D minor, the chord of its degree.
+      await buildLeds('CHORDS after D', 1); // MIN lights for D minor.
+      copyFileSync(await captureRemoteOled(session, 'progression-learn-keys'), join(linkCaptures, 'progression-learn-keys.png'));
+      await tap('TRIG 14'); // MIN latches, as in the chord builder.
+      await tap('TRIG 1'); // C minor.
+      await buildLeds('CHORDS with MIN latched', 1);
+      await tap('TRIG 14'); // Clearing the latch gives the chord of the KEY again: C major.
+      await buildLeds('CHORDS after clearing MIN', 2);
+      await tap('KEYBOARD');
       await tap('YES');
       await tap('PUSH H');
       await tap('NO');
@@ -647,6 +699,110 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       } finally {
         await tap('STOP');
       }
+
+      // ROOT plays the root of each pattern chord in the track's own octave, OCT, whatever
+      // note the trig has. KEYS shows such a track CHRD and OCT alone.
+      await turn(2, 4); // CHRD: PROG → ROOT.
+      await turn(5, 12); // OCT: NOTE → octave 2, from C2 (36).
+      await tap('PUSH B');
+      await tap('TRIG 5');
+      await turn(1, 8); // The chord on step 5: C → D, up to the next chord on step 11.
+      await tap('YES');
+      await tap('NO');
+      const playTo = async (last: number, message: string) => {
+        const wire: number[] = [];
+        await outgoing();
+        await tap('PLAY');
+        try {
+          await pollEmulated(
+            session,
+            async () => {
+              wire.push(...(await outgoing()));
+              return { flags: await session.client.memPeek(position + 20), step: await session.client.memPeek(position + 28) };
+            },
+            ({ flags, step }) => ((flags ?? 0) & 3) === 3 && (step ?? 0) >= last,
+            { emulatedMs: 4000, intervalMs: 5, message },
+          );
+        } finally {
+          await tap('STOP');
+        }
+        wire.push(...(await outgoing()));
+        return pitches(wire, true);
+      };
+      // The grid has no following trig under the D chord: steps 5 and 7 keep notes of their own.
+      const gridRoots = await playTo(9, 'the grid plays up to the tenth step');
+      expect(gridRoots, 'the trig on step 1 plays the root of its chord in the octave of OCT').toContain(36);
+      expect(gridRoots, 'no grid trig follows the D chord').not.toContain(38);
+
+      // The Euclidean sequencer (FUNC + AMP) places trigs of its own. They follow too: one
+      // that lands under the D chord plays D2, the root of the chord at its place in the bar.
+      const euclidean = async () => {
+        await edge('FUNC', true);
+        try {
+          await tap('AMP');
+        } finally {
+          await edge('FUNC', false);
+        }
+        await tap('PUSH D');
+        for (let move = 0; move < 3; ++move) await turn(4, 30); // EUC takes a long turn to switch on.
+        for (let move = 0; move < 4; ++move) {
+          await tap('PUSH A');
+          await sessionRt(session).clock.pause(400);
+          await turn(1, 30); // PL1: pulses over the whole pattern, at steps 1, 6, 10, 14 and 19.
+        }
+      };
+      await euclidean();
+      const euclideanRoots = await playTo(9, 'the Euclidean track plays up to the tenth step');
+      expect(euclideanRoots, 'the first Euclidean trig plays the root of the first chord').toContain(36);
+      expect(euclideanRoots, 'a Euclidean trig under the D chord plays its root in the octave of OCT').toContain(38);
+
+      // Stock gives Euclidean trig n what step n holds. A lock trig there, a trig without a
+      // note, would keep that Euclidean trig silent. A track that follows the chords plays
+      // every Euclidean trig: the second one, under the D chord, takes step 2.
+      const poke = (addr: number, hex: string) => session.client.call('mem.cf.write', { addr, hex });
+      const trackData = (track: number) => pattern + (track - 1) * 0x6a5;
+      const lockTrig = '7811'; // The step sets its trig types itself, and none is on.
+      await poke(trackData(2) + 2 * 1, lockTrig);
+      const lockedRoots = await playTo(9, 'the Euclidean track with a lock trig plays up to the tenth step');
+      expect(lockedRoots, 'a Euclidean trig whose step holds a lock trig still plays the root of its chord').toContain(38);
+
+      // An audio track: its note may last into the next trigs. Stock skips a track's trigs
+      // while a key holds the track, and the track keyboard's notes are keys to it. Its own
+      // note does not silence the track: with ROOT, notes of 16 steps, lock trigs on steps 2
+      // and 4 and Euclidean trigs at steps 1, 6, 10 and 14, each trig is one hit.
+      const audioHits = sym('tk_sequence_audio_hits');
+      const hitsTo = async (last: number, message: string) => {
+        const before = (await session.client.memPeek(audioHits)) ?? 0;
+        await playTo(last, message);
+        return ((await session.client.memPeek(audioHits)) ?? 0) - before;
+      };
+      const otherHits = await hitsTo(15, 'the pattern plays up to the sixteenth step');
+      await selectTrack(3);
+      for (let page = 0; page < 4; ++page) await tap('PAGE TRIG'); // KEYS.
+      for (let move = 0; move < 3; ++move) await turn(2, 30);
+      await turn(2, -4); // CHRD: ROOT.
+      await turn(5, 8); // OCT: an octave of its own.
+      await euclidean();
+      await poke(trackData(3) + 0x481, '4e'); // The track's note length: 16 steps.
+      await poke(trackData(3) + 2 * 1, lockTrig);
+      await poke(trackData(3) + 2 * 3, lockTrig);
+      const followingHits = await hitsTo(15, 'the Euclidean audio track plays up to the sixteenth step');
+      expect(followingHits - otherHits, 'every Euclidean trig of the audio track plays, under its own long note too').toBe(4);
+
+      // FILL writes a trig at the step where a chord changes. On a Euclidean track a step
+      // is not a place in the bar, so FILL leaves the track as it is.
+      const stepWords = async (track: number) => {
+        const words: number[] = [];
+        for (let step = 0; step < 32; step += 2)
+          words.push((await session.client.memPeek(trackData(track) + 2 * step)) ?? 0);
+        return words;
+      };
+      const unfilled = await stepWords(3);
+      for (let page = 0; page < 4; ++page) await tap('PAGE TRIG'); // KEYS.
+      await tap('PUSH B'); // CHORDS.
+      await tap('PUSH H'); // FILL.
+      await sessionRt(session).clock.pause(1800);
+      expect(await stepWords(3), 'FILL writes no trig on a Euclidean track').toEqual(unfilled);
       await session.expectNoFault('shared chord recording, editing, memories, folding and progression fill');
     },
   );

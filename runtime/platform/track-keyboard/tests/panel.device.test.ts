@@ -364,8 +364,9 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
         // keep the same displayed values, isolating inversion from the value change.
         // Keep KEYS on PLAY: BUILD shows chord inversion on track VOIC instead of the step's voicing.
         const directions = isArp ? [1, 1, 1, 1, -1, 1, 1, 1] : [1, -1, -1, 1];
-        const turns = isArp ? [2, 2, 2, 2, 2, 2, 2, 2] : [2, 2, 2, 6];
-        for (const encoder of lockable) {
+        const turns = isArp ? [2, 2, 2, 2, 2, 2, 2, 3] : [2, 3, 2, 6];
+        // KEYS takes CHRD first: the ARP page left the track on TONE, which shows no POLY, VOIC or STRM to turn.
+        for (const encoder of isArp ? lockable : [1, 0, 2, 3]) {
           for (let i = 0; i < turns[encoder]!; ++i) {
             const edit = () => turn(encoder + 1, 30 * directions[encoder]!);
             if ((isArp && encoder === 2) || (!isArp && encoder === 3)) {
@@ -430,8 +431,8 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
         );
         await capture(`${stem}-released`);
         if (isArp) {
-          // Move from PROG to the four-glyph MAJ7, exercising the rightmost cell.
-          await turn(8, -12);
+          // Move from TONE, the last value, to the four-glyph MAJ7, exercising the rightmost cell.
+          await turn(8, -20);
           await hold('PAGE TRIG', async () => {
             await pollEmulated(
               session,
@@ -448,7 +449,7 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
             expect(width, `${stem} renders a four-glyph chord at the right edge`).toBeGreaterThan(13);
             expect(crop(reading, 123, 46, 125, 50).includes(1), `${stem} preserves the right margin`).toBe(false);
           });
-          await turn(8, 12);
+          await turn(8, 20);
         }
 
         await hold('TRIG 1', async () => {

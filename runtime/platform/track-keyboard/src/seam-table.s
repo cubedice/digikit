@@ -6,8 +6,8 @@
     .globl tk_image
 tk_image:
     .long 0x544b5331
-    .long 18
-    .long 133
+    .long 22
+    .long 136
     .long tk_defaults
     .long tk_track_defaults
     .long tk_rate_division
@@ -91,6 +91,7 @@ tk_image:
     .long tk_prog_view_pad
     .long tk_prog_view_led
     .long tk_prog_view_learning
+    .long tk_prog_view_recording
     .long tk_prog_view_note
     .long tk_prog_view_reset
     .long tk_build_chord
@@ -103,6 +104,8 @@ tk_image:
     .long tk_set_memory
     .long tk_revoice_build
     .long tk_revoice_progression
+    .long tk_window_memory
+    .long tk_revoice_window
     .long tk_init
     .long tk_set_backend
     .long tk_set_copies

@@ -28,8 +28,8 @@ bool tk_valid(const TkParams *p)
            p->gate <= 100 && p->rate < sizeof divisions && p->octaves >= -3 && p->octaves <= 3 &&
            p->swing >= 50 && p->swing <= 75 && p->legacy_swing <= 75 &&
            p->reset <= TK_RESET_CONTINUE && p->chord < TK_CHORD_COUNT &&
-           p->voicing <= TK_VOICE_INV2 && p->strum_ms <= 500 && p->voices > 0 &&
-           p->voices <= TK_NOTES;
+           p->voicing <= TK_VOICE_LEAD && p->strum_ms <= 500 && p->voices > 0 &&
+           p->voices <= TK_NOTES && p->follow_octave <= TK_FOLLOW_OCTAVES;
 }
 
 bool tk_valid_recipe(const TkRecipe *recipe)

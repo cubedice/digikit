@@ -576,3 +576,33 @@ tk_trig_progression_fill:
 1:
     moveq #0,%d0
     rts
+    .globl tk_trig_progression_key
+tk_trig_progression_key:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 236(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_trig_progression_now
+tk_trig_progression_now:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 240(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #-1,%d0
+    rts
+    .globl tk_trig_progression_edit
+tk_trig_progression_edit:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 244(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #-1,%d0
+    rts

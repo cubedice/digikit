@@ -26,7 +26,7 @@ typedef struct {
     int8_t memory_delta, key_delta;
     uint8_t memory_slot, latched_type;
     uint8_t modifier_count, last_root;
-    uint8_t number, sequence_step, sequence_progression_step;
+    uint8_t number, sequence_step, sequence_progression_step, progression_mode;
     bool played_build;
     bool live_has_priority, early_seed;
 } TkTrack;
@@ -70,11 +70,16 @@ bool tk_service_follows_progression(uint8_t track)
     return track < TK_TRACKS && (progression_tracks & (1u << track));
 }
 
+uint8_t tk_service_progression_mode(uint8_t track)
+{
+    return tk_service_follows_progression(track) ? tracks[track].progression_mode : TK_CHORD_PLAY;
+}
+
 /* The progression stores the original voicing. Each track can open or
  * invert it locally without changing the shared note set. */
-static TkChordMemory progression_memory(const TkPatternChord *chord, uint8_t voicing)
+static TkChordMemory progression_memory(const TkPatternChord *chord, uint8_t voicing, uint8_t mode)
 {
-    if (!chord)
+    if (!chord || mode != TK_CHORD_PROG || voicing == TK_VOICE_LEAD)
         return (TkChordMemory){.count = 1};
     const TkChordMemory source = chord->voicing;
     if (voicing == TK_VOICE_CLOSE || source.count < 2)
@@ -100,6 +105,14 @@ static TkChordMemory progression_memory(const TkPatternChord *chord, uint8_t voi
     return result.count ? result : source;
 }
 
+static uint16_t chord_classes(const TkPatternChord *chord)
+{
+    uint16_t classes = 0;
+    for (uint8_t i = 0; chord && i < chord->voicing.count; ++i)
+        classes |= (uint16_t)(1u << ((132 + chord->root + chord->voicing.intervals[i]) % 12));
+    return classes;
+}
+
 static uint8_t progression_pitch(uint8_t pitch, const TkPatternChord *chord)
 {
     if (!chord)
@@ -108,10 +121,44 @@ static uint8_t progression_pitch(uint8_t pitch, const TkPatternChord *chord)
     return (uint8_t)(root <= 127u ? root : root - 12u);
 }
 
+/* A TONE key names a chord note by its place above C: C is the root, C# the
+ * next note of the chord, and so on up through the octaves. A line written
+ * that way keeps its contour while the chords change under it. */
+static uint8_t progression_tone(uint8_t pitch, const TkPatternChord *chord)
+{
+    if (!chord)
+        return pitch;
+    uint16_t classes = 0;
+    for (uint8_t i = 0; i < chord->voicing.count; ++i)
+        classes |= (uint16_t)(1u << ((chord->voicing.intervals[i] + 132) % 12));
+    uint8_t offsets[12], count = 0;
+    for (uint8_t semitone = 0; semitone < 12u; ++semitone)
+        if (classes & (1u << semitone))
+            offsets[count++] = semitone;
+    if (!count)
+        return pitch;
+    unsigned degree = pitch % 12u;
+    unsigned tone =
+        12u * (pitch / 12u) + chord->root % 12u + 12u * (degree / count) + offsets[degree % count];
+    while (tone > 127u)
+        tone -= 12u;
+    return (uint8_t)tone;
+}
+
+/* OCT of a following track: the note of the trig or key in that octave. */
+static uint8_t follow_pitch(const TkParams *params, uint8_t pitch)
+{
+    return params->follow_octave ? (uint8_t)(12u * params->follow_octave + pitch % 12u) : pitch;
+}
+
 static TkRecipe progression_recipe(const TkPatternChord *chord, uint8_t voicing, uint8_t *pitch)
 {
+    if (voicing == TK_VOICE_LEAD) {
+        TkChordMemory window = tk_window_memory(chord_classes(chord), *pitch);
+        return tk_memory_chord(&window, *pitch, TK_BUILD_NOTES);
+    }
     *pitch = progression_pitch(*pitch, chord);
-    TkChordMemory memory = progression_memory(chord, voicing);
+    TkChordMemory memory = progression_memory(chord, voicing, TK_CHORD_PROG);
     return tk_memory_chord(&memory, *pitch, TK_BUILD_NOTES);
 }
 static bool plays_edit(void)
@@ -465,10 +512,21 @@ static void apply_live_harmony(TkTrack *t)
         tk_set_memory(&t->live, modulated_memory(config, t->memory_slot, t->memory_delta));
 }
 
+/* A PROG track with VOIC LEAD: each key is the floor of its own voicing. */
+static bool leads(const TkTrack *t)
+{
+    return t->progression_mode == TK_CHORD_PROG && t->live.params.voicing == TK_VOICE_LEAD;
+}
+
 static void update_progression(TkTrack *t, const TkPatternChord *chord)
 {
-    TkChordMemory voicing = progression_memory(chord, t->live.params.voicing);
-    tk_revoice_progression(&t->live, chord ? chord->root % 12u : 12u, &voicing);
+    if (leads(t)) {
+        tk_revoice_window(&t->live, chord_classes(chord));
+    } else {
+        TkChordMemory voicing =
+            progression_memory(chord, t->live.params.voicing, t->progression_mode);
+        tk_revoice_progression(&t->live, chord ? chord->root % 12u : 12u, &voicing);
+    }
     if (t->backend.live_native && t->live.key_count)
         sync_live_shadow(t);
 }
@@ -578,8 +636,17 @@ static bool apply_track_settings(uint8_t track, const TkTrackConfig *config)
     return true;
 }
 
+/* One note of the pattern's chord is not a POLY setting: without ARP it plays on the
+ * track's direct lane whether POLY is on or off. */
+static void single_note_lane(TkParams *params)
+{
+    if (tk_chord_single(params->chord) && !params->arp)
+        params->poly = 1;
+}
+
 static bool resolve_mode(const TkTrack *t, const TkTrackConfig *c, TkParams *params)
 {
+    single_note_lane(params);
     if (params->poly || params->arp)
         return true;
     if (!t->backend.inherit || !c->override)
@@ -626,9 +693,10 @@ static void configure_live(TkTrack *t)
         const TkTrackConfig config = settings_of(p, t->number, &inherited);
         TkParams params = config.params;
         bool enabled = resolve_mode(t, &config, &params);
-        bool progression = params.chord == TK_CHORD_PROG;
+        bool progression = tk_chord_follows(params.chord);
         if (progression) {
             progression_tracks |= bit;
+            t->progression_mode = params.chord;
             params.chord = TK_CHORD_BUILD;
         }
         if (progression || params.chord != TK_CHORD_BUILD)
@@ -850,9 +918,27 @@ uint16_t tk_service_build_keys(uint8_t track, uint8_t *type)
         return 0;
     const TkTrack *t = &tracks[track];
     TkBuild build = t->base_build;
-    if (type)
+    if (type) {
         *type = !build.key && build.type == TK_BUILD_AUTO ? TK_BUILD_MAJ : build.type;
+        TkBuild shown;
+        TkRecipe voiced;
+        int root;
+        /* The type keys show the quality the KEY gave the chord last played. */
+        if (*type == TK_BUILD_AUTO && tk_trig_build_display(track, &shown, &root, &voiced))
+            *type = tk_recipe_type(&voiced);
+    }
     return t->memory_slot ? 0xfffu : tk_build_scale(build.key);
+}
+
+uint16_t tk_service_fold_chord(uint8_t track, uint8_t step, uint8_t *root)
+{
+    if (!tk_service_enabled(track) || !tk_service_follows_progression(track))
+        return 0;
+    const TkPatternChord *chord =
+        step < TK_STEPS ? tk_pattern_chord_at(editing, step) : current_chord(TK_STEPS);
+    if (chord)
+        *root = chord->root % 12u;
+    return chord_classes(chord);
 }
 
 uint16_t tk_service_fold_notes(uint8_t track, uint8_t step, uint8_t *tonic)
@@ -866,11 +952,13 @@ uint16_t tk_service_fold_notes(uint8_t track, uint8_t step, uint8_t *tonic)
             *tonic = 0;
             return 0xfffu;
         }
+        uint8_t key = tk_service_active_config(track)->build.key;
+        if (key && key <= TK_BUILD_LAST_KEY) {
+            *tonic = (uint8_t)((key - 1u) % 12u);
+            return tk_build_scale(key) | chord_classes(chord);
+        }
         *tonic = chord->root % 12u;
-        uint16_t notes = 0;
-        for (uint8_t i = 0; i < chord->voicing.count; ++i)
-            notes |= (uint16_t)(1u << ((132 + chord->root + chord->voicing.intervals[i]) % 12));
-        return notes;
+        return chord_classes(chord);
     }
     const TkTrack *t = &tracks[track];
     TkBuild build = t->base_build;
@@ -909,7 +997,16 @@ static bool press_live(uint8_t track, uint8_t source, uint8_t channel, uint32_t 
     if (!tk_service_enabled(track))
         return false;
     TkTrack *t = &tracks[track];
-    if (!tone && tk_service_follows_progression(track)) {
+    /* A folded pad is a note of its own and keeps its octave. */
+    if (!tone && tk_service_follows_progression(track))
+        pitch = follow_pitch(&t->live.params, pitch);
+    if (!tone && tk_service_progression_mode(track) == TK_CHORD_PROG_TONE) {
+        pitch = progression_tone(pitch, current_chord(TK_STEPS));
+        tone = true;
+    } else if (!tone && tk_service_follows_progression(track) && leads(t)) {
+        TkChordMemory window = tk_window_memory(chord_classes(current_chord(TK_STEPS)), pitch);
+        tk_set_memory(&t->live, &window);
+    } else if (!tone && tk_service_follows_progression(track)) {
         pitch = progression_pitch(pitch, current_chord(TK_STEPS));
     } else if (!tone && t->live.params.chord == TK_CHORD_BUILD) {
         t->last_root = pitch;
@@ -930,9 +1027,10 @@ static bool press_live(uint8_t track, uint8_t source, uint8_t channel, uint32_t 
         ticket = next_glide_ticket(t);
         glide_event(track, ticket, LIVE_GLIDE_EXPECT);
     }
-    bool accepted = tone ? tk_press_tone(&t->live, id, pitch, velocity, ticket, retrig_rate)
-                         : tk_press_gesture(&t->live, source, channel, id, pitch, velocity, ticket,
-                                            retrig_rate);
+    bool accepted =
+        tone
+            ? tk_press_tone(&t->live, source, channel, id, pitch, velocity, ticket, retrig_rate)
+            : tk_press_gesture(&t->live, source, channel, id, pitch, velocity, ticket, retrig_rate);
     if (native) {
         if (accepted)
             sync_live_shadow(t);
@@ -1162,7 +1260,8 @@ void tk_service_sequence_policy_for(TkSequencePolicy *policy, const TkPattern *p
     for (unsigned i = 0; i < TK_LOCKED_STEPS; ++i) {
         const TkPatternStep *entry = &p->steps[i];
         if (!entry->index || entry->index > TK_TRACKS * TK_STEPS ||
-            !(entry->locks.mask & ((1u << TK_CTL_ARP) | (1u << TK_CTL_POLY))))
+            !(entry->locks.mask &
+              ((1u << TK_CTL_ARP) | (1u << TK_CTL_POLY) | (1u << TK_CTL_CHORD))))
             continue;
         uint8_t track = (uint8_t)((entry->index - 1u) / TK_STEPS);
         uint8_t step = (uint8_t)((entry->index - 1u) % TK_STEPS);
@@ -1210,7 +1309,8 @@ static bool seed_for(const TkPattern *p, uint32_t address, uint8_t track, uint8_
     if (!tk_seed_valid(seed))
         return false;
     TkSeed effective = *seed;
-    const bool progression = params.chord == TK_CHORD_PROG;
+    const uint8_t progression = tk_chord_follows(params.chord) ? params.chord : 0;
+    single_note_lane(&params); /* before the mode is replaced by the chord it resolves to */
     const TkSeed *recorded = tk_pattern_seed(p, track, step);
     bool revoice = recorded && recorded->change_count && locked &&
                    (locked->mask & TK_RECIPE_OVERRIDE) && params.chord == TK_CHORD_USER;
@@ -1255,9 +1355,12 @@ static bool seed_for(const TkPattern *p, uint32_t address, uint8_t track, uint8_
         const TkPatternChord *chord = tk_pattern_chord_at(p, position);
         effective.count = 1;
         effective.notes[0] = seed->notes[0];
+        effective.notes[0].pitch = follow_pitch(&params, effective.notes[0].pitch);
         effective.change_count = effective.previous_step = effective.next_step = 0;
-        params.chord = chord ? TK_CHORD_USER : TK_CHORD_PLAY;
-        if (chord)
+        params.chord = chord && progression == TK_CHORD_PROG ? TK_CHORD_USER : TK_CHORD_PLAY;
+        if (progression == TK_CHORD_PROG_TONE)
+            effective.notes[0].pitch = progression_tone(effective.notes[0].pitch, chord);
+        else if (chord)
             recipe = progression_recipe(chord, params.voicing, &effective.notes[0].pitch);
     } else if (revoice) {
         params.chord = TK_CHORD_USER;
@@ -1582,7 +1685,26 @@ bool tk_trig_progression_memory(uint8_t track, uint8_t slot, TkChordMemory *out)
     return true;
 }
 
-bool tk_trig_progression_fill(uint8_t track)
+uint8_t tk_trig_progression_key(uint8_t track)
+{
+    if (!tk_trig_ready(track))
+        return 0;
+    TkTrackConfig config = track_settings(track);
+    return config.build.key <= TK_BUILD_LAST_KEY ? config.build.key : 0;
+}
+
+int tk_trig_progression_now(void)
+{
+    if (!playing)
+        return -1;
+    unsigned length = TK_STEPS;
+#ifdef __m68k__
+    length = tk_progression_length(playing_address);
+#endif
+    return (int)(length << 8 | progression_step);
+}
+
+bool tk_trig_progression_fill(uint8_t track, uint8_t every)
 {
 #ifdef __m68k__
     if (!tk_trig_ready(track) || playing || !editing->chord_count)
@@ -1590,13 +1712,121 @@ bool tk_trig_progression_fill(uint8_t track)
     TkPattern *p = edit_for_write();
     if (!p)
         return false;
-    if (tk_progression_fill_track(editing_address, track, p) < 0)
+    TkTrackConfig config = track_settings(track);
+    bool follows = tk_chord_follows(config.params.chord);
+    bool level = config.params.voicing == TK_VOICE_LEAD &&
+                 (!follows || config.params.chord == TK_CHORD_PROG);
+    if (tk_progression_fill_track(editing_address, track, p, every, level) < 0)
         return false;
-    return tk_trig_write(track, TK_CTL_CHORD, TK_CHORD_PROG);
+    /* A track that already follows keeps its own mode: ROOT stays a bass line. */
+    return follows || tk_trig_write(track, TK_CTL_CHORD, TK_CHORD_PROG);
 #else
     (void)track;
+    (void)every;
     return false;
 #endif
+}
+
+static TkPatternChord progression_clip[TK_PATTERN_CHORDS];
+static uint8_t progression_clip_count;
+
+static bool chord_fits(uint8_t root, const TkChordMemory *voicing)
+{
+    return voicing->count && root + voicing->intervals[0] >= 0 &&
+           root + voicing->intervals[voicing->count - 1u] <= 127;
+}
+
+int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount)
+{
+    if (!editing || step >= TK_STEPS || editing->chord_count > TK_PATTERN_CHORDS)
+        return -1;
+    uint8_t count = editing->chord_count;
+    if (edit == TK_PROG_LENGTH) {
+        int length = TK_STEPS;
+#ifdef __m68k__
+        length = (int)tk_progression_length(editing_address);
+#endif
+        return length;
+    }
+    if (edit == TK_PROG_COPY) {
+        memcpy(progression_clip, editing->chords, sizeof progression_clip);
+        progression_clip_count = count;
+        return count;
+    }
+    /* Check the whole edit against the stored pattern before the first write. */
+    TkPatternChord next[TK_PATTERN_CHORDS];
+    uint8_t changes = 0;
+    switch (edit) {
+    case TK_PROG_PASTE: {
+        unsigned added = 0;
+        for (uint8_t i = 0; i < progression_clip_count; ++i) {
+            unsigned target = (unsigned)step + progression_clip[i].step;
+            if (target >= TK_STEPS)
+                break;
+            next[changes] = progression_clip[i];
+            next[changes++].step = (uint8_t)target;
+            added += !tk_pattern_chord_exact(editing, (uint8_t)target);
+        }
+        if (count + added > TK_PATTERN_CHORDS)
+            return -1;
+        break;
+    }
+    case TK_PROG_TRANSPOSE:
+        for (uint8_t i = 0; i < count; ++i) {
+            /* Round the twelve notes: a chord has no octave, the tracks that play it give one. */
+            int stored = editing->chords[i].root;
+            int root = stored - stored % 12 + ((stored % 12 + amount) % 12 + 12) % 12;
+            if (root >= 12 && !chord_fits((uint8_t)root, &editing->chords[i].voicing))
+                root -= 12;
+            if (root < 0 || root > 127 || !chord_fits((uint8_t)root, &editing->chords[i].voicing))
+                return -1;
+            next[changes] = editing->chords[i];
+            next[changes++].root = (uint8_t)root;
+        }
+        break;
+    case TK_PROG_NUDGE: {
+        const TkPatternChord *chord = tk_pattern_chord_exact(editing, step);
+        int target = step + amount;
+        if (!chord || !amount || target < 0 || target >= TK_STEPS ||
+            tk_pattern_chord_exact(editing, (uint8_t)target))
+            return -1;
+        next[0] = *chord;
+        next[0].step = (uint8_t)target;
+        changes = 1;
+        break;
+    }
+    case TK_PROG_ROTATE: {
+        int length = TK_STEPS;
+#ifdef __m68k__
+        length = (int)tk_progression_length(editing_address);
+#endif
+        for (uint8_t i = 0; i < count; ++i) {
+            if (editing->chords[i].step >= length)
+                return -1;
+            next[changes] = editing->chords[i];
+            next[changes++].step =
+                (uint8_t)(((editing->chords[i].step + amount) % length + length) % length);
+        }
+        break;
+    }
+    default:
+        return -1;
+    }
+    if (!changes)
+        return 0;
+    TkPattern *p = edit_for_write();
+    if (!p)
+        return -1;
+    if (edit == TK_PROG_NUDGE)
+        tk_pattern_set_chord(p, step, 0, NULL);
+    if (edit == TK_PROG_ROTATE)
+        p->chord_count = 0; /* Every change returns at its new step. */
+    for (uint8_t i = 0; i < changes; ++i)
+        tk_pattern_set_chord(p, next[i].step, next[i].root, &next[i].voicing);
+    edit_dirty();
+    if (plays_edit())
+        refresh_progression();
+    return edit == TK_PROG_NUDGE ? next[0].step : changes;
 }
 
 bool tk_trig_build_display(uint8_t track, TkBuild *build, int *root, TkRecipe *voiced)
@@ -1732,7 +1962,8 @@ bool tk_trig_write(uint8_t track, enum TkControl control, int value)
     TkTrackConfig config = track_settings(track);
     if (!tk_set_control(&config.params, control, value))
         return false;
-    if (control == TK_CTL_CHORD && (value == TK_CHORD_BUILD || value == TK_CHORD_PROG) &&
+    /* BUILD and PROG are chords and switch POLY on. ROOT and TONE do not need it. */
+    if (control == TK_CTL_CHORD && value >= TK_CHORD_BUILD && !tk_chord_single((uint8_t)value) &&
         !config.params.arp)
         config.params.poly = 1;
     config.override = true;
@@ -2050,6 +2281,8 @@ bool tk_trig_progression_audition(uint8_t track, uint8_t root, const TkChordMemo
 #ifdef __m68k__
     root = tk_chord_view_root_base(track);
 #endif
+    if (tk_chord_follows(config.params.chord))
+        root = follow_pitch(&config.params, root);
     TkRecipe recipe = progression_recipe(&chord, config.params.voicing, &root);
     TkNotesDraft draft = {.track = track, .edit_generation = edit_generation, .open = true};
     TkSeedNote note = {.pitch = root, .velocity = 100};

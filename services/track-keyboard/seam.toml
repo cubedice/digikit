@@ -8,7 +8,7 @@
 # firmware runs stock: no ARP or KEYS page, no track keyboard, the stock step edits, MIDI routes and sequencer records.
 # Changing the order or the count changes the layout: bump `version`.
 # Match the shared CpPreset Sound and track-keyboard layout.
-version = 18
+version = 22
 
 [output]
 service_file = "services/track-keyboard.dks"
@@ -93,6 +93,9 @@ entries = [
     ["tk_trig_progression_memory", "zero"],
     ["tk_trig_progression_audition", "zero"],
     ["tk_trig_progression_fill", "zero"],
+    ["tk_trig_progression_key", "zero"],
+    ["tk_trig_progression_now", "minus1"],
+    ["tk_trig_progression_edit", "minus1"],
 ]
 
 # The image table `tk_image` of core/track-keyboard (its [[info]]): what the service takes from the image. The service copies it at
@@ -127,9 +130,9 @@ functions = [
     "tk_chord_view_track", "tk_chord_view_root_base", "tk_chord_view_scale",
     "tk_chord_view_type", "tk_chord_view_memories", "tk_chord_keyboard_fold", "tk_chord_memory_led",
     "tk_prog_view_track", "tk_prog_view_step", "tk_prog_view_pad", "tk_prog_view_led",
-    "tk_prog_view_learning", "tk_prog_view_note", "tk_prog_view_reset",
+    "tk_prog_view_learning", "tk_prog_view_recording", "tk_prog_view_note", "tk_prog_view_reset",
     "tk_build_chord", "tk_memory_chord", "tk_resolve_build", "tk_build_scale", "tk_build_limit", "tk_held_build",
-    "tk_set_build", "tk_set_memory", "tk_revoice_build", "tk_revoice_progression", "tk_init", "tk_set_backend", "tk_set_copies", "tk_configure",
+    "tk_set_build", "tk_set_memory", "tk_revoice_build", "tk_revoice_progression", "tk_window_memory", "tk_revoice_window", "tk_init", "tk_set_backend", "tk_set_copies", "tk_configure",
     "tk_arp_traversal", "tk_press", "tk_press_gesture", "tk_release", "tk_pedal", "tk_clear_source", "tk_panic",
     "tk_mute_output", "tk_retire_arp", "tk_manual_retrig_voice", "tk_retrig_live", "tk_seed", "tk_stop_seed",
     "tk_stop_transport", "tk_pattern_boundary", "tk_valid_tempo", "tk_tick", "tk_press_tone",

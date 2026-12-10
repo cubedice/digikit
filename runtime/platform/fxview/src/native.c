@@ -43,7 +43,7 @@ extern void rtm_help_draw(uint8_t *, uint8_t *) OPTIONAL;
 extern void ip_help_draw(uint8_t *, uint8_t *) OPTIONAL;
 extern void rattle_help_draw(uint8_t *, uint8_t *) OPTIONAL;
 
-/* TRIG keys reach the stock sequencer before they reach the FX view. Called by fxv_walk_hook (walk.s) for every key event the key walker
+/* TRIG keys reach the stock sequencer before they reach the FX view; the track keyboard also takes KEYBOARD (18) in its chord editor. Called by fxv_walk_hook (walk.s) for every key event the key walker
  * gets (cf.page.hook.phrase_key_walk): 1 consumes the event (the walker returns true at once), 0 lets the walker go on. */
 uint32_t fxv_key_filter(uint8_t *manager, uint8_t *event)
 {
@@ -52,7 +52,8 @@ uint32_t fxv_key_filter(uint8_t *manager, uint8_t *event)
     const uint32_t flags = *(uint32_t *)(event + 16);
     if (key == 21 && rtm_stop_key)
         rtm_stop_key(flags);
-    if (((key >= 25 && key < 41) || key == 22) && tk_picker_key && tk_picker_key(key, flags))
+    if (((key >= 25 && key < 41) || key == 22 || key == 18) && tk_picker_key &&
+        tk_picker_key(key, flags))
         return 1;
     if (key >= 25 && key < 41 &&
         ((phrase_dispatch_trig && phrase_dispatch_trig(event)) ||

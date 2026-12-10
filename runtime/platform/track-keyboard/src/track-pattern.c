@@ -4,7 +4,10 @@
 enum { LEGACY_HEADER = 12, HEADER = TK_PATTERN_HEADER, STEP_BYTES = 64 };
 enum { TRACK_MASK = 12, SEED_COUNT = 14 };
 enum { PROGRESSION_VERSION = 5, PROGRESSION_HEADER = 2 };
-enum { VALUES = 4, NOTE_COUNT = VALUES + 2 * TK_CONTROL_COUNT, NOTES = NOTE_COUNT + 1 };
+/* Twelve lock words, one for each control a step can lock. OCT has the word that was
+ * kept for VCES and never used. */
+enum { LOCK_WORDS = 12, VALUES = 4, NOTE_COUNT = VALUES + 2 * LOCK_WORDS, NOTES = NOTE_COUNT + 1 };
+_Static_assert((int)TK_CTL_VOICES == LOCK_WORDS, "pattern lock words");
 _Static_assert(NOTES + 2 * TK_NOTES <= STEP_BYTES, "pattern lock record");
 
 static unsigned read16(const uint8_t *p)
@@ -442,12 +445,12 @@ static bool pattern_uses_progression(const TkPattern *pattern)
     if (pattern->chord_count)
         return true;
     for (unsigned track = 0; track < TK_TRACKS; ++track)
-        if (pattern->tracks[track].params.chord == TK_CHORD_PROG)
+        if (tk_chord_follows(pattern->tracks[track].params.chord))
             return true;
     for (unsigned i = 0; i < TK_LOCKED_STEPS; ++i) {
         const TkPatternStep *step = &pattern->steps[i];
         if (step->index && (step->locks.mask & (1u << TK_CTL_CHORD)) &&
-            step->locks.values[TK_CTL_CHORD] == TK_CHORD_PROG)
+            tk_chord_follows((uint8_t)step->locks.values[TK_CTL_CHORD]))
             return true;
     }
     return false;
@@ -615,7 +618,7 @@ static bool valid_step(const uint8_t *bytes)
     if (!mask || (mask & ~(TK_RECIPE_OVERRIDE | ((1u << TK_CTL_VOICES) - 1u))))
         return false;
     TkStepLocks locks = {0};
-    for (enum TkControl id = TK_CTL_ARP; id < TK_CONTROL_COUNT; ++id) {
+    for (enum TkControl id = TK_CTL_ARP; id < TK_CTL_VOICES; ++id) {
         if (mask & (1u << id)) {
             if (!tk_set_lock(&locks, id, lock_value(bytes, id)))
                 return false;

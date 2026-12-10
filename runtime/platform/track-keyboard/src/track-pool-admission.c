@@ -357,7 +357,7 @@ void tk_pool_fw_update(uint32_t pattern, uint32_t selected, const TkTrackConfig 
                 continue;
             const TkTrackConfig *track = &config[owner];
             uint16_t helpers = track->helpers;
-            if (track->params.arp || track->params.poly || helpers)
+            if (tk_keyed(&track->params) || helpers)
                 musical |= bit;
             if (!helpers)
                 automatic_owners |= bit;

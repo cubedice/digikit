@@ -102,8 +102,8 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
 
       for (let page = 0; page < 4; page++) await tap('PAGE TRIG');
       await turn(1, 12); // POLY on.
-      for (let move = 0; move < 3; move++) await turn(2, 30); // CHRD to PROG.
-      await turn(2, -4); // PROG → BUILD.
+      for (let move = 0; move < 3; move++) await turn(2, 30); // CHRD to its last value, TONE.
+      await turn(2, -12); // TONE → ROOT → PROG → BUILD.
       await tap('PUSH B');
       await turn(4, 4); // C major.
       await tap('LEFT'); // MEMORY.

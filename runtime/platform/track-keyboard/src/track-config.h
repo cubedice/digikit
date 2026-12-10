@@ -15,13 +15,16 @@ enum TkControl {
     TK_CTL_CHORD,
     TK_CTL_VOICING,
     TK_CTL_STRUM,
-    TK_CTL_VOICES,
+    TK_CTL_FOLLOW_OCTAVE, /* OCT of a track that follows the pattern's chords. */
+    TK_CTL_VOICES,        /* The controls before VCES can be locked on a step. */
     TK_CONTROL_COUNT
 };
 
 #define TK_TRACKS 16
 #define TK_STEPS 128
-#define TK_RECIPE_OVERRIDE (1u << TK_CONTROL_COUNT)
+/* A step never locks VCES: its bit marks a step that holds its own chord notes. Stored
+ * records have it there too. */
+#define TK_RECIPE_OVERRIDE (1u << TK_CTL_VOICES)
 
 typedef struct {
     TkParams params;
@@ -37,7 +40,7 @@ typedef struct {
 
 typedef struct {
     uint16_t mask;
-    int16_t values[TK_CONTROL_COUNT];
+    int16_t values[TK_CTL_VOICES];
     TkRecipe user;
 } TkStepLocks;
 

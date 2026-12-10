@@ -2,6 +2,7 @@
 #include "../src/track-record.h"
 #include "../src/track-keyboard.h"
 #include "../src/track-config.h"
+#include "../src/track-sequence.h"
 #include "../src/track-service.h"
 
 #include <assert.h>
@@ -1206,18 +1207,18 @@ static void folded_tones_play_individually_and_restore_held_chords(void)
 
     /* The first tone takes focus from the still-held chord. Subsequent
      * tones have their own key owners and start immediately despite STRM. */
-    assert(tk_press_tone(&s, 0, 60, 90, 7, -1));
+    assert(tk_press_tone(&s, TK_PANEL, 0, 0, 60, 90, 7, -1));
     assert(e.count == 9);
     expect(&e, 8, true, 60, TK_DIRECT);
     assert(e.events[8].glide_ticket == 7 && !e.events[8].independent_chord);
-    assert(tk_press_tone(&s, 1, 67, 93, 8, -1));
+    assert(tk_press_tone(&s, TK_PANEL, 0, 1, 67, 93, 8, -1));
     expect(&e, 9, true, 67, TK_DIRECT);
     assert(e.count == 10 && !e.events[9].copies && !e.events[9].independent_chord);
     assert(!tk_held_build(&s, 67).count);
     assert(!memcmp(&s.build_reference, &reference, sizeof reference));
 
     /* Two pads on the same pitch keep it held until both are released. */
-    assert(tk_press_tone(&s, 2, 67, 97, 0, -1));
+    assert(tk_press_tone(&s, TK_PANEL, 0, 2, 67, 97, 0, -1));
     tk_release(&s, TK_PANEL, 0, 1);
     assert(e.count == 10);
 
@@ -1248,8 +1249,8 @@ static void folded_tones_bypass_packed_chords_and_feed_the_arp(void)
     params.chord = TK_CHORD_MIN;
     const TkRecipe empty = {0};
     assert(tk_configure(&s, &params, &empty));
-    assert(tk_press_tone(&s, 0, 67, 100, 0, -1));
-    assert(tk_press_tone(&s, 1, 60, 100, 0, -1));
+    assert(tk_press_tone(&s, TK_PANEL, 0, 0, 67, 100, 0, -1));
+    assert(tk_press_tone(&s, TK_PANEL, 0, 1, 60, 100, 0, -1));
     assert(e.count == 2);
     expect(&e, 0, true, 67, TK_DIRECT);
     expect(&e, 1, true, 60, TK_DIRECT);
@@ -1865,7 +1866,8 @@ static void panel_build_types_latch_while_midi_types_stay_momentary(void)
     expect(&e, 10, true, 65, TK_DIRECT);
     assert(tk_service_build_type(0, TK_PANEL, 0, 15, TK_BUILD_SUS, false));
     assert(e.count == 11);
-    assert(tk_service_build_keys(0, &type) == tk_build_scale(1) && type == TK_BUILD_AUTO);
+    /* without a latch the type keys show the quality of the chord of the KEY: D minor */
+    assert(tk_service_build_keys(0, &type) == tk_build_scale(1) && type == TK_BUILD_MIN);
     tk_service_release(0, TK_USB, 0, 62);
 
     assert(tk_service_build_type(0, TK_PANEL, 0, 14, TK_BUILD_MAJ, true));
@@ -1876,13 +1878,14 @@ static void panel_build_types_latch_while_midi_types_stay_momentary(void)
     tk_service_edit_pattern(&next);
     assert(tk_service_build_keys(0, &type) == tk_build_scale(1) && type == TK_BUILD_MAJ);
     tk_service_play_pattern(&next);
-    assert(tk_service_build_keys(0, &type) == tk_build_scale(1) && type == TK_BUILD_AUTO);
+    /* the latch went with the pattern: the type keys show the last chord of the KEY again */
+    assert(tk_service_build_keys(0, &type) == tk_build_scale(1) && type == TK_BUILD_MIN);
     tk_service_stop();
 
     assert(tk_service_build_type(0, TK_PANEL, 0, 14, TK_BUILD_MAJ, true));
     assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_PLAY));
     assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_BUILD));
-    assert(tk_service_build_keys(0, &type) == tk_build_scale(1) && type == TK_BUILD_AUTO);
+    assert(tk_service_build_keys(0, &type) == tk_build_scale(1) && type == TK_BUILD_MIN);
     assert(pattern.tracks[0].build.type == TK_BUILD_AUTO &&
            next.tracks[0].build.type == TK_BUILD_AUTO);
     tk_service_edit_pattern(NULL);
@@ -2365,6 +2368,250 @@ static void follows_shared_harmony(void)
     assert(tk_service_set_backend(0, NULL) && tk_service_set_backend(1, NULL));
 }
 
+/* The pitches left sounding after every event so far, lowest first. */
+static unsigned sounding(const Events *e, uint8_t pitches[TK_NOTES])
+{
+    uint8_t held[128] = {0};
+    for (unsigned i = 0; i < e->count; ++i)
+        held[e->events[i].pitch] = e->events[i].on;
+    unsigned count = 0;
+    for (unsigned pitch = 0; pitch < 128; ++pitch)
+        if (held[pitch] && count < TK_NOTES)
+            pitches[count++] = (uint8_t)pitch;
+    return count;
+}
+
+static void lead_voicing_keeps_chords_above_the_played_pitch(void)
+{
+    static TkPattern pattern;
+    Events captured[2] = {0};
+    Events *e = &captured[0];
+    uint8_t pitches[TK_NOTES];
+    TkTrackBackend backend = {.output = progression_sink, .context = captured, .voices = 4};
+    tk_pattern_init(&pattern);
+    tk_service_edit_pattern(&pattern);
+    assert(tk_service_set_backend(0, &backend));
+    assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_PROG));
+    assert(tk_trig_write(0, TK_CTL_VOICING, TK_VOICE_LEAD));
+    const TkChordMemory major = {.count = 3, .intervals = {0, 4, 7}};
+    assert(tk_trig_progression_write(0, 60, &major));
+    assert(tk_trig_progression_write(8, 65, &major));
+    tk_service_progression_position(0);
+
+    /* C major from C, then F major without leaving the octave: C stays, E and G move a step */
+    assert(tk_service_press(0, TK_USB, 0, 60, 60, 100));
+    assert(sounding(e, pitches) == 3 && !memcmp(pitches, (uint8_t[]){60, 64, 67}, 3));
+    tk_service_progression_position(8);
+    assert(sounding(e, pitches) == 3 && !memcmp(pitches, (uint8_t[]){60, 65, 69}, 3));
+    /* a higher key is another inversion of the same chord */
+    assert(tk_service_press(0, TK_USB, 0, 70, 70, 100));
+    tk_service_release(0, TK_USB, 0, 60);
+    assert(sounding(e, pitches) == 3 && !memcmp(pitches, (uint8_t[]){72, 77, 81}, 3));
+    tk_service_release(0, TK_USB, 0, 70);
+    assert(!sounding(e, pitches));
+
+    /* trigs of one pitch give the same smooth change */
+    e->count = 0;
+    const TkSeed note = {.count = 1, .notes = {{48, 100, 0, 0}}};
+    assert(tk_service_seed_at_position(&pattern, 0, 0, 0, 0, &note, false));
+    assert(sounding(e, pitches) == 3 && !memcmp(pitches, (uint8_t[]){48, 52, 55}, 3));
+    assert(tk_service_seed_at_position(&pattern, 0, 0, 8, 8, &note, false));
+    assert(sounding(e, pitches) == 3 && !memcmp(pitches, (uint8_t[]){48, 53, 57}, 3));
+    tk_service_stop();
+    tk_service_edit_pattern(NULL);
+    assert(tk_service_set_backend(0, NULL));
+}
+
+static void whole_progression_edits(void)
+{
+    static TkPattern pattern, other;
+    tk_pattern_init(&pattern);
+    tk_pattern_init(&other);
+    tk_service_edit_pattern(&pattern);
+    const TkChordMemory major = {.count = 3, .intervals = {0, 4, 7}};
+    const TkChordMemory wide = {.count = 2, .intervals = {0, 24}};
+    assert(tk_trig_progression_edit(TK_PROG_TRANSPOSE, 0, 1) == 0);
+    assert(tk_trig_progression_write(0, 60, &major));
+    assert(tk_trig_progression_write(8, 65, &major));
+
+    /* every chord moves together, round the twelve notes: a chord has no octave of its own */
+    assert(tk_trig_progression_edit(TK_PROG_TRANSPOSE, 0, -2) == 2);
+    assert(pattern.chords[0].root == 70 && pattern.chords[1].root == 63);
+    /* a voicing that would leave the range keeps its note an octave lower */
+    assert(tk_trig_progression_write(12, 100, &wide));
+    assert(tk_trig_progression_edit(TK_PROG_TRANSPOSE, 0, 4) == 3);
+    assert(pattern.chords[0].root == 62 && pattern.chords[1].root == 67 &&
+           pattern.chords[2].root == 92);
+    assert(tk_trig_progression_edit(TK_PROG_TRANSPOSE, 0, -4) == 3);
+    assert(pattern.chords[0].root == 70 && pattern.chords[1].root == 63);
+    assert(tk_trig_progression_write(12, 0, NULL));
+
+    /* one change moves onto a free step only */
+    assert(tk_trig_progression_edit(TK_PROG_NUDGE, 8, -1) == 7 && pattern.chords[1].step == 7);
+    assert(tk_trig_progression_edit(TK_PROG_NUDGE, 7, -7) == -1);
+    assert(tk_trig_progression_edit(TK_PROG_NUDGE, 3, 1) == -1 && pattern.chord_count == 2);
+    assert(tk_trig_progression_edit(TK_PROG_NUDGE, 7, 1) == 8);
+
+    /* a copy pastes from the cursor: here it repeats the progression a bar later */
+    assert(tk_trig_progression_edit(TK_PROG_COPY, 0, 0) == 2);
+    assert(tk_trig_progression_edit(TK_PROG_PASTE, 16, 0) == 2 && pattern.chord_count == 4);
+    assert(pattern.chords[2].step == 16 && pattern.chords[2].root == 70);
+    assert(pattern.chords[3].step == 24 && pattern.chords[3].root == 63);
+    /* pasting over the same steps replaces them */
+    assert(tk_trig_progression_edit(TK_PROG_PASTE, 16, 0) == 2 && pattern.chord_count == 4);
+    /* past the last step a copied change is left out; a full progression takes no more */
+    assert(tk_trig_progression_edit(TK_PROG_PASTE, 124, 0) == 1 && pattern.chord_count == 5);
+    for (uint8_t step = 40; pattern.chord_count < TK_PATTERN_CHORDS; ++step)
+        assert(tk_trig_progression_write(step, 60, &major));
+    assert(tk_trig_progression_edit(TK_PROG_PASTE, 100, 0) == -1);
+    assert(pattern.chord_count == TK_PATTERN_CHORDS);
+
+    /* the copy carries to another pattern */
+    tk_service_edit_pattern(&other);
+    assert(tk_trig_progression_edit(TK_PROG_PASTE, 0, 0) == 2 && other.chord_count == 2);
+    assert(other.chords[1].step == 8 && other.chords[1].root == 63);
+    /* rotating keeps the order of the stored changes by step */
+    assert(tk_trig_progression_edit(TK_PROG_ROTATE, 0, -4) == 2 && other.chord_count == 2);
+    assert(other.chords[0].step == 4 && other.chords[0].root == 63);
+    assert(other.chords[1].step == 124 && other.chords[1].root == 70);
+    static uint8_t bytes[TK_PATTERN_BYTES];
+    assert(tk_pattern_encode_into(&other, bytes, sizeof bytes));
+    tk_service_edit_pattern(NULL);
+}
+
+static bool plain_sink(void *context, uint8_t track, const TkNoteEvent *event)
+{
+    assert(track == 2);
+    return sink(context, event);
+}
+
+static void roots_and_tones_follow_shared_harmony(void)
+{
+    static TkPattern pattern;
+    Events captured[2] = {0};
+    Events *bass = &captured[0], *line = &captured[1];
+    TkTrackBackend backend = {.output = progression_sink, .context = captured, .voices = 4};
+    tk_pattern_init(&pattern);
+    tk_service_edit_pattern(&pattern);
+    assert(tk_service_set_backend(0, &backend));
+    assert(tk_service_set_backend(1, &backend));
+    assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_PROG_ROOT));
+    assert(tk_trig_write(1, TK_CTL_CHORD, TK_CHORD_PROG_TONE));
+    assert(tk_service_progression_mode(0) == TK_CHORD_PROG_ROOT);
+    assert(tk_service_progression_mode(1) == TK_CHORD_PROG_TONE);
+    /* One note of the chord is not a POLY setting: the modes leave POLY as it was, and
+     * the keyboard has the track all the same. */
+    TkParams stored;
+    assert(tk_trig_display(0, &stored) && !stored.poly && !stored.arp);
+    assert(tk_trig_display(1, &stored) && !stored.poly && !stored.arp);
+    assert(tk_service_enabled(0) && tk_service_enabled(1));
+    const TkChordMemory major = {.count = 3, .intervals = {0, 4, 7}};
+    const TkChordMemory minor7 = {.count = 4, .intervals = {0, 3, 7, 10}};
+    assert(tk_trig_progression_write(0, 60, &major));
+    assert(tk_trig_progression_write(8, 62, &minor7));
+    tk_service_progression_position(0);
+
+    /* A key on the ROOT track plays the root in its own octave. A key on the TONE
+     * track is a chord degree: C# above C is the second note of the chord. */
+    assert(tk_service_press(0, TK_USB, 0, 43, 43, 100));
+    assert(tk_service_press(1, TK_USB, 0, 61, 61, 100));
+    expect(bass, 0, true, 36, TK_DIRECT);
+    expect(line, 0, true, 64, TK_DIRECT);
+    assert(bass->count == 1 && line->count == 1);
+    tk_service_progression_position(8);
+    expect(bass, 2, true, 38, TK_DIRECT);
+    tk_service_release(0, TK_USB, 0, 43);
+    tk_service_release(1, TK_USB, 0, 61);
+
+    /* The same trig pitches give other notes under the next chord. */
+    bass->count = line->count = 0;
+    const TkSeed low = {.count = 1, .notes = {{48, 100, 0, 0}}};
+    const TkSeed third = {.count = 1, .notes = {{49, 100, 0, 0}}};
+    const TkSeed above = {.count = 1, .notes = {{53, 100, 0, 0}}};
+    assert(tk_service_seed_at_position(&pattern, 0, 0, 0, 0, &low, false));
+    assert(tk_service_seed_at_position(&pattern, 0, 1, 0, 0, &third, false));
+    expect(bass, 0, true, 48, TK_DIRECT);
+    expect(line, 0, true, 52, TK_DIRECT);
+    bass->count = line->count = 0;
+    assert(tk_service_seed_at_position(&pattern, 0, 0, 8, 8, &low, false));
+    assert(tk_service_seed_at_position(&pattern, 0, 1, 8, 8, &third, false));
+    expect(bass, bass->count - 1, true, 50, TK_DIRECT);
+    expect(line, line->count - 1, true, 53, TK_DIRECT);
+    /* past the chord's four notes the degrees go on an octave higher */
+    assert(tk_service_seed_at_position(&pattern, 0, 1, 9, 9, &above, false));
+    expect(line, line->count - 1, true, 65, TK_DIRECT);
+
+    /* The sequencer hands every step of such a track to the keyboard, and on a plain
+     * track the one step that is locked to ROOT. */
+    Events plain = {0};
+    TkTrackBackend plain_backend = {.output = plain_sink, .context = &plain, .voices = 4};
+    assert(tk_service_set_backend(2, &plain_backend));
+    assert(tk_trig_lock_write(2, 5, TK_CTL_CHORD, TK_CHORD_PROG_ROOT, false));
+    static TkSequencePolicy taken;
+    tk_service_sequence_policy_for(&taken, &pattern);
+    assert(taken.steps[0][0] == UINT32_MAX && taken.steps[1][1] == UINT32_MAX);
+    assert(taken.steps[2][0] == 1u << 5 && !taken.steps[2][1]);
+    assert(tk_service_seed_at_position(&pattern, 0, 2, 5, 8, &low, false));
+    expect(&plain, plain.count - 1, true, 50, TK_DIRECT);
+    assert(tk_trig_lock_write(2, 5, TK_CTL_CHORD, 0, true));
+    assert(tk_service_set_backend(2, NULL));
+
+    /* OCT puts a following track in one octave, whatever note its trigs and keys have:
+     * the bass from C2, the line from C5. The same trigs under D minor 7 give D2 and F5. */
+    assert(tk_trig_write(0, TK_CTL_FOLLOW_OCTAVE, 3));
+    assert(tk_trig_write(1, TK_CTL_FOLLOW_OCTAVE, 6));
+    assert(!tk_trig_write(0, TK_CTL_FOLLOW_OCTAVE, TK_FOLLOW_OCTAVES + 1));
+    assert(tk_service_seed_at_position(&pattern, 0, 0, 8, 8, &low, false));
+    assert(tk_service_seed_at_position(&pattern, 0, 1, 8, 8, &third, false));
+    expect(bass, bass->count - 1, true, 38, TK_DIRECT);
+    expect(line, line->count - 1, true, 77, TK_DIRECT);
+    /* a step locks its own octave, and a step without a lock keeps the track's */
+    assert(tk_trig_lock_write(0, 8, TK_CTL_FOLLOW_OCTAVE, 2, false));
+    assert(!tk_trig_lock_write(0, 8, TK_CTL_VOICES, 2, false));
+    assert(tk_service_seed_at_position(&pattern, 0, 0, 8, 8, &low, false));
+    expect(bass, bass->count - 1, true, 26, TK_DIRECT);
+    assert(tk_service_seed_at_position(&pattern, 0, 0, 9, 9, &low, false));
+    expect(bass, bass->count - 1, true, 38, TK_DIRECT);
+    tk_service_stop();
+    /* a key of any octave plays there too */
+    assert(tk_service_press(0, TK_USB, 0, 91, 91, 100));
+    expect(bass, bass->count - 1, true, 38, TK_DIRECT);
+    tk_service_release(0, TK_USB, 0, 91);
+
+    /* The modes and octaves are stored with the pattern and mark it as using the progression. */
+    static uint8_t bytes[TK_PATTERN_BYTES];
+    static TkPattern copy;
+    size_t size = tk_pattern_encode_into(&pattern, bytes, sizeof bytes);
+    assert(size && tk_pattern_decode(&copy, bytes, size));
+    assert(copy.tracks[0].params.chord == TK_CHORD_PROG_ROOT && copy.chord_count == 2);
+    assert(copy.tracks[1].params.chord == TK_CHORD_PROG_TONE);
+    assert(copy.tracks[0].params.follow_octave == 3 && copy.tracks[1].params.follow_octave == 6);
+    unsigned locked = 0;
+    for (unsigned i = 0; i < TK_LOCKED_STEPS; ++i)
+        if (copy.steps[i].index == 9) {
+            assert(copy.steps[i].locks.mask == 1u << TK_CTL_FOLLOW_OCTAVE &&
+                   copy.steps[i].locks.values[TK_CTL_FOLLOW_OCTAVE] == 2);
+            ++locked;
+        }
+    assert(locked == 1);
+    /* OCT rides in the spare byte of the VCES word: a track at NOTE is stored as it always was */
+    uint8_t record[TK_CONFIG_V2_BYTES], unset[TK_CONFIG_V2_BYTES];
+    TkTrackConfig one = tk_track_defaults(), back;
+    assert(tk_config_encode(&one, unset, sizeof unset) && !unset[8 + 22] &&
+           unset[8 + 23] == one.params.voices);
+    one.params.follow_octave = 5;
+    assert(tk_config_encode(&one, record, sizeof record) && record[8 + 22] == 5);
+    record[8 + 22] = 0;
+    assert(!memcmp(record, unset, sizeof unset));
+    record[8 + 22] = 5;
+    assert(tk_config_decode(&back, record, sizeof record) && back.params.follow_octave == 5);
+    record[8 + 22] = TK_FOLLOW_OCTAVES + 1;
+    assert(!tk_config_decode(&back, record, sizeof record));
+    tk_service_stop();
+    tk_service_edit_pattern(NULL);
+    assert(tk_service_set_backend(0, NULL) && tk_service_set_backend(1, NULL));
+}
+
 int main(void)
 {
     notes_timeline_edits_and_audition();
@@ -2393,6 +2640,9 @@ int main(void)
     copy_track_attachment();
     pattern_progression_roundtrip();
     follows_shared_harmony();
+    roots_and_tones_follow_shared_harmony();
+    lead_voicing_keeps_chords_above_the_played_pitch();
+    whole_progression_edits();
     copy_step_attachment();
     native_record_roundtrip();
     native_record_entries();

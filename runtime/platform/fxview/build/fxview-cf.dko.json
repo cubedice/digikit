@@ -74,37 +74,23 @@
   },
   {
    "addend": 0,
-   "offset": 76,
+   "offset": 72,
    "section": ".text.fxv_key_filter",
    "symbol": "tk_picker_key",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 90,
-   "section": ".text.fxv_key_filter",
-   "symbol": "tk_picker_key",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 110,
+   "offset": 116,
    "section": ".text.fxv_key_filter",
    "symbol": "phrase_dispatch_trig",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 120,
+   "offset": 126,
    "section": ".text.fxv_key_filter",
    "symbol": "relay_trig",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 158,
-   "section": ".text.fxv_key_filter",
-   "symbol": "tk_picker_key",
    "type": "cf.32"
   },
   {
@@ -370,10 +356,10 @@
   },
   {
    "align": 2,
-   "hex": "4feffff448d7040c246f00147415202a000c222a0010b480661c41f9000000004a8867062f014e90588f42804cd7040c4fef000c4e752400760f0682ffffffe7b68264587616b68066e041f9000000004a8867d62f012f004eb900000000508f4a806704700160c4e88a66be41f9000000004a88661a41f9000000004a8867aa2f0a4e90588f4a8056c071004480609c2f0a4e90588f4a8067dc60c841f9000000004a8866ae60c4",
+   "hex": "4feffff4721548d7040c246f0014242a000c202a0010b282661441f9000000004a8867062f004e90588f42806030220276160681ffffffeeb68165ee263c007fff910303672241f9000000004a8867182f002f024e90508f4a80670c70014cd7040c4fef000c4e750682ffffffe7e88a66b841f9000000004a88661a41f9000000004a8867a42f0a4e90588f4a8056c07100448060c82f0a4e90588f4a8067dc60ba",
    "kind": "text",
    "name": ".text.fxv_key_filter",
-   "size": 168
+   "size": 162
   },
   {
    "align": 2,
@@ -502,7 +488,7 @@
    "size": 10
   }
  ],
- "source_sha256": "435e1437dfaba8376e6aa5516568bc89a59fd24d5aaba8aa08558162bc7f3e60",
+ "source_sha256": "af9f504bc90648d9b20b9809a5b36fba8d742a33896fa5db3484547292aaf17a",
  "symbols": [
   {
    "global": false,
@@ -881,8 +867,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "502",
-  "isa_check": "39029f554a47aac79976c23f0023ef771d5a028cff0c6b2adea25e6024ece11f",
+  "instructions_redecoded": "499",
+  "isa_check": "897f10687c6eb8b5e6b5451e81450cdcf1424227f1097da9e243f23e1c32069a",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

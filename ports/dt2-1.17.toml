@@ -5730,9 +5730,9 @@ rule = "fw/track-sequence:cf_window_hash"
 name = "cf.track_sequence.site.audio_due"
 cpu = "cf"
 kind = "code"
-addr = 0x4002e28c
-len = 8
-sha256 = "6a23eec3baa30a76ab8157c94156e730ab8e8330a288da2c6fa1c0d20b990c90"
+addr = 0x4002e284
+len = 16
+sha256 = "c565cca706c612ea73eca3c1ef6ee91e62bcb492001c1decf894016267be3c69"
 mark = "D"
 rule = "fw/track-sequence:cf_window_hash"
 

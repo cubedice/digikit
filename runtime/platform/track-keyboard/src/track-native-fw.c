@@ -2,6 +2,7 @@
 #include "track-native.h"
 #include "track-canopy.h"
 #include "track-pool.h"
+#include "track-sequence.h"
 
 extern uintptr_t tk_fw_project(void);
 extern uintptr_t tk_fw_active_kit(uintptr_t);
@@ -78,8 +79,9 @@ int tk_native_channel(uint8_t track)
     return tk_fw_midi_channel(track);
 }
 
-bool tk_native_try_seed_send(uint8_t track, uint8_t pitch, uint8_t velocity,
-                             const TkSequenceAudio *audio)
+/* `own`: the note plays on the track whose pattern asked for it, not on a borrowed one. */
+static bool seed_send(uint8_t track, uint8_t pitch, uint8_t velocity, const TkSequenceAudio *audio,
+                      bool own)
 {
     if (track >= TK_TRACKS || pitch > 127 || (velocity && !audio))
         return false;
@@ -119,9 +121,17 @@ bool tk_native_try_seed_send(uint8_t track, uint8_t pitch, uint8_t velocity,
             values[1] = audio->locks[i].value;
         }
     }
+    if (own && velocity)
+        tk_fw_seq_seed_expect(track, pitch);
     tk_seq_audio_event_queue(event);
     dkrt_irq_restore(sr);
     return true;
+}
+
+bool tk_native_try_seed_send(uint8_t track, uint8_t pitch, uint8_t velocity,
+                             const TkSequenceAudio *audio)
+{
+    return seed_send(track, pitch, velocity, audio, true);
 }
 
 enum { NATIVE_RETRIG_RATE_MAX = 16 };
@@ -153,10 +163,10 @@ bool tk_native_try_helper_send(uint8_t owner, uint8_t track, uint8_t pitch, uint
     if (owner >= TK_TRACKS)
         return false;
     if (!velocity || audio)
-        return tk_native_try_seed_send(track, pitch, velocity, audio);
+        return seed_send(track, pitch, velocity, audio, false);
     const TkSequenceAudio live = {.sound = tk_seq_audio_track_sound(owner),
                                   .flags = note_flags(owner)};
-    return live.sound && tk_native_try_seed_send(track, pitch, velocity, &live);
+    return live.sound && seed_send(track, pitch, velocity, &live, false);
 }
 
 extern const uint8_t tk_midi_wire_ports_lit[], tk_midi_wire_message_lit[];

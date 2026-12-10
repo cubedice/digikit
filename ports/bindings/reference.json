@@ -29511,7 +29511,7 @@
       "at": {
         "dt2-1.17": [
           {
-            "addr": "0x4002e28c"
+            "addr": "0x4002e284"
           }
         ]
       },
@@ -29519,7 +29519,7 @@
       "devices": [
         "dt2"
       ],
-      "doc": "Mirror the resolved native sequencer event without altering the stock register contract.",
+      "doc": "Mirror the resolved native sequencer event without altering the stock register contract. The stub replays the priority check; the service may pass an event that the track keyboard's own held note masks.",
       "file": "devices/fw/track-sequence.toml",
       "kind": "hook",
       "mark": "D",
@@ -29777,8 +29777,8 @@
       "at": {
         "dt2-1.17": [
           {
-            "addr": "0x4002e28c",
-            "len": 8
+            "addr": "0x4002e284",
+            "len": 16
           }
         ]
       },
@@ -29786,7 +29786,7 @@
       "devices": [
         "dt2"
       ],
-      "doc": "Due audio note after mute, retrig and priority checks.",
+      "doc": "Due audio event after the mute and retrig checks: the priority check (an event below the source of the note that holds the track is skipped) and the two loads after it.",
       "file": "devices/fw/track-sequence.toml",
       "kind": "site",
       "mark": "D",
@@ -29794,8 +29794,8 @@
       "rule": {
         "dt2": {
           "kind": "cf_window_hash",
-          "len": 8,
-          "offset": 12
+          "len": 16,
+          "offset": 4
         }
       },
       "subsystem": "track_sequence",

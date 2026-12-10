@@ -399,8 +399,9 @@ static uint8_t fixed_chord(const TkParams *params, TkKey root, TkPitch *notes)
     uint8_t n = 0;
     const int8_t *intervals = shape[params->chord];
     uint8_t size = intervals[3] < 0 ? 3 : 4;
-    uint8_t inv =
-        params->voicing >= TK_VOICE_INV1 ? (uint8_t)(params->voicing - TK_VOICE_INV1 + 1) : 0;
+    uint8_t inv = params->voicing == TK_VOICE_INV1 || params->voicing == TK_VOICE_INV2
+                      ? (uint8_t)(params->voicing - TK_VOICE_INV1 + 1)
+                      : 0;
     for (uint8_t i = 0; i < size; ++i) {
         uint8_t j = params->voicing == TK_VOICE_OPEN
                         ? (i == 0 ? 0 : (i == size - 1 ? 1 : (uint8_t)(i + 1)))
@@ -688,6 +689,34 @@ void tk_revoice_build(TkState *s)
         rebuild_output(s, false, true);
 }
 
+TkChordMemory tk_window_memory(uint16_t pitch_classes, uint8_t floor)
+{
+    TkChordMemory memory = {0};
+    for (uint8_t offset = 0; offset < 12u && memory.count < TK_BUILD_NOTES; ++offset)
+        if (pitch_classes & (1u << ((floor + offset) % 12u)))
+            memory.intervals[memory.count++] = (int8_t)offset;
+    if (!memory.count)
+        memory.count = 1;
+    return memory;
+}
+
+void tk_revoice_window(TkState *s, uint16_t pitch_classes)
+{
+    bool changed = false;
+    for (uint8_t i = 0; i < s->key_count; ++i) {
+        TkKey *key = &s->keys[i];
+        if (key->source == TK_SEQUENCER || key->tone)
+            continue;
+        TkChordMemory memory = tk_window_memory(pitch_classes, key->pitch);
+        if (!tk_bytes_equal(&key->memory, &memory, sizeof memory)) {
+            key->memory = memory;
+            changed = true;
+        }
+    }
+    if (changed)
+        rebuild_output(s, false, true);
+}
+
 void tk_revoice_progression(TkState *s, uint8_t tonic, const TkChordMemory *memory)
 {
     tk_set_memory(s, memory);
@@ -754,7 +783,7 @@ void tk_set_copies(TkState *s, uint8_t copies)
 
 bool tk_configure(TkState *s, const TkParams *params, const TkRecipe *user)
 {
-    if (!tk_valid(params) || params->chord == TK_CHORD_PROG || !tk_valid_recipe(user))
+    if (!tk_valid(params) || tk_chord_follows(params->chord) || !tk_valid_recipe(user))
         return false;
     if (s->params.rate != params->rate)
         s->interval_remainder = 0;
@@ -977,10 +1006,10 @@ bool tk_press_gesture(TkState *s, uint8_t source, uint8_t channel, uint32_t id, 
     return press_gesture(s, source, channel, id, pitch, velocity, ticket, retrig_rate, false);
 }
 
-bool tk_press_tone(TkState *s, uint32_t id, int pitch, int velocity, uint8_t ticket,
-                   int8_t retrig_rate)
+bool tk_press_tone(TkState *s, uint8_t source, uint8_t channel, uint32_t id, int pitch,
+                   int velocity, uint8_t ticket, int8_t retrig_rate)
 {
-    return press_gesture(s, TK_PANEL, 0, id, pitch, velocity, ticket, retrig_rate, true);
+    return press_gesture(s, source, channel, id, pitch, velocity, ticket, retrig_rate, true);
 }
 
 void tk_release(TkState *s, uint8_t source, uint8_t channel, uint32_t id)
