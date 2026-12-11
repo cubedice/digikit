@@ -191,8 +191,10 @@ pub struct PlanInfo {
     pub words: Vec<u32>,
 }
 
-/// The most words of a data entry the plan records.
-const INFO_WORDS: usize = 16;
+/// The most words of a data entry the plan records: enough for the longest entry a reader takes whole, `platform_set` (its count, then a pair for each capability the
+/// runtime keeps, `PLATFORM_MAX`). The runtime's assembly tests build their platform from these words and read the set as the boot does (`PlatformSet::read`): with 16 words
+/// they read past the end for an image of more than 7 platform modules, and took whatever lay there for capabilities of the image.
+const INFO_WORDS: usize = 1 + 2 * dkrt_sdk::PLATFORM_MAX;
 
 /// The info table entry patchkit adds to every table it builds: the first 8 bytes of the SHA-256 of the stock `.syx` this image was made from (two words, a data
 /// entry). The loader finds the port file whose `FW` item equals it.
