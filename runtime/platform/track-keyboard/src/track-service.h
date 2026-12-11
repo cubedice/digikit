@@ -30,9 +30,11 @@ typedef struct {
 #define TK_LOCKED_STEPS 128
 #define TK_RECORDED_STEPS 32
 #define TK_PATTERN_HEADER 16
+#define TK_PATTERN_CHORDS 16
+#define TK_PATTERN_CHORD_BYTES (3 + TK_BUILD_NOTES)
 #define TK_PATTERN_BYTES                                                                           \
     (TK_PATTERN_HEADER + TK_TRACKS * TK_CONFIG_BYTES + TK_LOCKED_STEPS * 64 +                      \
-     TK_RECORDED_STEPS * (3 + TK_NOTES * 17))
+     TK_RECORDED_STEPS * (3 + TK_NOTES * 17) + 2 + TK_PATTERN_CHORDS * TK_PATTERN_CHORD_BYTES)
 typedef struct {
     uint16_t index; /* track * TK_STEPS + step + 1. Zero is unused. */
     TkStepLocks locks;
@@ -61,9 +63,17 @@ typedef struct {
 } TkRecordedShape;
 
 typedef struct {
+    uint8_t step;
+    uint8_t root; /* A note, C as 0. A chord has no octave: each track that plays it gives one. */
+    TkChordMemory voicing;
+} TkPatternChord;
+
+typedef struct {
     TkTrackConfig tracks[TK_TRACKS];
     TkPatternStep steps[TK_LOCKED_STEPS];
     TkPatternSeed seeds[TK_RECORDED_STEPS];
+    uint8_t chord_count;
+    TkPatternChord chords[TK_PATTERN_CHORDS]; /* Ordered by zero-based pattern step. */
 } TkPattern;
 
 typedef struct {
@@ -80,6 +90,12 @@ bool tk_pattern_can_copy_track(const TkPattern *destination, uint8_t to, const T
                                uint8_t from);
 bool tk_pattern_copy_track(TkPattern *destination, uint8_t to, const TkPattern *source,
                            uint8_t from);
+const TkPatternChord *tk_pattern_chord_exact(const TkPattern *pattern, uint8_t step);
+/* The most recent change at or before this step, or NULL before the first change. */
+const TkPatternChord *tk_pattern_chord_at(const TkPattern *pattern, uint8_t step);
+/* A NULL voicing clears the change at this step. */
+bool tk_pattern_set_chord(TkPattern *pattern, uint8_t step, uint8_t root,
+                          const TkChordMemory *voicing);
 bool tk_pattern_step_attachment(const TkPattern *pattern, uint8_t track, uint8_t step,
                                 TkStepAttachment *out);
 bool tk_pattern_set_attachment(TkPattern *pattern, uint8_t track, uint8_t step,
@@ -108,6 +124,7 @@ bool tk_service_init(void);
 void tk_service_edit_pattern(TkPattern *pattern);
 void tk_service_edit_address(uint32_t address, const TkPattern *pattern);
 void tk_service_play_address(uint32_t address, const TkPattern *pattern);
+void tk_service_play_address_at(uint32_t address, const TkPattern *pattern, uint8_t position);
 void tk_service_play_pattern(const TkPattern *pattern);
 void tk_service_set_voice_capacity(uint8_t track, uint8_t voices);
 /* How many chord notes the track's backend plays as copies of one voice (tk_set_copies; 0 for every backend but a stock sample machine's). */
@@ -121,12 +138,25 @@ bool tk_service_active_settings(uint8_t track, TkTrackConfig *out);
 /* Playback offsets for BUILD. Zero depth gives the saved chord memory and key. */
 void tk_service_harmony_mod(uint8_t track, int8_t memory_delta, int8_t key_delta);
 bool tk_service_enabled(uint8_t track);
+/* Resolve a physical pad in the native folded layout from absolute pitch classes. */
+int tk_fold_pitch(uint16_t pitch_classes, uint8_t base, uint8_t key);
 uint16_t tk_service_build_keys(uint8_t track, uint8_t *type);
+/* A following track with a KEY folds to the key's scale and the chord's notes, from the
+ * key's tonic, so the pads stay in place while the chords change. */
+uint16_t tk_service_fold_notes(uint8_t track, uint8_t step, uint8_t *tonic);
+/* The pitch classes of the pattern chord a following track has at this step, and its root. */
+uint16_t tk_service_fold_chord(uint8_t track, uint8_t step, uint8_t *root);
+bool tk_service_follows_progression(uint8_t track);
+/* TK_CHORD_PROG, _ROOT or _TONE for a following track, otherwise TK_CHORD_PLAY. */
+uint8_t tk_service_progression_mode(uint8_t track);
+void tk_service_progression_position(uint8_t step);
 bool tk_service_press(uint8_t track, uint8_t source, uint8_t channel, uint32_t id, uint8_t pitch,
                       uint8_t velocity);
 enum { TK_RETRIG_TRACK_DEFAULT = -2 };
 bool tk_service_play_press(uint8_t track, uint8_t source, uint8_t channel, uint32_t id,
                            uint8_t pitch, uint8_t velocity, int rate);
+bool tk_service_panel_tone(uint8_t track, uint32_t id, uint8_t pitch, uint8_t velocity,
+                           bool performance, int rate);
 void tk_service_live_retrig(uint8_t track, uint32_t ticket, uint8_t pitch);
 void tk_service_live_shadow_due(uint8_t track, uint8_t ticket, uint8_t pitch, bool on);
 void tk_service_live_shadow_clear(uint8_t track, bool sequenced);
@@ -160,6 +190,31 @@ uint16_t tk_trig_pitch_display(uint8_t track, uint16_t *held);
 uint8_t tk_trig_held_pitches(uint8_t track, uint8_t pitches[TK_NOTES]);
 bool tk_trig_display(uint8_t track, TkParams *out);
 bool tk_trig_build_display(uint8_t track, TkBuild *build, int *root, TkRecipe *voiced);
+bool tk_trig_progression_read(uint8_t step, bool exact, uint8_t *root, TkChordMemory *voicing);
+TkRecipe tk_trig_progression_recipe(uint8_t position, uint8_t voicing, uint8_t *pitch);
+bool tk_trig_progression_write(uint8_t step, uint8_t root, const TkChordMemory *voicing);
+bool tk_trig_progression_memory(uint8_t track, uint8_t slot, TkChordMemory *out);
+/* Sound a chord on the track as a trig of `pitch` plays it there. Its step is not read. */
+bool tk_trig_progression_audition(uint8_t track, uint8_t pitch, const TkPatternChord *chord);
+/* `every`: zero for a trig at each change, or also one on every multiple of that many steps. */
+bool tk_trig_progression_fill(uint8_t track, uint8_t every);
+/* Edits of the whole progression. Each returns a count or a step, or -1 when it does not fit. */
+enum TkProgressionEdit {
+    TK_PROG_COPY,      /* Keep every change for a paste, in this or another pattern. */
+    TK_PROG_PASTE,     /* Add the kept changes from `step` on. */
+    TK_PROG_TRANSPOSE, /* Move every chord by `amount` semitones, round the twelve notes. */
+    TK_PROG_NUDGE,     /* Move the change at `step` by `amount` steps onto a free step. */
+    TK_PROG_ROTATE,    /* Move every change by `amount` steps around the pattern length. */
+    TK_PROG_LENGTH,    /* The length of the edited pattern in steps. It changes nothing. */
+};
+int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount);
+/* The KEY of the track's chord builder, zero when off. */
+uint8_t tk_trig_progression_key(uint8_t track);
+/* While the pattern plays: its step, with the pattern length in the high byte. Otherwise -1. */
+int tk_trig_progression_now(void);
+bool tk_service_seed_at_position(const TkPattern *pattern, uint32_t address, uint8_t track,
+                                 uint8_t step, uint8_t position, const TkSeed *seed,
+                                 bool inherited_length);
 bool tk_trig_build_write(uint8_t track, const TkBuild *build);
 uint8_t tk_trig_memories(uint8_t track, uint8_t *selected);
 bool tk_trig_memory_store(uint8_t track, uint8_t slot);

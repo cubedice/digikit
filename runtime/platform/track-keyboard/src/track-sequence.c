@@ -1,8 +1,12 @@
 #include "track-sequence.h"
 #include "track-memory.h"
+#include "tk-seam.h"
 
 #ifdef __m68k__
 extern void *tk_trig_stock_alloc(uint32_t);
+extern uint32_t pp_step_for_onset(uint32_t pattern);
+extern uint32_t dkrt_irq_mask(void);
+extern void dkrt_irq_restore(uint32_t);
 #endif
 extern uint32_t tk_pattern_fw_generation(uint32_t);
 
@@ -159,6 +163,16 @@ bool tk_sequence_offer(uint8_t source, const TkSequenceHit *hit)
     if (next == q->read)
         return false;
     q->hits[write] = *hit;
+    if (hit->pattern && hit->count && !hit->retrig && !hit->parameters_only) {
+#ifdef __m68k__
+        uint32_t sr = dkrt_irq_mask();
+        uint32_t step = pp_step_for_onset((uint32_t)hit->pattern);
+        dkrt_irq_restore(sr);
+        q->hits[write].progression_step = (uint8_t)(step < TK_STEPS ? step : TK_STEPS - 1u);
+#else
+        q->hits[write].progression_step = hit->step;
+#endif
+    }
     publish();
     q->write = next;
     return true;
@@ -216,8 +230,9 @@ static void accept(const TkSequenceHit *hit, const TkPattern *prepared, const ui
         return;
     }
     state->audio[hit->track] = hit->audio;
-    bool started = tk_service_seed_at(prepared, (uint32_t)hit->pattern, hit->track, hit->step,
-                                      &seed, hit->inherited_length);
+    bool started =
+        tk_service_seed_at_position(prepared, (uint32_t)hit->pattern, hit->track, hit->step,
+                                    hit->progression_step, &seed, hit->inherited_length);
     if (started)
         track_pattern[hit->track] = hit->pattern;
     else

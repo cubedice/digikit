@@ -55,6 +55,7 @@ typedef struct {
     bool parameters_only : 1, inherited_length : 1;
     uint8_t retrig;
     int8_t velocity_delta;
+    uint8_t progression_step;
     uint32_t retrig_id;
     TkSequenceNote notes[TK_NOTES];
     TkSequenceAudio audio;
@@ -91,5 +92,22 @@ void tk_sequence_set_relay(uint8_t track, bool relay);
 /* Read the stock audio root or MIDI chord for the selected note trig. */
 uint8_t tk_sequence_native_pitches(uint32_t pattern, uint8_t track, uint8_t step, bool midi,
                                    uint8_t pitches[4]);
+
+enum { TK_PROG_FILL_UNAVAILABLE = -1, TK_PROG_FILL_TIMING = -2 };
+/* Write native note trigs linked to the pattern anchors and return the count. */
+/* `every`: also a trig on each multiple of that many pattern steps, zero for the changes alone.
+ * `level`: every trig has the first chord's root pitch, the floor a LEAD track voices from. */
+int tk_progression_fill_track(uint32_t pattern, uint8_t track, const TkPattern *progression,
+                              unsigned every, bool level);
+/* Map a native track step to the pattern's master grid, or -1 if unsupported.
+ * A longer position holds the last progression step. */
+int tk_progression_master_step(uint32_t pattern, uint8_t track, uint8_t step);
+/* The pattern's master length in steps, at most the 128 the progression covers. */
+unsigned tk_progression_length(uint32_t pattern);
+/* Read and map the selected pattern's native step-record cursor, or -1 outside step record. */
+int tk_progression_step_cursor(uint8_t track);
+/* The track keyboard queues a note of its own for `track` itself. Call it with interrupts
+ * masked, before the note is queued. */
+void tk_fw_seq_seed_expect(uint8_t track, uint8_t pitch);
 
 #endif

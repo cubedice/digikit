@@ -10,10 +10,11 @@ static uint8_t view[0x200], other[0x200], object[4];
 static uint32_t machine = 9, selected, instrument_track = 0, original_on, original_off, detaches;
 static uint8_t active = 1, live, held, step_record, keyboard_held, routed = 1, native_record = 1;
 static uint32_t tk_downs, tk_ups, tk_cancels, tk_focus = 99, tk_notes, tk_canceled;
-static uint32_t native_downs, capture_presses, capture_step, capture_track, capture_pitch;
+static uint32_t native_downs, capture_presses, capture_step, capture_track, capture_pitch,
+    capture_tone;
 static uint32_t commits, commit_track, commit_step, commit_note;
 static uint32_t guarded_track = 16, guarded_pitch, recorded_pitch;
-static uint8_t build_keys, model_step, model_audition;
+static uint8_t build_keys, fold_keys, model_step, model_audition;
 static uint32_t stock_keys, stock_resolves, step_cursor;
 static uint32_t editor_vtable[16], editor[4];
 static uint32_t seq_object[0x100];
@@ -35,8 +36,8 @@ uint8_t ip_panel_step_record(uint32_t seq)
 }
 uint32_t ip_panel_key_down(uint32_t key)
 {
-    assert(key == 0x12);
-    return keyboard_held;
+    assert(key == 0x10 || key == 0x12 || key == 0x17);
+    return key == 0x12 && keyboard_held;
 }
 /* The project's trig mode (2: retrig), read through the view's controller (+0x94) when it has one. */
 static uint32_t trig_mode;
@@ -155,9 +156,10 @@ void ip_panel_stock_detach(uint8_t *v, uint8_t *m)
     ++detaches;
 }
 /* The track keyboard, modeled: it plays the tracks it routes. */
-int tk_panel_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity)
+int tk_panel_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity, uint32_t tone)
 {
     assert(key < 16 && track < 16 && pitch < 128 && velocity == 88);
+    assert(!tone || fold_keys);
     if (!routed)
         return 0;
     tk_notes |= 1u << key;
@@ -172,6 +174,10 @@ uint32_t tk_panel_build_key(uint32_t key, uint32_t track)
     assert(key < 12);
     return 60 + key + 2;
 }
+uint32_t tk_panel_fold_key(uint32_t key, uint32_t track)
+{
+    return fold_keys && track == 1 && key == 15 ? 74 + 2 : 0;
+}
 int tk_panel_off(uint32_t key)
 {
     uint32_t bit = 1u << key;
@@ -182,10 +188,12 @@ int tk_panel_off(uint32_t key)
     tk_canceled &= ~bit;
     return owned;
 }
-int tk_panel_native_record_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity)
+int tk_panel_native_record_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity,
+                              uint32_t tone)
 {
-    assert(guarded_track == 16 && (live || (step_record && keyboard_held && build_keys)));
+    assert(guarded_track == 16 && (live || (step_record && keyboard_held && (build_keys || tone))));
     assert(key < 16 && track < 16 && pitch < 128 && velocity == 88);
+    assert(!tone || fold_keys);
     if (!native_record)
         return 0;
     tk_notes |= 1u << key;
@@ -229,7 +237,7 @@ void tk_panel_focus(uint32_t track)
     tk_focus = track;
 }
 void tk_capture_panel_press(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity,
-                            uint32_t step)
+                            uint32_t step, uint32_t tone)
 {
     (void)key;
     (void)velocity;
@@ -237,6 +245,7 @@ void tk_capture_panel_press(uint32_t key, uint32_t track, uint32_t pitch, uint32
     capture_track = track;
     capture_pitch = pitch;
     capture_step = step;
+    capture_tone = tone;
 }
 void tk_capture_panel_release(uint32_t key)
 {
@@ -492,13 +501,25 @@ int main(void)
     event[4] = 0x10;
     assert(ip_panel_key_event(view, (uint8_t *)event) == 17 && step_cursor == 27);
 
+    /* Fold resolves all 16 pads as notes, including a pad used as a BUILD
+     * modifier in the unfolded keyboard. Native audition and capture agree. */
+    fold_keys = model_audition = 1;
+    event[3] = 0x19 + 15;
+    event[4] = 1;
+    assert(ip_panel_key_event(view, (uint8_t *)event) == 17);
+    assert(stock_resolves == 1 && step_note(pattern, 1, 27) == 74 && recorded_pitch == 74);
+    assert(capture_tone && (tk_notes & (1u << 15)));
+    fold_keys = 0;
+    event[4] = 0x10;
+    assert(ip_panel_key_event(view, (uint8_t *)event) == 17 && step_cursor == 28 && !tk_notes);
+
     keyboard_held = 0;
     ip_panel_update(view);
     assert(tk_focus == IP_NONE);
     event[3] = 0x19 + 13;
     event[4] = 1;
     assert(ip_panel_key_event(view, (uint8_t *)event) == 17 && step_cursor == 13);
-    assert(commits == before_commits + 3);
+    assert(commits == before_commits + 4);
     puts("ok");
     return 0;
 }

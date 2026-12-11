@@ -65,7 +65,7 @@ play their own.
 MIDI tracks show their configured channel, output routes and transmit
 budgets. CANOPY shows its internal voice limit.
 
-Click CHRD to open NOTES. Choose LEARN, play notes from the panel or an
+In PLAY or USER, press CHRD to open NOTES. Choose LEARN, play notes from the panel or an
 external keyboard, then click CHRD again and choose APPLY USER. Open a
 note row to edit its interval or velocity. Use RIGHT to insert, move or remove
 an entry, choose a reference note, clear the recipe or configure a silent
@@ -97,8 +97,19 @@ CHORD. In this view, TRIG 1–12 play C through B and
 UP/DOWN change the root octave. TRIG 13–16 select DIM, MIN, MAJ and SUS.
 With BUILD selected, the regular KEYBOARD mode uses the same twelve root
 pads, scale lights, and four chord-type pads. Available type pads are dim
-white and the selected pad is bright white. Both views use the track's
+white and the selected pad is bright white. With no type selected on a
+track with a KEY, the pad of the last chord's quality is bright (A in C
+major lights MIN). Both views use the track's
 keyboard octave, including when step recording.
+Turn **KB FOLD** on in **FUNC + KEYBOARD** to play individual notes on all
+16 pads of the regular keyboard. TRIG 9 starts at the tonic. The lower row
+walks through the notes, and the upper row starts an octave higher. With
+automatic chord quality, the selected **KEY** supplies the scale. A recalled
+memory or a fixed chord quality supplies the chord tones around the last
+BUILD root. Playing those tones keeps that root in place. Record the folded
+notes from the regular keyboard in live or step recording.
+Use **CHORD** to play full chords or reach the four quality pads while Fold
+is on.
 The track's existing MIDI input also plays roots. In BUILD, the first four
 semitones of a configured silent selector octave or channel select the
 same four types. The rest of the reserved range stays silent.
@@ -191,6 +202,165 @@ four-note revoicing moves the stock voice, three held notes can retain
 its envelope. An available helper plays the replacement pitch. When
 the pattern has no available helper, those three pitches keep sounding.
 
+### Share a pattern chord progression
+
+On TRIG **KEYS**, hold FUNC and press **B (CHRD)** to open **CHORDS**.
+On **ARP**, use **FUNC + H (CHRD)**. A track with CHRD set to **PROG**,
+**ROOT** or **TONE** opens the same editor with a plain encoder press.
+CHORDS stores up to 16 changes within the first 128 steps. Each chord
+applies from its saved step up to the next change or the end of the
+pattern. Steps before the first saved chord use their played or sequenced
+pitch. A chord is a root note and a voicing, with no octave of its own:
+the editor shows its notes on one octave of keys, and each track that
+follows gives the octave, as described below.
+
+CHORDS is laid out as a stock parameter page, two rows of four cells with
+a caption under each. The top row, encoders A–D, is the chord in hand:
+its notes on the keys, then its name (with `*` while it is edited) and
+its step, over the captions **ROOT**, **TYPE**, **EXT** and **VOIC**. As
+on a stock page, a caption shows its value while its encoder turns, and
+all four do while the TRIG page key is held. The bottom row, E–H, has
+**LEARN** and **REC** as switches, **MEM** with the memory slot and
+**FILL** with where it places trigs (`CHNG`, `BAR` or `BEAT`).
+
+Edit a chord:
+
+1. Tap a TRIG to select a step. PAGE goes round the pattern's pages of
+   16 steps, and LEFT and RIGHT move one step at a time. Yellow pads mark
+   saved changes and the white pad marks the selected step. While the
+   sequencer runs, its red step light passes over them. The page LEDs
+   work as in GRID RECORDING: the page shown, the pattern's other pages,
+   and the playing page blinking. The screen does not repeat the steps.
+   An empty step starts with the chord in effect there.
+   Before the first change it starts with a major triad, or with the
+   tonic chord when the track has a **KEY** (set in BUILD).
+2. Turn A–D to set ROOT, TYPE, EXT and VOIC. A saved chord opens with the
+   TYPE, EXT and VOIC that give its notes, so the knobs go on from it. A
+   voicing that no TYPE gives shows **USER**. ROOT goes round the twelve
+   notes. On a track with a KEY, ROOT on a new step goes round the scale
+   and TYPE **AUTO** gives each root the chord of its degree; on a saved
+   chord ROOT transposes it.
+3. To capture your own voicing, press **E (LEARN)** or **KEYBOARD** and play up to four
+   notes together on TRIG 1–12 or a routed MIDI keyboard. The chord keeps
+   the pitches you played and is named from its root. A single key
+   builds a chord on that root instead, as in the chord builder: the
+   chord of the scale degree on a track with a KEY (D in C major gives
+   D minor), a major chord without one, with the EXT and VOIC shown.
+   Each chord you play after releasing the keys replaces the last. While
+   LEARN or REC takes notes the TRIG keys light as in the chord builder:
+   TRIG 1–12 are note keys from C with the notes of the KEY lit (all
+   twelve without a KEY), and TRIG 13–16 are DIM, MIN, MAJ and SUS. Tap one
+   to latch that type for the chord in hand and the next keys, and tap it
+   again to return to the chord of the KEY. The type key of the chord's
+   quality is bright (A in C major lights MIN). The screen
+   draws the TRIG keys where they are on the panel, TRIG 1–8 above
+   TRIG 9–16. Each lit key is a bar with its name above it: the chord of
+   the KEY on that note (`m` minor, `o` diminished), or the note without
+   a KEY, with the root of the chord in hand inverted; on TRIG 13–16 the
+   type in use, inverted while it is latched. Any other key is a dot. The
+   keys take the place of the top row, under one line with the chord's
+   note names, its step and its name; beside a long name the step is left
+   out, then the note names. Turn **F** to
+   recall M1–M4 from this track or press F to recall the displayed slot.
+   In BUILD, play a chord and open CHORDS with FUNC + CHRD to bring the
+   last or held voicing into the editor.
+4. Press **A** to audition while stopped. An edited chord shows `*` and is
+   saved when you move to another step, or with **YES**. **NO** closes
+   CHORDS without saving the step in hand. **FUNC + NO** removes the
+   step's chord change.
+
+Record a progression by playing it. Press **G (REC)** and start the
+pattern. Each chord you play on TRIG 1–12 or a routed MIDI keyboard is
+saved at the playing step, moved to the nearest line of the record grid,
+so a chord played a little early still changes on the beat. Turn **G** to
+set the grid to 1, 2, 4, 8 or 16 steps (4 at first). Notes played within
+0.3 s form one chord; a later chord on the same step replaces it. One
+key records the chord it builds: of its scale degree on a track with a
+KEY, a major chord without one. The
+notes sound on the editor's track while you record. Following tracks
+take each chord as soon as it is saved. Press G again to return the pads
+to step selection.
+
+Work on the whole progression:
+
+- Press **B** to list every change with its step and chord name. In the
+  list, LEFT and RIGHT step from change to change.
+- **UP** and **DOWN** transpose every chord by a semitone, round the
+  twelve notes.
+- **FUNC + LEFT** and **FUNC + RIGHT** move the selected change by one
+  step. **FUNC + UP** and **FUNC + DOWN** move every change later or
+  earlier by the record grid, around the pattern length.
+- Press **C** to copy the progression and **D** to paste it from the
+  selected step. Paste at step 1 of another pattern to reuse it, or a bar
+  later to repeat it. A paste that would exceed 16 changes is refused.
+
+On each audio or MIDI track that should follow the progression, choose
+how it follows with **CHRD** on KEYS:
+
+- **PROG** plays the whole chord. It is a chord mode: it needs **POLY**
+  (choosing it switches POLY on) or **ARP**. FILL writes its trigs in
+  the track's keyboard octave, and **A** auditions there.
+- **ROOT** plays the chord's root alone, for a bass line.
+- **TONE** plays one note of the chord. The key or trig pitch counts chord
+  notes up from C: C is the root, C# the next chord note, and so on into
+  the next octave. A line recorded this way follows later chord changes
+  and edits of the progression.
+
+ROOT and TONE sound one note, so they are not POLY settings: they play
+with POLY on or off, and KEYS shows such a track **CHRD** and **OCT**
+alone. VOIC, STRM, VCES and POOL shape a chord's voices and return with
+any other CHRD.
+
+A pattern chord has no octave, so each following track has its own:
+**OCT**, encoder E on KEYS. At **NOTE** the key or trig gives the octave,
+as before. A number puts the track in that octave whatever note its keys
+and trigs have: 4 starts at MIDI note 60, which this module names C4 and
+the stock NOTE parameter shows as C 5. FILL's trigs and the **A**
+audition then sound there too. Hold a step and turn E to lock another
+octave on that trig, for a bass line that jumps an octave on some steps.
+A pad of the folded keyboard keeps its own octave.
+
+The **Euclidean sequencer** (FUNC + AMP) drives a following track as the
+grid does. Each of its trigs sounds the chord at its place in the bar, so
+a ROOT track with OCT set needs no notes on the grid at all. The nth
+Euclidean trig takes what step n holds: a chord recorded on step 3, or
+a lock there, OCT included, belongs to the third trig. A following track
+sounds on every Euclidean trig. Stock keeps the nth one silent when step
+n holds a lock trig, a trig without a note; here it plays, with that
+step's locks. FILL and recording chords onto the grid still need a track
+that is not in Euclidean mode.
+
+Sequenced notes use the chord active at their onset. A **CHRD parameter
+lock** supplies that trig's mode. Tracks apply their own VOIC and STRM
+settings to the shared chords. VOIC **LEAD** keeps each chord inside the
+octave above the played key or trig pitch: trigs of one pitch then change
+chords with the smallest movement of each voice, and a higher key gives
+another inversion.
+
+On the regular keyboard, **KB FOLD** maps the pads of a PROG or ROOT
+track to single notes. Without a KEY these are the notes of the active
+chord. With a KEY they are the key's scale, from its tonic, so the pads
+stay in place while the chords change: the chord's root is blue, its
+other notes are white and the remaining scale notes are dim blue. Notes
+recorded from the folded keyboard keep their pitch. With Fold off, play
+the full voicing, or use ARP to play its notes in order. The KEYS page of
+a following track names the chord that sounds. When stopped, the keyboard
+previews the last step selected in CHORDS. During step recording, it
+follows the stock step cursor.
+
+With the sequencer stopped, press **H (FILL)** in CHORDS to place regular
+note trigs on the selected track. Turn **H** to choose where: at the
+saved changes, or also on every bar or every beat. A track that does not
+follow yet is set to PROG; a ROOT or TONE track keeps its mode. Each new
+trig lasts to the next trig, change or pattern end. On a LEAD track every
+trig gets the first chord's root as its pitch. Existing trigs and step
+recipes are preserved. Fill needs the track's grid to align with the
+progression and its cycle to match the pattern's.
+
+Copy an entire pattern to copy its progression. Copy a track to carry
+its trigs, memories, locks and following mode. A pasted following track
+follows the progression in the destination pattern.
+
 The pattern extension also carries track defaults, helper requests and
 sparse step locks. It is saved alongside the stock pattern and follows
 pattern copy and undo. About two seconds after an edit it is also written
@@ -212,6 +382,13 @@ While switching patterns, the scheduler prepares compatible destination tracks
 before the first note is due. It uses that pattern's step settings and notes,
 including for early steps with negative microtiming. Held keyboard input
 retains ownership across ordinary pattern changes.
+
+Stock skips an audio track's trigs while a key holds the track. The notes
+that the track keyboard plays for a trig are keys to stock, so a note
+longer than the gap to the next trig would silence that trig. The track
+keyboard's own note does not: each trig plays, whatever the note length. A
+key that the player holds on the track still silences its trigs, as in
+stock. CANOPY tracks were not changed.
 
 CANOPY tracks join in while CANOPY is loaded (its host runs from
 `services/instrument.dks`); without it every track is a stock track to the

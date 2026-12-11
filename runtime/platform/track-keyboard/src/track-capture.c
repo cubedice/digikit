@@ -37,7 +37,7 @@ typedef struct {
     uint16_t group, bpm;
     uint8_t pitch, velocity, channel, source, step, change_count;
     bool released : 1, step_record : 1, native_live : 1;
-    bool length_pending : 1, length_written : 1;
+    bool length_pending : 1, length_written : 1, tone : 1;
 } Input;
 
 typedef struct {
@@ -46,7 +46,7 @@ typedef struct {
     CaptureVoicing *extra_voicings;
     uint16_t step_group[TK_STEPS], group;
     uint8_t count;
-    bool step_mode;
+    bool step_mode, tone;
     /* These fit in the track's existing 4 KiB buddy allocation. Initialize
      * only the entries used by a chord change. */
     CaptureVoicing inline_voicings[INLINE_VOICINGS];
@@ -389,8 +389,9 @@ static void reclaim(CaptureTrack *t, uint32_t now)
     t->count = kept;
 }
 
-bool tk_capture_input_at(uint8_t track, uint8_t source, uint8_t channel, uint32_t id, uint8_t pitch,
-                         uint8_t velocity, bool step_record, uint32_t now)
+static bool capture_input(uint8_t track, uint8_t source, uint8_t channel, uint32_t id,
+                          uint8_t pitch, uint8_t velocity, bool step_record, uint32_t now,
+                          bool tone)
 {
     if (!pattern || track >= TK_TRACKS || source >= TK_SEQUENCER || channel > 15)
         return false;
@@ -400,8 +401,10 @@ bool tk_capture_input_at(uint8_t track, uint8_t source, uint8_t channel, uint32_
     TkRecordedShape shape;
     bool unset_pitch = step_record && source == TK_PANEL && pitch == UNKNOWN_PITCH;
     if ((!unset_pitch && pitch > 127) || velocity > 127 || !tk_trig_display(track, &params) ||
-        !(params.arp || params.poly) || !tk_service_edit_shape(track, &shape))
+        !tk_keyed(&params) || !tk_service_edit_shape(track, &shape))
         return false;
+    if (tone)
+        shape = (TkRecordedShape){.chord = TK_CHORD_PLAY};
     CaptureTrack *t = tracks[track];
     if (!t) {
         t = capture_allocate(sizeof *t);
@@ -424,10 +427,11 @@ bool tk_capture_input_at(uint8_t track, uint8_t source, uint8_t channel, uint32_
             ++held;
         }
     }
-    if (!held || t->step_mode != step_record) {
+    if (!held || t->step_mode != step_record || t->tone != tone) {
         if (!++t->group)
             ++t->group;
         t->step_mode = step_record;
+        t->tone = tone;
         group_count = 0;
     }
     reclaim(t, now);
@@ -447,10 +451,17 @@ bool tk_capture_input_at(uint8_t track, uint8_t source, uint8_t channel, uint32_
         .shape = shape,
         .bpm = tempo,
         .step_record = step_record,
+        .tone = tone,
     };
     if (group_count)
         rethink(track, placement(t, t->count - 1u), t->group);
     return true;
+}
+
+bool tk_capture_input_at(uint8_t track, uint8_t source, uint8_t channel, uint32_t id, uint8_t pitch,
+                         uint8_t velocity, bool step_record, uint32_t now)
+{
+    return capture_input(track, source, channel, id, pitch, velocity, step_record, now, false);
 }
 
 void tk_capture_revoice(uint8_t track, const TkKey *root, const TkRecipe *recipe)
@@ -528,7 +539,7 @@ void tk_capture_shape_changed(uint8_t track)
     uint32_t changed[TK_STEPS / 32] = {0};
     for (uint8_t i = 0; i < t->count; ++i) {
         Input *note = &t->inputs[i];
-        if (note->group != t->group || note->shape.chord == TK_CHORD_BUILD)
+        if (note->group != t->group || note->shape.chord == TK_CHORD_BUILD || note->tone)
             continue;
         note->shape = shape;
         if (note->step < TK_STEPS)
@@ -547,11 +558,11 @@ bool tk_capture_input(uint8_t track, uint8_t source, uint8_t channel, uint32_t i
 }
 
 void tk_capture_panel_press(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity,
-                            uint32_t step_record)
+                            uint32_t step_record, uint32_t tone)
 {
     if (key < 16 && track < TK_TRACKS && pitch <= UNKNOWN_PITCH && velocity && velocity <= 127)
-        tk_capture_input((uint8_t)track, TK_PANEL, 0, key, (uint8_t)pitch, (uint8_t)velocity,
-                         step_record != 0);
+        capture_input((uint8_t)track, TK_PANEL, 0, key, (uint8_t)pitch, (uint8_t)velocity,
+                      step_record != 0, dkrt_blocks(), tone != 0);
 }
 
 void tk_capture_panel_release(uint32_t key)

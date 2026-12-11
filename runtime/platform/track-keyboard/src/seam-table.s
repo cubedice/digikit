@@ -6,8 +6,8 @@
     .globl tk_image
 tk_image:
     .long 0x544b5331
-    .long 16
-    .long 110
+    .long 22
+    .long 136
     .long tk_defaults
     .long tk_track_defaults
     .long tk_rate_division
@@ -25,6 +25,9 @@ tk_image:
     .long tk_pattern_has_track
     .long tk_pattern_step_attachment
     .long tk_pattern_set_attachment
+    .long tk_pattern_chord_at
+    .long tk_pattern_chord_exact
+    .long tk_pattern_set_chord
     .long tk_pattern_fw_changed
     .long tk_pattern_fw_existing
     .long tk_pattern_fw_get
@@ -63,6 +66,7 @@ tk_image:
     .long pp_current_pattern
     .long pp_selected_tempo
     .long pp_transport_running
+    .long pp_step_for_onset
     .long tk_timeline_open
     .long tk_timeline_close
     .long tk_step_keys_init
@@ -71,6 +75,25 @@ tk_image:
     .long tk_step_keys_active
     .long tk_step_keys_note
     .long tk_step_keys_led
+    .long tk_trig_decimal
+    .long tk_trig_pitch_name
+    .long tk_trig_notes_title
+    .long tk_trig_refresh_keys
+    .long tk_chord_view_track
+    .long tk_chord_view_root_base
+    .long tk_chord_view_scale
+    .long tk_chord_view_type
+    .long tk_chord_view_memories
+    .long tk_chord_keyboard_fold
+    .long tk_chord_memory_led
+    .long tk_prog_view_track
+    .long tk_prog_view_step
+    .long tk_prog_view_pad
+    .long tk_prog_view_led
+    .long tk_prog_view_learning
+    .long tk_prog_view_recording
+    .long tk_prog_view_note
+    .long tk_prog_view_reset
     .long tk_build_chord
     .long tk_memory_chord
     .long tk_resolve_build
@@ -80,6 +103,9 @@ tk_image:
     .long tk_set_build
     .long tk_set_memory
     .long tk_revoice_build
+    .long tk_revoice_progression
+    .long tk_window_memory
+    .long tk_revoice_window
     .long tk_init
     .long tk_set_backend
     .long tk_set_copies
@@ -101,6 +127,7 @@ tk_image:
     .long tk_pattern_boundary
     .long tk_valid_tempo
     .long tk_tick
+    .long tk_press_tone
     .long cp_valid
     .long ilp_event_pair
     .long instrument_lock_source
@@ -114,4 +141,3 @@ tk_image:
     .long rtm_is_type
     .long ip_glide_live_event
     .long pp_position
-    .long tk_trig_draw

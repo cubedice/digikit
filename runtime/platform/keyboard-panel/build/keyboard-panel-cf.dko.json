@@ -46,322 +46,357 @@
   },
   {
    "addend": 0,
-   "offset": 50,
+   "offset": 52,
    "section": ".text.ip_panel_on",
    "symbol": "ip_panel_active",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 72,
+   "offset": 76,
    "section": ".text.ip_panel_on",
    "symbol": "ip_panel_live_record",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 82,
+   "offset": 86,
    "section": ".text.ip_panel_on",
    "symbol": "ip_panel_trig_held",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 92,
+   "offset": 96,
    "section": ".text.ip_panel_on",
    "symbol": "ip_panel_step_record",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 166,
+   "offset": 136,
    "section": ".text.ip_panel_on",
-   "symbol": ".sec..bss.step_root",
+   "symbol": ".sec..bss.mapped_root",
    "type": "cf.32"
   },
   {
-   "addend": 0,
-   "offset": 200,
+   "addend": 1,
+   "offset": 146,
    "section": ".text.ip_panel_on",
-   "symbol": "ip_panel_key_down",
+   "symbol": ".sec..bss.mapped_root",
    "type": "cf.32"
   },
   {
-   "addend": 0,
-   "offset": 228,
+   "addend": 2,
+   "offset": 158,
    "section": ".text.ip_panel_on",
-   "symbol": ".sec..bss.shared_record",
+   "symbol": ".sec..bss.mapped_root",
+   "type": "cf.32"
+  },
+  {
+   "addend": 4,
+   "offset": 218,
+   "section": ".text.ip_panel_on",
+   "symbol": ".sec..bss.mapped_root",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 260,
    "section": ".text.ip_panel_on",
+   "symbol": "ip_panel_key_down",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 278,
+   "section": ".text.ip_panel_on",
+   "symbol": ".sec..bss.shared_record",
+   "type": "cf.32"
+  },
+  {
+   "addend": 3,
+   "offset": 316,
+   "section": ".text.ip_panel_on",
+   "symbol": ".sec..bss.mapped_root",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 322,
+   "section": ".text.ip_panel_on",
+   "symbol": "tk_capture_panel_press",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 384,
+   "section": ".text.ip_panel_on",
    "symbol": "tk_panel_build_key",
    "type": "cf.32"
   },
   {
-   "addend": 1,
-   "offset": 324,
+   "addend": 0,
+   "offset": 424,
    "section": ".text.ip_panel_on",
-   "symbol": ".sec..bss.step_root",
-   "type": "cf.32"
-  },
-  {
-   "addend": 2,
-   "offset": 336,
-   "section": ".text.ip_panel_on",
-   "symbol": ".sec..bss.step_root",
+   "symbol": "tk_capture_panel_press",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 382,
+   "offset": 468,
    "section": ".text.ip_panel_on",
-   "symbol": ".sec..text.canopy_track",
+   "symbol": "tk_capture_panel_press",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 418,
-   "section": ".text.ip_panel_on",
-   "symbol": "tk_panel_on",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 466,
+   "offset": 502,
    "section": ".text.ip_panel_on",
    "symbol": "tk_panel_cancel",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 530,
+   "offset": 568,
    "section": ".text.ip_panel_on",
    "symbol": "ip_panel_original_on",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 536,
+   "offset": 574,
    "section": ".text.ip_panel_on",
    "symbol": "tk_panel_play_on",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 572,
+   "offset": 614,
    "section": ".text.ip_panel_on",
    "symbol": ".sec..bss.ip_panel_press",
    "type": "cf.32"
   },
   {
    "addend": 4,
-   "offset": 578,
+   "offset": 620,
    "section": ".text.ip_panel_on",
    "symbol": ".sec..bss.ip_panel_press",
    "type": "cf.32"
   },
   {
    "addend": 8,
-   "offset": 584,
+   "offset": 626,
    "section": ".text.ip_panel_on",
    "symbol": ".sec..bss.ip_panel_press",
    "type": "cf.32"
   },
   {
    "addend": 12,
-   "offset": 590,
+   "offset": 632,
    "section": ".text.ip_panel_on",
    "symbol": ".sec..bss.ip_panel_press",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 600,
+   "offset": 642,
    "section": ".text.ip_panel_on",
    "symbol": "tk_panel_on",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 628,
+   "offset": 672,
    "section": ".text.ip_panel_on",
    "symbol": "tk_panel_retrig",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 658,
+   "offset": 702,
    "section": ".text.ip_panel_on",
    "symbol": "ip_panel_trig_return",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 682,
+   "offset": 726,
    "section": ".text.ip_panel_on",
    "symbol": "ip_panel_project_settings",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 696,
+   "offset": 740,
    "section": ".text.ip_panel_on",
    "symbol": "ip_panel_trig_mode",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 728,
+   "offset": 772,
    "section": ".text.ip_panel_on",
    "symbol": "tk_panel_play_on",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 766,
+   "offset": 814,
    "section": ".text.ip_panel_on",
    "symbol": "tk_panel_trig_on",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 816,
-   "section": ".text.ip_panel_on",
-   "symbol": "tk_capture_panel_press",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
    "offset": 860,
    "section": ".text.ip_panel_on",
-   "symbol": "tk_capture_panel_press",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 908,
-   "section": ".text.ip_panel_on",
    "symbol": "tk_panel_record_audition",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 920,
+   "offset": 910,
    "section": ".text.ip_panel_on",
-   "symbol": "tk_panel_native_record_on",
+   "symbol": ".sec..text.canopy_track",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 958,
-   "section": ".text.ip_panel_on",
-   "symbol": ".sec..bss.shared_record",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 964,
-   "section": ".text.ip_panel_on",
-   "symbol": ".sec..bss.ip_panel_recorded",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1002,
-   "section": ".text.ip_panel_on",
-   "symbol": "ip_panel_original_on",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1028,
-   "section": ".text.ip_panel_on",
-   "symbol": "tk_panel_record_audition",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1044,
-   "section": ".text.ip_panel_on",
-   "symbol": "tk_capture_panel_press",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1088,
-   "section": ".text.ip_panel_on",
-   "symbol": ".sec..bss.ip_panel_recorded",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1094,
-   "section": ".text.ip_panel_on",
-   "symbol": "ip_panel_original_on",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1104,
-   "section": ".text.ip_panel_on",
-   "symbol": ".sec..bss.ip_panel_debug",
-   "type": "cf.32"
-  },
-  {
-   "addend": 8,
-   "offset": 1112,
-   "section": ".text.ip_panel_on",
-   "symbol": ".sec..bss.ip_panel_debug",
-   "type": "cf.32"
-  },
-  {
-   "addend": 12,
-   "offset": 1120,
-   "section": ".text.ip_panel_on",
-   "symbol": ".sec..bss.ip_panel_debug",
-   "type": "cf.32"
-  },
-  {
-   "addend": 16,
-   "offset": 1128,
-   "section": ".text.ip_panel_on",
-   "symbol": ".sec..bss.ip_panel_debug",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1136,
-   "section": ".text.ip_panel_on",
-   "symbol": ".sec..bss.panel_view",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1142,
-   "section": ".text.ip_panel_on",
-   "symbol": ".sec..data.panel_track",
-   "type": "cf.32"
-  },
-  {
-   "addend": 20,
-   "offset": 1148,
-   "section": ".text.ip_panel_on",
-   "symbol": ".sec..bss.ip_panel_debug",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1154,
+   "offset": 942,
    "section": ".text.ip_panel_on",
    "symbol": "tk_panel_on",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1172,
+   "offset": 968,
+   "section": ".text.ip_panel_on",
+   "symbol": "tk_panel_record_audition",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 980,
+   "section": ".text.ip_panel_on",
+   "symbol": "tk_panel_native_record_on",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1020,
+   "section": ".text.ip_panel_on",
+   "symbol": ".sec..bss.shared_record",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1026,
+   "section": ".text.ip_panel_on",
+   "symbol": ".sec..bss.ip_panel_recorded",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1042,
+   "section": ".text.ip_panel_on",
+   "symbol": "tk_panel_record_audition",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1070,
+   "section": ".text.ip_panel_on",
+   "symbol": "ip_panel_original_on",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1096,
+   "section": ".text.ip_panel_on",
+   "symbol": "tk_panel_record_audition",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1102,
+   "section": ".text.ip_panel_on",
+   "symbol": "tk_capture_panel_press",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1150,
+   "section": ".text.ip_panel_on",
+   "symbol": ".sec..bss.ip_panel_recorded",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1156,
+   "section": ".text.ip_panel_on",
+   "symbol": "ip_panel_original_on",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1170,
+   "section": ".text.ip_panel_on",
+   "symbol": ".sec..bss.ip_panel_debug",
+   "type": "cf.32"
+  },
+  {
+   "addend": 8,
+   "offset": 1176,
+   "section": ".text.ip_panel_on",
+   "symbol": ".sec..bss.ip_panel_debug",
+   "type": "cf.32"
+  },
+  {
+   "addend": 12,
+   "offset": 1184,
+   "section": ".text.ip_panel_on",
+   "symbol": ".sec..bss.ip_panel_debug",
+   "type": "cf.32"
+  },
+  {
+   "addend": 16,
+   "offset": 1192,
+   "section": ".text.ip_panel_on",
+   "symbol": ".sec..bss.ip_panel_debug",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1200,
+   "section": ".text.ip_panel_on",
+   "symbol": ".sec..bss.panel_view",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1206,
+   "section": ".text.ip_panel_on",
+   "symbol": ".sec..data.panel_track",
+   "type": "cf.32"
+  },
+  {
+   "addend": 20,
+   "offset": 1212,
+   "section": ".text.ip_panel_on",
+   "symbol": ".sec..bss.ip_panel_debug",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1218,
+   "section": ".text.ip_panel_on",
+   "symbol": "tk_panel_on",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1238,
    "section": ".text.ip_panel_on",
    "symbol": ".sec..bss.shared_step_keys",
    "type": "cf.32"
@@ -468,14 +503,14 @@
    "addend": 0,
    "offset": 16,
    "section": ".text.ip_panel_step_pitch",
-   "symbol": ".sec..bss.step_root",
+   "symbol": ".sec..bss.mapped_root",
    "type": "cf.32"
   },
   {
    "addend": 1,
    "offset": 24,
    "section": ".text.ip_panel_step_pitch",
-   "symbol": ".sec..bss.step_root",
+   "symbol": ".sec..bss.mapped_root",
    "type": "cf.32"
   },
   {
@@ -489,7 +524,7 @@
    "addend": 3,
    "offset": 84,
    "section": ".text.ip_panel_step_pitch",
-   "symbol": ".sec..bss.step_root",
+   "symbol": ".sec..bss.mapped_root",
    "type": "cf.32"
   },
   {
@@ -641,133 +676,189 @@
   },
   {
    "addend": 0,
-   "offset": 80,
-   "section": ".text.ip_panel_key_event",
-   "symbol": "ip_panel_step_record",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 98,
-   "section": ".text.ip_panel_key_event",
-   "symbol": "ip_panel_key_down",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 124,
-   "section": ".text.ip_panel_key_event",
-   "symbol": "ip_panel_selected_track",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 150,
-   "section": ".text.ip_panel_key_event",
-   "symbol": "tk_capture_panel_press",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 182,
+   "offset": 84,
    "section": ".text.ip_panel_key_event",
    "symbol": "tk_capture_panel_release",
    "type": "cf.32"
   },
   {
-   "addend": 0,
-   "offset": 202,
+   "addend": 4,
+   "offset": 112,
    "section": ".text.ip_panel_key_event",
-   "symbol": ".sec..bss.step_root",
-   "type": "cf.32"
-  },
-  {
-   "addend": 3,
-   "offset": 208,
-   "section": ".text.ip_panel_key_event",
-   "symbol": ".sec..bss.step_root",
+   "symbol": ".sec..bss.mapped_root",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 222,
+   "offset": 118,
    "section": ".text.ip_panel_key_event",
-   "symbol": ".sec..bss.step_root",
+   "symbol": ".sec..bss.mapped_root",
+   "type": "cf.32"
+  },
+  {
+   "addend": 4,
+   "offset": 126,
+   "section": ".text.ip_panel_key_event",
+   "symbol": ".sec..bss.mapped_root",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 134,
+   "section": ".text.ip_panel_key_event",
+   "symbol": ".sec..bss.mapped_root",
    "type": "cf.32"
   },
   {
    "addend": 1,
-   "offset": 228,
+   "offset": 140,
    "section": ".text.ip_panel_key_event",
-   "symbol": ".sec..bss.step_root",
+   "symbol": ".sec..bss.mapped_root",
    "type": "cf.32"
   },
   {
    "addend": 2,
-   "offset": 234,
+   "offset": 146,
    "section": ".text.ip_panel_key_event",
-   "symbol": ".sec..bss.step_root",
+   "symbol": ".sec..bss.mapped_root",
+   "type": "cf.32"
+  },
+  {
+   "addend": 3,
+   "offset": 154,
+   "section": ".text.ip_panel_key_event",
+   "symbol": ".sec..bss.mapped_root",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 240,
+   "offset": 160,
    "section": ".text.ip_panel_key_event",
    "symbol": "ip_panel_stock_key",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 254,
+   "offset": 166,
    "section": ".text.ip_panel_key_event",
-   "symbol": ".sec..bss.step_root",
+   "symbol": ".sec..bss.mapped_root",
+   "type": "cf.32"
+  },
+  {
+   "addend": 4,
+   "offset": 178,
+   "section": ".text.ip_panel_key_event",
+   "symbol": ".sec..bss.mapped_root",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 264,
+   "offset": 188,
    "section": ".text.ip_panel_key_event",
    "symbol": ".sec..bss.shared_record",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 280,
+   "offset": 206,
    "section": ".text.ip_panel_key_event",
    "symbol": ".sec..text.ip_panel_off",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 290,
+   "offset": 216,
    "section": ".text.ip_panel_key_event",
    "symbol": ".sec..text.ip_panel_update",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 318,
+   "offset": 250,
+   "section": ".text.ip_panel_key_event",
+   "symbol": "ip_panel_step_record",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 266,
+   "section": ".text.ip_panel_key_event",
+   "symbol": "ip_panel_key_down",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 288,
+   "section": ".text.ip_panel_key_event",
+   "symbol": "ip_panel_active",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 314,
+   "section": ".text.ip_panel_key_event",
+   "symbol": "ip_panel_selected_track",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 338,
+   "section": ".text.ip_panel_key_event",
+   "symbol": "ip_panel_key_down",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 356,
+   "section": ".text.ip_panel_key_event",
+   "symbol": "ip_panel_key_down",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 368,
+   "section": ".text.ip_panel_key_event",
+   "symbol": "tk_panel_fold_key",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 422,
+   "section": ".text.ip_panel_key_event",
+   "symbol": "tk_capture_panel_press",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 476,
+   "section": ".text.ip_panel_key_event",
+   "symbol": "ip_panel_trig_held",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 520,
    "section": ".text.ip_panel_key_event",
    "symbol": "tk_panel_build_key",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 388,
+   "offset": 592,
    "section": ".text.ip_panel_key_event",
    "symbol": ".sec..bss.shared_step_keys",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 398,
+   "offset": 600,
    "section": ".text.ip_panel_key_event",
    "symbol": "tk_panel_off",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 412,
+   "offset": 618,
    "section": ".text.ip_panel_key_event",
    "symbol": ".sec..bss.shared_step_keys",
    "type": "cf.32"
@@ -846,10 +937,10 @@
   },
   {
    "align": 2,
-   "hex": "4fefffc448d77cfc266f00402c6f0054242f0044262f00482a2f004c2e2f00502f6f005800342f6f005c00382f2b00a04eb900000000588f2c2b0098718028404a8667322f064eb9000000002f0634404eb9000000002f0618004eb9000000004fef000c320a4a0166284a04660000c44a00660000c69bcd428195ca4a8c6600042c700fb0826500041a91c842866000011c4a0456c13a7c0001730144814a00670000be4a3900000000660000964286700f4a8c66000414b0826500034c487800122f4100304eb900000000588f222f002c4a8066000092307c0001347c0001428443f9000000004a712a00660003aa4a8c6700031e2008808122404a806600022c41f9000000004a88670002222f032f022f4000384e90508f7201226f0030b2806700037464042a00558591c8600001fe9bcd72016000ff669bcd42816000ff6471b900000000b4806600ff627db900000000b68657c67d0644866000ff52347c00016000ff16307c0001347c00012f032f0b2f4100342f4800384eb900000000508f2800222f002c206f00304a806700ff5028088881671e4a8d660e7801203c000000004a806600ff3842846000ff3291c8428660b8428191c86000ff244280600001844a8c6700025a4a8a674641f9000000004a886700013e4a846600024a4e902f4e00542f4700502f45004c2f4300482f4200442f4b00404cd77cfc2f6f0038005c2f6f003400584fef003c4ef90000000041f9000000004a886736487800012f0e2f072f052f032f024e904fef00184a80670000e023c20000000023c30000000023c50000000023c7000000006000024441f9000000004a88670000b82f072f052f032f024e904fef001060c249f9000000004a8c6700ff6820028083e8886600ff5e707fb0856500ff56223c00000000b2af003c6600ff48202b00944a80672a2f004eb900000000588f4a80671c2f004eb900000000588f55804a80660c2f032f024e94508f6000ff164a8a6600ff1041f9000000004a88671c42a72f0e2f072f052f032f024e904fef00184a806700feee6000ff4041f9000000004a886700fede2f072f052f032f024e904fef001060da4a846600010e6000fec4700fb08264626000fea22241203c0000000022094a8067384a8a672e4a8d6600fe7e200880812f002f072f052f032f022f4100402f4800444eb9000000004fef0014206f0030222f002c4a8c670000ae4a8d67062008828067a64a866700fe4c720fb2826500fe3e4bf9000000004a8d6700fe3241f9000000004a886700fe262f072f052f032f024e904fef00104a806700fe1220035280e18841f90000000052b900000000808531802a002f052f034e952f2f00402f2f00402f0e2f072f052f032f022f0b4eb90000000042af006c4cef7cfc002870102f4000684fef00644ef900000000347c0001307c00014284203c000000004a806600ff1e4a866600009c4a846700fe4a2f2f00382f2f00382f0e2f072f052f032f022f0b52b9000000004eb9000000004fef001c52b9000000002e8723c2000000002f0523c3000000002f0323c5000000002f0223cb0000000023c30000000023c7000000004eb9000000004fef00104a80670a7001e5a881b9000000004cd77cfc4fef003c4e754286428491c86000ff68700fb0826400fd004286428491c86000fc3a720fb2826400fec66000ff5cb0826400fc9a347c0001307c0001224142846000fe50",
+   "hex": "4fefffc048d77cfc246f0044242f0048262f004c282f00502e2f00542f6f005800342f6f005c00382f6f0060003c2f2a00a04eb9000000002a2a009871802f400034588f4a8567762f054eb9000000002f0536404eb9000000002f051c004eb9000000004fef000c4a0056c1300b730144814a00673e4a0656c63c7c00017d064486367c00014a3900000000670002da71b900000000b480660002ce71b9000000004a81672a2841b680672c9bcd99cc428560384a0667109dce7c0160c49dce4286428197cb60be26419dce428660b6b6806600029a99cc4a390000000056c544857b852a454a816700028a4aaf00306600028a700fb0826538487800122f4100304eb900000000588f222f002c4a806600027241f9000000004a702a0067144cd77cfc4fef00404e75700fb0826400028842804a8567362a0079b900000000203c000000004a80666c4aaf00306700030a4a8e67068286670001f84a8c67000090700fb0826400025e600000844aaf0030670002d82a0020068081662841f9000000004a88671e2f032f022f4100344e90508f20407001222f002cb0886780640428085584203c000000004a8067a24a8b6606609c4a8b67904a8e6626200680812f0d2f002f072f042f032f022f4100444eb9000000004fef0018222f002c6000ff68428060da4aaf0030670002724a8b674841f9000000004a886700014a4a85660002624e902f4700542f4400502f43004c2f4200482f4a00444cd77cfc2f6f003c00602f6f0038005c2f6f003400584fef00404ef90000000041f9000000004a88673a2f0d487800012f2f003c2f072f042f032f024e904fef001c4a80670000e623c20000000023c30000000023c40000000023c7000000006000fea241f9000000004a88670000be2f0d2f072f042f032f024e904fef001460c049f9000000004a8c6700ff6020028083e8886600ff56707fb0846500ff4e223c00000000b2af00406600ff40202a00944a80672a2f004eb900000000588f4a80671c2f004eb900000000588f55804a80660c2f032f024e94508f6000ff0e4a8b6600ff0841f9000000004a88672042a742a72f2f003c2f072f042f032f024e904fef001c4a806700fee26000ff3a41f9000000004a886700fed22f072f042f032f024e904fef001060da4a856600011a6000feb8700fb0826500fe98203c000000004a80666e6000fe8a4a816600fd4099cc42859bcd4aaf00306700fdb0700fb0826500015c2f032f0a2f4100344eb900000000508f222f002c4a806700fd78200680816700fd704a8e660e700141f9000000004a886600fd5e42806000fd58720fb2826500009c203c000000004a806700fe1841f9000000004a886700fe0c2f0d2f072f042f032f024e904fef00144a806700fdf620035280e18841f90000000052b900000000808431802a002f042f034eb9000000002f2f00442f2f00442f2f00442f072f042f032f022f0a4eb90000000042af00704cef7cfc002872102f41006c4fef00684ef90000000041f9000000002a004a886600fd5e4a8c6600ff604a856700fe3a2f2f003c2f2f003c2f2f003c2f072f042f032f022f0a52b9000000004eb9000000004fef001c2e8d2f0752b90000000023c2000000002f0423c3000000002f0323c4000000002f0223ca0000000023c30000000023c7000000004eb9000000004fef00144a806700fc527001e5a881b9000000006000fc444a856700fc9642856000fc52",
    "kind": "text",
    "name": ".text.ip_panel_on",
-   "size": 1248
+   "size": 1258
   },
   {
    "align": 2,
@@ -888,10 +979,10 @@
   },
   {
    "align": 2,
-   "hex": "4fefffd448d71cfc266f0034246f00304a8b6700015a242b000c700f0682ffffffe7b0826500014a262b00102e03e88f72017009c0837c01c287e5ae538028414a806628202a00984a8067202f004eb900000000588f18006700011e487800124eb900000000588f4a80660a4203420542074204603e2f2a00a04eb900000000588f2200700bb082640000aa420342054207420441f9000000004a8867164878000148780064487800802f012f024e904fef001441f9000000004a88670a4a8c67062f024e90588f20790000000013c3000000002f4800282f0b2f0a13c40000000013c70000000013c5000000004eb90000000041ef0030508f260023d0000000004a8c671841f9000000004a702a0067702f022f0a4eb900000000508f2f0a4eb90000000020034cef1cfc00044fef00304e75080300016600ff5241f9000000004a886700ff462f0176012f022f41002c4e90508f222f0024b6806400ff2e55801e021a01160078016000ff287410428699cc6000fef64203420542076000ff342039000000002200c28641f9000000004a81670a4686cc8023c6000000004a886700ff7a2f024e90588f6000ff70",
+   "hex": "4fefffd048d77cfc286f0038266f00344a8c67000226282c000c700f0684ffffffe7b08465000216242c00102002e88872017a01e9adc2807009c0822c45244153804a80670000a44203420242064205420041f9000000004a8867124a8a670e2f042f4000304e90588f202f002c1239000000002e39000000002f0c13c3000000002f0b13c00000000013c50000000013c6000000003a4113c2000000004eb90000000023c700000000508f2600300d13c0000000004a8a671a41f9000000004a704a00670001882f042f0b4eb900000000508f2f0b4eb900000000588f20034cd77cfc4fef00304e75262b00982c2b00a04a8367262f034eb900000000588f4a006718487800124eb900000000588f4a806700ff343a7c000160182f064eb900000000588f4a00670001044a83660000a89bcd2f067c024eb900000000cc82588f2e0008020001660000a2487800104eb900000000588f4a8066000090487800174eb900000000588f4a80667e41f9000000004a8867742f072f044e90508f26007001b0836700ff564a83675e2403e08b1a041c075582c680b1834a8d6700feb2700141f9000000004a886700fea47201c2832f014878000148780064487800802f072f042f4000444e904fef0018202f002c6000fe7c2f034eb900000000588f4a006600fe626000ff484a8d6700fe58720bb28465044a86670a4205420042024206602241f9000000004a8867ec2f072f044e90508f7201b28064de558014001a041c07700142036000ff7842034202420642056000fe1a7810420042024206420542039dce95ca6000fe22203900000000220e41f900000000c2804a81670c2a0e4685ca8023c5000000004a886700fe622f044e90588f6000fe58",
    "kind": "text",
    "name": ".text.ip_panel_key_event",
-   "size": 432
+   "size": 638
   },
   {
    "align": 2,
@@ -925,8 +1016,8 @@
    "align": 1,
    "hex": "",
    "kind": "bss",
-   "name": ".bss.step_root",
-   "size": 4
+   "name": ".bss.mapped_root",
+   "size": 5
   },
   {
    "align": 2,
@@ -971,7 +1062,7 @@
    "size": 82
   }
  ],
- "source_sha256": "ac8edb285c8197e6bd42b5965416e580e7030c015650807ea8a35ef3c0e96a03",
+ "source_sha256": "1ebadc1ae31aba33f915999e88b0bba1b8f0133346f7a47a3af08992477cb8c4",
  "symbols": [
   {
    "global": false,
@@ -993,6 +1084,12 @@
   },
   {
    "global": false,
+   "name": ".sec..bss.mapped_root",
+   "section": ".bss.mapped_root",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": ".sec..bss.panel_view",
    "section": ".bss.panel_view",
    "value": 0
@@ -1007,12 +1104,6 @@
    "global": false,
    "name": ".sec..bss.shared_step_keys",
    "section": ".bss.shared_step_keys",
-   "value": 0
-  },
-  {
-   "global": false,
-   "name": ".sec..bss.step_root",
-   "section": ".bss.step_root",
    "value": 0
   },
   {
@@ -1275,6 +1366,12 @@
   },
   {
    "global": false,
+   "name": "mapped_root",
+   "section": ".bss.mapped_root",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": "panel_track",
    "section": ".data.panel_track",
    "value": 0
@@ -1295,12 +1392,6 @@
    "global": false,
    "name": "shared_step_keys",
    "section": ".bss.shared_step_keys",
-   "value": 0
-  },
-  {
-   "global": false,
-   "name": "step_root",
-   "section": ".bss.step_root",
    "value": 0
   },
   {
@@ -1336,6 +1427,12 @@
   {
    "global": true,
    "name": "tk_panel_focus",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "tk_panel_fold_key",
    "section": null,
    "value": 0
   },
@@ -1386,8 +1483,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "966",
-  "isa_check": "fae9d9014bfd59b707e5999f25db7224254a15f79a45e3c355fdd3f9254c4ed3",
+  "instructions_redecoded": "1047",
+  "isa_check": "7dfbffb60ace455313dc6d7d0612b492bf27d84d0e3e904253436a3535d8596c",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

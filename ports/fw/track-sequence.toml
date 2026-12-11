@@ -110,10 +110,10 @@ doc = "Synchronized START continues preparing the allocated event's deadline."
 name = "cf.track_sequence.site.audio_due"
 cpu = "cf"
 devices = ["dt2"]
-rule = { kind = "cf_window_hash", search_len = 34, offset = 12, len = 8, sha256 = "d1fe10ca94e8f4621687629f224e4b4a883c3d58fb7e02dda40611aaede4be31" }
+rule = { kind = "cf_window_hash", search_len = 34, offset = 4, len = 16, sha256 = "d1fe10ca94e8f4621687629f224e4b4a883c3d58fb7e02dda40611aaede4be31" }
 mark = "D"
 users = ["core/track-keyboard"]
-doc = "Due audio note after mute, retrig and priority checks."
+doc = "Due audio event after the mute and retrig checks: the priority check (an event below the source of the note that holds the track is skipped) and the two loads after it."
 
 [[site]]
 name = "cf.track_sequence.site.audio_due_resume"
@@ -463,7 +463,7 @@ mode = "replace"
 regs = { in = [], clobbers = [] }
 mark = "D"
 users = ["core/track-keyboard"]
-doc = "Mirror the resolved native sequencer event without altering the stock register contract."
+doc = "Mirror the resolved native sequencer event without altering the stock register contract. The stub replays the priority check; the service may pass an event that the track keyboard's own held note masks."
 
 [[hook]]
 name = "cf.track_sequence.hook.midi_due"

@@ -1,6 +1,7 @@
 {
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "name": "test/frame-pad-probe",
+  "tags": ["test-only"],
   "implicitDependencies": ["core/dsp-link", "core/pattern-position"],
   "metadata": {
     "runtimeAcceptance": [

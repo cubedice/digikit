@@ -11,8 +11,9 @@ bool tk_get_control(const TkParams *p, enum TkControl id, int *value)
 {
     if (id < 0 || id >= TK_CONTROL_COUNT)
         return false;
-    const int controls[] = {p->arp,   p->poly,  p->order, p->gate,    p->rate,     p->octaves,
-                            p->swing, p->reset, p->chord, p->voicing, p->strum_ms, p->voices};
+    const int controls[] = {p->arp,      p->poly,          p->order, p->gate,  p->rate,
+                            p->octaves,  p->swing,         p->reset, p->chord, p->voicing,
+                            p->strum_ms, p->follow_octave, p->voices};
     *value = controls[id];
     return true;
 }
@@ -60,6 +61,9 @@ bool tk_set_control(TkParams *p, enum TkControl id, int v)
     case TK_CTL_STRUM:
         next.strum_ms = (uint16_t)v;
         break;
+    case TK_CTL_FOLLOW_OCTAVE:
+        next.follow_octave = u;
+        break;
     case TK_CTL_VOICES:
         next.voices = u;
         break;
@@ -84,7 +88,7 @@ bool tk_set_lock(TkStepLocks *locks, enum TkControl control, int value)
 
 void tk_clear_lock(TkStepLocks *locks, enum TkControl control)
 {
-    if (control >= 0 && control < TK_CONTROL_COUNT)
+    if (control >= 0 && control < TK_CTL_VOICES)
         locks->mask &= (uint16_t)~(1u << control);
 }
 
@@ -140,7 +144,11 @@ TkTrackConfig tk_track_defaults(void)
 
 /* TKEY, version, recipe count, helper mask, control words, recipe, metadata,
  * BUILD controls from v3, and the memory bank from v4. */
-enum { RECIPE_OFFSET = 8 + 2 * TK_CONTROL_COUNT };
+/* Twelve control words. VCES keeps the last one, and OCT rides in its high byte: every
+ * record written before OCT has zero there, which is OCT at NOTE. */
+enum { CONTROL_WORDS = 12, VOICES_WORD = CONTROL_WORDS - 1, RECIPE_OFFSET = 8 + 2 * CONTROL_WORDS };
+_Static_assert((int)TK_CTL_FOLLOW_OCTAVE == VOICES_WORD && (int)TK_CTL_VOICES == CONTROL_WORDS,
+               "track record control words");
 enum { SELECTOR_OCTAVE = RECIPE_OFFSET + 2 * TK_NOTES, SELECTOR_CHANNEL, CANOPY_MIX, OVERRIDE };
 _Static_assert(SELECTOR_OCTAVE == TK_CONFIG_V1_BYTES && OVERRIDE + 1 == TK_CONFIG_V2_BYTES &&
                    TK_CONFIG_V3_BYTES == TK_CONFIG_V2_BYTES + 4,
@@ -231,7 +239,7 @@ bool tk_config_encode(const TkTrackConfig *config, uint8_t *data, size_t size)
     data[4] = version;
     data[5] = config->user.count;
     put_u16(data + 6, config->helpers);
-    for (enum TkControl id = TK_CTL_ARP; id < TK_CONTROL_COUNT; ++id) {
+    for (enum TkControl id = TK_CTL_ARP; id < TK_CTL_FOLLOW_OCTAVE; ++id) {
         int value = 0;
         tk_get_control(&config->params, id, &value);
         /* Bias signed controls so the representation is independent of C layout. */
@@ -240,6 +248,8 @@ bool tk_config_encode(const TkTrackConfig *config, uint8_t *data, size_t size)
             stored |= (uint16_t)config->params.legacy_swing << 8;
         put_u16(data + 8 + 2 * id, stored);
     }
+    put_u16(data + 8 + 2 * VOICES_WORD,
+            (uint16_t)(config->params.voices | config->params.follow_octave << 8));
     for (uint8_t i = 0; i < config->user.count; ++i) {
         data[RECIPE_OFFSET + 2 * i] = (uint8_t)(config->user.notes[i].interval + 127);
         data[RECIPE_OFFSET + 2 * i + 1] = config->user.notes[i].velocity;
@@ -291,7 +301,11 @@ bool tk_config_decode(TkTrackConfig *config, const uint8_t *data, size_t size)
     if ((version == 4 && !decode_memories(&next, data + TK_CONFIG_V3_BYTES)) ||
         !valid_helpers(next.helpers))
         return false;
-    for (enum TkControl id = TK_CTL_ARP; id < TK_CONTROL_COUNT; ++id) {
+    unsigned last = get_u16(data + 8 + 2 * VOICES_WORD);
+    if (!tk_set_control(&next.params, TK_CTL_VOICES, (int)(last & 255u)) ||
+        !tk_set_control(&next.params, TK_CTL_FOLLOW_OCTAVE, (int)(last >> 8)))
+        return false;
+    for (enum TkControl id = TK_CTL_ARP; id < TK_CTL_FOLLOW_OCTAVE; ++id) {
         int value = (int)get_u16(data + 8 + 2 * id);
         unsigned legacy_swing = version >= 2 && id == TK_CTL_SWING ? (unsigned)value >> 8 : 0;
         if (legacy_swing > 75)

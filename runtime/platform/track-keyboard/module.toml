@@ -43,16 +43,16 @@ name = "tk_image"
 
 # The image keeps what the boot's project load and the stock firmware reach before a card service is bound: the pattern storage
 # and its hook entries, the parameter and seed validators, the pool frame writer, the hook entries of the sequencer, MIDI and step
-# paths (their calls into the player go through the forwarders), the TRIG title, the step editor views, the chord and arpeggiator
+# paths (their calls into the player go through the forwarders), the TRIG and step editor views, the chord and arpeggiator
 # engine the player drives (track-keyboard.c, kept here so that the service file fits the runtime's staging buffer) and the second
-# interface slot (image.c). The player, the TRIG and KEYS pages, the MIDI routes, capture, the pool admission and the runtime are
+# interface slot (image.c). The player, the MIDI routes, capture, the pool admission and the runtime are
 # compiled into the service file (services/track-keyboard/dks).
 [[object]]
 path = "build/track-keyboard.dko.json"
 optional = ["rtm_is_type", "cp_valid", "ilp_event_pair", "instrument_lock_source", "instrument_locked_sound", "instrument_src_track_keyboard", "instrument_track_keyboard_lanes", "instrument_track_keyboard_legacy", "instrument_track_keyboard_locked_note", "instrument_track_keyboard_controller", "instrument_track_owned", "ip_glide_live_event", "rattle_lock_entry", "rattle_lock_load"]
 sources = ["src/track-valid.c", "src/track-config.c", "src/track-pattern.c", "src/track-pattern-fw.c", "src/track-record.c", "src/track-pattern-hooks.s",
   "src/track-step-hooks.s", "src/track-midi-hooks.s", "src/track-sequence-hooks.s",
-  "src/track-timeline.c", "src/track-step-keys.c", "src/track-keyboard.c", "src/track-pool.c", "src/track-pool-fw.c", "src/track-pool-hooks.s", "src/trig-title.s", "src/image.c", "src/seam.s", "src/seam-table.s", "src/track-mod.s", "src/track-mod-save.s",
+  "src/track-timeline.c", "src/track-step-keys.c", "src/track-keyboard.c", "src/track-pool.c", "src/track-pool-fw.c", "src/track-pool-hooks.s", "src/trig-title.s", "src/trig-view.c", "src/chord-edit.c", "src/progression-view.c", "src/progression-draw.c", "src/image.c", "src/seam.s", "src/seam-table.s", "src/track-mod.s", "src/track-mod-save.s",
   "src/track-fill.s"]
 place = "cf.expansion"
 devices = ["dt2"]
@@ -62,6 +62,19 @@ devices = ["dt2"]
 # fill copy-watch follows for the track keyboard.
 [object.externs]
 memcpy = "cf.util.site.memcpy"
+tk_trig_stock_alloc = "cf.mem.fn.new"
+tk_trig_stock_track = "cf.page.site.instrument_src_track"
+tk_trig_stock_held = "cf.page.site.instrument_trig_held"
+tk_trig_stock_live_record = "cf.page.site.instrument_live_record"
+tk_trig_stock_mark_edited = "cf.page.site.instrument_lock_mark_edited"
+tk_trig_focus_touch = "cf.page.site.instrument_focus_touch"
+tk_trig_focus_active = "cf.page.site.instrument_focus_active"
+tk_trig_label_font = "cf.page.site.instrument_label_font"
+tk_trig_pattern_editors = "cf.track_steps.fn.pattern_editors"
+tk_trig_track_editor = "cf.track_steps.fn.track_editor"
+tk_trig_keyboard_fold = "cf.track_keys.fn.keyboard_fold"
+tk_trig_keyboard_octave = "cf.track_keys.fn.keyboard_octave"
+tk_trig_keyboard_octave_step = "cf.track_keys.fn.keyboard_octave_step"
 tk_trig_stock_key = "cf.page.site.track_trig_stock_key"
 tk_trig_stock_draw = "cf.page.site.track_trig_stock_draw"
 tk_trig_stock_turn = "cf.page.site.track_trig_stock_turn"

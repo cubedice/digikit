@@ -1,0 +1,47 @@
+/* The CHORDS page of the TRIG view: the editor of the pattern's chords. */
+#ifndef DK_PROGRESSION_VIEW_H
+#define DK_PROGRESSION_VIEW_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/* What the service asks, through the seam. */
+
+/* The track whose shown TRIG view has the page, and the step it edits there: TK_TRACKS
+ * and TK_STEPS while no view shows it. */
+uint8_t tk_prog_view_track(void);
+uint8_t tk_prog_view_step(void);
+/* TRIG 1–16 as 0–15, PAGE as 16 and KEYBOARD as 17, pressed: true when the page took it. */
+bool tk_prog_view_pad(uint8_t index);
+/* The light of a TRIG or PAGE key, or -1 where the page gives none. */
+int tk_prog_view_led(uint32_t logical);
+/* LEARN or REC takes the notes played to this track. REC also sounds them on it. */
+bool tk_prog_view_learning(uint8_t track);
+bool tk_prog_view_recording(uint8_t track);
+/* A note played to this track, or with 0x80 its release: true when the page took it. */
+bool tk_prog_view_note(uint8_t track, uint8_t pitch);
+/* Another pattern is edited: close the page and go back to its first step. */
+void tk_prog_view_reset(void);
+
+/* What the TRIG view asks. */
+
+/* Open on a page of this track's TRIG view, with the chord builder's chord when it has one. */
+void tk_prog_view_open(uint8_t *view, uint8_t track, uint32_t page, bool from_builder);
+bool tk_prog_view_is_open(void);
+/* Whether this page of the view is the CHORDS page. Any other closes it. */
+bool tk_prog_view_shown(uint8_t track, uint32_t page, bool active);
+void tk_prog_view_draw(uint8_t *view, uint8_t *bitmap, uint8_t *font);
+/* Follow the sequencer's step while the page is open. */
+void tk_prog_view_poll(void);
+/* A key or an encoder of the view: true when the page took it. */
+bool tk_prog_view_key(uint8_t *view, uint8_t track, uint32_t page, bool active, uint32_t key,
+                      uint32_t flags);
+bool tk_prog_view_turn(uint8_t *view, uint8_t track, uint32_t page, bool active, uint32_t knob,
+                       int32_t delta);
+/* The name of the chord that plays, or at the page's step while the sequencer is stopped,
+ * and a tag that changes with it. */
+uint16_t tk_prog_view_chord_name(char name[12]);
+/* The pages of the edited pattern, sixteen steps each, as the sequencer counts them. */
+unsigned tk_prog_view_pages(void);
+
+#endif
