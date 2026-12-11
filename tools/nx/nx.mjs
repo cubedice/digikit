@@ -1,10 +1,21 @@
-// The one launcher for Nx (`pnpm nx:pilot`): one CPU budget, one shared lock, one priority.
+// The one launcher for Nx (`pnpm nx:pilot`): one CPU budget, one priority. The build lock is taken per task (tools/nx/bench-lock.mjs), not here.
 // Nx has no per-kind limits, so the per-target counts (Vitest workers, emulators, cargo jobs)
 // come from this budget and reach the targets through environment variables.
 import { spawn } from 'node:child_process';
 import { createWriteStream, mkdirSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { MODE_CORES, NARROW_RUN, budget, idleCores, nextestThreads, reserve, workCores } from './resources.mjs';
+import {
+  MODE_CORES,
+  NARROW_RUN,
+  benchHolders,
+  budget,
+  idleCores,
+  jobShare,
+  nextestThreads,
+  reserve,
+  workCores,
+} from './resources.mjs';
+import { currentQosPrefix } from './qos.mjs';
 import { NxCompactor } from './failures.mjs';
 import { hintFor } from './rerun.mjs';
 
@@ -15,18 +26,6 @@ export function runsTasks(args) {
   if (!runs) return false;
   return !args.some((arg) => ['--graph', '--explain', '--help'].some((flag) => arg === flag || arg.startsWith(flag)));
 }
-
-export const LIGHT_TARGETS = new Set([
-  'lint',
-  'fmt-check',
-  'rust-fmt',
-  'typecheck',
-  'test-host',
-  'check',
-  'check:ui',
-  'build:ui',
-  'python-checks',
-]);
 
 // Tasks a run starts, from the invocation alone: `run P:T` is one; run-many with explicit projects (no pattern, tag or
 // exclusion) and targets is projects x targets; anything else (affected, all projects, tags) is unknown (Infinity).
@@ -66,12 +65,6 @@ function targetsOf(args) {
   const spec = args[0] === 'run' ? args[1] : args[0];
   if (spec?.includes(':') && !spec.startsWith('-')) return [spec.slice(spec.lastIndexOf(':') + 1)];
   return [];
-}
-
-export function needsLock(args) {
-  if (!runsTasks(args)) return false;
-  const targets = targetsOf(args);
-  return targets.length === 0 || !targets.every((target) => LIGHT_TARGETS.has(target));
 }
 
 // Plain launcher runs read and write the shared remote cache when its server already answers; they
@@ -122,7 +115,10 @@ async function main() {
   env.NX_PARALLEL ??= process.env.DIGI_NX_PARALLEL || String(b.nxTasks);
   env.REGRESSION_JOBS ??= String(b.workers);
   env.DIGI_JOBS ??= String(b.jobs);
-  env.CARGO_BUILD_JOBS ??= String(b.budget);
+  // One heavy run's share of the cores, from the holders of the shared benchlock now (resources.mjs jobShare).
+  const lockPath = process.env.BENCHLOCK_PATH || `${cwd}/out/.benchlock`;
+  const share = jobShare(b.budget, benchHolders(`${lockPath}.d`), process.env.DIGI_BENCH_SLOT === 'held');
+  env.CARGO_BUILD_JOBS ??= String(share);
   try {
     if (env.NEXTEST_TEST_THREADS === undefined) {
       // A narrow run decides to take the machine only when its idle cores say so (nextestThreads); a wide run needs no sample.
@@ -134,7 +130,7 @@ async function main() {
         targetsOf(args).some((target) => target.startsWith('rust-tests'));
       const idle = sampled ? await idleCores() : undefined;
       env.NEXTEST_TEST_THREADS = String(
-        nextestThreads(b.budget, size, process.env.DIGI_NEXTEST_THREADS, { idle, keep: sampled ? reserve() : 0 }),
+        nextestThreads(share, size, process.env.DIGI_NEXTEST_THREADS, { idle, keep: sampled ? reserve() : 0 }),
       );
     }
   } catch (error) {
@@ -144,12 +140,8 @@ async function main() {
 
   let command = ['pnpm', 'exec', 'nx', ...args];
   if (runsTasks(args)) {
-    const lock = ['uv', 'run', 'python', '-m', 'tools.devtools.benchlock', 'run', '--shared', '--label', 'nx', '--'];
-    command = [
-      ...(process.platform === 'win32' ? [] : ['nice', '-n', '10']),
-      ...(needsLock(args) ? lock : []),
-      ...command,
-    ];
+    command = [...(process.platform === 'win32' ? [] : ['nice', '-n', '10']), ...command];
+    command = [...currentQosPrefix(cwd, process.env), ...command];
     const remote = usesRemote(args, env);
     if (remote)
       command = [
@@ -163,7 +155,7 @@ async function main() {
         ...command,
       ];
     console.error(
-      `nx: budget ${b.budget}: ${env.NX_PARALLEL} Nx tasks, ${b.workers} vitest workers, ${b.tasks} emulators (at most ${Math.floor(b.budget / MODE_CORES.sharc)} coupled), ${b.jobs} script jobs, ${b.budget} cargo jobs, ${env.NEXTEST_TEST_THREADS} nextest threads${remote ? ', remote' : ''}`,
+      `nx: budget ${b.budget}: ${env.NX_PARALLEL} Nx tasks, ${b.workers} vitest workers, ${b.tasks} emulators (at most ${Math.floor(b.budget / MODE_CORES.sharc)} coupled), ${b.jobs} script jobs, ${env.CARGO_BUILD_JOBS} cargo jobs, ${env.NEXTEST_TEST_THREADS} nextest threads${remote ? ', remote' : ''}`,
     );
   }
   const compact = compactArgs(args, process.env);

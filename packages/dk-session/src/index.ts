@@ -1,11 +1,12 @@
 export * from './bytes.ts';
 export * from './dkupload-core.ts';
 export * from './pools.ts';
-export type { DkBootReport } from './boot-report.ts';
+export { describeSafeBoot, type DkBootReport, type SafeBoot } from './boot-report.ts';
 export {
   H_ROLE,
   BOOT_ROWS,
   REC_CEIL,
+  SEL_CEIL,
   SEL_V1_PATHS,
   SERVICE_RECORD_BASE,
   PROVIDER_MAX,
@@ -35,6 +36,7 @@ export {
   ParameterObserverUnsupported,
   resolveParameterWatch,
   withParameterObserver,
+  type ParameterWatch,
   type ParameterKey,
   type ParameterScope,
   type ParameterObserverState,
@@ -55,6 +57,7 @@ export {
 export * from './setup.ts';
 export * from './waits.ts';
 export * from './emu-clock.ts';
+export * from './progress-guard.ts';
 export * from './bulk.ts';
 export {
   EmuBulkLink,

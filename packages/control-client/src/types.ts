@@ -23,6 +23,7 @@ export type EventKind =
   | 'scenario.done'
   | 'firmware.loaded'
   | 'mode'
+  | 'idle'
   | 'card.started'
   | 'card.ready'
   | 'card.error'
@@ -61,6 +62,17 @@ export interface FirmwareLoadParams {
   dsp?: boolean;
   /** At most 32 transitions; requires a patched coupled boot. The buttons are part of the ready-pair key: a cached pair of the same buttons restores (start auto), another press never hits. Empty preserves the existing key. */
   initial_buttons?: readonly InitialButton[];
+  /** A snapshot pair kept outside the controller's store (a desktop workspace's own folder): plain files, offered to this load (docs/design/emulator-control.md). */
+  resume_pair?: ResumePair;
+}
+
+/** The snapshot pair of `firmware.load {resume_pair}`: `snap` and `dsp` are paths of plain files, `main` and `core` the boot the pair was saved on. */
+export interface ResumePair {
+  token: string;
+  main: string;
+  core: string;
+  snap: string;
+  dsp: string;
 }
 
 export type RuntimeIdentity =
@@ -169,12 +181,14 @@ export interface LoadStatus {
 
 export interface StatusResult {
   mode?: string;
+  /** The idle gate (docs/CONTROL.md "Idle gate"): `idle` is true while it stands the guest still. */
+  idle?: { enabled: boolean; idle: boolean; hold_s: number; supported: boolean; reason: string | null };
   firmware?: { base_sha256?: string; syx_sha256?: string; injected?: boolean; runtime?: RuntimeIdentity | null } | null;
   cf: CfStatus;
   heartbeat: Heartbeat;
   /** The device's second processor as it runs: "sharc" (a SHARC DSP session), "peer" (a peer CPU runs its program), "responder"
    * (the mailbox stand-in for a peer CPU), "zero" (a DSP stand-in that answers zeros) or "none". */
-  dsp?: 'sharc' | 'peer' | 'responder' | 'zero' | 'none' | (string & {});
+  dsp?: 'sharc' | 'peer' | 'responder' | 'zero' | 'link' | 'none' | (string & {});
   audio?: { halted?: unknown; missing_blocks?: number; continuity?: unknown; [key: string]: unknown } | null;
   /** null until the first window has closed (about a second of emulated time) or without a firmware. */
   load?: LoadStatus | null;

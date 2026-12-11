@@ -203,7 +203,8 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
  */
 const REFERENCE = 'test/dyn-fx-gain';
 
-cardRigs('capacity, coupled', { dsp: 'sharc', roots: COUPLED_ROOTS, hold: true, symbols: SYMBOLS }, (rig) => {
+// link: the one DSP read is the image the ColdFire sent over the code channel; no DSP code runs in this test
+cardRigs('capacity, coupled', { dsp: 'link', roots: COUPLED_ROOTS, hold: true, symbols: SYMBOLS }, (rig) => {
   test(
     'full set behind a real module: fill machine and voice rows and preserve the reference DSP bytes in L2',
     async () => {

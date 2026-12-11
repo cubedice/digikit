@@ -5,7 +5,6 @@ import {
   overlapOutcome,
   overlapPlan,
   runChain,
-  runDeviceBatches,
   runOverlapped,
   runWithPrebuild,
   FAILED_TASK_TICK,
@@ -139,7 +138,7 @@ describe('FAILED_TASK_TICK', () => {
 
 describe('overlapPlan', () => {
   const owned = ['node', ['tools/nx/test-subset.mjs', '--gate', '--base', 'origin/main', '--run']];
-  it('prebuilds the dependencies and runs the device command without them', () => {
+  it('prebuilds the dependencies and runs the device command with them in its graph', () => {
     const plan = overlapPlan(owned, {});
     expect(plan.serial).toBe(false);
     expect(plan.prebuild[1]).toEqual([
@@ -150,71 +149,11 @@ describe('overlapPlan', () => {
       '--prebuild',
       '--run',
     ]);
-    expect(plan.device[1]).toEqual([...owned[1], '--exclude-deps']);
+    expect(plan.device[1]).toEqual(owned[1]);
   });
   it('DIGI_GATE_SERIAL=1 keeps the device command as it was, with no prebuild', () => {
     const plan = overlapPlan(owned, { DIGI_GATE_SERIAL: '1' });
     expect(plan).toEqual({ serial: true, prebuild: undefined, device: owned });
-  });
-});
-
-describe('runDeviceBatches', () => {
-  it.each([
-    ['first', undefined],
-    ['second', 4],
-  ])('starts the next batch with the available worker when the %s completes', async (finished, nextLimit) => {
-    const first = Promise.withResolvers();
-    const second = Promise.withResolvers();
-    const started = [];
-    const status = runDeviceBatches(['first', 'second', 'third'], 22, (name, index, limit) => {
-      started.push([name, index, limit]);
-      if (name === 'first') return first.promise;
-      if (name === 'second') return second.promise;
-      return 0;
-    });
-    expect(started).toEqual([
-      ['first', 0, undefined],
-      ['second', 1, 4],
-    ]);
-    (finished === 'first' ? first : second).resolve(0);
-    await Promise.resolve();
-    expect(started.at(-1)).toEqual(['third', 2, nextLimit]);
-    first.resolve(0);
-    second.resolve(0);
-    expect(await status).toBe(0);
-  });
-
-  it('keeps the first failure and starts no more batches after it', async () => {
-    const first = Promise.withResolvers();
-    const second = Promise.withResolvers();
-    const started = [];
-    const failures = [];
-    const status = runDeviceBatches(
-      ['first', 'second', 'third'],
-      4,
-      (name) => {
-        started.push(name);
-        return name === 'first' ? first.promise : second.promise;
-      },
-      (code) => {
-        failures.push(code);
-        first.resolve(1); // sibling was stopped by the gate
-      },
-    );
-    second.resolve(7);
-    expect(await status).toBe(7);
-    expect(failures).toEqual([7]);
-    expect(started).toEqual(['first', 'second']);
-  });
-
-  it('does not start another batch on a serial failure', async () => {
-    const started = [];
-    const status = await runDeviceBatches(['first', 'second'], 1, (name, index, limit) => {
-      started.push([name, index, limit]);
-      return 4;
-    });
-    expect(status).toBe(4);
-    expect(started).toEqual([['first', 0, undefined]]);
   });
 });
 

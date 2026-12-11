@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Resolve the anchors and regions of one firmware into its port lockfile.
 
-    uv run python -m tools.patchkit.port_resolve resolve FIRMWARE.syx [--out ports/NAME.toml]
+    uv run python -m tools.patchkit.port_resolve resolve FIRMWARE.syx [--out ports/NAME]
     uv run python -m tools.patchkit.port_resolve resolve-all [--root DIR]      # the supported firmwares: DT2 1.17, DN2 1.12, DN2 1.11
     uv run python -m tools.patchkit.port_resolve rule-sharc IMAGE PC [--len N] # print a ports/fw rule for a SHARC pc
     (for a rule of either CPU and a declaration entry, see tools/firmware/catalog.py: emit-rule, declare)
 
-A port (ports/<short>-<version>.toml) records, for one stock `.syx` (keyed by its sha256), the
+A port (the folder ports/<short>-<version>/: port.toml and one file per concern, tools/patchkit/port_files.py) records, for one stock `.syx` (keyed by its sha256), the
 named anchors the modules and frameworks need (address, length, sha256 of the bytes there; never the bytes),
 the allocatable regions and the container limits. patchkit only reads it and verifies the hashes.
 
@@ -63,6 +63,10 @@ Rule kinds (SHARC rules use the image's sharcdb through tools/sharc_dev/sharc.py
                  or requiring a Ghidra function (for naked ISR tails). This exact hash deliberately fails closed when
                  the firmware changes; resolve a new rule after reviewing that version.
 
+  cf_vtable_word class, slot, offset_to_top as cf_vtable_slot, but the anchor is the vtable word itself: a data anchor of 4 bytes at the address of the
+                 slot in the vtable of that class (its stock bytes are the address of the function that the slot points to). For a service that gives one class
+                 a method of its own by a patch of that word (a `patch = 4` hook on the site); a class that shares the stock function with its siblings has its own word.
+
   cf_params_t1   the parameter descriptor table (60-byte rows), found by the 36-byte signature of its reader (finding 02,
                  exactly one match): a data anchor over all rows (the row count is the length / 60).
   cf_params_sites  the sites of the code that depend on that table, for core/rows: the 2-aligned words that point
@@ -112,6 +116,7 @@ import tomllib
 from pathlib import Path
 
 from tools.firmware import config
+from tools.patchkit.port_files import HEADER, PORT_FILE, concern_of
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -373,6 +378,10 @@ def select_by_ordinal(
     return entries[ordinal]
 
 
+# The words before the first slot of a vtable row in the cfdb (`addr`): offset to top and the type info pointer.
+VTABLE_HEADER = 8
+
+
 class CfFacts:
     """Reset-path facts of one MAIN OS image (tools/coldfire/regions.py)."""
 
@@ -437,6 +446,17 @@ class CfFacts:
             int(r[0])
             for r in self.db.execute(
                 "SELECT target FROM vtables WHERE image=? AND class=? AND offset_to_top=? AND slot=?",
+                (image, cls, offset_to_top, slot),
+            )
+        ]
+
+    def vtable_word(self, cls: str, slot: int, offset_to_top: int = 0) -> list[int]:
+        """Addresses of the slot words of the cfdb vtables rows for CLS, OFFSET_TO_TOP and SLOT: the row's address, past the two header words (offset to top, type info), plus 4 per slot."""
+        image = f"{self.name}-emac"
+        return [
+            int(r[0]) + VTABLE_HEADER + 4 * slot
+            for r in self.db.execute(
+                "SELECT addr FROM vtables WHERE image=? AND class=? AND offset_to_top=? AND slot=?",
                 (image, cls, offset_to_top, slot),
             )
         ]
@@ -645,6 +665,16 @@ def pick_vtable_target(targets: list[int], what: str, where: str) -> int:
     return targets[0]
 
 
+def cf_vtable_word_addr(cf: CfFacts, rule: dict) -> int:
+    """Address of the word of slot `slot` in the vtable of `class` (at `offset_to_top`)."""
+    ott = int(rule.get("offset_to_top", 0))
+    return pick_vtable_target(
+        cf.vtable_word(rule["class"], int(rule["slot"]), ott),
+        f"{rule['name']}: class {rule['class']} slot {rule['slot']} offset_to_top {ott}",
+        cf.name,
+    )
+
+
 def cf_vtable_addr(cf: CfFacts, rule: dict) -> int:
     """Address `offset` bytes into the function in slot `slot` of the vtable of `class` (at `offset_to_top`)."""
     ott = int(rule.get("offset_to_top", 0))
@@ -786,6 +816,14 @@ def resolve_cf_anchor(cf: CfFacts, rule: dict) -> dict:
             "src": src,
             "len": n,
             "sha256": sha(raw),
+        }
+    if kind == "cf_vtable_word":
+        addr = cf_vtable_word_addr(cf, rule)
+        return {
+            "kind": "data",
+            "addr": addr,
+            "len": 4,
+            "sha256": sha(cf.bytes_at(addr, 4)),
         }
     if kind in ("cf_func", "cf_vtable_slot"):
         addr = cf_func_addr(cf, rule) if kind == "cf_func" else cf_vtable_addr(cf, rule)
@@ -1002,16 +1040,10 @@ def toml_int(v: int) -> str:
     return f"0x{v:x}" if v >= 10 else str(v)
 
 
-def render(
-    port: dict,
-    limits: dict,
-    regions: list[dict],
-    anchors: list[dict],
-    hooks: list[dict],
-) -> str:
-    """The port file text: header, limits, regions, the anchors and then the hooks (both sorted by name)."""
+def render_head(port: dict, limits: dict, regions: list[dict]) -> list[str]:
+    """The lines of `port.toml`: header, `[port]`, `[limits]` and the regions."""
     o = [
-        "# Generated by tools/patchkit/port_resolve.py: do not edit by hand. Addresses and sha256 of bytes only.",
+        HEADER.rstrip("\n"),
         "",
         "[port]",
     ]
@@ -1035,33 +1067,90 @@ def render(
         ex = ", ".join(f"[{toml_int(a)}, {toml_int(b)}]" for a, b in r["excludes"])
         o.append(f"excludes = [{ex}]")
         o.append(f'mark = "{r["mark"]}"')
+    return o
+
+
+def render_anchor(a: dict) -> list[str]:
+    o = ["", "[[anchor]]", f'name = "{a["name"]}"', f'cpu = "{a["cpu"]}"']
+    o.append(f'kind = "{a["kind"]}"')
+    o.append(f"addr = {toml_int(a['addr'])}")
+    if "pm" in a:
+        o.append(f"pm = {toml_int(a['pm'])}")
+    if "src" in a:
+        o.append(f"src = {toml_int(a['src'])}")
+    o.append(f"len = {a['len']}")
+    o.append(f'sha256 = "{a["sha256"]}"')
+    o.append(f'mark = "{a["mark"]}"')
+    o.append(f'rule = "{a["rule"]}"')
+    return o
+
+
+def render_hook(h: dict) -> list[str]:
+    o = ["", "[[hook]]", f'name = "{h["name"]}"', f'site = "{h["site"]}"']
+    if h["offset"]:
+        o.append(f"offset = {toml_int(h['offset'])}")
+    o.append(f'mode = "{h["mode"]}"')
+    if h.get("clobbers"):
+        o.append("clobbers = [" + ", ".join(f'"{c}"' for c in h["clobbers"]) + "]")
+    if "len" in h:
+        # site facts of a hook that a service uses (`patchkit port facts`): no bytes, a length, a kind and a truncated sha256
+        o += [
+            f"len = {h['len']}",
+            f'kind = "{h["kind"]}"',
+            f'check = "{h["check"]}"',
+        ]
+    return o
+
+
+def render(
+    port: dict,
+    limits: dict,
+    regions: list[dict],
+    anchors: list[dict],
+    hooks: list[dict],
+) -> str:
+    """The whole port as one text (what `patchkit port facts` reads on stdin): head, the anchors and then the hooks, both sorted by name."""
+    o = render_head(port, limits, regions)
     for a in sorted(anchors, key=lambda x: x["name"]):
-        o += ["", "[[anchor]]", f'name = "{a["name"]}"', f'cpu = "{a["cpu"]}"']
-        o.append(f'kind = "{a["kind"]}"')
-        o.append(f"addr = {toml_int(a['addr'])}")
-        if "pm" in a:
-            o.append(f"pm = {toml_int(a['pm'])}")
-        if "src" in a:
-            o.append(f"src = {toml_int(a['src'])}")
-        o.append(f"len = {a['len']}")
-        o.append(f'sha256 = "{a["sha256"]}"')
-        o.append(f'mark = "{a["mark"]}"')
-        o.append(f'rule = "{a["rule"]}"')
+        o += render_anchor(a)
     for h in sorted(hooks, key=lambda x: x["name"]):
-        o += ["", "[[hook]]", f'name = "{h["name"]}"', f'site = "{h["site"]}"']
-        if h["offset"]:
-            o.append(f"offset = {toml_int(h['offset'])}")
-        o.append(f'mode = "{h["mode"]}"')
-        if h.get("clobbers"):
-            o.append("clobbers = [" + ", ".join(f'"{c}"' for c in h["clobbers"]) + "]")
-        if "len" in h:
-            # site facts of a hook that a service uses (`patchkit port facts`): no bytes, a length, a kind and a truncated sha256
-            o += [
-                f"len = {h['len']}",
-                f'kind = "{h["kind"]}"',
-                f'check = "{h["check"]}"',
-            ]
+        o += render_hook(h)
     return "\n".join(o) + "\n"
+
+
+def render_files(
+    port: dict,
+    limits: dict,
+    regions: list[dict],
+    anchors: list[dict],
+    hooks: list[dict],
+) -> dict[str, str]:
+    """The files of the port folder (tools/patchkit/port_files.py): relative path to text. `port.toml` has the head; each concern file has
+    its anchors and then its hooks, sorted by name."""
+    files = {PORT_FILE: "\n".join(render_head(port, limits, regions)) + "\n"}
+    lines: dict[str, list[str]] = {}
+    for a in sorted(anchors, key=lambda x: x["name"]):
+        lines.setdefault(concern_of(a["name"]), [HEADER.rstrip("\n")]).extend(
+            render_anchor(a)
+        )
+    for h in sorted(hooks, key=lambda x: x["name"]):
+        lines.setdefault(concern_of(h["name"]), [HEADER.rstrip("\n")]).extend(
+            render_hook(h)
+        )
+    for concern, o in lines.items():
+        files[f"{concern}.toml"] = "\n".join(o) + "\n"
+    return files
+
+
+def write_port(out: Path, files: dict[str, str]) -> None:
+    """Write the files into the folder `out`; a `.toml` of an earlier resolve that is not in `files` is removed."""
+    out.mkdir(parents=True, exist_ok=True)
+    for old in out.rglob("*.toml"):
+        if old.relative_to(out).as_posix() not in files:
+            old.unlink()
+    for rel, text in files.items():
+        (out / rel).parent.mkdir(parents=True, exist_ok=True)
+        (out / rel).write_text(text)
 
 
 def patchkit_bin(root: Path) -> Path:
@@ -1100,8 +1189,8 @@ def site_facts(syx: Path, root: Path, port_text: str) -> dict[str, dict]:
     return json.loads(r.stdout)
 
 
-def resolve(syx: Path, root: Path = ROOT) -> tuple[str, str]:
-    """(port name, port file text) of SYX: its anchors, then the hooks whose site resolves on its device."""
+def resolve(syx: Path, root: Path = ROOT) -> tuple[str, dict[str, str]]:
+    """(port name, the files of its folder) of SYX: its anchors, then the hooks whose site resolves on its device (`render_files`)."""
     raw = syx.read_bytes()
     digest = sha(raw)
     prof = load_profiles(root).get(digest)
@@ -1246,7 +1335,7 @@ def resolve(syx: Path, root: Path = ROOT) -> tuple[str, str]:
     for h in hooks:
         if h["name"] in facts:
             h.update(facts[h["name"]])
-    return f"{device}-{version}", render(port, limits, regions, unique, hooks)
+    return f"{device}-{version}", render_files(port, limits, regions, unique, hooks)
 
 
 def stock_profile(name: str, root: Path = ROOT) -> tuple[Path, dict]:
@@ -1403,13 +1492,12 @@ def main() -> int:
             else [a.syx]
         )
         for f in files:
-            name, text = resolve(f, a.root)
-            out = (
-                a.out if getattr(a, "out", None) else a.root / "ports" / f"{name}.toml"
+            name, parts = resolve(f, a.root)
+            out = a.out if getattr(a, "out", None) else a.root / "ports" / name
+            write_port(out, parts)
+            print(
+                f"{out}: {sum(t.count('[[anchor]]') for t in parts.values())} anchors"
             )
-            out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_text(text)
-            print(f"{out}: {text.count('[[anchor]]')} anchors")
     except ResolveError as e:
         print(f"port_resolve: {e}", file=sys.stderr)
         return 1

@@ -76,7 +76,109 @@ impl Plan {
             .flat_map(|w| w.code.iter().copied())
             .collect()
     }
+
+    /// The row counts of the code channel's windows 1 and 2 (`window1.count`, `window2.count`): what `core/dsp-link` links its
+    /// `_dl_win1_rows` and `_dl_win2_rows` to, and so what its hook bounds a write by (`24 * rows` words). 0 for a window no registry
+    /// is bound to. `None` when the image has no code channel hook.
+    pub fn dsp_window_rows(&self) -> Option<[u32; 2]> {
+        let find = |name: &str| {
+            self.symbols
+                .iter()
+                .find(|(k, _)| k.rsplit(':').next() == Some(name))
+                .map(|(_, v)| *v as u32)
+        };
+        find("_dl_hook")?;
+        Some(["window1.count", "window2.count"].map(|n| find(n).unwrap_or(0)))
+    }
+
+    /// Where the code channel's windows sit in the DSP's memory (byte addresses): the slot block (`_dl_slots`), the area from window
+    /// word 16 (`_dl_area`) and the rows of windows 1 and 2 (`window1.rows`, `window2.rows`; 0 for a window no registry is bound
+    /// to). `None` when the image has no code channel hook.
+    pub fn dsp_window_bases(&self) -> Option<DspWindowBases> {
+        let find = |name: &str| {
+            self.symbols
+                .iter()
+                .find(|(k, _)| k.rsplit(':').next() == Some(name))
+                .map(|(_, v)| *v as u32)
+        };
+        find("_dl_hook")?;
+        Some(DspWindowBases {
+            slots: find("_dl_slots")?,
+            area: find("_dl_area")?,
+            rows: ["window1.rows", "window2.rows"].map(|n| find(n).unwrap_or(0)),
+        })
+    }
+
+    /// The widenings of the DSPI2 wire beyond the stock reply record that the plan makes, one per retargeted wire-size site (today the
+    /// boot-only size getter, `cf.link.hook.boot_wire_size`, which the sample pool uses for its 16-byte reply extension). The bytes
+    /// past the stock record are the DSP's own answer, so a stand-in that runs no DSP has to know the extension to give them.
+    pub fn dsp_wire_extensions(&self) -> Vec<WireExtension> {
+        wire_extensions(&self.writes)
+    }
 }
+
+/// One widening of the DSPI2 wire a plan makes: the ColdFire site whose retarget changes the length, and the length the DSP's own
+/// size literal is set to (`dsp.link.site.boot_wire_size`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WireExtension {
+    /// The retargeted ColdFire site, as the plan names it (`cf.link.site.boot_wire_size`).
+    pub site: String,
+    /// The wire length in bytes the DSP side is written to; `None` when the plan has no such write or it is not a 16-bit immediate.
+    pub wire_bytes: Option<u32>,
+}
+
+/// The widenings the writes make. A retarget hook is lowered to a `retarget` op that records only a write (`retarget <site>+<offset>`),
+/// never a `Plan::hooks` entry, so the hook's name is not in the plan: its site is. The DSP side of a wire-size site is the `sharc_func`
+/// write at the site of the same name under `dsp.` (`cf.link.site.boot_wire_size` and `dsp.link.site.boot_wire_size`), four bytes whose
+/// last two are the little-endian immediate of `R4 = size`. A retarget of a size site whose text is not `<site>+<offset>` is a widening
+/// of unknown size.
+fn wire_extensions(writes: &[PlanWrite]) -> Vec<WireExtension> {
+    const SIZE_SITE: &str = ".site.boot_wire_size";
+    let site_of = |what: &str, verb: &str| -> Option<String> {
+        what.strip_prefix(verb)?
+            .rsplit_once('+')
+            .map(|(s, _)| s.to_string())
+    };
+    let dsp_size = |cf_site: &str| -> Option<u32> {
+        let dsp_site = format!("dsp.{}", cf_site.split_once('.')?.1);
+        let hex = writes
+            .iter()
+            .filter(|w| w.cpu == SHARC)
+            .find(|w| site_of(&w.what, "write ").as_deref() == Some(dsp_site.as_str()))?
+            .new_hex
+            .as_deref()?;
+        let b = (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok())
+            .collect::<Option<Vec<u8>>>()?;
+        (b.len() == 4).then(|| u32::from(u16::from_le_bytes([b[2], b[3]])))
+    };
+    writes
+        .iter()
+        .filter(|w| w.cpu == CF && w.what.starts_with("retarget ") && w.what.contains(SIZE_SITE))
+        .map(|w| match site_of(&w.what, "retarget ") {
+            Some(site) => WireExtension {
+                wire_bytes: dsp_size(&site),
+                site,
+            },
+            None => WireExtension {
+                site: w.what["retarget ".len()..].to_string(),
+                wire_bytes: None,
+            },
+        })
+        .collect()
+}
+
+/// Where the DSP link's windows sit in the DSP's memory, as [`Plan::dsp_window_bases`] gives them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DspWindowBases {
+    pub slots: u32,
+    pub area: u32,
+    pub rows: [u32; 2],
+}
+
+#[cfg(test)]
+mod tests;
 
 /// One entry of the image's info table (`prim::build_info_table`): `kind` is `prim::INFO_KIND_SLOT` or `prim::INFO_KIND_DATA`; `words` are up to
 /// `INFO_WORDS` big endian words at `addr` of a data entry (read from the placed object that holds it; empty when no placed object does).
@@ -1133,9 +1235,16 @@ fn resolve_site(
     let a = port
         .anchor(&h.site)
         .ok_or_else(|| err!("{who}: no anchor {}", h.site))?;
-    if a.cpu == SHARC || a.kind != "code" {
+    // a hook needs code; a patch is plain bytes and may also sit in a table word (the slot word of a vtable: a `data` anchor)
+    let kind_ok = a.kind == "code" || (patch_len.is_some() && a.kind == "data");
+    if a.cpu == SHARC || !kind_ok {
         return Err(err!(
-            "{who}: needs a ColdFire code anchor, {} is not",
+            "{who}: needs a ColdFire code anchor{}, {} is not",
+            if patch_len.is_some() {
+                " or a data anchor"
+            } else {
+                ""
+            },
             a.name
         ));
     }

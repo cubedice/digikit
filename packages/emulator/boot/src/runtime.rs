@@ -540,6 +540,15 @@ pub struct Emulator {
     /// The peer CPU (`[emulator] peer = "coldfire"`) and the MAIN tick it has run up to. It starts at the first doorbell edge after its
     /// program arrived.
     peer_cpu: Option<Box<machine::peer_cpu::PeerCpu>>,
+    /// The device's DSP code channel geometry (`[digikit]` of the device file): what the link responder needs.
+    dsp_link: Option<device_profile::DspLinkProfile>,
+    /// The row counts of the DSP code channel's windows 1 and 2 the image linked, set by the host that knows the image's
+    /// modules (`set_dsp_window_rows`); `None` until then.
+    dsp_window_rows: Option<[u32; 2]>,
+    /// Bytes the image's plan adds to the stock DSPI2 reply record (`set_dsp_wire_extra`); 0 for the stock wire.
+    dsp_wire_extra: usize,
+    /// Where those windows sit in the DSP's memory (`set_dsp_window_bases`); `None` until then.
+    dsp_window_bases: Option<periph::dsp_shadow::WindowBases>,
     peer_started: bool,
     peer_clock: u64,
     peer_pin_edges: u64,
@@ -580,6 +589,82 @@ impl Emulator {
     /// `sharc_peer::SharcPeer`). Replaces any recorder.
     pub fn set_dspi2_peer(&mut self, peer: Box<dyn periph::dspi::Peer>) {
         self.bus.board.dma.peer = peer;
+    }
+
+    /// Answer the DSPI2 link as a healthy DSP that runs no code (`periph::link_peer`): the code channel is acknowledged, the
+    /// heartbeat runs. `dsp: 'link'`.
+    pub fn use_link_peer(&mut self) -> Result<(), String> {
+        let peer = periph::link_peer::LinkPeer::new(self.link_geometry()?);
+        self.set_dspi2_peer(Box::new(peer));
+        Ok(())
+    }
+
+    /// The row counts of the code channel's windows 1 and 2 of the image (`patchkit::apply::Plan::dsp_window_rows`).
+    pub fn set_dsp_window_rows(&mut self, rows: [u32; 2]) {
+        self.dsp_window_rows = Some(rows);
+    }
+
+    /// The bytes the image's plan adds to the stock reply record, which the link responder must answer
+    /// (`periph::sample_pool_ack::plan_extra`).
+    pub fn set_dsp_wire_extra(&mut self, bytes: usize) {
+        self.dsp_wire_extra = bytes;
+    }
+
+    /// Where the code channel's windows sit in the DSP's memory (`patchkit::apply::Plan::dsp_window_bases`).
+    pub fn set_dsp_window_bases(&mut self, bases: periph::dsp_shadow::WindowBases) {
+        self.dsp_window_bases = Some(bases);
+    }
+
+    /// DSP memory bytes the DSPI2 peer holds (the link responder's shadow of the ColdFire's code channel writes); `None` when the
+    /// peer keeps none.
+    pub fn peek_peer_dsp(&self, addr: u32, len: usize) -> Option<Vec<Option<u8>>> {
+        self.bus.board.dma.peer.peek_dsp(addr, len)
+    }
+
+    /// The device's DSP code channel geometry, as the link responder takes it.
+    fn link_geometry(&self) -> Result<periph::link_peer::LinkGeometry, String> {
+        let link = self
+            .dsp_link
+            .ok_or("the device file has no DSP code channel geometry ([digikit] dsp_tail_off)")?;
+        if self.dsp_wire_extra > 0 && link.pool_pages == 0 {
+            return Err(
+                "dsp link: the image extends the DSPI2 wire for the sample pool, but the device file has no pool range \
+                 ([adapter.sample_pool] ddr_bytes); the responder cannot ack pages without it: run this image with `dsp: 'sharc'`"
+                    .into(),
+            );
+        }
+        Ok(periph::link_peer::LinkGeometry {
+            tail: periph::link_chunk::Tail {
+                off: link.tail_off as usize,
+                words: link.tail_words as usize,
+            },
+            area_bytes: link.area_bytes,
+            wire_extra: self.dsp_wire_extra,
+            pool_pages: link.pool_pages,
+            window_rows: self.dsp_window_rows.ok_or(
+                "the link responder needs the row counts of the code channel's windows (`set_dsp_window_rows`)",
+            )?,
+            bases: self.dsp_window_bases.ok_or(
+                "the link responder needs the addresses of the code channel's windows (`set_dsp_window_bases`)",
+            )?,
+        })
+    }
+
+    /// Compare the installed (real DSP) peer with the link responder on every frame and record the session under `dir`
+    /// (`DIGI_LINK_SHADOW`). Install the DSP peer first: this wraps it.
+    pub fn shadow_link_peer(&mut self, dir: &std::path::Path) -> Result<(), String> {
+        let geometry = self.link_geometry()?;
+        let real = std::mem::replace(
+            &mut self.bus.board.dma.peer,
+            Box::new(periph::dspi::ZeroPeer),
+        );
+        self.bus.board.dma.peer = crate::link_shadow::wrap(
+            real,
+            periph::link_peer::LinkPeer::new(geometry),
+            geometry,
+            dir,
+        )?;
+        Ok(())
     }
 
     pub fn dspi2_capture_bytes(&self) -> Option<Vec<u8>> {
@@ -994,6 +1079,10 @@ impl Emulator {
             ram_clear_fast_forwarded_instructions: 0,
             flash_hle_calls: 0,
             dspi2_capture: None,
+            dsp_link: device.dsp_link,
+            dsp_window_rows: None,
+            dsp_wire_extra: 0,
+            dsp_window_bases: None,
             peer_cpu: (device.peer == Some(device_profile::PeerModel::Coldfire))
                 .then(|| Box::new(machine::peer_cpu::PeerCpu::new())),
             peer_started: false,
@@ -1986,6 +2075,11 @@ impl Emulator {
 
     pub fn icount(&self) -> u64 {
         self.cpu.icount
+    }
+
+    /// Whether any panel button is down: a press delivered and not yet released.
+    pub fn button_held(&self) -> bool {
+        self.held_masks.iter().any(|&mask| mask != 0)
     }
 
     pub fn button(&mut self, code: u8, down: bool) -> Result<(), String> {
@@ -5089,6 +5183,11 @@ impl Emulator {
             w.u64(self.pcm_loss.skipped);
             w.u64(self.pcm_loss.failed);
         }
+        if let Some(state) = self.bus.board.dma.peer.snap_state() {
+            // a modelled DSP side: where its heartbeat and its code channel acknowledgement stand
+            w.tag("PEER");
+            w.bytes(&state);
+        }
         w.tag("END_");
         Ok(w.buf)
     }
@@ -5318,6 +5417,10 @@ impl Emulator {
             self.pcm_last_frame = r.u64()?;
             self.pcm_loss.skipped = r.u64()?;
             self.pcm_loss.failed = r.u64()?;
+        }
+        if self.bus.board.dma.peer.snap_state().is_some() {
+            r.tag("PEER")?;
+            self.bus.board.dma.peer.snap_restore(r.bytes()?)?;
         }
         r.tag("END_")?;
         if !r.is_empty() {
@@ -5920,7 +6023,7 @@ mod tests {
             eprintln!("skipped: Digitakt_II_OS1.17.syx not in firmware/");
             return;
         };
-        let port = std::fs::read_to_string("../../../ports/dt2-1.17.toml").unwrap();
+        let port = std::fs::read_to_string("../../../ports/dt2-1.17/storage.toml").unwrap();
         let anchor = |name: &str| -> u32 {
             let at = port
                 .find(&format!("name = \"cf.storage.value.{name}\""))
@@ -5951,7 +6054,10 @@ mod tests {
                 eprintln!("skipped {file}: image not in firmware/");
                 continue;
             };
-            let port = format!("../../../ports/{}-{}.toml", device.short, firmware.version);
+            let port = format!(
+                "../../../ports/{}-{}/usb.toml",
+                device.short, firmware.version
+            );
             let Ok(toml) = std::fs::read_to_string(&port) else {
                 continue;
             };

@@ -5,6 +5,30 @@
    "owner": "python:tests/emulator",
    "purpose": "1 turns the refusal of a generated SHARC core older than sharc_core into a warning (flag)"
   },
+  "DIGI_BENCH_HOLDER": {
+   "owner": "python:tools/devtools",
+   "purpose": "Pid of the benchlock holder that exported DIGI_BENCH_SLOT"
+  },
+  "DIGI_BENCH_LOCK": {
+   "owner": "python:tools/devtools",
+   "purpose": "Resolved path of the lock whose slot the holder in DIGI_BENCH_HOLDER holds"
+  },
+  "DIGI_BENCH_SLOT": {
+   "owner": "python:tools/devtools",
+   "purpose": "Set to held by a benchlock holder for its children: a nested shared acquire takes no second slot"
+  },
+  "DIGI_QOS": {
+   "owner": "node:tools/nx/qos.mjs",
+   "purpose": "Utility QoS of heavy non-gate runs on macOS: unset decides (the merge-slot lane stays at full speed), full never demotes, background is the marker the demoted children carry"
+  },
+  "DIGI_IS_GATE": {
+   "owner": "python:tools/devtools/qos.py",
+   "purpose": "Overrides the merge-gate decision of qos.is_gate (0 or 1); the benchlock tests set it so they never read the real merge slot"
+  },
+  "DIGI_BENCH_SLOTS": {
+   "owner": "python:tools/devtools",
+   "purpose": "Number of shared benchlock slots, the cap on concurrent heavy jobs machine-wide (default 4)"
+  },
   "DIGI_BIND_CLOSE_CF_CALL": {
    "owner": "python:tests/patchkit",
    "purpose": "Path to a prebuilt cf_call runner for the DSP sample binding close test (default pk_cfcall.EXAMPLE)"
@@ -109,6 +133,10 @@
    "owner": "ts:tests/regression",
    "purpose": "Comma list of artifacts a device test may load (pack:<leaf>, port, port-test, or * for all), set by the device-test target from its key; loading anything else throws. Unset: no check"
   },
+  "DIGI_DECLARED_PATCH_SETS": {
+   "owner": "ts:packages/test-support",
+   "purpose": "Comma list of the patch sets a device test may boot or read (the record's patchSets, or * for all), set by the device-test target from its key; another set throws, and a single set is the default of every call that names none. Unset: no check"
+  },
   "DIGI_DECLARED_RECORD": {
    "owner": "ts:tests/regression",
    "purpose": "Name of the runtimeAcceptance record that declared DIGI_DECLARED_ARTIFACTS, quoted in the guard's error so the record can be fixed"
@@ -153,6 +181,14 @@
    "owner": "rust:packages/emulator",
    "purpose": "Output file path: per-frame DSP tier counters as CSV"
   },
+  "DIGI_DSP_FORCE": {
+   "owner": "ts:packages/test-support",
+   "purpose": "sharc or link: run every test session of the process in that DSP mode (the link memory equivalence proof)"
+  },
+  "DIGI_DSP_PEEK_LOG": {
+   "owner": "ts:packages/test-support",
+   "purpose": "Output file path: every dsp.peek and dsp.peek_word answer of a test session as JSON lines (the link memory equivalence proof)"
+  },
   "DIGI_DSP_PEEK_EMUD": {
    "owner": "ts:tools/nx",
    "purpose": "Absolute path to the digi-emud daemon for the DSP cache registers device test"
@@ -196,6 +232,14 @@
   "DIGI_EMUD_STORE": {
    "owner": "python:tools/devtools",
    "purpose": "Directory of the daemon store instead of <git common dir>/emud-cache (tests only)"
+  },
+  "DIGI_LINK_SHADOW": {
+   "owner": "rust:packages/emulator",
+   "purpose": "Directory: a coupled session compares the SHARC+ replies with the DSP link responder on every frame and writes shadow-PID-N.json and a .dkls stream for the link_replay example"
+  },
+  "DIGI_LINK_SHADOW_PROBE": {
+   "owner": "rust:packages/emulator",
+   "purpose": "With DIGI_LINK_SHADOW: after the runtime's code channel has been idle, inject refusal cases (writes past a window, a window without a registry, a bad check word) into the tail so the SHARC+ and the responder both answer them"
   },
   "DIGI_EMU_CF_SNAPSHOT": {
    "owner": "python:tools/devtools",
@@ -413,6 +457,10 @@
    "owner": "rust:packages/emulator",
    "purpose": "Set to 1 to add a profile of the peer CPU's frame handler to the panel_drive peer report."
   },
+  "DIGI_OWN_CRATES": {
+   "owner": "rust:apps/desktop/src-tauri",
+   "purpose": "compile-time (cargo:rustc-env from build.rs): the names of this repository's crates, read from Cargo.lock; the log sink sends their records to the Log (log_sink::source_of)"
+  },
   "DIGI_PGO_BUILD": {
    "owner": "rust:apps/desktop/src-tauri",
    "purpose": "compile-time (cargo:rustc-env from build.rs): the -Cprofile-use path the desktop binary was built with, empty without PGO; emu_build_info reports it when DIGI_PGO_STATUS is not set"
@@ -547,7 +595,7 @@
   },
   "DIGI_SNAPSHOT_BOOT_WAIT_S": {
    "owner": "rust:packages/emulator",
-   "purpose": "Seconds a load waits for another process's cold boot of the same snapshot entry before booting itself, and the age at which a boot lock is stale (default 600)."
+   "purpose": "Optional cap in seconds on a whole wait for another process's cold boot of the same snapshot entry; at the cap the load boots without the lock. Unset: no cap (a waiter follows the holder's lock mtime and takes over a lock untouched for 60 s or of a dead pid)."
   },
   "DIGI_UPDATE_SNAPSHOT_GOLDEN": {
    "owner": "rust:packages/emulator",

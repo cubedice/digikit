@@ -81,6 +81,8 @@ pub(super) struct PatchBoot {
 /// How far the running coupled boot is.
 pub struct PatchStatus {
     pub phase: u8,
+    /// The card image the boot runs on.
+    pub card: Option<PathBuf>,
     pub fraction: f64,
     pub icount: u64,
     pub elapsed: f64,
@@ -115,6 +117,7 @@ impl Engine {
     pub fn patch_status(&self) -> Option<PatchStatus> {
         self.patch.as_ref().map(|boot| PatchStatus {
             phase: boot.phase.load(Ordering::Relaxed),
+            card: boot.install.card.clone(),
             fraction: f64::from_bits(boot.fraction.load(Ordering::Relaxed)),
             icount: boot.progress.load(Ordering::Relaxed),
             elapsed: boot.started.elapsed().as_secs_f64(),
@@ -171,6 +174,15 @@ impl Engine {
         let used_card = saved_overlay_applied(card_obj.as_ref(), synced);
         let mut runtime = Runtime::new_patched_audio(&bytes, card_obj, &base_sha, &audio)
             .map_err(EngineError::rejected)?;
+        if let Some(dir) = std::env::var_os("DIGI_LINK_SHADOW") {
+            // the link responder's fidelity proof: it answers the same frames as the SHARC+ peer and every reply is compared
+            let image = self
+                .dsp_link_image(&bytes, base_bytes.as_deref(), &base_sha)
+                .map_err(EngineError::rejected)?;
+            runtime
+                .shadow_link_peer(image.window_rows, image.bases, Path::new(&dir))
+                .map_err(EngineError::rejected)?;
+        }
         if used_card {
             // The ready pair was booted under the relaxed contract (see `saved_overlay_applied`).
             runtime.relax_fs_check();
@@ -384,7 +396,7 @@ impl ColdBoot {
 
     /// Boot to ready into the staging directory: build the card, then run the cold boot. A failed boot leaves the staging directory
     /// to the caller.
-    pub fn run(mut self) -> Result<PatchBooted, String> {
+    pub fn run(mut self, on_progress: &dyn Fn()) -> Result<PatchBooted, String> {
         let (mut card_obj, _) = crate::card_for(self.card.take())?;
         // A card with saved writes was used before: the firmware skips its filesystem check (see `saved_overlay_applied`).
         self.inputs.relax_fs_check |= saved_overlay_applied(card_obj.as_ref(), self.synced);
@@ -403,6 +415,7 @@ impl ColdBoot {
             &self.staging,
             &self.cancel,
             |p| {
+                on_progress();
                 progress.store(p.icount, Ordering::Relaxed);
                 fraction.store(p.fraction.to_bits(), Ordering::Relaxed);
                 let code = match p.phase {

@@ -42,13 +42,14 @@
     "layercheck": {
       "executor": "nx:run-commands",
       "cache": false,
+      "dependsOn": ["patchkit:cli"],
       "inputs": ["{workspaceRoot}/**/*", { "runtime": "git ls-files" }],
       "outputs": [],
       "options": {
         "command": "node tools/nx/layercheck.mjs",
         "cwd": "."
       },
-      "description": "The layer check (docs/ARCHITECTURE.md): roles, sources, objects, spans, apps, self-contained, arrows, platform, resident boundary, service crates, kind-free, de-naming, imports; reads manifests, sources and built objects, asks `patchkit build --paths` where content-module objects are stored: not cached; `lint` depends on it; `mise run check:layers` runs it."
+      "description": "The layer check (docs/ARCHITECTURE.md): roles, sources, objects, spans, apps, self-contained, arrows, platform, resident boundary, service crates, kind-free, de-naming, imports; reads manifests, sources and built objects, asks the packed `patchkit build --paths` (patchkit:cli, replayed from the cache) where content-module objects are stored: not cached; `lint` depends on it; `mise run check:layers` runs it."
     },
     "fixed-waits": {
       "executor": "nx:run-commands",
@@ -159,7 +160,7 @@
       "inputs": [
         "{workspaceRoot}/tools/nx/project-flow-ports.mjs",
         "{workspaceRoot}/packages/workbench-core/src/data/device-facts/project-flow.toml",
-        "{workspaceRoot}/ports/*.toml",
+        "{workspaceRoot}/ports/*-*/**/*.toml",
         "{workspaceRoot}/ports/fw/*.toml",
         { "externalDependencies": ["smol-toml"] }
       ],
@@ -214,11 +215,22 @@
       },
       "description": "The key of every device-test half names the test file, the sources its record lists and the files its test imports (read independently of the import reader that builds the key); the devices a record declares are the ones the test source pins; the test-source exclusions of nx.json and of subjectInputs are the ones the rule derives (reads the resolved project graph)."
     },
+    "port-users": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node tools/nx/check-port-users.mjs",
+        "cwd": "."
+      },
+      "description": "Every ports/fw declaration is named by an object, a manifest or a file; an entry nothing names is in tools/nx/port-uses.baseline.json. Not cached: the index reads every tracked file."
+    },
     "runtime-areas": {
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": [
         "{workspaceRoot}/**/project.json",
+        "{workspaceRoot}/**/package.json",
+        "{workspaceRoot}/nx.json",
         "{workspaceRoot}/tools/nx/*.{mjs,json}",
         "{workspaceRoot}/runtime/**/*",
         "{workspaceRoot}/{modules,services}/**/module.toml",
@@ -258,7 +270,7 @@
       "description": "Selector rules of the merge gate (platform areas, port-declaration users, device files) over fixture file lists."
     },
     "lint": {
-      "dependsOn": ["device-literals", "project-flow-ports", "env-registry", "fixed-waits", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "device-keys", "runtime-areas", "windows-paths", "layercheck"],
+      "dependsOn": ["device-literals", "project-flow-ports", "env-registry", "fixed-waits", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "device-keys", "runtime-areas", "port-users", "windows-paths", "layercheck"],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],
@@ -329,16 +341,6 @@
         "cwd": "."
       },
       "description": "Workspace crates except dkfw, whose crate root is generated, plus the runtime crate in runtime/core/src/rs."
-    },
-    "rust-clippy": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "inputs": ["{workspaceRoot}/**/*.rs", "{workspaceRoot}/Cargo.toml", "{workspaceRoot}/Cargo.lock", "{workspaceRoot}/mise.toml"],
-      "options": {
-        "command": "node tools/nx/rust-env.mjs -- cargo clippy --no-deps --all-targets -p coldfire -p dt2-firmware-loader -p emmc-card -p dkupload -p sharc-gen -p sharc-stats -p bootstrap-emu -p dkmidi -p dkbulk -p dkui-host -p device-profile -p periph -p machine -p plusdrive-format -p dksample -p dkheader -p dkaddrmap -p dksharc -p dkprof -- -D warnings",
-        "cwd": "."
-      },
-      "description": "cargo clippy with -D warnings on the workspace crates that have no clippy warnings. Add a crate when its warnings are fixed."
     }
   }
 }

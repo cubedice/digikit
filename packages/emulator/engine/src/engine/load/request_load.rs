@@ -72,6 +72,7 @@ impl Engine {
             card: card_param,
             dsp_patch: patch,
             image_sha256,
+            resume_pair,
             report_extra,
         } = request;
         self.want_auto_no(auto_no);
@@ -200,7 +201,7 @@ impl Engine {
             if !self
                 .audio_for_base(base)
                 .or_else(|| self.audio().cloned())
-                .is_some_and(|a| !a.zero)
+                .is_some_and(|a| !a.without_engine())
             {
                 return Err(EngineError::bad_params(
                     "initial_buttons requires configured coupled audio",
@@ -268,6 +269,7 @@ impl Engine {
                         &mut report,
                         start,
                         initial_buttons.as_deref(),
+                        resume_pair.as_ref(),
                     )?
                 }
             }
@@ -310,6 +312,7 @@ impl Engine {
                         &mut report,
                         start,
                         initial_buttons.as_deref(),
+                        resume_pair.as_ref(),
                     )?,
                 }
             }

@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, expect, test } from 'vitest';
-import { repoRoot } from '@digi/test-support';
+import { coreLibEnv, repoRoot } from '@digi/test-support';
 import type { Scenario } from './dn2-trackfx.ts';
 
 export interface Row {
@@ -96,15 +96,23 @@ export function fxRender(
   async function command(args: string[], label: string): Promise<void> {
     const log = path.join(run, `${label}.log`);
     const fd = fs.openSync(log, 'w');
-    const child = spawn('uv', ['run', 'python', ...args], { cwd: root, detached: true, stdio: ['ignore', fd, fd] });
+    const child = spawn('uv', ['run', 'python', ...args], {
+      cwd: root,
+      // The core library comes from the daemons target (dist/daemons.json); `--no-build` then never builds one.
+      env: { ...process.env, ...coreLibEnv(device) },
+      detached: true,
+      stdio: ['ignore', fd, fd],
+    });
     active = child;
     fs.closeSync(fd);
     const kill = () => {
       if (child.pid) {
         try {
+          // macOS gives EPERM, not ESRCH, once our own group has exited unreaped: nothing left to stop.
           process.kill(-child.pid, 'SIGKILL');
         } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+          const code = (error as NodeJS.ErrnoException).code;
+          if (code !== 'ESRCH' && code !== 'EPERM') throw error;
         }
       }
     };

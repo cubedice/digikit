@@ -20,28 +20,6 @@ export async function runChain(commands, run) {
   return done;
 }
 
-// After prebuild the largest batch keeps the usual Nx task budget. A small second queue fills gaps
-// without leaving the main queue constrained after it finishes. The emulator allocator caps actual runs.
-export async function runDeviceBatches(calls, parallel, run, onFailure) {
-  const workers = Number.isSafeInteger(parallel) && parallel >= 2 && calls.length > 1 ? 2 : 1;
-  let next = 0;
-  let status = 0;
-  await Promise.all(
-    Array.from({ length: workers }, async (_, worker) => {
-      const limit = worker === 1 ? Math.min(4, Math.floor(parallel / 2)) : undefined;
-      while (status === 0 && next < calls.length) {
-        const index = next++;
-        const result = await run(calls[index], index, limit);
-        if (result !== 0 && status === 0) {
-          status = result;
-          if (workers === 2) onFailure(status);
-        }
-      }
-    }),
-  );
-  return status;
-}
-
 // host(onTaskFailed) runs the host chain and resolves to its results; it calls onTaskFailed as soon as one task fails.
 // device(signal) runs the device chain and resolves to its result; it must stop when the signal aborts. A device chain whose signal is
 // already aborted is not started. Resolves to { host, device, cancelled }: `cancelled` is true when the cancellation reached a
@@ -85,10 +63,11 @@ export function overlapOutcome({ host, device, cancelled }) {
   return { code: 0, lines };
 }
 
-// How the device command runs next to the host chain. Both chains build the same prerequisite targets (daemons, CLIs, images), and two
-// Nx runs in one worktree race on their outputs, so the device command's dependency closure is built first, once (`prebuild`, a run of
-// `test-subset.mjs --prebuild`), and the device run then excludes its dependencies. `serial` (DIGI_GATE_SERIAL=1) runs the chains one
-// after the other as before the overlap, with no prebuild. `ownedCommand` is [file, args].
+// How the device command runs next to the host chain. Both chains need the same prerequisite targets (daemons, CLIs, images), so the
+// device command's dependency closure is built first, once (`prebuild`, a run of `test-subset.mjs --prebuild`). The device run keeps its
+// dependencies in its graph (no --exclude-deps), so `dependentTasksOutputFiles` in its keys resolves as in a plain run: cacheable
+// dependencies restore from the prebuild's cache entries, and `daemons` (cache: false) runs only there. The host chain keeps
+// --exclude-deps. `serial` (DIGI_GATE_SERIAL=1) runs the chains one after the other, with no prebuild. `ownedCommand` is [file, args].
 export function overlapPlan(ownedCommand, env = {}) {
   const serial = env.DIGI_GATE_SERIAL === '1';
   const [file, args] = ownedCommand;
@@ -100,7 +79,7 @@ export function overlapPlan(ownedCommand, env = {}) {
       ? args.flatMap((a) => (a === '--run' ? ['--prebuild', '--run'] : [a]))
       : [...args, '--prebuild'],
   ];
-  return { serial, prebuild, device: [file, [...args, '--exclude-deps']] };
+  return { serial, prebuild, device: ownedCommand };
 }
 
 // prebuild() resolves to a result with a status. When it failed, the device chain is not started and the host chain runs alone; the

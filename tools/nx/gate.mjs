@@ -19,6 +19,7 @@ const MERGE_TARGETS = [
   'typecheck',
   'test-host',
   'test-host-integration',
+  'test-host-c',
   'test-wasm',
   'check',
   'build:ui',
@@ -56,6 +57,7 @@ export const TIERS = {
       'lint',
       'fmt-check',
       'rust-fmt',
+      'rust-clippy',
       'typecheck',
       'test-host',
       'python-checks',
@@ -92,10 +94,12 @@ export const TIERS = {
 };
 
 // The levels (docs/TESTING.md "Levels"): `all` is the merge gate; the others select the targets of their level, taken from
-// tools/nx/test-levels.mjs. A target of no level (build, pack, clippy, check) runs only in `all`.
+// tools/nx/test-levels.mjs. A target of no level (build, pack, check) runs only in `all`; the static checks of `changed` (lint, format, clippy, types) run in `test` too.
 const STATIC_CHECKS = TIERS.changed.targets.filter((t) => !levelNameOf('', t) && t !== 'test-host');
 const OF_LEVEL = (level) => [...MERGE_TARGETS, 'test-assembly'].filter((t) => levelNameOf('', t) === level);
 const E2E_TARGETS = OF_LEVEL('e2e');
+// The root project's lint, with the repo-wide checks it depends on (project.json `workspace:lint`).
+export const WORKSPACE_LINT = ['run', 'workspace:lint'];
 export const LEVELS = {
   all: TIERS.merge,
   // rust-tests (level test) runs as the cached second command: the crates marked hermetic in tools/nx/cargo.mjs.
@@ -230,11 +234,10 @@ export function installShutdown({ proc = process, exit = (code) => process.exit(
 // gets the `[tag] ` prefix, so two commands that run at once stay readable; without one it inherits the terminal.
 // `onLine` sees each output line. The command runs in its own process group: when `signal` aborts, the group gets SIGTERM (Nx and the
 // emulators shut down through their own handlers); a signal to the gate is passed on by installShutdown.
-export function spawnTagged(file, fileArgs, env, tag, { signal, onLine, deviceBatches } = {}) {
+export function spawnTagged(file, fileArgs, env, tag, { signal, onLine } = {}) {
   return new Promise((done, fail) => {
-    const streams = tag ? ['inherit', 'pipe', 'pipe'] : ['inherit', 'inherit', 'inherit'];
     const child = spawn(file, fileArgs, {
-      stdio: deviceBatches ? [...streams, 'ipc'] : streams,
+      stdio: tag ? ['inherit', 'pipe', 'pipe'] : 'inherit',
       env,
       detached: true,
     });
@@ -245,24 +248,17 @@ export function spawnTagged(file, fileArgs, env, tag, { signal, onLine, deviceBa
       if (!activeGroups.size) for (const wake of drainWaiters.splice(0)) wake();
     };
     child.on('error', forget);
-    const stopGroup = () => {
-      try {
-        process.kill(-child.pid, 'SIGTERM');
-      } catch {
-        /* the group is already gone */
-      }
-    };
     if (signal) {
+      const stopGroup = () => {
+        try {
+          process.kill(-child.pid, 'SIGTERM');
+        } catch {
+          /* the group is already gone */
+        }
+      };
       if (signal.aborted) stopGroup();
       else signal.addEventListener('abort', stopGroup, { once: true });
     }
-    let failedBatch;
-    if (deviceBatches)
-      child.on('message', (message) => {
-        if (failedBatch !== undefined || !Number.isInteger(message?.batchStatus) || message.batchStatus === 0) return;
-        failedBatch = message.batchStatus;
-        stopGroup();
-      });
     if (tag) {
       for (const [stream, out] of [
         [child.stdout, process.stdout],
@@ -286,7 +282,7 @@ export function spawnTagged(file, fileArgs, env, tag, { signal, onLine, deviceBa
     }
     child.on('close', (status) => {
       forget();
-      done(failedBatch ?? status ?? 1);
+      done(status ?? 1);
     });
   });
 }
@@ -369,12 +365,20 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       : ['pnpm', ['nx:pilot', ...command]];
   const commands = [tier?.runMany ? ['run-many', ...args] : ['affected', ...args]];
   if (tier?.skipCache) commands[0].push(...fullTierFlags(tier).flags);
+  // A CI runner has no generated SHARC core and no desktop GUI libraries: the crates tagged `rust-local` (tools/nx/cargo.mjs) are not linted there.
+  if (process.env.CI && tier?.targets?.includes('rust-clippy')) commands[0].push('--exclude', 'tag:rust-local');
   if (tier?.env) Object.assign(process.env, tier.env);
   if (tier?.cachedRustTests) {
     // Affected against the gate base, limited to the cached crates by excluding the others (`--projects` would reach cargo through `affected`).
     commands.push(['affected', ...baseArgs(), '-t', 'rust-tests', '--exclude', '!tag:rust-cached']);
   }
   console.log(`gate: ${commands[0][0]} ${tier ? 'over the tier targets' : 'with the given arguments'}`);
+  // The repo-wide checks (device-literals, env-registry, fixed-waits ...) hang off `workspace:lint`, and `workspace` owns only the files
+  // no project owns: a change inside projects never makes it affected. Every tier that lints runs it, so the gate covers CI's `mise run test`.
+  // `nx run` has no --explain: the plan prints the line `gate: nx run workspace:lint` and test-plans.mjs reads it.
+  if (tier && !tier.runMany && tier.targets?.includes('lint'))
+    if (explain) console.log(`gate: nx ${WORKSPACE_LINT.join(' ')} (always, whatever is affected)`);
+    else commands.unshift(WORKSPACE_LINT); // first: it is the quickest and fails before the long tasks
   // The device tests the changed files select by ownership and the fixed smoke set: test-subset.mjs plans the run (it runs it itself, with the
   // remote cache and the compact output); the plan alone with --explain. Each command has its own trace dir and summary.
   const ownedCommand = deviceByOwnership(tier, allAffected)
@@ -417,7 +421,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   // (emu-slot.mjs) admit one only when its cores are idle, so the two never oversubscribe the machine. Both always run
   // to the end: a failure in one does not stop the other, and the exit status is the first failure found.
   // DIGI_GATE_SERIAL=1 runs them one after the other (the way before the overlap). In the overlap the device command's dependency closure
-  // is built first, in one Nx run, and the device run excludes it: two Nx runs in one worktree would race on shared outputs.
+  // is built first, in one Nx run; the device run keeps it in its graph (restored from cache, so its keys match a plain run).
   const plan = ownedCommand ? overlapPlan(ownedCommand, process.env) : undefined;
   const concurrent = Boolean(ownedCommand) && !explain && !plan.serial;
   const results = [];
@@ -463,8 +467,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       return { status: 143, cancelled: true, tag };
     }
     const onLine = onTaskFailed ? (line) => FAILED_TASK_TICK.test(line) && onTaskFailed() : undefined;
-    const deviceBatches = concurrent && command === plan.device && process.platform !== 'win32';
-    const status = await spawnTagged(file, fileArgs, env, tag, { signal, onLine, deviceBatches });
+    const status = await spawnTagged(file, fileArgs, env, tag, { signal, onLine });
     let auditFailed = false;
     if (recording && !signal?.aborted) {
       const mode = readAuditMode(process.env);

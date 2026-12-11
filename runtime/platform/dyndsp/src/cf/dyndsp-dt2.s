@@ -50,6 +50,7 @@ dyndsp_info:
     DSP_IMPORT _dv_idle
     DSP_IMPORT _dv_in
     DSP_IMPORT _dv_mask
+    DSP_IMPORT _dv_active
     DSP_IMPORT _dv_params
     DSP_IMPORT _dv_rec
     DSP_IMPORT _dv_slots

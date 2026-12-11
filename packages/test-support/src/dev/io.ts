@@ -2,10 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { registry } from '@digi/devices/node';
 import { daemonBinary, FIRMWARE, snapshotStore } from '../emulator/devices.ts';
+import type { EmulatorDsp } from '../emulator/dsp-mode.ts';
 import { closureOf, readManifest } from '../emulator/module-manifests.ts';
 import { Session, type Device } from '../index.ts';
 import { patchkit } from '../rig/patchkit-exec.ts';
 import { buildDevCard } from './card.ts';
+import { emulatorDk } from '../rig/waits.ts';
+import { safeBootAction } from './safe-boot.ts';
 import { devEmuOf } from './emu.ts';
 import { answers, IDLE_EXIT_SECONDS, lockRunDir, quitDaemon } from './kept.ts';
 import { coreLibrary, daemonIdentity, devRunsRoot, runDirName } from './request.ts';
@@ -21,13 +24,14 @@ const binaryOf = (device: Device): string | undefined => {
 
 /** The real effects of the dev loop: patchkit, the module manifests, the daemons and the card cache. */
 export function realIo(): DevIo {
-  const sessionOptions = (device: Device, dsp: 'zero' | 'sharc') => ({
+  const sessionOptions = (device: Device, dsp: EmulatorDsp) => ({
     device,
     firmware: FIRMWARE[device as keyof typeof FIRMWARE],
     dsp,
   });
   return {
     manifest: (id) => readManifest(id),
+    // dk:dev reads the sets directly: no Nx task declares them here, so the guard of rig/declared-patch-sets.ts does not apply
     patchSets: (device) => registry().get(device).patchSets,
     closure: (roots) => closureOf(roots),
     async patchkit(args) {
@@ -74,7 +78,13 @@ export function realIo(): DevIo {
         cardImage: async () => cardImage,
         kept: { idleExitSeconds: IDLE_EXIT_SECONDS },
       });
-      return devEmuOf(session, dsp);
+      const emu = devEmuOf(session, dsp);
+      // A runtime that refuses the system package boots core-only and answers E_PROTO to MODULES later; core-only has no debug module to read
+      // the refusal, so the boot itself fails here and the daemon ends. Any other safe level fails too, but the daemon stays to be inspected.
+      const verdict = safeBootAction(request.device, await emulatorDk(session).info());
+      if (verdict.action === 'fail-stop') await emu.stop();
+      if (verdict.action !== 'continue') throw new Error(verdict.message);
+      return emu;
     },
     buildCard: (device, plan) => buildDevCard(device, plan),
     now: () => Date.now(),

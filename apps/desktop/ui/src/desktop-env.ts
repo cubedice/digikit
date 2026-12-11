@@ -6,14 +6,14 @@ import type { TransferApp } from '@digi/workbench-core/transfer/app.ts';
 import type { SamplesSlot, TransferEnv } from '@digi/workbench-core/transfer/env.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import { bumpCardRefresh } from './card-state';
-import { readSystemPackage } from './system-package';
+import { hostSystemPackage } from '@digi/workbench-core/runtime/system-package-source.ts';
 import { portAddressesOf } from './usb-port-data';
 import type { FlashStatus } from './emulator-flash';
 import { hostWasmSource } from './desktop-wasm';
 import { windowPageEnv } from './page-modules';
 import { TauriBulkLink } from '@digi/workbench-core/host/bulk-link.ts';
 import { EmuUsbTransport, emulatorMode } from '@digi/workbench-core/host/emu-transport.ts';
-import type { LogWriter } from './log-state';
+import type { LogWriter } from './log';
 import { jobEntry, transferEntry } from './log-core';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { BlobStore } from '@digi/workbench-core/blob-store.ts';
@@ -25,8 +25,7 @@ import { DkNeeds } from '@digi/workbench-core/modules/dkneeds.ts';
 import type { TransferLibrary } from '@digi/workbench-core/transfer/env.ts';
 import type { WorkerFactory } from '@digi/workbench-core/workers.ts';
 import { MidiPortTransport } from '@digi/workbench-core/host/midi-transport.ts';
-export const PAUSED =
-  'The emulator is paused: nothing would run the transfer. Resume it (the Run button of the workbench), then try again.';
+export const PAUSED = 'The emulator is paused, so the transfer cannot run. Press Run, then try again.';
 
 /** The USB port table addresses of the firmware the status reports (`cf` is absent while no firmware runs: no bulk link). */
 export async function portsOfStatus(
@@ -171,7 +170,7 @@ export function createDesktopEnv(
     extras: {
       samples,
       reloadWithRuntime,
-      systemPackage: host.firmware.systemPackage && (() => readSystemPackage(host.firmware)),
+      systemPackage: hostSystemPackage(host.firmware),
       onJobEnd() {
         // the card-folder strip reads the folder now and again after the emulator's quiet period (the folder follows the card about 2 s later)
         bumpCardRefresh();

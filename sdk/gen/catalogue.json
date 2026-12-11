@@ -4,7 +4,7 @@
       "hash": "0x5e3126aa",
       "id": "core.modules",
       "label": "MODS",
-      "limit_kind": "format",
+      "limit_kind": "internal",
       "name": "modules",
       "owner_hash": "0xdd5e607e",
       "title": "module records",
@@ -14,7 +14,7 @@
       "hash": "0x4364e615",
       "id": "core.selection",
       "label": null,
-      "limit_kind": "format",
+      "limit_kind": "internal",
       "name": "selection",
       "owner_hash": "0xdd5e607e",
       "title": "selection paths",
@@ -185,7 +185,7 @@
     "dn2": {
       "id": 2,
       "limits": {
-        "arena_bytes": 450560,
+        "arena_bytes": 524288,
         "dsp_area_bytes": 327680,
         "dsp_tail_off": 2688,
         "dsp_tail_words": 15,
@@ -198,7 +198,7 @@
         "lfo_waves": 32,
         "machine_rows": 8,
         "machine_type_rows": 24,
-        "modules": 8,
+        "modules": 64,
         "page_rows": 16,
         "param_rows": 48,
         "safe_key": 19,
@@ -208,14 +208,14 @@
         "shortcut_bindings": 16,
         "span_clock": 4228317196,
         "span_clock_hz": 132000000,
-        "stage_bytes": 109568,
+        "stage_bytes": 131072,
         "tracks": 16
       }
     },
     "dt2": {
       "id": 1,
       "limits": {
-        "arena_bytes": 450560,
+        "arena_bytes": 524288,
         "dsp_area_bytes": 524288,
         "dsp_tail_off": 2052,
         "dsp_tail_words": 174,
@@ -228,7 +228,7 @@
         "lfo_waves": 16,
         "machine_rows": 8,
         "machine_type_rows": 16,
-        "modules": 8,
+        "modules": 64,
         "page_rows": 0,
         "param_rows": 32,
         "safe_key": 19,
@@ -238,14 +238,14 @@
         "shortcut_bindings": 16,
         "span_clock": 4228317196,
         "span_clock_hz": 132000000,
-        "stage_bytes": 109568,
+        "stage_bytes": 131072,
         "tracks": 16
       }
     },
     "st": {
       "id": 3,
       "limits": {
-        "arena_bytes": 450560,
+        "arena_bytes": 524288,
         "dsp_voices": 0,
         "fx_slots": 0,
         "id": 3,
@@ -255,7 +255,7 @@
         "lfo_waves": 0,
         "machine_rows": 0,
         "machine_type_rows": 16,
-        "modules": 8,
+        "modules": 64,
         "page_rows": 0,
         "param_rows": 0,
         "safe_key": 39,
@@ -265,7 +265,7 @@
         "shortcut_bindings": 16,
         "span_clock": 4228349964,
         "span_clock_hz": 132000000,
-        "stage_bytes": 109568,
+        "stage_bytes": 131072,
         "tracks": 12
       }
     }
@@ -355,42 +355,7 @@
         }
       ],
       "service": "fx",
-      "version": "0.9.0"
-    },
-    {
-      "hash": "0x9a67fb30",
-      "manifest": "services/instrument/dks/module.toml",
-      "pools": [
-        {
-          "aggregate": "sum",
-          "draws_from": null,
-          "hash": "0x2a37b398",
-          "id": "instrument.rows",
-          "label": "INST",
-          "limit": 8,
-          "limit_kind": "budget",
-          "name": "rows",
-          "scale": null,
-          "title": "persistent instrument types",
-          "unit": "types"
-        },
-        {
-          "aggregate": "sum",
-          "draws_from": null,
-          "hash": "0x50b1805d",
-          "id": "instrument.tracks",
-          "label": "ITRK",
-          "limit": 4,
-          "limit_kind": "budget",
-          "name": "tracks",
-          "scale": null,
-          "title": "instrument track instances",
-          "unit": "tracks"
-        }
-      ],
-      "records": [],
-      "service": "instrument",
-      "version": "0.1.0"
+      "version": "0.10.0"
     },
     {
       "hash": "0x5768d068",
@@ -553,7 +518,7 @@
         }
       ],
       "service": "machines",
-      "version": "0.9.0"
+      "version": "0.11.0"
     },
     {
       "hash": "0xf4bd82be",
@@ -562,14 +527,6 @@
       "records": [],
       "service": "project",
       "version": "0.13.7"
-    },
-    {
-      "hash": "0x16b481c2",
-      "manifest": "services/relay/dks/module.toml",
-      "pools": [],
-      "records": [],
-      "service": "relay",
-      "version": "0.1.0"
     },
     {
       "hash": "0x5c26f3bc",
@@ -611,14 +568,6 @@
       ],
       "service": "shortcuts",
       "version": "0.10.5"
-    },
-    {
-      "hash": "0x7db3e75a",
-      "manifest": "services/track-keyboard/dks/module.toml",
-      "pools": [],
-      "records": [],
-      "service": "track-keyboard",
-      "version": "0.1.0"
     }
   ],
   "tables": [

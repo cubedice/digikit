@@ -37,6 +37,7 @@ import { bootIdentityGuard } from './boot-guard.ts';
 import type { ResolvedImage } from './image.ts';
 import { LifetimeSafetyWatch } from '../safety/lifetime-safety-watch.ts';
 import { liveSessionFiles } from './live-session.ts';
+import { spawnsWithoutFirmware } from '../session.ts';
 import { presetBaselines } from './preset-cards.ts';
 import { isSetupOnlyStop, setupOnly, SetupOnlyStop } from './setup-only.ts';
 import { skipWhenStopped } from './setup-only-skip.ts';
@@ -264,7 +265,7 @@ export async function startRig(
       watchdog: () => watchdog,
       cleanup: (failed) => {
         if (failed)
-          for (const entry of session?.writtenSnapshots ?? []) fs.rmSync(entry, { recursive: true, force: true });
+          for (const entry of session?.unverifiedSnapshots ?? []) fs.rmSync(entry, { recursive: true, force: true });
         claim?.release(failed);
         fileTemp(artifacts, failed);
       },
@@ -401,7 +402,8 @@ export function runtimeRig(
       let baselines = new Map<string, RuntimeBaseline>();
       const prepareBaseline = async (session: Session): Promise<RuntimeBaseline> => {
         if (presets && inventory) {
-          rememberEpoch((await bounded(() => session.status())).epoch);
+          // A daemon that spawns without firmware has no emulator, so no watch summary, for its first epoch.
+          if (!spawnsWithoutFirmware(resolved.dsp)) rememberEpoch((await bounded(() => session.status())).epoch);
           const built = await presetBaselines(
             device,
             { presets, inventory },
@@ -423,8 +425,8 @@ export function runtimeRig(
           expect(startup.firmware, 'the first baseline starts without firmware').toBeNull();
           expect(startup.cf, 'no ColdFire runtime exists before the first baseline').toBeUndefined();
         }
-        // A cold daemon (no firmware at spawn) has no emulator, so no watch summary, for its first epoch.
-        if (resolved.dsp !== 'cold' && !resolved.startEmpty) rememberEpoch((await session.status()).epoch);
+        // A daemon that spawns without firmware has no emulator, so no watch summary, for its first epoch.
+        if (!spawnsWithoutFirmware(resolved.dsp) && !resolved.startEmpty) rememberEpoch((await session.status()).epoch);
         return cardBaseline(await hooks.initialCard(session));
       };
       const fixture = reusableLifecycle(

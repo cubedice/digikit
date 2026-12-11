@@ -11,7 +11,8 @@
 // runs a new Python tool must list it there.
 import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, posix } from 'node:path';
-import { cellShorts, noDspShorts, nonCellGlobs, otherFiles } from './device-files.mjs';
+import { cellShorts, deviceStems, noDspShorts, nonCellGlobs, otherFiles } from './device-files.mjs';
+import { patchSetsOf } from './device-tables.mjs';
 import { testSourceGlobs } from './test-source.mjs';
 import { SHARED_SDK_INPUTS } from './module-build.mjs';
 import { BUILD_SOURCES, notBuildFiles } from './not-build-inputs.mjs';
@@ -38,11 +39,18 @@ export const cardBuilderSources = (base = '.') => {
 // Extend this list when a test reads a new file; a file only one record's tests read goes in that record's `sources`.
 // SHARED_READS are files that every device test may read and the built bytes do not carry.
 export const workspaceFile = (file) => `{workspaceRoot}/${file}`;
+const DEVICE_FILE = { file: 'devices/**/*.toml' };
 const SHARED_READS = [
-  // tests/regression/runtime/device-data.ts and card-cache.ts read the profiles and the firmware ports
-  { file: 'devices/**/*.toml' },
-  { file: 'ports/*.toml' },
-  { file: 'ports/fw/**/*.toml' },
+  // tests/regression/runtime/device-data.ts and card-cache.ts read the profiles and the generated port files
+  DEVICE_FILE,
+  { file: 'ports/*-*/**/*.toml' },
+  // The firmware declarations (ports/fw) are read at run time by two test helpers (one file each) and by the Python tools a record lists
+  // in `sources` (pk_services.py runs `patchkit port build`: `python`). The patchkit commands the tests run live (pack, synth-dkm, apply, ...)
+  // read only the port folders (ports/<device>-<version>/) (`live: false`: patchkit live is no reason), the daemon never reads them (test_emud_key.py), and the built bytes
+  // carry their effect: a comment or `users` edit moves no other test's key.
+  { file: 'ports/fw/**/*.toml', readers: [], python: true, live: false },
+  { file: 'ports/fw/menu.toml', readers: ['packages/test-support/src/boot-window.ts'], live: false },
+  { file: 'ports/fw/window.toml', readers: ['tests/regression/runtime/choice-window.ts'], live: false },
   // the manifests of the core modules: `patchkit apply` reads them with the objects (the image, plan and address map in
   // dist/bytes/images-<device>.sha256 carry the effect); only the memaudit helper reads them itself
   { file: '{runtime,services}/**/module.toml', readers: ['tests/regression/runtime/memaudit-kit.ts'] },
@@ -70,11 +78,35 @@ export const TEST_READS = [
 // live: the other effects of the file are in the bytes the key hashes.
 const NON_CELL = nonCellGlobs();
 const NODE_REGISTRY = workspaceFile('packages/devices/src/node.ts');
-const sharedReads = (imports = null, patchkitLive = false) => {
-  const files = SHARED_READS.filter(
-    ({ readers }) =>
-      !imports || !readers || patchkitLive || readers.some((reader) => imports.includes(workspaceFile(reader))),
-  ).map(({ file }) => workspaceFile(file));
+// A narrow key (not patchkit live) holds the device files by their digests (`images-<stem>-profile.sha256`, `images-<device>-set-<set>.sha256`,
+// device-images.mjs), not as raw files: the raw inputs left are the companions of each device (`devices/<stem>-*.toml`) and the files of the
+// folders below `devices/`. A key of a device file's edit that only moves a patch set follows that set's digest and nothing else.
+const PROFILE_DIGESTS = 'dist/bytes/images-*-profile.sha256';
+const splitDeviceReads = () => [
+  { file: 'devices/*/**/*.toml' },
+  ...deviceStems().map((stem) => ({ file: `devices/${stem}-*.toml` })),
+];
+// The built digests of a narrow key's device bytes: the daemon key, the profile digests of every device file (the registry loads them all), the
+// device's static `--modules` roots, and the sets the record declares.
+export const narrowBytes = (recs) => [
+  DAEMON_TEST_KEY,
+  PROFILE_DIGESTS,
+  'dist/bytes/images-{device}-roots.sha256',
+  ...[...new Set(recs.flatMap(patchSetsOf))].sort().map((set) => `dist/bytes/images-{device}-set-${set}.sha256`),
+];
+// `python`: the record lists Python tools in `sources`. A shared read with `readers` is an input of a key whose import closure holds a
+// reader, of a key that runs patchkit live (unless the read has `live: false`) and, with `python: true`, of a key that runs Python tools.
+const sharedReads = (imports = null, patchkitLive = false, split = false, python = false) => {
+  const files = SHARED_READS.flatMap((read) => (split && read === DEVICE_FILE ? splitDeviceReads() : [read]))
+    .filter(
+      ({ readers, python: byPython, live }) =>
+        !imports ||
+        !readers ||
+        (patchkitLive && live !== false) ||
+        (python && byPython) ||
+        readers.some((reader) => imports.includes(workspaceFile(reader))),
+    )
+    .map(({ file }) => workspaceFile(file));
   // devices without a cell are no input, unless the test loads the whole registry (packages/devices node.ts reads every file)
   const registry = imports?.includes(NODE_REGISTRY);
   return registry ? files : [...files, ...NON_CELL.map((glob) => `!{workspaceRoot}/${glob}`)];
@@ -182,8 +214,8 @@ export const PATCHKIT_WASM_USERS = [
   'packages/test-support/src/module-path.ts',
 ].map((file) => `{workspaceRoot}/${file}`);
 
-export const mergeDeviceInputs = (imports, patchkitLive) => [
-  ...sharedReads(imports, patchkitLive),
+export const mergeDeviceInputs = (imports, patchkitLive, python = false) => [
+  ...sharedReads(imports, patchkitLive, false, python),
   ...TEST_READS,
   ...MERGE_OUTPUTS,
   ...(patchkitLive ? outputFiles([PATCHKIT_TEST_KEY]) : []),
@@ -375,8 +407,10 @@ export const DRIVER_SUBJECT_FILES = [
   'packages/test-support/src/session.ts',
   'packages/test-support/src/emulator-config.ts',
   'packages/test-support/src/keys.ts',
-  'packages/test-support/src/input-path.ts',
+  'packages/test-support/src/scheduled-turns.ts',
 ];
+// Folders under the driver roots that stay in every key like DRIVER_SUBJECT_FILES: the protocol numbers, a file per message family (a new family needs no edit).
+export const DRIVER_SUBJECT_DIRS = ['packages/dk-session/src/gen_proto/'];
 // The folders of packages/test-support that hold what the harness builds the run with (the rig, the card builders, the daemon start, the
 // write safety, the guest readers). They were tests/regression/runtime, which stays an input of every key, so they stay one.
 export const HARNESS_DIRS = ['emulator', 'rig', 'card', 'safety', 'guest'].map(
@@ -387,6 +421,7 @@ export const withoutDriver = (imports) =>
   imports.filter(
     (p) =>
       DRIVER_SUBJECT_FILES.some((f) => p === `{workspaceRoot}/${f}`) ||
+      DRIVER_SUBJECT_DIRS.some((dir) => p.startsWith(`{workspaceRoot}/${dir}`)) ||
       HARNESS_DIRS.some((dir) => p.startsWith(`{workspaceRoot}/${dir}`)) ||
       !DRIVER_ROOTS.some((root) => p.startsWith(`{workspaceRoot}/${root}`)),
   );
@@ -441,7 +476,9 @@ export const deviceInputs = (
     ...(cardCache ? cardBuilderSources(opts.base) : []),
     ...(needsPlusdrive ? outputFiles([PLUSDRIVE_FILE]) : []),
     // the protocol and log layout files a driverless key keeps whether or not the closure reaches them by name (a barrel loads them all)
-    ...(driverless ? DRIVER_SUBJECT_FILES.map(workspaceFile) : []),
+    ...(driverless
+      ? [...DRIVER_SUBJECT_FILES, ...DRIVER_SUBJECT_DIRS.map((dir) => `${dir}**/*`)].map(workspaceFile)
+      : []),
     ...(patchkitWasm ? [{ dependentTasksOutputFiles: 'apps/web/public/patchkit.wasm', transitive: true }] : []),
     // a test that reads the precomputed `needs` of committed packs keys on that file's content
     ...(imports.includes(PACK_NEEDS) ? outputFiles(['dist/bytes/pack-verdicts.json']) : []),
@@ -451,15 +488,16 @@ export const deviceInputs = (
       ? [
           ...DEVICE_COMMON,
           // device and port data (and, for a patchkit-live test, the core manifests patchkit reads)
-          ...sharedReads(imports, patchkitLive),
+          ...sharedReads(imports, patchkitLive, !patchkitLive, seeds.length > 0),
           // a half reads the files of its own device; a test that loads the whole registry (node.ts) reads them all
           ...(imports?.includes(NODE_REGISTRY) ? [] : [OTHER_DEVICE_FILES]),
           ...TEST_READS,
           // the packs the test loads, not every pack output
           // (the own module, the records' modules and their alias packs)
           ...packOutputs(declaredPackIds(recs, uploadable, opts), opts.services),
-          // the image hashes and the daemon key of the half
-          ...outputFiles(MERGE_BYTES),
+          // the daemon key of the half and its image bytes: a patchkit-live test follows the patchkit key and keeps the device's whole image hashes; any other
+          // holds the digests of the device files and of the patch sets its record declares (`patchSets`)
+          ...outputFiles(patchkitLive ? MERGE_BYTES : narrowBytes(recs)),
           // the port files that go on the card with a service (the fixture service takes the port file of the test image)
           ...(declaresPorts(recs, opts)
             ? [
@@ -502,7 +540,7 @@ export const deviceInputs = (
         ]
       : [
           // merge key: the image bytes and the daemon key instead of the binaries
-          ...(opts.merge ? mergeDeviceInputs(imports, patchkitLive) : DEVICE_INPUTS),
+          ...(opts.merge ? mergeDeviceInputs(imports, patchkitLive, seeds.length > 0) : DEVICE_INPUTS),
           // an explicit fixture image is built from the sources of its modules at run time
           ...(imageInput ? [imageInput] : []),
         ]),

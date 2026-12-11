@@ -13,7 +13,18 @@ import { objectHash } from './object-hash.mjs';
 import { trackedObjects } from './tracked-objects.mjs';
 
 const DEVICES = CELLS.map(({ dev }) => dev);
-const KINDS = ['image', 'plan', 'addrmap', 'dksp', 'pack', 'verdicts', 'generated', 'object', 'core-object-list'];
+const KINDS = [
+  'image',
+  'plan',
+  'addrmap',
+  'roots',
+  'dksp',
+  'pack',
+  'verdicts',
+  'generated',
+  'object',
+  'core-object-list',
+];
 const RELOCATABLE = ['generated', 'object', 'core-object-list'];
 const SHA = /^[a-f0-9]{64}$/;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -133,6 +144,15 @@ const collectImages = (root) => {
           }
           entries.push({ kind, path, sha256 });
         }
+        if (job.keep && job.roots) {
+          // the roots the device gets, kept beside the image (device-images.mjs); the job names them, not the directory
+          const roots = `${job.keep}.roots.json`;
+          const bytes = fileBytes(roots);
+          if (decoder.decode(bytes) !== `${JSON.stringify(job.roots)}\n`)
+            throw new Error(`${roots}: differs from the roots of its job`);
+          expectedFiles.add(relative(dir, roots));
+          entries.push({ kind: 'roots', path, sha256: sha(bytes) });
+        }
         if (!job.keep) {
           expectedFiles.add(`set-${job.label}.info`);
           expectedFiles.add(`set-${job.label}.tables.json`);
@@ -172,11 +192,9 @@ const collectPacks = (root, projects, entries) => {
   const manifests = moduleManifests(root);
   const verdictKeys = new Set();
   for (const [dev, files] of inventory) {
-    const dir = `dist/modules/${dev}`;
-    const actual = readdirSync(join(root, dir), { recursive: true })
-      .filter((name) => /\.dk[ms]$/.test(name))
-      .map((name) => `${dir}/${name}`);
-    exactKeys(dir, new Set(files.keys()), new Set(actual));
+    // The declared pack outputs are the inventory. Other files in the directory (a fixture a device test packed
+    // for itself) are not build products; a declared output that is missing fails in fileBytes.
+    if (!files.size) throw new Error(`dist/modules/${dev}: no declared pack outputs`);
     const hashes = new Map([...files.keys()].map((path) => [path, sha(fileBytes(join(root, path)))]));
     for (const id of modules.filter((id) => packsFor(manifests, id, dev))) {
       const hash = hashes.get(primary.get(`${dev}/${id}`));

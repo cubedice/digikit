@@ -88,6 +88,7 @@ impl Engine {
         report: &mut Value,
         start: Start,
         initial_buttons: Option<&[(u8, bool)]>,
+        import: Option<&ImportPair>,
     ) -> EngineResult<Option<Ticket>> {
         self.begin_patched_load();
         let main_sha = new
@@ -98,8 +99,8 @@ impl Engine {
         // the card it booted on: a state restored onto another card would write that picture back.
         let relax_env = std::env::var_os("DIGI_COLD_RELAX_FS").is_some();
         let card_key = card_snapshot_key(card.as_deref(), relax_env);
-        let zero = self.load_options().zero();
-        let mode = if zero { "-zero" } else { "" };
+        // the ready state holds the guest as the DSP side answered it, so each stand-in has its own
+        let mode = self.load_options().dsp_mode().snapshot_suffix();
         let format = self.store.format();
         let cache = StoreEntry {
             path: self
@@ -119,6 +120,7 @@ impl Engine {
             report,
             start,
             initial_buttons,
+            import,
         )? {
             #[cfg(feature = "sharc")]
             CoupledLoad::Done => return Ok(None),

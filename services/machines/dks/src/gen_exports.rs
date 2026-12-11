@@ -12,6 +12,7 @@ const _: api::DkMachineAddFn = crate::builder::dk_machine_add;
 const _: api::DkMachineAddPageFn = crate::builder::dk_machine_add_page;
 const _: api::DkMachinePageAddParamFn = crate::builder::dk_machine_page_add_param;
 const _: api::DkMachineParamSetRangeFn = crate::builder::dk_machine_param_set_range;
+const _: api::DkMachineParamSetRowFn = crate::builder::dk_machine_param_set_row;
 const _: api::DkMachineParamSetGlyphFn = crate::builder::dk_machine_param_set_glyph;
 const _: api::DkMachineParamSetLatchedFn = crate::builder::dk_machine_param_set_latched;
 const _: api::DkMachineParamOnClickFn = crate::builder::dk_machine_param_on_click;
@@ -20,16 +21,15 @@ const _: api::DkMachinePageBindFn = crate::builder::dk_machine_page_bind;
 const _: api::DkMachinePageBindLocalFn = crate::builder::dk_machine_page_bind_local;
 
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
-pub fn exports() -> [(u32, *const u8); 14] {
+pub fn exports() -> [(u32, *const u8); 13] {
     [
         (dkrt_svc_rt::name_hash("dk_machine_param_get"), crate::fw::dk_machine_param_get as *const u8),
         (dkrt_svc_rt::name_hash("dk_machine_param_set"), crate::fw::dk_machine_param_set as *const u8),
-        (dkrt_svc_rt::name_hash("dk_machines_planned_ids"), crate::rt::dk_machines_planned_ids as *const u8),
-        (dkrt_svc_rt::name_hash("dk_machines_id_taken"), crate::rt::dk_machines_id_taken as *const u8),
         (dkrt_svc_rt::name_hash("dk_machine_add"), crate::builder::dk_machine_add as *const u8),
         (dkrt_svc_rt::name_hash("dk_machine_add_page"), crate::builder::dk_machine_add_page as *const u8),
         (dkrt_svc_rt::name_hash("dk_machine_page_add_param"), crate::builder::dk_machine_page_add_param as *const u8),
         (dkrt_svc_rt::name_hash("dk_machine_param_set_range"), crate::builder::dk_machine_param_set_range as *const u8),
+        (dkrt_svc_rt::name_hash("dk_machine_param_set_row"), crate::builder::dk_machine_param_set_row as *const u8),
         (dkrt_svc_rt::name_hash("dk_machine_param_set_glyph"), crate::builder::dk_machine_param_set_glyph as *const u8),
         (dkrt_svc_rt::name_hash("dk_machine_param_set_latched"), crate::builder::dk_machine_param_set_latched as *const u8),
         (dkrt_svc_rt::name_hash("dk_machine_param_on_click"), crate::builder::dk_machine_param_on_click as *const u8),

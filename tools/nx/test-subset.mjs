@@ -9,14 +9,13 @@
 // and the tests that import a changed file, plus the fixed smoke set gate-device-smoke when `affected` selects a device test. Runtime
 // source files are decided by area first (tools/nx/runtime-areas.json, docs/TESTING.md "Runtime areas"): the mapped tests of the area, or none for a host-proven
 // file (a file in neither fails the gate). A changed path no project owns, or that no test names, selects nothing and is printed. What `affected` selects and the gate skips is listed.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
-import { budget, startAtOnce, workCores } from './resources.mjs';
+import { budget, deviceParallel, startAtOnce, workCores } from './resources.mjs';
 import { closureFiles, testImportInputs } from './ts-imports.mjs';
-import { runDeviceBatches } from './gate-overlap.mjs';
 import { fileAtRef } from './file-at-ref.mjs';
 import { gateContext, selectableChanges } from './gate-context.mjs';
 import { feedsOf, objectGated } from './object-feeds.mjs';
@@ -31,6 +30,8 @@ import {
   ownedConformance,
   ownershipSelection,
 } from './device-owners.mjs';
+import { projectsOfNodes } from './project-graph.mjs';
+import { meetsSets, patchSetsOf } from './device-tables.mjs';
 import { runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
 
 export { DEVICES, FAN_OUT_LIMIT };
@@ -115,42 +116,45 @@ export const modeSummary = (tests, work = workCores()) => {
   return { count, cores: b.budget, slots: b.tasks, once: startAtOnce(count, b.budget, b.tasks) };
 };
 
-// A run-many call selects every existing target among its listed projects and targets.
-// Merge target groups while both directions of the expanded selection stay exact.
-// The smoke set uses cached results like every selected task. The artifact guard, rig preflight,
-// read audit and weekly uncached full run cover key gaps.
-export const invocations = (pairs, projects, { largestFirst = false } = {}) => {
+// The `run-many` calls for the selection, as few as the task set allows. A call runs the cross product of its projects and targets (a
+// project that does not have a target is skipped by Nx), so one call holds every target whose product with the call's projects is exact
+// (the product is then exact, however many targets share the call). A target that another, unselected project also defines
+// (a generic name such as `test-device--dn2`) gets its own call limited to its selected projects. Per-file device halves have unique
+// names, so a device selection is one call and Nx runs its halves in parallel.
+// The smoke set runs cached like every other selected task: the undeclared-artifact guard, the rig preflight, the read audit and the
+// weekly full CI run catch key gaps, so an uncached smoke run (about an hour per gate) buys too little. `test:full` still runs uncached.
+export const invocations = (all, projects) => cachedInvocations(all, projects);
+const cachedInvocations = (pairs, projects) => {
+  if (!pairs.length) return [];
   const have = new Map(projects.map((p) => [p.name, new Set(p.targets)]));
-  const names = [...new Set(pairs.map((p) => p.project))];
-  const byTarget = new Map();
-  for (const { project, target } of pairs) {
-    if (!byTarget.has(target)) byTarget.set(target, new Set());
-    byTarget.get(target).add(project);
+  const wanted = new Set(pairs.map((p) => `${p.project}:${p.target}`));
+  const targets = [...new Set(pairs.map((p) => p.target))];
+  const selectedFor = (t) => [...new Set(pairs.filter((p) => p.target === t).map((p) => p.project))];
+  const call = (ts, ns) => ['run-many', '-t', ts.join(','), '-p', ns.join(',')];
+  // Drop targets from the shared call until its product is exact: a target that a project of the call defines without selecting it.
+  let together = targets;
+  const namesOf = (ts) => [...new Set(ts.flatMap(selectedFor))];
+  for (;;) {
+    const names = namesOf(together);
+    const bad = together.find((t) => names.some((n) => have.get(n)?.has(t) && !wanted.has(`${n}:${t}`)));
+    if (bad === undefined) break;
+    together = together.filter((t) => t !== bad);
   }
-  const batches = [];
-  for (const [target, selected] of byTarget) {
-    const batch = batches.find(
-      ({ projects, targets }) =>
-        [...projects].every((p) => selected.has(p) || !have.get(p)?.has(target)) &&
-        [...selected].every((p) => projects.has(p) || targets.every((t) => !have.get(p)?.has(t))),
-    );
-    if (batch) {
-      batch.targets.push(target);
-      for (const p of selected) batch.projects.add(p);
-      batch.size += selected.size;
-    } else {
-      batches.push({ targets: [target], projects: selected, size: selected.size });
-    }
-  }
-  if (largestFirst) batches.sort((a, b) => b.size - a.size);
-  return batches.map(({ targets, projects }) => [
-    'run-many',
-    '-t',
-    targets.join(','),
-    '-p',
-    names.filter((p) => projects.has(p)).join(','),
-  ]);
+  const calls = [];
+  if (together.length) calls.push(call(together, namesOf(together)));
+  for (const t of targets.filter((x) => !together.includes(x))) calls.push(call([t], selectedFor(t)));
+  return calls;
 };
+
+// The task ids of a graph that are not the selection, and the selected ones the graph lacks: `invocations` must run exactly `pairs`.
+export const taskListProblems = (taskIds, pairs) => {
+  const got = new Set(taskIds);
+  const want = new Set(pairs.map((p) => `${p.project}:${p.target}`));
+  return { extra: [...got].filter((id) => !want.has(id)), missing: [...want].filter((id) => !got.has(id)) };
+};
+
+// `--parallel` for the calls of a run that starts emulators (resources.mjs deviceParallel).
+export const withParallel = (calls, n) => calls.map((c) => [...c, `--parallel=${n}`]);
 
 // The `{ project, target }` pairs of the dependency closure that a selection needs built first: `taskIds` (`project:target`, as the task graph
 // of the selection's calls names them) minus the selected pairs themselves. A task whose target its project does not define (a configuration
@@ -289,6 +293,29 @@ export const skipText = (skipped) => {
 export const halvesOfDevices = (halves, devices) =>
   devices ? halves.filter((id) => devices.some((d) => id.endsWith(`--${d}`))) : halves;
 
+// The patch sets each device half's record declares (`patchSets`, default emulator): half id -> names. A half several records list gets their union.
+export const setsOfHalves = (projects) => {
+  const sets = new Map();
+  for (const { name, targets, metadata } of projects)
+    for (const rec of metadata?.runtimeAcceptance ?? [])
+      for (const file of rec.files ?? [])
+        for (const leaf of leavesOf(file, targets)) {
+          const id = `${name}:${leaf}`;
+          sets.set(id, [...new Set([...(sets.get(id) ?? []), ...patchSetsOf(rec)])]);
+        }
+  return sets;
+};
+
+// The halves among `halves` that an edit of device patch sets selects: `changed` is `{ <device>: [set names] }`; a half joins when it is of
+// a device in it and its record declares one of that device's changed sets. A half no record names joins (it cannot be told apart).
+export const halvesOfSets = (halves, changed, projects) => {
+  const declared = setsOfHalves(projects);
+  return halves.filter((id) => {
+    const sets = changed[DEVICES.find((d) => id.endsWith(`--${d}`))];
+    return sets?.length && (!declared.has(id) || meetsSets(declared.get(id), sets));
+  });
+};
+
 // Files changed since `base`, as `nx affected --base` sees them: the tracked diff of the working tree against the merge base of `base` and
 // HEAD (commits upstream of the merge base, such as a stale local main, do not count), plus the untracked files unless `untracked` is
 // false (the gate and `test:plan`: an untracked build dir or scratch file must not select device tests). `git`: runs git in `root`.
@@ -322,19 +349,17 @@ const readIfExists = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : 
 export const loadProjects = (root) => {
   const dir = resolve(root, process.env.DIGI_SUBSET_DIR || 'out/runs/test-subset');
   mkdirSync(dir, { recursive: true });
-  const file = resolve(dir, 'graph.json');
+  // One file per call: out/ is shared by the lanes, so a fixed name let a session read the graph another tree had just written.
+  const file = resolve(dir, `graph-${process.pid}.json`);
   const done = spawnSync('node', ['tools/nx/nx.mjs', 'graph', `--file=${file}`], { cwd: root, encoding: 'utf8' });
   if (done.status !== 0) throw new Error(`nx graph failed:\n${done.stderr || done.stdout}`);
-  const nodes = JSON.parse(readFileSync(file, 'utf8')).graph.nodes;
-  return Object.values(nodes).map((n) => ({
-    name: n.name,
-    root: n.data.root,
-    subjects: n.data.implicitDependencies ?? [],
-    targets: Object.keys(n.data.targets ?? {}),
-    targetDeps: Object.fromEntries(Object.entries(n.data.targets ?? {}).map(([t, v]) => [t, v.dependsOn ?? []])),
-    metadata: n.data.metadata,
-    config: n.data.targets ?? {},
-  }));
+  let nodes;
+  try {
+    nodes = JSON.parse(readFileSync(file, 'utf8')).graph.nodes;
+  } finally {
+    rmSync(file, { force: true });
+  }
+  return projectsOfNodes(nodes);
 };
 
 // The `{ project, target }` pairs a selection runs: its tests, the fixed gate projects `affected` selects (a named subset only), the device smoke
@@ -346,13 +371,24 @@ export const selectedPairs = (projects, selection, { base, gate = false, affecte
   // The device smoke set runs whenever `affected` selects a device half.
   // A hub file (imported by more than FAN_OUT_LIMIT device test files) selects the smoke set whatever `affected` says.
   const hubSmoke = (selection.hubs ?? []).length > 0 && !selection.confined;
-  const smoke = base && (hubSmoke || smokeSelected(selection.changed, affected)) ? [DEVICE_SMOKE] : [];
+  // An edit of device patch sets alone (every other changed file is a selection file or documentation) selects the smoke halves by the same
+  // sets rule as other halves; with any other change `affected` decides.
+  const setFiles = selection.deviceSetFiles ?? [];
+  const others = selection.changed.filter((f) => !setFiles.includes(f));
+  const bySets = setFiles.length > 0 && (!others.length || confinedToSelection(others));
+  const smokeBySets = bySets && halvesOfSets(smokeHalves(projects), selection.deviceSets ?? {}, projects).length > 0;
+  const smoke =
+    base && (hubSmoke || (bySets ? smokeBySets : smokeSelected(selection.changed, affected))) ? [DEVICE_SMOKE] : [];
   // Why the smoke set joined, for selection.json: the hub files, or `affected` selecting a device half.
   const smokeWhy = hubSmoke
     ? selection.hubs.map((h) => ({ rule: 'smoke', file: h.file, detail: 'hub' }))
-    : [{ rule: 'smoke', detail: 'affected' }];
+    : [{ rule: 'smoke', detail: bySets ? 'patch sets' : 'affected' }];
   // A changed device file runs every device half `affected` selects of that device; the conformance tasks are those of ownedConformance.
-  const deviceHalvesOf = deviceFiles.length ? halvesOfDevices(deviceHalves(affected), deviceFiles) : [];
+  // A changed device file runs every device half `affected` selects of that device; an edit of patch sets alone runs the halves whose record declares one.
+  const deviceHalvesOf = [
+    ...(deviceFiles.length ? halvesOfDevices(deviceHalves(affected), deviceFiles) : []),
+    ...halvesOfSets(deviceHalves(affected), selection.deviceSets ?? {}, projects),
+  ].filter((id, i, all) => all.indexOf(id) === i);
   const conformance = base ? ownedConformance(affected, projects, selection.changed) : [];
   const idPair = (id) => ({ project: id.slice(0, id.indexOf(':')), target: id.slice(id.indexOf(':') + 1) });
   const pairs = [
@@ -376,7 +412,7 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
       `test:subset: ${ignoredUntracked} untracked file(s) ignored by the gate; a change to untracked inputs needs named targets`,
     );
   const importInputs = testImportInputs(root);
-  const ctx = gateContext(root, base, head ? { head } : {});
+  const ctx = gateContext(root, base, { ...(head ? { head } : {}), projects });
   // A built object whose diff is only provenance selects nothing (gate-context.mjs `provenanceOnly`).
   const { files: selectable, provenanceOnly } = selectableChanges(changedAll, ctx);
   // The changed files that select nothing and why: `{ file, why }`, printed below and written to selection.json.
@@ -385,7 +421,8 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   // A source file that feeds only committed objects, none of which differs from the base, selects none (object-feeds.mjs; sound because
   // `objects-check` runs before this selection and the gate fails when an object changes during the run).
   const candidates = selectable.filter((f) => !f.endsWith('.dko.json') && !isDocumentationFile(f));
-  const gated = objectGated(candidates, feedsOf(root, candidates), new Set(selectable));
+  const feeds = feedsOf(root, candidates);
+  const gated = objectGated(candidates, feeds, new Set(selectable));
   for (const { file, objects } of gated.unchanged)
     console.log(`${file}: feeds only committed objects, unchanged (${objects.length}): selects none`);
   for (const { file, objects } of gated.unchanged)
@@ -394,7 +431,7 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   const changed = selectable.filter((f) => !unchangedFeeds.has(f));
   for (const file of changed.filter(isDocumentationFile)) dropped.push({ file, why: 'documentation' });
   // Runtime source files are decided by their area (runtime-areas.json); the rest by ownership.
-  const area = areaSelection(projects, changed);
+  const area = areaSelection(projects, changed, undefined, { feeds, differs: new Set(selectable) });
   if (area.unclassified.length) {
     console.error(
       `test:subset: runtime file(s) in no area and not host-proven: ${area.unclassified.slice(0, 10).join(' ')}; add them to tools/nx/runtime-areas.json`,
@@ -405,8 +442,10 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
     changed: changed.filter((f) => !area.governed.has(f)),
     closureOf: (projectRoot, file) => closureFiles(importInputs, `${projectRoot}/${file}`),
     portUsers: ctx.portUsers,
+    portWide: ctx.portWide,
     portEntries: ctx.portEntries,
     deviceOf: ctx.deviceOf,
+    deviceSets: ctx.deviceSets,
     projectJsonOf: (file) => ({
       before: gitShow(root, base, file),
       after: head ? gitShow(root, head, file) : readIfExists(resolve(root, file)),
@@ -456,7 +495,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const levelAt = args.indexOf('--level');
   const level = levelAt >= 0 ? args[levelAt + 1] : undefined;
   if (levelAt >= 0) args.splice(levelAt, 2);
-  const run = args.includes('--run');
+  const checkTasks = args.includes('--check-tasks');
+  const run = args.includes('--run') || checkTasks;
   const why = args.includes('--why');
   const gate = args.includes('--gate');
   const at = args.indexOf('--base');
@@ -466,12 +506,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const guardOnly = args.includes('--guard');
   const prebuild = args.includes('--prebuild');
   const excludeDeps = args.includes('--exclude-deps');
-  // Only the overlapped gate owns a process group that can stop all concurrent batches on failure.
-  const overlapDevice = !prebuild && excludeDeps && Boolean(process.send);
   const flags = [
     '--prebuild',
     '--exclude-deps',
     '--run',
+    '--check-tasks',
     '--why',
     '--gate',
     '--wide',
@@ -561,6 +600,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     for (const x of added) console.log(`    rotation ${x}`);
   }
   if (deviceFiles.length) console.log(`  device files: every affected half of ${deviceFiles.join(' ')}`);
+  for (const [dev, sets] of Object.entries(selection.deviceSets ?? {}))
+    console.log(
+      `  device patch sets: ${dev} ${sets.join(' ') || '(none changed)'}: the halves whose record declares them`,
+    );
   if (base)
     console.log(
       `  conformance: ${conformance.length ? conformance.map((id) => id.split(':')[0]).join(' ') : 'none selected'}`,
@@ -634,7 +677,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   let calls = invocations(pairs, projects);
   if (prebuild) {
     // The dependency closure of the selection, built in one go (`--run`) so the overlapped host chain and device chain share finished
-    // outputs instead of both building them (the gate passes --exclude-deps to the device run).
+    // outputs instead of both building them (the device run keeps them in its graph and restores them from cache).
     const ids = [];
     calls.forEach((c, i) => {
       const file = resolve(
@@ -654,47 +697,69 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     calls = invocations(deps, projects);
     console.log(`test:subset: prebuild: ${deps.length} dependency tasks of the selection in ${calls.length} Nx runs`);
     if (!deps.length) process.exit(0);
-  } else if (excludeDeps) {
-    calls = excludingDependencies(
-      invocations(withSmokeHalves(pairs, projects), projects, { largestFirst: overlapDevice }),
+  } else {
+    // The selection `calls` must run, and nothing else: the task list of the calls (dependencies excluded) is compared with it before
+    // any device work starts (a shared target name matching an unselected project would run its tests too).
+    const ran = excludeDeps ? withSmokeHalves(pairs, projects) : pairs;
+    const own = invocations(ran, projects);
+    if (run) {
+      const ids = [];
+      own.forEach((c, i) => {
+        const file = resolve(
+          root,
+          process.env.DIGI_SUBSET_DIR || 'out/runs/test-subset',
+          `tasks-${process.pid}-${i}.json`,
+        );
+        const done = spawnSync('node', ['tools/nx/nx.mjs', ...c, '--excludeTaskDependencies', `--graph=${file}`], {
+          cwd: root,
+          encoding: 'utf8',
+        });
+        if (done.status !== 0) {
+          console.error(`test:subset: nx graph of the selection failed:\n${done.stderr || done.stdout}`);
+          process.exit(1);
+        }
+        ids.push(...Object.keys(JSON.parse(readFileSync(file, 'utf8')).tasks?.tasks ?? {}));
+        rmSync(file, { force: true });
+      });
+      const problems = taskListProblems(ids, ran);
+      if (problems.extra.length || problems.missing.length) {
+        console.error(
+          `test:subset: the Nx task list differs from the selection: ${problems.extra.length} extra (${problems.extra.slice(0, 5).join(', ')}), ` +
+            `${problems.missing.length} missing (${problems.missing.slice(0, 5).join(', ')}); no device work started`,
+        );
+        process.exit(1);
+      }
+      if (checkTasks) {
+        console.log(`test:subset: the Nx task list matches the selection: ${ids.length} tasks, ${ran.length} selected`);
+        process.exit(0);
+      }
+    }
+    calls = withParallel(
+      excludeDeps ? excludingDependencies(own) : own,
+      deviceParallel(budget(workCores(), process.env.DIGI_BUDGET)),
     );
   }
   for (const c of calls) console.log(`test:subset: pnpm nx:pilot ${c.join(' ')}`);
   if (!run) process.exit(0);
-  const parallel = overlapDevice
-    ? Number(
-        process.env.NX_PARALLEL ?? process.env.DIGI_NX_PARALLEL ?? budget(workCores(), process.env.DIGI_BUDGET).nxTasks,
-      )
-    : 1;
-  process.exitCode = await runDeviceBatches(
-    calls,
-    parallel,
-    (call, index, limit) =>
-      new Promise((done) => {
-        const env = { ...process.env };
-        if (limit !== undefined) env.NX_PARALLEL = String(limit);
-        if (index && env.NX_PROFILE) env.NX_PROFILE = env.NX_PROFILE.replace(/\.json$/, `-${index + 1}.json`);
-        const child = spawn(
-          'node',
-          [
-            'tools/nx/remote-cache.mjs',
-            'exec',
-            '--access',
-            'rw',
-            '--',
-            'pnpm',
-            'nx:pilot',
-            ...call,
-            '--output-style=static-failures-only',
-          ],
-          { cwd: root, stdio: 'inherit', env },
-        );
-        child.on('error', (e) => {
-          console.error(`test:subset: ${e.message}`);
-          done(1);
-        });
-        child.on('close', (status) => done(status ?? 1));
-      }),
-    (batchStatus) => process.send({ batchStatus }),
-  );
+  // Every call runs; the first failure's status is the exit, so one failure does not hide the others.
+  let failed = 0;
+  for (const c of calls) {
+    const done = spawnSync(
+      'node',
+      [
+        'tools/nx/remote-cache.mjs',
+        'exec',
+        '--access',
+        'rw',
+        '--',
+        'pnpm',
+        'nx:pilot',
+        ...c,
+        '--output-style=static-failures-only',
+      ],
+      { cwd: root, stdio: 'inherit', env: process.env },
+    );
+    if (done.status !== 0) failed ||= done.status ?? 1;
+  }
+  process.exit(failed);
 }

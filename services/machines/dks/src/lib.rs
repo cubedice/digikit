@@ -12,6 +12,7 @@ pub mod builder;
 pub mod fw;
 #[rustfmt::skip]
 mod gen_exports;
+pub mod glyph;
 mod guard;
 mod hooks;
 pub mod native;
@@ -41,7 +42,7 @@ dkrt_svc_rt::service!(
         ("cf.page.hook.source_turn", hooks::mf_turn_hook),
     ],
     fills = [],
-    patches = [],
+    patches = [("cf.page.hook.sound_param_set.knob", 4, glyph::knob_word)],
     exports = gen_exports::exports(),
     tick = fw::tick
 );
@@ -57,6 +58,7 @@ dkrt_svc_rt::service!(
         ("cf.page.hook.source_turn", hooks::mf_turn_hook),
     ],
     fills = [],
+    patches = [("cf.page.hook.sound_param_set.knob", 4, glyph::knob_word)],
     exports = gen_exports::exports(),
     tick = fw::tick
 );

@@ -30,6 +30,7 @@ import { constants } from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { benchlockCommand } from '../nx/bench-lock.mjs';
 import { retryDecision } from '../nx/retry.mjs';
 import { MODE_CORES, RAMP_MS, budget, idleCores, reserve, workCores } from '../nx/resources.mjs';
 
@@ -38,7 +39,7 @@ import { MODE_CORES, RAMP_MS, budget, idleCores, reserve, workCores } from '../n
 export const PROTOCOL_VERSION = 2;
 
 const UNREADABLE_LOCK_MS = 10 * 60_000;
-const POLL_MS = 500;
+const POLL_MS = 500; // the default; a task may set its own `pollMs`
 const MAX_TAIL = 2_000_000;
 
 const alive = (pid) => {
@@ -503,7 +504,16 @@ export const acquire = async (
     );
   // The last admission decision goes into the ticket, beside the fields other waiters rewrite (overtaken is kept).
   // `keep` leaves an earlier decision in place: a poll that never got the admit lock has no new fact to report.
+  // Each refusal kind is traced once per run of that kind (slots-trace.json event `refuse`, args.kind and args.reason).
+  let lastKind;
+  const traceRefusal = (decision) => {
+    const kind = refusalKind(decision?.reason);
+    if (kind === lastKind) return;
+    lastKind = kind;
+    traceEvent('refuse', Date.now(), Date.now(), { kind, reason: decision.reason });
+  };
   const decide = (decision, { keep = false } = {}) => {
+    traceRefusal(decision);
     if (!live) return;
     try {
       const now = JSON.parse(lockText(ticket));
@@ -521,7 +531,7 @@ export const acquire = async (
       told = true;
       log(`waiting for an emulator slot (${used} of ${slots} in use)`);
     }
-    await sleep(POLL_MS);
+    await sleep(task.pollMs ?? POLL_MS);
   };
   for (;;) {
     if (!tryLock(admit, ADMIT_MAX_MS)) {
@@ -620,14 +630,25 @@ const releaseOwn = (dir) => {
   }
 };
 
+// The kind of an admission refusal, for the trace: why a task waits while the machine looks idle (a serial-looking gate).
+export const refusalKind = (reason = '') => {
+  if (/^all \d+ slots in use/.test(reason)) return 'slots-full';
+  if (reason.startsWith('cores ')) return 'core-budget';
+  if (reason.startsWith('idle ')) return 'idle-reserve';
+  if (/admit lock held/.test(reason)) return 'ramp-lock';
+  if (/higher-priority/.test(reason)) return 'behind-waiter';
+  return 'other';
+};
+
 // One whole line per event in one append: safe with concurrent writers (JSON lines; tools/nx/gate-history.mjs converts).
-const traceEvent = (name, startMs, endMs) => {
+const traceEvent = (name, startMs, endMs, args) => {
   const dir = process.env.DIGI_TRACE_DIR;
   if (!dir) return;
   const tid = process.env.NX_TASK_TARGET_PROJECT
     ? `${process.env.NX_TASK_TARGET_PROJECT}:${process.env.NX_TASK_TARGET_TARGET}`
     : path.basename(process.argv.slice(process.argv.indexOf('--') + 1).join(' ')).slice(0, 80);
   const event = { name, ph: 'X', ts: startMs * 1000, dur: (endMs - startMs) * 1000, pid: 'emulator slots', tid };
+  if (args) event.args = args;
   try {
     fs.mkdirSync(dir, { recursive: true });
     fs.appendFileSync(path.join(dir, 'slots-trace.json'), `${JSON.stringify(event)}\n`);
@@ -722,6 +743,20 @@ const redirect = (main, own) =>
     });
   });
 
+// An emulator run is registered with the build lock in mode 'emulator' (tools/nx/bench-lock.mjs), taken before the emulator slot
+// is asked for: it waits while an exclusive holder (coupled_ab, PGO) exists, so a task that waits holds no emulator slot.
+// Runs this wrapper again under the lock; resolves with its exit status. SIGTERM, SIGINT and SIGHUP go to the whole group.
+const runUnderBenchlock = (command) =>
+  new Promise((resolve) => {
+    const child = spawn(command[0], command.slice(1), { stdio: 'inherit' });
+    for (const signal of FORWARDED) process.on(signal, () => child.kill(signal));
+    child.on('error', (error) => {
+      console.error(`emu-slot: ${error.message}`);
+      resolve(127);
+    });
+    child.on('close', (code, signal) => resolve(code ?? 128 + (constants.signals[signal] ?? 0)));
+  });
+
 export const main = async () => {
   const other = redirectTarget(fileURLToPath(import.meta.url), mainCopy());
   if (other && (await redirect(other, fileURLToPath(import.meta.url)))) return;
@@ -732,6 +767,17 @@ export const main = async () => {
     console.error('usage: node tools/devtools/emu-slot.mjs -- <command...>');
     process.exit(2);
   }
+  const project = process.env.NX_TASK_TARGET_PROJECT;
+  // Only a SHARC task waits for an exclusive bench-lock holder; zero and link tasks run no SHARC (about one core) and go
+  // straight to the core admission below.
+  const locked =
+    taskMode() === 'sharc' &&
+    benchlockCommand('emulator', project ? `emu ${project}:${process.env.NX_TASK_TARGET_TARGET}` : 'emu', [
+      process.execPath,
+      fileURLToPath(import.meta.url),
+      ...argv,
+    ]);
+  if (locked) process.exit(await runUnderBenchlock(locked));
   let child;
   let signalled;
   const forward = (signal) => {
