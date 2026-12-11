@@ -52,7 +52,7 @@ uint16_t tk_prog_chord_name(char name[12], uint8_t step)
         return 0;
     TkRecipe notes = tk_memory_recipe(&voicing);
     tk_trig_chord_name(name, (TkBuild){.type = TK_BUILD_MAJ}, root, &notes);
-    return (uint16_t)(0x8000u | (tk_recipe_classes(&notes) << 4 & 0x7ff0u) | root % 12u);
+    return (uint16_t)(0x8000u | (tk_recipe_classes(&notes) << 4 & 0x7ff0u) | root);
 }
 
 /* What the keys give while LEARN or REC takes notes, drawn where the keys are
@@ -97,7 +97,7 @@ static void draw_keys(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
             }
             /* A minor or diminished degree can have a major one on the next key: keep a gap. */
             x -= out != plain;
-            chosen = chord->build && chord->voicing.count && chord->root % 12u == note;
+            chosen = chord->build && chord->voicing.count && chord->root == note;
         }
         *out = 0;
         /* Centred on the key, but kept inside the page at its edges. */
@@ -195,7 +195,7 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
          * a stock knob's does. EXT and VOIC have none on a chord that no TYPE gives. */
         static const char *const captions[] = {"ROOT", "TYPE", "EXT", "VOIC"};
         char root[5];
-        *tk_trig_pitch_class_name(root, edit->root % 12u) = 0;
+        *tk_trig_pitch_class_name(root, edit->root) = 0;
         const char *const values[] = {
             root,
             edit->build ? tk_trig_chord_types[edit->shape.type] : "USER",

@@ -117,7 +117,7 @@ static uint8_t progression_pitch(uint8_t pitch, const TkPatternChord *chord)
 {
     if (!chord)
         return pitch;
-    unsigned root = 12u * (pitch / 12u) + chord->root % 12u;
+    unsigned root = 12u * (pitch / 12u) + chord->root;
     return (uint8_t)(root <= 127u ? root : root - 12u);
 }
 
@@ -139,7 +139,7 @@ static uint8_t progression_tone(uint8_t pitch, const TkPatternChord *chord)
         return pitch;
     unsigned degree = pitch % 12u;
     unsigned tone =
-        12u * (pitch / 12u) + chord->root % 12u + 12u * (degree / count) + offsets[degree % count];
+        12u * (pitch / 12u) + chord->root + 12u * (degree / count) + offsets[degree % count];
     while (tone > 127u)
         tone -= 12u;
     return (uint8_t)tone;
@@ -525,7 +525,7 @@ static void update_progression(TkTrack *t, const TkPatternChord *chord)
     } else {
         TkChordMemory voicing =
             progression_memory(chord, t->live.params.voicing, t->progression_mode);
-        tk_revoice_progression(&t->live, chord ? chord->root % 12u : 12u, &voicing);
+        tk_revoice_progression(&t->live, chord ? chord->root : 12u, &voicing);
     }
     if (t->backend.live_native && t->live.key_count)
         sync_live_shadow(t);
@@ -937,7 +937,7 @@ uint16_t tk_service_fold_chord(uint8_t track, uint8_t step, uint8_t *root)
     const TkPatternChord *chord =
         step < TK_STEPS ? tk_pattern_chord_at(editing, step) : current_chord(TK_STEPS);
     if (chord)
-        *root = chord->root % 12u;
+        *root = chord->root;
     return chord_classes(chord);
 }
 
@@ -957,7 +957,7 @@ uint16_t tk_service_fold_notes(uint8_t track, uint8_t step, uint8_t *tonic)
             *tonic = (uint8_t)((key - 1u) % 12u);
             return tk_build_scale(key) | chord_classes(chord);
         }
-        *tonic = chord->root % 12u;
+        *tonic = chord->root;
         return chord_classes(chord);
     }
     const TkTrack *t = &tracks[track];
@@ -1730,12 +1730,6 @@ bool tk_trig_progression_fill(uint8_t track, uint8_t every)
 static TkPatternChord progression_clip[TK_PATTERN_CHORDS];
 static uint8_t progression_clip_count;
 
-static bool chord_fits(uint8_t root, const TkChordMemory *voicing)
-{
-    return voicing->count && root + voicing->intervals[0] >= 0 &&
-           root + voicing->intervals[voicing->count - 1u] <= 127;
-}
-
 int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount)
 {
     if (!editing || step >= TK_STEPS || editing->chord_count > TK_PATTERN_CHORDS)
@@ -1774,14 +1768,8 @@ int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount)
     case TK_PROG_TRANSPOSE:
         for (uint8_t i = 0; i < count; ++i) {
             /* Round the twelve notes: a chord has no octave, the tracks that play it give one. */
-            int stored = editing->chords[i].root;
-            int root = stored - stored % 12 + ((stored % 12 + amount) % 12 + 12) % 12;
-            if (root >= 12 && !chord_fits((uint8_t)root, &editing->chords[i].voicing))
-                root -= 12;
-            if (root < 0 || root > 127 || !chord_fits((uint8_t)root, &editing->chords[i].voicing))
-                return -1;
             next[changes] = editing->chords[i];
-            next[changes++].root = (uint8_t)root;
+            next[changes++].root = (uint8_t)(((editing->chords[i].root + amount) % 12 + 12) % 12);
         }
         break;
     case TK_PROG_NUDGE: {
@@ -2272,19 +2260,15 @@ bool tk_notes_audition(const TkNotesDraft *draft, const TkRecipe *recipe, const 
     return audition(draft, recipe, root, NULL);
 }
 
-bool tk_trig_progression_audition(uint8_t track, uint8_t root, const TkChordMemory *voicing)
+bool tk_trig_progression_audition(uint8_t track, uint8_t pitch, const TkPatternChord *chord)
 {
     if (!tk_trig_ready(track))
         return false;
     TkTrackConfig config = track_settings(track);
-    const TkPatternChord chord = {.root = root, .voicing = *voicing};
-#ifdef __m68k__
-    root = tk_chord_view_root_base(track);
-#endif
     if (tk_chord_follows(config.params.chord))
-        root = follow_pitch(&config.params, root);
-    TkRecipe recipe = progression_recipe(&chord, config.params.voicing, &root);
+        pitch = follow_pitch(&config.params, pitch);
+    TkRecipe recipe = progression_recipe(chord, config.params.voicing, &pitch);
     TkNotesDraft draft = {.track = track, .edit_generation = edit_generation, .open = true};
-    TkSeedNote note = {.pitch = root, .velocity = 100};
+    TkSeedNote note = {.pitch = pitch, .velocity = 100};
     return audition(&draft, &recipe, &note, &config.params);
 }

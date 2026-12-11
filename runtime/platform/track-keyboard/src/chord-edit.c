@@ -15,36 +15,22 @@ static TkChordMemory recipe_notes(const TkRecipe *recipe)
     return notes;
 }
 
-/* A pattern chord is a root note and a voicing: each track gives the octave it
- * sounds in. The stored octave only has to hold every note of the voicing in the
- * MIDI range, so a root out of range moves by octaves and keeps its note. */
-static void set_root(TkChordEdit *edit, int root)
+/* The root `steps` notes on, round the twelve notes or the notes of `scale`. */
+static uint8_t root_step(uint8_t root, int steps, uint16_t scale)
 {
-    int low = 0, high = 127;
-    if (edit->voicing.count) {
-        int first = edit->voicing.intervals[0];
-        int last = edit->voicing.intervals[edit->voicing.count - 1u];
-        if (first < 0)
-            low = -first;
-        if (last > 0)
-            high -= last;
-    }
-    while (root > high && root - 12 >= low)
-        root -= 12;
-    while (root < low && root + 12 <= high)
-        root += 12;
-    edit->root = (uint8_t)tk_clamp(root, low, high);
-}
-
-/* The root `steps` notes on, round the twelve notes or the notes of `scale`, in its octave. */
-static int root_step(int root, int steps, uint16_t scale)
-{
-    int note = root % 12, direction = steps < 0 ? -1 : 1;
+    int note = root, direction = steps < 0 ? -1 : 1;
     for (int n = steps < 0 ? -steps : steps; n; --n)
         do
             note = (note + direction + 12) % 12;
         while (!(scale & (1u << note)));
-    return root - root % 12 + note;
+    return (uint8_t)note;
+}
+
+/* The chord is no longer the notes that keys were building. */
+static void settle(TkChordEdit *edit)
+{
+    edit->played = 0;
+    edit->lone = false;
 }
 
 static bool diatonic(const TkChordEdit *edit)
@@ -68,13 +54,12 @@ static void build(TkChordEdit *edit)
     if (diatonic(edit)) {
         /* AUTO takes its quality from the scale degree, so the root stays in the key. */
         uint16_t scale = tk_build_scale(edit->shape.key);
-        while (edit->root < 127 && !(scale & (1u << (edit->root % 12u))))
-            ++edit->root;
-        base = (uint8_t)(60u + edit->root % 12u);
+        for (unsigned n = 0; n < 12u && !(scale & (1u << edit->root)); ++n)
+            edit->root = (uint8_t)((edit->root + 1u) % 12u);
+        base = (uint8_t)(60u + edit->root);
     }
     TkRecipe notes = tk_build_chord(edit->shape, base, TK_BUILD_NOTES);
     edit->voicing = recipe_notes(&notes);
-    set_root(edit, edit->root);
 }
 
 void tk_chord_edit_open(TkChordEdit *edit)
@@ -114,29 +99,31 @@ void tk_chord_edit_recognise(TkChordEdit *edit)
 
 void tk_chord_edit_take(TkChordEdit *edit, uint8_t root, const TkChordMemory *voicing)
 {
-    edit->root = root;
+    settle(edit);
+    edit->root = (uint8_t)(root % 12u);
     edit->voicing = *voicing;
     tk_chord_edit_recognise(edit);
 }
 
-void tk_chord_edit_capture(TkChordEdit *edit, uint8_t root, const TkRecipe *voiced)
+void tk_chord_edit_capture(TkChordEdit *edit, uint8_t pitch, const TkRecipe *voiced)
 {
     TkChordMemory notes = recipe_notes(voiced);
-    tk_chord_edit_take(edit, root, &notes);
+    tk_chord_edit_take(edit, pitch, &notes);
 }
 
-void tk_chord_edit_default(TkChordEdit *edit, uint8_t base)
+void tk_chord_edit_default(TkChordEdit *edit)
 {
     uint8_t key = edit->key;
+    settle(edit);
     edit->shape = (TkBuild){.type = key ? TK_BUILD_AUTO : TK_BUILD_MAJ, .key = key};
-    edit->root = (uint8_t)(base + (key ? (key - 1u) % 12u : 0u));
+    edit->root = (uint8_t)(key ? (key - 1u) % 12u : 0u);
     build(edit);
 }
 
 void tk_chord_edit_voicing(TkChordEdit *edit, const TkChordMemory *notes)
 {
+    settle(edit);
     edit->voicing = *notes;
-    set_root(edit, edit->root);
     edit->build = false;
 }
 
@@ -153,11 +140,12 @@ bool tk_chord_edit_turn(TkChordEdit *edit, enum TkChordEditControl control, int 
         if (diatonic(edit)) {
             uint16_t scale = tk_build_scale(edit->shape.key);
             if (scale & 0xfffu)
-                edit->root = (uint8_t)root_step(edit->root, steps, scale & 0xfffu);
+                edit->root = root_step(edit->root, steps, scale & 0xfffu);
             build(edit);
         } else {
-            set_root(edit, root_step(edit->root, steps, 0xfffu));
+            edit->root = root_step(edit->root, steps, 0xfffu);
         }
+        settle(edit);
         return true;
     case TK_CHORD_EDIT_TYPE:
         edit->shape.type = (uint8_t)tk_clamp(
@@ -179,12 +167,14 @@ bool tk_chord_edit_turn(TkChordEdit *edit, enum TkChordEditControl control, int 
     default:
         return false;
     }
+    settle(edit);
     build(edit);
     return true;
 }
 
 /* Notes arrive in finger order. Keep their pitches and name the chord from the
- * lowest note that spells a builder chord, or from the lowest note. */
+ * lowest note that spells a builder chord, or from the lowest note: the notes are
+ * then counted from that one. */
 static void find_root(TkChordEdit *edit)
 {
     TkChordMemory *voicing = &edit->voicing;
@@ -204,9 +194,8 @@ static void find_root(TkChordEdit *edit)
             }
     }
     int shift = voicing->count ? voicing->intervals[found ? found - 1u : 0] : 0;
-    if (!shift)
-        return;
-    edit->root = (uint8_t)(edit->root + shift);
+    edit->played = (uint8_t)(edit->played + shift);
+    edit->root = (uint8_t)((edit->played - 1u) % 12u);
     for (uint8_t i = 0; i < voicing->count; ++i)
         voicing->intervals[i] = (int8_t)(voicing->intervals[i] - shift);
 }
@@ -214,14 +203,11 @@ static void find_root(TkChordEdit *edit)
 enum TkChordEditNote tk_chord_edit_note(TkChordEdit *edit, uint8_t pitch, bool first)
 {
     TkChordMemory *notes = &edit->voicing;
-    if (first) {
-        *notes = (TkChordMemory){0};
-        edit->lone = 0;
-    }
-    if (!notes->count) {
+    if (first || !edit->played) {
         /* One key builds a chord on that root, as in the chord builder. */
-        edit->lone = (uint8_t)(pitch + 1u);
-        edit->root = pitch;
+        edit->played = (uint8_t)(pitch + 1u);
+        edit->lone = true;
+        edit->root = (uint8_t)(pitch % 12u);
         edit->shape.type = key_type(edit);
         edit->shape.key = edit->key;
         build(edit);
@@ -229,11 +215,11 @@ enum TkChordEditNote tk_chord_edit_note(TkChordEdit *edit, uint8_t pitch, bool f
     }
     if (edit->lone) {
         /* A second key: the chord is the played notes themselves. */
-        edit->root = (uint8_t)(edit->lone - 1u);
+        edit->root = (uint8_t)((edit->played - 1u) % 12u);
         *notes = (TkChordMemory){.count = 1};
-        edit->lone = 0;
+        edit->lone = false;
     }
-    int interval = (int)pitch - edit->root;
+    int interval = (int)pitch - (edit->played - 1);
     uint8_t i = 0;
     while (i < notes->count && notes->intervals[i] < interval)
         ++i;
@@ -255,7 +241,7 @@ bool tk_chord_edit_latch(TkChordEdit *edit, uint8_t type)
     edit->type = edit->type == type ? 0 : type;
     if (!edit->lone)
         return false;
-    edit->root = (uint8_t)(edit->lone - 1u);
+    edit->root = (uint8_t)((edit->played - 1u) % 12u);
     edit->shape.type = key_type(edit);
     build(edit);
     return true;
@@ -263,7 +249,8 @@ bool tk_chord_edit_latch(TkChordEdit *edit, uint8_t type)
 
 void tk_chord_edit_listen(TkChordEdit *edit)
 {
-    edit->lone = edit->type = 0;
+    settle(edit);
+    edit->type = 0;
 }
 
 uint8_t tk_chord_edit_shown_type(const TkChordEdit *edit)

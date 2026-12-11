@@ -569,7 +569,7 @@ int tk_progression_fill_track(uint32_t pattern, uint8_t track, const TkPattern *
             continue;
         if (count == FILLS)
             return TK_PROG_FILL_UNAVAILABLE;
-        unsigned pitch = octave + (level ? progression->chords[0].root : chord->root) % 12u;
+        unsigned pitch = octave + (level ? progression->chords[0].root : chord->root);
         fill[count].grid = (TkCaptureGrid){.step = step, .micro = 0};
         fill[count].pitch = pitch >= 128u ? pitch - 12u : pitch;
         fill[count].pulses = end * master_pulses - start;

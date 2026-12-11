@@ -260,12 +260,8 @@ const TkPatternChord *tk_pattern_chord_exact(const TkPattern *p, uint8_t step)
 static bool valid_chord(const TkPatternChord *chord)
 {
     const TkChordMemory *voicing = &chord->voicing;
-    if (chord->step >= TK_STEPS || chord->root > 127 || !voicing->count ||
-        !tk_valid_memory(voicing))
-        return false;
-    /* Sorted intervals let the two endpoints bound the entire voicing. */
-    return chord->root + voicing->intervals[0] >= 0 &&
-           chord->root + voicing->intervals[voicing->count - 1u] <= 127;
+    return chord->step < TK_STEPS && chord->root < 12u && voicing->count &&
+           tk_valid_memory(voicing);
 }
 
 bool tk_pattern_set_chord(TkPattern *p, uint8_t step, uint8_t root, const TkChordMemory *voicing)
@@ -511,11 +507,28 @@ static bool encode_step(const TkTrackConfig *base, const TkPatternStep *step, ui
     return true;
 }
 
+/* The root's byte is a MIDI pitch, of which only the note counts: records from before the
+ * root lost its octave hold any. Those builds read a chord only if every note of its voicing
+ * is a MIDI pitch from that byte, so it is written in an octave where they are: that of
+ * middle C, or the nearest one. */
+static uint8_t root_byte(const TkPatternChord *chord)
+{
+    const TkChordMemory *voicing = &chord->voicing;
+    int root = 60 + chord->root;
+    if (!voicing->count)
+        return (uint8_t)root;
+    while (root >= 12 && root + voicing->intervals[voicing->count - 1u] > 127)
+        root -= 12;
+    while (root + 12 <= 127 && root + voicing->intervals[0] < 0)
+        root += 12;
+    return (uint8_t)root;
+}
+
 static void encode_chord(const TkPatternChord *chord, uint8_t *bytes)
 {
     memset(bytes, 0, TK_PATTERN_CHORD_BYTES);
     bytes[0] = chord->step;
-    bytes[1] = chord->root;
+    bytes[1] = root_byte(chord);
     bytes[2] = chord->voicing.count;
     for (uint8_t i = 0; i < chord->voicing.count; ++i)
         bytes[3 + i] = (uint8_t)(chord->voicing.intervals[i] + 127);
@@ -663,9 +676,10 @@ static void read_step(TkPatternStep *step, const uint8_t *bytes)
 static bool decode_chord(TkPatternChord *chord, const uint8_t *bytes)
 {
     uint8_t count = bytes[2];
-    if (!count || count > TK_BUILD_NOTES)
+    if (!count || count > TK_BUILD_NOTES || bytes[1] > 127)
         return false;
-    *chord = (TkPatternChord){.step = bytes[0], .root = bytes[1], .voicing.count = count};
+    *chord = (TkPatternChord){
+        .step = bytes[0], .root = (uint8_t)(bytes[1] % 12u), .voicing.count = count};
     for (uint8_t i = 0; i < TK_BUILD_NOTES; ++i) {
         uint8_t interval = bytes[3 + i];
         if (i < count) {

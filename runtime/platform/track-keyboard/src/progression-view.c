@@ -101,7 +101,7 @@ static void progression_select(uint8_t step)
     if (progression.saved || tk_trig_progression_read(step, false, &root, &voicing))
         tk_chord_edit_take(chord, root, &voicing);
     else
-        tk_chord_edit_default(chord, tk_chord_view_root_base(progression.track));
+        tk_chord_edit_default(chord);
 }
 
 /* Leaving a step keeps its edited chord. NO closes the editor without saving. */
@@ -434,8 +434,11 @@ static bool progression_key(uint8_t *view, uint32_t key, uint32_t flags)
     } else if (key == KEY_RIGHT && progression.step + 1u < TK_STEPS) {
         progression_move((uint8_t)(progression.step + 1u));
     } else if (key == FIRST_ENCODER_KEY) {
+        /* As a trig in the octave of the track's keys plays it. */
+        const TkPatternChord sounds = {.root = chord->root, .voicing = chord->voicing};
+        uint8_t pitch = tk_chord_view_root_base(progression.track);
         if (!chord->voicing.count ||
-            !tk_trig_progression_audition(progression.track, chord->root, &chord->voicing))
+            !tk_trig_progression_audition(progression.track, pitch, &sounds))
             notice("AUDITION UNAVAILABLE");
     } else if (key == FIRST_ENCODER_KEY + 4) {
         progression_learn();

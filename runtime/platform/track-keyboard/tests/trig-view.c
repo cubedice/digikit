@@ -53,6 +53,7 @@ static TkParams config;
 static TkBuild build = {.type = TK_BUILD_MAJ};
 static int build_root = -1;
 static TkPatternChord anchors[TK_STEPS], audition;
+static uint8_t audition_pitch;
 static unsigned fills;
 static uint8_t track_key;
 static int playing_now = -1;
@@ -470,7 +471,8 @@ bool tk_trig_progression_read(uint8_t step, bool exact, uint8_t *root, TkChordMe
 
 bool tk_trig_progression_write(uint8_t step, uint8_t root, const TkChordMemory *voicing)
 {
-    assert(step < TK_STEPS);
+    /* a chord's root is a note, with no octave */
+    assert(step < TK_STEPS && (!voicing || root < 12));
     anchors[step] = (TkPatternChord){.step = step, .root = root};
     if (voicing)
         anchors[step].voicing = *voicing;
@@ -486,10 +488,11 @@ bool tk_trig_progression_memory(uint8_t track, uint8_t slot, TkChordMemory *out)
     return true;
 }
 
-bool tk_trig_progression_audition(uint8_t track, uint8_t root, const TkChordMemory *voicing)
+bool tk_trig_progression_audition(uint8_t track, uint8_t pitch, const TkPatternChord *chord)
 {
     assert(track == 0);
-    audition = (TkPatternChord){.root = root, .voicing = *voicing};
+    audition_pitch = pitch;
+    audition = *chord;
     return true;
 }
 
@@ -686,12 +689,14 @@ static void progression_controls_use_the_pattern_grid(void)
     assert(tk_prog_view_note(0, 64) && tk_prog_view_note(0, 60));
     assert(tk_prog_view_note(0, 67) && tk_prog_view_note(0, 71) && tk_prog_view_note(0, 64));
     assert(key(41, 1) && key(41, 16));
-    /* played E C G B: the chord keeps its pitches and is named from its root C */
-    assert(audition.root == 60 && audition.voicing.count == 4);
+    /* played E C G B: the chord keeps its pitches and is named from its root C; A plays it
+     * in the octave of the track's keys */
+    assert(audition.root == 0 && audition.voicing.count == 4);
+    assert(audition_pitch == tk_chord_view_root_base(0));
     assert(!memcmp(audition.voicing.intervals, (int8_t[]){0, 4, 7, 11}, 4));
     /* FILL saves the edited chord first */
     assert(key(48, 1) && key(48, 16) && fills == 1);
-    assert(anchors[18].root == 60 && anchors[18].voicing.count == 4);
+    assert(anchors[18].root == 0 && anchors[18].voicing.count == 4);
     assert(key(10, 1) && key(10, 16) && !tk_prog_view_learning(0));
     assert(key(48, 1) && key(48, 16) && fills == 2);
     tk_trig_draw(view, bitmap);
@@ -716,19 +721,19 @@ static void clear_anchors(void)
 static void progression_edits_are_kept_and_saved_chords_reopen_as_built(void)
 {
     clear_anchors();
-    anchors[4] = (TkPatternChord){.step = 4, .root = 62, .voicing = {4, {0, 3, 7, 10}}};
+    anchors[4] = (TkPatternChord){.step = 4, .root = 2, .voicing = {4, {0, 3, 7, 10}}};
     assert(key(42, 1) && key(42, 16) && tk_prog_view_pad(4) && tk_prog_view_step() == 4);
     /* Dm7 reopens as MIN with a seventh: EXT goes on to the major seventh */
     assert(turn(3, 4));
     assert(anchors[4].voicing.intervals[3] == 10);
     /* leaving the step keeps the edit */
     assert(tk_prog_view_pad(5) && tk_prog_view_step() == 5);
-    assert(anchors[4].root == 62 &&
+    assert(anchors[4].root == 2 &&
            !memcmp(anchors[4].voicing.intervals, (int8_t[]){0, 3, 7, 11}, 4));
     /* an untouched step is not saved by leaving it */
     assert(tk_prog_view_pad(6) && !anchors[5].voicing.count);
     /* a voicing no builder shape gives stays a user chord: EXT leaves it alone */
-    anchors[8] = (TkPatternChord){.step = 8, .root = 60, .voicing = {3, {0, 5, 10}}};
+    anchors[8] = (TkPatternChord){.step = 8, .root = 0, .voicing = {3, {0, 5, 10}}};
     assert(tk_prog_view_pad(8) && turn(3, 4) && tk_prog_view_pad(9));
     assert(!memcmp(anchors[8].voicing.intervals, (int8_t[]){0, 5, 10}, 3));
     /* NO closes without saving */
@@ -743,13 +748,13 @@ static void progression_roots_walk_the_track_key(void)
     assert(key(42, 1) && key(42, 16) && tk_prog_view_step() == 0);
     /* the first chord starts on the tonic; ROOT walks the scale with each degree's quality */
     assert(turn(1, 4) && tk_prog_view_pad(4));
-    assert(anchors[0].root == 62 && !memcmp(anchors[0].voicing.intervals, (int8_t[]){0, 3, 7}, 3));
+    assert(anchors[0].root == 2 && !memcmp(anchors[0].voicing.intervals, (int8_t[]){0, 3, 7}, 3));
     /* a new step starts from the chord in effect and goes on in the key */
     assert(turn(1, 8) && tk_prog_view_pad(8));
-    assert(anchors[4].root == 65 && !memcmp(anchors[4].voicing.intervals, (int8_t[]){0, 4, 7}, 3));
+    assert(anchors[4].root == 5 && !memcmp(anchors[4].voicing.intervals, (int8_t[]){0, 4, 7}, 3));
     /* a saved chord is transposed by ROOT, not requalified */
     assert(tk_prog_view_pad(4) && turn(1, 4) && tk_prog_view_pad(8));
-    assert(anchors[4].root == 66 && !memcmp(anchors[4].voicing.intervals, (int8_t[]){0, 4, 7}, 3));
+    assert(anchors[4].root == 6 && !memcmp(anchors[4].voicing.intervals, (int8_t[]){0, 4, 7}, 3));
     /* a chord has no octave: the editor shows its notes on one octave of keys, and ROOT
      * goes round them */
     assert(tk_prog_view_pad(4));
@@ -757,14 +762,13 @@ static void progression_roots_walk_the_track_key(void)
     tk_trig_draw(view, bitmap);
     assert(!strcmp(chords_name, "F#") && chords_octave);
     assert(chords_keys == (1u << 6 | 1u << 10 | 1u << 1));
-    assert(turn(1, 24) && tk_prog_view_pad(8) && anchors[4].root == 60);
-    assert(tk_prog_view_pad(4) && turn(1, -4) && tk_prog_view_pad(8) && anchors[4].root == 71);
+    assert(turn(1, 24) && tk_prog_view_pad(8) && anchors[4].root == 0);
+    assert(tk_prog_view_pad(4) && turn(1, -4) && tk_prog_view_pad(8) && anchors[4].root == 11);
     /* in the key too: up from B is C, down from C is B */
     assert(tk_prog_view_pad(12) && turn(1, 4) && tk_prog_view_pad(8));
-    assert(anchors[12].root % 12 == 0 &&
-           !memcmp(anchors[12].voicing.intervals, (int8_t[]){0, 4, 7}, 3));
+    assert(anchors[12].root == 0 && !memcmp(anchors[12].voicing.intervals, (int8_t[]){0, 4, 7}, 3));
     assert(tk_prog_view_pad(13) && turn(1, -4) && tk_prog_view_pad(8));
-    assert(anchors[13].root % 12 == 11 &&
+    assert(anchors[13].root == 11 &&
            !memcmp(anchors[13].voicing.intervals, (int8_t[]){0, 3, 6}, 3));
     track_key = 0;
     clear_anchors();
@@ -778,24 +782,23 @@ static void progression_records_played_chords_on_the_grid(void)
     /* a chord played a step early lands on the beat */
     playing_now = 16 << 8 | 3;
     assert(tk_prog_view_note(0, 64) && tk_prog_view_note(0, 60) && tk_prog_view_note(0, 67));
-    assert(tk_prog_view_step() == 4 && anchors[4].root == 60);
+    assert(tk_prog_view_step() == 4 && anchors[4].root == 0);
     assert(anchors[4].voicing.count == 3 &&
            !memcmp(anchors[4].voicing.intervals, (int8_t[]){0, 4, 7}, 3));
     /* before the end of the pattern it belongs to the first step; C E A is named A minor and keeps its voicing */
     blocks += 600;
     playing_now = 16 << 8 | 15;
     assert(tk_prog_view_pad(9) && tk_prog_view_pad(0) && tk_prog_view_pad(4));
-    assert(anchors[0].root == 69 &&
-           !memcmp(anchors[0].voicing.intervals, (int8_t[]){-9, -5, 0}, 3));
+    assert(anchors[0].root == 9 && !memcmp(anchors[0].voicing.intervals, (int8_t[]){-9, -5, 0}, 3));
     /* a later chord on the same step replaces it; one key builds a major chord, as the chord builder without a KEY */
     blocks += 600;
     playing_now = 16 << 8;
-    assert(tk_prog_view_note(0, 65) && anchors[0].root == 65 && anchors[0].voicing.count == 3);
+    assert(tk_prog_view_note(0, 65) && anchors[0].root == 5 && anchors[0].voicing.count == 3);
     /* a finer grid, then REC off returns the pads to the steps */
     assert(turn(7, -8));
     blocks += 600;
     playing_now = 16 << 8 | 3;
-    assert(tk_prog_view_note(0, 62) && tk_prog_view_step() == 3 && anchors[3].root == 62);
+    assert(tk_prog_view_note(0, 62) && tk_prog_view_step() == 3 && anchors[3].root == 2);
     assert(turn(7, 8));
     assert(key(47, 1) && key(47, 16) && !tk_prog_view_recording(0));
     assert(tk_prog_view_pad(2) && tk_prog_view_step() == 2);
@@ -845,24 +848,24 @@ static void progression_keys_choose_chords_of_the_key(void)
     assert(tk_prog_view_pad(17) && tk_prog_view_learning(0));
     assert(tk_prog_view_note(0, 62) && tk_prog_view_note(0, 62 | 0x80));
     assert(key(10, 1) && key(10, 16));
-    assert(anchors[0].root == 62 && anchors[0].voicing.count == 3);
+    assert(anchors[0].root == 2 && anchors[0].voicing.count == 3);
     assert(anchors[0].voicing.intervals[1] == 3 && anchors[0].voicing.intervals[2] == 7);
     /* the next key replaces it; a key outside the scale takes the next degree up */
     assert(key(45, 1) && key(45, 16));
     assert(tk_prog_view_note(0, 66) && tk_prog_view_note(0, 66 | 0x80));
     assert(key(10, 1) && key(10, 16));
-    assert(anchors[0].root == 67 && anchors[0].voicing.intervals[1] == 4);
+    assert(anchors[0].root == 7 && anchors[0].voicing.intervals[1] == 4);
     /* keys held together are the chord itself */
     assert(key(45, 1) && key(45, 16));
     assert(tk_prog_view_note(0, 60) && tk_prog_view_note(0, 65) && tk_prog_view_note(0, 67));
     assert(tk_prog_view_note(0, 60 | 0x80) && tk_prog_view_note(0, 65 | 0x80));
     assert(tk_prog_view_note(0, 67 | 0x80) && key(10, 1) && key(10, 16));
-    assert(anchors[0].root == 60 && anchors[0].voicing.count == 3);
+    assert(anchors[0].root == 0 && anchors[0].voicing.count == 3);
     assert(anchors[0].voicing.intervals[1] == 5 && anchors[0].voicing.intervals[2] == 7);
     /* while recording, one key per change writes a diatonic progression */
     playing_now = (32 << 8) | 8;
     assert(key(47, 1) && key(47, 16) && tk_prog_view_recording(0));
-    assert(tk_prog_view_note(0, 65) && anchors[8].root == 65 && anchors[8].voicing.count == 3);
+    assert(tk_prog_view_note(0, 65) && anchors[8].root == 5 && anchors[8].voicing.count == 3);
     assert(anchors[8].voicing.intervals[1] == 4 && tk_prog_view_note(0, 65 | 0x80));
     assert(key(47, 1) && key(47, 16) && key(12, 1) && key(12, 16));
     playing_now = -1;
@@ -873,9 +876,9 @@ static void progression_keys_choose_chords_of_the_key(void)
 static void progression_list_and_whole_edits(void)
 {
     clear_anchors();
-    anchors[0] = (TkPatternChord){.step = 0, .root = 60, .voicing = {3, {0, 4, 7}}};
-    anchors[8] = (TkPatternChord){.step = 8, .root = 65, .voicing = {3, {0, 4, 7}}};
-    anchors[24] = (TkPatternChord){.step = 24, .root = 67, .voicing = {3, {0, 4, 7}}};
+    anchors[0] = (TkPatternChord){.step = 0, .root = 0, .voicing = {3, {0, 4, 7}}};
+    anchors[8] = (TkPatternChord){.step = 8, .root = 5, .voicing = {3, {0, 4, 7}}};
+    anchors[24] = (TkPatternChord){.step = 24, .root = 7, .voicing = {3, {0, 4, 7}}};
     assert(key(42, 1) && key(42, 16) && tk_prog_view_step() == 0);
     /* B shows every change; LEFT and RIGHT then step from change to change */
     assert(key(42, 1) && key(42, 16));
@@ -887,8 +890,7 @@ static void progression_list_and_whole_edits(void)
     assert(key(42, 1) && key(42, 16));
     /* FUNC + RIGHT moves the chord under the cursor, and the cursor with it */
     assert(key(15, 3) && key(15, 16) && tk_prog_view_step() == 9);
-    assert(anchors[9].root == 65 && !anchors[8].voicing.count &&
-           !strcmp(last_toast, "CHORD MOVED"));
+    assert(anchors[9].root == 5 && !anchors[8].voicing.count && !strcmp(last_toast, "CHORD MOVED"));
     /* an empty step has nothing to move */
     assert(tk_prog_view_pad(12) && key(13, 3) && key(13, 16) && !strcmp(last_toast, "NO ROOM"));
     /* UP and DOWN transpose every chord; with FUNC they move every chord by the record grid */
@@ -910,7 +912,7 @@ static void progression_list_and_whole_edits(void)
 static void progression_page_has_the_stock_cells(void)
 {
     clear_anchors();
-    anchors[0] = (TkPatternChord){.step = 0, .root = 62, .voicing = {3, {0, 3, 7}}};
+    anchors[0] = (TkPatternChord){.step = 0, .root = 2, .voicing = {3, {0, 3, 7}}};
     assert(key(42, 1) && key(42, 16) && tk_prog_view_step() == 0);
     tk_trig_draw(view, bitmap);
     /* the top row is the chord: its notes on the keys, its name and its step, over the captions */
@@ -951,7 +953,7 @@ static void progression_page_has_the_stock_cells(void)
     assert(key(12, 1) && key(12, 16));
     /* a long chord name leaves no room on that line for the notes */
     clear_anchors();
-    anchors[0] = (TkPatternChord){.step = 0, .root = 61, .voicing = {4, {0, 5, 7, 11}}};
+    anchors[0] = (TkPatternChord){.step = 0, .root = 1, .voicing = {4, {0, 5, 7, 11}}};
     assert(key(42, 1) && key(42, 16) && key(47, 1) && key(47, 16));
     tk_trig_draw(view, bitmap);
     assert(!chords_notes[0] && !strcmp(chords_place, "S1 C#susmaj7"));

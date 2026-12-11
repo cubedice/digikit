@@ -764,6 +764,16 @@ static void copy_track_attachment(void)
     assert(tk_pattern_seed(&target, 2, 0));
 }
 
+/* Give an edited pattern record its checksum again. */
+static void pattern_rehash(uint8_t *bytes, size_t size)
+{
+    uint32_t hash = 2166136261u;
+    for (size_t i = 12; i < size; ++i)
+        hash = (hash ^ bytes[i]) * 16777619u;
+    for (unsigned i = 0; i < 4; ++i)
+        bytes[8 + i] = (uint8_t)(hash >> (24 - 8 * i));
+}
+
 static void pattern_progression_roundtrip(void)
 {
     static TkPattern source, destination;
@@ -774,11 +784,11 @@ static void pattern_progression_roundtrip(void)
     tk_pattern_init(&source);
     tk_pattern_init(&destination);
     source.tracks[4].params.chord = TK_CHORD_PROG;
-    assert(tk_pattern_set_chord(&source, 24, 67, &inversion));
-    assert(tk_pattern_set_chord(&source, 8, 62, &minor_seventh));
+    assert(tk_pattern_set_chord(&source, 24, 7, &inversion));
+    assert(tk_pattern_set_chord(&source, 8, 2, &minor_seventh));
     assert(!tk_pattern_chord_at(&source, 7));
     assert(!tk_pattern_chord_exact(&source, 23));
-    assert(tk_pattern_chord_exact(&source, 8)->root == 62);
+    assert(tk_pattern_chord_exact(&source, 8)->root == 2);
     assert(tk_pattern_chord_at(&source, 23)->voicing.intervals[1] == 3);
     assert(tk_pattern_chord_at(&source, 127)->voicing.intervals[0] == -5);
 
@@ -792,10 +802,11 @@ static void pattern_progression_roundtrip(void)
 
     /* Even a full progression and a following track fit alongside populated native locks. */
     for (uint8_t step = 48; step < 48 + TK_PATTERN_CHORDS - 2; ++step)
-        assert(tk_pattern_set_chord(&source, step, 60, &minor_seventh));
-    assert(!tk_pattern_set_chord(&source, 127, 60, &minor_seventh));
-    assert(!tk_pattern_set_chord(&source, 24, 1, &inversion));
-    assert(tk_pattern_chord_exact(&source, 24)->root == 67);
+        assert(tk_pattern_set_chord(&source, step, 0, &minor_seventh));
+    assert(!tk_pattern_set_chord(&source, 127, 0, &minor_seventh));
+    /* A root is one of the twelve notes: a pitch is refused, and the chord there stays. */
+    assert(!tk_pattern_set_chord(&source, 24, 12, &inversion));
+    assert(tk_pattern_chord_exact(&source, 24)->root == 7);
     size = tk_pattern_encoded_size(&source);
     assert(size <= sizeof bytes && tk_pattern_encode(&source, bytes, size));
     memset(record, 0, sizeof record);
@@ -806,22 +817,54 @@ static void pattern_progression_roundtrip(void)
     assert(destination.chord_count == TK_PATTERN_CHORDS);
     assert(destination.tracks[4].params.chord == TK_CHORD_PROG);
     assert(tk_pattern_chord_exact(&destination, 24)->voicing.intervals[0] == -5);
-    assert(tk_pattern_chord_at(&destination, 61)->root == 60);
+    assert(tk_pattern_chord_at(&destination, 61)->root == 0);
+
+    /* The root's byte is a pitch of its note, here in the octave of middle C. A record
+     * that holds another octave gives the same note, and one that holds no pitch fails. */
+    uint8_t *second = bytes + size - (TK_PATTERN_CHORDS - 1) * TK_PATTERN_CHORD_BYTES;
+    assert(second[0] == 24 && second[1] == 67);
+    second[1] = 31;
+    pattern_rehash(bytes, size);
+    assert(tk_pattern_decode(&destination, bytes, size));
+    assert(tk_pattern_chord_exact(&destination, 24)->root == 7);
+    second[1] = 128;
+    pattern_rehash(bytes, size);
+    assert(!tk_pattern_decode(&destination, bytes, size));
+    second[1] = 67;
 
     /* A record with a good checksum but repeated changes fails before replacing live data. */
     bytes[size - TK_PATTERN_CHORD_BYTES] = 60;
-    uint32_t hash = 2166136261u;
-    for (size_t i = 12; i < size; ++i)
-        hash = (hash ^ bytes[i]) * 16777619u;
-    for (unsigned i = 0; i < 4; ++i)
-        bytes[8 + i] = (uint8_t)(hash >> (24 - 8 * i));
+    pattern_rehash(bytes, size);
     assert(!tk_pattern_decode(&destination, bytes, size));
-    assert(tk_pattern_chord_exact(&destination, 61)->root == 60);
+    assert(tk_pattern_chord_exact(&destination, 61)->root == 0);
     assert(tk_pattern_set_chord(&destination, 24, 0, NULL));
     assert(!tk_pattern_chord_exact(&destination, 24));
-    assert(tk_pattern_chord_at(&destination, 24)->root == 62);
-    assert(tk_pattern_set_chord(&destination, 127, 65, &minor_seventh));
-    assert(tk_pattern_chord_at(&destination, 127)->root == 65);
+    assert(tk_pattern_chord_at(&destination, 24)->root == 2);
+    assert(tk_pattern_set_chord(&destination, 127, 5, &minor_seventh));
+    assert(tk_pattern_chord_at(&destination, 127)->root == 5);
+}
+
+/* Builds from before the root lost its octave read a chord only if all its notes are MIDI
+ * pitches from the stored root, so a wide voicing moves that byte to an octave where they are. */
+static void pattern_chord_root_octave(void)
+{
+    static TkPattern pattern;
+    uint8_t bytes[TK_NATIVE_TAIL_PAYLOAD];
+    const TkChordMemory high = {.count = 2, .intervals = {0, 60}};
+    const TkChordMemory low = {.count = 2, .intervals = {-70, 0}};
+    tk_pattern_init(&pattern);
+    assert(tk_pattern_set_chord(&pattern, 0, 11, &high));
+    assert(tk_pattern_set_chord(&pattern, 8, 0, &low));
+    size_t size = tk_pattern_encoded_size(&pattern);
+    assert(size <= sizeof bytes && tk_pattern_encode(&pattern, bytes, size));
+    const uint8_t *chords = bytes + size - 2 * TK_PATTERN_CHORD_BYTES;
+    assert(chords[0] == 0 && chords[1] == 59);
+    assert(chords[TK_PATTERN_CHORD_BYTES] == 8 && chords[TK_PATTERN_CHORD_BYTES + 1] == 72);
+    tk_pattern_init(&pattern);
+    assert(tk_pattern_decode(&pattern, bytes, size));
+    assert(pattern.chords[0].root == 11 && pattern.chords[1].root == 0);
+    assert(pattern.chords[0].voicing.intervals[1] == 60);
+    assert(pattern.chords[1].voicing.intervals[0] == -70);
 }
 
 static void copy_step_attachment(void)
@@ -2332,8 +2375,8 @@ static void follows_shared_harmony(void)
     assert(tk_service_selector(0, true, &octave, &channel) && octave == -1 && channel == -1);
     const TkChordMemory major = {.count = 3, .intervals = {0, 4, 7}};
     const TkChordMemory minor = {.count = 3, .intervals = {0, 3, 7}};
-    assert(tk_trig_progression_write(0, 60, &major));
-    assert(tk_trig_progression_write(8, 62, &minor));
+    assert(tk_trig_progression_write(0, 0, &major));
+    assert(tk_trig_progression_write(8, 2, &minor));
     tk_service_progression_position(0);
     uint8_t tonic;
     assert(tk_service_fold_notes(0, TK_STEPS, &tonic) == 0x091 && tonic == 0);
@@ -2394,8 +2437,8 @@ static void lead_voicing_keeps_chords_above_the_played_pitch(void)
     assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_PROG));
     assert(tk_trig_write(0, TK_CTL_VOICING, TK_VOICE_LEAD));
     const TkChordMemory major = {.count = 3, .intervals = {0, 4, 7}};
-    assert(tk_trig_progression_write(0, 60, &major));
-    assert(tk_trig_progression_write(8, 65, &major));
+    assert(tk_trig_progression_write(0, 0, &major));
+    assert(tk_trig_progression_write(8, 5, &major));
     tk_service_progression_position(0);
 
     /* C major from C, then F major without leaving the octave: C stays, E and G move a step */
@@ -2431,19 +2474,19 @@ static void whole_progression_edits(void)
     const TkChordMemory major = {.count = 3, .intervals = {0, 4, 7}};
     const TkChordMemory wide = {.count = 2, .intervals = {0, 24}};
     assert(tk_trig_progression_edit(TK_PROG_TRANSPOSE, 0, 1) == 0);
-    assert(tk_trig_progression_write(0, 60, &major));
-    assert(tk_trig_progression_write(8, 65, &major));
+    assert(tk_trig_progression_write(0, 0, &major));
+    assert(tk_trig_progression_write(8, 5, &major));
 
     /* every chord moves together, round the twelve notes: a chord has no octave of its own */
     assert(tk_trig_progression_edit(TK_PROG_TRANSPOSE, 0, -2) == 2);
-    assert(pattern.chords[0].root == 70 && pattern.chords[1].root == 63);
-    /* a voicing that would leave the range keeps its note an octave lower */
-    assert(tk_trig_progression_write(12, 100, &wide));
+    assert(pattern.chords[0].root == 10 && pattern.chords[1].root == 3);
+    /* so a wide voicing goes round with the others */
+    assert(tk_trig_progression_write(12, 4, &wide));
     assert(tk_trig_progression_edit(TK_PROG_TRANSPOSE, 0, 4) == 3);
-    assert(pattern.chords[0].root == 62 && pattern.chords[1].root == 67 &&
-           pattern.chords[2].root == 92);
+    assert(pattern.chords[0].root == 2 && pattern.chords[1].root == 7 &&
+           pattern.chords[2].root == 8);
     assert(tk_trig_progression_edit(TK_PROG_TRANSPOSE, 0, -4) == 3);
-    assert(pattern.chords[0].root == 70 && pattern.chords[1].root == 63);
+    assert(pattern.chords[0].root == 10 && pattern.chords[1].root == 3);
     assert(tk_trig_progression_write(12, 0, NULL));
 
     /* one change moves onto a free step only */
@@ -2455,25 +2498,25 @@ static void whole_progression_edits(void)
     /* a copy pastes from the cursor: here it repeats the progression a bar later */
     assert(tk_trig_progression_edit(TK_PROG_COPY, 0, 0) == 2);
     assert(tk_trig_progression_edit(TK_PROG_PASTE, 16, 0) == 2 && pattern.chord_count == 4);
-    assert(pattern.chords[2].step == 16 && pattern.chords[2].root == 70);
-    assert(pattern.chords[3].step == 24 && pattern.chords[3].root == 63);
+    assert(pattern.chords[2].step == 16 && pattern.chords[2].root == 10);
+    assert(pattern.chords[3].step == 24 && pattern.chords[3].root == 3);
     /* pasting over the same steps replaces them */
     assert(tk_trig_progression_edit(TK_PROG_PASTE, 16, 0) == 2 && pattern.chord_count == 4);
     /* past the last step a copied change is left out; a full progression takes no more */
     assert(tk_trig_progression_edit(TK_PROG_PASTE, 124, 0) == 1 && pattern.chord_count == 5);
     for (uint8_t step = 40; pattern.chord_count < TK_PATTERN_CHORDS; ++step)
-        assert(tk_trig_progression_write(step, 60, &major));
+        assert(tk_trig_progression_write(step, 0, &major));
     assert(tk_trig_progression_edit(TK_PROG_PASTE, 100, 0) == -1);
     assert(pattern.chord_count == TK_PATTERN_CHORDS);
 
     /* the copy carries to another pattern */
     tk_service_edit_pattern(&other);
     assert(tk_trig_progression_edit(TK_PROG_PASTE, 0, 0) == 2 && other.chord_count == 2);
-    assert(other.chords[1].step == 8 && other.chords[1].root == 63);
+    assert(other.chords[1].step == 8 && other.chords[1].root == 3);
     /* rotating keeps the order of the stored changes by step */
     assert(tk_trig_progression_edit(TK_PROG_ROTATE, 0, -4) == 2 && other.chord_count == 2);
-    assert(other.chords[0].step == 4 && other.chords[0].root == 63);
-    assert(other.chords[1].step == 124 && other.chords[1].root == 70);
+    assert(other.chords[0].step == 4 && other.chords[0].root == 3);
+    assert(other.chords[1].step == 124 && other.chords[1].root == 10);
     static uint8_t bytes[TK_PATTERN_BYTES];
     assert(tk_pattern_encode_into(&other, bytes, sizeof bytes));
     tk_service_edit_pattern(NULL);
@@ -2507,8 +2550,8 @@ static void roots_and_tones_follow_shared_harmony(void)
     assert(tk_service_enabled(0) && tk_service_enabled(1));
     const TkChordMemory major = {.count = 3, .intervals = {0, 4, 7}};
     const TkChordMemory minor7 = {.count = 4, .intervals = {0, 3, 7, 10}};
-    assert(tk_trig_progression_write(0, 60, &major));
-    assert(tk_trig_progression_write(8, 62, &minor7));
+    assert(tk_trig_progression_write(0, 0, &major));
+    assert(tk_trig_progression_write(8, 2, &minor7));
     tk_service_progression_position(0);
 
     /* A key on the ROOT track plays the root in its own octave. A key on the TONE
@@ -2639,6 +2682,7 @@ int main(void)
     harmony_mod_offsets_leave_saved_chords_intact();
     copy_track_attachment();
     pattern_progression_roundtrip();
+    pattern_chord_root_octave();
     follows_shared_harmony();
     roots_and_tones_follow_shared_harmony();
     lead_voicing_keeps_chords_above_the_played_pitch();
