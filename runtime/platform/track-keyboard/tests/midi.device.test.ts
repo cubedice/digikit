@@ -7,6 +7,7 @@ import { acknowledgedPanel } from '@digi/regression/runtime/panel-ack.ts';
 import { selectDt2 } from '@digi/regression/runtime/project-kit.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { captureRemoteOled } from '@digi/regression/runtime/remote.ts';
+import { ringWatch } from '@digi/regression/runtime/runtime-menu.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
@@ -26,7 +27,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         session.options,
         session.runDir,
         session.runDir,
-        ['DKRT_BOOT', 'pp_position'],
+        ['DKRT_BOOT', 'DKRT_LOG', 'DKRT_LOG_COUNT', 'pp_position'],
         { modules: ['core/track-keyboard', 'core/health'] },
       );
       await session.client.firmwareLoad({
@@ -478,7 +479,10 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         [62, 67, 69, 72],
         'the edited D7 trig on audition',
       );
+      // YES saves the trig and closes the editor. The closing view takes every key until the firmware has removed it, PLAY included.
+      const views = await ringWatch(sessionRt(session), image.plan);
       await tap('YES');
+      await views.next('VIEW_CLOSED');
       await expectRecordedChange(67);
 
       await tap('PUSH B'); // CHORD
