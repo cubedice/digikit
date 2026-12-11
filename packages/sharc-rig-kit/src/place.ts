@@ -6,7 +6,18 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { BLOCK_BP, SLOTS, STOCK_BP, TABLE, TYPE_CACHE, FRAME, PARAM_REC, RELEASE, UNPACK_BP, VEL_CURVES } from './context.ts';
+import {
+  BLOCK_BP,
+  SLOTS,
+  STOCK_BP,
+  TABLE,
+  TYPE_CACHE,
+  FRAME,
+  PARAM_REC,
+  RELEASE,
+  UNPACK_BP,
+  VEL_CURVES,
+} from './context.ts';
 import { ROOT } from './rig.ts';
 import { ConformError, type MachineSpec } from './spec.ts';
 import { assembleSource, link, sharcIncludeDirs, stripSpans, type Linked, type SharcObject } from './toolchain.ts';

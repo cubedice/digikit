@@ -19,6 +19,9 @@
     "cf.string.struct.shared_ptr",
     "cf.string.struct.std_function",
     "cf.text.struct.FontData",
+    "cf.track_keys.fn.note_off",
+    "cf.track_keys.fn.note_on",
+    "cf.track_keys.site.note_mail_lit",
     "cf.view.fn.brain.push",
     "cf.view.fn.shared_ptr_as_view",
     "cf.view.fn.view_push",
@@ -38,7 +41,6 @@
     "dsp.filter.value.proc_table",
     "dsp.frame.hook.frame_rx.copy_cond",
     "dsp.frame.site.frame_rx.copy_cond",
-    "dsp.fx.value.sidechain_filter_word",
-    "dsp.master.hook.q31_converter.call"
+    "dsp.fx.value.sidechain_filter_word"
   ]
 }

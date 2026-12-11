@@ -8,6 +8,7 @@ Skips what needs a stock firmware or the m68k toolchain when they are absent."""
 import hashlib
 import re
 import struct
+import tomllib
 
 import pytest
 from support.paths import REPO_ROOT

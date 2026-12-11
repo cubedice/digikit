@@ -1,7 +1,9 @@
 import {
+  deviceKeys,
   emulatorClock,
   emulatorRead,
-  panelInput,
+  Input,
+  MS,
   readViewStack,
   viewStackFacts,
   type Device,
@@ -28,7 +30,7 @@ export function sessionRt(session: Session): Pick<TestRuntime, 'session' | 'ui' 
     session,
     clock,
     ui: new Ui(
-      panelInput(session, clock),
+      Input.panel(session.client, clock, deviceKeys(session.options.device), { instrPerMs: MS }),
       clock,
       () => undefined,
       () => {},
