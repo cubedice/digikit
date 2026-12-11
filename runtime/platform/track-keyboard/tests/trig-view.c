@@ -1,3 +1,4 @@
+#include "../src/progression-view.h"
 #include "../src/track-native.h"
 #include "../src/track-service.h"
 #include "dk_fw_draw.h"
@@ -21,14 +22,6 @@ void tk_trig_notes_title(char *, uint8_t, int, int);
 uint8_t tk_chord_view_track(void);
 uint16_t tk_chord_view_scale(uint8_t track);
 bool tk_chord_keyboard_fold(uint8_t track);
-bool tk_prog_view_pad(uint8_t index);
-bool tk_prog_view_note(uint8_t track, uint8_t pitch);
-bool tk_prog_view_learning(uint8_t track);
-bool tk_prog_view_recording(uint8_t track);
-int tk_prog_view_led(uint32_t logical);
-uint8_t tk_prog_view_step(void);
-uint8_t tk_prog_view_track(void);
-void tk_prog_view_reset(void);
 
 _Alignas(4) static uint8_t view[0x194], editor[0x270], bitmap[1];
 _Alignas(4) static uint8_t manager[0x20], node[12];

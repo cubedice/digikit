@@ -1,4 +1,5 @@
 #include "track-native.h"
+#include "progression-view.h"
 #include "track-canopy.h"
 #include "track-capture.h"
 #include "track-memory.h"
@@ -38,14 +39,6 @@ static bool was_running;
 static uint8_t progression_preview_step;
 static uint16_t progression_pads;
 static uint8_t progression_pad_pitch[12];
-extern uint8_t tk_prog_view_track(void);
-extern uint8_t tk_prog_view_step(void);
-extern bool tk_prog_view_pad(uint8_t index);
-extern int tk_prog_view_led(uint32_t logical);
-extern bool tk_prog_view_learning(uint8_t track);
-extern bool tk_prog_view_recording(uint8_t track);
-extern bool tk_prog_view_note(uint8_t track, uint8_t pitch);
-extern void tk_prog_view_reset(void);
 static uint16_t registered;
 static uint8_t kind[TK_TRACKS], panel_track[TK_NOTES];
 static uint8_t keyboard_track = TK_TRACKS;

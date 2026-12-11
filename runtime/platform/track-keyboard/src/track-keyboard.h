@@ -11,6 +11,11 @@
 #define TK_CANDIDATES (4 * TK_NOTES)
 #define TK_TICKS_PER_QUARTER 21600000u
 
+static inline int tk_clamp(int value, int low, int high)
+{
+    return value < low ? low : value > high ? high : value;
+}
+
 enum { TK_RATE_7Q = 17, TK_RATE_5Q };
 
 enum TkOrder { TK_ORDER_PLAY, TK_ORDER_UP, TK_ORDER_DOWN, TK_ORDER_UPDN, TK_ORDER_RANDOM };
@@ -254,13 +259,29 @@ uint16_t tk_build_scale(uint8_t key);
 uint8_t tk_build_limit(const TkState *state);
 TkRecipe tk_held_build(const TkState *state, uint8_t root);
 
-/* The type key that names a chord's quality, from its third and fifth, or
- * TK_BUILD_AUTO for fewer than two notes or no such quality. */
-static inline uint8_t tk_recipe_type(const TkRecipe *chord)
+/* The pitch classes of a chord's notes, bit 0 for its root. */
+static inline uint16_t tk_recipe_classes(const TkRecipe *chord)
 {
     uint16_t classes = 0;
     for (uint8_t i = 0; i < chord->count; ++i)
         classes |= (uint16_t)(1u << ((chord->notes[i].interval + 132) % 12));
+    return classes;
+}
+
+/* Every note of a chord memory, as the chord builder's functions take a chord. */
+static inline TkRecipe tk_memory_recipe(const TkChordMemory *memory)
+{
+    TkRecipe recipe = {.count = memory->count};
+    for (uint8_t i = 0; i < memory->count; ++i)
+        recipe.notes[i].interval = memory->intervals[i];
+    return recipe;
+}
+
+/* The type key that names a chord's quality, from its third and fifth, or
+ * TK_BUILD_AUTO for fewer than two notes or no such quality. */
+static inline uint8_t tk_recipe_type(const TkRecipe *chord)
+{
+    uint16_t classes = tk_recipe_classes(chord);
     if (chord->count < 2)
         return TK_BUILD_AUTO;
     if ((classes & 0x48u) == 0x48u)
