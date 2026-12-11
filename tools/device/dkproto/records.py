@@ -38,6 +38,8 @@ RESOURCE: dict[str, int] = {
     "DSP_COST_FX": 6,
     "VOICE_ROWS": 7,
     "FX_SLOTS": 8,
+    "INSTRUMENT_ROWS": 9,
+    "INSTRUMENT_TRACKS": 10,
 }
 
 # the pool (owner hash, name hash) each resource is in header table version 4: a USES item names a pool
@@ -50,4 +52,6 @@ RESOURCE_POOL: dict[str, tuple[int, int]] = {
     "DSP_COST_FX": (0x4D22C733, 0xE85C3338),
     "VOICE_ROWS": (0x55408FA7, 0x05FD1BD7),
     "FX_SLOTS": (0x4D22C733, 0x3CFEC826),
+    "INSTRUMENT_ROWS": (0x9A67FB30, 0x2A37B398),
+    "INSTRUMENT_TRACKS": (0x9A67FB30, 0x50B1805D),
 }

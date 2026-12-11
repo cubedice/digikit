@@ -38,6 +38,8 @@ export const RESOURCE = {
   DSP_COST_FX: 6,
   VOICE_ROWS: 7,
   FX_SLOTS: 8,
+  INSTRUMENT_ROWS: 9,
+  INSTRUMENT_TRACKS: 10,
 } as const;
 
 /** The pool (owner hash, name hash) each resource is in header table version 4: a USES item names a pool. */
@@ -50,4 +52,6 @@ export const RESOURCE_POOL = {
   DSP_COST_FX: [0x4d22c733, 0xe85c3338],
   VOICE_ROWS: [0x55408fa7, 0x05fd1bd7],
   FX_SLOTS: [0x4d22c733, 0x3cfec826],
+  INSTRUMENT_ROWS: [0x9a67fb30, 0x2a37b398],
+  INSTRUMENT_TRACKS: [0x9a67fb30, 0x50b1805d],
 } as const;

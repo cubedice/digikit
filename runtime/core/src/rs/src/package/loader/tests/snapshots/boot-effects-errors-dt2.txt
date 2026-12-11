@@ -17,8 +17,8 @@ installer calls
   flush 0x4010c830 32
   flush 0x400e1b60 16
   restore
-  flush blk8+0 1760
-  flush blk8+0 1760
+  flush blk8+0 1772
+  flush blk8+0 1772
   mask
   write 0x4010c83c 6
   flush 0x4010c830 32
@@ -49,7 +49,7 @@ events
 installed sites 0
 service rows
 arena blocks
-  0x00800000 1984 bytes
+  0x00800000 2000 bytes
   0x00a00000 224 bytes
   0x00b00000 224 bytes
 contexts and ticks
@@ -60,7 +60,7 @@ boot info magic 0x444b4254 version 2 safe 0 reason 0 counter 0 seq 1 copy 0 coun
   module 1 local-ping-user.dkm result -73 state 2 detail [ee7f2383, 0] needs [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
   module 2 entry-demo.dkm result 0 state 5 detail [0, 0] needs [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 records
-  2 test/entry-demo modules/entry-demo.dkm version 0x100 base 0x00800000 size 1760 fini 0x0080020a
+  2 test/entry-demo modules/entry-demo.dkm version 0x100 base 0x00800000 size 1772 fini 0x0080020a
 card sectors
   5094 6ccdcc2a6b11
   5095 7709000d04e7
@@ -74,7 +74,7 @@ events
 installed sites 0
 service rows
 arena blocks
-  0x00800000 1984 bytes
+  0x00800000 2000 bytes
   0x00a00000 224 bytes
   0x00b00000 224 bytes
 contexts and ticks
@@ -85,7 +85,7 @@ boot info magic 0x444b4254 version 2 safe 0 reason 0 counter 0 seq 1 copy 0 coun
   module 1 local-ping-user.dkm result -73 state 2 detail [ee7f2383, 0] needs [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
   module 2 entry-demo.dkm result 0 state 5 detail [0, 0] needs [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 records
-  2 test/entry-demo modules/entry-demo.dkm version 0x100 base 0x00800000 size 1760 fini 0x0080020a
+  2 test/entry-demo modules/entry-demo.dkm version 0x100 base 0x00800000 size 1772 fini 0x0080020a
 card sectors
   5094 6ccdcc2a6b11
   5095 7709000d04e7
@@ -99,7 +99,7 @@ events
 installed sites 0
 service rows
 arena blocks
-  0x00800000 1984 bytes
+  0x00800000 2000 bytes
   0x00a00000 224 bytes
   0x00b00000 224 bytes
 contexts and ticks
@@ -110,7 +110,7 @@ boot info magic 0x444b4254 version 2 safe 0 reason 0 counter 0 seq 1 copy 0 coun
   module 1 local-ping-user.dkm result -73 state 2 detail [ee7f2383, 0] needs [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
   module 2 entry-demo.dkm result 0 state 5 detail [0, 0] needs [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 records
-  2 test/entry-demo modules/entry-demo.dkm version 0x100 base 0x00800000 size 1760 fini 0x0080020a
+  2 test/entry-demo modules/entry-demo.dkm version 0x100 base 0x00800000 size 1772 fini 0x0080020a
 card sectors
   5094 6ccdcc2a6b11
   5095 7709000d04e7
@@ -124,7 +124,7 @@ events
 installed sites 0
 service rows
 arena blocks
-  0x00800000 1984 bytes
+  0x00800000 2000 bytes
   0x00a00000 224 bytes
   0x00b00000 224 bytes
 contexts and ticks
@@ -135,7 +135,7 @@ boot info magic 0x444b4254 version 2 safe 0 reason 0 counter 0 seq 1 copy 0 coun
   module 1 local-ping-user.dkm result -73 state 2 detail [ee7f2383, 0] needs [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
   module 2 entry-demo.dkm result 0 state 5 detail [0, 0] needs [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 records
-  2 test/entry-demo modules/entry-demo.dkm version 0x100 base 0x00800000 size 1760 fini 0x0080020a
+  2 test/entry-demo modules/entry-demo.dkm version 0x100 base 0x00800000 size 1772 fini 0x0080020a
 card sectors
   5094 6ccdcc2a6b11
   5095 7709000d04e7

@@ -33,6 +33,28 @@ sha256 = "24fc44e6e39c01b59e4658ac666b121ae8250b489bae8f259b906cdbb29b64a6"
 mark = "D"
 rule = "fw/dsp/master:sharc_literal"
 
+[[anchor]]
+name = "dsp.master.value.volume_ramp.start"
+cpu = "sharc"
+kind = "value"
+addr = 0x2558c0
+src = 0x28384664
+len = 6
+sha256 = "239eb673a8891e6f8a6444cb3ef7562da614cdd02e8d4253f99c3ccc8c36f728"
+mark = "D"
+rule = "fw/dsp/master:sharc_mem_addr"
+
+[[anchor]]
+name = "dsp.master.value.volume_ramp.step"
+cpu = "sharc"
+kind = "value"
+addr = 0x2558c8
+src = 0x28384680
+len = 6
+sha256 = "1875f97efde65dd79c12473520502873c98ed5463140f4ecfe9c937584ab0c66"
+mark = "D"
+rule = "fw/dsp/master:sharc_mem_addr"
+
 [[hook]]
 name = "dsp.master.hook.q31_converter.call"
 site = "dsp.master.site.q31_converter.call"

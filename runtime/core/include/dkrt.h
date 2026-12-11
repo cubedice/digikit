@@ -33,6 +33,8 @@
 #define DKRT_POOL_MAX 64
 /* Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value: every module holds the arena row of its record, and the other rows are bounded by the pools (the machine, effect and parameter rows of the device), so it is `REC_CEIL` (one each) and a few for the pools of services, with a margin. */
 #define DKRT_CLAIM_MAX 256
+/* Most capabilities of the flashed image in the package graph: the services built into the runtime (HANDLE_SERVICES), then the platform modules of the image's platform_set entry. A budget value: patchkit apply refuses an image whose platform modules do not fit. */
+#define DKRT_PLATFORM_MAX 64
 /* The module arena: a block of the firmware's heap that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it). */
 #define DKRT_ARENA_BYTES 450560
 /* The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml). 107 KiB on the fork: enough to stage the CANOPY instrument while keeping room for RELAY, Overloop, PRISM and the track keyboard. */

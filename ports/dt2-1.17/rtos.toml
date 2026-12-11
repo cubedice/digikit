@@ -112,6 +112,16 @@ mark = "D"
 rule = "fw/rtos:cf_func"
 
 [[anchor]]
+name = "cf.rtos.site.dsp_reset"
+cpu = "cf"
+kind = "code"
+addr = 0x400cd01c
+len = 6
+sha256 = "86362a5c1ab4bb2b862cfba43fb5bbac90a1fdd9dfe5497fde9a29be31bad115"
+mark = "D"
+rule = "fw/rtos:cf_window_hash"
+
+[[anchor]]
 name = "cf.rtos.site.exc_hook_lit"
 cpu = "cf"
 kind = "code"
@@ -238,6 +248,12 @@ len = 8
 sha256 = "dbd7ee3ac848bc629a889c3a534a8b23d8bb88fb05c5dd9f8f825696a3c6b633"
 mark = "D"
 rule = "fw/rtos:cf_reset_helper"
+
+[[hook]]
+name = "cf.rtos.hook.dsp_reset"
+site = "cf.rtos.site.dsp_reset"
+mode = "before"
+clobbers = ["ccr"]
 
 [[hook]]
 name = "cf.rtos.hook.idle"

@@ -11,6 +11,16 @@ mark = "D"
 rule = "fw/midi:cf_func"
 
 [[anchor]]
+name = "cf.midi.site.din_rx"
+cpu = "cf"
+kind = "code"
+addr = 0x4011f178
+len = 6
+sha256 = "f6e7a59609e064ba49feb211640fd68bfc3680cbcdac99bc7b57761562dd9f74"
+mark = "D"
+rule = "fw/midi:cf_window_hash"
+
+[[anchor]]
 name = "cf.midi.site.os_upgrade_state_lit"
 cpu = "cf"
 kind = "code"
@@ -39,6 +49,12 @@ len = 4
 sha256 = "56a78a5ad05577590d8660a24769d499ed7d8e4f813e583d839e4d9c65f8cbeb"
 mark = "D"
 rule = "fw/midi:cf_func"
+
+[[hook]]
+name = "cf.midi.hook.din_rx"
+site = "cf.midi.site.din_rx"
+mode = "before"
+clobbers = ["ccr"]
 
 [[hook]]
 name = "cf.midi.hook.rx"

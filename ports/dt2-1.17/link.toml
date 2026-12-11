@@ -41,6 +41,26 @@ mark = "D"
 rule = "fw/link:cf_func"
 
 [[anchor]]
+name = "cf.link.site.portamento_pitch_lit"
+cpu = "cf"
+kind = "code"
+addr = 0x4013a4d8
+len = 4
+sha256 = "3778eac6361465760f6d8ea4aa0bf371a6f8936b29af1dc65c4c231ed585a3c0"
+mark = "D"
+rule = "fw/link:cf_window_hash"
+
+[[anchor]]
+name = "cf.link.site.portamento_target_lit"
+cpu = "cf"
+kind = "code"
+addr = 0x4002e9a2
+len = 4
+sha256 = "e42abd20a30d4fac535a4612211a7e003c175d9ab0a68e19098d53a3f0f51a8b"
+mark = "D"
+rule = "fw/link:cf_window_hash"
+
+[[anchor]]
 name = "cf.link.site.reply_copy_lit"
 cpu = "cf"
 kind = "code"

@@ -37,3 +37,11 @@ start = 0x2001ab7c
 end = 0x20100000
 excludes = [[0x200fa000, 0x200fe000]]
 mark = "D"
+
+[[region]]
+name = "dsp.l1"
+cpu = "sharc"
+start = 0x300000
+end = 0x31c000
+excludes = []
+mark = "D"

@@ -25059,7 +25059,7 @@
   },
   {
    "align": 2,
-   "hex": "594f8865",
+   "hex": "b93523b6",
    "kind": "data",
    "name": ".rodata.dk_svc_abi",
    "size": 4
@@ -25254,7 +25254,7 @@
    "size": 24
   }
  ],
- "source_sha256": "380548f3fde376a3ff9e8b6e709b42a582a021e5496142dd80054f3c8a40c02c",
+ "source_sha256": "706c6707011e82cd706176b4cb87331c79ef996f71f523435035dad402e4d5b1",
  "symbols": [
   {
    "global": false,
@@ -32295,7 +32295,7 @@
   "exports": "DK_SVC_OWNER dk_module dk_svc_abi",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
   "instructions_redecoded": "24571",
-  "isa_check": "fc13b03b14933a63e52c286c9aa6a8e0dcb1662869f9ed7f22cce6ffd7ec73ec",
+  "isa_check": "af5a264aadc93bab0568524a02716b8eff0c90b6967f5139e48d292437ea97e9",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
