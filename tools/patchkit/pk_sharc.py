@@ -697,6 +697,15 @@ def _native_regs(core, names: tuple[str, ...]) -> dict[str, int | None]:
     return {n: getattr(core.get_reg(st.UREG_CODES[n]), "value", None) for n in names}
 
 
+def _native_stack_depths(core) -> list[int]:
+    """`stack_depths` of the native core's state."""
+    fields = core.export_state()
+    return [
+        len(fields.get(n, ()))
+        for n in ("call_stack", "pc_stack", "loops", "status_stack")
+    ]
+
+
 def _run_call_native(
     linked: Linked,
     entry: str,
@@ -747,11 +756,13 @@ def _run_call_native(
             != 1
         ):
             raise PkSharcError(f"cannot poke DM word {addr:#x}")
+    stacks_in = _native_stack_depths(core)
     halt, done, _ = _native_run(core, mem, runner.state, return_sw, max_steps)
     out: dict[str, object] = {
         "halt": halt.to_json(),
         "instructions": done,
         "final_pc_sw": core.pc(),
+        "stacks": {"in": stacks_in, "out": _native_stack_depths(core)},
     }
     for name, (addr, count) in (reads or {}).items():
         out[name] = [core.peek(_native_byte(addr + k), 4) for k in range(count)]
@@ -791,6 +802,9 @@ class NativeCallSession:
         )
         # Instructions the Python core ran for this session, by trap reason.
         self.fallbacks: dict[str, int] = {}
+        # The stack depths before a call: `fresh_call` clears every stack and pushes the return address, so they are
+        # the same for every call of the session and are read once.
+        self._stacks_in: list[int] | None = None
 
     def poke(self, addr: int, word: int) -> None:
         if (
@@ -820,6 +834,8 @@ class NativeCallSession:
             )
         core.set_option(self._nr.OPT_SPECIAL_PRESENT, self._special)
         core.fresh_call(self.symbols[entry], self.return_sw)
+        if self._stacks_in is None:
+            self._stacks_in = _native_stack_depths(core)
         halt, done, fallbacks = _native_run(
             core, self._data, self._template, self.return_sw, max_steps
         )
@@ -829,6 +845,10 @@ class NativeCallSession:
             "halt": halt.to_json(),
             "instructions": done,
             "final_pc_sw": core.pc(),
+            "stacks": {
+                "in": list(self._stacks_in),
+                "out": _native_stack_depths(core),
+            },
             "regs": _native_regs(core, (*REG_NAMES, *read_regs)),
         }
 
