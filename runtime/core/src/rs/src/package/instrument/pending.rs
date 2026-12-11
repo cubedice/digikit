@@ -293,7 +293,7 @@ unsafe fn tick_inner(owner: &mut Owner, link: LinkProgress, now: u32) {
                     p.selection,
                 );
                 if result == OK {
-                    (*crate::package::resident::state::menus())[p.rec] = p.menu;
+                    crate::package::records::set_menu(p.rec, p.menu);
                     p.report(OK);
                     crate::package::invariants::check();
                     // Keep the scratch until link release and keep the published code/state afterward.

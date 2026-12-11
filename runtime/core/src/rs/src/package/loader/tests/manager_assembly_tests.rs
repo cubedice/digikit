@@ -529,7 +529,7 @@ fn a_service_the_image_asks_for_comes_up_with_an_empty_selection() {
             );
             let rec = boot_record(&[]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             assert_eq!(records::module(PROVIDER_BASE).used, 0, "{}", dev.name);
             clean_state();
 
@@ -556,7 +556,7 @@ fn a_service_the_image_asks_for_comes_up_with_an_empty_selection() {
             );
             let rec = boot_record(&[]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             assert_eq!(
                 records::module(PROVIDER_BASE + own[0]).used,
                 1,

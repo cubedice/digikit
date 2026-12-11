@@ -224,12 +224,12 @@ pub unsafe fn instrument_ledger() -> Option<instrument_load::Ledger<'static>> {
     {
         return None;
     }
-    let d = ds();
+    let c = col();
     Some(instrument_load::Ledger {
         base,
         bytes,
-        offsets: &mut d.mod_off,
-        lengths: &mut d.mod_len,
+        offsets: &mut c.mod_off,
+        lengths: &mut c.mod_len,
     })
 }
 

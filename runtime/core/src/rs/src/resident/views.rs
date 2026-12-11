@@ -1,6 +1,9 @@
 //! The views of the resident statics.
 use crate::boot::DKRT_BOOT;
-use crate::instrument::{DKRT_INSTRUMENT_BINDING, DKRT_INSTRUMENT_FILE, DKRT_INSTRUMENT_LOAD, DKRT_INSTRUMENT_SESSION, DKRT_INSTRUMENT_WORDS};
+use crate::instrument::{
+    DKRT_INSTRUMENT_BINDING, DKRT_INSTRUMENT_FILE, DKRT_INSTRUMENT_LOAD, DKRT_INSTRUMENT_SESSION,
+    DKRT_INSTRUMENT_WORDS,
+};
 use crate::state::{DKRT_INDEX, DKRT_STATE};
 use core::ptr::addr_of_mut;
 use dkrt_abi::resident::{Group, InstrumentViews, Views};

@@ -314,10 +314,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             mem.add(keys_at as usize),
             c.reg_size as usize,
         );
-        let m: &mut Module = records::module(rec);
-        m.size = allocation;
+        // the record `place_image` published: its entry holds the whole V2 payload, and no menu until the instrument is published
         records::set_menu(rec, 0);
-        m.used = 2; // occupied, not published
+        if let Some(m) = records::module_mut(rec) {
+            m.size = allocation;
+            m.used = 2; // occupied, not published
+        }
         self.m.queue_instruments(InstrumentLoad {
             rec,
             selection: boot_idx::get(),

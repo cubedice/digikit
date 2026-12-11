@@ -59,6 +59,16 @@ pub unsafe fn menus_held(rec: usize) -> bool {
     index().get(rec).is_some_and(|r| r.entry().menu_objs() != 0)
 }
 
+/// Set the `menu` address of module record `rec` (0: none); nothing for a record that has no entry. The fork's V2 instrument host withholds a module's menu until the
+/// instrument is published.
+pub unsafe fn set_menu(rec: usize, menu: u32) {
+    if rec < PROVIDER_BASE {
+        if let Some(r) = index().get(rec) {
+            r.entry_mut().set_menu(menu);
+        }
+    }
+}
+
 /// The store path of record `rec` to write: `None` for a module that has no entry.
 pub unsafe fn path_mut(rec: usize) -> Option<&'static mut [u8; 64]> {
     if rec < PROVIDER_BASE {

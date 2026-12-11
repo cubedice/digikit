@@ -23,7 +23,7 @@ pub(crate) use provider_cells::reset as reset_providers;
 pub(crate) use provider_cells::{hash, is_service_rec, set_hash, DKRT_PROVIDERS};
 pub(crate) use record_block::RecordBlock;
 pub(crate) use record_lookup::{
-    menus_held, module, module_mut, path, path_mut, provider_cells, runtime,
+    menus_held, module, module_mut, path, path_mut, provider_cells, runtime, set_menu,
 };
 pub(crate) use refusal::Refusal;
 #[cfg(test)]
