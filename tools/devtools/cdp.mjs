@@ -13,6 +13,10 @@ export function chromePath(preferred) {
     process.env.CHROME,
     '/Applications/Chromium.app/Contents/MacOS/Chromium',
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    // Linux: the distribution's Chromium (Debian `chromium`, Ubuntu `chromium-browser`), then Google's package.
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/google-chrome',
   ].find((c) => c && fs.existsSync(c));
   if (!found) throw new Error('no Chrome/Chromium found; pass --chrome PATH');
   return found;
