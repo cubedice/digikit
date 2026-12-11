@@ -3,12 +3,22 @@ use crate::test_lock::LOCK;
 use core::ptr::addr_of_mut;
 use dkrt_abi::module::ENTRY_MAGIC;
 
+/// Zero bytes kept behind a host entry: room for the fields the package's record holds after its entry (the block, its sizes, the flags).
+const RECORD_TAIL: usize = 64;
+
 /// Test only: the module of record `rec` in a host entry that the resident's index holds (the entry is made when the slot is empty; the memory is leaked, so a stale pointer
 /// of a finished test stays readable). A test that used to write `State::modules` writes this.
+///
+/// The entry is the start of a zeroed block: the package reads a slot as its record (`ModuleIndex::get`), whose own fields follow the entry, so a load into the slot of a
+/// host entry reads them. Zero is a record with an image and no block; past a bare entry they were whatever the heap held, and a load freed a block it never had.
 pub(crate) fn host_module(rec: usize) -> &'static mut Module {
     unsafe {
         if ModuleEntries::get(rec).is_none() {
-            let entry: &'static mut ModuleEntry = Box::leak(Box::new(ModuleEntry::new()));
+            const { assert!(core::mem::align_of::<ModuleEntry>() <= core::mem::align_of::<u64>()) };
+            let words = (core::mem::size_of::<ModuleEntry>() + RECORD_TAIL).div_ceil(8);
+            let block: &'static mut [u64] = Box::leak(std::vec![0u64; words].into_boxed_slice());
+            let entry = block.as_mut_ptr().cast::<ModuleEntry>();
+            entry.write(ModuleEntry::new());
             (*addr_of_mut!(DKRT_INDEX))[rec] = entry;
         }
         ModuleEntries::get(rec).unwrap().module_mut()
