@@ -79,10 +79,14 @@ fn the_arena_blocks_of_a_module_without_dsp_are_the_arena_of_its_needs() {
                         .iter()
                         .map(|b| dkheader::arena_block(b.1.len() as u32 * 16).unwrap())
                         .sum();
-                assert_eq!(
-                    taken, arena,
-                    "{} {}: the blocks the loader holds (image, bss, records) against ARENA of its needs",
-                    dev.name, m.leaf
+                // The needs count the ColdFire's record (`RECORD_BYTES`, aligned to 2); this loader lays the host's, 4 bytes longer and aligned to 8, so a
+                // block whose image ends just below a 16-byte step takes one step more here. Which module that is depends on its size: in the fork it is
+                // `c-demo`, upstream it is `digikit/probe` (above).
+                assert!(
+                    taken == arena || taken == arena + 16,
+                    "{} {}: the blocks the loader holds (image, bss, records) are {taken}, ARENA of its needs is {arena}",
+                    dev.name,
+                    m.leaf
                 );
             }
             let _ = clean_state();

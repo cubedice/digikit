@@ -162,13 +162,14 @@ mod package_block {
     }
 
     /// A heap device: the arena claimed at "boot" from a heap block at `ARENA_AT`, then stage 1 with a placer whose heap answers `package_at` (0: no block). `then` sees the
-    /// result while the claim is up. The heap is a 1 MiB block of host RAM at `HEAP`.
+    /// result while the claim is up. The heap is a 2 MiB block of host RAM at `HEAP`: the fork's package with its bss is larger than what 1 MiB leaves after the block the tests
+    /// place it at.
     fn heap_placed<R>(file: &[u8], package_at: u32, then: impl FnOnce(PackageStatus, &Stage1<'_, StorageSource<'_>, PackagePlacer<FirmwareHeap>>, &mut Vec<u32>) -> R) -> R {
         use crate::memory::fake_source::{asked_of_heap, fake_heap, Ram};
         use crate::test_lock::LOCK;
         const HEAP: u32 = 0x5000_0000;
         let _lock = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-        let heap = Ram::at(HEAP, 1 << 20);
+        let heap = Ram::at(HEAP, 1 << 21);
         let card = card_with(file);
         let mut chunk = vec![0u8; BASE_CHUNK];
         heap.with(|| unsafe {
