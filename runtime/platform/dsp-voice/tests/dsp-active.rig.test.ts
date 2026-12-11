@@ -249,12 +249,13 @@ describe('the block hook _dv_block on the Digitakt II', () => {
     expect(out.instructions).toBeLessThanOrEqual(5);
   });
 
-  it('costs at most 25 instructions beyond the mask scan and the bitmap build', async () => {
+  it('costs at most 28 instructions beyond the mask scan and the bitmap build', async () => {
     const r = VoiceRig.sine();
     rows(r, []);
     const out = await r.blockStart();
-    // no row: the slot test, the four saves and the restores, the end of the scan and the mask store (the scan of a zero row is 4 of them)
-    expect(out.instructions).toBeLessThanOrEqual(25);
+    // no row: the slot test, the four saves and the restores, the end of the scan and the mask store (the scan of a zero row is 4 of them),
+    // and the fork's test of the V2 table's address (3; no core/instrument-play on this rig, so no second scan)
+    expect(out.instructions).toBeLessThanOrEqual(28);
   });
 });
 

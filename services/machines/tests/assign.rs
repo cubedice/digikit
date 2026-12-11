@@ -261,7 +261,7 @@ fn the_plan_of_one_module_is_its_key_and_number_pairs_in_plan_order() {
     const C: u32 = 0x00cc_00;
     let core = dt2_core();
     // module 1 names a pinned number (no hash): the plan has its key with number 0
-    settle(&core, &selection(&[&[A], &[B, FIRST + 4, C]]));
+    settle(&core, &[&[A], &[B, FIRST + 4, C]]);
     let mut out = [[0xffff_ffffu32; 2]; 8];
     assert_eq!(Machines::planned_ids(0, &mut out), 1);
     assert_eq!(out[0], [A, FIRST]);
