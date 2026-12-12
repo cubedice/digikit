@@ -34,7 +34,7 @@ typedef struct {
 #define TK_PATTERN_CHORD_BYTES (3 + TK_BUILD_NOTES)
 #define TK_PATTERN_BYTES                                                                           \
     (TK_PATTERN_HEADER + TK_TRACKS * TK_CONFIG_BYTES + TK_LOCKED_STEPS * 64 +                      \
-     TK_RECORDED_STEPS * (3 + TK_NOTES * 17) + 2 + TK_PATTERN_CHORDS * TK_PATTERN_CHORD_BYTES)
+     TK_RECORDED_STEPS * (3 + TK_NOTES * 17) + 5 + TK_PATTERN_CHORDS * TK_PATTERN_CHORD_BYTES)
 typedef struct {
     uint16_t index; /* track * TK_STEPS + step + 1. Zero is unused. */
     TkStepLocks locks;
@@ -69,11 +69,22 @@ typedef struct {
 } TkPatternChord;
 
 typedef struct {
+    uint8_t source, path, grid; /* OFF or 1–16, Tonnetz path, master steps. */
+} TkNetConfig;
+
+static inline bool tk_net_config_valid(TkNetConfig net)
+{
+    return net.source <= TK_TRACKS && net.path < 3 && net.grid && net.grid <= 16 &&
+           !(net.grid & (net.grid - 1));
+}
+
+typedef struct {
     TkTrackConfig tracks[TK_TRACKS];
     TkPatternStep steps[TK_LOCKED_STEPS];
     TkPatternSeed seeds[TK_RECORDED_STEPS];
     uint8_t chord_count;
     TkPatternChord chords[TK_PATTERN_CHORDS]; /* Ordered by zero-based pattern step. */
+    TkNetConfig net;
 } TkPattern;
 
 typedef struct {
@@ -137,6 +148,8 @@ const TkTrackConfig *tk_service_active_config(uint8_t track);
 bool tk_service_active_settings(uint8_t track, TkTrackConfig *out);
 /* Playback offsets for BUILD. Zero depth gives the saved chord memory and key. */
 void tk_service_harmony_mod(uint8_t track, int8_t memory_delta, int8_t key_delta);
+void tk_service_net_mod(uint8_t track, int32_t sample);
+void tk_service_net_position(uint8_t step, unsigned length, uint32_t serial);
 bool tk_service_enabled(uint8_t track);
 /* Resolve a physical pad in the native folded layout from absolute pitch classes. */
 int tk_fold_pitch(uint16_t pitch_classes, uint8_t base, uint8_t key);
@@ -212,6 +225,20 @@ int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount);
 uint8_t tk_trig_progression_key(uint8_t track);
 /* While the pattern plays: its step, with the pattern length in the high byte. Otherwise -1. */
 int tk_trig_progression_now(void);
+/* One seam entry for the pattern-wide editor. GET/SET take TkNetConfig. CURRENT and
+ * ROW take TkPatternChord (ROW uses step as its input index). Other actions take NULL. */
+enum TkNetAction {
+    TK_NET_GET,
+    TK_NET_SET,
+    TK_NET_REC_ON,
+    TK_NET_REC_OFF,
+    TK_NET_CURRENT,
+    TK_NET_REVIEW,
+    TK_NET_ROW,
+    TK_NET_KEEP,
+    TK_NET_CANCEL
+};
+int tk_trig_net(uint8_t action, void *data);
 /* The sequencer has queued a note hit of the trig at `step` of `track` in the pattern at `address`. A seed that hands its
  * notes to that trig (a linked chord change) waits for it: the next tick leaves that seed's clock where it is, so the drain
  * after the tick finds the seed still held, however late the poll runs. */

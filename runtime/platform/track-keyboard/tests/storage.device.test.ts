@@ -3,6 +3,7 @@ import path from 'node:path';
 import { Session } from '@digi/test-support';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
+import { memory } from '@digi/regression/runtime/memory.ts';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { acknowledgedPanel } from '@digi/regression/runtime/panel-ack.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
@@ -115,6 +116,18 @@ describeOn('dt2', 'shared track keyboard project storage', () => {
 
       await ui.select(1, (p) => p === a);
       await ui.checkClaim(true);
+      // The picker is covered in harmony-mod. Seed all three destinations in
+      // T1's live Sound (finding 64), leaving the file conversions to stock.
+      const sound = (await memory(session).cf(0x80004704)) + 0x34;
+      const tags = [0x00a9, 0x00a7, 0x00a8]; // Tonnetz, Chord Memory, Key.
+      const destinations = (target: Session) =>
+        Promise.all(tags.map((_, i) => memory(target).soundParam(0, 4 + 8 * i)));
+      for (const [i, tag] of tags.entries())
+        await session.client.call('mem.cf.write', {
+          addr: sound + 0x1c + 0x10 * i,
+          hex: tag.toString(16).padStart(4, '0'),
+        });
+      expect(await destinations(session)).toEqual(tags);
       await ui.modified('FUNC', 'SETTINGS');
       await ui.wait(300, REDRAW);
       await ui.tap('YES'); // Save to project slot 001.
@@ -152,6 +165,7 @@ describeOn('dt2', 'shared track keyboard project storage', () => {
         await restored.modified('TRK', 'TRIG 1');
         await restored.select(1, (p) => p === a);
         await restored.checkClaim(true);
+        expect(await destinations(cold), 'the saved Sound retains its three keyboard MOD tags').toEqual(tags);
         await restored.select(2, (p) => p === b);
         await restored.checkClaim(false);
         await cold.expectNoFault('keyboard project cold reload');

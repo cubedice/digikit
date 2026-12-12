@@ -3,7 +3,7 @@
 
 enum { LEGACY_HEADER = 12, HEADER = TK_PATTERN_HEADER, STEP_BYTES = 64 };
 enum { TRACK_MASK = 12, SEED_COUNT = 14 };
-enum { PROGRESSION_VERSION = 5, PROGRESSION_HEADER = 2 };
+enum { PROGRESSION_VERSION = 5, PROGRESSION_HEADER = 2, NET_VERSION = 6, NET_BYTES = 3 };
 /* Twelve lock words, one for each control a step can lock. OCT has the word that was
  * kept for VCES and never used. */
 enum { LOCK_WORDS = 12, VALUES = 4, NOTE_COUNT = VALUES + 2 * LOCK_WORDS, NOTES = NOTE_COUNT + 1 };
@@ -436,9 +436,15 @@ static unsigned pattern_track_bytes(const TkPattern *pattern)
     return TK_CONFIG_V2_BYTES;
 }
 
+/* Keep emitting the old record for patterns using the defaults. */
+static bool has_net_settings(const TkPattern *pattern)
+{
+    return pattern->net.source || pattern->net.path || pattern->net.grid != 4;
+}
+
 static bool pattern_uses_progression(const TkPattern *pattern)
 {
-    if (pattern->chord_count)
+    if (pattern->chord_count || has_net_settings(pattern))
         return true;
     for (unsigned track = 0; track < TK_TRACKS; ++track)
         if (tk_chord_follows(pattern->tracks[track].params.chord))
@@ -454,7 +460,7 @@ static bool pattern_uses_progression(const TkPattern *pattern)
 
 size_t tk_pattern_encoded_size(const TkPattern *pattern)
 {
-    size_t n = HEADER;
+    size_t n = HEADER + (has_net_settings(pattern) ? NET_BYTES : 0);
     if (pattern_uses_progression(pattern))
         n += PROGRESSION_HEADER + pattern->chord_count * TK_PATTERN_CHORD_BYTES;
     unsigned track_bytes = pattern_track_bytes(pattern);
@@ -555,6 +561,13 @@ size_t tk_pattern_encode_into(const TkPattern *pattern, uint8_t *data, size_t ca
          * covers this version and count along with the progression itself. */
         *next++ = track_version;
         *next++ = chords;
+        if (has_net_settings(pattern)) {
+            if (end - next < NET_BYTES || !tk_net_config_valid(pattern->net))
+                return 0;
+            *next++ = pattern->net.source;
+            *next++ = pattern->net.path;
+            *next++ = pattern->net.grid;
+        }
     }
     uint16_t mask = saved_tracks(pattern);
     for (uint8_t track = 0; track < TK_TRACKS; ++track) {
@@ -602,7 +615,9 @@ size_t tk_pattern_encode_into(const TkPattern *pattern, uint8_t *data, size_t ca
         next += TK_PATTERN_CHORD_BYTES;
         previous = chord.step;
     }
-    data[4] = progression ? PROGRESSION_VERSION : track_version;
+    data[4] = has_net_settings(pattern) ? NET_VERSION
+              : progression             ? PROGRESSION_VERSION
+                                        : track_version;
     write16(data + 6, count);
     write16(data + SEED_COUNT, seeds);
     write16(data + TRACK_MASK, mask);
@@ -699,9 +714,18 @@ bool tk_pattern_decode(TkPattern *pattern, const uint8_t *data, size_t size)
         return false;
     uint8_t version = data[4];
     bool legacy = version == 1;
-    bool progression = version == PROGRESSION_VERSION;
+    bool progression = version >= PROGRESSION_VERSION;
     unsigned header = legacy ? LEGACY_HEADER : HEADER + (progression ? PROGRESSION_HEADER : 0);
-    if (size < header || !version || version > PROGRESSION_VERSION)
+    TkNetConfig net = {.grid = 4};
+    if (version == NET_VERSION) {
+        if (size < header + NET_BYTES)
+            return false;
+        net = (TkNetConfig){data[header], data[header + 1], data[header + 2]};
+        if (!tk_net_config_valid(net))
+            return false;
+        header += NET_BYTES;
+    }
+    if (size < header || !version || version > NET_VERSION)
         return false;
     unsigned count = read16(data + 6);
     unsigned seeds = legacy ? 0 : read16(data + SEED_COUNT);
@@ -768,6 +792,7 @@ bool tk_pattern_decode(TkPattern *pattern, const uint8_t *data, size_t size)
     next = first_seed;
     for (unsigned i = 0; i < seeds; ++i)
         next = decode_seed(&pattern->seeds[i], next, first_chord);
+    pattern->net = net;
     pattern->chord_count = (uint8_t)chords;
     for (unsigned i = 0; i < chords; ++i, next += TK_PATTERN_CHORD_BYTES)
         decode_chord(&pattern->chords[i], next);

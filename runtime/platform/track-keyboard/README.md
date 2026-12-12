@@ -185,8 +185,9 @@ playing from external MIDI. Recall while holding a root to revoice it
 and capture the change during live recording. Tap the active pad again
 to return to BUILD. The slots are saved with the track's pattern settings.
 
-On the stock **MOD** page, assign an LFO's **DEST** to **Chord Memory**
-or **Key**. Chord Memory steps through BUILD and M1–M4 relative to the
+On the stock **MOD** page, **Chord Memory** and **Key** are LFO destinations
+for BUILD. **Tonnetz** controls the shared pattern progression (see below).
+Chord Memory steps through BUILD and M1–M4 relative to the
 selected slot. An empty slot falls back to the saved selection. Key moves
 the BUILD tonic in semitones and preserves major or minor. KEY OFF and
 recalled chord intervals are unaffected by Key modulation. Use **DEPTH**
@@ -357,6 +358,48 @@ trig gets the first chord's root as its pitch. Existing trigs and step
 recipes are preserved. Fill needs the track's grid to align with the
 progression and its cycle to match the pattern's.
 
+### Play and record Tonnetz changes
+
+In **CHORDS**, select a step, turn **E** right from **LEARN** to **NET**
+and press E. The display shows the chord each of the last four pads will
+play. Try a C major triad and tap **14**, **15**, **16** to hear Em, G
+and C. Press E again for step selection, then turn it left for LEARN.
+
+- **TRIG 1–12** or a routed MIDI key plays a new root chord and makes it
+  home. Entering NET or selecting a step also sets home.
+- **13 P** switches parallel major and minor (C ↔ Cm). **14 L** connects
+  C and Em. **15 R** switches relative major and minor (C ↔ Am). Tap
+  the same pad again to undo a move. **16 H** returns home.
+- Moves work on major and minor triads, maj7/m7 and add9/madd9, including
+  inversions. **HOLD** leaves other voicings unchanged.
+
+Press **YES** to save the chord at the selected step. To record a series,
+press **G** and play along with the pattern. Each press records a whole
+chord on the nearest grid line. The last press on a line wins. Press G
+again to stop recording. CHORDS suspends Tonnetz modulation during REC.
+
+To generate changes between saved chords, set an audio or MIDI track's
+**MOD → DEST** to **Tonnetz** and raise **DEPTH**. In NET, turn **F (SRC)**
+to that track, or press F to toggle the editor's track on and off. Only
+the selected track's Tonnetz LFOs contribute. Their sum gives one signed
+position shared by every PROG, ROOT and TONE track.
+
+Turn **E (PATH)** to choose **5TH**, **MAJ3** or **MIN3**. Two moves along
+a path span the named interval. For example, on 5TH from C, +1 gives Em
+and +2 gives G. The range is ±4 moves (±3 on MAJ3). Turn **G (GRID)** to
+sample the position every 1, 2, 4, 8 or 16 steps from step 1. Each saved
+change plays exactly as written and becomes the starting chord for later
+positions. Zero returns to that chord. SRC, PATH and the shared recording
+grid stay with the pattern.
+
+Press **H (KEEP)** to review the last complete pass. **PAGE** or **LEFT**
+and **RIGHT** switch between groups of eight changes. **NO** cancels.
+Stop the sequencer and press **YES** to replace the progression with the
+reviewed chords and switch SRC off. If the pass exceeds 16 changes, choose
+a larger GRID and let another full cycle play.
+
+### Pattern storage and playback
+
 Copy an entire pattern to copy its progression. Copy a track to carry
 its trigs, memories, locks and following mode. A pasted following track
 follows the progression in the destination pattern.
@@ -431,7 +474,8 @@ measurements are recorded in the [native output findings](../../../docs/findings
 ## Verification
 
 - The host keyboard and sequencer tests cover MIDI ownership, sustain,
-  ordered notes, strum, timing, pattern records and pool assignment.
+  ordered notes, strum, timing, pattern records, Tonnetz moves and pool
+  assignment.
 - The manual DTII device tests exercise panel controls and capture native
   firmware frames, test simultaneous USB/DIN routing and USB live
   recording, verify that stock audio locks reach generated notes, and

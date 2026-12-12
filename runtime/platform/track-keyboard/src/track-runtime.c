@@ -4,6 +4,7 @@
 #include "track-capture.h"
 #include "track-memory.h"
 #include "track-midi.h"
+#include "track-net.h"
 #include "track-pattern-fw.h"
 #include "track-pool.h"
 #include "track-sequence.h"
@@ -34,7 +35,7 @@ extern void tk_trig_refresh_keys(void);
 extern void tk_mod_poll(uint8_t track, bool midi);
 
 static uint32_t pattern, editing_pattern, revision, block, boundary, block_fraction;
-static uint32_t stopped_boundary;
+static uint32_t stopped_boundary, transport_run;
 static bool was_running;
 static uint8_t progression_preview_step;
 static uint16_t progression_pads;
@@ -472,7 +473,26 @@ static void poll(void)
         progression_tone_track = TK_TRACKS;
         progression_pads = 0;
     }
-    tk_service_progression_position(was_running ? playing_step(pattern) : progression_preview_step);
+    if (was_running) {
+        uint32_t sr = dkrt_irq_mask();
+        uint32_t serial = pp_position[3];
+        uint32_t generation = pp_position[4];
+        uint32_t length = pp_position[8];
+        uint8_t step = playing_step(pattern);
+        bool valid =
+            (pp_position[5] & 1u) && pp_position[6] == pattern && serial != stopped_boundary;
+        dkrt_irq_restore(sr);
+        if (valid) {
+            /* A rapid STOP/START can fit between two polls of the same pattern. */
+            if (transport_run != generation) {
+                transport_run = generation;
+                tk_net_reset(false);
+            }
+            tk_service_net_position(step, length, serial);
+        }
+    } else {
+        tk_service_progression_position(progression_preview_step);
+    }
     tk_sequence_due();
     tk_service_tick(time / 3u, (uint16_t)pp_selected_tempo());
     tk_midi_poll();

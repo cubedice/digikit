@@ -68,6 +68,7 @@ tk_vec_table:
     .long tk_trig_progression_key
     .long tk_trig_progression_now
     .long tk_trig_progression_edit
+    .long tk_trig_net
     .text
     .even
     .globl tk_defaults
@@ -550,55 +551,95 @@ tk_tick:
 tk_press_tone:
     movea.l tk_img+488,%a1
     jmp (%a1)
+    .globl tk_service_net_mod
+tk_service_net_mod:
+    movea.l tk_img+492,%a1
+    jmp (%a1)
+    .globl tk_net_reset
+tk_net_reset:
+    movea.l tk_img+496,%a1
+    jmp (%a1)
+    .globl tk_net_record
+tk_net_record:
+    movea.l tk_img+500,%a1
+    jmp (%a1)
+    .globl tk_net_tick
+tk_net_tick:
+    movea.l tk_img+504,%a1
+    jmp (%a1)
+    .globl tk_net_at
+tk_net_at:
+    movea.l tk_img+508,%a1
+    jmp (%a1)
+    .globl tk_net_current
+tk_net_current:
+    movea.l tk_img+512,%a1
+    jmp (%a1)
+    .globl tk_net_review
+tk_net_review:
+    movea.l tk_img+516,%a1
+    jmp (%a1)
+    .globl tk_net_row
+tk_net_row:
+    movea.l tk_img+520,%a1
+    jmp (%a1)
+    .globl tk_net_accept
+tk_net_accept:
+    movea.l tk_img+524,%a1
+    jmp (%a1)
+    .globl tk_net_cancel
+tk_net_cancel:
+    movea.l tk_img+528,%a1
+    jmp (%a1)
     .globl cp_valid
 cp_valid:
-    movea.l tk_img+492,%a1
+    movea.l tk_img+532,%a1
     jmp (%a1)
     .globl ilp_event_pair
 ilp_event_pair:
-    movea.l tk_img+496,%a1
+    movea.l tk_img+536,%a1
     jmp (%a1)
     .globl instrument_lock_source
 instrument_lock_source:
-    movea.l tk_img+500,%a1
+    movea.l tk_img+540,%a1
     jmp (%a1)
     .globl instrument_locked_sound
 instrument_locked_sound:
-    movea.l tk_img+504,%a1
+    movea.l tk_img+544,%a1
     jmp (%a1)
     .globl instrument_src_track_keyboard
 instrument_src_track_keyboard:
-    movea.l tk_img+508,%a1
+    movea.l tk_img+548,%a1
     jmp (%a1)
     .globl instrument_track_keyboard_lanes
 instrument_track_keyboard_lanes:
-    movea.l tk_img+512,%a1
+    movea.l tk_img+552,%a1
     jmp (%a1)
     .globl instrument_track_keyboard_legacy
 instrument_track_keyboard_legacy:
-    movea.l tk_img+516,%a1
+    movea.l tk_img+556,%a1
     jmp (%a1)
     .globl instrument_track_keyboard_locked_note
 instrument_track_keyboard_locked_note:
-    movea.l tk_img+520,%a1
+    movea.l tk_img+560,%a1
     jmp (%a1)
     .globl instrument_track_keyboard_controller
 instrument_track_keyboard_controller:
-    movea.l tk_img+524,%a1
+    movea.l tk_img+564,%a1
     jmp (%a1)
     .globl instrument_track_owned
 instrument_track_owned:
-    movea.l tk_img+528,%a1
+    movea.l tk_img+568,%a1
     jmp (%a1)
     .globl rtm_is_type
 rtm_is_type:
-    movea.l tk_img+532,%a1
+    movea.l tk_img+572,%a1
     jmp (%a1)
     .globl ip_glide_live_event
 ip_glide_live_event:
-    movea.l tk_img+536,%a1
+    movea.l tk_img+576,%a1
     jmp (%a1)
     .bss
     .balign 4
     .globl tk_img
-tk_img: .space 544
+tk_img: .space 584

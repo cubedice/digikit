@@ -2,8 +2,10 @@
 #define DK_KEYBOARD_MOD_DEST_H
 
 /* Native selectors keep None in the high byte. The low byte names the
- * keyboard route without borrowing a stock or CANOPY parameter mirror. */
+ * keyboard route without borrowing a stock or CANOPY parameter mirror.
+ * track-mod.s and track-mod-save.s accept this contiguous range. */
 #define TK_MOD_DEST_CHORD_MEMORY 0x00a7
 #define TK_MOD_DEST_KEY 0x00a8
+#define TK_MOD_DEST_TONNETZ 0x00a9
 
 #endif

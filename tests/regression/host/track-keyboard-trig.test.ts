@@ -26,6 +26,7 @@ test('TRIG views keep stock controls separate from custom edits and held-step lo
         join(module, 'src/trig-view.c'),
         join(module, 'src/chord-edit.c'),
         join(module, 'src/progression-view.c'),
+        join(module, 'src/tonnetz.c'),
         join(module, 'src/progression-draw.c'),
         join(module, 'src/image.c'),
         join(module, 'tests/trig-view.c'),

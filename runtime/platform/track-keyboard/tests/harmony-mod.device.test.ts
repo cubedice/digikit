@@ -1,4 +1,7 @@
 // device-literals: allow — the MOD picker and MIDI LFO fixture are pinned to DTII 1.17.
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { oledPng } from '@digi/test-support';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
@@ -16,6 +19,7 @@ import { trackKeyboardCard, trackKeyboardSymbols } from './track-card.ts';
 const DEVICE = 'dt2';
 const CHORD_MEMORY = 0x00a7;
 const KEY = 0x00a8;
+const TONNETZ = 0x00a9;
 const MIDI_TRACK = 2;
 // The two MIDI LFOs read their current parameter words from this stock row.
 const MIDI_LFO1 = 0x44e3aff8 + (MIDI_TRACK - 1) * 0x8e;
@@ -29,14 +33,14 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
   });
 
   test(
-    'selects both harmony destinations and modulates the live BUILD without editing its settings',
+    'selects the harmony destinations and modulates BUILD and the pattern progression independently',
     async () => {
       const { session } = handle;
       const image = await prepareRuntimePlanModulesOffline(
         session.options,
         session.runDir,
         session.runDir,
-        ['DKRT_BOOT', 'pattern_slots'],
+        ['DKRT_BOOT', 'pattern_slots', 'pp_position'],
         { modules: ['core/track-keyboard', 'core/health'] },
       );
       await session.client.firmwareLoad({
@@ -87,6 +91,7 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       const audioDestination = () => soundParam(0, 4);
       await setDestination(audioDestination, CHORD_MEMORY, 'audio CHORD MEMORY');
       await setDestination(audioDestination, KEY, 'audio KEY');
+      await setDestination(audioDestination, TONNETZ, 'audio TONNETZ');
 
       await hold('TRK', `TRIG ${MIDI_TRACK}`);
       await selectDt2(sessionRt(session), MIDI_TRACK, 5, 6);
@@ -205,7 +210,53 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await setDepth(CENTER);
       await output(KEY, (value) => value === 0);
       await chord(62, [62, 65, 69], 'removing modulation restores the saved BUILD');
+      await setDestination(midiDestination, TONNETZ, 'MIDI TONNETZ');
+      await offset(TONNETZ, 2, 4);
+      await chord(62, [62, 65, 69], 'Tonnetz leaves the live BUILD alone');
       expect(await settings(), 'both saved keyboard records retain their exact bytes').toEqual(saved);
+
+      // One written chord and a following trig on every beat. Only T2 supplies
+      // the NET displacement. Two positive edges on 5TH take C through Em to G.
+      for (let page = 0; page < 4; page++) await tap('PAGE TRIG');
+      await turn(2, 4); // CHRD: BUILD → PROG.
+      await tap('PUSH B');
+      await tap('TRIG 1');
+      await tap('YES'); // C major.
+      await turn(5, 4);
+      await tap('PUSH E'); // LEARN → NET.
+      await tap('PUSH F'); // SRC: T02.
+      const frame = await session.client.framebufferGet({ data: true });
+      writeFileSync(path.join(session.runDir, 'chords-net.png'), oledPng(Buffer.from(frame.data_b64!, 'base64')));
+      await tap('PUSH E'); // Return to the step pads before filling the track.
+      await turn(8, 4);
+      await turn(8, 4); // FILL: changes → bars → beats.
+      await tap('PUSH H');
+      await tap('NO');
+      await chord(60, [60, 64, 67], 'stopped PROG uses the written chord');
+      const position = sym('pp_position');
+      const wire: number[] = [];
+      const throughStep = async (last: number) => {
+        await pollEmulated(
+          session,
+          async () => {
+            wire.push(...(await outgoing()));
+            return { flags: await cf(position + 20), step: await cf(position + 28) };
+          },
+          ({ flags, step }) => (flags & 3) === 3 && step >= last,
+          { emulatedMs: 2000, intervalMs: 5, message: 'transport passes step ' + last },
+        );
+        wire.push(...(await outgoing()));
+        return [...new Set(pitches(wire, true))];
+      };
+      await outgoing();
+      await tap('PLAY');
+      try {
+        expect(await throughStep(1), 'the written C anchor wins on beat 1').toEqual([60, 64, 67]);
+        expect(await throughStep(5), 'G major joins the C notes on beat 2').toEqual([60, 64, 67, 71, 74]);
+      } finally {
+        await tap('STOP');
+      }
+      await chord(60, [60, 64, 67], 'stopping clears the transient displacement');
       await session.expectNoFault('track keyboard harmony modulation');
     },
   );

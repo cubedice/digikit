@@ -23,6 +23,7 @@ optional = ["instrument_mod_available", "instrument_mod_code", "instrument_mod_s
 memcpy = "cf.util.site.memcpy"
 ip_mod_chord_memory = "params.ip_mod_chord_memory.index"
 ip_mod_key = "params.ip_mod_key.index"
+ip_mod_tonnetz = "params.ip_mod_tonnetz.index"
 ip_dest_turn_return = "cf.lfo.site.canopy_dest_turn_return"
 ip_dest_midi_turn_return = "cf.lfo.site.keyboard_midi_dest_turn_return"
 ip_dest_group_return = "cf.lfo.site.canopy_dest_group_return"
@@ -136,6 +137,17 @@ registry = "params"
 id = "ip_mod_key"
 name = "Key"
 short = "KEY"
+template = 0xd1
+slot = 1
+min = 0
+max = 0x7f00
+default = 0x4000
+
+[[entry]]
+registry = "params"
+id = "ip_mod_tonnetz"
+name = "Tonnetz"
+short = "NET"
 template = 0xd1
 slot = 1
 min = 0

@@ -6,8 +6,8 @@
     .globl tk_image
 tk_image:
     .long 0x544b5331
-    .long 22
-    .long 136
+    .long 23
+    .long 146
     .long tk_defaults
     .long tk_track_defaults
     .long tk_rate_division
@@ -128,6 +128,16 @@ tk_image:
     .long tk_valid_tempo
     .long tk_tick
     .long tk_press_tone
+    .long tk_service_net_mod
+    .long tk_net_reset
+    .long tk_net_record
+    .long tk_net_tick
+    .long tk_net_at
+    .long tk_net_current
+    .long tk_net_review
+    .long tk_net_row
+    .long tk_net_accept
+    .long tk_net_cancel
     .long cp_valid
     .long ilp_event_pair
     .long instrument_lock_source
