@@ -1,7 +1,7 @@
 // device-literals: allow — the MOD picker and MIDI LFO fixture are pinned to DTII 1.17.
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { oledPng } from '@digi/test-support';
+import { emulatorRead, frameRows, oledPng, readViewStack, viewStackFacts } from '@digi/test-support';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
@@ -87,6 +87,93 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await tap('NO'); // Dismiss the initial stock card acknowledgement.
       await hold('TRK', 'TRIG 1');
       expect(await trackType(session, 1), 'track 1 is a stock sample machine').not.toBe(5);
+
+      // From stock SRC, before either POLY or PROG has been enabled. The selector
+      // must retire before the first step press, and the keyboard must stay off.
+      await tap('SRC');
+      const viewMemory = emulatorRead(session);
+      const facts = viewStackFacts(DEVICE)!;
+      const stack = () => readViewStack(viewMemory, facts);
+      const src = (await stack()).map((v) => v.vptr);
+      const project = await cf(0x44f370a0);
+      const keyboardMode = (await cf(project + 0x40)) + 0x38;
+      const selectedPattern = await cf(0x4316501c);
+      const tune = await soundParam(0, 25);
+      const open = async () => {
+        await hold('PTN', 'KEYBOARD');
+        await pollEmulated(
+          session,
+          async () => {
+            const [top] = await stack();
+            if (!top?.opaque) return '';
+            return Buffer.from(await viewMemory(await cf(top.view + 0x28), 13)).toString('ascii');
+          },
+          (name) => name === 'PatternChords',
+          { emulatedMs: 2000, message: 'PTN + KEYBOARD opens Pattern Chords' },
+        );
+      };
+      const backOnSrc = () =>
+        pollEmulated(
+          session,
+          stack,
+          (views) => views.length === src.length && views.every((v, i) => v.vptr === src[i]),
+          { emulatedMs: 2000, message: 'the original SRC stack is restored without a pattern selector' },
+        );
+      const light = (pad: number, value: number) =>
+        pollEmulated(
+          session,
+          async () => Buffer.from((await session.leds()).leds, 'hex')[24 + pad],
+          (led) => led === value,
+          { emulatedMs: 2000, message: `CHORDS lights TRIG ${pad} with ${value}` },
+        );
+      const pixels = async () => Buffer.from((await session.client.framebufferGet({ data: true })).data_b64!, 'base64');
+      // Include the octave, chord name and step. Exclude encoder captions, which
+      // temporarily show their values after a turn.
+      const region = (frame: Buffer, x: number, y: number, width: number, height: number) => {
+        const rows = frameRows(frame, y);
+        return Array.from({ length: height }, (_, i) => rows.slice(i * 128 + x, i * 128 + x + width)).join('');
+      };
+      const chordRow = (frame: Buffer) => region(frame, 25, 13, 97, 16);
+      const trackLabel = (frame: Buffer) => region(frame, 109, 0, 18, 10);
+      await open();
+      await tap('TRIG 5');
+      await light(5, 0x71);
+      expect(await cf(0x4316501c), 'TRIG 5 selected a step on the same pattern').toBe(selectedPattern);
+      const original = chordRow(await pixels());
+      await turn(1, 8);
+      const draft = await pollEmulated(session, pixels, (f) => chordRow(f) !== original, {
+        emulatedMs: 2000,
+        message: 'encoder A changes the draft root',
+      });
+      await hold('TRK', 'TRIG 2');
+      await light(5, 0x71);
+      const second = await pollEmulated(
+        session,
+        pixels,
+        (f) => trackLabel(f) !== trackLabel(draft) && chordRow(f) === chordRow(draft),
+        { emulatedMs: 2000, message: 'the audition track changes in the header, retaining the draft and step' },
+      );
+      writeFileSync(path.join(session.runDir, 'pattern-chords.png'), oledPng(second));
+      await tap('KEYBOARD');
+      await light(13, 0x72); // The DIM modifier is available in LEARN.
+      expect(await cf(keyboardMode), 'LEARN leaves native KEYBOARD off').toBe(0);
+      await tap('KEYBOARD');
+      await light(5, 0x71);
+      await hold('TRK', 'TRIG 1');
+      await tap('NO');
+      await backOnSrc();
+      expect(await soundParam(0, 25), 'encoder A did not tune the underlying sample').toBe(tune);
+      await open();
+      await light(5, 0x71);
+      await pollEmulated(session, pixels, (f) => chordRow(f) === original, {
+        emulatedMs: 2000,
+        message: 'NO discarded the unsaved chord',
+      });
+      await tap('TRIG 1');
+      await hold('PTN', 'KEYBOARD');
+      await backOnSrc();
+      expect(await cf(keyboardMode), 'the toggle leaves native KEYBOARD off').toBe(0);
+
       await tap('MOD');
       const audioDestination = () => soundParam(0, 4);
       await setDestination(audioDestination, CHORD_MEMORY, 'audio CHORD MEMORY');
@@ -304,6 +391,24 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
         await tap('STOP');
       }
       await chord(60, [60, 64, 67], 'stopping clears the transient displacement');
+      // Enter over KEYS too. A tapped PTN leaves the stock selector waiting
+      // for its number even after release. That number must not edit CHORDS.
+      await open();
+      await tap('PTN');
+      await tap('TRIG 2');
+      await pollEmulated(
+        session,
+        () => cf(0x4316501c),
+        (p) => p === selectedPattern + 0x1db8c,
+        {
+          emulatedMs: 3000,
+          message: 'PTN then TRIG 2 still selects A02 from CHORDS',
+        },
+      );
+      await pollEmulated(session, stack, (views) => !views.some((v) => v.opaque), {
+        emulatedMs: 2000,
+        message: 'changing patterns closes the old pattern editor',
+      });
       await session.expectNoFault('track keyboard harmony modulation');
     },
   );

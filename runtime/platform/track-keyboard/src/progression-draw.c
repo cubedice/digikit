@@ -270,9 +270,10 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
         draw_net_settings(page, bitmap, font);
         /* A CHRD turn on KEYS can still be lit when NET opens. Only an edit
          * made in NET should cover its neighbours with the parameter view. */
-        bool values =
-            view[SHOW_VALUES] ||
-            (page->net_focus && tk_trig_focus_active(view + FOCUS_TRACKER, page->net_focus - 1u));
+        bool values = view ? view[SHOW_VALUES] ||
+                                 (page->net_focus &&
+                                  tk_trig_focus_active(view + FOCUS_TRACKER, page->net_focus - 1u))
+                           : page->net_focus && page->focus == page->net_focus;
         if (!values) {
             /* When a long move label shares the header, spell the notes
              * together so even four sharps fit in the remaining pixels. */
@@ -328,11 +329,12 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
             edit->build ? tk_trig_chord_types[edit->shape.type] : "USER",
             edit->build ? tk_trig_chord_extensions[edit->shape.extension] : "",
         };
-        bool held = view[SHOW_VALUES] != 0;
+        bool held = view && view[SHOW_VALUES] != 0;
         for (unsigned i = 0; i < 4; ++i) {
             int x = 33 + 26 * (int)i;
-            bool value =
-                (held || tk_trig_focus_active(view + FOCUS_TRACKER, i)) && (i < 2 || edit->build);
+            bool focus =
+                view ? held || tk_trig_focus_active(view + FOCUS_TRACKER, i) : page->focus == i + 1;
+            bool value = focus && (i < 2 || edit->build);
             if (!value)
                 dk_fw_text_draw_box(bitmap, font, x, 27, 1, 0, 0, "%s", captions[i]);
             else if (i == 3)
@@ -366,7 +368,7 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
                                                   : "CHNG");
         } else {
             bool on = page->recording;
-            if (!tk_trig_draw_switch(view, bitmap, 4 + i, x, 0, on))
+            if (!view || !tk_trig_draw_switch(view, bitmap, 4 + i, x, 0, on))
                 dk_fw_text_draw_box(bitmap, font, x + 9, 13, 1, 0, 0, "%s", on ? "ON" : "OFF");
         }
     }

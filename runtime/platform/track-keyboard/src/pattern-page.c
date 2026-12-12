@@ -1,0 +1,205 @@
+/* PTN + KEYBOARD. A plain opaque View above the parameter page lets the firmware
+ * keep the exact page, its subpage and the regular track and transport handlers. */
+#include "pattern-page.h"
+#include "progression-view.h"
+#include "track-pattern-fw.h"
+#include "trig-view.h"
+#include "../../ui/src/fw_block.h"
+#include "../../ui/src/fw_view.h"
+#include "../../ui/src/std_fn.h"
+#include "dk_fw_draw.h"
+#include "dk_fw_input.h"
+#include "dk_fw_text.h"
+#include "dk_fw_window.h"
+
+extern uint32_t tk_trig_stock_track(uint32_t model);
+extern const uint32_t tk_trig_label_font;
+
+enum { TRACK = 16, PATTERN = 23 };
+bool tk_pattern_page_pending;
+static uint8_t *panel; /* Owned by the stack until the detach callback. */
+
+static bool named(const View *view, const char *name)
+{
+    const char *s = (const char *)(uintptr_t)view->name;
+    if (!s)
+        return false;
+    while (*name && *name == *s) {
+        ++name;
+        ++s;
+    }
+    return *s == *name;
+}
+
+/* Only admit the normal performance stack. In particular, do not dismiss a
+ * chain, a menu, a confirmation or a selector belonging to another screen. */
+static uint8_t parameter_track(uint8_t **selector)
+{
+    uint8_t *brain = dk_fw_view_brain_instance();
+    uint8_t *manager = brain ? dk_fw_view_brain_view_manager(brain) : NULL;
+    if (!manager)
+        return TK_TRACKS;
+    ViewStackNode *end = (ViewStackNode *)(manager + offsetof(ViewStackController, sentinel));
+    ViewStackNode *node = (ViewStackNode *)(uintptr_t)end->prev;
+    for (unsigned n = 0; n < 32 && node && node != end;
+         ++n, node = (ViewStackNode *)(uintptr_t)node->prev) {
+        uint8_t *v = (uint8_t *)(uintptr_t)node->view;
+        const View *view = (const View *)v;
+        if (!v || v[0x30] || v == panel)
+            continue;
+        if (named(view, "ParameterPageView")) {
+            uint32_t model = read_u32(v + TRACK_MODEL);
+            uint32_t track = model ? tk_trig_stock_track(model) : TK_TRACKS;
+            return track < TK_TRACKS ? (uint8_t)track : TK_TRACKS;
+        }
+        /* While open, only read the underlying model. There is no selector
+         * to dismiss and a temporary stock track overlay can still be up. */
+        if (panel && !selector)
+            continue;
+        if (selector && named(view, "PatternSelect"))
+            *selector = v;
+        else if (view->opaque || (!named(view, "HelpBubbleView") && !named(view, "KeyboardView") &&
+                                  !named(view, "PatternGridView") && !named(view, "TempoLedView") &&
+                                  !named(view, "SamplerLedView")))
+            break;
+    }
+    return TK_TRACKS;
+}
+
+uint8_t tk_pattern_page_track(void)
+{
+    return parameter_track(NULL);
+}
+
+bool tk_pattern_page_selecting(void)
+{
+    if (dk_fw_input_key_down(TRACK) || dk_fw_input_key_down(PATTERN))
+        return true;
+    /* A tap of PTN leaves PatternSelect waiting for a number after key-up. */
+    if (!panel)
+        return false;
+    uintptr_t manager = ((View *)panel)->mgr;
+    if (!manager)
+        return false;
+    ViewStackNode *end = (ViewStackNode *)(manager + offsetof(ViewStackController, sentinel));
+    ViewStackNode *top = (ViewStackNode *)(uintptr_t)end->prev;
+    return top && top != end && top->view && top->view != (uintptr_t)panel &&
+           named((View *)(uintptr_t)top->view, "PatternSelect");
+}
+
+static void close_view(uint8_t *view)
+{
+    ((void (*)(uint8_t *))(uintptr_t)vtable(view)[VT_CLOSE])(view);
+}
+
+bool tk_pattern_page_shortcut(void)
+{
+    if (!dk_fw_input_key_down(PATTERN) || dk_fw_input_key_down(TRACK))
+        return false;
+    uint8_t *selector = NULL;
+    if (parameter_track(&selector) >= TK_TRACKS || !selector)
+        return false;
+    /* PatternSelect normally closes on KEYBOARD, then passes the press down
+     * to KeyboardView. Do just the close here. The picker owns both edges. */
+    close_view(selector);
+    tk_pattern_page_pending = true;
+    return true;
+}
+
+uint8_t *tk_pattern_page_visible(void)
+{
+    return panel && !panel[0x30] && !((View *)panel)->blocked ? panel : NULL;
+}
+
+void tk_pattern_page_close(void)
+{
+    if (panel && !panel[0x30])
+        close_view(panel);
+}
+
+static void detached(const uint32_t *data)
+{
+    if (panel == (uint8_t *)(uintptr_t)data[0]) {
+        panel = NULL;
+        tk_prog_view_dismiss();
+    }
+}
+
+static void draw(uint8_t *view, uint8_t *bitmap)
+{
+    uint8_t track = tk_prog_view_track();
+    uint32_t pattern = tk_pattern_fw_selected_index();
+    if (track >= TK_TRACKS || pattern >= 128)
+        return;
+    uint8_t *font = (uint8_t *)(uintptr_t)tk_trig_label_font;
+    dk_fw_text_draw_box(bitmap, font, 1, 57, 0, 0, 0, "%c%02d", 'A' + pattern / 16,
+                        1 + pattern % 16);
+    dk_fw_text_draw_box(bitmap, font, 64, 57, 1, 0, 0, "PATTERN CHORDS");
+    dk_fw_text_draw_box(bitmap, font, 126, 57, 2, 0, 0, "T%02d", track + 1);
+    dk_fw_draw_fill_rect(bitmap, 0, 53, 127, 53, -1);
+    dk_fw_text_draw_box(bitmap, font, 10, 31, 1, 0, 0, "PAGE");
+    dk_fw_text_draw_box(bitmap, font, 10, 21, 1, 0, 0, "%d/%d", 1 + tk_prog_view_step() / 16,
+                        tk_prog_view_pages());
+    tk_prog_view_draw(view, bitmap, font);
+}
+
+static uint32_t key(uint8_t *view, uint8_t *event)
+{
+    uint32_t code = read_u32(event + EVENT_NUMBER);
+    /* A normal page key returns to stock navigation. TRK, PTN, transport and
+     * the selection gestures they start pass through to the firmware. */
+    if (code >= 1 && code <= 9 && (read_u32(event + EVENT_VALUE) & 1u))
+        tk_prog_view_dismiss();
+    if (tk_pattern_page_selecting())
+        return 0;
+    return tk_prog_view_key(view, tk_prog_view_track(), TK_PATTERN_PAGE, true, code,
+                            read_u32(event + EVENT_VALUE));
+}
+
+/* The encoder walker passes the secondary interface, four bytes into View. */
+static uint32_t turn(uint8_t *receiver, uint8_t *event)
+{
+    return tk_prog_view_turn(receiver - 4, tk_prog_view_track(), TK_PATTERN_PAGE, true,
+                             read_u32(event + EVENT_NUMBER),
+                             (int32_t)read_u32(event + EVENT_VALUE));
+}
+
+void tk_pattern_page_open(void)
+{
+    tk_pattern_page_pending = false;
+    if (panel || tk_prog_view_track() < TK_TRACKS) {
+        tk_prog_view_dismiss();
+        return;
+    }
+    uint8_t track = tk_pattern_page_track();
+    if (track >= TK_TRACKS)
+        return;
+    /* As for core/ui's module views, retain both stock destructors and the
+     * shared block. CHORDS also needs the encoder virtual (finding 155). */
+    uint8_t *block = ui_new_block(sizeof(View), &fw_confirm_cb_vt);
+    if (block) {
+        uint8_t *v = block + 0x10;
+        dk_fw_view_view_ctor(v, "PatternChords");
+        static uint32_t primary[VT_WORDS], encoder[5];
+        if (!primary[2]) {
+            for (int i = 0; i < VT_WORDS; ++i)
+                primary[i] = vtable(v)[i - 2];
+            for (int i = 0; i < 5; ++i)
+                encoder[i] = vtable(v + 4)[i - 2];
+            primary[2 + VT_KEY] = (uintptr_t)key;
+            primary[2 + VT_PAINT] = (uintptr_t)draw;
+            encoder[2 + 2] = (uintptr_t)turn;
+        }
+        *(uint32_t **)v = primary + 2;
+        *(uint32_t **)(v + 4) = encoder + 2;
+        ((View *)v)->opaque = 1;
+        fn gone = ui_make_fn((uintptr_t)v, 0, detached);
+        ((void (*)(uint8_t *, fn *))(uintptr_t)vtable(v)[VT_DETACH_ADD])(v, &gone);
+        if (ui_push_shared(block)) {
+            panel = v;
+            tk_prog_view_open(v, track, TK_PATTERN_PAGE, false);
+            return;
+        }
+    }
+    dk_fw_window_toast(dk_fw_window_ui_states(), "CHORDS UNAVAILABLE");
+}

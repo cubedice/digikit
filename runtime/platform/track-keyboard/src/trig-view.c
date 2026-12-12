@@ -2,6 +2,7 @@
 #include "track-memory.h"
 #include "track-native.h"
 #include "progression-view.h"
+#include "pattern-page.h"
 #include "trig-view.h"
 
 #ifdef __m68k__
@@ -849,6 +850,8 @@ void tk_trig_draw(uint8_t *view, uint8_t *bitmap)
 
 void tk_trig_refresh_keys(void)
 {
+    if (tk_pattern_page_pending)
+        tk_pattern_page_open();
     if (tk_prog_view_is_open()) {
         if ((++chord_poll & 7u) == 0)
             tk_prog_view_poll();

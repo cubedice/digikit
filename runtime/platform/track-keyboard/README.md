@@ -205,7 +205,16 @@ the pattern has no available helper, those three pitches keep sounding.
 
 ### Share a pattern chord progression
 
-On TRIG **KEYS**, hold FUNC and press **B (CHRD)** to open **CHORDS**.
+From a parameter page, hold **PTN** and press **KEYBOARD** to open
+**PATTERN CHORDS**. This works with POLY off and with any CHRD setting.
+The header shows the pattern on the left and the audition track on the
+right. Use **TRK + TRIG 1–16** to change sounds without moving the cursor
+or saving the chord in hand. Press **A** to hear it while stopped.
+**KEYBOARD** alone toggles the editor's note pads. Press **NO** or repeat
+**PTN + KEYBOARD** to return to the previous page. Save the current chord
+with **YES** first if you want to keep it.
+
+On TRIG **KEYS**, hold FUNC and press **B (CHRD)** to open **CHORDS** in place.
 On **ARP**, use **FUNC + H (CHRD)**. A track with CHRD set to **PROG**,
 **ROOT** or **TONE** opens the same editor with a plain encoder press.
 CHORDS stores up to 16 changes within the first 128 steps. Each chord
@@ -219,8 +228,9 @@ CHORDS is laid out as a stock parameter page, two rows of four cells with
 a caption under each. The top row, encoders A–D, is the chord in hand:
 its notes on the keys, then its name (with `*` while it is edited) and
 its step, over the captions **ROOT**, **TYPE**, **EXT** and **VOIC**. As
-on a stock page, a caption shows its value while its encoder turns, and
-all four do while the TRIG page key is held. The bottom row, E–H, has
+on a stock page, a caption shows its value while its encoder turns.
+When opened from TRIG, hold the TRIG page key to see all four values.
+The bottom row, E–H, has
 **PADS**, **MEM**, **REC** and **FILL**. Turn E to choose **LEARN** or
 **NET**. Press E or **KEYBOARD** to play the selected layout. Press again
 to return to the step pads. **PADS** is highlighted while learning. NET shows

@@ -244,10 +244,15 @@ uint32_t tk_pattern_fw_revision(void)
     return revision;
 }
 
-uint32_t tk_pattern_fw_selected(void)
+uint32_t tk_pattern_fw_selected_index(void)
 {
     uintptr_t project = tk_fw_project();
-    uint32_t index = project ? *(const volatile uint32_t *)(project + 0x138u) : UINT32_MAX;
+    return project ? *(const volatile uint32_t *)(project + 0x138u) : UINT32_MAX;
+}
+
+uint32_t tk_pattern_fw_selected(void)
+{
+    uint32_t index = tk_pattern_fw_selected_index();
     return index < PATTERNS ? PROJECT_PATTERNS + index * PATTERN_BYTES : 0;
 }
 

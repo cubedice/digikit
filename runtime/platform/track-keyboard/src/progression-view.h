@@ -1,4 +1,4 @@
-/* The CHORDS page of the TRIG view: the editor of the pattern's chords. */
+/* The CHORDS editor, opened from the pattern or a TRIG page. */
 #ifndef DK_PROGRESSION_VIEW_H
 #define DK_PROGRESSION_VIEW_H
 
@@ -7,7 +7,7 @@
 
 /* What the service asks, through the seam. */
 
-/* The track whose shown TRIG view has the page, and the step it edits there: TK_TRACKS
+/* The track that auditions chords and the step being edited: TK_TRACKS
  * and TK_STEPS while no view shows it. */
 uint8_t tk_prog_view_track(void);
 uint8_t tk_prog_view_step(void);
@@ -26,8 +26,9 @@ void tk_prog_view_reset(void);
 
 /* What the TRIG view asks. */
 
-/* Open on a page of this track's TRIG view, with the chord builder's chord when it has one. */
+/* Open on a TRIG page or TK_PATTERN_PAGE. Only the builder brings a held chord. */
 void tk_prog_view_open(uint8_t *view, uint8_t track, uint32_t page, bool from_builder);
+void tk_prog_view_dismiss(void);
 bool tk_prog_view_is_open(void);
 /* Whether this page of the view is the CHORDS page. Any other closes it. */
 bool tk_prog_view_shown(uint8_t track, uint32_t page, bool active);
