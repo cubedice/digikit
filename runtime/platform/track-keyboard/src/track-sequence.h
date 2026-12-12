@@ -80,6 +80,8 @@ void tk_sequence_drain(uintptr_t pattern, bool running, uint16_t muted,
 /* Pair a queue boundary with the live transport before deciding to discard
  * stopped events. A START after this snapshot can publish the next hit. */
 TkSequenceQueueEnds tk_sequence_queue_ends(void);
+/* Tell the service which trigs have a note hit queued (tk_service_seed_due). Call it before the tick that precedes a drain. */
+void tk_sequence_due(void);
 void tk_sequence_drain_through(uintptr_t pattern, bool running, uint16_t muted,
                                const uint32_t lengths[128], TkSequenceQueueEnds ends);
 

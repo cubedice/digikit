@@ -212,6 +212,10 @@ int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount);
 uint8_t tk_trig_progression_key(uint8_t track);
 /* While the pattern plays: its step, with the pattern length in the high byte. Otherwise -1. */
 int tk_trig_progression_now(void);
+/* The sequencer has queued a note hit of the trig at `step` of `track` in the pattern at `address`. A seed that hands its
+ * notes to that trig (a linked chord change) waits for it: the next tick leaves that seed's clock where it is, so the drain
+ * after the tick finds the seed still held, however late the poll runs. */
+void tk_service_seed_due(uint32_t address, uint8_t track, uint8_t step);
 bool tk_service_seed_at_position(const TkPattern *pattern, uint32_t address, uint8_t track,
                                  uint8_t step, uint8_t position, const TkSeed *seed,
                                  bool inherited_length);

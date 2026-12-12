@@ -2166,6 +2166,29 @@ static void records_linked_chords_across_loop_wrap(void)
     expect(&e, 5, true, 66, TK_DIRECT);
     tk_service_stop();
 
+    /* A poll a frame late, past LEN and its hold: with the next trig's hit queued the seed waits for it. */
+    e.count = 0;
+    assert(tk_service_seed_for(&restored, 0, 15, &native, false));
+    assert(e.count == 4);
+    tk_service_seed_due(0, 0, 0);
+    tk_service_tick(150000, 0);
+    assert(e.count == 4);
+    assert(tk_service_seed_for(&restored, 0, 0, &longer, false));
+    assert(e.count == 6);
+    expect(&e, 4, false, 65, TK_DIRECT);
+    expect(&e, 5, true, 66, TK_DIRECT);
+    tk_service_stop();
+
+    e.count = 0;
+    assert(tk_service_seed_for(&restored, 0, 15, &native, false));
+    tk_service_seed_due(0, 0, 3); /* The hit of a trig the seed is not linked to holds nothing. */
+    tk_service_tick(150000, 0);
+    assert(e.count == 8);
+    tk_service_seed_due(0, 0, 0); /* Nor does a hit hold a seed that has ended. */
+    tk_service_tick(0, 0);
+    assert(e.count == 8);
+    tk_service_stop();
+
     TkSeed shorter = native;
     shorter.length_ticks = shorter.notes[0].gate_ticks = length / 2u;
     e.count = 0;
