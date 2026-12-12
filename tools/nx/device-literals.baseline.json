@@ -571,6 +571,7 @@
   "runtime/platform/dsp-link/src/cf/dsp-link.c": 8,
   "runtime/platform/dsp-link/src/dsp/dsp-link.inc": 6,
   "runtime/platform/dsp-link/tests/dsp-stats.rig.test.ts": 6,
+  "runtime/platform/dsp-link/tests/reply-groups.rig.test.ts": 3,
   "runtime/platform/dsp-link/tests/test_dsplink.py": 13,
   "runtime/platform/dsp-voice/README.md": 14,
   "runtime/platform/dsp-voice/module.toml": 13,

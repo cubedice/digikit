@@ -88,6 +88,11 @@ export const SITES = [
     why: 'a card file name in a fixture',
   },
   {
+    file: /^runtime\/core\/src\/rs\/src\/package\/loader\/tests\/assembly_tests\.rs$/,
+    line: /std::format!\("ports\/\{\}", dev\.port\(\)\)/,
+    why: 'hands the port folder to `patchkit port stock --port`, which reads it through patchkit::port',
+  },
+  {
     file: /^tests\/devtools\/test_emud_key\.py$/,
     line: /ports/,
     why: 'builds a scratch tree of port folders to prove the daemon key moves with them; it reads none',

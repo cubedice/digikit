@@ -27,5 +27,7 @@
     "tests/regression/scenarios/dn2-trackfx.test.ts": 1,
     "tests/regression/scenarios/dt2-fx.test.ts": 1
   },
-  "owner": {}
+  "owner": {
+    "runtime/core/tests/storage": 1
+  }
 }

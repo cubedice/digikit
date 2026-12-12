@@ -7,7 +7,8 @@
 //   device-id  a test file name that holds a device id or name word (the registry in devices/*.toml, the same patterns as
 //              device-literals.mjs).
 //   owner      a test project under `runtime/core/tests/`, `services/<x>/tests/` or `runtime/platform/<x>/tests/` whose
-//              `implicitDependencies` name a service or platform module (`core/services/<y>`, `runtime/platform/<y>`) other than
+//              `implicitDependencies` name a service or platform module (`core/services/<y>`, `runtime/platform/<y>`: a project
+//              there by its project.json or, inferred by tools/nx/modules.mjs, by the `[module] id` of its module.toml) other than
 //              the one the tree belongs to, and not the tree's own project (`runtime/core` for the core tree): such a test's
 //              change trigger is another owner's code, so it belongs in that owner's tests/.
 // Only tracked files are read (`git ls-files`).
@@ -63,9 +64,20 @@ export function suffixOf(file) {
   return parts.at(-1);
 }
 
-/** The violations of the three rules over the tracked `files`; `readJson` reads a project.json. Each rule maps path to a count. */
-export function scan(files, readJson, devicePathRe) {
+/** The `[module] id` of a module.toml text: the name of the Nx project that tools/nx/modules.mjs infers from the manifest. */
+const moduleIdOf = (text) => /^\[module\][ \t]*$[\s\S]*?^id\s*=\s*"([^"]+)"/m.exec(text ?? '')?.[1];
+
+/** The violations of the three rules over the tracked `files`; `readJson` reads a project.json, `readText` (optional) a module.toml. Each rule
+ * maps path to a count. */
+export function scan(files, readJson, devicePathRe, readText = undefined) {
   const dirs = new Map(); // project name to its dir
+  // a platform module without a project.json (core/track-keyboard) is a project by its manifest; a project.json name wins
+  if (readText)
+    for (const f of files)
+      if (basename(f) === 'module.toml') {
+        const id = moduleIdOf(readText(f));
+        if (id) dirs.set(id, dirname(f));
+      }
   for (const f of files)
     if (basename(f) === 'project.json') {
       const n = readJson(f)?.name;
@@ -110,7 +122,14 @@ function main() {
       return undefined;
     }
   };
-  const found = scan(files, readJson, literalPatterns(loadDevices()).path);
+  const readText = (f) => {
+    try {
+      return readFileSync(join(root, f), 'utf8');
+    } catch {
+      return undefined;
+    }
+  };
+  const found = scan(files, readJson, literalPatterns(loadDevices()).path, readText);
   const sorted = Object.fromEntries(
     Object.entries(found).map(([r, m]) => [
       r,
