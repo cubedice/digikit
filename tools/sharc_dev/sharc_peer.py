@@ -37,6 +37,7 @@ is not a bare `BrokenPipeError`).
 from __future__ import annotations
 
 import collections
+import contextlib
 import json
 import os
 import shutil
@@ -67,6 +68,10 @@ SHUTDOWN, SHUTDOWN_OK = 15, 16
 ERROR = 255
 
 _LEN = struct.Struct(">I")
+
+# Once a pipe to the server has closed: how long the report of its death waits
+# for the exit status and for the end of its stderr.
+_DEATH_WAIT_S = 5.0
 
 _DEFAULT_SERVER_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
@@ -107,6 +112,10 @@ class _StderrTail:
 
     def text(self) -> str:
         return "\n".join(self._buf)
+
+    def join(self, timeout: float) -> None:
+        """Wait for the end of the stream: every line written is then in `text`."""
+        self._thread.join(timeout)
 
 
 def default_command(server_path: str | None = None, prefer: str = "pypy") -> list[str]:
@@ -227,7 +236,16 @@ class SharcServerPeer:
 
     # -- process / wire plumbing --------------------------------------
 
-    def _died(self, detail: str) -> SharcServerDied:
+    def _died(self, detail: str, pipe_closed: bool = False) -> SharcServerDied:
+        if pipe_closed:
+            # A dying server closes its pipes before its exit status can be
+            # collected, and the reader thread may not hold its last stderr
+            # lines yet. Wait for both: without that the message says
+            # `exit=None` and loses the tail whenever the machine is busy.
+            # (A process that closed the pipe and runs on is `exit=None`.)
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                self.proc.wait(timeout=_DEATH_WAIT_S)
+            self._stderr_tail.join(_DEATH_WAIT_S)
         rc = self.proc.poll()
         tail = self._stderr_tail.text()
         return SharcServerDied(
@@ -248,7 +266,7 @@ class SharcServerPeer:
             self.proc.stdin.write(body)
             self.proc.stdin.flush()
         except (BrokenPipeError, OSError) as exc:
-            raise self._died("write failed: %s" % exc) from exc
+            raise self._died("write failed: %s" % exc, pipe_closed=True) from exc
 
     def _send_json(self, msg_type: int, obj: object) -> None:
         self._send(msg_type, json.dumps(obj).encode("utf-8"))
@@ -259,7 +277,7 @@ class SharcServerPeer:
         while len(buf) < n:
             chunk = self.proc.stdout.read(n - len(buf))
             if not chunk:
-                raise self._died("unexpected EOF from server")
+                raise self._died("unexpected EOF from server", pipe_closed=True)
             buf += chunk
         return bytes(buf)
 

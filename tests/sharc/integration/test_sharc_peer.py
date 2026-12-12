@@ -185,6 +185,22 @@ class ChildDiesTest(unittest.TestCase):
         self.assertIn("boom from child", message)
         self.assertIn("exit=3", message)
 
+    def test_a_slow_death_still_reports_exit_status_and_stderr(self):
+        # The pipe closes well before the process is gone, as it does for any
+        # death on a busy machine: the report waits for the exit and for the
+        # end of stderr, so it never says `exit=None` or loses the last lines.
+        command = [
+            sys.executable,
+            "-c",
+            "import os, sys, time; os.close(1); time.sleep(0.5); "
+            "sys.stderr.write('late words\\n'); sys.stderr.flush(); sys.exit(3)",
+        ]
+        with self.assertRaises(SharcServerDied) as ctx:
+            SharcServerPeer(command=command)
+        message = str(ctx.exception)
+        self.assertIn("exit=3", message)
+        self.assertIn("--- stderr tail ---\nlate words", message)
+
     def test_dying_mid_conversation_raises_with_stderr_tail(self):
         # Answers HELLO like a real server, then exits before EXCHANGE_OK.
         script = textwrap.dedent("""
