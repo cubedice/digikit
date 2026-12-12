@@ -9,7 +9,7 @@
 // `--out=FILE` (with `--compact`) also writes the lines to FILE; the gate gives <trace dir>/read-audit.txt.
 // `--warn-only` exits 0 whatever it found (the gate's passive step, tools/nx/gate.mjs: report first, switch to failing with DIGI_GATE_READ_AUDIT=fail).
 import { spawn } from 'node:child_process';
-import { builtinModules } from 'node:module';
+import { builtinModules, createRequire } from 'node:module';
 import {
   closeSync,
   existsSync,
@@ -322,11 +322,53 @@ const nx = async (...args) => {
     rmSync(dir, { recursive: true, force: true });
   }
 };
+// Nx in this process: the project graph is built once and each task's inputs are resolved on it, as `nx show target inputs` resolves them
+// (getTaskRawInputs). A spawned `nx show` builds the graph again (the createNodes of tools/nx/modules.mjs alone took 10 s on a 24-core Linux
+// machine), and a gate audits a few hundred tasks: 15 minutes at four at a time. Nx gets the environment tools/nx/nx.mjs gives it, set before
+// Nx loads (it reads its workspace root and daemon setting then). Null when this Nx version has moved these functions: the audit then spawns
+// `nx show` for each task.
+let local;
+const localNx = () =>
+  (local ??= (async () => {
+    Object.assign(process.env, {
+      NX_CACHE_DIRECTORY: `${root}/.nx/cache`,
+      NX_WORKSPACE_DATA_DIRECTORY: `${root}/.nx/workspace-data`,
+      NX_DAEMON: 'false',
+      NX_NO_CLOUD: 'true',
+    });
+    process.chdir(root);
+    let api;
+    try {
+      const require = createRequire(join(root, 'package.json'));
+      api = {
+        ...require('nx/src/project-graph/project-graph'),
+        ...require('nx/src/config/nx-json'),
+        ...require('nx/src/hasher/check-task-files'),
+      };
+    } catch {
+      return null;
+    }
+    if (![api.createProjectGraphAsync, api.readNxJson, api.getTaskRawInputs].every((f) => typeof f === 'function'))
+      return null;
+    const projectGraph = await api.createProjectGraphAsync({ exitOnError: false });
+    const nxJson = api.readNxJson();
+    return {
+      inputs: async (project, target) => ({
+        project,
+        target,
+        ...(await api.getTaskRawInputs(`${project}:${target}`, { projectGraph, nxJson })),
+      }),
+      project: async (name) => projectGraph.nodes[name].data,
+    };
+  })());
 const projects = new Map();
 /** The inputs of a task: `files` and `depOutputs` as `nx show target inputs` resolves them now, and `patterns`, the `dependentTasksOutputFiles` globs the target declares. */
 const taskInputs = async (project, target) => {
-  const inputs = await nx('show', 'target', 'inputs', `${project}:${target}`);
-  if (!projects.has(project)) projects.set(project, nx('show', 'project', project));
+  const here = await localNx();
+  const inputs = here
+    ? await here.inputs(project, target)
+    : await nx('show', 'target', 'inputs', `${project}:${target}`);
+  if (!projects.has(project)) projects.set(project, here ? here.project(project) : nx('show', 'project', project));
   const declared = (await projects.get(project)).targets[target]?.inputs ?? [];
   return {
     ...inputs,
@@ -403,7 +445,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(`${audit.testFile}: no Nx task recorded (run it as an Nx target); skipped`);
     return false;
   });
-  // the inputs of each task, four `nx show` at a time; DIGI_READ_AUDIT_INPUTS=<file> keeps them between runs (a run after a key change must not use it)
+  // the inputs of each task, four at a time (in this process, or four spawned `nx show`); DIGI_READ_AUDIT_INPUTS=<file> keeps them between runs (a run after a key change must not use it)
   const saved = process.env.DIGI_READ_AUDIT_INPUTS;
   const inputs = new Map(saved && existsSync(saved) ? Object.entries(JSON.parse(readFileSync(saved, 'utf8'))) : []);
   const tasks = [...new Set(records.map((audit) => `${audit.project}:${audit.target}`))].filter(
