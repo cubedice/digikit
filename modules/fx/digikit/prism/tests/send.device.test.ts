@@ -81,8 +81,7 @@ describeOn('dt2', 'DTII PRISM as a send effect', () => {
     const { fixture, plan, profile, artifacts } = context;
     let runtime = fixture.runtime;
     let session = runtime.session;
-    const boot = await inspectFxBoot(runtime, plan, [SINE, 'digikit/prism'], artifacts, 'boot');
-    context.rememberEpoch(boot.epoch);
+    await inspectFxBoot(runtime, plan, [SINE, 'digikit/prism'], artifacts, 'boot');
     const values = planSymbol(plan, 'phrase_ui_values');
     const debug = planSymbol(plan, 'phrase_ui_debug');
     const tracksNow = () => word(session, values + 4 * PH.PH_P_TRKS!);
@@ -313,7 +312,6 @@ describeOn('dt2', 'DTII PRISM as a send effect', () => {
     runtime = await fixture.reload(context.baseline('without'));
     session = runtime.session;
     const plain = await inspectFxBoot(runtime, plan, [SINE], artifacts, 'boot-without');
-    context.rememberEpoch(plain.epoch);
     expect(plain.results).toEqual([0]);
     await sines();
     const alone = await sound('track1-without-prism', 1);
@@ -327,8 +325,7 @@ describeOn('dt2', 'DTII PRISM as a send effect', () => {
     // 11, and the DSP row has them at full send.
     runtime = await fixture.reload(context.baseline('carried'));
     session = runtime.session;
-    const carried = await inspectFxBoot(runtime, plan, [SINE, 'digikit/prism'], artifacts, 'boot-carried');
-    context.rememberEpoch(carried.epoch);
+    await inspectFxBoot(runtime, plan, [SINE, 'digikit/prism'], artifacts, 'boot-carried');
     await advance(session, 500);
     await sendRowIs([1, AMOUNT, 0, AMOUNT << 16, 0], 'tracks 1 and 11 at full send: the old send amounts carried over');
     await sines();

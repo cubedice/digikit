@@ -84,7 +84,7 @@ function readModule(manifest: string, scoped = false): RuntimeModule | undefined
     contract: type === 'machine' ? 1 : type === 'fx' ? 2 : 3,
     dsp: dynamic === true && !shipsCode,
     ports: (ports as string[] | undefined) ?? [],
-    patchSet,
+    ...(patchSet === undefined ? {} : { patchSet }),
     ...(doc.machine?.some((machine) => machine.instrument === true) ? { instrument: true } : {}),
   };
 }

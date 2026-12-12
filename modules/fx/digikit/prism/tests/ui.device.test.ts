@@ -62,8 +62,7 @@ describeOn('dt2', 'DTII PRISM native page', () => {
   test('one page: six encoders and LEVEL set the controls, four presses switch, FUNC + RATE is fine, SYNC is a ratio of the zone, G turns INPT also without a loop, H does nothing without one, G held gives the TRIG keys and LEDs to the tracks', async () => {
     const { fixture, plan, artifacts } = context;
     const runtime = fixture.runtime;
-    const state = await inspectFxBoot(runtime, plan, ['digikit/prism'], artifacts, 'boot');
-    context.rememberEpoch(state.epoch);
+    await inspectFxBoot(runtime, plan, ['digikit/prism'], artifacts, 'boot');
     const session = runtime.session;
     const debug = planSymbol(plan, 'phrase_ui_debug');
     const values = planSymbol(plan, 'phrase_ui_values');

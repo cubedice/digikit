@@ -396,8 +396,6 @@ export function runtimeRig(
       let baselines = new Map<string, RuntimeBaseline>();
       const prepareBaseline = async (session: Session): Promise<RuntimeBaseline> => {
         if (presets && inventory) {
-          // A daemon that spawns without firmware has no emulator, so no watch summary, for its first epoch.
-          if (!spawnsWithoutFirmware(resolved.dsp)) rememberEpoch((await bounded(() => session.status())).epoch);
           const built = await presetBaselines(
             device,
             { presets, inventory },

@@ -77,8 +77,7 @@ describeOn('dt2', 'DTII Overloop: a queued change and the transport', () => {
     const { fixture, plan, profile, artifacts } = context;
     const runtime = fixture.runtime;
     const session = runtime.session;
-    const boot = await inspectFxBoot(runtime, plan, [SINE, 'digikit/overloop'], artifacts, 'boot');
-    context.rememberEpoch(boot.epoch);
+    await inspectFxBoot(runtime, plan, [SINE, 'digikit/overloop'], artifacts, 'boot');
     const debug = planSymbol(plan, 'loop_ui_debug');
     const status = async () => {
       const w = await dspWords(session, planSymbol(plan, '_loop_ui_status'), 16);

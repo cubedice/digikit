@@ -53,7 +53,6 @@ describe('DT2 core/rattle beside the send cells', () => {
       const runtime = first ? context.fixture.runtime : await context.fixture.reload(context.baseline(preset));
       first = false;
       const state = await inspectFxBoot(runtime, context.plan, names, context.artifacts, `${preset}-boot`);
-      context.rememberEpoch(state.epoch);
       expect(state.results).toEqual(names.map(() => 0));
       return runtime;
     };

@@ -75,8 +75,7 @@ describeOn('dt2', 'DTII Overloop: an armed pattern change', () => {
     const { fixture, plan, profile, artifacts } = context;
     const runtime = fixture.runtime;
     const session = runtime.session;
-    const boot = await inspectFxBoot(runtime, plan, [SINE, 'digikit/overloop'], artifacts, 'boot');
-    context.rememberEpoch(boot.epoch);
+    await inspectFxBoot(runtime, plan, [SINE, 'digikit/overloop'], artifacts, 'boot');
     const debug = planSymbol(plan, 'loop_ui_debug');
     const cf = (name: string, index = 0) => word(session, planSymbol(plan, name) + 4 * index);
     const status = async () => {
