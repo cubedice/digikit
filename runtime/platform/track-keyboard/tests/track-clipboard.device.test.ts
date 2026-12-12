@@ -12,7 +12,6 @@ describeOn('dt2', 'shared keyboard track clipboard', () => {
   const handle = withSession({ ...trackKeyboardCard(liveOptions('dt2', { fresh: true })), dsp: 'sharc', restart: false });
   test(
     'copies, clears, and restores one track through the native clipboard',
-    { timeout: 180_000 },
     async () => {
       const { session } = handle;
       const { syx, plan } = await prepareRuntimePlanModulesOffline(

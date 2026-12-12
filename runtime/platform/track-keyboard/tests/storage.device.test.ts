@@ -19,7 +19,6 @@ describeOn('dt2', 'shared track keyboard project storage', () => {
   const handle = withSession({ ...options, dsp: 'sharc', restart: false });
   test(
     'preserves independent pattern settings through paste, undo, and a saved-project cold boot',
-    { timeout: 240_000 },
     async () => {
       const { session } = handle;
       const image = await prepareRuntimePlanModulesOffline(

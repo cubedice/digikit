@@ -12,7 +12,6 @@ describeOn('dt2', 'individual shared keyboard trigs', () => {
   const handle = withSession({ ...trackKeyboardCard(liveOptions('dt2', { fresh: true })), dsp: 'sharc', restart: false });
   test(
     'moves, clears, and undoes an individual trig attachment',
-    { timeout: 180_000 },
     async () => {
       const { session } = handle;
       const { syx, plan } = await prepareRuntimePlanModulesOffline(

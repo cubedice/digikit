@@ -21,7 +21,7 @@ const NATIVE_DEFAULT_LENGTH = 0x481;
 
 describeOn('dt2', 'track 10 arpeggio phase', () => {
   const handle = withSession({ ...trackKeyboardCard(liveOptions('dt2', { fresh: true })), dsp: 'sharc', restart: false });
-  test('keeps short-gate generated notes on the running native sequence grid', { timeout: 240_000 }, async () => {
+  test('keeps short-gate generated notes on the running native sequence grid', async () => {
     const { session } = handle;
     const { plan, syx } = await prepareRuntimePlanModulesOffline(
       session.options,

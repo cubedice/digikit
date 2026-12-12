@@ -20,7 +20,6 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
   const handle = withSession({ ...trackKeyboardCard(liveOptions('dt2', { fresh: true })), dsp: 'sharc', restart: false });
   test(
     'keeps input ownership separate and routes built chords over MIDI',
-    { timeout: 180_000 },
     async () => {
       const { session } = handle;
       const image = await prepareRuntimePlanModulesOffline(
