@@ -74,13 +74,21 @@ ratios; equal settings agree within 0.2 %.
 
   For a mono sample, both blocks carry the sample and each is half of what reaches both channels. Track t is blocks 2t
   and 2t + 1 ([finding 375](375-stock-voice-chords.md)). For a stereo sample they are L and R (step 1b).
-- **Against the overdrive.** OVER at its maximum, both blocks multiplied by 4. A ratio of 4 means nothing nonlinear
-  follows the site:
+- **Against the overdrive.** OVER swept up (six turns of 28 detents), both blocks multiplied by 4. A ratio of 4 means
+  nothing nonlinear follows the site:
 
   | OD.RT | PRE | POST |
   | --- | --- | --- |
   | first end | 4.0019 | 4.0019 |
   | last end | 2.7678 | 4.0010 |
+
+  **Correction (2026-12-12):** the sweep does not reliably reach the maximum. The stock encoder moves a value about one
+  raw step per slow event and accelerates on fast ones ([finding 02](02-machines-and-parameters.md), knob problem), so
+  where the six turns end depends on their timing, which load changes. The overdrive's output level for the same note
+  was 0.078 in one run and 0.128 in another (a gate with 11 emulators). At the louder drive PRE at the last end was 2.35,
+  and POST was 3.95 for both settings: four times both blocks then reaches a limit after the sites. The test proves the
+  sites by ratios that hold at any drive: POST alike for both OD.RT settings and above 0.95 of 4, PRE equal to POST for
+  exactly one setting, and below 0.8 of POST for the other.
 
   So the first end runs the overdrive before PRE (pre-filter) and the last end after it (post-filter). POST follows
   both overdrive scans. That the first end's label is PRE is **[O]** (the UI was not read).
