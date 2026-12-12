@@ -92,8 +92,8 @@ mod tests {
     }
     #[test]
     fn abi_constants_match_the_schema_without_enabling_v2_runtime() {
-        let text = include_str!("../../../sdk/sdk.toml");
-        let spec = crate::sdkgen::instrument(text).unwrap();
+        let text = dkdecl::Decl::embedded().text().unwrap();
+        let spec = crate::sdkgen::instrument(&text).unwrap();
         assert_eq!(spec.desc.len() * 4, DESC_BYTES);
         let constant = |name| spec.consts.iter().find(|c| c.name == name).unwrap().value;
         assert_eq!(constant("DK_I_MAGIC"), MAGIC);

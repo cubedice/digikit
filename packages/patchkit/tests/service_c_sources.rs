@@ -148,7 +148,7 @@ fn a_service_object_with_c_and_assembler_sources_builds_packs_and_checks_against
     // This fixture lives outside the repository's services/ tree. Give the checker the
     // same root as pack so it can validate the listed assembler hook against the committed ports.
     let root = root();
-    let problems = check_with_root(&fixture(), &root.join("sdk/sdk.toml"), &root).unwrap();
+    let problems = check_with_root(&fixture(), &root.join("sdk/decl"), &root).unwrap();
     assert!(problems.is_empty(), "service-check failed: {problems:#?}");
 
     assert!(map.is_file(), "pack writes the address map");

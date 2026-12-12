@@ -180,6 +180,15 @@ doc = "Return `units` of what the service took of its pool `pool` with `dkc_pool
 
 # BEGIN GENERATED SERVICES (patchkit gen; do not edit)
 [[service]]
+name = "instrument"
+
+[[service]]
+name = "relay"
+
+[[service]]
+name = "track-keyboard"
+
+[[service]]
 name = "samples"
 
 [[service]]
