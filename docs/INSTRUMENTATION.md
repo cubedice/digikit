@@ -1278,6 +1278,18 @@ identity. The pair must agree within 2 ms and 1 dB per repeat. This compares
 the Delay shape, not bit-exact PCM or hardware performance. Timing comes
 from sample positions, not emulator wall time.
 
+## Key edges sent back to back
+
+The daemon's controller applies every request that waits before it runs the guest on (`Controller::run`,
+`packages/emulator/control/src/controller/run_loop.rs`). Key edges sent one after the other, with no wait on the guest between them, can
+therefore reach the firmware in one instant, and a loaded host makes that likely: the guest then runs little between two requests. FUNC down,
+a SETTINGS tap and FUNC up sent that way left the view stack unchanged in some runs, and in others the project save that follows was not
+taken. A key sent while the firmware still works on the last one is not always taken either: YES 30 ms after the save's slot list opened
+changed nothing once. So between edges a test waits for the firmware: emulated time while a key is held, the key decoder
+(`acknowledgedPanel`), a view change, or the idle gate's sleep. The project save of `tests/regression/dt2/idle-pause.test.ts` failed in 6
+of 13 runs beside 72 busy loops as upstream wrote it, in 1 of 8 with the hold's press spaced from the key, and in none of 16 with every key
+also sent to a sleeping gate.
+
 ## The boot window
 
 On a device whose firmware ends its boot with a ConfirmWindow (the Digitakt II: "FILE SYSTEM OK / PRESS Y/N TO CLOSE", after the filesystem check

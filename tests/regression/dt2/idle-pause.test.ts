@@ -17,6 +17,7 @@ import { withSession } from '../session-handle.ts';
 const HOLD_S = 0.2;
 const HANG_MS = 120_000;
 const FAR = 300_000_000;
+const EDGE_MS = 30; // emulated time between a held key's press and the next key: as long as a tap holds its key
 
 type Idle = { enabled: boolean; idle: boolean; hold_s: number; supported: boolean };
 
@@ -150,7 +151,8 @@ describe.each([
     await freeRunWithGate(session);
     await becomes(session, true);
 
-    // Every key wakes the gate; the menus may let it sleep between keys, as the firmware waits for the next one. Each key is done when the view stack changes.
+    // Every key wakes the gate; the menus let it sleep between keys, as the firmware waits for the next one. Each key is done when the view stack changes
+    // and the gate sleeps again: a key sent while the firmware still works on the last one is not always taken.
     const clock = freeClock(session);
     const viewChanges = async (before: string) =>
       pollUntil(clock, stack, (now) => now !== before, {
@@ -160,14 +162,20 @@ describe.each([
       });
     const tap = async (key: string, held?: string) => {
       const before = await stack();
-      if (held) await session.client.inputButton(session.key(held), true);
+      // The daemon applies the requests that wait before it runs the guest, so edges sent one after the other can reach the firmware in one
+      // instant: it then reads the key without the hold. A held key keeps the gate awake, so the clock runs between its press and the key,
+      // and the hold ends once the firmware took the key.
+      if (held) {
+        await session.client.inputButton(session.key(held), true);
+        await waitClock(clock, EDGE_MS);
+      }
       await session.client.inputTap(session.key(key), 4_000_000);
-      if (held) await session.client.inputButton(session.key(held), false);
       await viewChanges(before);
+      if (held) await session.client.inputButton(session.key(held), false);
+      await becomes(session, true); // quiet in the new view: asleep, as the firmware waits for a key
     };
     await tap('SETTINGS', 'FUNC');
     await tap('YES'); // the slot list: the name editor
-    await becomes(session, true); // quiet in the editor: asleep, as the firmware waits for a key
 
     // The key that saves. The firmware has no save-done word without the runtime, so the proof is the gate's own timing: it sleeps after `HOLD_S` of idle, so
     // its first sleep minus the hold is when the firmware went quiet. That must be well past the hold after the key, i.e. the write ran longer than the hold
