@@ -387,6 +387,10 @@ fn a_full_row_pool_refuses_at_plan_time_before_anything_is_written() {
 
 #[test]
 fn a_ui_site_is_written_and_stopped_with_no_wait_and_a_task_site_only_with_the_tasks_parked() {
+    // the live gate logs its park waits to the debug log sink, a runtime static that the gate tests read under the lock
+    let _g = crate::test_lock::LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let f = fake();
     let mut ins = installer(2);
     let unparked = [Park {

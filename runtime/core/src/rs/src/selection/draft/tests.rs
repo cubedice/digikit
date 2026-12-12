@@ -19,12 +19,13 @@ fn names(from: usize, n: usize) -> Vec<String> {
     (from..from + n).map(name).collect()
 }
 
-/// A card the runtime owns, and an arena.
-fn up() -> (Fixture, ScriptedArena) {
+/// An arena, and a card the runtime owns. The arena comes first in the pair so that it drops first: the fixture holds the test
+/// lock, and the arena words are global, so they are cleared before the lock is released.
+fn up() -> (ScriptedArena, Fixture) {
     let f = Fixture::new();
     unsafe { card_gate::check() };
     TEST_LAYOUT.with(|c| c.set(Some(L)));
-    (f, ScriptedArena::up())
+    (ScriptedArena::up(), f)
 }
 
 unsafe fn draft_of(paths: &[String]) -> SelectionDraft {
