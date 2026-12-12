@@ -241,6 +241,11 @@ export const PATCHKIT_WASM_USERS = [
 export const PATCHKIT_WASM_DECODER = ['packages/test-support/src/module-path.ts'].map(
   (file) => `{workspaceRoot}/${file}`,
 );
+// A test that packs modules of its own with the live patchkit (a synthetic module, a variant of a fixture) places packs that no record declares,
+// and decodes their headers as it puts them on a card: it reaches the decoder as a half with declared packs does (the MODULES apply-live test).
+export const PATCHKIT_PACKERS = ['tests/regression/runtime/synth.ts', 'tests/regression/runtime/module-variant.ts'].map(
+  (file) => `{workspaceRoot}/${file}`,
+);
 
 export const mergeDeviceInputs = (imports, patchkitLive, python = false) => [
   ...sharedReads(imports, patchkitLive, false, python),
@@ -499,7 +504,11 @@ export const deviceInputs = (
   // the image bytes: its key follows patchkit.
   const patchkitCompiles = recs.some((rec) => rec.patchModules?.length);
   const patchkitLive = opts.patchkitLive || imports.some((file) => PATCHKIT_LIVE.includes(file)) || patchkitCompiles;
-  const placesPacks = !opts.narrow || declaredArtifacts(recs, uploadable, opts).includes('pack:') || patchkitCompiles;
+  const placesPacks =
+    !opts.narrow ||
+    declaredArtifacts(recs, uploadable, opts).includes('pack:') ||
+    patchkitCompiles ||
+    imports.some((file) => PATCHKIT_PACKERS.includes(file));
   const patchkitWasm =
     imports.some((file) => PATCHKIT_WASM_USERS.includes(file)) ||
     (placesPacks && imports.some((file) => PATCHKIT_WASM_DECODER.includes(file)));
