@@ -33,6 +33,11 @@ they keep in RAM (`core/input`) produces the screens that the emulator's own `in
 - **[V]** Neither decoder checks the channel. The tables are indexed `channel * 32` for buttons and `channel` for encoders. Safe values: button channels 0 to 6, encoders 0 to 8 (ids 1 to 9).
 - **[V]** DN2 channel 6, bits 2 and 3 map to key code 0: toggling them queues a key-0 event. No code of the profile reaches them.
 - **[V]** An encoder turn is dropped for 40 ticks after the release of that encoder's click key (the array at `75b0`).
+- **[D]** That window comes back without a click (DT2 1.17, emulator, 2026-12-12). The panel tick `0x4011df48` counts `0x47ddec1c` from 0 to 4095: above `0xfff` it takes `0x1000` off the counter and
+  off the last key tick (`0x47ddeb7c`), and leaves the click-release ticks as they are. The decoder's test is `tick - release < 40`, unsigned, and a release tick is 0 until that click is first released
+  (encoder H read 0 before its first click). So an encoder drops its turns for 40 ticks in every 4096, from the tick value of its last click release, or from the wrap if it was never clicked. A tick is
+  about 8.3 ms (204 ticks in 224,738,031 instructions): a third of a second about every 34 s. Four turns of encoder H sent at ticks 2 to 11 after a wrap changed nothing in 4 of 4 runs; held until
+  tick 40 they did in 4 of 4. `acknowledgedPanel` (`tests/regression/runtime/panel-ack.ts`) waits on these words: `turn` before the turn it sends, `turnsOpen` before turns sent another way.
 - **[V]** The decoders do unprotected read-modify-write. Preemption by the tick and by the UART ISR is **[O]**; the runtime masks SR to `0x2700` around the call, which covers it.
 - **[V]** Cleaner anchors than function addresses are the `lea` immediates inside the hashed decoder: on the button decoder `+0x10` is the mask base and `+0x5a` the key code table; on the encoder `+0x10` is the map and `+0x20` the
   click-release ticks. `core/input` uses the first of these (`input.fw.key_mask_lit`); it needs no other.

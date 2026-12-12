@@ -1290,6 +1290,15 @@ changed nothing once. So between edges a test waits for the firmware: emulated t
 of 13 runs beside 72 busy loops as upstream wrote it, in 1 of 8 with the hold's press spaced from the key, and in none of 16 with every key
 also sent to a sleeping gate.
 
+## Encoder turns the firmware drops
+
+The stock encoder decoder drops every turn of an encoder for 40 panel ticks from the tick value of that encoder's last click release, and the
+tick wraps at 4096 while the release ticks stay: each encoder is deaf for a third of a second about every 34 s, clicked or not
+([finding 58](findings/58-panel-input-path.md)). `acknowledgedPanel` waits on the firmware's own words: `turn` before the turn it sends,
+`turnsOpen(encoder, ticks)` before turns sent another way, such as a `scheduledTurns` burst. The track keyboard's MIDI test reaches its second
+Fold change close to a wrap (ticks 3815 to 3951 with eight copies running, 1.2 to 2.3 s before it), and in one merge gate run the change was
+not taken (`Keyboard Setup updates the native Fold setting: not seen`).
+
 ## The boot window
 
 On a device whose firmware ends its boot with a ConfirmWindow (the Digitakt II: "FILE SYSTEM OK / PRESS Y/N TO CLOSE", after the filesystem check

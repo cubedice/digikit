@@ -10,6 +10,11 @@ type PanelSession = Pick<Session, 'options' | 'status'> & {
  * instructions later, about 15 ms of emulated time (`fire_due` in packages/emulator/engine/src/engine/schedule.rs). */
 const DAEMON_NO = 12;
 
+/** The stock encoder decoder drops a turn for this many panel ticks from the encoder's last click release, and the panel
+ * tick wraps at `TICK_WRAP` while the release ticks are kept (a tick is about 8.3 ms; finding 58). */
+const DEAF_TICKS = 40;
+const TICK_WRAP = 0x1000;
+
 /** Panel edges acknowledged by the guest, for slow free-running device tests.
  * The native key decoder queues changed-bit events before publishing its previous
  * mask (DT2 1.17: queue-send 0x4011e4a2, mask store 0x4011e502; finding 58).
@@ -171,7 +176,7 @@ export function acknowledgedPanel(session: PanelSession, { timeoutMs = 30_000, p
       phase = 'click-release guard';
       await until(
         async () => ((await word(tickAddress)) - releaseTick) >>> 0,
-        (age) => age >= 40,
+        (age) => age >= DEAF_TICKS,
       );
       phase = 'send';
       await withinRuntimeDeadline(deadline, () => session.client.inputTurn(encoder, detents));
@@ -196,5 +201,50 @@ export function acknowledgedPanel(session: PanelSession, { timeoutMs = 30_000, p
     }
   }
 
-  return { edge, tap, turn };
+  /** Wait until the decoder takes turns of `encoder` for the next `ticks` panel ticks: call it before turns that are not
+   * sent through `turn`, such as a burst scheduled on the daemon's clock (`scheduledTurns`).
+   * The decoder drops a turn while `tick - release < 40`, unsigned, where `release` is the tick of the encoder's last click
+   * release (0 if it was never clicked) and the tick runs from 0 to 4095 (finding 58). So every encoder is deaf for 40 ticks
+   * in each 4096, a third of a second about every 34 s, whether or not its click was ever pressed. */
+  async function turnsOpen(encoder: number, ticks = DEAF_TICKS): Promise<void> {
+    if (!Number.isInteger(encoder) || encoder < 1 || encoder > profile.panel.encoders)
+      throw new Error(`No panel encoder ${encoder} on ${device}`);
+    if (!Number.isInteger(ticks) || ticks < 1 || ticks > TICK_WRAP - 2 * DEAF_TICKS)
+      throw new Error(`turnsOpen: 1..${TICK_WRAP - 2 * DEAF_TICKS} ticks`);
+    const deadline = Date.now() + timeoutMs;
+    let last: unknown;
+    const word = async (address: number) => {
+      const value = await withinRuntimeDeadline(deadline, () => session.client.memPeek(address));
+      if (value === null) throw new Error(`Unmapped encoder memory at ${address.toString(16)}`);
+      return value >>> 0;
+    };
+    try {
+      const decoder = portAnchorAddress(device, firmware, 'cf.input.fn.enc_decoder');
+      if (
+        (await word(decoder + 0x1c)) !== 0xe78841f9 ||
+        (await word(decoder + 0x38)) >>> 16 !== 0x2039 ||
+        (await word(decoder + 0x42)) !== 0xb2806504
+      )
+        throw new Error('Unexpected encoder click-release guard');
+      const mapped = await word((await word(decoder + 0x10)) + 4 * (encoder - 1));
+      if (mapped < 1 || mapped > profile.panel.encoders) throw new Error(`Invalid mapped encoder ${mapped}`);
+      const release = (await word(decoder + 0x20)) + 4 * (mapped - 1);
+      const tickAddress = await word(decoder + 0x3a);
+      for (;;) {
+        // Ticks until the encoder is deaf again; a count above the wrap less the window means it is deaf now.
+        const ahead = ((await word(release)) - (await word(tickAddress))) & (TICK_WRAP - 1);
+        last = ahead;
+        if (ahead > ticks && ahead <= TICK_WRAP - DEAF_TICKS) return;
+        if (Date.now() >= deadline) throw new Error('Encoder guard deadline expired');
+        // wall-time: Back off host reads within the deadline while the firmware's tick leaves the encoder's deaf window.
+        await new Promise<void>((resolve) => setTimeout(resolve, Math.min(pollMs, deadline - Date.now())));
+      }
+    } catch (cause) {
+      throw new Error(`Encoder ${encoder} turns stayed closed: ${JSON.stringify(last)} ticks to the deaf window`, {
+        cause,
+      });
+    }
+  }
+
+  return { edge, tap, turn, turnsOpen };
 }
