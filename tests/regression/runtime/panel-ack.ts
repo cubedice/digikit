@@ -6,12 +6,23 @@ type PanelSession = Pick<Session, 'options' | 'status'> & {
   client: Pick<Session['client'], 'inputButton' | 'inputTurn' | 'memPeek'>;
 };
 
+/** The key the daemon presses itself: a load with `auto_no` presses NO once the runtime is ready and releases it 2,000,000
+ * instructions later, about 15 ms of emulated time (`fire_due` in packages/emulator/engine/src/engine/schedule.rs). */
+const DAEMON_NO = 12;
+
 /** Panel edges acknowledged by the guest, for slow free-running device tests.
  * The native key decoder queues changed-bit events before publishing its previous
  * mask (DT2 1.17: queue-send 0x4011e4a2, mask store 0x4011e502; finding 58).
  * An empty queue can still have a handler in flight, so wait for the next UI
  * loop too. Daemon input_pending only acknowledges delivery to the UART ISR.
- * Callers still poll their semantic result when DSP work or redraw is deferred. */
+ * Callers still poll their semantic result when DSP work or redraw is deferred.
+ * A NO press first waits until the daemon has no press of its own left: a NO sent
+ * while the daemon holds NO changes nothing in the decoder, and the daemon's
+ * release then clears the previous-mask bit before this press is read back, so the
+ * press fails at the decoder (seen when a load restores a ready snapshot and the
+ * test presses NO within the daemon's hold). The daemon fires its inputs at the
+ * start of a chunk, so once the UI loop has moved and nothing is scheduled it has
+ * none left. */
 export function acknowledgedPanel(session: PanelSession, { timeoutMs = 30_000, pollMs = 50 } = {}) {
   const { device, firmware } = session.options;
   const profile = deviceProfile(device);
@@ -50,7 +61,17 @@ export function acknowledgedPanel(session: PanelSession, { timeoutMs = 30_000, p
       if (!Number.isSafeInteger(value) || value < 0) throw new Error('Missing UI mainloop counter');
       return value;
     };
+    const daemon = async () => {
+      const { heartbeat, scheduled_inputs } = await withinRuntimeDeadline(deadline, () => session.status());
+      return { hits: heartbeat.mainloop_hits, scheduled: scheduled_inputs };
+    };
     try {
+      if (down && code === DAEMON_NO) {
+        phase = 'daemon NO';
+        const before = await loop();
+        await until(daemon, ({ hits, scheduled }) => hits > before && scheduled === 0);
+        phase = 'send';
+      }
       await withinRuntimeDeadline(deadline, () => session.client.inputButton(code, down));
       const mask = (await word(maskLiteral)) + channel;
       const queue = await word(queueLiteral);

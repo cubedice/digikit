@@ -15,6 +15,8 @@ function fixture({
   stalled = false,
   filteredTurn = false,
   clickReleaseTicks = [] as number[],
+  daemonNoMs = 0,
+  uiLoopMs = 0,
 } = {}) {
   const mask = Buffer.alloc(8),
     maskAddress = 0x1000,
@@ -31,7 +33,18 @@ function fixture({
     hits = 5,
     packets = 0,
     pendingDelta = 0,
-    panelTick = 100;
+    panelTick = 100,
+    scheduled = 0;
+  // The UI loop of a running guest, and the daemon's own NO: held from the start, its release scheduled.
+  const uiLoop = uiLoopMs ? setInterval(() => hits++, uiLoopMs) : undefined;
+  if (daemonNoMs) {
+    mask[1] = 1 << 3; // NO is key 12: channel 1, bit 3
+    scheduled = 1;
+    setTimeout(() => {
+      mask[1] = 0;
+      scheduled = 0;
+    }, daemonNoMs);
+  }
   const inputButton = vi.fn(async (code: number, down: boolean) => {
     events.push({ code, down, time: Date.now(), mask: mask.toString('hex') });
     if (stalled && down) return;
@@ -94,10 +107,15 @@ function fixture({
   const session = {
     options: { device, firmware },
     client: { inputButton, inputTurn, memPeek },
-    status: async () => ({ cf: { input_pending: packets }, scheduled_inputs: 0, heartbeat: { mainloop_hits: hits } }),
+    status: async () => ({
+      cf: { input_pending: packets },
+      scheduled_inputs: scheduled,
+      heartbeat: { mainloop_hits: hits },
+    }),
   } as unknown as Session;
   return {
     session,
+    stopUiLoop: () => clearInterval(uiLoop),
     events,
     inputButton,
     inputTurn,
@@ -182,6 +200,41 @@ test('a decoder that never receives the press times out and tap still releases t
   await done;
   expect(f.events.map((e) => e.down)).toEqual([true, false]);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+test("a NO press waits until the daemon's own NO is released and the UI loop has moved", async () => {
+  const f = fixture({ daemonNoMs: 100, uiLoopMs: 30 });
+  const done = acknowledgedPanel(f.session, { pollMs: 20 }).edge('NO', true);
+  await vi.advanceTimersByTimeAsync(99);
+  expect(f.inputButton).not.toHaveBeenCalled(); // the daemon still holds NO
+  await vi.advanceTimersByTimeAsync(300);
+  await done;
+  expect(f.events).toEqual([{ code: 12, down: true, time: 100, mask: '0000000000000000' }]);
+  expect(f.mask[1]).toBe(1 << 3);
+  f.stopUiLoop();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test('a NO press with nothing scheduled still waits for one pass of the UI loop', async () => {
+  const f = fixture({ uiLoopMs: 30 });
+  const done = acknowledgedPanel(f.session, { pollMs: 20 }).edge('NO', true);
+  await vi.advanceTimersByTimeAsync(29);
+  expect(f.inputButton).not.toHaveBeenCalled(); // a daemon press not placed yet would land in the next chunk
+  await vi.advanceTimersByTimeAsync(300);
+  await done;
+  expect(f.events.map((e) => [e.code, e.down, e.time])).toEqual([[12, true, 40]]);
+  f.stopUiLoop();
+});
+
+test('a daemon that never releases its NO fails the press before it is sent', async () => {
+  const f = fixture({ daemonNoMs: 10_000, uiLoopMs: 30 });
+  const done = expect(acknowledgedPanel(f.session, { timeoutMs: 300, pollMs: 20 }).edge('NO', true)).rejects.toThrow(
+    /Panel NO down failed at daemon NO: \{"hits":\d+,"scheduled":1\}/,
+  );
+  await vi.advanceTimersByTimeAsync(300);
+  await done;
+  expect(f.inputButton).not.toHaveBeenCalled();
+  f.stopUiLoop();
 });
 
 test('a hung memory RPC cannot evade the edge deadline', async () => {

@@ -1284,6 +1284,10 @@ On a device whose firmware ends its boot with a ConfirmWindow (the Digitakt II: 
 of a boot with a card), that window is the top view and takes every panel key until NO or YES answers it. A panel-driven test that starts before
 it is answered sends its keys to the window. The daemon's `auto_no` presses NO once at "ready", without looking at the screen: with relaxed
 readiness (`relaxFs` card rigs) the press can land while the "VERIFYING FILE SYSTEM..." progress view is on top, and the window opens later.
+The daemon holds that NO for 2,000,000 instructions (about 15 ms of emulated time) and its first chunk ends at the release. A test's own NO right
+after a load that restored a ready snapshot is served at that boundary: the press changes nothing in the key decoder, the release clears the key,
+and an acknowledged press fails with `Panel NO down failed at decoder`. So `acknowledgedPanel` (`tests/regression/runtime/panel-ack.ts`) presses
+NO only once the UI loop has moved and the daemon has no input scheduled.
 
 `settleBootWindow` (`packages/test-support/src/boot-window.ts`) answers it from firmware state. It reads the top of the firmware's view stack
 (the facts are the `[ui]` and `[ui.boot_window]` tables of the device file; a device without `[ui.boot_window]` has no window and the step does
