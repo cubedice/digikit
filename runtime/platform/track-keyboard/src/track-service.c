@@ -1482,6 +1482,19 @@ bool tk_service_seed(uint8_t track, uint8_t step, const TkSeed *seed)
     return tk_service_seed_for(NULL, track, step, seed, false);
 }
 
+/* Tracks whose seed hands its notes to a trig whose hit is queued (tk_service_seed_due). */
+static uint16_t seeds_due;
+
+void tk_service_seed_due(uint32_t address, uint8_t track, uint8_t step)
+{
+    if (track >= TK_TRACKS)
+        return;
+    const TkTrack *t = &tracks[track];
+    if (t->sequence_pattern && t->sequence_address == address && t->sequence.seed.count &&
+        t->sequence.seed.next_step == step + 1u && !t->sequence.params.arp)
+        seeds_due |= (uint16_t)(1u << track);
+}
+
 void tk_service_tick(uint32_t elapsed_us, uint16_t bpm)
 {
     if (tk_valid_tempo(bpm))
@@ -1498,8 +1511,13 @@ void tk_service_tick(uint32_t elapsed_us, uint16_t bpm)
          * the live clock keep their time on the native transport. */
         bool waiting = t->sequence.params.poly && !t->sequence.params.arp &&
                        t->backend.seed_waiting && t->backend.seed_waiting((uint8_t)i);
-        tk_tick(&t->sequence, waiting ? 0 : elapsed_us, tempo);
+        /* A linked trig's seed outlasts its LEN by 1/32 of a quarter note, for the next trig to take its notes over
+         * (advance_seed). A playing pattern is polled a display frame apart, which is longer: a poll a frame late would
+         * end the seed in this tick and the next trig, whose hit the drain after it delivers, would start every note anew. */
+        bool handing = (seeds_due & (1u << i)) != 0;
+        tk_tick(&t->sequence, waiting || handing ? 0 : elapsed_us, tempo);
     }
+    seeds_due = 0;
 }
 
 void tk_service_manual_retrig(uint8_t track, bool held)

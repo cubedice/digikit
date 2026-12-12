@@ -42,7 +42,7 @@ export function conformanceSuite(device: Device): void {
       const runtime = await runtimeRig(device, name, {
         lifecycle: 'fresh',
         image: { kind: 'daemon', patchSet: module.patchSet ?? PATCH_SET[module.id] },
-        dsp: module.dsp ? 'sharc' : 'zero',
+        dsp: module.dsp ? 'link' : 'zero',
         safety: { policy: 'off' },
       }).runtime();
       try {

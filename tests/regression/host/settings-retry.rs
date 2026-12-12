@@ -1,5 +1,5 @@
 // Execute the production runtime store and codec with an in-memory block device.
-// The stubs stand in for what settings.rs takes from the resident core's crate (upstream's split: `platform`, `state`, `hooks`, and the storage
+// The stubs stand in for what settings.rs takes from the resident core's crate (upstream's split: `platform`, `module_entries`, `state`, `hooks`, and the storage
 // re-exports `block_write`, `card`, `store`, `store_writer`, and `dlog`); `dkrt_abi` is the real crate (`REC_CEIL`, `mem::cstr_len`).
 #![allow(dead_code)]
 use dkrt_sdk::{proto::*, *};
@@ -9,29 +9,20 @@ mod settings;
 static ERROR: AtomicI32 = AtomicI32::new(0);
 static WRITES: AtomicU32 = AtomicU32::new(0);
 static mut CARD: [u8; 65536] = [0; 65536];
-/// The platform of the core: the card read, no firmware block counter (the UI-loop passes are the clock) and the module table.
+/// The platform of the core: the card read and no firmware block counter (the UI-loop passes are the clock).
 pub mod platform {
     pub use super::block_read;
     pub fn fw_blocks() -> Option<u32> {
         None
     }
-    pub struct ModuleRec {
-        pub used: u32,
-        pub name: [u8; 32],
-    }
-    pub struct State {
-        pub modules: [ModuleRec; dkrt_abi::REC_CEIL],
-    }
-    static mut STATE: State = State {
-        modules: [const {
-            ModuleRec {
-                used: 0,
-                name: [0; 32],
-            }
-        }; dkrt_abi::REC_CEIL],
-    };
-    pub fn st() -> &'static mut State {
-        unsafe { &mut *std::ptr::addr_of_mut!(STATE) }
+}
+/// The module entries of the core: no module is loaded, so every settings handle is stale (`E_SET_KEY`), which this test does not use.
+pub mod module_entries {
+    pub struct ModuleEntries;
+    impl ModuleEntries {
+        pub unsafe fn loaded(_: usize) -> Option<&'static dkrt_abi::module::Module> {
+            None
+        }
     }
 }
 pub mod state {

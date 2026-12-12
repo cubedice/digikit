@@ -68,7 +68,7 @@ test('a device without prebuilt images builds its own image and ignores the root
 test('rig options default from the device data and the lifecycle', () => {
   const a = resolveRigOptions(prebuilt!, {}, facts);
   expect(a).toMatchObject({
-    dsp: 'zero',
+    dsp: 'link',
     lifecycle: 'reusable',
     runDir: 'claimed',
     answerBootWindow: true,
@@ -79,6 +79,8 @@ test('rig options default from the device data and the lifecycle', () => {
   expect(resolveRigOptions(prebuilt!, { dsp: 'sharc' }, facts).dsp).toBe('sharc');
   expect(resolveRigOptions(building!, { dsp: 'sharc' }, facts)).toMatchObject({ dsp: 'cold', fxSlots: 2 });
   expect(resolveRigOptions(prebuilt!, { cards: { initial: 'small' }, dsp: 'sharc' }, facts).dsp).toBe('cold');
+  // a mode that cannot be given is refused, never swapped for another
+  expect(() => resolveRigOptions(prebuilt!, { cards: { initial: 'small' }, dsp: 'link' }, facts)).toThrow(/link/);
   for (const o of [{ mirror: true }, { fresh: true }, { lifecycle: 'fresh' as const, mirror: true }])
     expect(resolveRigOptions(prebuilt!, o, facts).runDir).toBe('temporary');
   expect(resolveRigOptions(prebuilt!, { lifecycle: 'fresh' }, facts).runDir).toBe('cached');
@@ -134,7 +136,7 @@ test('a watch always has claims: the default store is a RuntimeClaims', () => {
 
 function fakeSteps(over: Partial<RigSteps> = {}) {
   const close = vi.fn(async () => {});
-  const session = { close, writtenSnapshots: [] } as unknown as Session;
+  const session = { close, unverifiedSnapshots: [] } as unknown as Session;
   const stop = vi.fn();
   const release = vi.fn();
   const steps: RigSteps = {
@@ -175,7 +177,7 @@ test('a rig that never started closes to nothing', async () => {
 test('a failed start stops the watchdog, closes the daemon and gives the run dir back as failed', async () => {
   const { steps, close, stop, release } = fakeSteps({
     startSession: async ({ onSession }) => {
-      onSession({ close: async () => {}, writtenSnapshots: [] } as unknown as Session);
+      onSession({ close: async () => {}, unverifiedSnapshots: [] } as unknown as Session);
       throw new Error('boot failed');
     },
   });

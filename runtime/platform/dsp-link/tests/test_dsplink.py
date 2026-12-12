@@ -16,6 +16,7 @@ from support.paths import REPO_ROOT
 from tools.firmware import config
 from tools.patchkit import patchkit as front_end  # noqa: E402
 from tools.patchkit import pk_device, pk_toolchains
+from tools.patchkit.port_files import load_port
 
 pytestmark = pytest.mark.port
 
@@ -53,7 +54,7 @@ def define(text: str, name: str) -> int:
 
 
 def port(name: str) -> dict:
-    return tomllib.loads((ROOT / "ports" / f"{name}.toml").read_text())
+    return load_port(name, ROOT)
 
 
 # The anchors core/dsp-link links against (ports/fw/link.toml and ports/fw/dsp/link.toml).

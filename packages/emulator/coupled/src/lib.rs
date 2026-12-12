@@ -6,7 +6,7 @@
 //! opt-in link timing. A host drives it with [`CoupledRuntime::step_chunk`] in
 //! [`STEP_CHUNK`]-instruction steps; the app does that from its webview pump and
 //! the runner as fast as it can, so both execute exactly the same loop.
-use elektron_native_boot::{Emulator, Snapshot};
+use elektron_native_boot::{Emulator, Snapshot, WindowBases};
 use emmc_card::Card;
 use serde_json::{Value, json};
 use std::{
@@ -19,8 +19,10 @@ pub const STEP_CHUNK: u32 = 250_000;
 
 pub mod audio_out;
 pub mod companion;
+mod dsp_mode;
 #[cfg(feature = "sharc")]
 pub mod gates;
+mod pcm_activity;
 pub mod pcm_observer;
 pub mod peer_companion;
 pub mod scenario;
@@ -36,7 +38,10 @@ const SINK_EVENTS_STATUS_TAIL: usize = 200;
 use audio_out::PcmCapture;
 use audio_out::pace_seconds;
 pub use audio_out::{AudioOut, PcmSink, PcmTap};
-pub use companion::{Companion, Kind, NoCompanion, ResponderCompanion, ZeroCompanion};
+pub use companion::{
+    Companion, Kind, LinkCompanion, NoCompanion, ResponderCompanion, ZeroCompanion,
+};
+pub use dsp_mode::DspMode;
 pub use peer_companion::PeerCompanion;
 #[cfg(feature = "sharc")]
 pub use sharc_companion::SharcCompanion;
@@ -102,9 +107,16 @@ pub struct AudioOptions {
     /// A DSP patch file (`sharc_peer::dsp_patch`) overlaid on the
     /// imported DSP state. Its BASE line, if any, must match the firmware's SHA-256.
     pub dsp_patch: Option<PathBuf>,
-    /// The DSP side answers zeros: no SHARC engine, SSI paced, restored from the
-    /// ColdFire ready snapshot (`snapshot`). No PCM is produced.
-    pub zero: bool,
+    /// What answers the DSP side. A stand-in has no SHARC engine, SSI paced, restored from the ColdFire ready snapshot
+    /// (`snapshot`); no PCM is produced.
+    pub dsp: DspMode,
+}
+
+impl AudioOptions {
+    /// The DSP side is a stand-in (zeros or the link responder), not the SHARC+ engine.
+    pub fn without_engine(&self) -> bool {
+        self.dsp.without_engine()
+    }
 }
 
 /// The DSPI2 link state a checkpoint waits on (`CoupledRuntime::link_probe`).
@@ -276,9 +288,9 @@ impl CoupledRuntime {
         self.out = silent_out();
     }
 
-    /// Whether this runtime is in zero-DSP mode (`AudioOptions::zero`).
-    pub fn is_zero(&self) -> bool {
-        self.companion.kind() == Kind::Zero
+    /// Whether the DSP side is a stand-in without an engine: zeros or the link responder (`AudioOptions::zero`).
+    pub fn without_engine(&self) -> bool {
+        matches!(self.companion.kind(), Kind::Zero | Kind::Link)
     }
 
     /// Pace the existing SSI/DMA zero peer without a SHARC engine. Call before guest execution
@@ -295,10 +307,46 @@ impl CoupledRuntime {
         Ok(())
     }
 
+    /// Zero-DSP timing with the link responder in the DSPI2 link (`dsp: 'link'`). Call before guest execution or snapshot restore.
+    /// `window_rows` are the row counts of the image's code channel windows 1 and 2; `wire_extra` the bytes its plan adds to the
+    /// stock reply record (what the responder answers, `periph::sample_pool_ack::plan_extra`); `bases` are where those windows sit in
+    /// the DSP's memory, for the words the ColdFire writes there (`peek_dsp`).
+    pub fn enable_link_dsp(
+        &mut self,
+        window_rows: [u32; 2],
+        wire_extra: usize,
+        bases: WindowBases,
+    ) -> Result<(), String> {
+        self.enable_zero_dsp_timing()?;
+        self.emulator.set_dsp_window_rows(window_rows);
+        self.emulator.set_dsp_wire_extra(wire_extra);
+        self.emulator.set_dsp_window_bases(bases);
+        self.emulator.use_link_peer()?;
+        self.companion = Box::new(LinkCompanion);
+        Ok(())
+    }
+
+    /// Compare the SHARC+ peer with the link responder on every frame and record the session under `dir` (`DIGI_LINK_SHADOW`);
+    /// `window_rows` and `bases` as for `enable_link_dsp`. Call after the engine is attached.
+    pub fn shadow_link_peer(
+        &mut self,
+        window_rows: [u32; 2],
+        bases: WindowBases,
+        dir: &std::path::Path,
+    ) -> Result<(), String> {
+        self.emulator.set_dsp_window_rows(window_rows);
+        self.emulator.set_dsp_window_bases(bases);
+        self.emulator.shadow_link_peer(dir)
+    }
+
     /// True when the queued output audio has reached the pace target; the
     /// controller's free running waits then. False without playback.
     pub fn audio_ahead(&self) -> bool {
         self.out.queue_ahead()
+    }
+    /// The seconds of output audio and its peak since the last call (the idle gate's reading of the output).
+    pub fn take_audio_activity(&mut self) -> (f64, f32) {
+        self.out.take_activity()
     }
     /// The SHARC+ companion, if that is what this runtime has.
     #[cfg(feature = "sharc")]
@@ -330,7 +378,13 @@ impl CoupledRuntime {
         let Some(options) = options else {
             return Ok(());
         };
-        if options.zero {
+        if options.dsp == DspMode::Link {
+            return Err(
+                "dsp link needs a patched firmware load (the device's code channel geometry)"
+                    .into(),
+            );
+        }
+        if options.dsp == DspMode::Zero {
             // The default DSPI2 peer answers zeros; no audio session.
             let snapshot =
                 std::fs::read(&options.snapshot).map_err(|e| format!("CF snapshot: {e}"))?;
@@ -421,6 +475,10 @@ impl CoupledRuntime {
             report["sink"]["events_total"] = total.into();
         }
         Some(report)
+    }
+    /// Whether a panel button is down: pressed and not yet released (a held key times a long press or a hold-to-confirm).
+    pub fn button_held(&self) -> bool {
+        self.emulator.button_held()
     }
     /// Press or release a panel button, recording it for replay.
     pub fn button(&mut self, code: u8, down: bool) -> Result<(), String> {
@@ -674,6 +732,16 @@ impl CoupledRuntime {
     pub fn execution_profile(&self) -> Option<ExecutionProfile> {
         self.sharc()?.handle.execution_profile()
     }
+    /// The SHARC fast tier's report per root (`sharc.tier_report`). The outer `None` is no DSP session, the inner one no fast tier.
+    /// `cov` sets the decline and exit counting first, `reset` clears those counters after the read. The call waits for the frames
+    /// in flight.
+    pub fn sharc_tier_report(
+        &self,
+        cov: Option<bool>,
+        reset: bool,
+    ) -> Option<Option<sharc_peer::TierReport>> {
+        Some(self.sharc()?.handle.tier_report(cov, reset))
+    }
     /// Overlay a DSP patch onto the running DSP between two frames and drop
     /// every cached decode and generated block that touched the patched code
     /// (the engine re-verifies code identity on its own). Returns the frame
@@ -694,9 +762,7 @@ impl CoupledRuntime {
         }
         Ok(json!({"ops": ops, "at_frame": frame, "dsp_icount": dsp_icount}))
     }
-    /// DSP memory bytes (`None` where the engine does not know the byte), read
-    /// between two frames.
-    pub fn peek_dsp(&mut self, addr: u32, len: usize) -> Result<Vec<Option<u8>>, String> {
+    fn peek_sharc(&mut self, addr: u32, len: usize) -> Result<Vec<Option<u8>>, String> {
         self.sharc_mut()?;
         self.sync_audio();
         self.sharc_mut()?.handle.peek_bytes(addr, len)
@@ -710,8 +776,7 @@ impl CoupledRuntime {
         self.sync_audio();
         self.sharc_mut()?.handle.ddr_monitor(command)
     }
-    /// Read one exact DSP word address, including unaligned compact MMRs.
-    pub fn peek_dsp_word(&mut self, addr: u32) -> Result<Option<u32>, String> {
+    fn peek_sharc_word(&mut self, addr: u32) -> Result<Option<u32>, String> {
         self.sharc_mut()?;
         self.sync_audio();
         self.sharc_mut()?.handle.peek_word(addr)
@@ -727,7 +792,7 @@ impl CoupledRuntime {
     ) -> Result<Value, String> {
         Err("no DSP audio session".into())
     }
-    pub fn peek_dsp(&mut self, _addr: u32, _len: usize) -> Result<Vec<Option<u8>>, String> {
+    fn peek_sharc(&mut self, _addr: u32, _len: usize) -> Result<Vec<Option<u8>>, String> {
         Err("no DSP audio session".into())
     }
     pub fn dsp_ddr_monitor(
@@ -736,8 +801,32 @@ impl CoupledRuntime {
     ) -> Result<sharc_peer::ddr_monitor::DdrMonitorStatus, String> {
         Err("no DSP audio session".into())
     }
-    pub fn peek_dsp_word(&mut self, _addr: u32) -> Result<Option<u32>, String> {
+    fn peek_sharc_word(&mut self, _addr: u32) -> Result<Option<u32>, String> {
         Err("no DSP audio session".into())
+    }
+}
+
+impl CoupledRuntime {
+    /// DSP memory bytes (`None` where the engine does not know the byte), read between two frames. With the link responder
+    /// (`dsp: 'link'`) the bytes are the words the ColdFire wrote through the code channel (`periph::dsp_shadow`); every other byte
+    /// is unknown, as is every word the DSP itself writes.
+    pub fn peek_dsp(&mut self, addr: u32, len: usize) -> Result<Vec<Option<u8>>, String> {
+        if self.companion.kind() == Kind::Link {
+            return self.emulator.peek_peer_dsp(addr, len).ok_or_else(|| {
+                "the link responder is not the DSPI2 peer (a wrapped peer keeps no DSP memory)"
+                    .to_string()
+            });
+        }
+        self.peek_sharc(addr, len)
+    }
+
+    /// Read one exact DSP word address, including unaligned compact MMRs; with the link responder, a word the ColdFire wrote.
+    pub fn peek_dsp_word(&mut self, addr: u32) -> Result<Option<u32>, String> {
+        if self.companion.kind() == Kind::Link {
+            let bytes: Option<Vec<u8>> = self.peek_dsp(addr, 4)?.into_iter().collect();
+            return Ok(bytes.map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])));
+        }
+        self.peek_sharc_word(addr)
     }
 }
 
@@ -767,7 +856,7 @@ mod profile_tests {
             link_timing: false,
             audio_mode: AudioMode::default(),
             dsp_patch: None,
-            zero: false,
+            dsp: DspMode::Sharc,
         }
     }
 
@@ -790,11 +879,11 @@ mod profile_tests {
         }
         let options = AudioOptions {
             snapshot,
-            zero: true,
+            dsp: DspMode::Zero,
             ..Default::default()
         };
         let mut runtime = CoupledRuntime::new(&syx, None, Some(&options)).unwrap();
-        assert!(runtime.is_zero() && !runtime.has_audio());
+        assert!(runtime.without_engine() && !runtime.has_audio());
         let before = runtime.icount();
         let snap = runtime.step_chunk(STEP_CHUNK);
         assert!(snap.status.error.is_none());

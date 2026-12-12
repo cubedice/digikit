@@ -115,7 +115,9 @@ source's values with the trig's locks over them. The source is the last Sound th
     record's entries of track 1 OVER's alone;
   - `-canopy`: beside CANOPY on a CANOPY track: CANOPY's packed COLOR lock (index 26) and RAT 100 on step 5 in one trig; at playback CANOPY's
     capture takes its packed lock without error and RATTLE's update carries RAT 100; CLEAR LOCKS (FX + PLAY with the trig held) takes
-    both; the pattern reload from Temp brings both back.
+    both; the pattern reload from Temp brings both back. In one merge-gate run (2026-12-12) the stock reload did not run after
+    FUNC + NO, though the decoder took all four key edges; 49 runs since, 11 at once, reloaded. The test now records the steps of
+    the stock reload that ran (finding 122) and photographs its toast.
 - **Not in the emulator: a sound lock.** The stock PRESET POOL list that a held trig's LEVEL turn opens took none of the test's
   panel turns or keys (it stayed on "(NO PRESET LOCK)"), so the test makes none; the host case above covers RATTLE's part (a sound
   lock is the firmware's mirror copy of the pool Sound at the trig, finding 385).

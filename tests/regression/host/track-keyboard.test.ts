@@ -35,13 +35,15 @@ test('tracks own chord notes independently and schedule direct and arpeggiated p
         '-o',
         binary,
       ],
-      { timeout: 20_000 },
+      // A guard against a compiler that hangs, not a speed check: thirteen files take 4 s on an idle machine, 13 s beside
+      // twice as many busy loops as cores, and passed 20 s in a merge gate run.
+      { timeout: 120_000 },
     );
     execFileSync(binary, { timeout: 10_000 });
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
-}, 30_000);
+}, 150_000);
 
 test('native One Shot chords can reattack their helpers through sample tails', () => {
   const directory = mkdtempSync(join(tmpdir(), 'digikit-track-pool-admission-'));

@@ -40,7 +40,7 @@ pub(super) unsafe fn tick(owner: &mut Owner, link: LinkProgress, now: u32) {
         if request != 1 {
             return;
         }
-        if crate::package::resident::state::st().modules[SLOT].used != 0
+        if crate::package::records::module(SLOT).used != 0
             || ledger.lengths[SLOT] != 0
             || owner.request_link(now, 2000).is_err()
         {

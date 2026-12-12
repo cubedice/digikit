@@ -534,7 +534,7 @@ def device_pools(dev: str) -> list[dict[str, Any]]:
     from tools.patchkit import pk_device
 
     lim = pk_device.limits(dev)
-    sel = pk_device.contract_max()["modules"]
+    sel = pk_device.contract_max()["selection_paths"]  # core.selection: SEL_CEIL
     device = pk_device.load(dev)
     voices = device["adapter"]["machine"]["voices"]
     unbounded = 0xFFFFFFFF

@@ -12,7 +12,7 @@ import type { RuntimePlan } from '../rig/runtime-plan.ts';
 // data byte i), 512 data bytes.
 const SECTOR = 512;
 const RECORD = 8 + 64 + SECTOR;
-// Sectors of one settings copy (tools/device/dkproto.py SETTINGS_SECTORS).
+// Sectors of one settings copy (tools/device/dkproto SETTINGS_SECTORS).
 const SETTINGS_SECTORS = 16;
 export type SafetyPolicy = 'default' | 'settings' | 'fx-kit' | 'fx-routes';
 
@@ -340,7 +340,9 @@ export function runtimeSafety(
     logs.size !== summaries.size ||
     [...logs.keys()].some((k) => !summaries.has(k))
   )
-    throw new Error('missing or incomplete sequenced emulator summaries');
+    throw new Error(
+      `missing or incomplete sequenced emulator summaries: ${logs.size} logs [${[...logs.keys()]}], ${summaries.size} summaries, ${minEmulators} emulators expected`,
+    );
   let events = 0;
   let flush = 0;
   let cpushl = 0;

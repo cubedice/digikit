@@ -81,7 +81,7 @@ describe('core/dsp-voice on the rig', () => {
   it('an unregistered type falls through to the stock renderer', async () => {
     const rig = VoiceRig.sine();
     rig.setType(2, 0);
-    const out = await rig.call(5);
+    const out = await rig.call(5, { active: 0 }); // the bitmap voice 0 builds marks no voice here (dsp-active.rig.test.ts)
     expect(stopsAt(out, STOCK_BP), out.halt).toBe(true);
     // only the displaced instruction's effect (I7 - 104 bytes) and R0-R2 / I4 differ; the callee-saved set is intact
     expect(out.regs.I7).toBe(STACK - 104);
@@ -153,7 +153,7 @@ describe('core/dsp-voice on the rig', () => {
     savedIntact(out);
     expect(out.instructions).toBeLessThan(25); // the stub's slot load and the dispatch entry on top of the check
     expect(any(out.reads.diag), 'no beat and no breadcrumb from a voice other than 0').toBe(false);
-    // voice 0: the heartbeat, and the mask of what is registered (free rows are no type)
+    // voice 0: the heartbeat; the block hook's mask is of what is registered (free rows are no type)
     out = await rig.call(0, { reads });
     expect(stopsAt(out, STOCK_BP), out.halt).toBe(true);
     expect(out.reads.diag![0]).toBe(1);
@@ -162,7 +162,7 @@ describe('core/dsp-voice on the rig', () => {
     rig.dm.set(nw(TABLE) + 3 * 24, 40);
     rig.dm.set(nw(TABLE) + 4 * 24, 0);
     rig.dm.set(nw(TABLE) + 24, 9); // a registered row after a free one
-    out = await rig.call(0, { reads, mask: 0 });
+    out = await rig.call(0, { reads }); // the block hook builds the mask of the table as it is now
     expect(out.reads.mask![0]).toBe(u32((1 << 9) | (1 << 31)));
   });
 
@@ -707,30 +707,27 @@ describe('core/dsp-voice with the V2 instrument table on the rig', () => {
   });
 
   it.each([0, 10, 15])('a V2 row is reached on track %i without a legacy row', async (track) => {
-    // voice 0 builds the mask with the V2 table too, so an admitted instrument sounds on any track, not only on the voice that always
-    // takes the full path
+    // the block hook builds the mask and the bitmap with the V2 table too, so an admitted instrument sounds on any track
     const rig = v2Rig();
-    rig.dm.set(nw(TABLE), 0); // no legacy row: the cheap path applies to every other voice
+    rig.dm.set(nw(TABLE), 0); // no legacy row: without the V2 table every voice takes the cheap path
     rig.dm.set(nw(V2), TYPE);
     rig.dm.set(nw(V2) + 1, rig.renderPc);
     rig.setType(track, TYPE);
     rig.setNote(track, 60);
     const v = 2 * track;
     rig.recWord(v, 0x1b8, 1);
-    const reads: Record<string, [number, number]> = { mask: [nw(MASK), 1] };
-    const beat = await rig.call(0, { reads, mask: 0 });
-    expect(beat.reads.mask![0]).toBe(1 << TYPE);
-    const out = await rig.call(v, { mask: beat.reads.mask![0]! });
+    const block = await rig.blockStart();
+    expect(block.reads.mask![0]).toBe(1 << TYPE);
+    expect((block.reads.active![0]! >>> v) & 3, 'both voices of the track are marked').toBe(3);
+    const out = await rig.call(v);
     expect(stopsAt(out, RETURN_SW), out.halt).toBe(true);
     expect(any(out.reads.out)).toBe(true);
-    if (track) {
-      // the mask of the legacy table alone skips this voice
-      const old = await rig.call(v, { mask: 0 });
-      expect(stopsAt(old, STOCK_BP), old.halt).toBe(true);
-    }
+    // the mask and the bitmap of the legacy table alone skip this voice
+    const old = await rig.call(v, { mask: 0, active: 0 });
+    expect(stopsAt(old, STOCK_BP), old.halt).toBe(true);
     // an unpublished V2 row (type 0) leaves the mask as the legacy table's
     rig.dm.set(nw(V2), 0);
-    const empty = await rig.call(0, { reads, mask: 0 });
+    const empty = await rig.blockStart();
     expect(empty.reads.mask![0]).toBe(0);
   });
 });

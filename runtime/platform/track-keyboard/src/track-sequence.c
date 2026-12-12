@@ -239,6 +239,21 @@ static void accept(const TkSequenceHit *hit, const TkPattern *prepared, const ui
         end(hit->track);
 }
 
+void tk_sequence_due(void)
+{
+    if (!state)
+        return;
+    for (uint8_t source = 0; source < TK_SEQUENCE_SOURCES; ++source) {
+        const TkSequenceQueue *q = &state->queues[source];
+        uint8_t end = q->write;
+        for (uint8_t read = q->read; read != end; read = (uint8_t)((read + 1u) % QUEUE_CAPACITY)) {
+            const TkSequenceHit *hit = &q->hits[read];
+            if (hit->pattern && hit->count && !hit->retrig && !hit->parameters_only)
+                tk_service_seed_due((uint32_t)hit->pattern, hit->track, hit->step);
+        }
+    }
+}
+
 TkSequenceQueueEnds tk_sequence_queue_ends(void)
 {
     TkSequenceQueueEnds ends = {0};

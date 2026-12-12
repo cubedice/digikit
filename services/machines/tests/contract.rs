@@ -27,7 +27,7 @@ mod stubs;
 // the service file's source: its `service!` call is the one place that lists the parts
 #[path = "../dks/src/lib.rs"]
 pub mod file;
-pub use file::{builder, fw, native, rt, DK_SVC_OWNER};
+pub use file::{builder, fw, glyph, native, rt, DK_SVC_OWNER};
 
 /// The registry state of the owner the suite's driver started: the parameter table, the owners of the page rows, and the strings the firmware's rows point at. The owner lives as long as the
 /// `Lifecycle` of the test that calls this, and nothing changes it while the test reads.
@@ -928,8 +928,9 @@ fn a_removal_writes_missing_only_when_a_voice_row_is_parked_and_a_busy_loader_is
 #[test]
 fn settle_forgets_the_parking_state_of_the_earlier_plan() {
     use dkrt_abi::dsp::PH_IDLE;
-    use dkrt_abi::service::{tick_phase, SettleCtx};
+    use dkrt_abi::service::tick_phase;
     use dkrt_test_support::contract::locked;
+    use dkrt_test_support::SettleBacking;
     let _g = locked();
     let f = fixture(DT2.id);
     let l = Lifecycle::<Provided<MachinesRecipe>>::new(&f);
@@ -947,7 +948,7 @@ fn settle_forgets_the_parking_state_of_the_earlier_plan() {
             .with_instance(|m| (m.parking().busy_passes(), m.parking().tries()))
     };
     assert_eq!(seen().0, 3, "the passes are counted");
-    unsafe { l.driver.settle(&l.core, &SettleCtx::new()) };
+    unsafe { l.driver.settle(&l.core, &SettleBacking::new().ctx()) };
     assert_eq!(seen(), (0, 0), "a new plan starts them again");
 }
 

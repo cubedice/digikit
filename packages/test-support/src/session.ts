@@ -17,6 +17,7 @@ import {
   type LedsResult,
   type StatusResult,
 } from '@digi/control-client';
+import { framesOf, guardProgress, type EmuStatus } from '@digi/dk-session';
 import {
   coreLibEnv,
   coupledEnv,
@@ -33,6 +34,8 @@ import { refuseLiveStartUnderReplay } from './replay-guard.ts';
 import { refuseUncoveredStart } from './rig/setup-only.ts';
 import { button, encoder } from './keys.ts';
 import { noteDeclared, noteDspUse } from './test-events/dsp-usage.ts';
+import { patchSetOf } from './rig/declared-patch-sets.ts';
+import { DEFAULT_DSP, DSP_MODE_FACTS, type EmulatorDsp } from './emulator/dsp-mode.ts';
 
 /** Does a runtime session settle the boot window itself? Only a device with boot window facts, when `autoNo` is not false, and never a paused baseline (it keeps the daemon's press of NO). */
 function settlesBootWindow(options: Pick<SessionOptions, 'device' | 'runtime' | 'autoNo'>, paused = false): boolean {
@@ -65,21 +68,53 @@ export function minFreeGb(env: string | undefined = process.env.DIGI_MIN_FREE_GB
 const MAX_STEP = 200_000_000;
 const FAULT_KINDS = new Set(['halt', 'fault', 'stall', 'stall.end', 'lagged']);
 
-export type DspMode = 'zero' | 'sharc' | 'cold';
+/** A coupled mode has a ColdFire-side DSP link that acknowledges the code channel: `sharc`, and `link` (no DSP state, no audio). */
+export const acksCodeChannel = (dsp: DspMode): boolean => dsp !== 'cold' && DSP_MODE_FACTS[dsp].acksCodeChannel;
+
+/** What an empty-start baseline shows once loaded: the mode's own status, and audio exactly when the SHARC runs. */
+export const emptyBaselineCoupled = (dsp: DspMode, status: { dsp?: string; audio?: unknown }): boolean =>
+  status.dsp === dsp && (status.audio != null) === (dsp === 'sharc');
+
+/** The emulator modes of `EmulatorDsp` and `cold`: no DSP and no snapshot (every load boots cold). */
+export type DspMode = EmulatorDsp | 'cold';
+
+/** The daemon spawns with no firmware, so it has no emulator (and no write-watch log) until the first load: cold boots and the link responder (its patched load enables it). */
+export const spawnsWithoutFirmware = (dsp: DspMode): boolean =>
+  dsp === 'cold' || DSP_MODE_FACTS[dsp].spawnsWithoutFirmware;
 
 /**
- * The one place that decides the DSP mode. An explicit `dsp` wins. Otherwise a test runs without the DSP: the entry point
- * knows neither the modules a test will load nor what it reads, and the DSP is most of the boot time. A test that needs
- * DSP audio, DSP memory or a machine/FX module's DSP path passes `dsp: 'sharc'`. The session refuses audio and DSP RPCs
- * without a DSP (`DSP_ONLY_RPC`), so a wrongly classified test fails loudly. `dspModeOf`
+ * The one place that decides the DSP mode. An explicit `dsp` wins; otherwise `DEFAULT_DSP` (`link`): the DSP-part services load and the heartbeat runs,
+ * with no DSP code, so the cost is that of a ColdFire-only run. A test that needs DSP audio, a word the DSP wrote or a machine/FX module's DSP path
+ * passes `dsp: 'sharc'`, and a test of the absence of a DSP passes `dsp: 'zero'`, each with its reason beside it. The session refuses audio and DSP RPCs
+ * without the SHARC (`DSP_ONLY_RPC`; `dsp.peek` and `dsp.peek_word` also on `link`), so a wrongly classified test fails loudly. `dspModeOf`
  * (emulator/dsp-mode.ts) is the module-list policy for the dev loop; module lists are not known here.
  */
 export function resolveDsp(options: { dsp?: DspMode }): DspMode {
-  return options.dsp ?? 'zero';
+  return forcedDsp() ?? options.dsp ?? DEFAULT_DSP;
+}
+
+/**
+ * `DIGI_DSP_FORCE=sharc|link` runs every session of the process in that mode: the equivalence proof of the link responder's memory
+ * (`tools/devtools/link_memory_equiv.mjs`) boots one test in both modes. Not for tests; a test that needs a mode says so.
+ */
+function forcedDsp(): EmulatorDsp | undefined {
+  const forced = process.env.DIGI_DSP_FORCE;
+  if (forced === undefined || forced === '') return undefined;
+  if (forced !== 'sharc' && forced !== 'link') throw new Error(`DIGI_DSP_FORCE is sharc or link, got "${forced}"`);
+  return forced;
+}
+
+/** With `DIGI_DSP_PEEK_LOG=<file>` every `dsp.peek` and `dsp.peek_word` answer is appended to the file as one JSON line (the equivalence proof compares two such logs). */
+function logPeek(method: string, params: unknown, result: unknown): void {
+  const file = process.env.DIGI_DSP_PEEK_LOG;
+  if (file) fs.appendFileSync(file, `${JSON.stringify({ method, params, result })}\n`);
 }
 
 /** RPC methods that read audio, PCM or DSP state: without a DSP they would answer zeros or nothing. */
-const DSP_ONLY_RPC = /^(pcm|dsp|audio)\./;
+const DSP_ONLY_RPC = /^(pcm|dsp|audio|sharc)\./;
+
+/** The DSP memory reads the link responder answers: the words the ColdFire wrote through the code channel (`periph::dsp_shadow`); any other byte is unknown and fails the read. */
+const LINK_MEMORY_RPC = /^dsp\.peek(_word)?$/;
 
 function needsDsp(what: string, dsp: DspMode): Error {
   return new Error(`${what} needs the DSP, but this session runs with dsp:'${dsp}'; pass dsp:'sharc' to this test`);
@@ -96,9 +131,11 @@ function guardDspClient(client: Client, dsp: DspMode, peerAudio: boolean, onTapS
       if (prop !== 'call') return typeof value === 'function' ? value.bind(target) : value;
       return async (method: string, ...rest: unknown[]) => {
         const peerCapture = dsp === 'cold' && peerAudio && method === 'pcm.tap';
-        if (dsp !== 'sharc' && !peerCapture && DSP_ONLY_RPC.test(method)) throw needsDsp(method, dsp);
-        if (DSP_ONLY_RPC.test(method)) noteDspUse(method);
+        const linkMemory = dsp === 'link' && LINK_MEMORY_RPC.test(method);
+        if (dsp !== 'sharc' && !peerCapture && !linkMemory && DSP_ONLY_RPC.test(method)) throw needsDsp(method, dsp);
+        if (DSP_ONLY_RPC.test(method) && !linkMemory) noteDspUse(method);
         const result = await (target.call as (...a: unknown[]) => Promise<unknown>)(method, ...rest);
+        if (LINK_MEMORY_RPC.test(method)) logPeek(method, rest[0], result);
         const params = rest[0] as { action?: string } | undefined;
         if (method === 'pcm.tap' && params?.action === 'start') onTapStart();
         return result;
@@ -111,7 +148,7 @@ export interface SessionOptions {
   device: Device;
   firmware: string;
   /**
-   * "zero": no DSP (`--dsp zero --cf-snapshot`); "sharc": coupled DSP audio from the ready inputs; "cold": no DSP and no
+   * "zero": no DSP (`--dsp zero --cf-snapshot`); "link": a DSP link responder that acknowledges the code channel (`--dsp link`, a patched load only); "sharc": coupled DSP audio from the ready inputs; "cold": no DSP and no
    * snapshot (every load boots cold, for a card identity other than the snapshot's).
    * Omitted: `resolveDsp` decides, here and nowhere else (see there).
    */
@@ -210,41 +247,39 @@ export async function withinRuntimeDeadline<T>(deadline: number, operation: () =
 }
 
 /**
- * Wall seconds one slice of emulated time may take before it counts as a hang. A loaded host (many emulators at once) runs several times
- * slower than a quiet one, so a fixed bound on a whole step fails a healthy run; a slice that makes no progress for this long does not.
- * DIGI_PROGRESS_HANG_S overrides it.
+ * Wall seconds the emulator may show no progress during one `step` or `run_until` before it counts as a hang (`guardProgress`, the one owner of
+ * the rule). A loaded host runs a step several times slower, which never fails it while the count advances. DIGI_PROGRESS_HANG_S overrides it.
  */
 export const PROGRESS_HANG_S = Number(process.env.DIGI_PROGRESS_HANG_S ?? 30);
 
-/** One slice: 0.5 emulated seconds (66 M ColdFire instructions, 750 DSP frames). The whole wait is capped at slices times PROGRESS_HANG_S. */
-const SLICE_INSNS = MS * 500;
-const SLICE_FRAMES = 750;
+type StepClient = Pick<Session['client'], 'step' | 'runUntil' | 'watchStatus' | 'cancelJob'>;
 
-type StepClient = Pick<Session['client'], 'step' | 'runUntil'>;
+const guarded = <T>(client: StepClient, run: () => Promise<T>, measure?: (status: EmuStatus) => string) =>
+  guardProgress(() => client.watchStatus() as unknown as Promise<EmuStatus>, run, {
+    hangMs: PROGRESS_HANG_S * 1000,
+    measure,
+    cancel: () => client.cancelJob(),
+  });
 
-/** Step `instructions` in slices; each slice is bounded by PROGRESS_HANG_S of wall time, so the total scales with the emulated time asked for. */
-export async function stepWithProgress(client: StepClient, instructions: number): Promise<void> {
-  for (let left = Math.floor(instructions); left > 0;) {
-    const n = Math.min(left, SLICE_INSNS);
-    await withinRuntimeDeadline(Date.now() + PROGRESS_HANG_S * 1000, () =>
-      client.step(n, { timeout_wall_s: PROGRESS_HANG_S }),
-    );
-    left -= n;
-  }
+/** `cancel` for a stepped clock: ends the daemon job a stalled step left running. */
+export const cancelJob = (client: Pick<StepClient, 'cancelJob'>) => () => client.cancelJob();
+
+/** Step `instructions` and return the daemon's reply; fails only when the emulator makes no progress for PROGRESS_HANG_S. */
+export function stepWithProgress(client: StepClient, instructions: number): Promise<Record<string, unknown>> {
+  return guarded(client, () => client.step(Math.floor(instructions)));
 }
 
-/** Run to the absolute DSP frame `target` in slices, each bounded like `stepWithProgress`. `now` reads the current DSP frame. */
+/**
+ * Run to the absolute DSP frame `target`, failing only on no progress like `stepWithProgress`. `now` reads the current DSP frame. The daemon stops
+ * a `run_until` only at its target (one condition, no elapsed cap beside frames), so the guard's measure is the frame count (`status.dsp_frames`,
+ * the count the job compares): with a halted DSP the ColdFire still runs, and the wait fails after PROGRESS_HANG_S instead of hanging.
+ */
 export async function runUntilFramesWithProgress(
   client: StepClient,
   now: () => Promise<number>,
   target: number,
 ): Promise<void> {
-  for (let at = await now(); at < target; at = await now()) {
-    const next = Math.min(target, at + SLICE_FRAMES);
-    await withinRuntimeDeadline(Date.now() + PROGRESS_HANG_S * 1000, () =>
-      client.runUntil({ frames: next, timeout_wall_s: PROGRESS_HANG_S }),
-    );
-  }
+  if ((await now()) < target) await guarded(client, () => client.runUntil({ frames: target }), framesOf);
 }
 
 export class Session {
@@ -253,7 +288,7 @@ export class Session {
   #events: EmuEvent[] = [];
   #ownedDir: string | null;
   #load: FirmwareLoadResult | undefined;
-  #written: string[] = [];
+  #unverified: string[] = [];
   #lastReload: { loadMs: number; totalMs: number } | undefined;
   #card: string | undefined;
   #preparedImage: PreparedRuntimeImage | undefined;
@@ -262,7 +297,6 @@ export class Session {
   #closing: Promise<void> | undefined;
   #reloading = false;
   #preserveDiagnostics = false;
-  #watch: Promise<Client> | undefined;
 
   private constructor(options: SessionOptions, daemon: Pick<Daemon, 'client' | 'close'>, ownedDir: string | null) {
     this.options = options;
@@ -291,6 +325,11 @@ export class Session {
     if (this.dsp !== 'sharc') throw needsDsp(what, this.dsp);
   }
 
+  /** Throws unless DSP memory can be read: the SHARC's, or on `dsp: 'link'` the words the ColdFire wrote (any other word is unknown and the read fails). */
+  requireDspMemory(what: string): void {
+    if (this.dsp !== 'sharc' && this.dsp !== 'link') throw needsDsp(what, this.dsp);
+  }
+
   /** Directory of this daemon, including its CLI discovery file. */
   get runDir(): string {
     return this.options.runDir ?? this.#ownedDir!;
@@ -306,9 +345,10 @@ export class Session {
     return this.#lastReload;
   }
 
-  /** Snapshot entries that this session's cold boots wrote into the store: removed when the file fails. */
-  get writtenSnapshots(): readonly string[] {
-    return this.#written;
+  /** Snapshot entries of cold boots that wrote into the store and have not yet passed the post-boot checks of a baseline reload: removed
+   * when the file fails. A boot that passed them (`commit.baseline`) is published for good, even if a test or hook fails after it. */
+  get unverifiedSnapshots(): readonly string[] {
+    return this.#unverified;
   }
 
   get loadResult(): FirmwareLoadResult {
@@ -327,8 +367,8 @@ export class Session {
     refuseLiveStartUnderReplay(given);
     const options: SessionOptions = { ...given, dsp: resolveDsp(given) };
     noteDeclared({ device: options.device, dsp: options.dsp! });
-    if (options.startEmpty && (options.dsp !== 'sharc' || !options.runtime?.reuse))
-      throw new Error('empty startup requires a reusable coupled session');
+    if (options.startEmpty && (!acksCodeChannel(options.dsp!) || !options.runtime?.reuse))
+      throw new Error("empty startup requires a reusable coupled session (dsp:'sharc' or dsp:'link')");
     if (options.runtime?.reuse && options.mirror) throw new Error('reusable runtime sessions cannot mirror cards');
     if (options.card && options.cardImage) throw new Error('`card` and `cardImage` both name the card: set one');
     const inp = resolveInputs(options.device, options.firmware);
@@ -347,21 +387,23 @@ export class Session {
     const args =
       options.dsp === 'cold'
         ? []
-        : options.dsp === 'zero'
-          ? [...(options.runtime ? [inp.syx] : []), '--dsp', 'zero', '--cf-snapshot', inp.cfSnapshot]
-          : [
-              ...(options.startEmpty ? [] : [inp.syx]),
-              '--auto-coupled',
-              '--audio-profile-syx',
-              inp.syx,
-              '--dsp-image',
-              inp.dspImage,
-              '--dsp-state',
-              inp.dspState,
-              '--cf-snapshot',
-              inp.cfSnapshot,
-              '--no-audio',
-            ];
+        : options.dsp !== undefined && DSP_MODE_FACTS[options.dsp].spawnsWithoutFirmware
+          ? ['--dsp', options.dsp]
+          : options.dsp === 'zero'
+            ? [...(options.runtime ? [inp.syx] : []), '--dsp', 'zero', '--cf-snapshot', inp.cfSnapshot]
+            : [
+                ...(options.startEmpty ? [] : [inp.syx]),
+                '--auto-coupled',
+                '--audio-profile-syx',
+                inp.syx,
+                '--dsp-image',
+                inp.dspImage,
+                '--dsp-state',
+                inp.dspState,
+                '--cf-snapshot',
+                inp.cfSnapshot,
+                '--no-audio',
+              ];
     if (options.runtime?.reuse) args.push('--no-card-sync');
     if (options.kept) args.push('--idle-exit', String(options.kept.idleExitSeconds));
     if (options.mirror) args.push('--mirror-dir', path.join(runDir, 'mirror'));
@@ -422,7 +464,7 @@ export class Session {
         c.firmwareLoad({
           syx: inp.syx,
           start: options.runtime ? 'auto' : 'snapshot',
-          ...(options.runtime ? { runtime: true, patch_set: options.runtime.patchSet } : {}),
+          ...(options.runtime ? { runtime: true, patch_set: patchSetOf(options.runtime.patchSet) } : {}),
           force: true,
           // a runtime session of a device with boot window facts settles the window itself, below
           auto_no: settlesBootWindow(options) ? false : (options.autoNo ?? true),
@@ -476,7 +518,6 @@ export class Session {
   /** Let go of the daemon and leave it running (a kept one); the connection of the watchdog goes too. Idempotent; a later `close` does nothing. */
   detach(): Promise<void> {
     return (this.#closing ??= (async () => {
-      void this.#watch?.then((client) => client.close()).catch(() => {});
       this.#daemon.client.close();
     })());
   }
@@ -485,7 +526,7 @@ export class Session {
   #touchCacheHit(load: { cache_hit?: boolean; cache_dir?: unknown }): void {
     if (typeof load.cache_dir !== 'string') return;
     if (load.cache_hit !== true) {
-      this.#written.push(load.cache_dir);
+      this.#unverified.push(load.cache_dir);
       return;
     }
     try {
@@ -575,7 +616,7 @@ export class Session {
           card: image,
           ...(prepared
             ? { base_sha256: prepared.baseSha256 }
-            : { runtime: true, patch_set: this.options.runtime!.patchSet }),
+            : { runtime: true, patch_set: patchSetOf(this.options.runtime!.patchSet) }),
           // Prepared images need validated stock bytes for the DSP diff; an empty coupled daemon resolves its profile.
           // force still reconstructs the firmware and opens the explicit pristine card.
           replace: !prepared,
@@ -596,8 +637,10 @@ export class Session {
       const status = (lastStatus = await checked('status.after-load', () => this.client.status()));
       statusPhase = 'after-load';
       phase = 'validate.loaded';
-      if (this.options.startEmpty && (status.dsp !== 'sharc' || status.audio == null))
-        throw new Error('empty coupled baseline did not load coupled audio');
+      if (this.options.startEmpty && !emptyBaselineCoupled(this.dsp, status))
+        throw new Error(
+          `empty coupled baseline did not load the ${this.dsp} DSP side: ${JSON.stringify({ dsp: status.dsp, audio: status.audio })}`,
+        );
       if (
         typeof status.epoch !== 'number' ||
         status.epoch <= epoch ||
@@ -628,6 +671,7 @@ export class Session {
       this.#preparedImage = prepared;
       if (this.dsp === 'sharc') for (const id of prepared?.modules ?? []) noteDspUse(`load:${id}`);
       this.#lastReload = { loadMs, totalMs: performance.now() - reloadStart };
+      this.#unverified = [];
       this.#collect();
       return status.epoch;
     } catch (error) {
@@ -719,7 +763,7 @@ export class Session {
     while (n > 0) {
       const chunk = Math.min(n, MAX_STEP);
       try {
-        await this.client.step(chunk, { timeout_wall_s: 300 });
+        await stepWithProgress(this.client, chunk);
       } catch (err) {
         if (err instanceof RpcError && err.code === 6) {
           this.#collect();
@@ -754,21 +798,9 @@ export class Session {
     return this.client.status();
   }
 
-  /** `status` over a second connection, for a watchdog: it answers while a `firmware.load` runs on the main connection. */
-  async watchStatus(): Promise<StatusResult> {
-    this.#watch ??= (async () => {
-      const socket = readSocket(this.runDir);
-      if (!socket) throw new Error('the daemon has no control socket');
-      return connect(socket);
-    })();
-    try {
-      return await (await this.#watch).status();
-    } catch (error) {
-      // A failed connect or a closed connection is opened again by the next call.
-      void this.#watch?.then((client) => client.close()).catch(() => {});
-      this.#watch = undefined;
-      throw error;
-    }
+  /** `status` over the client's watch connection: it answers while a `firmware.load`, `step` or `run_until` runs on the main connection. */
+  watchStatus(): Promise<StatusResult> {
+    return this.client.watchStatus();
   }
 
   #collect(): void {
@@ -806,7 +838,6 @@ export class Session {
     if (options.preserveDiagnostics) this.#preserveDiagnostics = true;
     return (this.#closing ??= (async () => {
       try {
-        void this.#watch?.then((client) => client.close()).catch(() => {});
         await this.#daemon.close();
       } finally {
         // The one rule for a run dir that Session.start made itself: a clean close removes it, a failed one keeps it.

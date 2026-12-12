@@ -16,6 +16,7 @@ from support.midi_frame import MODES, composed_frame, packet_check
 from support.paths import REPO_ROOT
 
 from tools.patchkit import patchkit, pk_sharc, pk_toolchains, port_resolve
+from tools.patchkit.port_files import load_port
 
 pytestmark = pytest.mark.integration
 
@@ -1020,7 +1021,7 @@ def test_din_hook_resolves_uniquely_on_pinned_image():
         pytest.skip("DTII 1.17 firmware required")
     declarations = tomllib.loads((ROOT / "ports/fw/midi.toml").read_text())
     site = next(s for s in declarations["site"] if s["name"].endswith(".din_rx"))
-    port = tomllib.loads((ROOT / "ports/dt2-1.17.toml").read_text())
+    port = load_port("dt2-1.17")
     anchor = next(a for a in port["anchor"] if a["name"] == site["name"])
     main = port_resolve.sections_of(FIRMWARE)[3]
     rule = site["rule"]

@@ -2,6 +2,7 @@
 
     uv run python -m tools.devtools.verify_build daemons [--device dt2,dn2] [--env-out FILE]
     uv run python -m tools.devtools.verify_build cores [--device dt2,dn2]
+    uv run python -m tools.devtools.verify_build profile-daemon --device ID [--env-out FILE]
 
 Before this, every python-tests process that drove a daemon asked cargo for the binary itself
 (tools/patchkit/pk_harness.py `daemon_binary`): the first build of a new generated core ran inside a
@@ -28,13 +29,22 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 
-from tools.devtools import core_store, emud_key, stablebin, store  # noqa: E402
+from tools import python_env  # noqa: E402
+from tools.devtools import (  # noqa: E402
+    benchlock,
+    core_store,
+    emud_key,
+    stablebin,
+    store,
+)
 from tools.patchkit import pk_emud_pgo, pk_harness  # noqa: E402
 
 
@@ -172,6 +182,24 @@ def core_env(devices: list[str]) -> tuple[dict[str, str], dict[str, str]]:
     return env, keys
 
 
+def write_if_changed(path: Path, text: str) -> None:
+    """Write `text` to `path` only when it differs, whole: a reader never sees a truncated file."""
+    try:
+        if path.read_text() == text:
+            return
+    except OSError:
+        pass
+    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
+    tmp.write_text(text)
+    os.replace(tmp, path)
+
+
+def stale_key_files(present: list[str], produced: set[str]) -> list[str]:
+    """Names of per-device key files in `present` whose device is not in `produced`."""
+    keep = {f"daemon-{kind}-{d}.key" for d in produced for kind in ("test", "guest")}
+    return [n for n in present if n not in keep]
+
+
 def build_daemons(
     devices: list[str],
 ) -> tuple[dict[str, str], dict[str, str]]:
@@ -199,6 +227,39 @@ def build_daemons(
             ).hexdigest()
         guest_keys[device] = guest_key
     return env, guest_keys
+
+
+def build_profile_daemon(device: str) -> Path:
+    """The daemon of DEVICE with the `sharc-profile` feature (`sharc.profile`, `sharc.tier_report` counting), built by the daemon
+    launcher (`native_emu --daemon --sharc-profile`) into its own cargo target dir. It is not in the store: it is for
+    `mise run module:cost`, not for tests. The core library comes with it in `--env-out` (`DIGI_SHARC_CORE_LIB_<DEV>`)."""
+    syx, _ready = pk_harness.firmware_inputs(
+        pk_harness.Cell(device, pk_emud_pgo.FIRMWARE[device])
+    )
+    # shared like every build (a nested shared hold, e.g. under the Nx launcher, passes through)
+    with benchlock.hold("shared", f"verify_build profile-daemon {device}"):
+        done = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "tools.emulator.native_emu",
+                "--daemon",
+                "--sharc-profile",
+                "--build-only",
+                str(syx),
+            ],
+            cwd=ROOT,
+            env=python_env(),
+            capture_output=True,
+            text=True,
+        )
+    lines = [ln for ln in done.stdout.splitlines() if ln.strip()]
+    if done.returncode or not lines or not Path(lines[-1]).is_file():
+        tail = "\n".join((done.stderr or done.stdout).strip().splitlines()[-12:])
+        raise pk_harness.HarnessError(
+            f"cannot build the sharc-profile daemon of {device}:\n{tail}"
+        )
+    return Path(lines[-1])
 
 
 def build_cores(
@@ -232,7 +293,7 @@ def build_cores(
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    ap.add_argument("what", choices=["daemons", "cores"])
+    ap.add_argument("what", choices=["daemons", "cores", "profile-daemon"])
     ap.add_argument(
         "--device", default="dt2,dn2", help="comma-separated (default: dt2,dn2)"
     )
@@ -253,6 +314,21 @@ def main(argv: list[str] | None = None) -> int:
     unknown = sorted(set(devices) - set(pk_emud_pgo.FIRMWARE))
     if unknown:
         ap.error(f"unknown devices: {', '.join(unknown)}")
+    if args.what == "profile-daemon":
+        try:
+            built: dict[str, str] = {}
+            for d in devices:
+                built[f"DIGI_EMUD_{d.upper()}"] = str(build_profile_daemon(d))
+                # the daemon holds no core: the library of the store that matches this checkout (as `daemons` provides it)
+                built.update(core_env([d])[0])
+        except pk_harness.HarnessError as exc:
+            print(f"verify_build: {exc}", file=sys.stderr)
+            return 1
+        for name, path in built.items():
+            print(f"{name}={path}", flush=True)
+        if args.env_out:
+            args.env_out.write_text(json.dumps(built, indent=2) + "\n")
+        return 0
     try:
         env, guest_keys = build_daemons(devices)
     except pk_harness.HarnessError as exc:
@@ -266,21 +342,25 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
     if args.env_out:
-        args.env_out.write_text(json.dumps(env, indent=2) + "\n")
+        write_if_changed(args.env_out, json.dumps(env, indent=2) + "\n")
         # dist/bytes/daemon-test-<device>.key, the key only: the device tasks of a merge key hash the file of their own device instead
         # of the daemon path, which moves with every patchkit edit. daemon-guest-<device>.key holds the same key (read by the snapshot
         # store, tools/nx/device-inputs.mjs hashes the other). dist/bytes/daemon-test.key lists the keys of all devices, one `device key` line each.
         key_file = args.env_out.parent / "bytes" / "daemon-test.key"
         key_file.parent.mkdir(parents=True, exist_ok=True)
-        key_file.write_text(
-            "".join(f"{d} {k}\n" for d, k in sorted(guest_keys.items()))
+        write_if_changed(
+            key_file, "".join(f"{d} {k}\n" for d, k in sorted(guest_keys.items()))
         )
-        for pattern in ("daemon-test-*.key", "daemon-guest-*.key"):
-            for stale in key_file.parent.glob(pattern):
-                stale.unlink()
+        present = [
+            f.name
+            for pattern in ("daemon-test-*.key", "daemon-guest-*.key")
+            for f in key_file.parent.glob(pattern)
+        ]
+        for name in stale_key_files(present, set(guest_keys)):
+            (key_file.parent / name).unlink(missing_ok=True)
         for d, k in guest_keys.items():
-            (key_file.parent / f"daemon-test-{d}.key").write_text(f"{k}\n")
-            (key_file.parent / f"daemon-guest-{d}.key").write_text(f"{k}\n")
+            write_if_changed(key_file.parent / f"daemon-test-{d}.key", f"{k}\n")
+            write_if_changed(key_file.parent / f"daemon-guest-{d}.key", f"{k}\n")
     return 0
 
 

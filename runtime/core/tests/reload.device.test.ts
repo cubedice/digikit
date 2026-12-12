@@ -13,6 +13,7 @@ import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { loadCode } from '@digi/regression/runtime/load-states.ts';
+import { BOOT_RELOADS_AT } from '@digi/regression/runtime/guest-mailbox.ts';
 import { packModuleVariant, SINE_OCTAVE_UP } from '@digi/regression/runtime/module-variant.ts';
 import { sendCc, sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
@@ -116,7 +117,7 @@ const POST_BLOCKS = 300;
 async function expectReloadLive(rt: TestRuntime): Promise<void> {
   setPaths(rt);
   const artifacts = liveArtifacts(rt.session, 'reload-live');
-  await cliInstall(rt.session, 'test/lfo-shape', artifacts, 300_000, [DEBUG_MODULE, 'test/sine']);
+  await cliInstall(rt.session, 'test/lfo-shape', artifacts, [DEBUG_MODULE, 'test/sine']);
   const plan = await prepareRuntimePlan(rt.session, artifacts, ['DKRT_BOOT', 'ui_machine_view_info']);
   const epoch = await epochOf(rt);
   const before = await moduleRows(rt);
@@ -243,7 +244,7 @@ async function expectReloadPitchSoak(rt: TestRuntime): Promise<void> {
     packModuleVariant({ moduleDir: 'tests/fixtures/modules/sine', id: 'test/sine', device, edits, out: path.join(artifacts, `${name}.dkm`) });
   // both builds go through the same pack, so the only difference is the constant
   const builds = [fs.readFileSync(await build('sine-base', [])), fs.readFileSync(await build('sine-octave', [SINE_OCTAVE_UP]))];
-  await cliInstall(rt.session, 'test/sine', artifacts, 300_000, [DEBUG_MODULE]);
+  await cliInstall(rt.session, 'test/sine', artifacts, [DEBUG_MODULE]);
   const plan = await prepareRuntimePlan(rt.session, artifacts, ['DKRT_BOOT', 'ui_machine_view_info']);
   const epoch = await epochOf(rt);
   const sine = (await moduleRows(rt)).find((m) => m.name === 'test/sine')!;
@@ -356,8 +357,8 @@ describeOn(PROJECT_DEVICE, `DT2 ${FIRMWARE.dt2} reload: a project that uses the 
     const before = await noteOf(rt, artifacts, 'before');
     expect(before.peak, `the machine is audible (peak ${before.peak.toFixed(4)})`).toBeGreaterThan(0.01);
 
-    // DkrtBootInfo.reloads (offset 252) moves when a live job finished; it tells this job's end from the state an earlier job left
-    const reloads = planSymbol(run.plan, 'DKRT_BOOT') + 252;
+    // BootSummary.reloads moves when a live job finished; it tells this job's end from the state an earlier job left
+    const reloads = planSymbol(run.plan, 'DKRT_BOOT') + BOOT_RELOADS_AT;
     const reloads0 = await word(rt.session, reloads);
     await run.usb(rt, (dk) => dk.reload(path0));
     const end = await pollUntil(rt.clock, async () => ({ st: await run.usb(rt, (dk) => dk.reloadState()), n: await word(rt.session, reloads) }), (v) => v.st.phase === 2 && v.n > reloads0, { withinMs: 20_000, message: 'the reload of the machine finished' });

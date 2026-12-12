@@ -610,6 +610,63 @@ static void live_retrig_queue(void)
     assert(native_releases == 2 && count == 6);
 }
 
+/* Two linked trigs of one held chord, the second a change of its third. The poll that delivers the second trig's hit
+ * runs a frame late, past the first trig's LEN and hold. */
+static void linked_trig_late_poll(void)
+{
+    const uint32_t id = 0x41820000;
+    uint32_t lengths[128] = {0};
+    lengths[8] = TK_TICKS_PER_QUARTER / 4u; /* Half ticks: a LEN of two steps, 250 ms at 120 BPM. */
+    const uint64_t held = TK_TICKS_PER_QUARTER / 2u;
+    tk_pattern_init(&bank_a);
+    tk_service_edit_pattern(&bank_a);
+    assert(tk_trig_write(0, TK_CTL_POLY, true));
+    TkStepAttachment first = {
+        .locks = {.mask = TK_RECIPE_OVERRIDE,
+                  .user = {.count = 3, .notes = {{0, 100}, {3, 100}, {7, 100}}}},
+        .seed = {.count = 1,
+                 .next_step = 7,
+                 .notes = {{.pitch = 62, .velocity = 100, .gate_ticks = held}}}};
+    TkStepAttachment second = {
+        .locks = {.mask = TK_RECIPE_OVERRIDE,
+                  .user = {.count = 3, .notes = {{0, 100}, {4, 100}, {7, 100}}}},
+        .seed = {.count = 1,
+                 .previous_step = 5,
+                 .notes = {{.pitch = 62, .velocity = 100, .gate_ticks = held}}}};
+    assert(tk_set_lock(&first.locks, TK_CTL_CHORD, TK_CHORD_USER));
+    assert(tk_set_lock(&second.locks, TK_CTL_CHORD, TK_CHORD_USER));
+    assert(tk_pattern_set_attachment(&bank_a, 0, 4, &first));
+    assert(tk_pattern_set_attachment(&bank_a, 0, 6, &second));
+    ++policy_edit;
+
+    for (unsigned queued = 0; queued < 2; ++queued) {
+        count = 0;
+        tk_sequence_drain(id, false, 0, lengths);
+        TkSequenceHit hit = {
+            .pattern = id, .track = 0, .step = 4, .count = 1, .notes = {{62, 100, 8}}};
+        assert(tk_sequence_offer(TK_SEQUENCE_AUDIO, &hit));
+        tk_sequence_drain(id, true, 0, lengths);
+        assert(count == 3 && events[0].pitch == 62 && events[1].pitch == 65 &&
+               events[2].pitch == 69);
+        hit.step = 6;
+        if (queued)
+            assert(tk_sequence_offer(TK_SEQUENCE_AUDIO, &hit));
+        tk_sequence_due();
+        tk_service_tick(290000, 14400);
+        if (queued) {
+            /* The seed waited for the queued hit: only the third changes. */
+            assert(count == 3);
+            tk_sequence_drain(id, true, 0, lengths);
+            assert(count == 5 && !events[3].on && events[3].pitch == 65);
+            assert(events[4].on && events[4].pitch == 66);
+        } else {
+            /* No hit: the trig after it is muted or gone, and the chord ends with its hold. */
+            assert(count == 6 && !events[3].on && !events[4].on && !events[5].on);
+        }
+        tk_sequence_reset();
+    }
+}
+
 int main(void)
 {
     assert(tk_service_init());
@@ -624,6 +681,7 @@ int main(void)
     prepared_destination();
     recorded_notes();
     recorded_held_chord();
+    linked_trig_late_poll();
     full_recording_pool();
     short_native_gate();
     edit_arp_gate();

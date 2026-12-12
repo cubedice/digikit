@@ -473,6 +473,7 @@ static void poll(void)
         progression_pads = 0;
     }
     tk_service_progression_position(was_running ? playing_step(pattern) : progression_preview_step);
+    tk_sequence_due();
     tk_service_tick(time / 3u, (uint16_t)pp_selected_tempo());
     tk_midi_poll();
     tk_sequence_poll(pattern ? pattern : editing_pattern, was_running);

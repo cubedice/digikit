@@ -33,13 +33,15 @@ function rigSkips(manifest) {
     throw new Error(`${manifest.module.id}: [conformance] rig_skip names why the rig does not run the module`);
   return why !== undefined || !!manifest.machine?.some((machine) => machine.instrument === true);
 }
+/** Machine fixtures whose render does nothing (it ends the voice at once and writes no block): commit and page-drawing fixtures, with no sound to check. */
+const SILENT_MACHINES = new Set(['test/commit-demo', 'test/glyph-params', 'test/glyph-set']);
 
 /** The two rig suites already exclude these runtime fault and commit fixtures. */
 export function conformanceKind(manifest) {
   const id = manifest.module.id;
   if (id.startsWith('core/') || rigSkips(manifest)) return null;
   if (
-    id !== 'test/commit-demo' &&
+    !SILENT_MACHINES.has(id) &&
     ((manifest.module.type === 'machine' && manifest.machine?.length) ||
       manifest.entry?.some((entry) => entry.registry === 'voices' && typeof entry.pc === 'string'))
   )

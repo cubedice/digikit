@@ -60,11 +60,11 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
   synth-dkm SPEC.toml --device SHORT -o OUT.dkm [--size]   a synthetic .dkm of a chosen size, machines, parameters and DSP voices (capacity tests;
                                          the spec keys are in packages/patchkit/src/dkmsynth.rs)
   dkm-info FILE.dkm                      check a .dkm and list what it holds
-  port    facts --firmware FW.syx [--port FILE|-]   the site facts (len, kind, check) of the hooks that services use, as JSON; the port TOML on stdin or in FILE
-                                         (`tools/patchkit/port_resolve.py` calls it and writes them into ports/*.toml)
+  port    facts --firmware FW.syx [--port DIR|FILE|-]   the site facts (len, kind, check) of the hooks that services use, as JSON; the port TOML on stdin, in FILE or the port folder DIR
+                                         (`tools/patchkit/port_resolve.py` calls it and writes them into the port folders ports/<device>-<version>/)
   port    build (--device SHORT --version V | --all) --out DIR   the port file DIR/<device>-<version>.dkport (role 2) of each selected committed port, from ports and
                                          ports/fw only (no firmware); one JSON line each {port, file, bytes, sha256, names, sites}; --with-test-hooks also lists the hooks of the test fixture service (the port file of the test image)
-  port    stock --firmware FW.syx --port FILE   the site facts as TOML with the address and the stock bytes of each site (firmware bytes: for host tests, never committed)
+  port    stock --firmware FW.syx --port DIR|FILE   the site facts as TOML with the address and the stock bytes of each site (firmware bytes: for host tests, never committed)
   port    check [--with-test-hooks] SERVICE.dks...   every firmware name and hook a service takes is in the port file of every committed port that a service targets (an absent one
                                          counts as listed); exit 1 on a difference
   dkm-identity BEFORE_DIR AFTER_DIR      do two sets of .dkm (patchkit pack-all) differ only in the header table? (image, relocs, imports, DSP section compared)
@@ -110,6 +110,8 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
                                          the system package from the package object (`core/runtime` `build/package.dko.json`) and the objects linked into it (the DIGIKIT menu's): header, image, bss size and relocations
   syspkg pack BODY --out FILE --table MAJOR.MINOR
                                          the system package: the 48-byte header (`dkrt_sdk::syspkg`) in front of BODY
+  syspkg envelope --out FILE
+                                         this build's system package behind its four-byte runtime version (big endian): what the desktop app and the site read
   syspkg install [FILE.dksp] (--port NAME | --emulator SOCKET)
                                          recover module support on a matching core-only runtime; use this build's package when FILE.dksp is omitted
   owners RUNTIME.dko.json [--owners runtime/core/owners.toml] --out DIR
@@ -257,6 +259,14 @@ fn preflight_known(root: &Path) -> Result<Vec<patchkit::preflight::Known>> {
     patchkit::preflight::known_from_texts(texts.iter().map(|s| s.as_str()))
 }
 
+/// The text of the port a `--port` argument names: a port folder (`ports/<device>-<version>/`) or one file of port text.
+fn port_arg(src: &str) -> Result<String> {
+    if Path::new(src).is_dir() {
+        return patchkit::port::port_text(Path::new(src));
+    }
+    Ok(String::from_utf8_lossy(&read(src)?).into_owned())
+}
+
 fn read(p: &str) -> Result<Vec<u8>> {
     std::fs::read(p).map_err(|e| Error(format!("{p}: {e}")))
 }
@@ -357,6 +367,10 @@ fn run(a: Args) -> Result<()> {
         #[cfg(not(target_arch = "wasm32"))]
         "syspkg" if rest.first().is_some_and(|arg| arg == "install") => {
             flash_cli::recover_system_package(&a.root, &rest[1..])?;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        "syspkg" if rest.first().is_some_and(|arg| arg == "envelope") => {
+            patchkit::syspkg::run_envelope(&a.root, &rest[1..])?;
         }
         "syspkg" => patchkit::syspkg::run(rest)?,
         #[cfg(not(target_arch = "wasm32"))]
@@ -577,8 +591,20 @@ fn run(a: Args) -> Result<()> {
             if scope.as_deref() != Some("modules") {
                 let mut files = patchkit::sdkgen::generate(&a.root)?;
                 files.extend(patchkit::fwgen::generate_with_ports(&a.root)?);
+                let emitted: Vec<String> = files.iter().map(|(rel, _)| rel.clone()).collect();
                 for (rel, text) in files {
                     emit(a.root.join(rel), text)?;
+                }
+                for rel in patchkit::sdkgen::orphans(&a.root, &emitted) {
+                    let path = a.root.join(&rel);
+                    if check {
+                        println!("orphan   {}", path.display());
+                        stale += 1;
+                    } else {
+                        std::fs::remove_file(&path)
+                            .map_err(|e| Error(format!("{}: {e}", path.display())))?;
+                        println!("removed  {}", path.display());
+                    }
                 }
             }
             if stale > 0 {
@@ -1338,7 +1364,7 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
                     .map_err(|e| Error(format!("stdin: {e}")))?;
                 t
             } else {
-                String::from_utf8_lossy(&read(&src)?).into_owned()
+                port_arg(&src)?
             };
             let mut o = serde_json::Map::new();
             for f in portfile::site_facts(&fw, &text, &decls)? {
@@ -1363,7 +1389,7 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
         "stock" => {
             let fw = read(&flag(rest, "--firmware").ok_or_else(|| Error(USAGE.into()))?)?;
             let src = flag(rest, "--port").ok_or_else(|| Error(USAGE.into()))?;
-            let text = String::from_utf8_lossy(&read(&src)?).into_owned();
+            let text = port_arg(&src)?;
             for f in portfile::site_facts(&fw, &text, &decls)? {
                 println!(
                     "[\"{}\"]\naddr = {}\nlen = {}\nstock = \"{}\"\n",

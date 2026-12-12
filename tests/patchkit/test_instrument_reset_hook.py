@@ -10,6 +10,7 @@ import pytest
 from support.paths import REPO_ROOT
 
 from tools.patchkit import patchkit, port_resolve
+from tools.patchkit.port_files import load_port
 
 pytestmark = pytest.mark.integration
 
@@ -24,7 +25,7 @@ def test_reset_window_matches_pinned_firmware():
     actual = port_resolve.resolve_cf_window_hash(
         main, 0x40000400, dict(site["rule"], name=site["name"])
     )
-    port = tomllib.loads((REPO_ROOT / "ports/dt2-1.17.toml").read_text())
+    port = load_port("dt2-1.17")
     pinned = next(a for a in port["anchor"] if a["name"] == site["name"])
     assert all(actual[k] == pinned[k] for k in actual)
     assert main[

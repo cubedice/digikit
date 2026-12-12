@@ -41,7 +41,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       await session.client.call('run.mode', { mode: 'free' });
       await expectRuntimeUi(session, image.plan, session.runDir);
       const sym = await trackKeyboardSymbols(session, image.plan);
-      const { edge, tap, turn } = acknowledgedPanel(session);
+      const { edge, tap, turn, turnsOpen } = acknowledgedPanel(session);
       const selectTrack = async (track: number) => {
         await edge('TRK', true);
         try {
@@ -509,7 +509,9 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       const setFold = async (enabled: boolean) => {
         const foldWord = pattern + 0x1db7c;
         await holdKey('FUNC', () => tap('KEYBOARD'));
-        // The stock filter discards the first isolated turn after rest.
+        // The stock filter discards the first isolated turn after rest. The decoder before it drops every turn of a knob for a
+        // third of a second about every 34 s, and this test reaches its second change close to that moment.
+        await turnsOpen(8);
         await turns.burst('ENC H', 4, enabled ? 12 : -12, 35);
         await pollEmulated(
           session,

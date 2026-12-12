@@ -10,6 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
+use elektron_native_boot::WindowBases;
 use patchkit::{apply, devdata, firmware::Firmware, module::Library, port::Registry, verify};
 use sha2::{Digest, Sha256};
 
@@ -107,17 +108,29 @@ pub fn cache_key(
         part(id, m.digest.as_bytes());
     }
     // The device files and the ports lower the modules' typed sections and place them.
-    for dir in [root.join("devices"), root.join("ports")] {
-        let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
-            .map_err(|e| format!("runtime: {}: {e}", dir.display()))?
-            .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.extension().is_some_and(|e| e == "toml"))
-            .collect();
-        files.sort();
-        for f in files {
-            let text = std::fs::read(&f).map_err(|e| format!("runtime: {}: {e}", f.display()))?;
-            part(&f.to_string_lossy(), &text);
-        }
+    let devices = root.join("devices");
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&devices)
+        .map_err(|e| format!("runtime: {}: {e}", devices.display()))?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|e| e == "toml"))
+        .collect();
+    files.sort();
+    for f in files {
+        let text = std::fs::read(&f).map_err(|e| format!("runtime: {}: {e}", f.display()))?;
+        part(&f.to_string_lossy(), &text);
+    }
+    // a port is a folder: its files joined as `Port::from_dir` reads them
+    let ports = root.join("ports");
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(&ports)
+        .map_err(|e| format!("runtime: {}: {e}", ports.display()))?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.join(patchkit::port::PORT_FILE).is_file())
+        .collect();
+    dirs.sort();
+    for d in dirs {
+        let text = patchkit::port::port_text(&d)
+            .map_err(|e| format!("runtime: {}: {}", d.display(), e.0))?;
+        part(&d.to_string_lossy(), text.as_bytes());
     }
     Ok(format!("{:x}", h.finalize())[..16].to_string())
 }
@@ -276,6 +289,55 @@ pub fn image_maps(root: &Path, stock: &[u8], current: &[u8]) -> Result<ImageMaps
         symbols: patchkit::addrmap::load_symbols(plan),
         matches: re.applied.syx == current,
     })
+}
+
+/// The row counts of the code channel's windows 1 and 2 of `current` (a patched image), as the DSP's hook bounds a write: the DSP
+/// links them into its code, so they are read from the plan the image's own modules make from `stock`. Refuses an image that is not
+/// what those modules build now (an object changed on disk), whose counts could differ, and one without a code channel hook.
+pub fn dsp_window_rows(root: &Path, stock: &[u8], current: &[u8]) -> Result<DspLinkImage, String> {
+    let e = |x: patchkit::Error| x.to_string();
+    let record = verify::patch_record(current)
+        .map_err(e)?
+        .ok_or("the image has no patch record")?;
+    let ids: Vec<String> = record
+        .modules
+        .iter()
+        .map(|t| patchkit::live::owner_id(t).to_string())
+        .collect();
+    let re = reapply(root, stock, &ids, &[])?;
+    if re.applied.syx != current {
+        return Err(
+            "the image is not what its modules build now (an object changed since it was made): \
+             rebuild it"
+                .into(),
+        );
+    }
+    let plan = &re.applied.plan;
+    Ok(DspLinkImage {
+        window_rows: plan
+            .dsp_window_rows()
+            .ok_or("the image has no DSP code channel (core/dsp-link)")?,
+        wire_extensions: plan.dsp_wire_extensions(),
+        bases: plan
+            .dsp_window_bases()
+            .map(|b| WindowBases {
+                slots: b.slots,
+                area: b.area,
+                rows: b.rows,
+            })
+            .ok_or("the image has no DSP code channel (core/dsp-link)")?,
+    })
+}
+
+/// What the link responder and its shadow take from an image's plan.
+#[derive(Clone, Debug)]
+pub struct DspLinkImage {
+    /// The row counts of the code channel's windows 1 and 2.
+    pub window_rows: [u32; 2],
+    /// The widenings of the DSPI2 wire the image makes (the sample pool's 16-byte reply extension): each is the DSP's own answer.
+    pub wire_extensions: Vec<patchkit::apply::WireExtension>,
+    /// Where those windows sit in the DSP's memory.
+    pub bases: WindowBases,
 }
 
 /// One module the build wrote objects for.
@@ -507,7 +569,7 @@ mod tests {
         );
         // the symbols the loader header asks for are all there, in the runtime's RAM
         assert!(
-            maps.symbols.contains_key("DKRT_STATE") && maps.symbols.contains_key("DKRT_HOST_DIR"),
+            maps.symbols.contains_key("DKRT_INDEX") && maps.symbols.contains_key("DKRT_HOST_DIR"),
             "{:?}",
             maps.symbols
         );

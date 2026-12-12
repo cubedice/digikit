@@ -15,9 +15,12 @@ use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::WordSink;
 use dkrt_abi::provider::{Consumer, ConsumerId, Describe, Provider, Status, Ticker};
+use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::service::{tick_phase, SettleCtx, TableFault};
+use dkrt_sdk::limits;
 use dkrt_sdk::records::KINDS_MACHINES;
 use dkrt_sdk::{E_NO_REGISTRY, OK};
+use dkrt_svc_bitmap::glyph::GlyphTable;
 use dkrt_svc_rows::rows_info::RegState;
 use dkrt_svc_rows::RowTable;
 
@@ -28,12 +31,17 @@ const TYPE_TABLE: &str = "machine_types";
 /// The platform table of the page rows of a device that keeps its machines' knobs in page rows (`runtime/platform/rows/module.toml`); a device without it has none.
 const PAGE_TABLE: &str = "page_rows";
 
+/// The glyph table of the machine parameters: a row of each (the codes are the rows').
+pub type Glyphs = GlyphTable<{ limits::PARAM_ROWS }>;
+
 /// The machines service: nothing collected, no click queued, nothing parked. The file's cell holds the one instance (`Provider::start_in`).
 pub struct Machines {
     /// The registry state only the owner reads: the parameter table, the owners of the page rows and the strings the firmware's rows point at.
     reg: RegState,
     builder: Builder,
     clicks: Slots,
+    /// The glyph each parameter code draws in its cell (`dkrt-svc-bitmap::glyph`): the knob method of the Sound class reads it.
+    glyphs: Glyphs,
     parking: Parking,
     applied: Applied,
     /// The sticky map the copy before a reload handed over, until the first plan of numbers takes it.
@@ -54,6 +62,7 @@ impl Machines {
             reg: unsafe { core::mem::zeroed() },
             builder: Builder::new(),
             clicks: Slots::new(),
+            glyphs: Glyphs::new(),
             parking: Parking::new(),
             applied: Applied::new(),
             carry: Carry::new(),
@@ -150,6 +159,11 @@ impl Machines {
         self.pages
             .register(0, 0, 1, 0, b"T", 1, 1, &bindings, &[], 0, false)
             .expect("register");
+    }
+
+    /// The glyph of each parameter code: the knob method of the Sound class reads it, `apply` writes it.
+    pub fn glyphs(&mut self) -> &mut Glyphs {
+        &mut self.glyphs
     }
 
     /// The click state of the machine page: the file's hooks and the exports `dk_machine_param_get` and `dk_machine_param_set` reach it here.
@@ -293,6 +307,7 @@ impl<C: CoreApi> Provider<C> for Machines {
             at.write_bytes(0, 1);
             Builder::init(core::ptr::addr_of_mut!((*at).builder));
             core::ptr::addr_of_mut!((*at).clicks).write(Slots::new());
+            core::ptr::addr_of_mut!((*at).glyphs).write(Glyphs::new());
             (*at).reg.params = params;
             (*at).reg.types = types;
             (*at).reg.pages = RowTable::open(core, PAGE_TABLE).unwrap_or(RowTable::CLOSED);
@@ -335,6 +350,7 @@ impl<C: CoreApi> Provider<C> for Machines {
                 &mut self.reg,
                 &mut self.parking,
                 &mut self.clicks,
+                &mut self.glyphs,
             )
         })
     }
@@ -351,6 +367,7 @@ impl<C: CoreApi> Provider<C> for Machines {
                 consumer.get(),
                 &mut self.parking,
                 &mut self.clicks,
+                &mut self.glyphs,
                 &mut self.pages,
             )
         }
@@ -420,7 +437,7 @@ impl<C: CoreApi> Ticker<C> for Machines {
 }
 
 impl<C: CoreApi> Describe<C> for Machines {
-    fn table_check(&self, _core: &C, used: u32, out: &mut TableFault) -> u32 {
+    fn table_check(&self, _core: &C, used: &RecordMask, out: &mut TableFault) -> u32 {
         // SAFETY: reads the rows this crate owns
         unsafe { dsp::table_check(used, out) }
     }

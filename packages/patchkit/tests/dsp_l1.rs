@@ -22,7 +22,7 @@ fn image(name: &str) -> Option<Vec<u8>> {
 
 const DT2: &str = "Digitakt_II_OS1.17.syx";
 const DN2: &str = "Digitone_II_OS1.12.syx";
-/// The region on the DT2 1.17 port (ports/dt2-1.17.toml, from devices/digitakt-ii.toml `dsp_l1_lo`, `dsp_l1_hi`).
+/// The region on the DT2 1.17 port (ports/dt2-1.17/port.toml, from devices/digitakt-ii.toml `dsp_l1_lo`, `dsp_l1_hi`).
 const L1: (u64, u64) = (0x30_0000, 0x31_C000);
 
 macro_rules! need_image {

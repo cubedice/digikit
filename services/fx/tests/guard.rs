@@ -3,6 +3,7 @@
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::{DspSec, Job, FX_DESC_BYTES, FX_DESC_MAGIC, FX_REC, FX_ROW_WORDS};
 use dkrt_abi::provider::{Describe, DspPart};
+use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::service::TableFault;
 use dkrt_sdk::fault::{DIAG_WORDS, SITE_FX_MASTER, SITE_FX_SEND, SITE_VOICE};
 use dkrt_sdk::logk;
@@ -16,6 +17,15 @@ const ROW_BYTES: u32 = 4 * FX_ROW_WORDS;
 const FIRST_ROW: u32 = 6;
 /// The module record (index) that owns effect row 1 of the service's table in these tests.
 const REC: usize = 3;
+
+/// The set of used module records.
+fn records(recs: &[usize]) -> RecordMask {
+    let mut m = RecordMask::EMPTY;
+    for &r in recs {
+        m.insert(r);
+    }
+    m
+}
 
 /// A core with the effect table starting at row `FIRST_ROW`, the service's rows at the start, an owner whose guard has seen nothing, and effect row 1 owned by module record `REC`.
 fn core() -> (MutexGuard<'static, ()>, FakeCore, Fx) {
@@ -117,9 +127,7 @@ fn a_row_switched_off_logs_once_and_a_cleared_word_logs_nothing() {
 fn the_machines_words_of_the_block_are_not_the_effect_guards() {
     let (_rows, core, mut fx) = core();
     let mut w = [0u32; DIAG_WORDS];
-    for i in 14..24 {
-        w[i] = 0x1234_5678;
-    }
+    w[14..24].fill(0x1234_5678);
     diag(&mut fx, &core, &w);
     assert!(logs(&core).is_empty());
 }
@@ -146,7 +154,7 @@ fn fault_sites_are_named_by_the_byte_offset_and_the_voice_site_is_not_the_effect
     assert_eq!(at(SITE_VOICE, off), None);
 }
 
-fn check(fx: &Fx, core: &FakeCore, used: u32) -> (u32, TableFault) {
+fn check(fx: &Fx, core: &FakeCore, used: &RecordMask) -> (u32, TableFault) {
     let mut f = TableFault::default();
     let r = Describe::table_check(fx, core, used, &mut f);
     (r, f)
@@ -155,10 +163,10 @@ fn check(fx: &Fx, core: &FakeCore, used: u32) -> (u32, TableFault) {
 #[test]
 fn the_table_check_accepts_a_consistent_table_and_names_each_kind_of_mismatch() {
     let (_rows, core, fx) = core();
-    let used = 1 << REC;
-    assert_eq!(check(&fx, &core, used).0, 0);
+    let used = records(&[REC]);
+    assert_eq!(check(&fx, &core, &used).0, 0);
     // an owned row of a record that is not used
-    let (r, f) = check(&fx, &core, 0);
+    let (r, f) = check(&fx, &core, &RecordMask::EMPTY);
     assert_ne!(r, 0);
     assert_eq!(
         f,
@@ -170,7 +178,7 @@ fn the_table_check_accepts_a_consistent_table_and_names_each_kind_of_mismatch() 
     );
     // an owned row whose record has no bit for it
     frows().mod_fx[REC] = 0;
-    let (r, f) = check(&fx, &core, used);
+    let (r, f) = check(&fx, &core, &used);
     assert_ne!(r, 0);
     assert_eq!(
         f,
@@ -182,7 +190,7 @@ fn the_table_check_accepts_a_consistent_table_and_names_each_kind_of_mismatch() 
     );
     // a bit for a row that nobody owns
     frows().mod_fx[REC] = 1 << 1 | 1 << 2;
-    let (r, f) = check(&fx, &core, used);
+    let (r, f) = check(&fx, &core, &used);
     assert_ne!(r, 0);
     assert_eq!(
         f,
@@ -194,7 +202,7 @@ fn the_table_check_accepts_a_consistent_table_and_names_each_kind_of_mismatch() 
     );
     // a bit past the table
     frows().mod_fx[REC] = 1 << 1 | 1 << 20;
-    let (r, f) = check(&fx, &core, used);
+    let (r, f) = check(&fx, &core, &used);
     assert_ne!(r, 0);
     assert_eq!(
         f,
@@ -207,11 +215,11 @@ fn the_table_check_accepts_a_consistent_table_and_names_each_kind_of_mismatch() 
     // a record that is not used holds rows
     frows().mod_fx[REC] = 1 << 1;
     frows().mod_fx[5] = 1 << 3;
-    assert_ne!(check(&fx, &core, used).0, 0);
+    assert_ne!(check(&fx, &core, &used).0, 0);
     // an owner past the records
     frows().mod_fx[5] = 0;
     frows().fx_owner[2] = 200;
-    let (r, f) = check(&fx, &core, used);
+    let (r, f) = check(&fx, &core, &used);
     assert_ne!(r, 0);
     assert_eq!(
         f,

@@ -44,6 +44,10 @@
       "{workspaceRoot}/tests/regression/vitest.config.ts",
       "{workspaceRoot}/tests/regression/package.json",
       "{workspaceRoot}/packages/test-support/**/*",
+      "{workspaceRoot}/packages/devices/src/**/*",
+      "{workspaceRoot}/packages/dk-session/src/{gen_proto,gen_bulk,gen_host_dir,host-directory,runtime-log,runtime-events}.ts",
+      "{workspaceRoot}/packages/dk-session/src/gen_proto/*.ts",
+      "{workspaceRoot}/packages/workbench-core/src/{oled-frame.ts,node/stock-image.ts,modules/module-path.ts,modules/dkneeds.ts}",
       "{workspaceRoot}/packages/control-client/**/*",
       "!{workspaceRoot}/{packages,modules}/**/{tests.rs,tests_*.rs,*_tests.rs,fake_*.rs}",
       "!{workspaceRoot}/{packages,modules}/**/tests/**/*.rs",
@@ -77,7 +81,7 @@
       "executor": "nx:run-commands",
       "cache": true,
       "parallelism": true,
-      "dependsOn": ["digi-coupled:build-dt2"],
+      "dependsOn": ["digi-coupled:build-dt2", "digi-control:daemons"],
       "outputs": [],
       "inputs": [
         "fxDt2",
@@ -111,7 +115,7 @@
       "executor": "nx:run-commands",
       "cache": true,
       "parallelism": true,
-      "dependsOn": ["digi-coupled:build-dt2"],
+      "dependsOn": ["digi-coupled:build-dt2", "digi-control:daemons"],
       "outputs": [],
       "inputs": [
         "fxDt2",
@@ -141,7 +145,7 @@
       "executor": "nx:run-commands",
       "cache": true,
       "parallelism": true,
-      "dependsOn": ["digi-coupled:build-dt2"],
+      "dependsOn": ["digi-coupled:build-dt2", "digi-control:daemons"],
       "outputs": [],
       "inputs": [
         "fxDt2",

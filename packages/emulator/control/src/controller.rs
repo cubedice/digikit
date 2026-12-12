@@ -75,12 +75,14 @@ mod patch_job;
 mod probes;
 mod profile;
 mod profiling;
+mod resume_pair;
 mod run_loop;
 mod scenario_run;
 mod schedule;
 mod state;
 mod status;
 mod ui;
+mod wake;
 
 use crate::engine::AudioSources;
 pub use crate::engine::Mode;
@@ -98,6 +100,7 @@ pub use firmware_load::MAX_SYX;
 use folder_state::*;
 pub use handle::{Handle, spawn};
 use profiling::*;
+use resume_pair::*;
 pub use scenario_run::{ScenarioSetup, load_scenario};
 use status::*;
 
@@ -142,7 +145,7 @@ impl Controller {
     fn new(rx: mpsc::Receiver<Command>, config: Config) -> Self {
         let out = Arc::new(EventOut::new(config.events));
         let profiling = Arc::new(Mutex::new(Profiling::new()));
-        let engine = Engine::new(
+        let mut engine = Engine::new(
             out.clone(),
             EnvPaths {
                 repo_root: config.repo_root.clone(),
@@ -167,6 +170,9 @@ impl Controller {
             ),
             config.scenario.map(|setup| setup.scenario),
         );
+        if let Some(hold_s) = config.idle_hold_s {
+            engine.configure_idle(true, Some(hold_s));
+        }
         Self {
             rx,
             engine,
@@ -230,6 +236,7 @@ impl Controller {
             )));
             return;
         }
+        self.wake_for_rpc(method);
         let outcome: Result<Option<Value>, RpcError> = match method {
             "status" => self.rpc_status().map(Some),
             "profile.capabilities" => Ok(Some(json!({
@@ -238,6 +245,7 @@ impl Controller {
                 "dsp_active": self.engine.dsp_active(),
             }))),
             "run.mode" => self.rpc_run_mode(&p).map(Some),
+            "run.idle" => self.rpc_run_idle(&p).map(Some),
             "step" => self.rpc_step(&p, &reply),
             "run_until" => self.rpc_run_until(&p, &reply),
             "firmware.load" => self.rpc_firmware_load(&p, &reply),
@@ -293,6 +301,7 @@ impl Controller {
             "pcm.tap" => self.rpc_pcm_tap(&p).map(Some),
             "cf.profile" => self.rpc_cf_profile(&p).map(Some),
             "sharc.profile" => self.rpc_sharc_profile(&p).map(Some),
+            "sharc.tier_report" => self.rpc_sharc_tier_report(&p).map(Some),
             "dsp.peek" => self.rpc_dsp_peek(&p).map(Some),
             "dsp.peek_word" => self.rpc_dsp_peek_word(&p).map(Some),
             "dsp.patch" => self.rpc_dsp_patch(&p).map(Some),

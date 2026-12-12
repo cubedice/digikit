@@ -28,6 +28,7 @@ import { packSourceInputs } from './pack-inputs.mjs';
 import {
   deviceTargets,
   checkRecordsCover,
+  checkRecordPatchSets,
   checkSubjectCoverage,
   conformanceTarget,
   testOnlyNodes,
@@ -195,8 +196,14 @@ export const createNodesV2 = [
           !testOwners.some(([pf]) => join(root, t).startsWith(dirname(pf) + '/')),
       );
       const hostTests = owned.filter(
-        (t) => !t.endsWith('.device.test.ts') && !t.endsWith('.rig.test.ts') && !t.endsWith('.pack.test.ts'),
+        (t) =>
+          !t.endsWith('.device.test.ts') &&
+          !t.endsWith('.rig.test.ts') &&
+          !t.endsWith('.pack.test.ts') &&
+          !t.endsWith('.hostc.test.ts'),
       );
+      // host tests that compile the module's C with `cc` (vitest.host/module-host-c.json): level integration, a 300 s hang guard
+      const hostCTests = owned.filter((t) => t.endsWith('.hostc.test.ts'));
       const deviceTests = owned.filter((t) => t.endsWith('.device.test.ts')).sort();
       const shipped = !isFixture(m);
       const targets = {};
@@ -214,7 +221,7 @@ export const createNodesV2 = [
           coreManifests,
         );
       if (devices.length && packable.has(m.id))
-        targets.pack = packTarget(ctx.workspaceRoot, byId, m, devices, coreBuilds.has(m.id));
+        targets.pack = packTarget(ctx.workspaceRoot, byId, m, devices, coreBuilds.has(m.id), coreBuilds);
       // The merge gate's static checks run `lint`: it carries the generated-file check of a module with a Workbench declaration.
       const hasQueries =
         existsSync(join(ctx.workspaceRoot, root, 'workbench')) &&
@@ -261,7 +268,19 @@ export const createNodesV2 = [
             cwd: '.',
           },
         };
+      if (shipped && hostCTests.length)
+        targets['test-host-c'] = {
+          executor: 'nx:run-commands',
+          cache: false,
+          inputs: ['hostCIntegration', '{workspaceRoot}/vitest.host/module-host-c.json'],
+          outputs: [],
+          options: {
+            command: `pnpm exec vitest run --config vitest.host.config.ts --project module-host-c ${root}/`,
+            cwd: '.',
+          },
+        };
       checkRecordsCover(root, recs, deviceTests);
+      checkRecordPatchSets(root, recs);
       checkSubjectCoverage(root, recs, subjectsOf(join(ctx.workspaceRoot, root)), byId, m.id);
       if (shipped && deviceTests.length)
         Object.assign(
@@ -278,7 +297,10 @@ export const createNodesV2 = [
         );
       // standalone Rust host tests of the module crate
       const rustTests = standaloneRustTests(ctx.workspaceRoot, root);
-      if (rustTests) targets['rust-tests'] = rustTests;
+      if (rustTests) {
+        targets['rust-tests'] = rustTests;
+        if (rustTests.cache) project.tags.push('rust-cached');
+      }
       // sound checks on the SHARC-only rig (packages/sharc-rig-kit, docs/TESTING.md "Sound checks"): tests/rig/*.toml run by tests/*.rig.test.ts
       const rig = moduleRigConformance(ctx.workspaceRoot, f, doc);
       if (rigTests.length) targets['test-dsp'] = rigTarget(ctx.workspaceRoot, root, rig?.soundInputs, m.id);

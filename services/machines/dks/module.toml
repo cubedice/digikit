@@ -1,6 +1,6 @@
 [module]
 id = "core/services/machines"
-version = "0.9.0"
+version = "0.11.1"
 name = "machines service"
 category = "core"
 role = "service"
@@ -130,6 +130,13 @@ devices = ["dt2", "dn2"]
 name = "cf.page.hook.source_code"
 entry = "mf_code_hook"
 devices = ["dt2", "dn2"]
+
+# The knob method of the Sound class (finding 189): the vtable word of `ParameterSet` slot 24 takes the address of the service's method, which draws a glyph for the codes of its own parameters and
+# calls the stock function for every other code. A patch of four bytes (`dk_service_declare_patch` in `init`, the stock word back before `stop`): the class that the machine parameters reach covers the stock paint
+# and the Digitone II's multi-source page alike.
+[[patch]]
+name = "cf.page.hook.sound_param_set.knob"
+devices = ["dt2", "dn2", "st"]
 
 [[hook]]
 name = "cf.page.hook.source_key"
@@ -262,6 +269,6 @@ place = "cf.expansion"
 features = ["peer-audio"]
 devices = ["st"]
 
-# The peer file takes only the page click (hooks-click.s), whose turn entry leaves through the `ret` of its hook: this object has its own aliases.
+# The peer file takes the page click (hooks-click.s), whose turn entry leaves through the `ret` of its hook: this object has its own aliases.
 [object.externs]
 mf_ret_turn = "hook.cf.page.hook.source_turn.ret"

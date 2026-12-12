@@ -129,6 +129,31 @@ const objectText = (dir, d, o, stored) =>
 const moduleDevices = (d) => [...(d.module.ports ?? []), ...Object.keys(d.targets ?? {})].map((p) => p.split('-')[0]);
 
 /**
+ * The ports of `root` (the folders `ports/<device>-<version>/`, the ones of `offered` devices) as one text each: `port.toml` and then every concern file
+ * (`dsp/` too) joined, the document the wasm kit parses. The one reader of the folder format in the site build.
+ * @param {string} root
+ * @param {readonly string[]} [offered]
+ */
+export function readPortTexts(root, offered = undefined) {
+  const filesOf = (dir) =>
+    readdirSync(dir, { withFileTypes: true })
+      .sort((a, b) => (a.name < b.name ? -1 : 1))
+      .flatMap((e) =>
+        e.isDirectory() ? filesOf(join(dir, e.name)) : e.name.endsWith('.toml') ? [join(dir, e.name)] : [],
+      );
+  return readdirSync(join(root, 'ports'), { withFileTypes: true })
+    .filter((e) => e.isDirectory() && existsSync(join(root, 'ports', e.name, 'port.toml')))
+    .filter((e) => !offered || offered.includes(e.name.split('-')[0]))
+    .map((e) => e.name)
+    .sort()
+    .map((name) => {
+      const dir = join(root, 'ports', name);
+      const head = join(dir, 'port.toml');
+      return [head, ...filesOf(dir).filter((f) => f !== head)].map((f) => bundleText(f)).join('\n');
+    });
+}
+
+/**
  * `{bundle}` from the committed tree under `root` plus the built objects of the content modules. `offered`: only the ports of these devices go in, and the modules
  * that are for other devices only (the site passes its list: the browser patches only what the site offers; the device files stay whole, they identify a user's firmware).
  * Omitted: everything.
@@ -138,10 +163,7 @@ const moduleDevices = (d) => [...(d.module.ports ?? []), ...Object.keys(d.target
  * @param {{ firmwareOnly?: boolean, extraRoots?: string[] }} [options]
  */
 export function buildModuleData(root = repoRoot, offered = undefined, { firmwareOnly = false, extraRoots = [] } = {}) {
-  const ports = readdirSync(join(root, 'ports'))
-    .filter((f) => f.endsWith('.toml') && (!offered || offered.includes(f.split('-')[0])))
-    .sort()
-    .map((f) => bundleText(join(root, 'ports', f)));
+  const ports = readPortTexts(root, offered);
   // the module roots in the order of tools/patchkit/modroots.py REPO_ROOTS; the tests use the fixtures
   // The published site leaves out the test fixtures: only the site's tests use them, and some need the Rust toolchain for ColdFire.
   const roots = ['modules', 'runtime', 'services'];
@@ -221,6 +243,12 @@ export function shipSources(dir, out) {
 }
 
 const sha256 = (b) => createHash('sha256').update(b).digest('hex');
+
+/** The system package behind its runtime version: the envelope the desktop host reads (`patchkit syspkg envelope`). */
+function shipSystemPackage(out, root = repoRoot) {
+  mkdirSync(out, { recursive: true });
+  patchkit(['syspkg', 'envelope', '--out', join(out, 'system-package.bin')], { root });
+}
 
 /** `patchkit pack-all` of the ids for one device: `{id: bytes}` of the packed ones; throws when any fails. */
 function packAll(root, ids, device, to) {
@@ -419,6 +447,7 @@ if (
     : buildModuleData(repoRoot, SITE_DEVICES);
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, 'bundle.json'), JSON.stringify(bundle));
+  if (!preview) shipSystemPackage(out);
   // The desktop installs these after a boot, including tools excluded from the public site.
   const defaults = preview ? new Set(PREVIEW_DEFAULTS) : undefined;
   const index = shipModules(out, repoRoot, defaults, { simulated });

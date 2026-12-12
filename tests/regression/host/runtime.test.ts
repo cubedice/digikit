@@ -11,6 +11,9 @@ const fake = vi.hoisted(() => {
     firmwareLoad: vi.fn(),
     watchdogConfig: vi.fn(),
     status: vi.fn(),
+    watchStatus: vi.fn(async () => {
+      throw new Error('no watch connection');
+    }),
     drainEvents: vi.fn(),
     guardSet: vi.fn(),
     call: vi.fn(),
@@ -113,7 +116,7 @@ test('zero-DSP runtime startup selects the firmware before applying the runtime 
       force: true,
       auto_no: false,
       runtime: true,
-      patch_set: undefined,
+      patch_set: 'emulator',
     });
     expect(fake.client.call).toHaveBeenCalledWith('run.mode', { mode: 'free' });
     // the boot window is settled from the firmware's view stack, not by the daemon's press of NO at ready
@@ -352,6 +355,42 @@ test('baseline reload replaces Session identity/card/events and reapplies actor 
     expect(fake.spawn).toHaveBeenCalledTimes(1);
   } finally {
     await session.close();
+  }
+});
+
+test('a cold boot that passed the post-boot checks is no longer unverified; one that failed them stays so', async () => {
+  const { session, baseline } = await reusableSession();
+  try {
+    const cold = {
+      runtime: { ...identity, cache_dir: '/store/entry-a' },
+      start_used: 'cold',
+      cache_hit: false,
+      cache_dir: '/store/entry-a',
+    };
+    fake.client.firmwareLoad.mockResolvedValueOnce(cold);
+    fake.client.status
+      .mockResolvedValueOnce({ epoch: 2, job: null })
+      .mockResolvedValueOnce({ epoch: 2, mode: 'free', cf: { ready: true } }); // no new epoch: the check fails
+    await expect(session.reloadRuntimeBaseline(baseline)).rejects.toThrow();
+    expect(session.unverifiedSnapshots).toEqual(['/store/entry-a']);
+  } finally {
+    await session.close();
+  }
+  const next = await reusableSession();
+  try {
+    fake.client.firmwareLoad.mockResolvedValueOnce({
+      runtime: identity,
+      start_used: 'cold',
+      cache_hit: false,
+      cache_dir: '/store/entry-b',
+    });
+    fake.client.status
+      .mockResolvedValueOnce({ epoch: 2, job: null })
+      .mockResolvedValueOnce({ epoch: 3, mode: 'free', cf: { ready: true } });
+    await next.session.reloadRuntimeBaseline(next.baseline);
+    expect(next.session.unverifiedSnapshots).toEqual([]);
+  } finally {
+    await next.session.close();
   }
 });
 

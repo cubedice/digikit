@@ -1,12 +1,12 @@
 """dsp.l1: the device's `[patch] dsp_l1_lo`, `dsp_l1_hi` as a port region, refused when a stock block loads any of it."""
 
-import tomllib
 from types import SimpleNamespace
 
 import pytest
 
 from tools.patchkit import port_resolve as R
-from tools.patchkit.port_resolve import ROOT, ResolveError, dsp_l1_region
+from tools.patchkit.port_files import has_port, load_port
+from tools.patchkit.port_resolve import ResolveError, dsp_l1_region
 
 DT2_L1 = {"dsp_l1_lo": 0x300000, "dsp_l1_hi": 0x31C000}
 
@@ -71,20 +71,16 @@ def test_each_port_holds_its_devices_l1():
     # The port files are generated; this keeps a port and its device entry from drifting apart (DT2 has the region, DN2 none).
     seen = set()
     for prof in R.load_profiles().values():
-        path = ROOT / "ports" / f"{prof['device']}-{prof['version']}.toml"
-        if not prof["port"] or not path.exists():
+        name = f"{prof['device']}-{prof['version']}"
+        if not prof["port"] or not has_port(name):
             continue
-        regions = [
-            r
-            for r in tomllib.loads(path.read_text())["region"]
-            if r["name"] == "dsp.l1"
-        ]
+        regions = [r for r in load_port(name)["region"] if r["name"] == "dsp.l1"]
         patch = prof["patch"]
         if "dsp_l1_lo" in patch:
             assert [(r["start"], r["end"]) for r in regions] == [
                 (patch["dsp_l1_lo"], patch["dsp_l1_hi"])
-            ], path.name
+            ], name
             seen.add(prof["device"])
         else:
-            assert regions == [], path.name
+            assert regions == [], name
     assert "dt2" in seen

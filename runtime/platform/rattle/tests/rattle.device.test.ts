@@ -21,7 +21,7 @@ import { record, type Settings } from './record.ts';
 // card is a 220 Hz sine, so the breakup shows as harmonics; levels are RMS over separate notes (about 0.2 % apart when equal).
 
 const RATE = 48_000;
-/** The port's dsp.l1 region (ports/dt2-1.17.toml): L1 block 2 below its cache. */
+/** The port's dsp.l1 region (ports/dt2-1.17/port.toml): L1 block 2 below its cache. */
 const L1 = [0x300000, 0x31c000] as const;
 const hex8 = (value: number) => (value >>> 0).toString(16).padStart(8, '0');
 const rms = (pcm: Float32Array) => {

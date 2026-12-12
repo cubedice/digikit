@@ -2216,3 +2216,19 @@ To refresh coverage, start with the stock profile from `mise run perf:aot -- dn2
 Merge the stock `prof-merged-c1`, `.entries` and `.trans` files with the replay captures using `tools.sharc_dev.aot_fxprof` and its `--base-cov`, `--base-entries`, `--base-trans` and `--live` options. Generate a core from the merged `prof-fx` output with `tools.sharc_dev.sharc_rsgen`, using the stock generator's work directory and the `--model-safe --explicit-memory-model 0 --chain` flags. Write it to a separate directory to keep the starting core for comparison.
 
 Point `SHARC_GEN_DIR_DN2` at the new directory for `tools.devtools.verify_build cores --device dn2`. The resulting library can be selected by `DIGI_SHARC_CORE_LIB_DN2` for a paired replay against the same saved fixtures. The gate hashes the selected library. On WSL, place `DIGI_EMUD_STORE` on the Linux filesystem so the large DTII card can be verified.
+
+## Fallback roots after the dace2cf integration (2026-12-11)
+
+[D] The tree merged with upstream dace2cfff2, cores regenerated for the current `sharc_core` by the recipe above (a second round of replay captures for DNII) and the checked-in entry lists left two replays over budget. On DTII the runtime's per-block voice mask hooks the frame consumer at 0x1c307a, which bars the region 0x1c3003..0x1c352b: 46.5% of the interpreted instructions, nearly all of them the copy loop at 0x1c306c (512 words per block). The core of 2026-11-28 is over as well (3,473,457). On DNII the lists fit the blocks of the 2026-11-28 core (soft reset 4,123,578 on it), and a core from a new profile lays a few loops out differently.
+
+| Replay | Interpreted before | Interpreted after | Budget |
+| --- | ---: | ---: | ---: |
+| DNII first boot | 4,205,134 | 3,444,765 | 5,000,000 |
+| DNII soft reset | 4,986,986 | 3,674,617 | 4,500,000 |
+| DTII first boot | 3,446,448 | 1,910,448 | 2,400,000 |
+
+Added to `fallback_regions`: DTII 0x1c306c; DNII 0x1c6edc, 0x1c6ef0, 0x1c702c, 0x1c95a6, 0xb809d4, 0xb808ec, 0xb80908, 0x1c9b2d, 0x1c9b30, 0x1c9af9, 0x1c9504, 0xb84d99, 0xb84db0, 0xb84ccb and 0x1c950e, the entries `fast_roots rank` suggests in its first four regions. Each replay gives the same PCM, ColdFire state digest and DSP state as the same replay with an empty fallback list, the DTII replay also as the interpreter alone, and the regenerated DNII core gives the same three as the core of 2026-11-28. `rank` also suggests 0x1c3003 (the entry of the DTII frame consumer) and 0x1c3486. They bring the DTII replay from 1,910,448 to 1,878,983 and are left out: too little for two more roots.
+
+[D] Two failures seen while these lists were tried were first put down to a root, wrongly. `Panel NO down failed at decoder` right after a boot is the daemon's own NO (docs/INSTRUMENTATION.md, "The boot window"). GRID notes of `rattle-matrix.device.test.ts` that matched no unit note in five takes came from captures that started at a time the host decided (finding 380): the test failed with all three DTII candidates in the list (twice) and with 0x1c306c alone (once), and in no run once each note was cut from its own first sample, with 0x1c3003 in the list or without.
+
+A DTII test reads `SHARC_FAST_FALLBACK_REGIONS_2` and a DNII test `SHARC_FAST_FALLBACK_REGIONS`; a set variable wins over the file, so one test can run with a candidate list.
