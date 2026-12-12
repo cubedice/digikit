@@ -148,12 +148,21 @@ describeOn('dt2', 'core/rattle parameter locks beside CANOPY', () => {
       // The project slot is written before Temp. At the stock save's return, stack[2] is its slot argument.
       const saveReturn = portAnchorAddress(DEVICE, options.firmware, 'cf.project.site.save_exit') + 8;
       const patternLoad = portAnchorAddress(DEVICE, options.firmware, 'cf.project.site.pattern_load');
+      // The stock reload's steps on the main screen (finding 122): asked for, the Temp slot ready, and its two ends. The report of
+      // a reload that did not happen names the steps that ran.
+      const reloadSteps = [
+        { pc: 0x40064dd0, label: 'reload-asked' },
+        { pc: 0x4004839c, label: 'temp-ready' },
+        { pc: 0x40048480, label: 'reloaded' },
+        { pc: 0x40048426, label: 'reload-error' },
+      ];
       await call('pc.probe.set', {
         keep: 8,
         probes: [
           { pc: saveReturn, label: 'save-return', stack: 3 },
           { pc: patternLoad, label: 'pattern-load' },
           { pc: sym('rattle_lock_load'), label: 'lock-load' },
+          ...reloadSteps,
         ],
       });
       const storageCallbacks = async () => {
@@ -162,6 +171,7 @@ describeOn('dt2', 'core/rattle parameter locks beside CANOPY', () => {
           savedSlots: (probes.find((p) => p.label === 'save-return')?.hits ?? []).map((hit) => hit.stack[2] ?? null),
           patternLoads: probes.find((p) => p.label === 'pattern-load')?.count ?? 0,
           lockLoads: probes.find((p) => p.label === 'lock-load')?.count ?? 0,
+          reloadSteps: reloadSteps.filter((s) => (probes.find((p) => p.label === s.label)?.count ?? 0) > 0).map((s) => s.label),
         };
       };
       const { ui } = sessionRt(session);
@@ -193,6 +203,7 @@ describeOn('dt2', 'core/rattle parameter locks beside CANOPY', () => {
       expect(cleared, 'CLEAR LOCKS took both').toMatchObject({ lane: -1, rattle: {} });
       const beforeLoads = (await r.info()).loads!;
       await r.hold('FUNC', 'NO');
+      await r.shot('reload'); // the stock toast: "Ptn reloaded from Temp", "Reload Error" or "Prj must be re-saved"
       const { reloaded } = await pollEmulated(session, async () => {
         const info = await r.info();
         const reloaded = info.loads! > beforeLoads ? await canopyLane() : null;

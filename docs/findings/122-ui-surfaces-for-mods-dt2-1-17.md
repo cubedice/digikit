@@ -23,6 +23,14 @@ Key event flags (event + 16), session: bit 0 is "down". Press `0x01` (`0x03` wit
 release has bit 0 clear: `0x10` for most keys, `0x00` for FUNC and PAGE. After FUNC + NO (pattern reload) FUNC's release
 is not passed on. The key-down query ([finding 58](58-panel-input-path.md)) knows.
 
+FUNC + NO on the main screen reloads the pattern from Temp **[D]** (database, and PC probes in the emulator on 2026-12-12).
+`MainScreenView::vfunc_2` (`0x400649c4`) takes a NO event with the FUNC flag that is a press, not a repeat, and calls
+`0x400482f4` (at `0x40064dd0`). That shows "Prj must be re-saved" unless the card's state of the Temp slot (`0x80`, read by
+`0x4012f106`) is 5. Then `0x400481d6` (called at `0x4004839c`) compares the slot's project with the current one, reads the
+record and loads it (`0x400dc702`, the port's `cf.project.site.pattern_load`), and the toast is "Ptn reloaded from Temp"
+(`0x40048480`) or "Reload Error" (`0x40048426`). The `QuickMuteMenuView` that FUNC pushes passes NO down: with FUNC held
+0.1 s to 5 s before NO the pattern reloaded in 8 runs of 8.
+
 Views on top of the stack (vtable pointer values, session; the database shows the table header 8 below):
 
 | Held or state | View | DT2 vtable |
