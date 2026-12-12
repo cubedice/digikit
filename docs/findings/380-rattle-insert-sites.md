@@ -180,6 +180,16 @@ from the Sound (bytes +0xa2 and +0xa3). Row order of the lists **[D]**: SRC ONES
   Every capture above correlates with its unit note above 0.999996; one WERP repeat (0.417) and one GRID repeat (0.958)
   were taken again. So every machine, STRETCH included (it renders through 0x1c5576), keeps track 1 in blocks 0 and 1
   at both sites. The deviations of the plain RMS ratios follow the note, not the site.
+
+  Since 2026-12-11 the capture starts before the key goes down, and the 200 ms are cut from 60 ms after the note's first
+  sample: the first above 1 % of the capture's peak, 2 to 5.5 ms into the capture. Where the output is not silent at the
+  capture's start (the later notes of STRETCH and REPITCH) the cut is from the capture's start, about 4 ms early, which
+  the alignment covers. The captures above started 60 ms after the key was acknowledged, a place in the note that the
+  host decides. On the tree merged with upstream dace2cfff2, 12 runs with them took 0 to 18 of a run's 24 notes again,
+  and three runs found no GRID note that matched in five takes (correlation 0.967, PRE x0.5 read 0.4664). Cut from the
+  note's start, 9 runs took no note again (216 notes; four of the runs alternated with the old capture on an idle
+  machine, one ran beside 72 busy loops). In the last five every correlation is 1.0000000 and every gain is within
+  4e-11 of its value.
 - **A stereo sample** **[D]**. A one-second stereo WAV on track 1 of a card built for the test: a 220 Hz sine on L and
   550 Hz on R. The output keeps them apart (the other channel's tone at 7e-6 of the level). The tone level of each channel
   against the unit note, a gain of 0.5 on one block:

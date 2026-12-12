@@ -35,6 +35,8 @@ const GAINS = 16;
 const BIASES = 272;
 const WORDS = 100;
 const TOLERANCE = 0.01;
+const NOTE_ONSET = 0.01; // a note starts at the first sample above this part of its capture's peak
+const NOTE_MARGIN_MS = 150; // captured beyond the note's window after the key is acknowledged, so the window always fits
 const AUDIO_RATE = 48_000;
 const WINDOW = 4096;
 const FILTER_S_TABLE = 0x2567a0; // dsp.filter.value.s_table: word t is the dispatch value S of filter type t (finding 148)
@@ -214,6 +216,40 @@ function rig(session: Session, plan: RuntimePlan) {
     }
     return readFloatWav(file);
   };
+  /** One note of TRIG 1 from its start: `ms` of the output from `skip` ms after the note's first sample, and where the note started in
+   * the capture (`start`, ms). The capture starts before the key goes down: an acknowledged edge returns after host-timed polls while
+   * the emulator runs on, so a capture started after it begins at a place in the note that the host decides, and such captures of
+   * WERP, STRETCH and GRID often did not align with the unit note's (finding 380). The note starts about 4 ms into the capture. Where
+   * the output is not silent at the capture's start (the later notes of STRETCH and REPITCH) `start` is 0 and the window is those
+   * 4 ms early, which alignedGain's 20 ms cover. */
+  const renderNote = async (label: string, ms = 200, skip = 60) => {
+    await waitEmulated(session, 1300); // the sample of the last note (one second) has ended
+    const file = path.join(session.runDir, `matrix-${label}.wav`);
+    let down = false;
+    await session.client.call('pcm.tap', { action: 'capture', path: file });
+    try {
+      try {
+        await panel.edge('TRIG 1', true);
+        down = true;
+        await waitEmulated(session, skip + ms + NOTE_MARGIN_MS);
+      } finally {
+        await session.client.call('pcm.tap', { action: 'capture_stop' });
+      }
+    } finally {
+      if (down) await panel.edge('TRIG 1', false);
+    }
+    const pcm = readFloatWav(file);
+    const frames = pcm.length >> 1;
+    let peak = 0;
+    for (let i = 0; i < frames; i++) peak = Math.max(peak, Math.abs(pcm[2 * i]!));
+    expect(peak, `${label}: the note is audible`).toBeGreaterThan(0.001);
+    let first = 0;
+    while (Math.abs(pcm[2 * first]!) <= NOTE_ONSET * peak) first++;
+    const from = first + (skip * AUDIO_RATE) / 1000;
+    const to = from + (ms * AUDIO_RATE) / 1000;
+    expect(to, `${label}: the capture (${frames} frames, the note from ${first}) holds the note's window`).toBeLessThanOrEqual(frames);
+    return { pcm: pcm.slice(2 * from, 2 * to), start: (first * 1000) / AUDIO_RATE };
+  };
   const selectTrack1 = async () => {
     await panel.edge('TRK', true);
     try {
@@ -256,7 +292,7 @@ function rig(session: Session, plan: RuntimePlan) {
     const first = readFloatWav(after).subarray(0, 2 * 240); // 5 ms, two channels
     return mean(first, 0) - mean(readFloatWav(before), 0);
   };
-  return { ...panel, set, paused, patch, render, selectTrack1, step };
+  return { ...panel, set, paused, patch, render, renderNote, selectTrack1, step };
 }
 
 async function boot(session: Session, modules: string[], symbols = ['DKRT_BOOT']) {
@@ -446,10 +482,10 @@ describeOn('dt2', 'RATTLE insert sites: filter and sample machines', () => {
   test('every sample machine keeps track 1 in blocks 0 and 1 at PRE and POST', { timeout: 1_800_000 }, async () => {
     const { r, choose } = await setup();
     await choose('FLTR', FILTERS.multimode);
-    // The RMS of a 200 ms capture of WERP, REPITCH and GRID moves between separate notes by up to 30 %, so each note is aligned with
-    // the unit note before its gain is taken (alignedGain); the plain RMS ratios are kept beside it. Now and then a WERP note is not a
-    // shifted copy of the others at all (at either site, or a unit note): a capture counts only when it correlates with the unit note
-    // (above 0.9999 after alignment), and is taken again up to five times; the unit note counts when its repeat counts.
+    // Each note is captured from its start (renderNote) and aligned with the unit note before its gain is taken (alignedGain). A
+    // capture counts only when it correlates with the unit note (above 0.9999 after alignment), and is taken again up to five times;
+    // the unit note counts when its repeat counts. Captures that started a fixed time after the key was acknowledged were not enough:
+    // up to 18 of the 24 notes were taken again, and for GRID five takes did not always find one that matched the unit note.
     const machines: Record<string, { aligned: Record<string, number> }> = {};
     const expected = { pre: 0.5, post: 0.5, double: 2, again: 1 };
     const SAME = 0.9999;
@@ -457,9 +493,10 @@ describeOn('dt2', 'RATTLE insert sites: filter and sample machines', () => {
       const position = await choose('SRC', type);
       for (let attempt = 0; attempt < 3; attempt++) {
         await r.set({});
-        const unit = await r.render(`machine-${name}-${attempt}-unit`);
+        const unit = await r.renderNote(`machine-${name}-${attempt}-unit`);
         const aligned: Record<string, number> = {};
         const takes: Record<string, number[]> = {};
+        const starts: Record<string, number[]> = { unit: [unit.start] };
         for (const [key, setting] of [
           ['again', {}],
           ['pre', { pre: { gains: track1(0.5) } }],
@@ -468,9 +505,12 @@ describeOn('dt2', 'RATTLE insert sites: filter and sample machines', () => {
         ] as const) {
           await r.set(setting);
           takes[key] = [];
+          starts[key] = [];
           for (let take = 0; take < 5; take++) {
-            const { gain, correlation } = alignedGain(await r.render(`machine-${name}-${attempt}-${key}-${take}`), unit);
+            const note = await r.renderNote(`machine-${name}-${attempt}-${key}-${take}`);
+            const { gain, correlation } = alignedGain(note.pcm, unit.pcm);
             takes[key].push(correlation);
+            starts[key].push(note.start);
             aligned[key] = gain;
             if (correlation > SAME) break;
           }
@@ -478,7 +518,10 @@ describeOn('dt2', 'RATTLE insert sites: filter and sample machines', () => {
         }
         await r.set({});
         machines[name] = { aligned };
-        save('machines', { ...(results.machines as object), [name]: { type, position, level: rms(unit, 0), aligned, correlations: takes } });
+        save('machines', {
+          ...(results.machines as object),
+          [name]: { type, position, level: rms(unit.pcm, 0), aligned, correlations: takes, starts },
+        });
         if (takes.again!.at(-1)! > SAME) break;
       }
     }
