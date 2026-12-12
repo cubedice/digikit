@@ -13,7 +13,15 @@ import { readFileSync, writeFileSync, existsSync, globSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
-import { parseBaseline, renderSurface, surfaceOf } from './service-surface.mjs';
+import {
+  parseBaseline,
+  providedImports,
+  readDeclFiles,
+  readSdk,
+  renderSurface,
+  surfaceChanges,
+  surfaceOf,
+} from './service-surface.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -26,25 +34,6 @@ export function compareVersions(a, b) {
   return 0;
 }
 
-/** What differs: `breaking` and `added` as readable lines. */
-function changes(baseline, current) {
-  const breaking = [];
-  const added = [];
-  const diff = (what, was, now, same) => {
-    const have = new Map(now.map((x) => [x.name, x]));
-    for (const w of was) {
-      const n = have.get(w.name);
-      if (!n) breaking.push(`${what} ${w.name} removed`);
-      else if (!same(w, n)) breaking.push(`${what} ${w.name} changed`);
-    }
-    const had = new Set(was.map((x) => x.name));
-    for (const n of now) if (!had.has(n.name)) added.push(`${what} ${n.name} added`);
-  };
-  diff('import', baseline.imports, current.imports, (a, b) => a.sig === b.sig);
-  diff('record', baseline.records, current.records, (a, b) => a.kind === b.kind && a.len === b.len);
-  return { breaking, added };
-}
-
 /**
  * The decision: the baseline (undefined when none is committed) and the current surface, with the service version.
  * `status` is `ok`, `stale` (the bump is enough, the baseline is not refreshed), `missing` (no baseline) or `fail`.
@@ -53,7 +42,7 @@ export function verdict(baseline, current, version) {
   if (!baseline) return { status: 'missing', message: 'no baseline: run node tools/nx/service-versions.mjs --write' };
   if (compareVersions(version, baseline.version) < 0)
     return { status: 'fail', message: `version ${version} is below the baseline's ${baseline.version}` };
-  const { breaking, added } = changes(baseline, current);
+  const { breaking, added } = surfaceChanges(baseline, current);
   if (!breaking.length && !added.length) return { status: 'ok' };
   const base = parts(baseline.version);
   const now = parts(version);
@@ -87,7 +76,7 @@ export function sinceFailures(imports, version) {
       return [`import ${i.name} has since ${i.since}, above the service version ${version}`];
     if (compareVersions(i.since, floor) < 0)
       return [
-        `import ${i.name} has since ${i.since}, below ${floor}, the floor of service version ${version}: raise it to ${floor} in sdk/sdk.toml (a loader accepts a need only on the provider's own ${parts(version)[0] >= 1 ? 'MAJOR' : 'MINOR'}; a release bump does this)`,
+        `import ${i.name} has since ${i.since}, below ${floor}, the floor of service version ${version}: raise it to ${floor} in sdk/decl/imports/${i.service}.toml (a loader accepts a need only on the provider's own ${parts(version)[0] >= 1 ? 'MAJOR' : 'MINOR'}; a release bump does this)`,
       ];
     return [];
   });
@@ -110,8 +99,8 @@ export function raiseSince(sdkText, service, version) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const write = process.argv.includes('--write');
-  const sdkText = readFileSync(join(root, 'sdk/sdk.toml'), 'utf8');
-  const sdk = parse(sdkText);
+  const sdkFiles = readDeclFiles(root);
+  const sdk = readSdk(sdkFiles);
   const bad = [];
   let count = 0;
   for (const manifest of globSync('services/*/dks/module.toml', { cwd: root }).sort()) {
@@ -119,16 +108,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const { module: m } = parse(moduleText);
     if (m.role !== 'service' || m.category === 'test') continue;
     count++;
-    const current = surfaceOf(sdkText, moduleText);
+    const current = surfaceOf(sdkFiles, moduleText);
     const surfacePath = join(dirname(manifest), 'surface.toml');
     const baseline = existsSync(join(root, surfacePath))
       ? parseBaseline(readFileSync(join(root, surfacePath), 'utf8'))
       : undefined;
     const result = verdict(baseline, current, m.version);
-    const since = sinceFailures(
-      (sdk.import ?? []).filter((i) => i.provided === true && i.service === current.service),
-      m.version,
-    );
+    const since = sinceFailures(providedImports(sdk, current.service), m.version);
     for (const line of since) bad.push(`${current.service}: ${line}`);
     if (write && result.status !== 'fail') {
       writeFileSync(join(root, surfacePath), renderSurface(current, m.version));

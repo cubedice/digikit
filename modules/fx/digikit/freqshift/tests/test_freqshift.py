@@ -1,6 +1,6 @@
 """digikit/freqshift: the assertions that no SHARC-rig check (tests/rig/freqshift.toml) replaces yet: the manifest and the committed knob, and the
 60 s oscillator run (90,000 blocks, slow). Kept until T1g phase 5 ports it (docs/plans/ledgers/t1g-retirement.md "Kept until phase 5").
-The model-only tests are in test_freqshift_ref.py. The device page/knob proof is fx-bipolar.device.test.ts of core/fx. The run skips when Selache is not built."""
+The model-only tests are in test_freqshift_ref.py. The device page/knob proof is signed-knob.device.test.ts of core/fx. The run skips when Selache is not built."""
 
 import json
 import os
@@ -15,7 +15,7 @@ import pytest
 from support.paths import REPO_ROOT
 
 from tools import python_env
-from tools.patchkit import pk_toolchains
+from tools.patchkit import pk_sdk_decl, pk_toolchains
 
 pytestmark = pytest.mark.port
 
@@ -101,9 +101,7 @@ def test_the_committed_knobs_append_feedback_without_changing_existing_slots():
     """The existing controls keep their slots and Feedback defaults to zero."""
     consts = {
         c["name"]: c["value"]
-        for c in tomllib.loads((REPO_ROOT / "sdk/sdk.toml").read_text())["machine"][
-            "consts"
-        ]
+        for c in pk_sdk_decl.read(REPO_ROOT, "machine.toml")["machine"]["consts"]
     }
     gallery = json.loads((MODULE / "build/gen/gallery.json").read_text())
     assert [

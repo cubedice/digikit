@@ -20,7 +20,6 @@ import { withWaitApi } from './wait-api.ts';
 import { startNoProgressWatchdog, type Watchdog } from '../emulator/watchdog.ts';
 import { record } from './artifacts.ts';
 import { claimRunDir, FIRMWARE, options } from '../emulator/devices.ts';
-import { bounded } from '../guest/guest-access.ts';
 import type { RunDirClaim } from '../emulator/run-claim.ts';
 import { RuntimeClaims } from '../safety/runtime-claims.ts';
 import {
@@ -37,7 +36,6 @@ import { bootIdentityGuard } from './boot-guard.ts';
 import type { ResolvedImage } from './image.ts';
 import { LifetimeSafetyWatch } from '../safety/lifetime-safety-watch.ts';
 import { liveSessionFiles } from './live-session.ts';
-import { spawnsWithoutFirmware } from '../session.ts';
 import { presetBaselines } from './preset-cards.ts';
 import { isSetupOnlyStop, setupOnly, SetupOnlyStop } from './setup-only.ts';
 import { skipWhenStopped } from './setup-only-skip.ts';
@@ -151,11 +149,10 @@ function defaultSteps(device: Device, r: ResolvedRigOptions): RigSteps {
   };
 }
 
-/** State that outlives one daemon of a reusable fixture: a restart after a failed case makes a new watch over the same claims, overlays and epochs. */
+/** State that outlives one daemon of a reusable fixture: a restart after a failed case makes a new watch over the same claims and overlays. */
 export interface SharedWatchState {
   claims: RuntimeClaims;
   overlays: string[];
-  epochs: Set<number>;
 }
 
 /** What the start sequence makes before the daemon runs: the artifacts, the image, the write watch and the daemon environment. */
@@ -301,14 +298,14 @@ export interface RigFixture {
 /** What the caller gives that the package cannot import: the runtime a trace replay serves (tests/regression owns the traces). */
 export interface RigHost {
   replayRuntime?(device: Device): TestRuntime;
+  /** Guest coverage (`DIGI_COVERAGE=1`): at each case end, before the next reload, it takes the window of the case from the daemon and writes the raw facts of it (a fresh rig: at `close`). It resolves nothing; the report does. */
+  coverage?: { endCase(session: Session): Promise<void>; mark(session: Session): Promise<void> };
 }
 
 export interface RuntimeRig {
   readonly options: ResolvedRigOptions;
   /** The overlays exported at the case ends, shared by every daemon of the rig (the suite's evidence appends to it). */
   readonly overlays: string[];
-  /** Notes the emulator epoch of a boot for the safety check. */
-  rememberEpoch(epoch: unknown): void;
   /** Runs the start sequence once. */
   start(): Promise<RigStart>;
   /**
@@ -328,7 +325,7 @@ export interface RuntimeRig {
   cardBaseline(cardImage: string, o?: { deliverExceptions?: boolean }): RuntimeBaseline;
   /** A trace replay serves this rig (`replay: 'serve'`). */
   readonly replaying: boolean;
-  /** At a case end: the claims and epoch of the boot, then the suite's evidence, under one deadline. */
+  /** At a case end: the claims and emulator of the boot, then the suite's evidence, under one deadline. */
   endCase(runtime: RuntimeCase): Promise<void>;
   /** Idempotent: stops the watchdog, closes the daemon, checks the lifetime safety and gives the run dir back. A rig that never started closes to nothing. */
   close(): Promise<void>;
@@ -347,7 +344,7 @@ export function runtimeRig(
 ): RuntimeRig {
   const resolved = resolveRigOptions(device, o);
   const use = steps ?? defaultSteps(device, resolved);
-  const shared: SharedWatchState = { claims: new RuntimeClaims(), overlays: [], epochs: new Set() };
+  const shared: SharedWatchState = { claims: new RuntimeClaims(), overlays: [] };
   let started: (RigStart & { cleanup(failed: boolean): void; watchdog(): Watchdog | undefined }) | undefined;
   let starting: Promise<RigStart> | undefined;
   let closing: Promise<void> | undefined;
@@ -355,10 +352,6 @@ export function runtimeRig(
   let cancelPending: (() => void) | undefined;
   let cases = 0;
   const replaying = resolved.replay === 'serve' && use.replayRequested();
-  const rememberEpoch = (epoch: unknown) => {
-    if (typeof epoch !== 'number') throw new Error(`${scope}: runtime status lacks epoch`);
-    shared.epochs.add(epoch);
-  };
   const endCase = async (runtime: RuntimeCase) => {
     if (!current) throw new Error(`${scope}: the rig is not started`);
     const { watch, prepared } = current;
@@ -366,6 +359,7 @@ export function runtimeRig(
     const deadline = Date.now() + CASE_END_DEADLINE_MS;
     if (watch && prepared) await withinRuntimeDeadline(deadline, () => watch.endCase(runtime.session, prepared.plan));
     await withinRuntimeDeadline(deadline, async () => resolved.evidence.caseEnd?.(runtime, tag));
+    if (host.coverage) await withinRuntimeDeadline(deadline, () => host.coverage!.endCase(runtime.session));
   };
   const cardBaseline = (cardImage: string, o: { deliverExceptions?: boolean } = {}): RuntimeBaseline => {
     if (!current) throw new Error(`${scope}: the rig is not prepared`);
@@ -388,11 +382,11 @@ export function runtimeRig(
     overlays: shared.overlays,
     replaying,
     cardBaseline,
-    rememberEpoch,
     start() {
       if (starting) throw new Error(`${scope}: the rig was started already`);
       return (starting = startRig(use, resolved, scope, shared).then((result) => {
         current = result;
+        if (host.coverage) result.session.coverageMark = () => host.coverage!.mark(result.session);
         return (started = result);
       }));
     },
@@ -425,8 +419,6 @@ export function runtimeRig(
           expect(startup.firmware, 'the first baseline starts without firmware').toBeNull();
           expect(startup.cf, 'no ColdFire runtime exists before the first baseline').toBeUndefined();
         }
-        // A daemon that spawns without firmware has no emulator, so no watch summary, for its first epoch.
-        if (!spawnsWithoutFirmware(resolved.dsp) && !resolved.startEmpty) rememberEpoch((await session.status()).epoch);
         return cardBaseline(await hooks.initialCard(session));
       };
       const fixture = reusableLifecycle(
@@ -537,6 +529,13 @@ export function runtimeRig(
         const { session, watch } = started;
         started.watchdog()?.stop();
         const errors: unknown[] = [];
+        // a fresh rig has one case: its window ends here (a reusable rig's end at each `endCase`)
+        if (resolved.lifecycle === 'fresh' && host.coverage)
+          try {
+            await host.coverage.endCase(session);
+          } catch (error) {
+            errors.push(error);
+          }
         try {
           await timePhase(
             'session.shutdown',

@@ -273,7 +273,7 @@ export const rigTarget = (workspaceRoot, root, moduleInputs, moduleId) => {
       ...(driver?.inputs.map((input) => `{workspaceRoot}/${input}`) ?? []),
       '{workspaceRoot}/sdk/dsp/**/*',
       ...NOT_DOCS_OR_CONFIG,
-      '{workspaceRoot}/sdk/sdk.toml',
+      '{workspaceRoot}/sdk/decl/**/*.toml',
       '{workspaceRoot}/sdk/include/**/*',
       ...sharcProfiles,
       '{workspaceRoot}/tools/patchkit/toolchain/pins.toml',

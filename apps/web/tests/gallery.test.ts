@@ -1,6 +1,6 @@
 // The gallery's cheap checks (the module summaries) and the patch worker's file
-// names. The publication test models the CLI's flat pack output without running
-// it. The tests that use the actual CLI or wasm are in gallery.wasm.test.ts.
+// names. No wasm and no command line: the tests that run patchkit.wasm or the CLI, `shipModules` (which packs with it) and `buildModuleData` (seconds: it reads every module), and the tests that import the module list (the same read) are in gallery.wasm.test.ts.
+// The publication test models the CLI's flat pack output without running it.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -115,32 +115,5 @@ test('built site (when present) carries no firmware', { skip: !existsSync(join(r
     );
   for (const f of walk(join(root, 'apps/web/dist'))) {
     assert.ok(!/\.(syx|snap|mstate)$/i.test(f), f);
-  }
-});
-
-test('the gallery names only the devices the site offers, whatever the modules list in [targets]', async () => {
-  const { modules } = await import('../src/data/modules.ts');
-  const { SITE_DEVICES } = await import('../src/firmware/site-policy.ts');
-  assert.ok(modules.length > 0);
-  for (const m of modules) {
-    for (const d of m.devices) assert.ok(SITE_DEVICES.includes(d), `${m.id} names ${d}`);
-  }
-});
-
-test('adding a device to the site list is the only change the gallery needs', async () => {
-  vi.resetModules();
-  vi.doMock('../src/firmware/site-policy.ts', async (orig) => {
-    const real = await orig<typeof import('../src/firmware/site-policy.ts')>();
-    return { ...real, siteDevices: () => real.siteDevices([...real.SITE_DEVICES, 'st']) };
-  });
-  try {
-    const { modules } = await import('../src/data/modules.ts');
-    assert.ok(
-      modules.some((m) => m.devices.includes('st')),
-      'a module that lists the Syntakt in [targets] shows it',
-    );
-  } finally {
-    vi.doUnmock('../src/firmware/site-policy.ts');
-    vi.resetModules();
   }
 });

@@ -106,12 +106,12 @@ mise run icons                   # regenerate the app icons from packages/workbe
 
 The brand SVG lives in `packages/workbench-core/ui/brand`: `digikit.svg` in fixed colours for icons, and `digikit-mark.svg` themed through `--mark-*` tokens, used by `DigikitMark` in the app and the site.
 
-`mise run wb` (alias of `workbench`) runs `emu:cores` (Python, only when a core source changed; writes
+`mise run wb` (alias of `workbench`) runs `emu:cores` (Python, a cache hit in the core store when nothing changed; writes
 `out/native/run/cores.json`) and then `tauri dev --release --features repo-modules,sharc,play,cf-profile -- --no-default-features`
 directly (without the default `custom-protocol` feature, so the window loads the Vite server instead of a UI built into the
 binary). The app sets its own emulator environment (core libraries from `cores.json`, fast tiers from
 `config/emulator.json`, peer audio), and an explicitly set variable wins. PGO is used when
-`out/native/pgo/both/<triple>/current.profdata` exists (training points it; a stale profile is still used). Plain
+`<git common dir>/pgo-profiles/both/<triple>/current.profdata` exists (the shared store of every worktree) (training points it; a stale profile is still used, with a warning). Plain
 `pnpm --filter @digi/desktop dev` works the same once `cores.json` exists. Vite serves the UI with hot reload, including the
 workspace packages (their exports point at `src`). A change in the desktop crate makes tauri rebuild and relaunch the app.
 
@@ -312,9 +312,10 @@ mise run scenario:all         # every DN2 scenario; fails when a pinned PCM hash
 mise run scenario trig1-taps --wav
 ```
 
-Test runs print compact output by default; read a failed task with `node tools/nx/failures.mjs <log or project:target>` and use `--verbose` for the full stream ([TESTING.md, "Nx gate"](TESTING.md#nx-gate)). fixed waits in device tests (ratchet, `--write` to lower, `--report`): `node tools/nx/fixed-waits.mjs` ([TESTING.md, "Fixed waits"](TESTING.md#cpu-budget-of-the-gate)); measured minutes per device half of a gate run: `node tools/nx/device-timings.mjs [LOG]` ([TESTING.md, "Device test timings"](TESTING.md#device-test-timings)). what the machine is doing for Nx runs (slots, waiters, locks, other load) and task history across lanes: `mise run status` (live page: `mise run status -- --serve`) `node tools/nx/gate-history.mjs --all-lanes`, and per-test records with `node tools/nx/gate-history.mjs --tests` (slowest, flaky, sharc without DSP use; [TESTING.md, "Per-test records and live task bars"](TESTING.md#per-test-records-and-live-task-bars)), the cache key of one task, without running it: `node tools/nx/task-hash.mjs PROJECT:TARGET` ([TESTING.md, "Nx cache"](TESTING.md#nx-cache)); what selected the device halves of a gate run and what they cost with `node tools/nx/gate-history.mjs --selection` ([TESTING.md, "Selection record and report"](TESTING.md#selection-record-and-report)) ([TESTING.md, "Machine status"](TESTING.md#machine-status)); the cap on concurrent heavy jobs, `DIGI_BENCH_SLOTS` and `benchlock status`: [TESTING.md, "Benchlock slots"](TESTING.md#benchlock-slots); each heavy run's core share and its utility QoS on macOS (`DIGI_QOS=full` opts out): [TESTING.md, "CPU budget of the gate"](TESTING.md#cpu-budget-of-the-gate). Test levels, layout and all commands are in [docs/TESTING.md](TESTING.md) (the `test` level runs in CI on a clean runner: [TESTING.md, "Test levels"](TESTING.md#test-levels)); what a change selects and why a device test is keyed as it is: [TESTING.md, "Check what a change selects"](TESTING.md#check-what-a-change-selects). The most used:
+Test runs print compact output by default; read a failed task with `node tools/nx/failures.mjs <log or project:target>` and use `--verbose` for the full stream ([TESTING.md, "Nx gate"](TESTING.md#nx-gate)). fixed waits in device tests (ratchet, `--write` to lower, `--report`): `node tools/nx/fixed-waits.mjs` ([TESTING.md, "Fixed waits"](TESTING.md#cpu-budget-of-the-gate)); measured minutes per device half of a gate run: `node tools/nx/device-timings.mjs [LOG]` ([TESTING.md, "Device test timings"](TESTING.md#device-test-timings)). what the machine is doing for Nx runs (slots, waiters, locks, other load) and task history across lanes: `mise run status` (live page: `mise run status -- --serve`) `node tools/nx/gate-history.mjs --all-lanes`, and per-test records with `node tools/nx/gate-history.mjs --tests` (slowest, flaky, sharc without DSP use; [TESTING.md, "Per-test records and live task bars"](TESTING.md#per-test-records-and-live-task-bars)), the cache key of one task, without running it: `node tools/nx/task-hash.mjs PROJECT:TARGET` ([TESTING.md, "Nx cache"](TESTING.md#nx-cache)); what selected the device halves of a gate run and what they cost with `node tools/nx/gate-history.mjs --selection` ([TESTING.md, "Selection record and report"](TESTING.md#selection-record-and-report)) ([TESTING.md, "Machine status"](TESTING.md#machine-status)); the cap on concurrent heavy jobs, `DIGI_BENCH_SLOTS` and `benchlock status`: [TESTING.md, "Benchlock slots"](TESTING.md#benchlock-slots); each heavy run's core share (no QoS clamp on macOS): [TESTING.md, "CPU budget of the gate"](TESTING.md#cpu-budget-of-the-gate). Test levels, layout and all commands are in [docs/TESTING.md](TESTING.md) (the `test` level runs in CI on a clean runner: [TESTING.md, "Test levels"](TESTING.md#test-levels)); what a change selects and why a device test is keyed as it is: [TESTING.md, "Check what a change selects"](TESTING.md#check-what-a-change-selects). The most used:
 
 ```sh
+dist/patchkit/patchkit --root . port verify firmware/*.syx   # ports against the stock images, nothing boots (gate target patchkit:port-verify; docs/TESTING.md "Other Nx gate targets")
 mise run test:changed         # while iterating: level test, then the device command the merge gate would select for your change, preflighted, not run (docs/TESTING.md "test:changed")
 mise run test                 # level test: lint, format, types, host and Python tests of the affected projects; no builds or devices
 mise run test:integration     # level integration: assembly, wasm, rig DSP and Rust integration tests of the affected projects
@@ -322,7 +323,7 @@ mise run test:e2e             # level e2e: the device tests of the changed areas
 pnpm test:host                # host Vitest projects; no device
 pnpm verify:host              # host lint, format, tests and types
 mise run test:all             # the merge gate: every level plus builds and checks of the affected projects
-mise run test:subset -- core/runtime-lfo-tests  # the device tests of a project (and of the projects that name it) plus gate-smoke and gate-pins; add --run to run them (docs/TESTING.md "Named device subset")
+mise run test:subset -- core/services/lfo-shape-tests  # the device tests of a project (and of the projects that name it) plus gate-smoke and gate-pins; add --run to run them (docs/TESTING.md "Named device subset")
 mise run coverage -- --lang rust --project dkupload   # line coverage of the test level per project as lcov and out/coverage/summary.md; a report, no gate (docs/DEVELOPMENT.md "Coverage")
 uv run python -m tools.devtools.sharc_cells A=BIN B=BIN --state dn2-reset --seconds 3,6   # paired counter runs of two coupled-run binaries: DSP and ColdFire host instructions per audio second, B/A ratios, parity (docs/TESTING.md)
 DIGI_TRACE=out/traces/NAME.ndjson pnpm nx:pilot run <device test target>   # records a device test as a semantic trace; DIGI_REPLAY=... replays it offline, tools/devtools/trace_compare.mjs A B compares two (docs/TESTING.md "Semantic traces")
@@ -335,6 +336,7 @@ node tools/devtools/rig_profile.ts digikit/shot --device dn2 --case sample/stere
 node modules/fx/digikit/prism/tests/render-audio.ts out/runs/prism-audio   # WAV files of PRISM's engine on the rig for listening, with a README.txt of their settings (modules/fx/digikit/prism/README.md "Listening")
 node modules/fx/digikit/overloop/tests/render-audio.ts out/runs/overloop-audio   # WAV files of a whole pattern change through Overloop on the rig, input and output, with a README.txt of the event times (modules/fx/digikit/overloop/README.md "Listening")
 node modules/fx/digikit/prism/tests/transition-audio.ts out/runs/prism-transition-audio   # one WAV of a whole transition through PRISM and Overloop, both engines coupled on the rig, with a README.txt of the event times (modules/fx/digikit/prism/README.md "Listening")
+DIGI_COVERAGE=1 pnpm nx:pilot run <device test target> && node tools/devtools/coverage_report.ts dist/coverage   # which functions of our loaded code each device test runs, per module and per test (docs/TESTING.md "Guest coverage")
 mise run module:cost -- <author/name> [--device ID] [--run-dir DIR]   # what one voice of a module costs: rig instructions per block and sample, hottest functions and loops, and on the emulator of DIR the DSP rows and tiers (INSTRUMENTATION.md "Module cost")
 ```
 
@@ -423,6 +425,8 @@ The [Pluck test coverage](../packages/sharc-rig-kit/README.md#pluck-test-coverag
 to run for a DSP, control declaration or loader edit.
 
 Usage of the SDK-surface coverage (`patchkit imports`, `patchkit coverage`, `patchkit:sdk-coverage`): [README](../sdk/README.md#sdk-surface-coverage).
+
+Moving a branch that edits `sdk/sdk.toml` onto the declaration folder `sdk/decl/` (`patchkit sdk-split`, removed 2026-12-24): [README](../sdk/README.md#moving-a-branch-that-edits-the-old-sdksdktoml).
 Usage of the module DSP analysis (`wb module analyse`): [packages/dksharc/README.md](../packages/dksharc/README.md#usage).
 Usage of profiles (`wb profile report`, `wb profile record`, the peer CPU frame split `wb profile report --peer-frames` ([INSTRUMENTATION.md](INSTRUMENTATION.md#profiles)), the `dk.profile/1` artifact, `wb profile calibrate`: [Calibration](INSTRUMENTATION.md#calibration-wb-profile-calibrate)): [INSTRUMENTATION.md](INSTRUMENTATION.md#profiles). Calibration runs (`wb profile calibrate run`, the step and profile files of `devices/calibration/`): [INSTRUMENTATION.md](INSTRUMENTATION.md#calibration-runs-wb-profile-calibrate-run).
 
@@ -501,7 +505,7 @@ The desktop app keeps the modules the user imports (`.dkmod` and `.dkm`) in one 
 **A service** (`services/NAME`): `mise run module:new -- service NAME` writes the layout of `sdk/templates/service`: the neutral crate
 (`Cargo.toml`, `src/lib.rs`, `records.rs`, `slots.rs`, `tests/records.rs`; add `src/dsp/` when the service has DSP parts) and the service file `dks/` (`module.toml` with
 id `core/services/NAME`, `src/lib.rs` with the `service!` call; add `src/hooks.rs` for hook assembler and `src/fw.rs` for firmware calls). It prints the steps that complete it
-(no central edit: the workspace takes the folder (`services/*`), and `patchkit gen` writes the `[[service]]` row in `sdk/sdk.toml`, the record rule and the declarations of its file from the manifest; the record kinds and pools go in the service's own `module.toml` as `[[service.record]]` and `[[service.resource]]`; the rows a service takes of a shared platform table as `[[service.uses]]` with `table` and `rows`, which the packer lowers to a `USES` item the ledger counts against `table.<name>`). `mise run module:check -- service/NAME` runs `patchkit service-check services/NAME`
+(no central edit: the workspace takes the folder (`services/*`), and `patchkit gen` writes the `[[service]]` row in `sdk/decl`, the record rule and the declarations of its file from the manifest; the record kinds and pools go in the service's own `module.toml` as `[[service.record]]` and `[[service.resource]]`; the rows a service takes of a shared platform table as `[[service.uses]]` with `table` and `rows`, which the packer lowers to a `USES` item the ledger counts against `table.<name>`). `mise run module:check -- service/NAME` runs `patchkit service-check services/NAME`
 (the layout of both crates, the id and the role; the `[[hook]]` entries equal to the `service!` hooks per device; assembler only in `dks/src/hooks.rs`; firmware names only under `dks/`;
 at most one exported symbol, `dk_module`; no row anchor of `ports/fw` (a `[[data]]` found by the words of a table row) that lists another service in `users`; the kinds argument of the `service!` call equal to `KINDS_NAME`, the list `patchkit gen` writes from the `[[service.record]]` entries of the service's `module.toml`), then the crate's
 `rust-tests`. Example, run in the repository root:
@@ -514,7 +518,7 @@ services/fx: ok
 
 Log levels: `mise run dk:log -- --port Digitakt level` prints them, `level debug` sets the default, `level --module NAME=trace` sets one module (`NAME=default` clears it), `follow --level L --module NAME` filters the display. Levels are not stored on the card.
 
-After a change to `devices/*.toml` or `sdk/sdk.toml`, run `mise run gen:modules` (`-- --check` lists stale generated files).
+After a change to `devices/*.toml` or `sdk/decl`, run `mise run gen:modules` (`-- --check` lists stale generated files).
 
 Each task takes `-- --help`.
 
@@ -537,6 +541,10 @@ Use [Removing finished lanes](LANES.md#removing-finished-lanes) (`tools/devtools
 ## Glyphs
 
 A glyph is a 1-bit pixel icon or animated value glyph kept as a source file in a set under the design root (`sdk/design/sets/<set>/`; `default_set` in `sdk/design/design.toml` picks the default, `--set NAME` another). `mise run glyphs:check` validates every set, `glyphs:sheet` writes a contact sheet PNG and `mise run glyphs` (no arguments) opens a live preview, from the worktree you are in, that reloads when a glyph file changes. Details and the file kinds: [packages/dkglyph/README.md](../packages/dkglyph/README.md). The agent skill `.agents/skills/digikit-glyphs/SKILL.md` has the drawing rules and the loop.
+
+## Runtime interface contract
+
+`mise run runtime-abi:check -- --base origin/main` classifies how the runtime's interface to modules and services (`sdk/decl`, `runtime/core/abi.toml`) changed since a ref: `none`, `additive` or `breaking`, with a reason per declaration. Details: [packages/runtime-abi/README.md](../packages/runtime-abi/README.md).
 
 ## Fast iteration: runtime, UI and modules
 
@@ -593,6 +601,7 @@ Build times: the Rust runtime 2.3 s, a C object under 1 s. `uv run python -m too
 - Never change section 2 (bootstrap), section 4 (updater) or section 8. patchkit refuses.
 - Recovery is the bootstrap's STARTUP menu (hold FUNC at power-on, then the stock OS over MIDI DIN); it has not been rehearsed.
 - Read `docs/findings/01-container-and-patching.md` before you install anything.
+- Checks that only a real device can prove, per change: [HARDWARE-CHECKS.md](HARDWARE-CHECKS.md).
 
 ## Target-bound and local operations
 
@@ -653,6 +662,8 @@ project one line `NAME: covered/total lines P%` and the ten largest uncovered so
 - Python: the tracked `test_*.py` files outside `tests/regression`, one pytest process with `-m "not integration"` (`test`) or
   `-m integration`, `--cov=tools --cov=modules` through `uv run --with coverage --with pytest-cov` (no change to pyproject or uv.lock).
   The `port` marker (conftest.py) names the Python tests of non-Python code (C host harnesses, DSP and firmware checks, device and emulator scenarios): they are to be ported to Rust or TypeScript and then deleted, and `-m port` lists them. It selects nothing; selection stays diff-based.
+
+`mise run coverage:html` puts the lines that the device tests run in our guest code (services and modules) on source pages, next to these lower levels, and audits the device tests against them: [TESTING.md "Lines, lcov and the HTML report"](TESTING.md#lines-lcov-and-the-html-report).
 
 Not covered: the C host harness (`dkui-host` and the C unit tests; a follow-up with `gcov` or `llvm-cov` on the C build), the `e2e`
 level, Rust crates that link the generated SHARC core, and code that runs only in a daemon or on the device. Coverage of an

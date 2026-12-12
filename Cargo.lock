@@ -1146,6 +1146,7 @@ dependencies = [
  "dkaudio",
  "dkbulk",
  "dkmidi",
+ "dkports",
  "dsp-fixture",
  "dsp-quality",
  "dunce",
@@ -1257,6 +1258,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkdecl"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
 name = "dkfw"
 version = "0.1.0"
 
@@ -1276,6 +1285,14 @@ name = "dkmidi-host"
 version = "0.1.0"
 dependencies = [
  "cc",
+]
+
+[[package]]
+name = "dkports"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]
@@ -1436,6 +1453,15 @@ dependencies = [
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-rt",
+ "dkrt-test-support",
+]
+
+[[package]]
+name = "dkrt-svc-sequencer"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
  "dkrt-test-support",
 ]
 
@@ -3675,7 +3701,9 @@ dependencies = [
  "coldfire",
  "dk-service-rules",
  "dkaddrmap",
+ "dkdecl",
  "dkheader",
+ "dkports",
  "dkprof",
  "dkrt-abi",
  "dkrt-fit",
@@ -3687,6 +3715,7 @@ dependencies = [
  "dt2-firmware-loader",
  "emmc-card",
  "flate2",
+ "gimli",
  "machine",
  "midir",
  "object",

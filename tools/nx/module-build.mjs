@@ -11,7 +11,7 @@ import { RUST_PIN } from './toolchain-pins.mjs';
 export const PK = 'dist/patchkit/patchkit --root .';
 // Shared compiler/contract surfaces. Optional implementation sources are named by their consumers.
 export const SHARED_SDK_INPUTS = [
-  '{workspaceRoot}/sdk/sdk.toml',
+  '{workspaceRoot}/sdk/decl/**/*.toml',
   '{workspaceRoot}/sdk/include/**/*',
   '{workspaceRoot}/sdk/dsp/contract/**/*',
   '{workspaceRoot}/sdk/dsp/**/*',
@@ -117,7 +117,8 @@ const serviceManifests = (byId) =>
   [...byId.values()].filter(({ manifest }) => manifest.role === 'service').map(({ file }) => file);
 
 // A core module's pack reads its committed objects as files (`load_object` rebuilds stale objects only for content modules), so
-// it runs after the module's own `build-objects` (which in turn runs those of the core modules it requires).
+// it runs after the module's own `build-objects` (which in turn runs those of the core modules it requires). Any pack reads the committed objects of the core modules it requires
+// (the symbols its imports resolve to), so it runs after their `build-objects` too: a new object (`relay.dko.json` of core/runtime) exists before the pack reads it.
 export const packTarget = (workspaceRoot, byId, m, devices, hasObjects = false, coreBuilds = new Set()) => {
   // A pack links the exports of the service objects it imports: they are written by the services' `build-objects`, which must have finished.
   const serviceBuilds = [...byId]
@@ -131,7 +132,14 @@ export const packTarget = (workspaceRoot, byId, m, devices, hasObjects = false, 
       ...packInputs(workspaceRoot, byId, manifests, m.id, devices),
       ...serviceManifests(byId).map((file) => `{workspaceRoot}/${file}`),
     ],
-    dependsOn: ['patchkit:cli', ...(hasObjects ? ['build-objects'] : []), ...serviceBuilds],
+    dependsOn: [
+      'patchkit:cli',
+      ...(hasObjects ? ['build-objects'] : []),
+      ...new Set([
+        ...serviceBuilds,
+        ...(m.requires ?? []).filter((id) => coreBuilds.has(id)).map((id) => `${id}:build-objects`),
+      ]),
+    ],
     outputs: devices.flatMap((d) => [
       `{workspaceRoot}/${packOut(d, m)}`,
       `{workspaceRoot}/${packMap(d, m)}`,

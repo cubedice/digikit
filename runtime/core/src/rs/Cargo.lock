@@ -14,8 +14,17 @@ dependencies = [
  "dkrt-svc-project-dks",
  "dkrt-svc-relay-dks",
  "dkrt-svc-samples-dks",
+ "dkrt-svc-sequencer-dks",
  "dkrt-svc-shortcuts-dks",
  "dkrt-svc-track-keyboard-dks",
+]
+
+[[package]]
+name = "dkdecl"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "toml",
 ]
 
 [[package]]
@@ -31,6 +40,7 @@ name = "dkrt"
 version = "0.1.0"
 dependencies = [
  "dk-service-declarations",
+ "dkdecl",
  "dkfw",
  "dkheader",
  "dkrt-abi",
@@ -298,6 +308,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-svc-sequencer"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+]
+
+[[package]]
+name = "dkrt-svc-sequencer-dks"
+version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+ "dkrt-svc-rt",
+ "dkrt-svc-sequencer",
+]
+
+[[package]]
 name = "dkrt-svc-shortcuts"
 version = "0.1.0"
 dependencies = [
@@ -421,6 +448,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
 dependencies = [
  "serde_core",
+ "serde_derive",
 ]
 
 [[package]]

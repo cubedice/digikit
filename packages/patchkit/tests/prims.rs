@@ -118,6 +118,7 @@ fn add_anchor(reg: &mut Registry, img: &str, name: &str, kind: &str, addr: u64, 
         p.anchor.push(Anchor {
             name: name.into(),
             cpu: "cf".into(),
+            space: Default::default(),
             kind: kind.into(),
             addr,
             pm: None,
@@ -147,6 +148,8 @@ fn add_hook(reg: &mut Registry, img: &str, name: &str, site: &str, offset: i64, 
             len: None,
             kind: None,
             check: None,
+            tail: None,
+            resume: None,
             fixups: vec![],
         });
     }

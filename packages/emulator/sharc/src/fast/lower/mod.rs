@@ -1743,6 +1743,7 @@ impl Lower {
                 if !cond::COND_FORMS.contains(&d.form) {
                     return refuse(format!("conditional {}", d.form));
                 }
+                self.cond_precondition(d)?;
                 let cv = self.cond_value(c as u32)?;
                 self.cond = Some(cv);
                 plain = d.with_unconditional();
@@ -2294,6 +2295,232 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The forms of `COND_FORMS` lower with an execution condition and 4d, whose
+    /// condition the reference core does not define, is refused.
+    #[test]
+    fn conditional_forms_lower_exactly_those_the_core_defines() {
+        let with_cond = |raw: u64, cond: u64| (raw & !(0x1f << 33)) | (cond << 33);
+        // (form, fixed bits, lowered when conditional); bits 18:16 vary the
+        // access width of 4b and 4d and the compute of 4a.
+        let forms: [(&str, u64, bool); 5] = [
+            ("4a", 0x6000_0000_0000, true),
+            ("4b", 0x6000_0038_0000, true),
+            ("4d", 0x6000_0030_0000, false),
+            ("7a", 0x0400_0000_0000, true),
+            ("7b", 0x0400_003f_0000, true),
+        ];
+        for (form, base, lowered) in forms {
+            let mut checked = 0;
+            let widths = if form.starts_with('4') { 8 } else { 1 };
+            for width in 0..widths {
+                let raw = base | (width << 16) | (1 << 27);
+                // The short forms (4b, 7b) are told from the wide ones by the
+                // words that follow: three words of the encoding, then NOPs.
+                let decode = |cond| {
+                    let r = with_cond(raw, cond);
+                    let words = [(r >> 32) as u16, (r >> 16) as u16, r as u16, 0, 0, 0, 0, 0];
+                    let d = crate::decode::decode_at(|at| words.get(at as usize).copied(), 0);
+                    Dec::from_decoded(&d).filter(|d| d.form == form)
+                };
+                let Some(always) = decode(0x1f) else {
+                    continue;
+                };
+                let mut e = env();
+                e.flag_v = true;
+                // linear index registers: L is 0 (the form may wrap otherwise)
+                e.dag_l = [Some(0); 16];
+                e.dag_b = [Some(0); 16];
+                if Lower::new(e.clone(), Plan::default(), 0)
+                    .lower_insn(0, &always)
+                    .is_err()
+                {
+                    continue;
+                }
+                checked += 1;
+                // Z, a signed ALU comparison, the complement of one, a
+                // multiplier flag and a shifter flag lower; 0x09 (a flag
+                // input the tier does not track) is refused.
+                for (cond, ok) in [
+                    (0x00, true),
+                    (0x01, true),
+                    (0x11, true),
+                    (0x05, true),
+                    (0x08, true),
+                    (0x09, false),
+                ] {
+                    let eq = decode(cond).unwrap();
+                    let r = Lower::new(e.clone(), Plan::default(), 0).lower_insn(0, &eq);
+                    assert_eq!(
+                        r.is_ok(),
+                        lowered && ok,
+                        "{form} width {width} condition {cond:#x}: {r:?}"
+                    );
+                }
+                // In SIMD each PE has its own condition: refused whatever the form.
+                let mut simd = e.clone();
+                simd.mode1 |= 1 << 21;
+                let eq = decode(0x00).unwrap();
+                let r = Lower::new(simd, Plan::default(), 0).lower_insn(0, &eq);
+                assert!(
+                    r.is_err(),
+                    "{form} width {width}: conditional in SIMD: {r:?}"
+                );
+            }
+            assert!(checked > 0, "{form}: no encoding lowers unconditionally");
+        }
+        // The reference core wraps a conditional 7a on a circular index
+        // register (and stops when M is not smaller than L) where the
+        // unconditional one is a plain add: refused unless L is zero.
+        let raw = 0x0400_0000_0000u64 | (1 << 27);
+        let words = |cond| {
+            let r = with_cond(raw, cond);
+            [(r >> 32) as u16, (r >> 16) as u16, r as u16, 0, 0, 0, 0, 0]
+        };
+        let modify = |cond| {
+            let w = words(cond);
+            Dec::from_decoded(&crate::decode::decode_at(
+                |at| w.get(at as usize).copied(),
+                0,
+            ))
+            .unwrap()
+        };
+        let mut e = env();
+        e.flag_v = true;
+        e.dag_l = [Some(0); 16];
+        e.dag_b = [Some(0); 16];
+        e.dag_l[0] = Some(16); // the source register of the encoding
+        for (cond, lowered) in [(0x1f, true), (0x00, false)] {
+            let r = Lower::new(e.clone(), Plan::default(), 0).lower_insn(0, &modify(cond));
+            assert_eq!(
+                r.is_ok(),
+                lowered,
+                "7a on L0 = 16, condition {cond:#x}: {r:?}"
+            );
+        }
+    }
+
+    /// A 14a with WORD as its absolute address (a DM transfer; STORE and LONG
+    /// pick the d and l bits).
+    fn abs_14a(word: u32, store: bool, long: bool) -> Dec {
+        let mut w0 = 0x13cd_u64 & !0x4_0000_u64;
+        let probe = Dec::from_decoded(&crate::decode::decode_isa(w0 << 32)).unwrap();
+        assert_eq!(probe.form, "14a");
+        // Find the d and l opcode bits from the decode itself.
+        let mut bit = |field: &str, on: bool| {
+            for b in 0..16 {
+                let t = Dec::from_decoded(&crate::decode::decode_isa((w0 ^ (1 << b)) << 32))
+                    .filter(|t| t.form == "14a")
+                    .and_then(|t| t.field(field));
+                if t.is_some() && t != probe.field(field) {
+                    if (t == Some(1)) == on {
+                        w0 ^= 1 << b;
+                    }
+                    return;
+                }
+            }
+            panic!("no opcode bit for {field}");
+        };
+        bit("g", false);
+        bit("d", store);
+        bit("l", long);
+        let raw = (w0 << 32) | u64::from(word);
+        Dec::from_decoded(&crate::decode::decode_isa(raw)).unwrap()
+    }
+
+    /// The word and byte address a 14a lowers to, or the refusal.
+    fn lower_abs(word: u32, store: bool, long: bool) -> Result<Option<i64>, String> {
+        let d = abs_14a(word, store, long);
+        assert_eq!((d.form, d.field("l")), ("14a", Some(long as i64)));
+        let mut l = Lower::new(env(), Plan::default(), 0);
+        l.lower_insn(0, &d).map_err(|e| e.0)?;
+        // The access is a window on the resolved byte address.
+        Ok(l.wins.first().map(|w| w.lo))
+    }
+
+    #[test]
+    fn absolute_access_lowers_at_the_engines_byte_address() {
+        // (word address, byte address): plain, then each mapped range.
+        for (word, byte) in [
+            (0x25_f000_u32, 0x25_f000_i64),
+            (0xE_8000, 0xE_8000),
+            (0x3FF_FFFC, 0x3FF_FFFC),
+            (0x9_0000, 0x2824_0000),
+            (0xB_0010, 0x282C_0040),
+            (0xC_7FFF, 0x2831_FFFC),
+            (0xE_0000, 0x2838_0000),
+            (0x400_0000, 0x6000_0000),
+            (0x800_0040, 0x2000_0100),
+            (0x800_8000, 0x2002_0000),
+            (0xA09_0000, 0x2824_0000),
+            (0x1000_0000, 0x8000_0000),
+            (0x17FF_FFFF, 0x9FFF_FFFC),
+        ] {
+            // Loads and stores alike.
+            for store in [false, true] {
+                match lower_abs(word, store, false) {
+                    Ok(lo) => assert_eq!(
+                        lo.map(|b| b & 0xFFFF_FFFF),
+                        Some(byte & 0xFFFF_FFFF),
+                        "{word:#x} store {store}"
+                    ),
+                    Err(e) => panic!("{word:#x} store {store}: {e}"),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn absolute_long_word_keeps_the_plain_range() {
+        // The second half of a long word is one word on in a mapped space
+        // and four bytes elsewhere: only the four-byte stride is lowered, so
+        // the first half must be plain. The last plain word still lowers (its
+        // second half, word 0x400_0000, is mapped by the access itself, as
+        // the core does); the first mapped word, and the words below the
+        // plain range, are refused.
+        for word in [0x25_f000, 0xE_8000, 0x3FF_FFFC] {
+            for store in [false, true] {
+                let r = lower_abs(word, store, true);
+                assert!(r.is_ok(), "{word:#x} store {store}: {r:?}");
+            }
+        }
+        for word in [0x9_0000, 0x800_0040, 0x1000_0000, 0x400_0000, 0xE_7FFF] {
+            for store in [false, true] {
+                assert!(
+                    lower_abs(word, store, true).is_err(),
+                    "{word:#x} store {store}: lowered"
+                );
+            }
+        }
+    }
+
+    /// The lowered body of an absolute access, as text.
+    fn abs_body(word: u32, store: bool) -> (String, Vec<bool>) {
+        let d = abs_14a(word, store, false);
+        let mut l = Lower::new(env(), Plan::default(), 0);
+        l.lower_insn(0, &d).unwrap();
+        // Past the address constants (the mapped word is one of them): the
+        // access itself.
+        let n = l.body.len();
+        (
+            format!("{:?}", &l.body[n - 2..]),
+            l.wins.iter().map(|w| w.write).collect(),
+        )
+    }
+
+    #[test]
+    fn absolute_store_through_a_mapped_address_is_a_store_like_any_other() {
+        // Word 0x9_0000 maps to byte 0x2824_0000, a plain word address of the
+        // engine too: the two lower to the same code, a write window with the
+        // store bookkeeping (the decode watch a store to a code page needs)
+        // that every constant-address store takes.
+        let mapped = abs_body(0x9_0000, true);
+        let plain = abs_body(0x2824_0000, true);
+        assert_eq!(mapped.1, vec![true]);
+        assert_eq!(mapped, plain);
+        // A load takes a read window, not a store.
+        assert_eq!(abs_body(0x9_0000, false).1, vec![false]);
     }
 
     #[test]

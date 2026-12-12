@@ -1,3 +1,4 @@
+import { coverageRanges } from './emulator/coverage-ranges.ts';
 import { oledPng } from './oled-png.ts';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -284,6 +285,11 @@ export async function runUntilFramesWithProgress(
 
 export class Session {
   readonly options: SessionOptions;
+  /**
+   * Guest coverage (`DIGI_COVERAGE=1`): the rig sets it. A step that destroys what the recorder reads at the case end (a module unload takes the module
+   * out of the load table) calls it first, so the table of that moment is kept too.
+   */
+  coverageMark: (() => Promise<void>) | undefined;
   #daemon: Pick<Daemon, 'client' | 'close'>;
   #events: EmuEvent[] = [];
   #ownedDir: string | null;
@@ -446,6 +452,8 @@ export class Session {
       };
       const c = daemon.client;
       await checked(c.eventsSubscribe());
+      const covered = coverageRanges(options.device, options.firmware);
+      if (covered) await checked(c.coverageStart(covered));
       // Reuse skips the redundant SDK patched boot. Empty startup additionally omits the CLI's stock load.
       // The first runtime identity/card is established by mandatory reloadRuntimeBaseline.
       if (options.runtime?.reuse) {

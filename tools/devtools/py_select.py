@@ -45,7 +45,7 @@ PY_CHECKS: tuple[tuple[str, list[str]], ...] = (
     ("ruff", [sys.executable, "-m", "ruff", "check", "--no-cache"]),
     ("ruff-format", [sys.executable, "-m", "ruff", "format", "--check", "--no-cache"]),
     ("mypy", [sys.executable, "-m", "mypy"]),
-    # the generated sources match sdk/sdk.toml, devices/*.toml and abi.toml (mise run gen:modules)
+    # the generated sources match sdk/decl, devices/*.toml and abi.toml (mise run gen:modules)
     ("gen-check", [sys.executable, "-m", "tools.patchkit.patchkit", "gen", "--check"]),
 )
 PY_SUITES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
@@ -54,8 +54,10 @@ PY_SUITES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         (
             "packages/patchkit/",
             "packages/dkaddrmap/",
+            "packages/dkports/",
             "packages/dksharc/",
             "packages/dkheader/",
+            "packages/dkdecl/",
             "ports/",
             "tools/patchkit/pk_",
             "tools/patchkit/modroots.py",

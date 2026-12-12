@@ -312,7 +312,7 @@ function inputBlock(input: Toml, k: number, table: number[] | undefined, rng: Py
   return signalBlock(kind, k, rng);
 }
 
-async function runFx(module: string, c: RigCase, dir: string, o: RunOptions): Promise<Trace> {
+async function runFx(module: string, device: Device, c: RigCase, dir: string, o: RunOptions): Promise<Trace> {
   const spec = fxSpec(module);
   if (!spec) throw new Error(`${module} is no effect`);
   const steps: Step[] = c.step ?? [{}];
@@ -324,6 +324,7 @@ async function runFx(module: string, c: RigCase, dir: string, o: RunOptions): Pr
     [{ pc: spec.process, state: spec.state, desc: spec.desc, params: first.map(f2w), mix }],
     {
       sources: spec.sources,
+      device,
       recordStores: true,
       open: o.open,
     },
@@ -850,7 +851,12 @@ async function caseRunner(module: string, file: string, options: RunOptions) {
     driver = { tap: declaration.tap, runQualityCase };
   }
   const genericFx = !driver && fxSpec(module) !== null && !DEVICES.some((d) => machineSpec(module, d));
-  const supported: readonly string[] = driver ? moduleRigDevices(moddir) : genericFx ? ['fx'] : DEVICES;
+  // an effect runs on each device its manifest builds DSP for; its pin, if any, is one file (key device `fx`)
+  const supported: readonly string[] = driver
+    ? moduleRigDevices(moddir)
+    : genericFx
+      ? (fxSpec(module)?.devices ?? [])
+      : DEVICES;
   return {
     genericFx,
     seededFill: !driver && !genericFx,
@@ -860,18 +866,20 @@ async function caseRunner(module: string, file: string, options: RunOptions) {
       return c.right ? 'voice-stereo' : 'voice';
     },
     requested(c: RigCase): readonly string[] {
-      return genericFx ? supported : (c.device ?? supported);
+      return genericFx ? (c.device ?? [...DEVICES]).filter((d) => supported.includes(d)) : (c.device ?? supported);
     },
+    /** The device of the case's pin and cache key: `fx` for an effect (one pin for all its devices). */
+    key: (device: string): string => (genericFx ? 'fx' : device),
     supports: (device: string): boolean => supported.includes(device),
     run(device: string, c: RigCase, fillSeed?: number): Promise<Trace> {
       if (driver) return driver.runQualityCase(device as Device, c, patchkitBinary());
-      if (genericFx) return runFx(module, c, dir, options);
+      if (genericFx) return runFx(module, device as Device, c, dir, options);
       return runMachine(module, device as Device, c, dir, options, fillSeed);
     },
   };
 }
 
-/** Run every case of a file for the devices it names (both when it names none) and check it. */
+/** Run every case of a file for the devices it names (both when it names none; an effect, on each device its manifest builds DSP for) and check it. */
 export async function runRigFile(module: string, file: string, o: RunOptions = {}): Promise<CheckResult[]> {
   const dir = path.dirname(file);
   const results: CheckResult[] = [];
@@ -932,7 +940,7 @@ export async function runRigFile(module: string, file: string, o: RunOptions = {
           if (evidence) delete (evidence.expected as Toml).kind;
           let failure: string | null;
           try {
-            failure = evaluate(t, check, dir, rigKey(module, device, name), evidence);
+            failure = evaluate(t, check, dir, rigKey(module, runner.key(device), name), evidence);
           } catch (error) {
             failure = error instanceof Error ? error.message : String(error);
           }
@@ -968,7 +976,9 @@ export async function pinRigFile(module: string, file: string, o: RunOptions = {
   for (const c of loadRigFile(file).case) {
     const pins = (c.check ?? []).filter((k) => k.kind === 'same-as');
     if (pins.length === 0) continue;
-    const devices = runner.requested(c).filter(runner.supports);
+    const runnable = runner.requested(c).filter(runner.supports);
+    // an effect pins the output of the first device its manifest builds DSP for
+    const devices = runner.genericFx ? runnable.slice(0, 1) : runnable;
     if (devices.length !== 1)
       throw new Error(`${c.name}: a machine case with a same-as check names exactly one device`);
     try {
@@ -981,13 +991,13 @@ export async function pinRigFile(module: string, file: string, o: RunOptions = {
       for (const k of pins) {
         const x = signal(t, k);
         const h = wordsHash(x);
-        const key = rigKey(module, devices[0]!, c.name);
+        const key = rigKey(module, runner.key(devices[0]!), c.name);
         const file = fingerprintFile(dir, key);
         // the tolerance of the pin that is replaced stays; `exact = true` on the check keeps the hash in the pin
         writePin(file, measure(x, { blockRms: true }).fp, { exactSha256: k.exact === true ? h : undefined });
         writeRef(key, x);
         hashes.push(h);
-        lines.push(`${c.name} [${devices[0]}] ${h}`);
+        lines.push(`${c.name} [${runner.key(devices[0]!)}] ${h}`);
       }
     } catch (e) {
       // the case keeps its pin line; the failure is reported after the others are written
@@ -1022,7 +1032,7 @@ export async function reportRigFile(module: string, file: string, o: RunOptions 
       lines.push(`${c.name}: no supported rig device`);
       continue;
     }
-    const key = rigKey(module, device, c.name);
+    const key = rigKey(module, runner.key(device), c.name);
     try {
       const t = await runner.run(device, c);
       const x = signal(t, pins[0]!);
