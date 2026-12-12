@@ -761,9 +761,10 @@ call defines without the selection selecting it (a generic name such as `test-de
 call, limited to its selected projects. Before any device work starts, the run asks Nx for the task list of its calls
 (`--graph`, dependencies excluded) and stops when it differs from the selection (`taskListProblems`): extra or missing tasks are printed.
 
-`--parallel` is `deviceParallel` in `tools/nx/resources.mjs`: `DEVICE_HALVES_AT_ONCE` (4, the one named setting) capped by the Nx task
-count of the budget. `emu-slot.mjs` still admits each emulator by slots, core budget, idle reserve and ramp, so 4 is a ceiling. Raise
-it only after a gate at the higher value shows the same failures and a shorter wall time. `mise run test:plan` prints the calls (the
+`--parallel` is `deviceParallel` in `tools/nx/resources.mjs`: the emulator ceiling of the budget (`budget().tasks`, 11 on a 24-core
+machine). `emu-slot.mjs` still admits each emulator by slots, core budget, idle reserve and ramp, so the ceiling is not a promise.
+It started as a fixed 4, which left most slots idle: on a 24-core machine a gate's device part ran 180 tests at 4 in 85 minutes (the
+rest replayed from the cache), and at the ceiling about 170 ran in the 31 minutes after the host part freed the cores. Lower it only after a gate at the ceiling shows failures that a lower value does not. `mise run test:plan` prints the calls (the
 printed `device proof now` command has no `--parallel`: Nx then uses `NX_PARALLEL`).
 
 ### Gate selection
