@@ -19,6 +19,8 @@ static void net_neighbours(uint8_t root, bool minor, uint8_t extension, int8_t i
 {
     const TkChordMemory start = net_voicing(minor, extension, inversion);
     const TkChordMemory other = net_voicing(!minor, extension, inversion);
+    const TkNetPads pads = tk_net_pads(&start);
+    assert(pads.minor == minor && !memcmp(&pads.other, &other, sizeof other));
     /* P/L/R from C land on Cm, Em, Am. From Cm they land on C, Ab, Eb. */
     static const uint8_t manual[][3] = {{0, 4, 9}, {0, 8, 3}};
     for (uint8_t move = TK_NET_P; move <= TK_NET_R; ++move) {
@@ -26,6 +28,7 @@ static void net_neighbours(uint8_t root, bool minor, uint8_t extension, int8_t i
         uint8_t next = root;
         assert(tk_net_move(next, &v, move, &next, &v));
         assert(next == (root + manual[minor][move]) % 12);
+        assert(next == tk_net_pad_root(root, pads.minor, move));
         assert(!memcmp(&v, &other, sizeof v));
         assert(tk_net_move(next, &v, move, &next, &v));
         assert(next == root && !memcmp(&v, &start, sizeof v));

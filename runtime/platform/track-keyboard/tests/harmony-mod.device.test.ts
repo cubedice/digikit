@@ -221,6 +221,53 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await turn(2, 4); // CHRD: BUILD → PROG.
       await tap('PUSH B');
       await tap('TRIG 1');
+      // Explicit MAJ + 7 (C7) previously disabled
+      // all three moves. Test all four actual panel lights and MIDI chords.
+      await turn(2, 12);
+      await turn(3, 8);
+      const snapshot = async (label: string) => {
+        const frame = await session.client.framebufferGet({ data: true });
+        writeFileSync(path.join(session.runDir, label + '.png'), oledPng(Buffer.from(frame.data_b64!, 'base64')));
+      };
+      await snapshot('net-learn');
+      await tap('PUSH E');
+      await snapshot('net-active');
+      await tap('PUSH E');
+      await turn(5, 4);
+      await snapshot('net-ready');
+      await tap('PUSH E');
+      await pollEmulated(
+        session,
+        async () => Buffer.from((await session.leds()).leds, 'hex').subarray(37, 41),
+        (v) => v.equals(Buffer.from([0x61, 0x71, 0x71, 0x21])),
+        { emulatedMs: 2000, message: 'NET C7 lights P, L, R and HOME in C major' },
+      );
+      await snapshot('net-degrees');
+      const move = async (pad: number, expected: number[]) => {
+        await outgoing();
+        await tap('TRIG ' + pad);
+        const wire: number[] = [];
+        const played = await pollEmulated(
+          session,
+          async () => {
+            wire.push(...(await outgoing()));
+            return pitches(wire, true);
+          },
+          (notes) => notes.length >= expected.length,
+          { emulatedMs: 2000, message: 'whole NET chord on TRIG ' + pad },
+        );
+        expect(played).toEqual(expected);
+      };
+      const home = [60, 64, 67, 70];
+      await move(13, [60, 63, 67, 70]); // Cm7
+      await snapshot('net-parallel');
+      await move(13, home);
+      await move(14, [64, 67, 71, 74]); // Em7
+      await move(14, home);
+      await move(15, [69, 72, 76, 79]); // Am7
+      await move(16, home);
+      await tap('NO'); // Discard the manual audition and reopen the original step.
+      await tap('PUSH B');
       await tap('YES'); // C major.
       await turn(5, 4);
       await tap('PUSH E'); // LEARN → NET.

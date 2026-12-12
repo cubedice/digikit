@@ -8,16 +8,6 @@
 #include "dk_fw_draw.h"
 #include "dk_fw_text.h"
 
-static bool neighbour(const TkProgPage *page, unsigned index, TkPatternChord *next)
-{
-    if (index == 3u) {
-        *next = page->home;
-        return true;
-    }
-    return tk_net_move(page->chord.root, &page->chord.voicing, (uint8_t)index, &next->root,
-                       &next->voicing);
-}
-
 int tk_prog_led(const TkProgPage *page, uint32_t logical)
 {
     uint8_t bank = page->step / 16u;
@@ -38,18 +28,20 @@ int tk_prog_led(const TkProgPage *page, uint32_t logical)
         return 0x01;
     if (tk_prog_input(page)) {
         if (page->input == PROG_NET && index >= 12) {
-            TkPatternChord next;
-            if (!neighbour(page, index - 12u, &next))
-                return 0x01;
+            /* Steady, full-bright pads. HOME stays green and a recent move
+             * gets its own flash, mirrored on the OLED. */
             if (page->move == index - 11u)
-                return 0x71;
+                return 0x41;
+            if (index == 15)
+                return 0x21;
+            TkPatternChord next = tk_prog_target(page, index - 12u);
             uint16_t scale = tk_build_scale(page->chord.key);
             for (uint8_t i = 0; i < next.voicing.count; ++i) {
                 unsigned pc = (unsigned)(next.root + next.voicing.intervals[i] + 132) % 12u;
                 if (!(scale & (1u << pc)))
-                    return 0x42;
+                    return 0x61;
             }
-            return 0x72;
+            return 0x71;
         }
         /* The same lights as the chord builder (tk_picker_led): the notes of the
          * KEY on TRIG 1–12, the four types on TRIG 13–16 with the one in use bright. */
@@ -215,22 +207,18 @@ static void draw_net(const TkProgPage *page, uint8_t *bitmap, uint8_t *font, cha
         }
         dk_fw_text_draw_box(bitmap, font, 25, 46, 0, 0, 0, "S%d %s%s", step + 1, name,
                             page->dirty ? "*" : "");
-        if (offset == 0 &&
-            !tk_net_move(live.root, &live.voicing, TK_NET_P, &live.root, &live.voicing))
-            dk_fw_text_draw_box(bitmap, font, 121, 46, 2, 0, 0, "%s", "HOLD");
-        else if (offset != 99)
+        if (offset != 99)
             dk_fw_text_draw_box(bitmap, font, 121, 46, 2, 0, 0, "%+d", offset);
     }
     for (unsigned i = 0; i < 4; ++i) {
-        TkPatternChord next;
+        TkPatternChord next = tk_prog_target(page, i);
         int x = 33 + 26 * (int)i;
-        if (neighbour(page, i, &next))
-            net_name(name, &next);
-        else
-            memcpy(name, "HOLD", 5);
+        net_name(name, &next);
         /* Four five-character names use the whole 100 px from 23 through 122. */
         dk_fw_text_draw_box(bitmap, font, 35 + 25 * (int)i, 36, 1, 0, 0, "%s", name);
         dk_fw_text_draw_box(bitmap, font, x, 27, 1, 0, 0, "%s", labels[i]);
+        if (page->move == i + 1u)
+            dk_fw_draw_fill_rect(bitmap, x - 10, 26, x + 10, 33, -1);
     }
 }
 
@@ -355,15 +343,20 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
     }
     if (page->input == PROG_NET)
         return;
-    static const char *const cells[] = {"LEARN", "MEM", "REC", "FILL"};
+    static const char *const cells[] = {"PADS", "MEM", "REC", "FILL"};
     if (page->net.source)
         dk_fw_text_draw_box(bitmap, font, 59, 20, 1, 0, 0, "NET");
     for (unsigned i = 0; i < 4; ++i) {
         /* The stock cell, as on KEYS: its origin, its caption and its text graphic's rows. */
         int x = 24 + 26 * (int)i;
-        const char *caption = !i && page->input == PROG_NET_READY ? "NET" : cells[i];
-        dk_fw_text_draw_box(bitmap, font, x + 9, 0, 1, 0, 0, "%s", caption);
-        if (i == 1) {
+        dk_fw_text_draw_box(bitmap, font, x + 9, 0, 1, 0, 0, "%s", cells[i]);
+        if (!i) {
+            bool active = page->learning || page->recording;
+            dk_fw_text_draw_box(bitmap, font, x + 9, 13, 1, 0, 0, "%s",
+                                !active && page->input == PROG_NET_READY ? "NET" : "LEARN");
+            if (active)
+                dk_fw_draw_fill_rect(bitmap, 23, 0, 43, 6, -1);
+        } else if (i == 1) {
             dk_fw_text_draw_box(bitmap, font, x + 9, 13, 1, 0, 0, "M%d", (int)page->memory + 1);
         } else if (i == 3) {
             /* What FILL writes a trig at: each change, or also every bar or beat. */
@@ -372,7 +365,7 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
                                 : page->fill == 4 ? "BEAT"
                                                   : "CHNG");
         } else {
-            bool on = i ? page->recording : page->learning;
+            bool on = page->recording;
             if (!tk_trig_draw_switch(view, bitmap, 4 + i, x, 0, on))
                 dk_fw_text_draw_box(bitmap, font, x + 9, 13, 1, 0, 0, "%s", on ? "ON" : "OFF");
         }

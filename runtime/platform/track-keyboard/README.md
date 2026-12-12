@@ -221,8 +221,12 @@ its notes on the keys, then its name (with `*` while it is edited) and
 its step, over the captions **ROOT**, **TYPE**, **EXT** and **VOIC**. As
 on a stock page, a caption shows its value while its encoder turns, and
 all four do while the TRIG page key is held. The bottom row, E–H, has
-**LEARN** and **REC** as switches, **MEM** with the memory slot and
-**FILL** with where it places trigs (`CHNG`, `BAR` or `BEAT`).
+**PADS**, **MEM**, **REC** and **FILL**. Turn E to choose **LEARN** or
+**NET**. Press E or **KEYBOARD** to play the selected layout. Press again
+to return to the step pads. **PADS** is highlighted while learning. NET shows
+the four chord destinations over its controls. **MEM** shows the memory
+slot, **REC** is a switch and **FILL** shows where it places trigs
+(`CHNG`, `BAR` or `BEAT`).
 
 Edit a chord:
 
@@ -241,7 +245,8 @@ Edit a chord:
    notes. On a track with a KEY, ROOT on a new step goes round the scale
    and TYPE **AUTO** gives each root the chord of its degree; on a saved
    chord ROOT transposes it.
-3. To capture your own voicing, press **E (LEARN)** or **KEYBOARD** and play up to four
+3. To capture your own voicing, select **LEARN** on **E (PADS)**,
+   press E or **KEYBOARD** and play up to four
    notes together on TRIG 1–12 or a routed MIDI keyboard. The chord keeps
    the pitches you played and is named from its root. A single key
    builds a chord on that root instead, as in the chord builder: the
@@ -360,7 +365,7 @@ progression and its cycle to match the pattern's.
 
 ### Play and record Tonnetz changes
 
-In **CHORDS**, select a step, turn **E** right from **LEARN** to **NET**
+In **CHORDS**, select a step, turn **E (PADS)** right from **LEARN** to **NET**
 and press E. The display shows the chord each of the last four pads will
 play. Try a C major triad and tap **14**, **15**, **16** to hear Em, G
 and C. Press E again for step selection, then turn it left for LEARN.
@@ -370,8 +375,15 @@ and C. Press E again for step selection, then turn it left for LEARN.
 - **13 P** switches parallel major and minor (C ↔ Cm). **14 L** connects
   C and Em. **15 R** switches relative major and minor (C ↔ Am). Tap
   the same pad again to undo a move. **16 H** returns home.
-- Moves work on major and minor triads, maj7/m7 and add9/madd9, including
-  inversions. **HOLD** leaves other voicings unchanged.
+- Pads 13–15 light white for chords in the track key and use a different
+  colour for chords outside it. HOME is green. The pad and its label on
+  the screen flash together when you make a move.
+- Major and minor triads, maj7/m7 and add9/madd9 keep their inversions.
+  For a sixth, dominant seventh or ninth the pads move the third and
+  keep the extension. From C7 the four choices are Cm7, Em7, Am7 and C7.
+  With a suspended, diminished or ambiguous voicing, the other side is
+  a triad. Repeating a move or pressing HOME brings back the original
+  notes, including a custom voicing.
 
 Press **YES** to save the chord at the selected step. To record a series,
 press **G** and play along with the pattern. Each press records a whole
@@ -390,7 +402,9 @@ and +2 gives G. The range is ±4 moves (±3 on MAJ3). Turn **G (GRID)** to
 sample the position every 1, 2, 4, 8 or 16 steps from step 1. Each saved
 change plays exactly as written and becomes the starting chord for later
 positions. Zero returns to that chord. SRC, PATH and the shared recording
-grid stay with the pattern.
+grid stay with the pattern. Automatic modulation only transforms major
+and minor triads, maj7/m7 and add9/madd9. Other voicings play as written
+with a displayed offset of zero.
 
 Press **H (KEEP)** to review the last complete pass. **PAGE** or **LEFT**
 and **RIGHT** switch between groups of eight changes. **NO** cancels.

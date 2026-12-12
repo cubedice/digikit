@@ -112,6 +112,13 @@ static TkPatternChord draft(void)
     return (TkPatternChord){.root = progression.chord.root, .voicing = progression.chord.voicing};
 }
 
+static void set_home(void)
+{
+    progression.home = draft();
+    if (progression.input == PROG_NET)
+        progression.pads = tk_net_pads(&progression.home.voicing);
+}
+
 static void progression_select(uint8_t step)
 {
     TkChordEdit *chord = &progression.chord;
@@ -125,7 +132,7 @@ static void progression_select(uint8_t step)
         tk_chord_edit_take(chord, root, &voicing);
     else
         tk_chord_edit_default(chord);
-    progression.home = draft();
+    set_home();
     progression.move = 0;
     progression.net_focus = 0;
 }
@@ -216,13 +223,14 @@ static void net_press(uint8_t index)
     TkChordEdit *chord = &progression.chord;
     if (index < 12) {
         tk_chord_edit_note(chord, index, true);
-        progression.home = draft();
+        set_home();
     } else {
-        TkPatternChord next = progression.home;
-        if (index < 15 && !tk_net_move(chord->root, &chord->voicing, (uint8_t)(index - 12u),
-                                       &next.root, &next.voicing)) {
-            notice("HOLD");
-            return;
+        TkPatternChord next = tk_prog_target(&progression, index - 12u);
+        if (index == 15) {
+            progression.pads = tk_net_pads(&next.voicing);
+        } else {
+            progression.pads.other = chord->voicing;
+            progression.pads.minor = !progression.pads.minor;
         }
         tk_chord_edit_take(chord, next.root, &next.voicing);
     }
@@ -296,7 +304,7 @@ static void progression_learn(void)
         progression.input = PROG_NET_READY;
     } else {
         progression.input = PROG_NET;
-        progression.home = draft();
+        set_home();
     }
     tk_trig_encoder_reset();
 }
@@ -440,7 +448,9 @@ static void progression_turn(uint8_t *view, uint8_t knob, int32_t delta)
                                 !progression.saved && !progression.dirty))
             return;
         if (knob == 1)
-            progression.home = draft();
+            set_home();
+        else if (progression.input == PROG_NET)
+            progression.pads = tk_net_pads(&progression.chord.voicing);
         if (progression.input == PROG_NET)
             progression.net_focus = knob;
         progression.move = 0;

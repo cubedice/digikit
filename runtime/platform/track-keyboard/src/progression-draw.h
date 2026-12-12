@@ -3,6 +3,7 @@
 #define DK_PROGRESSION_DRAW_H
 
 #include "chord-edit.h"
+#include "tonnetz.h"
 #include "track-service.h"
 
 enum TkProgInput { PROG_LEARN, PROG_NET_READY, PROG_NET };
@@ -19,7 +20,18 @@ typedef struct {
     uint8_t input, move, review, review_page, net_focus;
     TkNetConfig net;
     TkPatternChord home;
+    TkNetPads pads;
 } TkProgPage;
+
+/* The same targets drive the preview names, the pad lights and the notes. */
+static inline TkPatternChord tk_prog_target(const TkProgPage *page, unsigned index)
+{
+    if (index == 3)
+        return page->home;
+    return (TkPatternChord){.root =
+                                tk_net_pad_root(page->chord.root, page->pads.minor, (uint8_t)index),
+                            .voicing = page->pads.other};
+}
 
 /* The page owns the note keys in these modes. NET takes each note as a root. */
 static inline bool tk_prog_input(const TkProgPage *page)
