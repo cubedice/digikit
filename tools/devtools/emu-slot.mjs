@@ -173,6 +173,22 @@ export const mergeHolderBranch = (dir) => {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// The slot directory is in the git common dir, which a WSL checkout of a Windows clone reaches on a Windows drive (drvfs). There a directory read
+// can fail with ENOMEM when the kernel finds no free run of pages for the read buffer (fragmented memory: `page allocation failure: order:4` in
+// the kernel log), and a read a moment later succeeds. A read is tried a few times before the error counts; the pause is a short blocking one,
+// as the readers are synchronous.
+const TRANSIENT_READ = new Set(['ENOMEM', 'EAGAIN', 'EBUSY']);
+export const readSlotDir = (dir, tries = 5) => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return fs.readdirSync(dir);
+    } catch (error) {
+      if (attempt >= tries || !TRANSIENT_READ.has(error.code)) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25 * attempt);
+    }
+  }
+};
+
 const slotsInUse = (dir, slots) => {
   let used = 0;
   for (let i = 0; i < slots; i++) if (held(path.join(dir, `slot-${i}`))) used++;
@@ -359,7 +375,7 @@ export const bumpOvertaken = (dir, ticketName) => {
 export const orderedWaiters = (dir, slots) => {
   const found = [];
   const mergeBranch = mergeHolderBranch(dir);
-  for (const name of fs.readdirSync(dir)) {
+  for (const name of readSlotDir(dir)) {
     if (name.startsWith('cores-') && !name.endsWith('.tmp') && !alive(Number.parseInt(name.slice(6), 10))) {
       fs.rmSync(path.join(dir, name), { force: true }); // litter of a dead run; sumCores already ignores it
       continue;
@@ -617,7 +633,7 @@ export const release = (lock) => {
 // The files of this process beside the slot: its core count and its place in the queue.
 const releaseOwn = (dir) => {
   try {
-    for (const name of fs.readdirSync(dir))
+    for (const name of readSlotDir(dir))
       if (
         name === `cores-${process.pid}` ||
         name === `holder-${process.pid}.json` ||

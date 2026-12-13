@@ -11,11 +11,23 @@
 // runs a new Python tool must list it there.
 import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, posix } from 'node:path';
-import { cellShorts, deviceStems, noDspShorts, nonCellGlobs, otherFiles } from './device-files.mjs';
+import { cellShorts, deviceStems, noDspShorts, nonCellGlobs, otherFiles, otherShorts } from './device-files.mjs';
 import { patchSetsOf } from './device-tables.mjs';
+import { loadDevices } from '../../packages/devices/src/node.ts';
+import { acceptancePortFiles, portFolder } from '../../packages/devices/src/ports-node.ts';
 import { testSourceGlobs } from './test-source.mjs';
+import { DRIVER_ROOTS, driverSubjectsOf } from './driver-subjects.mjs';
 import { SHARED_SDK_INPUTS } from './module-build.mjs';
 import { BUILD_SOURCES, notBuildFiles } from './not-build-inputs.mjs';
+
+// The port files the card cache hashes (`acceptancePortFiles`, the one list, per device), as workspace inputs; `devices/*.toml` is in every key
+// already. The marker holds the workspace base; `forDevice` expands it: a half takes its own device's acceptance port, the no-op parent every device's.
+const CARD_PORTS = Symbol('card-ports');
+/** Globs of the port folders of every device except `device` (every firmware of each, patch ports included): the folder name comes from `portFolder`, as the card ports'. */
+export const otherPortGlobs = (device, workspaceRoot) =>
+  otherShorts(device, workspaceRoot).map((short) => `ports/${portFolder(short, '*')}/**/*`);
+const cardIdentityPorts = (base = process.cwd(), device = undefined) =>
+  acceptancePortFiles(loadDevices(join(base, 'devices')), base, device).map(workspaceFile);
 
 export const PACK_NEEDS = '{workspaceRoot}/tests/regression/runtime/pack-needs.ts';
 // The module that puts the system package on every card the harness builds (system-package.ts): a narrow key holds the package when its closure imports it.
@@ -41,9 +53,13 @@ export const cardBuilderSources = (base = '.') => {
 export const workspaceFile = (file) => `{workspaceRoot}/${file}`;
 const DEVICE_FILE = { file: 'devices/**/*.toml' };
 const SHARED_READS = [
-  // tests/regression/runtime/device-data.ts and card-cache.ts read the profiles and the generated port files
+  // tests/regression/runtime/device-data.ts reads the profiles and the generated port files
   DEVICE_FILE,
-  { file: 'ports/*-*/**/*.toml' },
+  // The port folders: a card-cache closure holds exactly the files the card cache hashes (`cardIdentityPorts`), not this glob. The glob is an
+  // input of a key that runs patchkit live (it reads the folder of the firmware it patches), of a Python-tool record and of the full and merge keys.
+  // `readers`: the one test-support module that reads a port by name (the anchors, regions and bulk addresses of any firmware it is asked for;
+  // memory-cell.ts reaches it by import). A half keeps only its own device's folders (`OTHER_DEVICE_PORTS`). The card cache's ports are the marker `CARD_PORTS`.
+  { file: 'ports/*-*/**/*.toml', readers: ['packages/test-support/src/emulator/device-data.ts'], python: true },
   // The firmware declarations (ports/fw) are read at run time by two test helpers (one file each) and by the Python tools a record lists
   // in `sources` (pk_services.py runs `patchkit port build`: `python`). The patchkit commands the tests run live (pack, synth-dkm, apply, ...)
   // read only the port folders (ports/<device>-<version>/) (`live: false`: patchkit live is no reason), the daemon never reads them (test_emud_key.py), and the built bytes
@@ -55,7 +71,8 @@ const SHARED_READS = [
   // dist/bytes/images-<device>.sha256 carry the effect); only the memaudit helper reads them itself
   { file: '{runtime,services}/**/module.toml', readers: ['tests/regression/runtime/memaudit-kit.ts'] },
   // upload-kit.ts reads the runtime version and the `since` of the imports
-  { file: 'sdk/sdk.toml', readers: ['tests/regression/runtime/upload-kit.ts'] },
+  { file: 'sdk/decl/version.toml', readers: ['tests/regression/runtime/upload-kit.ts'] },
+  { file: 'sdk/decl/imports/*.toml', readers: ['tests/regression/runtime/upload-kit.ts'] },
   // synth.ts reads the machine types and the constants of the boot info
   { file: 'runtime/platform/rows/types.toml', readers: ['tests/regression/runtime/synth.ts'] },
   { file: 'runtime/core/abi.toml', readers: ['tests/regression/runtime/synth.ts'] },
@@ -155,6 +172,8 @@ export const DEVICE_COMMON = [
   { env: 'SHARC_FAST_FALLBACK_REGIONS_2' },
   { env: 'SHARC_FAST_AUTO' },
   { env: 'UPDATE_GOLDENS' },
+  // guest coverage (docs/TESTING.md "Coverage"): a run with it on writes profiles that a run without it does not, so the two never share a result
+  { env: 'DIGI_COVERAGE' },
   '{workspaceRoot}/config/emulator.json',
 ];
 // Full set: what the run consumes is the built bytes (the image hashes, the packs, the tool binaries), not the sources
@@ -200,6 +219,9 @@ const IMAGE_SUBJECT = Symbol('image-subject');
 export const PATCHKIT_IF_NO_IMAGES = Symbol('patchkit-if-no-images');
 // Stands for the negative globs of the files of the other devices; `forDevice` expands it.
 export const OTHER_DEVICE_FILES = '!{workspaceRoot}/{other-device-files}';
+// Stands for the negative globs of the port folders of the other devices; `forDevice` expands it. A half keeps the ports of its own device
+// whether or not its closure loads the whole registry (node.ts reads devices/*.toml, never a port).
+export const OTHER_DEVICE_PORTS = '!{workspaceRoot}/{other-device-ports}';
 export const MERGE_OUTPUTS = outputFiles([...SHARED_BUILT, ...MERGE_BYTES]);
 // A test whose import closure holds one of these runs patchkit (every module that executes it imports patchkit.ts, or is listed):
 // its key follows patchkit (the patchkit key of the half; the binary only in a full key). Only runtime-plan.ts does not count: it runs
@@ -207,12 +229,23 @@ export const MERGE_OUTPUTS = outputFiles([...SHARED_BUILT, ...MERGE_BYTES]);
 // through runtime-plan-modules.ts, which imports patchkit.ts.)
 export const PATCHKIT_LIVE = ['tests/regression/runtime/patchkit.ts'].map((file) => `{workspaceRoot}/${file}`);
 export const DEVICE_INPUTS = [...READ_BY_TESTS, ...BUILT_OUTPUTS, ...DEVICE_COMMON];
-// A test whose import closure holds one of these loads apps/web/public/patchkit.wasm: `wb transfer`, or `moduleStorePathOf` (the header decoder; the target
-// depends on `patchkit:wasm` and the key holds the wasm).
+// A test whose import closure holds one of these loads apps/web/public/patchkit.wasm whatever its record declares: `wb transfer`, or the module
+// installer (`nodeHeaderReader`). The target depends on `patchkit:wasm` and the key holds the wasm.
 export const PATCHKIT_WASM_USERS = [
   'tests/regression/runtime/transfer-cli.ts',
-  'packages/test-support/src/module-path.ts',
+  'tests/regression/runtime/module-install.ts',
 ].map((file) => `{workspaceRoot}/${file}`);
+// `moduleStorePathOf` decodes the header of a pack the test puts on a card (the rig's module-artifact, the dev card). The packs of a narrow key are the
+// declared ones (`declaredPackIds`, guarded by DIGI_DECLARED_ARTIFACTS), so a half that declares none never reaches the decoder: it keeps the wasm out of
+// its key and of its dependencies. Full and merge keys, which hold every pack, keep it.
+export const PATCHKIT_WASM_DECODER = ['packages/test-support/src/module-path.ts'].map(
+  (file) => `{workspaceRoot}/${file}`,
+);
+// A test that packs modules of its own with the live patchkit (a synthetic module, a variant of a fixture) places packs that no record declares,
+// and decodes their headers as it puts them on a card: it reaches the decoder as a half with declared packs does (the MODULES apply-live test).
+export const PATCHKIT_PACKERS = ['tests/regression/runtime/synth.ts', 'tests/regression/runtime/module-variant.ts'].map(
+  (file) => `{workspaceRoot}/${file}`,
+);
 
 export const mergeDeviceInputs = (imports, patchkitLive, python = false) => [
   ...sharedReads(imports, patchkitLive, false, python),
@@ -221,6 +254,7 @@ export const mergeDeviceInputs = (imports, patchkitLive, python = false) => [
   ...(patchkitLive ? outputFiles([PATCHKIT_TEST_KEY]) : []),
   // a half reads the files of its own device; a test that loads the whole registry (node.ts) reads them all
   ...(imports?.includes(NODE_REGISTRY) ? [] : [OTHER_DEVICE_FILES]),
+  OTHER_DEVICE_PORTS,
   ...DEVICE_COMMON,
 ];
 
@@ -243,7 +277,11 @@ export const forDevice = (inputs, device) => {
       );
     if (input === DEVICE_FIRMWARE)
       return [{ runtime: device ? `${FIRMWARE_COMMAND} --device ${device}` : FIRMWARE_COMMAND }];
+    if (input && typeof input === 'object' && CARD_PORTS in input)
+      return cardIdentityPorts(input[CARD_PORTS], device ?? undefined);
     if (input === OTHER_DEVICE_FILES) return device ? otherFiles(device).map((glob) => `!{workspaceRoot}/${glob}`) : [];
+    if (input === OTHER_DEVICE_PORTS)
+      return device ? otherPortGlobs(device).map((glob) => `!{workspaceRoot}/${glob}`) : [];
     const pattern = input?.dependentTasksOutputFiles;
     // the full key holds dist/daemons.json, which has no entry for a device without a DSP: its half holds the no-DSP daemon hash
     if (pattern === DAEMONS_FILE && device && noDsp.has(device))
@@ -285,9 +323,12 @@ export const declaredArtifacts = (recs, uploadable, opts = {}) => {
     ...(opts.subjects ?? []).filter((id) => opts.subjectRoots?.[id]?.pack),
   ];
   const leaves = [...new Set(ids.map((id) => id.split('/').at(-1)))].sort();
-  return [...leaves.map((leaf) => `pack:${leaf}`), ...(declaresPorts(recs, opts) ? ['port', 'port-test'] : [])].join(
-    ',',
-  );
+  return [
+    ...leaves.map((leaf) => `pack:${leaf}`),
+    ...(declaresPorts(recs, opts) ? ['port', 'port-test'] : []),
+    // `opts.wasm`: the key holds patchkit.wasm (`deviceInputs` returns it as `patchkitWasm`)
+    ...(opts.wasm ? ['wasm'] : []),
+  ].join(',');
 };
 // Directories of a module project that its objects are built from (see the pack and image outputs).
 export const builtSourceExclusions = (root, base = '.') =>
@@ -391,7 +432,7 @@ export const serviceIds = (byId) =>
 
 // The code a device test drives the device with. Its own host tests cover it: merge and narrow keys leave it out;
 // full keys (the conformance twins) keep it. Exception: DRIVER_SUBJECT_FILES.
-export const DRIVER_ROOTS = ['packages/dk-session/', 'packages/test-support/', 'packages/control-client/'];
+export { DRIVER_ROOTS, driverSubjectsOf };
 // Files under the driver roots that stay in every key (merge, narrow, full): the protocol and log layout, the stock
 // MidiRpc protocol, the emulator launch and its settings, the panel key codes. A change here changes what a device test sends or reads.
 export const DRIVER_SUBJECT_FILES = [
@@ -463,7 +504,14 @@ export const deviceInputs = (
   // the image bytes: its key follows patchkit.
   const patchkitCompiles = recs.some((rec) => rec.patchModules?.length);
   const patchkitLive = opts.patchkitLive || imports.some((file) => PATCHKIT_LIVE.includes(file)) || patchkitCompiles;
-  const patchkitWasm = imports.some((file) => PATCHKIT_WASM_USERS.includes(file));
+  const placesPacks =
+    !opts.narrow ||
+    declaredArtifacts(recs, uploadable, opts).includes('pack:') ||
+    patchkitCompiles ||
+    imports.some((file) => PATCHKIT_PACKERS.includes(file));
+  const patchkitWasm =
+    imports.some((file) => PATCHKIT_WASM_USERS.includes(file)) ||
+    (placesPacks && imports.some((file) => PATCHKIT_WASM_DECODER.includes(file)));
   // the files the records name in `sources`; driver files named there follow the same rule as the imports
   const sources = [...new Set(recs.flatMap((rec) => (rec.sources ?? []).map((s) => `{workspaceRoot}/${s}`)))];
   const driverless = opts.merge || opts.narrow;
@@ -474,6 +522,9 @@ export const deviceInputs = (
   const needsPlusdrive = cardCache && opts.narrow && !recs.some((r) => r.plusdrive);
   const inputs = [
     ...(cardCache ? cardBuilderSources(opts.base) : []),
+    // card-cache.ts names a card by a hash of devices/*.toml and the acceptance ports (`toolIdentity`): the key holds the same files, from
+    // the same function
+    ...(cardCache ? [{ [CARD_PORTS]: opts.base }] : []),
     ...(needsPlusdrive ? outputFiles([PLUSDRIVE_FILE]) : []),
     // the protocol and log layout files a driverless key keeps whether or not the closure reaches them by name (a barrel loads them all)
     ...(driverless
@@ -491,6 +542,7 @@ export const deviceInputs = (
           ...sharedReads(imports, patchkitLive, !patchkitLive, seeds.length > 0),
           // a half reads the files of its own device; a test that loads the whole registry (node.ts) reads them all
           ...(imports?.includes(NODE_REGISTRY) ? [] : [OTHER_DEVICE_FILES]),
+          OTHER_DEVICE_PORTS,
           ...TEST_READS,
           // the packs the test loads, not every pack output
           // (the own module, the records' modules and their alias packs)
@@ -554,6 +606,7 @@ export const deviceInputs = (
     // a record that compiles at run time (`compiles`) keeps the SDK and the toolchain in every key, the narrow one included
     ...(recs.some((rec) => rec.compiles) || (!opts.narrow && (patchkitCompiles || seeds.length)) ? COMPILE_INPUTS : []),
     ...(driverless ? withoutDriver(sources) : sources),
+    ...(driverless ? driverSubjectsOf(recs, opts.base).map(workspaceFile) : []),
     ...(seeds.length ? pythonInputs(seeds) : []),
     // `siblingTests`: the target of one test file leaves the other test files of the project out of a project-wide set
     ...(opts.siblingTests?.length && wideProject ? opts.siblingTests.map((t) => `!{workspaceRoot}/${root}/${t}`) : []),

@@ -12,7 +12,7 @@ A service is a ColdFire Rust file (`.dks`) that owns domain state, policy and ex
 
 ## When to use this skill
 
-The handoff from `digikit-module`: ask "does a loaded service provide the resource or API my module needs?" Look in `sdk/sdk.toml` (imports with `provided = true`) and `services/*`. If one does, stay in `digikit-module` and declare `[uses]` / `[[service_import]]`. If none does, you need a new service or a change to one: use this skill.
+The handoff from `digikit-module`: ask "does a loaded service provide the resource or API my module needs?" Look in `sdk/decl` (imports with `provided = true`) and `services/*`. If one does, stay in `digikit-module` and declare `[uses]` / `[[service_import]]`. If none does, you need a new service or a change to one: use this skill.
 
 Reasons to build one: a shared table or pool that several modules fill, a policy (who wins, ordering, conflicts), a firmware site that must be hooked, a record kind with its own rule.
 
@@ -30,6 +30,7 @@ The rule for a firmware site: record its execution context first (task or interr
 
 - **Task-context site with one consumer:** the service hooks it (`[[hook]]`, installed through the `Installer`, reloaded with a guard). A pure service change.
 - **Interrupt-level site, a shared site, or a site whose owner must reload live:** a platform table (a flashed change, so a core change, not a service change).
+- **A site that runs after boot:** mark it `relay = true` in the port, with its `context` (interrupt, above_ui, ui or task) and a `policy` (`single`, `chain` or `all`), and bind it with an ordinary `[[hook]]` in the service; a row answers Continue, Return, Consumed or Retarget, and the rows of a chain or all site run in the services' `callback_order`. Task sites wait for the park gate; interrupt-level and level-7 rules are in `docs/plans/site-relay.md` (3.12 and section 8). It is port data, not a platform change.
 - **A second consumer appears for a hook:** promote the hook to a table then. Do not build tables ahead of need.
 
 Policy (who wins, ordering, conflicts) lives in the service. The platform only gives the site and the slots. The runtime and platform never name a service; device facts come from `devices/*.toml` and `ports/fw`, and code branches on `[capabilities]`, never on a device name.
@@ -68,7 +69,7 @@ Rules from `services/shortcuts/README.md`:
 - `[[service.resource]]` (`name`, `limit`, `aggregate`, `scale`, `draws_from`) declares a capacity the service owns. `[[service.record]]` (`name`, `kind`, `len`) declares a record kind local to it. Parsing is in `packages/patchkit/src/service_resource.rs` and `service_record.rs`. `[[service.uses]]` (`table`, `rows`) claims rows of a shared platform table (`services/shortcuts` takes one of `key_subscribers`); the packer writes it as a `USES` item and the ledger counts it against the pool `table.<name>` (`packages/patchkit/src/service_use.rs`). **Open:** those sources say the packer does not write them yet (RC3); check the current state before you rely on them. `tests/fixtures/modules/local-ping/src/lib.rs` says the same of its record, resource and settings fields.
 - `[[object]]` names the built `.dko.json`, placed in `cf.expansion`. `[object.externs]` aliases hook exits into imports.
 
-**Exports and lookups.** The functions a service exports are `provided = true` imports in `sdk/sdk.toml`; `patchkit gen` writes `gen_exports.rs`. A service with its own API outside the SDK lists `[[export]]` names (fixture `test/local-ping`: `local_ping_value`, `dk_service_query_v1`). A consumer declares `[[service_import]] service, min_version, names` (fixture `local-ping-user`).
+**Exports and lookups.** The functions a service exports are `provided = true` imports in `sdk/decl`; `patchkit gen` writes `gen_exports.rs`. A service with its own API outside the SDK lists `[[export]]` names (fixture `test/local-ping`: `local_ping_value`, `dk_service_query_v1`). A consumer declares `[[service_import]] service, min_version, names` (fixture `local-ping-user`).
 
 **Versions.** Packed `major << 16 | minor << 8 | patch`. `version_satisfies(provided, minimum)` in `runtime/core/abi/src/version.rs` is the one rule: in 0.x the same minor and a patch at least the minimum, from 1.0 the same major and not older. Each service owns its version (`[module].version`) and the `since` of its imports; `node tools/nx/service-versions.mjs` checks a bump against `surface.toml`, and a MINOR bump refuses the modules packed against the earlier MINOR. A provided import's `since` stays on the service's current MINOR (the release bump raises them; the gate fails otherwise), so the service's modules rebuild after a MINOR. Fixtures: `local-ping` (1.2.0), `-user` (needs 1.2.0), `-user-b`, `-old-user` (a need the provider no longer meets, refused).
 
@@ -84,6 +85,10 @@ Rules from `services/shortcuts/README.md`:
 - **reload refusals:** the generic ones are in `runtime/core/src/rs/src/package/reload/refusal.rs`, in order: safe mode, transport not stopped, open upload, card busy, a menu built for the module. Then each service's `can_stop`. Graph refusals (unmet, incompatible, cycle) are in `runtime/core/lifecycle/src/refusal.rs`.
 - **carried state:** the `State` part (`export_max`, `export`, `import`, `VERSION`, `ACCEPTS_FROM`) keeps state across a reload of the service. Examples: `services/project/src/project.rs`, fixture `local-ping`. `import(None)` must work: it starts clean.
 - **entry context:** a UI-task entry may touch UI-task tables. An interrupt-level entry may not take the owner's busy state or call task services. Subscribe and unsubscribe run in the UI task only (`key_subscribers.h`).
+
+## Calling module code
+
+A service that stores a module's callback (a key handler, a step, a completion) keeps it as a `dkrt_abi::module_callback::ModuleCallback` and fires it with `callback.call(core, index)`; it never calls the function pointer itself. `ModuleCallback::capture(core, f, arg)` takes the running module as the owner (call it from a builder call made in `init`; it refuses outside module code), `ModuleCallback::of(core, owner, f, arg)` is for a record the loader applies. A callback keeps the load generation of its owner's record (`CoreApi::load_generation`) from when it was made; when another file is loaded into that record the core refuses it too. `call` goes to `CoreApi::call_module`: the core makes the module the running source for the call (so `current_source()` and handle checks inside the callback are the module's, and a crash is the module's), restores the earlier source, and refuses an unloaded owner, or a record that took another file since, with `E_NOT_FOUND`. Fire on a task, from a tick: an interrupt hook only queues the call. Drop the module's queued calls in `detach`. Where a record keeps an offset into the image, hide the encoding in one type (shortcuts: `CallbackOffset`). Host tests over `FakeCore` get `call_module` with the owner as `current_source` during the callback, recorded as `ServiceCall::CallModule`; the owner must be loaded (`core.load_module(owner, id)`; `unload_module` and a second `load_module` make an earlier callback stale).
 
 ## Tests, by layer
 

@@ -12,7 +12,7 @@ const DISPLAY_BUDGET_MS = 150;
 
 describeOn('dt2', 'track keyboard display', () => {
   const handle = withSession({ ...trackKeyboardCard(liveOptions('dt2', { fresh: true })), dsp: 'sharc', restart: false });
-  test('shows playing and released notes without another UI action', { timeout: 180_000 }, async () => {
+  test('shows playing and released notes without another UI action', async () => {
     const { session } = handle;
     const image = await prepareRuntimePlanModulesOffline(
       session.options, session.runDir, session.runDir,

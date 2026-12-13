@@ -52,7 +52,7 @@ function fundamental(pcm: Float32Array): number {
 
 describeOn('dt2', 'stock audio helper group', () => {
   const handle = withSession({ ...trackKeyboardCard(liveOptions('dt2', { fresh: true })), dsp: 'sharc', restart: false });
-  test('leases an empty helper, follows the owner controls, and re-admits after switching to WERP', { timeout: 240_000 }, async () => {
+  test('leases an empty helper, follows the owner controls, and re-admits after switching to WERP', async () => {
     const { session } = handle;
     const image = await prepareRuntimePlanModulesOffline(
       session.options, session.runDir, session.runDir,

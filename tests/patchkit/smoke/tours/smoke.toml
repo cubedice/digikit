@@ -32,12 +32,16 @@ tap = ["PTN", "TRIG 2"]
 wait_ms = 100
 [[segment.step]]
 expect_frame = "pattern2"
+# the header reads "Loading..." until the pattern is in, which took longer than 100 ms in a busy gate
+within_ms = 1000
 [[segment.step]]
 tap = ["PTN", "TRIG 1"]
 [[segment.step]]
 wait_ms = 100
 [[segment.step]]
 expect_frame = "pattern1"
+# the header reads "Loading..." until the pattern is in, which took longer than 100 ms in a busy gate
+within_ms = 1000
 
 [[segment]]
 name = "audition"

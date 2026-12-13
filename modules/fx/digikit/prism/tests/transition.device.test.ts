@@ -84,8 +84,7 @@ describeOn('dt2', 'DTII PRISM and Overloop: a transition from PRISM\'s page', ()
     const { fixture, plan, profile, artifacts } = context;
     const runtime = fixture.runtime;
     const session = runtime.session;
-    const boot = await inspectFxBoot(runtime, plan, [SINE, 'digikit/overloop', 'digikit/prism'], artifacts, 'boot');
-    context.rememberEpoch(boot.epoch);
+    await inspectFxBoot(runtime, plan, [SINE, 'digikit/overloop', 'digikit/prism'], artifacts, 'boot');
     const sym = (name: string) => planSymbol(plan, name);
     const values = sym('phrase_ui_values');
     const page = () => prismPage(session, sym('phrase_ui_page'));

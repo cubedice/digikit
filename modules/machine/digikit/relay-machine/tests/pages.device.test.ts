@@ -20,7 +20,6 @@ describeOn('dt2','RELAY track SRC pages',()=>{
   async function selectRelay() {
     const {fixture,plan,artifacts}=ctx, runtime=fixture.runtime, session=runtime.session, rt=sessionRt(session);
     const boot=await inspectFxBoot(runtime,plan,[id],artifacts,'boot',[0],{afterEpoch:runtime.epoch-1});
-    ctx.rememberEpoch(boot.epoch);
     const want=boot.modules[0]!.types[0];
     // Keep the seeded 440 Hz reference on T01 and record it on a fresh T13.
     await rt.ui.tap('TRIG 13',{held:'TRK',until:{ms:200,why:REDRAW}});

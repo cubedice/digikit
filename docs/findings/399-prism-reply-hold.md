@@ -104,7 +104,7 @@ found no status sends none. With PRISM and RELAY both, the carrier keeps group 0
 second), each with the one waveform interval completed in those 16 blocks. A UI pass takes the newest. The page needs a
 status within 60 passes.
 
-Tests: the harness above, and `runtime/platform/dsp-link/tests/reply-groups-dt2.rig.test.ts` on the SHARC rig: the
+Tests: the harness above, and `runtime/platform/dsp-link/tests/reply-groups.rig.test.ts` on the SHARC rig: the
 latch every fourth beat, the same cells in the group's blocks, no carrier for a group whose latch found no status, and
 the latch kept when the status stops after it. The counters `loop_control_carriers` and `loop_control_refused` count, on
 the device, the replies with the carrier's marker and those refused.
@@ -138,7 +138,7 @@ request, takes the rest:
 A transfer gets 11 blocks of 16 with Overloop's carrier and without PRISM (14 before), 7 with PRISM (8 before), and 15
 while Overloop has no carrier and PRISM is off.
 
-Tests: `reply-groups-dt2.rig.test.ts`, with PRISM off and on, over 96 beats with a transfer from beat 36: every beat's
+Tests: `reply-groups.rig.test.ts`, with PRISM off and on, over 96 beats with a transfer from beat 36: every beat's
 cells against the table, the snapshot latched in beat 12 and held to 15, the mailbox's header cleared only in a block
 that latched, a group without a snapshot, a transfer turn that latches one and (with PRISM) one whose engine has none,
 and beats 0 to 3 going to the transfer while Overloop holds no carrier. The counters `relay_control_replies` and

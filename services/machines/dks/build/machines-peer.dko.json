@@ -15266,7 +15266,7 @@
   },
   {
    "align": 2,
-   "hex": "b93523b6",
+   "hex": "2f195eaf",
    "kind": "data",
    "name": ".rodata.dk_svc_abi",
    "size": 4
@@ -17246,7 +17246,7 @@
    "size": 24
   }
  ],
- "source_sha256": "25ec49f9be1d6fdcf707ac8b6ce83dc4b5912889c96a7e115e81c29370281552",
+ "source_sha256": "1e1f0a531784eaa052b0af0908bff48e403abb54a08a111dbf2f7d3168e28be6",
  "symbols": [
   {
    "global": false,
@@ -21602,7 +21602,7 @@
  "toolchain": {
   "exports": "DK_SVC_OWNER dk_machine_add dk_machine_add_page dk_machine_page_add_param dk_machine_page_bind dk_machine_page_bind_local dk_machine_page_set_canvas dk_machine_param_get dk_machine_param_on_click dk_machine_param_set dk_machine_param_set_glyph dk_machine_param_set_latched dk_machine_param_set_range dk_machine_param_set_row dk_machines_id_taken dk_machines_planned_ids dk_module dk_svc_abi dks_list_getter dks_native_code dks_native_descriptor dks_native_draw dks_native_overlay dks_native_page_count dks_page_key dks_page_turn mf_key_hook mf_turn_hook",
   "instructions_redecoded": "22732",
-  "isa_check": "fd6dd3f0316ec8e5a4062f4008289fa67cec41f511559929c740f6dbf8203bbf",
+  "isa_check": "0a3036ef33d9fedbc28d2601a01105e05e6be1de2218416aa0d4ea51ea75a6c4",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

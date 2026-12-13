@@ -96,7 +96,6 @@ describeOn('dt2', 'DTII PRISM alongside CANOPY and Overloop', () => {
       { emulatedMs: 120_000, intervalMs: 1000, message: 'the load results of the modules and the instrument transaction' },
     );
     const boot = await inspectFxBoot(runtime, plan, inventory, artifacts, 'boot');
-    context.rememberEpoch(boot.epoch);
     const dsp = (name: string, count: number) => dspWords(session, planSymbol(plan, name), count);
     const loop = async () => {
       const w = await dsp('_loop_ui_status', 16);

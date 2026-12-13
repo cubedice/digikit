@@ -30,7 +30,6 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
 
   test(
     'selects both harmony destinations and modulates the live BUILD without editing its settings',
-    { timeout: 240_000 },
     async () => {
       const { session } = handle;
       const image = await prepareRuntimePlanModulesOffline(

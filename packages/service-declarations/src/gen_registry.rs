@@ -11,6 +11,7 @@ pub fn declarations() -> Vec<crate::Declaration> {
         crate::Declaration::new("project", "core/services/project", dkrt_svc_project_dks::dk_svc_declare),
         crate::Declaration::new("relay", "core/services/relay", dkrt_svc_relay_dks::dk_svc_declare),
         crate::Declaration::new("samples", "core/services/samples", dkrt_svc_samples_dks::dk_svc_declare),
+        crate::Declaration::new("sequencer", "core/services/sequencer", dkrt_svc_sequencer_dks::dk_svc_declare),
         crate::Declaration::new("shortcuts", "core/services/shortcuts", dkrt_svc_shortcuts_dks::dk_svc_declare),
         crate::Declaration::new("track-keyboard", "core/services/track-keyboard", dkrt_svc_track_keyboard_dks::dk_svc_declare),
     ]

@@ -208,8 +208,21 @@ mod tests {
             crate::package::handlers::fx_fixture::reset_rows();
             let latch = || *addr_of_mut!(DKRT_TABLE_BAD) = 0;
             latch();
-            // a record in host memory is not in the arena
-            let blk = crate::package::records::enroll_host_block(1, 16, None);
+            // a record in host memory is not in the arena. No arena is claimed here and the check reads the low 32 bits of the
+            // record's host address, which are small for the first blocks of a fresh thread heap: such a block reads as inside
+            // the arena, so the test steps the heap past it and takes another
+            let mut tries = 0;
+            let blk = loop {
+                let blk = crate::package::records::enroll_host_block(1, 16, None);
+                let lo = crate::package::records::index().raw(1) as usize as u32;
+                if lo.wrapping_sub(arena::base()) >= ARENA_BYTES as u32 {
+                    break blk;
+                }
+                crate::package::records::index().release(1);
+                let _ = std::vec::Vec::leak(std::vec![0u8; 64 << 10]);
+                tries += 1;
+                assert!(tries < 64, "no host block outside the arena's range");
+            };
             assert_eq!(check(), 5);
             latch();
             // a record that names another slot

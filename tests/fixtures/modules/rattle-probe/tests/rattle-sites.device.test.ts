@@ -183,11 +183,16 @@ describeOn('dt2', 'RATTLE insert sites', () => {
       save();
     }
     await sweep(2, -1); // FX B OVERDRIVE back to 0
-    const scales = (ratio: number) => Math.abs(ratio / LOUD - 1) < NOISE;
-    for (const route of Object.values(routes)) expect(scales(route.post), 'POST is after both overdrive scans').toBe(true);
-    expect(Object.values(routes).filter((route) => scales(route.pre)).length, 'PRE is after the overdrive for one OD.RT setting').toBe(1);
-    const bent = Object.values(routes).find((route) => !scales(route.pre))!;
-    expect(bent.pre / LOUD, 'the overdrive after PRE saturates the louder blocks').toBeLessThan(0.75);
+    // Where the sweep ends depends on the stock encoder's acceleration (finding 380), so the drive differs from run to run, and at the
+    // loudest drives four times both blocks reaches a limit after the sites (POST 3.95). The sites are proven by ratios that hold at any
+    // drive: POST scales alike for both OD.RT settings, and PRE scales as POST for one setting and saturates for the other.
+    const same = (a: number, b: number) => Math.abs(a / b - 1) < NOISE;
+    const pair = [routes.first!, routes.last!];
+    expect(same(pair[0]!.post, pair[1]!.post), 'POST is after both overdrive scans').toBe(true);
+    expect(pair[0]!.post / LOUD, 'what follows POST passes the louder blocks nearly unbent').toBeGreaterThan(0.95);
+    expect(pair.filter((route) => same(route.pre, route.post)).length, 'PRE is after the overdrive for one OD.RT setting').toBe(1);
+    const bent = pair.find((route) => !same(route.pre, route.post))!;
+    expect(bent.pre / bent.post, 'the overdrive after PRE saturates the louder blocks').toBeLessThan(0.8);
 
     // The filter: as a highpass at its highest cutoff it removes a bias added at PRE; a bias added at POST reaches the output.
     await tap('FLTR');

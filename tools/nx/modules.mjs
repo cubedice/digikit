@@ -6,15 +6,7 @@
 // device-test-keys.mjs, and the shape of device, conformance and test-only targets in device-tests.mjs.
 import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, matchesGlob } from 'node:path';
-import {
-  read,
-  records,
-  manifestClosure,
-  packDevices,
-  isUploadable,
-  isFixture,
-  subjectsOf,
-} from './module-manifests.mjs';
+import { read, records, packDevices, isUploadable, isFixture, subjectsOf } from './module-manifests.mjs';
 import {
   buildObjectsTarget,
   packTarget,
@@ -24,7 +16,6 @@ import {
   workbenchTsCheckTarget,
 } from './module-build.mjs';
 import { buildSourcesInput } from './not-build-inputs.mjs';
-import { packSourceInputs } from './pack-inputs.mjs';
 import {
   deviceTargets,
   checkRecordsCover,
@@ -34,6 +25,7 @@ import {
   testOnlyNodes,
 } from './device-tests.mjs';
 import { serviceLeaves, serviceIds } from './device-test-keys.mjs';
+import { conformancePatchSet } from '../../tests/conformance/manifests.ts';
 import { standaloneRustTests } from './cargo.mjs';
 import {
   DSP_FINGERPRINT,
@@ -60,34 +52,6 @@ const HOST_C_INPUTS = [
 ];
 
 export { createDependencies } from './module-dependencies.mjs';
-
-// The manifests whose private inputs select the emulator load of the content module `id` (`test-conformance`): its requires closure without the shared
-// loader, which core/runtime-fixture-tests covers: the runtime and its platform adapters (runtime/). Upstream's content modules require nothing, so this is the
-// module itself; a fork module keeps the fork's image adapters it requires (runtime/platform/<FORK_ADAPTERS>: CANOPY's instrument host, PRISM's phrase page,
-// ...), whose change schedules its load. The fork's adapters moved into runtime/platform with upstream's (docs/plans/upstream-merge-1125/dirmap.json).
-const FORK_ADAPTERS = [
-  'runtime/platform/copy-watch/',
-  'runtime/platform/fxview/',
-  'runtime/platform/instrument-play/',
-  'runtime/platform/instrument-registry/',
-  'runtime/platform/keyboard-panel/',
-  'runtime/platform/lock-watch/',
-  'runtime/platform/loop-control/',
-  'runtime/platform/loop-display/',
-  'runtime/platform/loop-storage/',
-  'runtime/platform/midi-events/',
-  'runtime/platform/pattern-position/',
-  'runtime/platform/phrase-control/',
-  'runtime/platform/phrase-ui/',
-  'runtime/platform/rattle/',
-  'runtime/platform/relay-input/',
-  'runtime/platform/relay-storage/',
-  'runtime/platform/relay-track/',
-  'runtime/platform/sound-watch/',
-  'runtime/platform/track-keyboard/',
-];
-const shared = (file) => file.startsWith('runtime/') && !FORK_ADAPTERS.some((prefix) => file.startsWith(prefix));
-const privateClosure = (byId, id) => manifestClosure(byId, [id]).filter((file) => !shared(file));
 
 export const createNodesV2 = [
   '**/{module.toml,project.json}',
@@ -307,20 +271,12 @@ export const createNodesV2 = [
       if (rig) targets[DSP_CONFORMANCE] = rig.target;
       if (uploadable) {
         targets['test-conformance-all'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, true);
-        // core/runtime-fixture-tests exercises the shared loader for machines and effects. A change to either
-        // module's private pack inputs schedules its own emulator conformance task.
-        targets['test-conformance'] =
-          (m.type === 'machine' || m.type === 'fx') && m.dynamic === true && m.category !== 'core'
-            ? {
-                executor: 'nx:noop',
-                cache: false,
-                inputs: [
-                  ...packSourceInputs(ctx.workspaceRoot, byId, privateClosure(byId, m.id), { privateOnly: true }),
-                  { externalDependencies: [] }, // runs nothing: no npm package is an input
-                ],
-                dependsOn: [{ target: 'test-conformance-all', params: 'forward' }],
-              }
-            : conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs);
+        targets['test-conformance'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, false, {
+          patchSet: conformancePatchSet(doc, f),
+          services: serviceLeaves(byId),
+          serviceIds: serviceIds(byId),
+          shippedServices: [...serviceIds(byId)].filter((id) => !isFixture(byId.get(id).manifest)),
+        });
       }
       if (Object.keys(targets).length) project.targets = targets;
       return [f, { projects: { [root]: project } }];

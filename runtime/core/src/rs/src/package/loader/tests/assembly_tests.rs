@@ -38,6 +38,7 @@ mod local_count;
 mod payloads;
 mod platform_tables;
 mod processor;
+mod relay;
 mod settings_page;
 mod workbench;
 
@@ -93,10 +94,38 @@ impl Dev {
         }
         ok
     }
+
+    /// Whether the service module `nx` (`core/services/NAME`, a fixture service always) lists this device's port in the `ports` of its manifest: a service for one device only packs there only, so a loop over every
+    /// service of the registry skips it on the others.
+    pub(crate) fn packs(&self, nx: &str) -> bool {
+        // the fixture services (`test/...`) pack for every device
+        let Some(dir) = nx
+            .strip_prefix("core/")
+            .filter(|d| d.starts_with("services/"))
+        else {
+            return true;
+        };
+        let manifest = repo().join(dir).join("dks/module.toml");
+        let text = std::fs::read_to_string(&manifest)
+            .unwrap_or_else(|e| panic!("{}: {e}", manifest.display()));
+        // a manifest with no `ports` is for every device
+        text.lines()
+            .find(|l| l.starts_with("ports"))
+            .map_or(true, |l| l.contains(&std::format!("\"{}\"", self.port())))
+    }
 }
 
 fn read(path: &Path, make: &str) -> Vec<u8> {
     std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}; run `{make}`", path.display()))
+}
+
+/// What the tests read of `sdk/decl/`: the contract as one document, from the one loader (`dkdecl`).
+fn sdk_decl() -> toml::Table {
+    dkdecl::Decl::read(&repo())
+        .and_then(|d| d.text())
+        .unwrap_or_else(|e| panic!("{e}; run `git checkout sdk/decl`"))
+        .parse()
+        .unwrap()
 }
 
 // ---- the artifacts ------------------------------------------------------------------------------------------------------------
@@ -317,7 +346,7 @@ fn module_requires() -> std::collections::BTreeMap<String, Vec<String>> {
     out
 }
 
-/// The module an SDK import needs (`requires` of its `[[import]]` in `sdk/sdk.toml`, the source of the runtime's `optional` link list); `None` for an import
+/// The module an SDK import needs (`requires` of its `[[import]]` in `sdk/decl`, the source of the runtime's `optional` link list); `None` for an import
 /// without `requires`.
 fn adapter_of(import: &str) -> Option<String> {
     // the SDK's import table, read once: `import_addr` asks for every import of every file a test loads
@@ -325,9 +354,7 @@ fn adapter_of(import: &str) -> Option<String> {
         std::sync::OnceLock::new();
     REQUIRES
         .get_or_init(|| {
-            let text =
-                String::from_utf8(read(&repo().join("sdk/sdk.toml"), "git checkout sdk")).unwrap();
-            let sdk: toml::Table = text.parse().unwrap();
+            let sdk = sdk_decl();
             let imports = sdk["import"].as_array().unwrap();
             imports
                 .iter()
@@ -1018,7 +1045,7 @@ pub(super) const LOCAL_PING_USER_B: Fixture = Fixture {
     leaf: "local-ping-user-b",
     nx: "test/local-ping-user-b",
 };
-/// A module that binds a key combination with `dk_shortcut_add`: a user of the shortcuts service file, no DSP section.
+/// A module that binds a declared shortcut with `dk_shortcuts_bind`: a user of the shortcuts service file, no DSP section.
 pub(super) const SHORTCUT_DEMO: Fixture = Fixture {
     leaf: "shortcut-demo",
     nx: "test/shortcut-demo",
@@ -2836,7 +2863,7 @@ fn a_card_without_the_fx_service_file_refuses_an_effect_naming_the_service() {
     }
 }
 
-/// The shortcuts seam: a module that calls `dk_shortcut_add` has a hard NEED on the service file, its builder import is an export of `shortcuts.dks`, the file owns the
+/// The shortcuts seam: a module that calls `dk_shortcuts_open` and `dk_shortcuts_bind` has a hard NEED on the service file, its imports are exports of `shortcuts.dks`, the file owns the
 /// SHORTCUT kind of the module's records and takes no firmware site (its key routine subscribes to `core/input`'s table, `input_keys_info`: the patchkit test `key_subscribers`). A card without the file refuses the module naming the service.
 #[test]
 fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
@@ -2901,16 +2928,19 @@ fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
                 dev.name
             );
             assert!(
-                l.exports.owned(name_hash("dk_shortcut_add")).is_some(),
-                "{}: dk_shortcut_add is no export of shortcuts.dks",
+                ["dk_shortcuts_open", "dk_shortcuts_bind"]
+                    .iter()
+                    .all(|n| l.exports.owned(name_hash(n)).is_some()),
+                "{}: dk_shortcuts_open or dk_shortcuts_bind is no export of shortcuts.dks",
                 dev.name
             );
             let listed: Vec<u32> = (0..keys.count(tag::EXPORTS))
                 .map(|i| keys.words(tag::EXPORTS, i).unwrap().0)
                 .collect();
-            // the export of the builder call and the resident query of the service's `Query` part, in hash order
+            // the exports of the open and bind calls and the resident query of the service's `Query` part, in hash order
             let mut want = [
-                name_hash("dk_shortcut_add"),
+                name_hash("dk_shortcuts_open"),
+                name_hash("dk_shortcuts_bind"),
                 name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY),
             ];
             want.sort();
@@ -2918,7 +2948,7 @@ fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
             assert!(
                 import_names(&packed(*dev, SHORTCUT_DEMO.leaf, "dkm", SHORTCUT_DEMO.nx))
                     .iter()
-                    .any(|n| n == "dk_shortcut_add"),
+                    .any(|n| n == "dk_shortcuts_bind"),
                 "{}",
                 dev.name
             );
@@ -2940,7 +2970,7 @@ fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
     }
 }
 
-/// The builder imports of a service (`provided = true` in sdk/sdk.toml): a module links them to the exports of the file that owns them.
+/// The builder imports of a service (`provided = true` in sdk/decl): a module links them to the exports of the file that owns them.
 fn builders_of(service: &str) -> Vec<&'static str> {
     dkrt_sdk::api::PROVIDED
         .iter()
@@ -2949,17 +2979,11 @@ fn builders_of(service: &str) -> Vec<&'static str> {
         .collect()
 }
 
-/// The fork's runtime-only exports of a service (`provided`, `internal = true` in sdk/sdk.toml: the machines file's `dk_machines_planned_ids` and
+/// The fork's runtime-only exports of a service (`provided`, `internal = true` in sdk/decl: the machines file's `dk_machines_planned_ids` and
 /// `dk_machines_id_taken`, the queries of the V2 instrument loader). They are in the file's export table, where the loader finds them by name
 /// (`package::instrument`), but in no module's import table, so `PROVIDED` leaves them out.
 fn internal_exports_of(service: &str) -> Vec<String> {
-    let text = String::from_utf8(read(
-        &repo().join("sdk/sdk.toml"),
-        "git checkout sdk/sdk.toml",
-    ))
-    .unwrap();
-    let sdk: toml::Table = text.parse().unwrap();
-    sdk["import"]
+    sdk_decl()["import"]
         .as_array()
         .unwrap()
         .iter()
@@ -3046,7 +3070,7 @@ fn the_builder_calls_of_a_module_resolve_to_the_exports_of_the_service_that_owns
     }
 }
 
-/// The SDK exports of a service file are its `provided` imports of sdk/sdk.toml, including the internal calls from `handlers::exports`.
+/// The SDK exports of a service file are its `provided` imports of sdk/decl, including the internal calls from `handlers::exports`.
 #[test]
 fn the_header_exports_of_a_service_file_are_its_provided_imports() {
     let _g = clean();
@@ -3062,10 +3086,7 @@ fn the_header_exports_of_a_service_file_are_its_provided_imports() {
                 .collect();
             let mut want: std::collections::BTreeSet<u32> =
                 builders_of(service).into_iter().map(name_hash).collect();
-            assert!(
-                !want.is_empty(),
-                "{service} provides nothing in sdk/sdk.toml"
-            );
+            assert!(!want.is_empty(), "{service} provides nothing in sdk/decl");
             // The loader sees internal imports in the file's EXPORTS too.
             want.extend(internal_exports_of(service).iter().map(|n| name_hash(n)));
             assert_eq!(
@@ -3491,7 +3512,7 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
             })
             .collect();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
-        for (s, declare) in &services {
+        for (s, declare) in services.iter().filter(|(s, _)| dev.packs(s.nx)) {
             // the packed file carries the hooks of both devices (with a device mask in the entry) and the slot fills of both (with a device mask in the flags): the loader drops the masks, the hooks the port file lists as absent and the slots of the other device
             let file = service_file(*dev, s.leaf, s.nx);
             let header = crate::package::collect::KeysCopy::from_bytes(&table_of(&file))
@@ -3807,15 +3828,10 @@ pub(super) unsafe fn swap_module(l: &mut Boot, k: usize, leaf: &str, mut bytes: 
     l.capture(k, &bytes);
 }
 
-/// The `since` of every import the runtime image serves (`[[import]]` of `sdk/sdk.toml` with a service and not `provided`: a service file's imports are needs of that service), packed major << 16 | minor << 8 | patch, and the runtime version that introduced the
+/// The `since` of every import the runtime image serves (`[[import]]` of `sdk/decl` with a service and not `provided`: a service file's imports are needs of that service), packed major << 16 | minor << 8 | patch, and the runtime version that introduced the
 /// x.y.0 of the runtime's MINOR (the least a packed module with a runtime fact needs), and the two versions that a service-local API and a resident query raise it to.
 fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 2]) {
-    let text = String::from_utf8(read(
-        &repo().join("sdk/sdk.toml"),
-        "git checkout sdk/sdk.toml",
-    ))
-    .unwrap();
-    let sdk: toml::Table = text.parse().unwrap();
+    let sdk = sdk_decl();
     let pack = |s: &str| {
         let v: Vec<u32> = s.split('.').map(|n| n.parse().unwrap()).collect();
         v[0] << 16 | v[1] << 8 | v[2]
@@ -3874,7 +3890,7 @@ fn runtime_word_problem(
 }
 
 /// The seam of `patchkit pack` and the runtime's version: every packed module of the fixtures carries the newest `since` of its runtime imports (0 for one that links
-/// none), and it is a version of the runtime's major and minor, so a drift between patchkit's `sdk/sdk.toml` and the runtime's `RUNTIME_VERSION` fails here and not as E_CONTRACT on a device.
+/// none), and it is a version of the runtime's major and minor, so a drift between patchkit's `sdk/decl` and the runtime's `RUNTIME_VERSION` fails here and not as E_CONTRACT on a device.
 #[test]
 fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_and_minor() {
     let (since, table, floors) = sdk_versions();
