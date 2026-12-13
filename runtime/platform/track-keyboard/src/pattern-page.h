@@ -1,4 +1,4 @@
-/* The pattern-level home of CHORDS. It shares the editor with the TRIG pages. */
+/* Pattern-level editors. PTN + KEYBOARD opens CHORDS, TRK + KEYBOARD opens SPLIT. */
 #ifndef DK_TK_PATTERN_PAGE_H
 #define DK_TK_PATTERN_PAGE_H
 

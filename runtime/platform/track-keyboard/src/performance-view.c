@@ -35,8 +35,7 @@ static void pattern_masks(const TkPerformance *p)
 
 static void select_tab(uint8_t tab, const TkPerformance *p)
 {
-    static const char *const titles[] = {"Strum style (1/3)", "Arp pattern (2/3)",
-                                         "Input 3/3 H=melody"};
+    static const char *const titles[] = {"Strum style (1/3)", "Arp pattern (2/3)", "Input (3/3)"};
     tk_trig_encoder_reset();
     editor.tab = tab;
     dk_fw_window_toast(dk_fw_window_ui_states(), "%s", titles[tab]);
@@ -109,7 +108,7 @@ static bool read_editor(TkPerformance *p)
 {
     if (!tk_trig_performance(editor.track, p, false))
         return false;
-    /* Pasting the chord track onto its lead destination produces a self route. */
+    /* Older patterns can still carry a LEAD route. Don't write a self route after a paste. */
     if (p->lead == editor.track + 1)
         p->lead = 0;
     return true;
@@ -205,19 +204,9 @@ static void input_turn(TkPerformance *p, uint8_t knob, int delta)
     case 1:
         p->zone = (uint8_t)tk_clamp(p->zone + delta, 0, 10);
         break;
-    case 2:
-        p->split = (uint8_t)tk_clamp(p->split + delta, TK_SPLIT_OFF, TK_SPLIT_CHORD);
-        break;
-    case 3:
-    case 8: {
-        /* Both lists omit the current track. Index zero means FROM off or LEAD self. */
-        int track = knob == 3 ? p->source : p->lead;
-        int index = track - (track > editor.track);
+    case 3: {
+        int index = p->source - (p->source > editor.track);
         index = tk_clamp(index + delta, 0, TK_TRACKS - 1);
-        if (knob == 8) {
-            p->lead = (uint8_t)(index + (index > editor.track));
-            break;
-        }
         /* Skip a descendant that would feed back into its own source,
          * so it cannot trap a slow turn of the encoder. */
         for (; index >= 0 && index < TK_TRACKS; index += delta > 0 ? 1 : -1) {
@@ -239,6 +228,8 @@ static void input_turn(TkPerformance *p, uint8_t knob, int delta)
     case 7:
         p->legato = delta > 0;
         break;
+    default:
+        return;
     }
     store(p);
 }
@@ -261,7 +252,7 @@ bool tk_perform_turn(uint8_t *view, uint8_t knob, int32_t delta)
     TkPerformance p;
     if (!delta || !read_editor(&p))
         return true;
-    if (knob == 8 && editor.tab != TK_TAB_INPUT)
+    if (knob == 8)
         select_tab((uint8_t)tk_clamp(editor.tab + delta, TK_TAB_STYLE, TK_TAB_INPUT), &p);
     else if (editor.tab == TK_TAB_STYLE)
         style_turn(&p, knob, delta);
@@ -388,7 +379,6 @@ void tk_perform_draw(uint8_t *b, uint8_t *font)
                                            "CASC", "WLTZ", "SKIP", "BLM",  "USER"};
     static const char *const actions[] = {"REST", "ROOT", "2ND",  "3RD",  "4TH", "TOP",
                                           "ALL",  "TIE",  "ADD2", "ADD3", "ADD4"};
-    static const char *const splits[] = {"OFF", "KEY", "CHRD"};
     static const char *const roles[] = {"ROOT", "LOW", "HIGH", "FULL", "UPPR", "5TH", "2ND", "3RD"};
     if (editor.confirming) {
         dk_fw_text_draw_box(b, font, 72, 32, 1, 0, 0, "%s", "REPLACE USER?");
@@ -399,8 +389,8 @@ void tk_perform_draw(uint8_t *b, uint8_t *font)
     TkParams params;
     if (!read_editor(&p) || !tk_trig_display(editor.track, &params))
         return;
-    if (editor.tab != TK_TAB_INPUT)
-        cell(b, font, 7, "PAGE", editor.tab == TK_TAB_STYLE ? "1/3" : "2/3", 0);
+    static const char *const pages[] = {"1/3", "2/3", "3/3"};
+    cell(b, font, 7, "PAGE", pages[editor.tab], 0);
     if (editor.tab == TK_TAB_STYLE) {
         draw_attack(b, &p, params.strum_ms);
         cell(b, font, 0, "STYL", styles[p.style], 0);
@@ -426,12 +416,10 @@ void tk_perform_draw(uint8_t *b, uint8_t *font)
         if (p.zone)
             *tk_trig_pitch_name(zone, (uint8_t)((p.zone - 1) * 12)) = 0;
         cell(b, font, 0, "ZONE", p.zone ? zone : "OFF", 0);
-        cell(b, font, 1, "SPLT", splits[p.split], 0);
         track_cell(b, font, 2, "FROM", p.source, "OFF");
         cell(b, font, 3, "ROLE", roles[p.role], 0);
         cell(b, font, 4, "OCT", NULL, p.transpose);
         cell(b, font, 5, "VEL", p.gain ? NULL : "INH", p.gain);
         cell(b, font, 6, "LGTO", p.legato ? "ON" : "OFF", 0);
-        track_cell(b, font, 7, "LEAD", p.lead, "SELF");
     }
 }

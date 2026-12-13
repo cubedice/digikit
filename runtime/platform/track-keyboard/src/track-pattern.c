@@ -8,7 +8,8 @@ enum {
     PROGRESSION_HEADER = 2,
     NET_VERSION = 6,
     NET_BYTES = 3,
-    PERFORMANCE_VERSION = 7
+    PERFORMANCE_VERSION = 7,
+    SPLIT_VERSION = 8
 };
 /* Twelve lock words, one for each control a step can lock. OCT has the word that was
  * kept for VCES and never used. */
@@ -477,10 +478,13 @@ static bool pattern_uses_progression(const TkPattern *pattern)
 size_t tk_pattern_encoded_size(const TkPattern *pattern)
 {
     uint16_t performance = performance_tracks(pattern);
-    size_t n = HEADER + ((performance || has_net_settings(pattern)) ? NET_BYTES : 0);
-    if (performance || pattern_uses_progression(pattern))
+    bool split = tk_split_used(&pattern->split);
+    size_t n = HEADER + (split ? TK_SPLIT_BYTES : 0);
+    if (split || performance || has_net_settings(pattern))
+        n += NET_BYTES;
+    if (split || performance || pattern_uses_progression(pattern))
         n += PROGRESSION_HEADER + pattern->chord_count * TK_PATTERN_CHORD_BYTES;
-    if (performance) {
+    if (split || performance) {
         n += 2;
         for (unsigned i = 0; i < TK_TRACKS; ++i)
             if (performance & (1u << i))
@@ -563,6 +567,40 @@ static void encode_chord(const TkPatternChord *chord, uint8_t *bytes)
         bytes[3 + i] = (uint8_t)(chord->voicing.intervals[i] + 127);
 }
 
+/* V8 inserts a single pattern-wide Split after the Net settings. The V7
+ * performance mask follows and can now be empty. Each row takes three bytes
+ * for mode/track, transpose/octave (both biased by three), and velocity. */
+static void encode_split(const TkSplitConfig *s, uint8_t *bytes)
+{
+    *bytes++ = (uint8_t)(s->enabled | s->link << 1 | s->record << 2);
+    *bytes++ = s->point;
+    for (unsigned i = 0; i < 2; ++i) {
+        const TkSplitRow *r = &s->row[i];
+        *bytes++ = (uint8_t)(r->mode << 4 | r->track);
+        *bytes++ = (uint8_t)((s->transpose[i] + 3) << 4 | (r->octave + 3));
+        *bytes++ = r->velocity;
+    }
+}
+
+static bool decode_split(TkSplitConfig *s, const uint8_t *bytes)
+{
+    uint8_t flags = *bytes++;
+    s->enabled = flags & 1;
+    s->link = (flags >> 1) & 1;
+    s->record = flags >> 2; /* Reserved high bits fail validation. */
+    s->point = *bytes++;
+    for (unsigned i = 0; i < 2; ++i) {
+        TkSplitRow *r = &s->row[i];
+        uint8_t route = *bytes++, pitch = *bytes++;
+        r->track = route & 15;
+        r->mode = route >> 4;
+        r->octave = (int8_t)((pitch & 15) - 3);
+        s->transpose[i] = (int8_t)((pitch >> 4) - 3);
+        r->velocity = *bytes++;
+    }
+    return tk_split_valid(s) && tk_split_used(s);
+}
+
 size_t tk_pattern_encode_into(const TkPattern *pattern, uint8_t *data, size_t capacity)
 {
     if (!data || capacity < HEADER)
@@ -577,7 +615,9 @@ size_t tk_pattern_encode_into(const TkPattern *pattern, uint8_t *data, size_t ca
                                                                 : 2;
     uint8_t chords = pattern->chord_count;
     uint16_t performance = performance_tracks(pattern);
-    bool net = performance || has_net_settings(pattern);
+    TkSplitConfig split = pattern->split;
+    bool use_split = tk_split_used(&split);
+    bool net = use_split || performance || has_net_settings(pattern);
     bool progression = net || chords || pattern_uses_progression(pattern);
     if (progression) {
         if (chords > TK_PATTERN_CHORDS || end - next < PROGRESSION_HEADER)
@@ -594,7 +634,13 @@ size_t tk_pattern_encode_into(const TkPattern *pattern, uint8_t *data, size_t ca
             *next++ = pattern->net.grid;
         }
     }
-    if (performance) {
+    if (use_split) {
+        if (end - next < TK_SPLIT_BYTES || !tk_split_valid(&split))
+            return 0;
+        encode_split(&split, next);
+        next += TK_SPLIT_BYTES;
+    }
+    if (use_split || performance) {
         if (end - next < 2)
             return 0;
         write16(next, performance);
@@ -655,7 +701,8 @@ size_t tk_pattern_encode_into(const TkPattern *pattern, uint8_t *data, size_t ca
         next += TK_PATTERN_CHORD_BYTES;
         previous = chord.step;
     }
-    data[4] = performance   ? PERFORMANCE_VERSION
+    data[4] = use_split     ? SPLIT_VERSION
+              : performance ? PERFORMANCE_VERSION
               : net         ? NET_VERSION
               : progression ? PROGRESSION_VERSION
                             : track_version;
@@ -766,7 +813,13 @@ bool tk_pattern_decode(TkPattern *pattern, const uint8_t *data, size_t size)
             return false;
         header += NET_BYTES;
     }
-    if (size < header || !version || version > PERFORMANCE_VERSION)
+    TkSplitConfig split = {0};
+    if (version == SPLIT_VERSION) {
+        if (size < header + TK_SPLIT_BYTES || !decode_split(&split, data + header))
+            return false;
+        header += TK_SPLIT_BYTES;
+    }
+    if (size < header || !version || version > SPLIT_VERSION)
         return false;
     unsigned count = read16(data + 6);
     unsigned seeds = legacy ? 0 : read16(data + SEED_COUNT);
@@ -789,8 +842,11 @@ bool tk_pattern_decode(TkPattern *pattern, const uint8_t *data, size_t size)
     const uint8_t *next = data + header;
     const uint8_t *first_performance = NULL;
     unsigned performance = 0;
-    if (version == PERFORMANCE_VERSION) {
-        if (size - expected < 2 || !(performance = read16(next)))
+    if (version >= PERFORMANCE_VERSION) {
+        if (size - expected < 2)
+            return false;
+        performance = read16(next);
+        if (!performance && version == PERFORMANCE_VERSION)
             return false;
         next += 2;
         first_performance = next;
@@ -865,6 +921,7 @@ bool tk_pattern_decode(TkPattern *pattern, const uint8_t *data, size_t size)
     for (unsigned i = 0; i < seeds; ++i)
         next = decode_seed(&pattern->seeds[i], next, first_chord);
     pattern->net = net;
+    pattern->split = split;
     pattern->chord_count = (uint8_t)chords;
     for (unsigned i = 0; i < chords; ++i, next += TK_PATTERN_CHORD_BYTES)
         decode_chord(&pattern->chords[i], next);

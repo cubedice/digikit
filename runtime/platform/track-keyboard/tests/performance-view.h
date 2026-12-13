@@ -83,10 +83,10 @@ static void test_performance_view(void)
 
     /* Input routing skips this track in the source picker in both directions. */
     assert(key(KEY_RIGHT, 1) && key(KEY_RIGHT, 16));
-    assert(!strcmp(last_toast, "Input 3/3 H=melody"));
+    assert(!strcmp(last_toast, "Input (3/3)"));
     assert(!tk_perform_pad(0) && tk_perform_led(LED_TRIG) == -1);
     assert(turn(1, 24) && turn(2, 8) && turn(3, 4));
-    assert(saved_performance.zone == 6 && saved_performance.split == TK_SPLIT_CHORD);
+    assert(saved_performance.zone == 6 && saved_performance.split == TK_SPLIT_OFF);
     assert(saved_performance.source == 2);
     assert(turn(4, 12) && turn(5, -8) && turn(6, 62) && turn(7, 4));
     tk_trig_draw(view, bitmap);
@@ -98,25 +98,18 @@ static void test_performance_view(void)
     assert(turn(3, 4) && saved_performance.source == 3);
     assert(turn(3, -4) && !saved_performance.source);
     invalid_parent = 0;
-    /* H routes melody on INPUT. Self replaces T01, leaving T02 as the first turn.
-     * The press still navigates and turning H on the other tabs still selects pages. */
-    saved_performance.lead = 1; /* A track pasted onto its own melody destination. */
+    /* Split belongs to the pattern. H selects pages consistently on all three tabs. */
+    saved_performance.lead = 2;
     tk_trig_draw(view, bitmap);
-    assert(!strcmp(labels[0][7], "LEAD") && !strcmp(labels[1][7], "SELF"));
-    assert(turn(8, -4) && !saved_performance.lead);
-    assert(turn(8, 2) && !saved_performance.lead);
-    assert(turn(8, 2) && saved_performance.lead == 2);
-    assert(turn(8, 64) && saved_performance.lead == 16);
-    tk_trig_draw(view, bitmap);
-    assert(!strcmp(labels[1][7], "T16") && !strcmp(labels[1][2], "OFF"));
+    assert(!labels[0][1][0] && !labels[1][1][0]);
+    assert(!strcmp(labels[0][7], "PAGE") && !strcmp(labels[1][7], "3/3"));
+    assert(turn(8, -4) && tk_perform_pad(8));
+    assert(turn(8, 4) && !tk_perform_pad(8) && saved_performance.lead == 2);
     assert(key(48, 1) && key(48, 16));
     tk_trig_draw(view, bitmap);
     assert(!strcmp(labels[0][7], "PAGE") && !strcmp(labels[1][7], "1/3"));
     assert(turn(8, 4) && tk_perform_pad(8));
     assert(turn(8, 4) && !tk_perform_pad(8));
-    assert(saved_performance.lead == 16 && saved_performance.split == TK_SPLIT_CHORD);
-    assert(turn(8, -56) && saved_performance.lead == 2);
-    assert(turn(8, -4) && !saved_performance.lead);
     assert(key(KEY_LEFT, 1) && key(KEY_LEFT, 16) && tk_perform_pad(8));
     /* A hidden or retired TRIG view cannot own any key or light. */
     view[0x30] = 1;
@@ -126,13 +119,11 @@ static void test_performance_view(void)
     assert(!tk_perform_pad(5) && !tk_perform_turn(view, 5, 4));
     assert(!tk_perform_key(view, KEY_RIGHT, 1));
 
-    /* T08 as the destination of a paste starts at SELF. Cross the gap in both directions. */
+    /* An old LEAD route cannot become a self route on a paste. */
     selected_track = 7;
     saved_performance.lead = 8;
     tk_perform_open(view, selected_track, KEYS_PAGE, TK_TAB_INPUT);
-    assert(tk_perform_turn(view, 8, 28) && saved_performance.lead == 7);
-    assert(tk_perform_turn(view, 8, 4) && saved_performance.lead == 9);
-    assert(tk_perform_turn(view, 8, -4) && saved_performance.lead == 7);
+    assert(tk_perform_turn(view, 6, 1) && !saved_performance.lead);
     tk_perform_close();
     selected_track = 0;
 }

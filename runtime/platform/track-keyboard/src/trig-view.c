@@ -3,6 +3,7 @@
 #include "track-native.h"
 #include "progression-view.h"
 #include "pattern-page.h"
+#include "split-view.h"
 #include "performance-view.h"
 #include "trig-view.h"
 
@@ -947,6 +948,10 @@ void tk_trig_refresh_keys(void)
 {
     if (tk_pattern_page_pending)
         tk_pattern_page_open();
+    if (tk_split_visible()) {
+        tk_split_view_poll();
+        return;
+    }
     if (tk_prog_view_is_open()) {
         if ((++chord_poll & 7u) == 0)
             tk_prog_view_poll();

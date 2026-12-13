@@ -20,6 +20,14 @@ typedef enum {
  * are paired by track, pitch and admission order before storing an extension.
  */
 uint32_t tk_capture_midi_mode(void);
+/* Step entry reads one shared cursor on the selected track. Live recording
+ * resolves each destination's own placement. Advance once on final release. */
+bool tk_split_grid(uint8_t track, bool step, TkCaptureGrid *grid);
+void tk_split_advance(uint8_t track, uint8_t step);
+/* A nonzero duration finalizes LEN. With zero ticks, velocity creates the
+ * native trig or, when zero, withdraws it if the attachment failed. */
+bool tk_split_native(uint8_t track, TkCaptureGrid grid, uint8_t pitch, uint8_t velocity,
+                     uint64_t ticks);
 bool tk_capture_input(uint8_t track, uint8_t source, uint8_t channel, uint32_t id, uint8_t pitch,
                       uint8_t velocity, bool step_record);
 bool tk_capture_input_at(uint8_t track, uint8_t source, uint8_t channel, uint32_t id, uint8_t pitch,

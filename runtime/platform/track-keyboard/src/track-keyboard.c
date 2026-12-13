@@ -62,9 +62,14 @@ static void start_event(TkState *s, TkVoice *voice, TkNoteEvent event)
 static bool live_input(const TkState *s);
 static const TkKey *chord_root(const TkState *s, bool live);
 
+static bool row_key(const TkKey *key)
+{
+    return key && key->source == TK_PANEL && key->channel == TK_SPLIT_CHANNEL;
+}
+
 static bool split_chord(const TkState *s, bool live, const TkKey *root)
 {
-    return live ? s->params.chord == TK_CHORD_BUILD && root && !root->tone
+    return live ? s->params.chord == TK_CHORD_BUILD && root && !root->tone && !row_key(root)
                 : (s->seed.change_count || s->seed.previous_step || s->seed.next_step) &&
                       s->params.chord == TK_CHORD_USER;
 }
@@ -168,9 +173,13 @@ static bool split_keyboard(const TkState *s)
  * the melody can play alongside the root, without changing its chord or arp. */
 static const TkKey *chord_root(const TkState *s, bool live)
 {
-    if (s->params.chord != TK_CHORD_PLAY)
+    if (live || s->params.chord != TK_CHORD_PLAY)
         for (uint8_t i = s->key_count; i > 0; --i) {
             const TkKey *key = &s->keys[i - 1u];
+            if (live && row_key(key) && (!key->stolen || s->params.arp))
+                return key;
+            if (s->params.chord == TK_CHORD_PLAY)
+                continue;
             if (live && key->tone && split_keyboard(s))
                 continue;
             if (selected(*key, live) && (!key->tone || !key->stolen || s->params.arp))
@@ -464,14 +473,15 @@ static uint8_t chord(const TkState *s, TkKey root, bool direct, TkPitch *notes)
     uint8_t n = 0;
     TkRecipe built;
     const TkRecipe *recipe = &s->user;
-    if (s->params.chord == TK_CHORD_BUILD) {
-        uint8_t limit =
-            direct ? build_direct_limit(s, root.source == TK_SEQUENCER) : TK_BUILD_NOTES;
+    if (row_key(&root) || s->params.chord == TK_CHORD_BUILD) {
+        uint8_t limit = direct
+                            ? build_direct_limit(s, root.source == TK_SEQUENCER || row_key(&root))
+                            : TK_BUILD_NOTES;
         built = root.memory.count ? tk_memory_chord(&root.memory, root.pitch, limit)
                                   : tk_build_chord(root.build, root.pitch, limit);
         recipe = &built;
     }
-    if (s->params.chord == TK_CHORD_USER || s->params.chord == TK_CHORD_BUILD) {
+    if (row_key(&root) || s->params.chord == TK_CHORD_USER || s->params.chord == TK_CHORD_BUILD) {
         for (uint8_t i = 0; i < recipe->count; ++i) {
             TkRecipeNote note = recipe->notes[i];
             append(notes, &n, TK_NOTES, root.pitch + note.interval,
@@ -657,7 +667,8 @@ static void rebuild_output(TkState *s, bool restart, bool revoice)
 {
     bool live = live_input(s);
     const TkKey *root = chord_root(s, live);
-    bool play = s->params.chord == TK_CHORD_PLAY || (root && root->tone);
+    bool row = row_key(root);
+    bool play = (!row && s->params.chord == TK_CHORD_PLAY) || (root && root->tone);
     bool split = split_chord(s, live, root);
     bool live_build = live && split;
     TkPitch notes[TK_NOTES];
@@ -666,14 +677,14 @@ static void rebuild_output(TkState *s, bool restart, bool revoice)
     if (live_build && s->params.arp)
         remember_build(s, notes, n);
     n = 0;
-    if (s->params.poly && (!s->params.arp || s->blend))
+    if ((s->params.poly && (!s->params.arp || s->blend)) || (row && !s->params.arp && !play))
         n = input(s, root, live, true, notes);
     else if (live && !s->params.arp) {
         /* A stock mono track can play the other row without enabling POLY
          * on its own keyboard or changing how the sequencer plays it. */
         for (unsigned i = s->key_count; i; --i) {
             const TkKey *k = &s->keys[i - 1];
-            if (k->source == TK_PANEL && k->channel == TK_LEAD_CHANNEL) {
+            if (row_key(k) || (k->source == TK_PANEL && k->channel == TK_LEAD_CHANNEL)) {
                 append(notes, &n, 1, k->pitch, k->velocity, k->glide_ticket);
                 play = true;
                 break;
@@ -720,7 +731,7 @@ static void rebuild_output(TkState *s, bool restart, bool revoice)
         n = limit;
     }
     uint8_t free_notes = 0;
-    if (live && split_keyboard(s) && (s->params.poly || s->params.arp))
+    if (live && !row && split_keyboard(s) && (s->params.poly || s->params.arp))
         free_notes = add_melody(s, notes, &n, limit);
     if (!play && s->params.strum_ms && s->performance.style && n > free_notes) {
         uint8_t count =
@@ -807,7 +818,7 @@ void tk_revoice_build(TkState *s)
     bool changed = false;
     for (uint8_t i = 0; i < s->key_count; ++i) {
         TkKey *key = &s->keys[i];
-        if (key->source == TK_SEQUENCER || key->tone)
+        if (key->source == TK_SEQUENCER || key->tone || row_key(key))
             continue;
         TkBuild build = s->memory.count ? s->build
                                         : tk_resolve_build(s->build, key->pitch, tk_build_limit(s),
@@ -839,7 +850,7 @@ void tk_revoice_window(TkState *s, uint16_t pitch_classes)
     bool changed = false;
     for (uint8_t i = 0; i < s->key_count; ++i) {
         TkKey *key = &s->keys[i];
-        if (key->source == TK_SEQUENCER || key->tone)
+        if (key->source == TK_SEQUENCER || key->tone || row_key(key))
             continue;
         TkChordMemory memory = tk_window_memory(pitch_classes, key->pitch);
         if (!tk_bytes_equal(&key->memory, &memory, sizeof memory)) {
@@ -857,7 +868,7 @@ void tk_revoice_progression(TkState *s, uint8_t tonic, const TkChordMemory *memo
     bool changed = false;
     for (uint8_t i = 0; i < s->key_count; ++i) {
         TkKey *key = &s->keys[i];
-        if (key->source == TK_SEQUENCER || key->tone)
+        if (key->source == TK_SEQUENCER || key->tone || row_key(key))
             continue;
         uint8_t pitch = key->pitch;
         if (tonic < 12) {
@@ -1092,7 +1103,8 @@ bool tk_press(TkState *s, uint8_t source, uint8_t channel, uint32_t id, int pitc
 }
 
 static bool press_gesture(TkState *s, uint8_t source, uint8_t channel, uint32_t id, int pitch,
-                          int velocity, uint8_t ticket, int8_t retrig_rate, bool tone)
+                          int velocity, uint8_t ticket, int8_t retrig_rate, bool tone,
+                          const TkChordMemory *row)
 {
     if (source >= TK_SEQUENCER || channel > 15 || pitch < 0 || pitch > 127 || velocity < 1 ||
         velocity > 127)
@@ -1130,7 +1142,7 @@ static bool press_gesture(TkState *s, uint8_t source, uint8_t channel, uint32_t 
             !tone && s->params.chord == TK_CHORD_BUILD && !s->memory.count
                 ? tk_resolve_build(s->build, (uint8_t)pitch, tk_build_limit(s), &s->build_reference)
                 : s->build,
-        .memory = s->memory,
+        .memory = row ? *row : s->memory,
     };
     rebuild(s, !live);
     return true;
@@ -1139,13 +1151,23 @@ static bool press_gesture(TkState *s, uint8_t source, uint8_t channel, uint32_t 
 bool tk_press_gesture(TkState *s, uint8_t source, uint8_t channel, uint32_t id, int pitch,
                       int velocity, uint8_t ticket, int8_t retrig_rate)
 {
-    return press_gesture(s, source, channel, id, pitch, velocity, ticket, retrig_rate, false);
+    return press_gesture(s, source, channel, id, pitch, velocity, ticket, retrig_rate, false, NULL);
 }
 
 bool tk_press_tone(TkState *s, uint8_t source, uint8_t channel, uint32_t id, int pitch,
                    int velocity, uint8_t ticket, int8_t retrig_rate)
 {
-    return press_gesture(s, source, channel, id, pitch, velocity, ticket, retrig_rate, true);
+    return press_gesture(s, source, channel, id, pitch, velocity, ticket, retrig_rate, true, NULL);
+}
+
+/* The row resolves harmony once per press. Releasing a newer root restores
+ * the previous voicing, even if the destination normally plays single notes. */
+bool tk_press_row(TkState *s, uint32_t id, uint8_t pitch, uint8_t velocity,
+                  const TkChordMemory *chord)
+{
+    return chord && tk_valid_memory(chord) &&
+           press_gesture(s, TK_PANEL, TK_SPLIT_CHANNEL, id, pitch, velocity, 0, -1, !chord->count,
+                         chord);
 }
 
 void tk_release(TkState *s, uint8_t source, uint8_t channel, uint32_t id)

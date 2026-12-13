@@ -1,6 +1,7 @@
 #include "progression-view.h"
 #include "progression-draw.h"
 #include "pattern-page.h"
+#include "split-view.h"
 #include "tonnetz.h"
 #include "track-service.h"
 #include "trig-view.h"
@@ -72,6 +73,7 @@ static void progression_close(void)
 void tk_prog_view_reset(void)
 {
     tk_pattern_page_pending = false;
+    tk_split_view_close();
     progression_close();
     progression.step = 0;
 }
@@ -368,6 +370,8 @@ bool tk_prog_view_pad(uint8_t index)
 {
     if ((index == 17 || progression.track < TK_TRACKS) && tk_pattern_page_selecting())
         return index == 17 && tk_pattern_page_shortcut();
+    if (tk_split_view_pad(index))
+        return true;
     uint8_t track = tk_prog_view_track();
     if (track >= TK_TRACKS)
         return false;
@@ -410,6 +414,9 @@ bool tk_prog_view_pad(uint8_t index)
 
 int tk_prog_view_led(uint32_t logical)
 {
+    int split = tk_split_view_led(logical);
+    if (split >= 0)
+        return split;
     if (logical < LED_TRIG || logical >= LED_PAGE + TK_STEPS / 16u ||
         tk_prog_view_track() >= TK_TRACKS || tk_pattern_page_selecting())
         return -1;

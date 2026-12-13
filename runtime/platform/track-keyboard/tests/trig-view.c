@@ -1,5 +1,6 @@
 #include "../src/progression-view.h"
 #include "../src/pattern-page.h"
+#include "../src/split-view.h"
 #include "../src/tonnetz.h"
 #include "../src/track-native.h"
 #include "../src/track-service.h"
@@ -50,24 +51,34 @@ static uint16_t held_pitches, sounding_pitches;
 static bool keyboard_drawn, narrow_keyboard_drawn, audio_retrig;
 static char last_toast[32];
 static uint8_t selected_track;
-static bool panel_open, pattern_down;
+static bool panel_open, pattern_down, track_down, split_requested;
+static char split_title[24], split_page[8];
 bool tk_pattern_page_pending;
 
 bool tk_pattern_page_shortcut(void)
 {
-    tk_pattern_page_pending = pattern_down;
-    return pattern_down;
+    split_requested = track_down;
+    tk_pattern_page_pending = pattern_down != track_down;
+    return tk_pattern_page_pending;
 }
 
 void tk_pattern_page_open(void)
 {
+    if (split_requested && track_down)
+        return;
     tk_pattern_page_pending = false;
     if (panel_open) {
-        tk_prog_view_dismiss();
+        if (tk_split_visible())
+            tk_split_view_close();
+        else
+            tk_prog_view_dismiss();
         return;
     }
     panel_open = true;
-    tk_prog_view_open(view, selected_track, TK_PATTERN_PAGE, false);
+    if (split_requested)
+        tk_split_view_open(view);
+    else
+        tk_prog_view_open(view, selected_track, TK_PATTERN_PAGE, false);
 }
 
 void tk_pattern_page_close(void)
@@ -87,7 +98,7 @@ uint8_t tk_pattern_page_track(void)
 
 bool tk_pattern_page_selecting(void)
 {
-    return pattern_down;
+    return pattern_down || track_down;
 }
 static uint8_t stock_octaves[TK_TRACKS] = {5, 3};
 static bool stock_fold;
@@ -364,6 +375,24 @@ void dk_fw_draw_invert_rect(uint8_t *b, int32_t x0, int32_t y0, int32_t x1, int3
 int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_t align,
                             int32_t flags, const char *prefix, const char *fmt, ...)
 {
+    if (tk_split_visible()) {
+        assert(b == bitmap && x >= 0 && x <= 127 && y >= 0 && y <= 57);
+        if (x == 80 && y == 7)
+            return 0;
+        va_list args;
+        va_start(args, fmt);
+        if (y == 57 && x == 64)
+            vsnprintf(split_title, sizeof split_title, fmt, args);
+        else if (y == 57 && x == 126)
+            vsnprintf(split_page, sizeof split_page, fmt, args);
+        else {
+            assert(align == 1 && x % 32 == 16 && (y == 0 || y == 13 || y == 27 || y == 40));
+            unsigned i = (unsigned)x / 32 + (y < 27 ? 4 : 0);
+            vsnprintf(labels[y == 13 || y == 40][i], sizeof labels[0][0], fmt, args);
+        }
+        va_end(args);
+        return 0;
+    }
     assert(b == bitmap && x >= 23 && y >= 0 && x < 122 && y <= 52);
     if (tk_chord_view_track() == selected_track) {
         char *text = NULL;
@@ -1407,6 +1436,7 @@ static void following_tracks_have_their_octave(void)
 }
 
 #include "performance-view.h"
+#include "split-view.h"
 
 int main(void)
 {
@@ -1561,5 +1591,6 @@ int main(void)
     net_settings_and_keep_review();
     pattern_page_keeps_the_draft_between_sounds();
     test_performance_view();
+    test_split_view();
     return 0;
 }

@@ -1,5 +1,7 @@
 #include "../../instrument-play/src/cf/glide.h"
 #include "track-service.h"
+#include "split-play.h"
+#include "track-midi.h"
 #include "track-net.h"
 #include "live-chord.h"
 #include "track-capture.h"
@@ -2026,6 +2028,49 @@ bool tk_trig_display(uint8_t track, TkParams *out)
         return false;
     *out = track_settings(track).params;
     return true;
+}
+
+bool tk_split_settings(TkSplitConfig *config, bool write)
+{
+    if (!config || !editing)
+        return false;
+    if (!write) {
+        *config = editing->split;
+        if (!tk_split_used(config)) {
+            uint8_t track = 0;
+#ifdef __m68k__
+            track = tk_midi_selected_track();
+#endif
+            *config = tk_split_defaults(track < TK_TRACKS ? track : 0);
+        }
+        return true;
+    }
+    if (!tk_split_valid(config))
+        return false;
+    TkPattern *p = edit_for_write();
+    if (!p)
+        return false;
+    p->split = *config;
+    edit_dirty();
+    return true;
+}
+
+bool tk_split_sound(uint8_t track, uint32_t id, uint8_t pitch, uint8_t velocity,
+                    const TkChordMemory *chord)
+{
+    if (track >= TK_TRACKS || !available(track))
+        return false;
+    TkTrack *t = &tracks[track];
+    if (t->following)
+        configure_live(t);
+    live_priority(t, true);
+    bool played = tk_press_row(&t->live, id, pitch, velocity, chord);
+    if (played && t->backend.live_native)
+        sync_live_shadow(t);
+    live_priority(t, t->live.key_count != 0);
+    if (played && chord->count)
+        follow_changes(t);
+    return played;
 }
 
 bool tk_trig_performance(uint8_t track, TkPerformance *p, bool write)

@@ -60,7 +60,7 @@ enum TkVoicing { TK_VOICE_CLOSE, TK_VOICE_OPEN, TK_VOICE_INV1, TK_VOICE_INV2, TK
 enum TkLane { TK_DIRECT, TK_ARP };
 enum TkSource { TK_PANEL, TK_USB, TK_DIN, TK_SEQUENCER };
 /* Virtual panel input kept separate from local keys, followers and previews. */
-enum { TK_LEAD_CHANNEL = 13 };
+enum { TK_SPLIT_CHANNEL = 12, TK_LEAD_CHANNEL = 13 };
 
 enum TkBuildType { TK_BUILD_AUTO, TK_BUILD_DIM, TK_BUILD_MIN, TK_BUILD_MAJ, TK_BUILD_SUS };
 enum TkBuildExtension {
@@ -304,6 +304,8 @@ static inline uint8_t tk_recipe_type(const TkRecipe *chord)
 /* BUILD settings are read only at note-on. A held root keeps its voicing. */
 void tk_set_build(TkState *state, TkBuild build);
 void tk_set_memory(TkState *state, const TkChordMemory *memory);
+bool tk_press_row(TkState *s, uint32_t id, uint8_t pitch, uint8_t velocity,
+                  const TkChordMemory *chord);
 /* Apply the current builder settings to held live roots. Sequencer seeds keep their snapshot. */
 void tk_revoice_build(TkState *state);
 /* Move held full chords to the next pattern chord without retuning folded notes.

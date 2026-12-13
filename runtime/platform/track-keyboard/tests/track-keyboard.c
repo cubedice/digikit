@@ -2683,6 +2683,7 @@ static void roots_and_tones_follow_shared_harmony(void)
 #include "performance-storage.h"
 #include "performance-engine.h"
 #include "performance-live.h"
+#include "split-play.h"
 
 int main(void)
 {
@@ -2746,4 +2747,5 @@ int main(void)
     split_failure_preserves_take(TK_STEPS); /* The attachment table filled during the split. */
     test_live_performance();
     test_split_tracks();
+    test_pattern_split();
 }

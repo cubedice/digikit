@@ -6,8 +6,16 @@
     .globl tk_image
 tk_image:
     .long 0x544b5331
-    .long 24
-    .long 148
+    .long 25
+    .long 156
+    .long tk_midi_init
+    .long tk_midi_poll
+    .long tk_midi_reset
+    .long tk_midi_cancel_track
+    .long tk_split_pad
+    .long tk_split_led
+    .long tk_split_cancel
+    .long tk_press_row
     .long tk_defaults
     .long tk_track_defaults
     .long tk_rate_division

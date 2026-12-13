@@ -2,6 +2,7 @@
 #define DK_TRACK_SERVICE_H
 
 #include "track-config.h"
+#include "split.h"
 
 /* Backend registration and event dispatch belong to one firmware task. MIDI and
  * sequencer interrupt adapters enqueue inputs for that task before calling it.
@@ -32,10 +33,11 @@ typedef struct {
 #define TK_PATTERN_HEADER 16
 #define TK_PATTERN_CHORDS 16
 #define TK_PATTERN_CHORD_BYTES (3 + TK_BUILD_NOTES)
+#define TK_SPLIT_BYTES 8
 #define TK_PATTERN_BYTES                                                                           \
     (TK_PATTERN_HEADER + TK_TRACKS * TK_CONFIG_BYTES + TK_LOCKED_STEPS * 64 +                      \
      TK_RECORDED_STEPS * (3 + TK_NOTES * 17) + 5 + TK_PATTERN_CHORDS * TK_PATTERN_CHORD_BYTES +    \
-     TK_PERFORMANCE_BYTES)
+     TK_PERFORMANCE_BYTES + TK_SPLIT_BYTES)
 typedef struct {
     uint16_t index; /* track * TK_STEPS + step + 1. Zero is unused. */
     TkStepLocks locks;
@@ -86,6 +88,7 @@ typedef struct {
     uint8_t chord_count;
     TkPatternChord chords[TK_PATTERN_CHORDS]; /* Ordered by zero-based pattern step. */
     TkNetConfig net;
+    TkSplitConfig split;
 } TkPattern;
 
 typedef struct {

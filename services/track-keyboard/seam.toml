@@ -8,7 +8,7 @@
 # firmware runs stock: no ARP or KEYS page, no track keyboard, the stock step edits, MIDI routes and sequencer records.
 # Changing the order or the count changes the layout: bump `version`.
 # Match the shared CpPreset Sound and track-keyboard layout.
-version = 24
+version = 25
 
 [output]
 service_file = "services/track-keyboard.dks"
@@ -37,7 +37,6 @@ entries = [
     ["tk_fw_seq_audio_due", "zero"],
     ["tk_fw_seq_midi_due", "zero"],
     ["tk_fw_capture_native_live", "rts"],
-    ["tk_midi_native_action", "zero"],
     ["tk_midi_routed_note", "rts"],
     ["tk_pool_fw_block_note", "zero"],
     # core/keyboard-panel (the KEYBOARD view), core/midi-events (the channel router) and core/fxview (the TRIG picker): 0 is
@@ -53,7 +52,6 @@ entries = [
     ["tk_capture_panel_press", "rts"],
     ["tk_capture_panel_release", "rts"],
     ["tk_capture_note_list_commit", "rts"],
-    ["tk_midi_channel_message", "zero"],
     ["tk_picker_key", "zero"],
     ["tk_picker_led", "minus1"],
     ["tk_panel_play_on", "zero"],
@@ -94,6 +92,33 @@ entries = [
     ["tk_trig_progression_edit", "minus1"],
     ["tk_trig_net", "zero"],
     ["tk_trig_performance", "zero"],
+    # The MIDI router and Split performance keys live with the panel in the image.
+    ["tk_midi_selected_track", "minus1"],
+    ["tk_midi_notes_enabled", "zero"],
+    ["tk_midi_receive_ports", "zero"],
+    ["tk_midi_route", "zero"],
+    ["tk_runtime_learn_mask", "zero"],
+    ["tk_runtime_edit_mask", "zero"],
+    ["tk_runtime_learn_note", "zero"],
+    ["tk_runtime_edit_note", "zero"],
+    ["tk_runtime_midi_busy", "rts"],
+    ["tk_capture_input_at", "zero"],
+    ["tk_capture_shape_changed", "rts"],
+    ["tk_capture_midi_mode", "zero"],
+    ["tk_service_clear_source", "rts"],
+    ["tk_service_enabled", "zero"],
+    ["tk_service_selector", "zero"],
+    ["tk_service_select_key", "zero"],
+    ["tk_service_press", "zero"],
+    ["tk_service_play_press", "zero"],
+    ["tk_service_release", "rts"],
+    ["tk_service_pedal", "rts"],
+    ["tk_canopy_controller", "zero"],
+    ["tk_split_settings", "zero"],
+    ["tk_split_sound", "zero"],
+    ["tk_split_grid", "zero"],
+    ["tk_split_native", "zero"],
+    ["tk_split_advance", "rts"],
 ]
 
 # The image table `tk_image` of core/track-keyboard (its [[info]]): what the service takes from the image. The service copies it at
@@ -108,6 +133,8 @@ magic = 0x544b5331 # "TKS1"
 # chord and arpeggiator engine (track-keyboard.c: it calls nothing of the service, and in the image its code and relocations stay
 # out of the service file, which the runtime's staging buffer limits)
 functions = [
+    "tk_midi_init", "tk_midi_poll", "tk_midi_reset", "tk_midi_cancel_track",
+    "tk_split_pad", "tk_split_led", "tk_split_cancel", "tk_press_row",
     "tk_defaults", "tk_track_defaults", "tk_rate_division", "tk_valid", "tk_valid_recipe", "tk_seed_valid", "tk_pattern_seed",
     "tk_get_control", "tk_set_control", "tk_assign_helpers", "tk_set_lock", "tk_clear_lock", "tk_resolve_step",
     "tk_pattern_attach_batch", "tk_pattern_has_track", "tk_pattern_step_attachment",

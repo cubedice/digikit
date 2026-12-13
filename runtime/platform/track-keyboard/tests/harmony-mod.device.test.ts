@@ -100,17 +100,18 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       const keyboardMode = (await cf(project + 0x40)) + 0x38;
       const selectedPattern = await cf(0x4316501c);
       const tune = await soundParam(0, 25);
-      const open = async () => {
-        await hold('PTN', 'KEYBOARD');
+      const open = async (modifier: 'PTN' | 'TRK' = 'PTN') => {
+        const expected = modifier === 'PTN' ? 'PatternChords' : 'KeyboardSplit';
+        await hold(modifier, 'KEYBOARD');
         await pollEmulated(
           session,
           async () => {
             const [top] = await stack();
             if (!top?.opaque) return '';
-            return Buffer.from(await viewMemory(await cf(top.view + 0x28), 13)).toString('ascii');
+            return Buffer.from(await viewMemory(await cf(top.view + 0x28), expected.length)).toString('ascii');
           },
-          (name) => name === 'PatternChords',
-          { emulatedMs: 2000, message: 'PTN + KEYBOARD opens Pattern Chords' },
+          (name) => name === expected,
+          { emulatedMs: 2000, message: `${modifier} + KEYBOARD opens ${expected}` },
         );
       };
       const backOnSrc = () =>
@@ -123,7 +124,7 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
           session,
           async () => Buffer.from((await session.leds()).leds, 'hex')[24 + pad],
           (led) => led === value,
-          { emulatedMs: 2000, message: `CHORDS lights TRIG ${pad} with ${value}` },
+          { emulatedMs: 2000, message: `keyboard editor lights TRIG ${pad} with ${value}` },
         );
       const pixels = async () => Buffer.from((await session.client.framebufferGet({ data: true })).data_b64!, 'base64');
       // Include the octave, chord name and step. Exclude encoder captions, which
@@ -280,10 +281,34 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await turn(1, 24);
       await chord(62, [62, 65, 69], 'C4 zone roots still play the chord');
       await chord(74, [74], 'C5 melody bypasses chord expansion');
-      // T02 is a MIDI chord track. Turn H to T01, a stock sample track.
-      // Verify the separate audio voice and the MIDI wire while holding both.
-      await turn(8, 4);
-      await turn(2, 8); // CHRD
+      await turn(1, -24); // ZONE off. Only the pattern split should route the next notes.
+      await tap('NO');
+
+      // T02 is a MIDI chord track. Put T01, a stock sample track, on the
+      // upper row. The shortcut leaves the stock keyboard and track alone.
+      await open('TRK');
+      await tap('PUSH A');
+      await light(3, 0x71);
+      await tap('TRIG 1');
+      await tap('YES');
+      await light(1, 0x72);
+      await light(9, 0x41);
+      await hold('TRK', 'TRIG 1');
+      await tap('PUSH E');
+      await light(2, 0x71);
+      await tap('TRIG 2');
+      await hold('TRK', 'TRIG 2');
+      await light(9, 0x41);
+      await snapshot('split-rows');
+      await tap('RIGHT');
+      await tap('PUSH A');
+      await outgoing();
+      await root(70, true);
+      await root(70, false);
+      await snapshot('split-midi');
+      expect(await outgoing(), 'MIDI learn consumes the note').toEqual([]);
+      await hold('TRK', 'KEYBOARD');
+      expect(await cf(keyboardMode), 'toggling Split leaves native KEYBOARD off').toBe(0);
       const lead = async (down: boolean) =>
         pollEmulated(
           session,
@@ -292,16 +317,15 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
           { emulatedMs: 2000, message: 'T01 lead ' + (down ? 'starts' : 'ends') },
         );
       await chord(62, [62, 65, 69], 'T02 holds D minor under an independent T01 lead', async () => {
-        await root(74, true);
+        await root(70, true); // The learned split point itself belongs to the upper row.
         try {
           await lead(true);
         } finally {
-          await root(74, false);
+          await root(70, false);
         }
         await lead(false);
         expect(await outgoing(), 'the melody never doubles onto the MIDI chord track').toEqual([]);
       });
-      await tap('NO');
       await tap('KEYBOARD');
       await outgoing();
       await edge('TRIG 13', true);
@@ -329,11 +353,8 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
         await edge('TRIG 13', false);
         await tap('KEYBOARD');
       }
-      await tap('PUSH D');
-      await tap('LEFT');
-      await turn(8, -4);
-      await turn(2, -8);
-      await turn(1, -24);
+      await open('TRK');
+      await tap('YES'); // Split off, preserving both row assignments.
       await tap('NO');
       const settings = async () => {
         const pattern = await cf(sym('pattern_slots'));
@@ -501,7 +522,6 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await snapshot('performance-pattern');
       await tap('RIGHT');
       await turn(1, 24); // MIDI chord zone C4.
-      await turn(2, 8); // Panel split, chord tones.
       await snapshot('performance-input');
       await tap('RIGHT');
       await turn(1, 12); // SLOP.
@@ -526,7 +546,79 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
         emulatedMs: 2000,
         message: 'changing patterns closes the old pattern editor',
       });
-      await session.expectNoFault('track keyboard harmony modulation');
+      // A02 can contain factory trigs. Start with three clear lanes on
+      // the emulator card and leave the third in focus for the whole take.
+      await tap('SRC');
+      await hold('TRK', 'TRIG 1');
+      await open('TRK');
+      await tap('YES');
+      await light(1, 0x72);
+      await tap('NO');
+      await tap('RECORD');
+      for (const track of [1, 2, 3]) {
+        await hold('TRK', 'TRIG ' + track);
+        await hold('FUNC', 'PLAY');
+      }
+      await tap('RECORD');
+      const blank = await cf(0x4316501c);
+      const steps = async (track: number) => {
+        const flags = Buffer.from(await viewMemory(blank + track * 0x6a5, 32));
+        return Array.from({ length: 16 }, (_, step) => step).filter((step) => flags[2 * step + 1]! & 1);
+      };
+      const recorded = async (track: number, step: number) => {
+        const table = blank + 0x6a50;
+        const index = await half(table + 0xc000 + 2 * (128 * track + step));
+        expect(index, 'native note table has an entry').toBeLessThan(8192);
+        return Buffer.from(await viewMemory(table + 6 * index, 6));
+      };
+      const lanes = () => Promise.all([0, 1, 2].map(steps));
+      expect(await lanes(), 'start on clear tracks').toEqual([[], [], []]);
+      await hold('RECORD', 'STOP');
+      await edge('KEYBOARD', true);
+      try {
+        await edge('TRIG 10', true);
+        await tap('TRIG 2');
+        await edge('TRIG 10', false);
+        await tap('TRIG 3');
+      } finally {
+        await edge('KEYBOARD', false);
+      }
+      await tap('RECORD');
+      expect(await lanes(), 'share one cursor then advance once, skipping the focused track').toEqual([[0], [0, 1], []]);
+      expect((await recorded(0, 0))[2]).toBe(62);
+      expect((await recorded(1, 0))[2]).toBe(77);
+      const at = (step: number) =>
+        pollEmulated(
+          session,
+          () => words(sym('pp_position') + 20, 3),
+          (state) => (state[0]! & 3) === 3 && state[2] === step,
+          { emulatedMs: 2800, intervalMs: 5, message: 'live recorder reaches step ' + (step + 1) },
+        );
+      await hold('RECORD', 'PLAY');
+      try {
+        await at(4);
+        await root(50, true);
+        await at(6);
+        await root(77, true);
+        await at(8);
+        await root(77, false);
+        await at(11);
+        await root(50, false);
+        await at(12);
+      } finally {
+        await tap('STOP');
+      }
+      const lower = await steps(0);
+      const upper = await steps(1);
+      expect(lower).toHaveLength(2);
+      expect(upper).toHaveLength(3);
+      expect(await steps(2), 'live recording skips the focused track').toEqual([]);
+      const bass = await recorded(0, lower[1]!);
+      const melody = await recorded(1, upper[2]!);
+      expect([bass[2], melody[2]]).toEqual([50, 77]);
+      expect(bass[4], 'held chord gets its own finite LEN').toBeLessThan(127);
+      expect(bass[4], 'the chord lasts longer than the lead').toBeGreaterThan(melody[4]!);
+      await session.expectNoFault('track keyboard harmony modulation and two-track recording');
     },
   );
 });

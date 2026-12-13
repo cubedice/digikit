@@ -257,19 +257,6 @@ The other rhythms are BRKN, CASC, WLTZ and SKIP.
   for chord roots. For example, C4 makes notes 60–71 roots. Play other
   octaves as single notes, even over an arpeggiated chord. The silent
   selector range keeps priority. OFF restores full-range roots.
-- B (SPLT) splits the regular KEYBOARD pads in BUILD. TRIG 9–16 play
-  chords on scale degrees. TRIG 1–8 play single notes an octave higher
-  from the scale (KEY) or last chord (CHRD). With KEY off the scale
-  defaults to C major. Opening CHORD restores the twelve roots and
-  four quality pads. SPLT OFF returns to the usual keyboard and KB FOLD.
-- Turn **H (LEAD)** to send TRIG 1–8 to a second track. TRIG 9–16 keep
-  playing chords on the selected BUILD track. **SELF** plays both parts
-  on that track. LEAD also routes incoming MIDI notes outside an active
-  ZONE. Held notes finish on the sound where they started. A stock mono
-  track works directly, and a track with POLY or ARP on uses its own
-  voices or arpeggiator. If the destination is unavailable, the melody
-  stays on the chord track. This routes live sound only. Recording still
-  uses the original track.
 - On a destination track, C (FROM) chooses a live source track.
   D (ROLE) selects the played root, lowest or highest voiced note,
   full chord, upper voices, fifth above the root, second or third voice.
@@ -278,18 +265,75 @@ The other rhythms are BRKN, CASC, WLTZ and SKIP.
   its own sound, voice limit, strum and arpeggiator. Routing skips
   feedback loops. Local playing takes priority until you release it.
 
-To play two sounds, set T1 to BUILD in C major. Press D on KEYS,
-then LEFT for INPUT. Set SPLT to CHRD and LEAD to T02. Return to
-KEYBOARD, hold TRIG 10 for D minor on T1 and play TRIG 1–3 for D, F
-and A on T2. With SPLT set to KEY the same three pads play C, D and E.
-
 For linked parts, set T1 to BUILD in C major. On T2 select FROM T01, ROOT
 and OCT −2. On T3 select FROM T01, UPPR and LGTO ON. Play Dm7 on T1
 to hear a low D on T2 and F, A, C on T3. FROM follows live input only.
 For a sequenced arrangement use the shared progression below.
 
-New settings use sparse TKPT v7 records. Patterns with the performance
-controls at their defaults retain their existing storage format.
+### Play and record two tracks with Split
+
+From a parameter page, hold **TRK** and press **KEYBOARD**. Press **YES**
+to switch Split on or off for this pattern. Play in the editor, or press
+**NO** to close it and use the ordinary KEYBOARD view. Selecting another
+track leaves the two rows in place. **PTN + KEYBOARD** still opens CHORDS.
+
+On a new pattern, start on T01 and turn Split on. Hold **TRIG 10** for
+D minor on T01. Play **TRIG 1, 2, 3** for D, F and A an octave higher on
+T02. Change the upper MODE to KEY to play C, D and E instead.
+
+| Page 1 | Track | Mode | Panel octave | Velocity |
+| --- | --- | --- | --- | --- |
+| Upper, TRIG 1–8 | A | B | C | D |
+| Lower, TRIG 9–16 | E | F | G | H |
+
+Turn A or E, or press it and tap a TRIG to assign the destination.
+Choosing the other row’s track swaps the tracks. Each keeps its own sound,
+voice limit and arpeggiator. INH uses the incoming velocity (100 on the
+pads). OCT shifts the track’s keyboard octave by up to three octaves.
+
+| MODE | What the pads play |
+| --- | --- |
+| CHRM | Eight consecutive semitones starting on C |
+| KEY | Eight degrees of the track’s key, defaulting to C major |
+| CHRD | Individual tones of the linked chord, pattern chord or tonic chord |
+| BUILD | Chords on eight scale degrees using the destination’s Builder settings |
+| PROG | The first eight saved progression changes in order, wrapping for shorter progressions |
+| ROOT | Linked chord root in two registers, otherwise progression roots or scale degrees |
+| MEM | Track memories 1–4 on the tonic, then the same four an octave up |
+| DRUM | Eight adjacent pitches starting at MIDI 36 before the octave shift |
+
+Press **RIGHT** or **LEFT** for page 2.
+
+- **A, MIDI** sets the first note of the upper part. Press A and play a key
+  to learn it silently. OFF leaves external MIDI on its ordinary routes.
+  The Auto Channel and the selected track’s unshared input channel play
+  the split. Other dedicated channels stay independent.
+- **B, LINK** lets CHRD and ROOT follow the last chord played on the other
+  row. Releasing the chord leaves that harmony available for a melody.
+- **C and D, UP and LO**, transpose external input by −3 to +3 octaves
+  after choosing the row. Keyboard pitches play directly in CHRM, DRUM and
+  BUILD. KEY and CHRD round up to a matching pitch. PROG and unlinked ROOT
+  use the current progression change. MEM uses repeating groups of four keys.
+- **E, REC** selects BOTH, UP or LOW. Either part stays playable while
+  recording just the other.
+
+For **live recording**, use RECORD + PLAY. Each row writes to its own
+track at that track’s current position, including velocity and microtiming.
+Release each note to set its LEN. A voiced chord is stored with the trig,
+so it still plays with Split off. For **step recording**, use RECORD + STOP,
+then hold KEYBOARD and press keys from both rows. They share the selected
+track’s cursor. Release the last key to advance once. The selected track
+receives notes only when assigned to a row.
+
+Existing trigs and locks are protected. STEP UNAVAILABLE means the step
+could not be written, for example because it is occupied, outside the
+destination’s length, or has no free lock space. Clear an occupied step
+before replacing it. Live placement requires a regular grid.
+
+Patterns with a configured Split use TKPT v8. The two rows, MIDI settings
+and record choice take eight bytes together. Patterns without a Split
+retain the earlier storage format. Update the image and the matching
+`services/track-keyboard.dks` together.
 
 ### Share a pattern chord progression
 

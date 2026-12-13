@@ -255,6 +255,16 @@ static void scan_empty(uint32_t pattern, uint32_t selected, bool watch_targets, 
     rescanned = now;
 }
 
+/* A Split destination can play its first note before the track has any
+ * trigs, keyboard overrides, or active voices. Never lend it to a chord. */
+static uint16_t split_destinations(uint32_t address)
+{
+    const TkPattern *p = tk_pattern_fw_existing(address);
+    if (!p || !p->split.enabled)
+        return 0;
+    return (uint16_t)((1u << p->split.row[0].track) | (1u << p->split.row[1].track));
+}
+
 static uint16_t plan_automatic(uint16_t waiting, uint16_t candidates, uint16_t quiet,
                                uint16_t reusable_helpers)
 {
@@ -347,6 +357,9 @@ void tk_pool_fw_update(uint32_t pattern, uint32_t selected, const TkTrackConfig 
         }
         owners = sample_tracks | relay_owners;
         eligible = sample_tracks & empty_tracks;
+        eligible &= (uint16_t)~split_destinations(pattern);
+        if (selected && selected != pattern)
+            eligible &= (uint16_t)~split_destinations(selected);
     }
 
     uint16_t requested = 0, musical = 0;

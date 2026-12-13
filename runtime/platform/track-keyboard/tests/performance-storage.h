@@ -1,6 +1,62 @@
+/* Pattern Split survives even with no per-track record or with Split off. */
+static void split_storage(void)
+{
+    static TkPattern p, restored;
+    uint8_t bytes[64];
+    tk_pattern_init(&p);
+    assert(!tk_split_used(&p.split));
+    p.split = tk_split_defaults(15);
+    assert(!p.split.enabled && p.split.row[0].track == 0 && p.split.row[1].track == 15);
+    size_t size = tk_pattern_encoded_size(&p);
+    assert(size < sizeof bytes && tk_pattern_encode(&p, bytes, size));
+    assert(bytes[4] == 8 && tk_pattern_decode(&restored, bytes, size));
+    assert(!memcmp(&p.split, &restored.split, sizeof p.split));
+    assert(!tk_pattern_has_track(&restored, 0) && !tk_pattern_has_track(&restored, 15));
+
+    p.split = (TkSplitConfig){.row = {{15, TK_ROW_DRUM, -3, 127}, {0, TK_ROW_MEM, 3, 1}},
+                              .enabled = 1,
+                              .record = 2,
+                              .transpose = {3, -3}};
+    assert(tk_pattern_encode(&p, bytes, size) && tk_pattern_decode(&restored, bytes, size));
+    assert(!memcmp(&p.split, &restored.split, sizeof p.split));
+    assert(tk_pattern_copy_track(&restored, 15, NULL, 0));
+    assert(!memcmp(&p.split, &restored.split, sizeof p.split));
+
+    /* Reject malformed or truncated records without changing the current routes. */
+    p.split = tk_split_defaults(3);
+    const unsigned first = TK_PATTERN_HEADER + 2 + 3;
+    const uint8_t bad[][2] = {{0, 12}, {1, 128}, {2, 128}, {3, 7}, {6, 112}, {7, 128}};
+    for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; ++i) {
+        assert(tk_pattern_encode(&p, bytes, size));
+        bytes[first + bad[i][0]] = bad[i][1];
+        pattern_rehash(bytes, size);
+        assert(!tk_pattern_decode(&restored, bytes, size));
+        assert(restored.split.enabled && restored.split.record == 2);
+    }
+    for (size_t n = TK_PATTERN_HEADER; n < size; ++n) {
+        assert(tk_pattern_encode(&p, bytes, size));
+        pattern_rehash(bytes, n);
+        assert(!tk_pattern_decode(&restored, bytes, n));
+        assert(!tk_pattern_encode_into(&p, bytes, n));
+    }
+    p.split.row[0].track = TK_TRACKS;
+    assert(!tk_pattern_encode_into(&p, bytes, sizeof bytes));
+    p.split.row[0].track = p.split.row[1].track;
+    assert(!tk_pattern_encode_into(&p, bytes, sizeof bytes));
+    p.split = tk_split_defaults(3);
+    p.split.transpose[1] = -4;
+    assert(!tk_pattern_encode_into(&p, bytes, sizeof bytes));
+    p.split = (TkSplitConfig){0};
+    assert(tk_split_valid(&p.split));
+    assert(tk_pattern_encode_into(&p, bytes, sizeof bytes) == TK_PATTERN_HEADER);
+    assert(tk_pattern_decode(&restored, bytes, TK_PATTERN_HEADER));
+    assert(!tk_split_used(&restored.split));
+}
+
 /* V7 keeps its extra rows sparse, both across tracks and within a rhythm. */
 static void performance_storage(void)
 {
+    split_storage();
     static TkPattern p, restored;
     static uint8_t bytes[TK_PATTERN_BYTES], old[TK_PATTERN_BYTES];
     tk_pattern_init(&p);
@@ -101,6 +157,18 @@ static void performance_storage(void)
     assert(restored.net.grid == 8 && restored.net.source == 16 && restored.chords[0].root == 5);
     assert(restored.tracks[15].selected_memory == 1);
     assert(!memcmp(b, &restored.tracks[15].performance, sizeof *b));
+    assert(bytes[4] == 7);
+    p.split = tk_split_defaults(0);
+    p.split.enabled = 1;
+    p.split.record = 1;
+    p.split.point = 127;
+    assert(tk_pattern_encode_into(&p, old, sizeof old) == size + TK_SPLIT_BYTES);
+    assert(tk_pattern_decode(&restored, old, size + TK_SPLIT_BYTES));
+    assert(!memcmp(&p.split, &restored.split, sizeof p.split));
+    assert(restored.net.path == 1 && restored.chords[0].root == 5);
+    assert(!memcmp(b, &restored.tracks[15].performance, sizeof *b));
+    assert(tk_pattern_decode(&restored, bytes, size) && !tk_split_used(&restored.split));
+    p.split = (TkSplitConfig){0};
     *a = *b = (TkPerformance){0};
     size_t legacy = tk_pattern_encode_into(&p, old, sizeof old);
     assert(legacy && old[4] == 6);

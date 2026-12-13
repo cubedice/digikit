@@ -45,7 +45,8 @@ name = "tk_image"
 # and its hook entries, the parameter and seed validators, the pool frame writer, the hook entries of the sequencer, MIDI and step
 # paths (their calls into the player go through the forwarders), the TRIG and step editor views, the chord and arpeggiator
 # engine the player drives (track-keyboard.c, kept here so that the service file fits the runtime's staging buffer) and the second
-# interface slot (image.c). The player, the MIDI routes, capture, the pool admission and the runtime are
+# interface slot (image.c). The image routes MIDI to Split or the normal player after service startup.
+# The player, capture, the pool admission and the runtime are
 # compiled into the service file (services/track-keyboard/dks).
 [[object]]
 path = "build/track-keyboard.dko.json"
@@ -53,7 +54,8 @@ optional = ["rtm_is_type", "cp_valid", "ilp_event_pair", "instrument_lock_source
 sources = ["src/track-valid.c", "src/track-config.c", "src/track-pattern.c", "src/track-net.c", "src/track-pattern-fw.c", "src/track-record.c", "src/track-pattern-hooks.s",
   "src/track-step-hooks.s", "src/track-step-fw.c", "src/track-midi-hooks.s", "src/track-sequence-hooks.s",
   "src/track-timeline.c", "src/track-step-keys.c", "src/track-keyboard.c", "src/tonnetz.c", "src/track-pool.c", "src/track-pool-fw.c", "src/track-pool-hooks.s", "src/trig-title.s", "src/trig-view.c", "src/chord-edit.c", "src/progression-view.c", "src/progression-draw.c", "src/image.c", "src/seam.s", "src/seam-table.s", "src/track-mod.s", "src/track-mod-save.s",
-  "src/pattern-page.c", "src/performance.c", "src/performance-view.c", "src/live-chord.c", "src/track-fill.s"]
+  "src/pattern-page.c", "src/performance.c", "src/performance-view.c", "src/live-chord.c", "src/track-midi.c",
+  "src/split-view.c", "src/split-play.c", "src/track-fill.s"]
 place = "cf.expansion"
 devices = ["dt2"]
 # memcpy is the stock one: core/copy-watch follows the pattern and track copies through it. memset is this object's own

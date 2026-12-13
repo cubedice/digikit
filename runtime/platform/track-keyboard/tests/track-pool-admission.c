@@ -8,6 +8,12 @@ static const TkSequenceAudio sound = {.sound = 1};
 static uint32_t block;
 static uint16_t quiet = UINT16_MAX;
 static uint8_t focused = OWNER;
+static TkPattern current;
+
+const TkPattern *tk_pattern_fw_existing(uint32_t address)
+{
+    return address == pattern_address ? &current : NULL;
+}
 
 uintptr_t tk_fw_project(void)
 {
@@ -192,6 +198,20 @@ int main(void)
     TkTrackBackend audio;
     tk_native_backend(false, &audio);
     poll(config);
+
+    /* Both rows can be empty and unfocused. REC only affects writing. */
+    current.split = tk_split_defaults(HELPER_1);
+    current.split.record = 2;
+    current.split.enabled = 1;
+    poll(config);
+    assert(!tk_pool_fw_eligible(OWNER));
+    assert(!tk_pool_fw_reserved(HELPER_1) && !tk_pool_fw_reserved(HELPER_2));
+    current.split.row[0].track = OWNER;
+    poll(config);
+    assert(tk_pool_fw_eligible(OWNER) == (1u << HELPER_2));
+    current.split.enabled = 0;
+    poll(config);
+    assert(tk_pool_fw_eligible(OWNER) == HELPER_MASK);
 
     const uint32_t first = UINT32_C(0x80000001), next = UINT32_C(0x80000004);
     const uint32_t after_release = UINT32_C(0x80000007), while_focused = UINT32_C(0x8000000a);

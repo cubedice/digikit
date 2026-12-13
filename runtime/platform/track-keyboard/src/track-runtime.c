@@ -1,4 +1,5 @@
 #include "track-native.h"
+#include "split-play.h"
 #include "progression-view.h"
 #include "performance-view.h"
 #include "track-canopy.h"
@@ -327,6 +328,7 @@ static bool refresh_pattern(void)
         tk_notes_stop_audition();
     if (next != pattern || edit != editing_pattern || project_data_changed) {
         if (edit != editing_pattern || project_data_changed) {
+            tk_split_cancel();
             close_notes();
             tk_prog_view_reset();
             tk_perform_close();
@@ -350,8 +352,10 @@ static bool refresh_pattern(void)
         editing_pattern = edit;
         revision = stamp;
     }
-    if (was_running && !running)
+    if (was_running && !running) {
+        tk_split_cancel();
         tk_service_stop();
+    }
     was_running = running;
     return edit != 0;
 }
@@ -1344,6 +1348,8 @@ int tk_picker_key(uint32_t key, uint32_t flags)
         return 0;
     uint32_t bit = 1u << index;
     if ((flags & 16u) || !(flags & 11u)) {
+        if (index < 16 && tk_split_pad((uint8_t)index, false, false))
+            return 1;
         if (chord_keys & bit) {
             chord_keys &= (uint16_t)~bit;
             tk_panel_off(index);
@@ -1389,6 +1395,11 @@ int tk_picker_key(uint32_t key, uint32_t flags)
     if (mode == PICKER_OFF && index < 16 && !dk_fw_input_key_down(KEY_TRACK) &&
         !dk_fw_input_key_down(KEY_PATTERN)) {
         uint32_t recording = tk_capture_midi_mode();
+        bool keyboard = recording == TK_CAPTURE_STEP ? dk_fw_input_key_down(KEY_KEYBOARD)
+                                                     : keyboard_track < TK_TRACKS;
+        if (!(flags & 2u) && tk_chord_view_track() >= TK_TRACKS && !tk_runtime_learn_mask() &&
+            tk_split_pad((uint8_t)index, true, keyboard))
+            return 1;
         /* A silent STEP modifier never registers a native keyboard release
          * callback. Own both edges at the raw picker so it cannot get stuck. */
         if (recording == TK_CAPTURE_STEP && index >= 12 && !(flags & 2u) &&
@@ -1463,6 +1474,12 @@ int tk_picker_led(uint32_t logical)
         bool step = recording == TK_CAPTURE_STEP;
         bool step_keys = step && dk_fw_input_key_down(KEY_KEYBOARD);
         uint8_t owner = step ? TK_TRACKS : tk_chord_view_track();
+        if (owner >= TK_TRACKS && !dk_fw_input_key_down(KEY_TRACK) &&
+            !dk_fw_input_key_down(KEY_PATTERN) && !tk_runtime_learn_mask()) {
+            int color = tk_split_led((uint8_t)track, step ? step_keys : keyboard_track < TK_TRACKS);
+            if (color >= 0)
+                return color;
+        }
         uint8_t type = TK_BUILD_AUTO;
         uint16_t scale = 0;
         if (owner < TK_TRACKS) {

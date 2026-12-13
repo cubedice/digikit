@@ -1,7 +1,8 @@
-/* PTN + KEYBOARD. A plain opaque View above the parameter page lets the firmware
+/* A plain opaque View above the parameter page lets the firmware
  * keep the exact page, its subpage and the regular track and transport handlers. */
 #include "pattern-page.h"
 #include "progression-view.h"
+#include "split-view.h"
 #include "track-pattern-fw.h"
 #include "trig-view.h"
 #include "../../ui/src/fw_block.h"
@@ -17,6 +18,7 @@ extern const uint32_t tk_trig_label_font;
 
 enum { TRACK = 16, PATTERN = 23 };
 bool tk_pattern_page_pending;
+static bool request_split, showing_split;
 static uint8_t *panel; /* Owned by the stack until the detach callback. */
 
 static bool named(const View *view, const char *name)
@@ -33,7 +35,7 @@ static bool named(const View *view, const char *name)
 
 /* Only admit the normal performance stack. In particular, do not dismiss a
  * chain, a menu, a confirmation or a selector belonging to another screen. */
-static uint8_t parameter_track(uint8_t **selector)
+static uint8_t parameter_track(uint8_t **selector, bool split)
 {
     uint8_t *brain = dk_fw_view_brain_instance();
     uint8_t *manager = brain ? dk_fw_view_brain_view_manager(brain) : NULL;
@@ -56,7 +58,7 @@ static uint8_t parameter_track(uint8_t **selector)
          * to dismiss and a temporary stock track overlay can still be up. */
         if (panel && !selector)
             continue;
-        if (selector && named(view, "PatternSelect"))
+        if (selector && named(view, split ? "TrackSelectionView" : "PatternSelect"))
             *selector = v;
         else if (view->opaque || (!named(view, "HelpBubbleView") && !named(view, "KeyboardView") &&
                                   !named(view, "PatternGridView") && !named(view, "TempoLedView") &&
@@ -68,7 +70,7 @@ static uint8_t parameter_track(uint8_t **selector)
 
 uint8_t tk_pattern_page_track(void)
 {
-    return parameter_track(NULL);
+    return parameter_track(NULL, false);
 }
 
 bool tk_pattern_page_selecting(void)
@@ -94,14 +96,18 @@ static void close_view(uint8_t *view)
 
 bool tk_pattern_page_shortcut(void)
 {
-    if (!dk_fw_input_key_down(PATTERN) || dk_fw_input_key_down(TRACK))
+    bool split = dk_fw_input_key_down(TRACK);
+    bool pattern = dk_fw_input_key_down(PATTERN);
+    if (split == pattern)
         return false;
     uint8_t *selector = NULL;
-    if (parameter_track(&selector) >= TK_TRACKS || !selector)
+    if (parameter_track(&selector, split) >= TK_TRACKS || !selector)
         return false;
     /* PatternSelect normally closes on KEYBOARD, then passes the press down
-     * to KeyboardView. Do just the close here. The picker owns both edges. */
-    close_view(selector);
+     * to KeyboardView. TrackSelectionView closes itself on TRK release. */
+    if (!split)
+        close_view(selector);
+    request_split = split;
     tk_pattern_page_pending = true;
     return true;
 }
@@ -121,22 +127,31 @@ static void detached(const uint32_t *data)
 {
     if (panel == (uint8_t *)(uintptr_t)data[0]) {
         panel = NULL;
-        tk_prog_view_dismiss();
+        if (showing_split)
+            tk_split_view_close();
+        else
+            tk_prog_view_dismiss();
     }
 }
 
 static void draw(uint8_t *view, uint8_t *bitmap)
 {
-    uint8_t track = tk_prog_view_track();
     uint32_t pattern = tk_pattern_fw_selected_index();
-    if (track >= TK_TRACKS || pattern >= 128)
+    if (pattern >= 128)
         return;
     uint8_t *font = (uint8_t *)(uintptr_t)tk_trig_label_font;
     dk_fw_text_draw_box(bitmap, font, 1, 57, 0, 0, 0, "%c%02d", 'A' + pattern / 16,
                         1 + pattern % 16);
+    dk_fw_draw_fill_rect(bitmap, 0, 53, 127, 53, -1);
+    if (showing_split) {
+        tk_split_view_draw(bitmap, font);
+        return;
+    }
+    uint8_t track = tk_prog_view_track();
+    if (track >= TK_TRACKS)
+        return;
     dk_fw_text_draw_box(bitmap, font, 64, 57, 1, 0, 0, "PATTERN CHORDS");
     dk_fw_text_draw_box(bitmap, font, 126, 57, 2, 0, 0, "T%02d", track + 1);
-    dk_fw_draw_fill_rect(bitmap, 0, 53, 127, 53, -1);
     dk_fw_text_draw_box(bitmap, font, 10, 31, 1, 0, 0, "PAGE");
     dk_fw_text_draw_box(bitmap, font, 10, 21, 1, 0, 0, "%d/%d", 1 + tk_prog_view_step() / 16,
                         tk_prog_view_pages());
@@ -148,10 +163,17 @@ static uint32_t key(uint8_t *view, uint8_t *event)
     uint32_t code = read_u32(event + EVENT_NUMBER);
     /* A normal page key returns to stock navigation. TRK, PTN, transport and
      * the selection gestures they start pass through to the firmware. */
-    if (code >= 1 && code <= 9 && (read_u32(event + EVENT_VALUE) & 1u))
-        tk_prog_view_dismiss();
+    if (code >= 1 && code <= 9 && (read_u32(event + EVENT_VALUE) & 1u)) {
+        if (showing_split)
+            tk_split_view_close();
+        else
+            tk_prog_view_dismiss();
+        return 0;
+    }
     if (tk_pattern_page_selecting())
         return 0;
+    if (showing_split)
+        return tk_split_view_key(view, code, read_u32(event + EVENT_VALUE));
     return tk_prog_view_key(view, tk_prog_view_track(), TK_PATTERN_PAGE, true, code,
                             read_u32(event + EVENT_VALUE));
 }
@@ -159,6 +181,9 @@ static uint32_t key(uint8_t *view, uint8_t *event)
 /* The encoder walker passes the secondary interface, four bytes into View. */
 static uint32_t turn(uint8_t *receiver, uint8_t *event)
 {
+    if (showing_split)
+        return tk_split_view_turn(receiver - 4, read_u32(event + EVENT_NUMBER),
+                                  (int32_t)read_u32(event + EVENT_VALUE));
     return tk_prog_view_turn(receiver - 4, tk_prog_view_track(), TK_PATTERN_PAGE, true,
                              read_u32(event + EVENT_NUMBER),
                              (int32_t)read_u32(event + EVENT_VALUE));
@@ -166,9 +191,17 @@ static uint32_t turn(uint8_t *receiver, uint8_t *event)
 
 void tk_pattern_page_open(void)
 {
+    /* Keep the stock selector on top until it sees TRK up. Never push a new
+     * editor over one which has closed but is still on the stack. */
+    if ((request_split && dk_fw_input_key_down(TRACK)) || (panel && panel[0x30]))
+        return;
     tk_pattern_page_pending = false;
     if (panel || tk_prog_view_track() < TK_TRACKS) {
-        tk_prog_view_dismiss();
+        tk_pattern_page_pending = request_split != (panel && showing_split);
+        if (panel && showing_split)
+            tk_split_view_close();
+        else
+            tk_prog_view_dismiss();
         return;
     }
     uint8_t track = tk_pattern_page_track();
@@ -179,7 +212,7 @@ void tk_pattern_page_open(void)
     uint8_t *block = ui_new_block(sizeof(View), &fw_confirm_cb_vt);
     if (block) {
         uint8_t *v = block + 0x10;
-        dk_fw_view_view_ctor(v, "PatternChords");
+        dk_fw_view_view_ctor(v, request_split ? "KeyboardSplit" : "PatternChords");
         static uint32_t primary[VT_WORDS], encoder[5];
         if (!primary[2]) {
             for (int i = 0; i < VT_WORDS; ++i)
@@ -197,9 +230,13 @@ void tk_pattern_page_open(void)
         ((void (*)(uint8_t *, fn *))(uintptr_t)vtable(v)[VT_DETACH_ADD])(v, &gone);
         if (ui_push_shared(block)) {
             panel = v;
-            tk_prog_view_open(v, track, TK_PATTERN_PAGE, false);
+            showing_split = request_split;
+            if (showing_split)
+                tk_split_view_open(v);
+            else
+                tk_prog_view_open(v, track, TK_PATTERN_PAGE, false);
             return;
         }
     }
-    dk_fw_window_toast(dk_fw_window_ui_states(), "CHORDS UNAVAILABLE");
+    tk_split_notice(request_split ? "SPLIT UNAVAILABLE" : "CHORDS UNAVAILABLE");
 }
