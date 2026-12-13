@@ -60,6 +60,7 @@ extern const char *const tk_trig_chord_types[];      /* By TK_BUILD_AUTO to TK_B
 extern const char *const tk_trig_chord_extensions[]; /* By TK_BUILD_TRI to TK_BUILD_9. */
 /* Each writes a name and returns its end; only the chord's name is terminated. */
 char *tk_trig_pitch_class_name(char *out, unsigned pc);
+char *tk_trig_pitch_name(char *out, uint8_t pitch);
 char *tk_trig_chord_name(char name[12], TkBuild build, uint8_t root, const TkRecipe *voiced);
 
 /* One octave of keys from `left` with its lowest row at `bottom`, the stock switch of

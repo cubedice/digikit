@@ -417,6 +417,11 @@ static void track_copied(uint32_t to, uint32_t from)
         return;
     uint32_t sr = dkrt_irq_mask();
     if (tk_pattern_copy_track(dst, target_track, src, source_track)) {
+        /* A clipboard snapshot temporarily occupies slot zero, even for a
+         * follower of track 1. Resolve its route only at the real destination. */
+        TkPerformance *p = &dst->tracks[target_track].performance;
+        if (target_base && p->source && !tk_follow_valid(dst->tracks, target_track, p->source))
+            p->source = 0;
         ++tk_storage_info[2];
     } else {
         /* Stock has completed the paste. Discard the superseded attachment

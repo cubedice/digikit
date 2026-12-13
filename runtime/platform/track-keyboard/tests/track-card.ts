@@ -7,6 +7,10 @@ import { liveSampleFolder, seededCard } from '@digi/regression/runtime/live-card
 import { loadedServiceSymbols } from '@digi/regression/runtime/loaded-service-symbols.ts';
 import type { RuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 
+// ColdFire TkPattern starts with sixteen TkTrackConfig rows, then the step locks.
+export const TRACK_CONFIG_BYTES = 142;
+export const TRACK_STEPS_OFFSET = 16 * TRACK_CONFIG_BYTES;
+
 /**
  * The card of a track keyboard proof: the DT2 sample folder of live sessions and `services/track-keyboard.dks` (with the port file), built
  * as a live card (`seededCard`: the system package is on it). The track keyboard's player runs from that service file, which the image asks

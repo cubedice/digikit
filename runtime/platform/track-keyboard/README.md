@@ -95,6 +95,9 @@ note and reuses that memory across patterns.
 Select **BUILD** with CHRD on KEYS or ARP, then press that encoder to open
 CHORD. In this view, TRIG 1–12 play C through B and
 UP/DOWN change the root octave. TRIG 13–16 select DIM, MIN, MAJ and SUS.
+Click **E, F, G, H** for **6, 7, M7, 9**. Click the same encoder again
+to clear that extension. Turning B still reaches ADD9. For example,
+choose C major, play D and click F to hear Dm7. Press MAJ to hear D7.
 With BUILD selected, the regular KEYBOARD mode uses the same twelve root
 pads, scale lights, and four chord-type pads. Available type pads are dim
 white and the selected pad is bright white. With no type selected on a
@@ -112,7 +115,9 @@ Use **CHORD** to play full chords or reach the four quality pads while Fold
 is on.
 The track's existing MIDI input also plays roots. In BUILD, the first four
 semitones of a configured silent selector octave or channel select the
-same four types. The rest of the reserved range stays silent.
+same four types. The next four (E through G) are the extension shortcuts.
+With KEY on, hold one quality and one extension together. The most recent
+press in each group wins until released. The reserved range stays silent.
 
 Use TYPE and EXT to assemble the shape, and VOIC to turn the chord through
 inversions. Set KEY to a major or natural minor key to derive the chord
@@ -182,8 +187,15 @@ Press LEFT in CHORD to show **MEMORY**. Play a chord, then hold FUNC and
 press TRIG 13–16 to save its voicing to M1–M4. Tap a populated pad to
 recall it. The saved intervals transpose with the root, including when
 playing from external MIDI. Recall while holding a root to revoice it
-and capture the change during live recording. Tap the active pad again
-to return to BUILD. The slots are saved with the track's pattern settings.
+and capture the change during live recording. The slot names preview
+each voicing at the last root or, before playing, at the key's tonic
+(C with KEY off). USER means the shape has no short name.
+
+Change TYPE, EXT or VOIC on a recalled chord to try a variation. ORIG
+keeps the saved quality or extension. Tap the active slot to undo a
+variation, then tap again to return to BUILD. Saving with FUNC + a pad
+is the only way to replace a slot. The four slots belong to this track
+in this pattern. Changing KEY updates the track and keeps the slot.
 
 On the stock **MOD** page, **Chord Memory** and **Key** are LFO destinations
 for BUILD. **Tonnetz** controls the shared pattern progression (see below).
@@ -202,6 +214,69 @@ Stock sample tracks use individually gated voices for live BUILD. If a
 four-note revoicing moves the stock voice, three held notes can retain
 its envelope. An available helper plays the replacement pitch. When
 the pattern has no available helper, those three pitches keep sounding.
+
+### Perform a chord
+
+Press **D (STRM) on KEYS** to open STYLE or **B (ORDR) on ARP** to open
+PATTERN. LEFT, RIGHT or the H encoder move between STYLE, PATTERN and
+INPUT. NO returns to the original TRIG page. Each track has its own
+settings in the pattern.
+
+**STYLE** shapes the initial chord attack. A selects UP, DOWN, ALT
+(alternate direction), SLOP, HARP or ROLL. B sets the total sweep time
+in milliseconds, shared with STRM. Choosing a new style with STRM at
+zero starts it at 45 ms. Set TIME to zero for simultaneous notes.
+SLOP keeps the first attack on the beat and varies timing (C) and
+velocity (D). HARP repeats chord notes up to three octaves higher
+with SPAN (E). ROLL shuffles the notes. The same voicing gives the
+same shuffle. The track's available voices still limit playback.
+
+**PATTERN** plays a 16-step rhythm at the track's ARP rate, swing, gate
+and octave spread. A toggles ARP. B selects ORDR for ordinary traversal
+or one of eight starting rhythms and USER. Try PCKT for syncopated
+chord stabs, PULS for repeated chords, PICK for alternating bass and
+upper notes, or BLM for a chord that builds one voice at a time.
+The other rhythms are BRKN, CASC, WLTZ and SKIP.
+
+- C rotates the rhythm. D or TRIG 1–16 selects the step. Blue pads
+  attack, green pads tie and white marks the selected step.
+- E sets HIT. REST is silent, ROOT through 4TH count up from the bottom
+  of the voicing, TOP plays the highest note, ALL plays the chord and
+  TIE extends a previous hit. ADD2, ADD3 and ADD4 build up to that many
+  voices while sustaining shared notes. A missing upper note uses TOP.
+- F sets velocity (INH uses the incoming velocity). G sets probability
+  from 1 to 100 percent. Editing a preset copies it to USER. If USER
+  already has steps, YES replaces it and NO cancels.
+- The **Arp pattern** MOD destination moves B relative to the stored
+  rhythm on audio and MIDI tracks. Return depth to zero to hear the
+  saved rhythm. The LFO leaves the USER steps untouched.
+
+**INPUT** lets one player cover a chord, melody and linked parts.
+
+- In BUILD, A (ZONE) reserves one octave on the incoming MIDI keyboard
+  for chord roots. For example, C4 makes notes 60–71 roots. Play other
+  octaves as single notes, even over an arpeggiated chord. The silent
+  selector range keeps priority. OFF restores full-range roots.
+- B (SPLT) splits the regular KEYBOARD pads in BUILD. TRIG 9–16 play
+  chords on scale degrees. TRIG 1–8 play single notes an octave higher
+  from the scale (KEY) or last chord (CHRD). With KEY off the scale
+  defaults to C major. Opening CHORD restores the twelve roots and
+  four quality pads. SPLT OFF returns to the usual keyboard and KB FOLD.
+- On a destination track, C (FROM) chooses a live source track.
+  D (ROLE) selects the played root, lowest or highest voiced note,
+  full chord, upper voices, fifth above the root, second or third voice.
+  E shifts the result by −3 to +3 octaves. F sets velocity or INH.
+  G (LGTO) sustains common notes across changes. A linked part uses
+  its own sound, voice limit, strum and arpeggiator. Routing skips
+  feedback loops. Local playing takes priority until you release it.
+
+For example, set T1 to BUILD in C major. On T2 select FROM T01, ROOT
+and OCT −2. On T3 select FROM T01, UPPR and LGTO ON. Play Dm7 on T1
+to hear a low D on T2 and F, A, C on T3. FROM follows live input only.
+For a sequenced arrangement use the shared progression below.
+
+New settings use sparse TKPT v7 records. Patterns with the performance
+controls at their defaults retain their existing storage format.
 
 ### Share a pattern chord progression
 

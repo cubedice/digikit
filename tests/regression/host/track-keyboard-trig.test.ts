@@ -21,6 +21,8 @@ test('TRIG views keep stock controls separate from custom edits and held-step lo
         '-no-pie',
         '-Iports/bindings/include',
         join(module, 'src/track-keyboard.c'),
+        join(module, 'src/performance.c'),
+        join(module, 'src/performance-view.c'),
         join(module, 'src/track-valid.c'),
         join(module, 'src/track-config.c'),
         join(module, 'src/trig-view.c'),

@@ -22,6 +22,7 @@ uint8_t tk_trig_turn_interface(uint8_t *, uint8_t *);
 uint32_t tk_trig_parameter(uint8_t *, uint32_t);
 void tk_trig_notes_title(char *, uint8_t, int, int);
 uint8_t tk_chord_view_track(void);
+void tk_chord_memory_changed(void);
 uint16_t tk_chord_view_scale(uint8_t track);
 bool tk_chord_keyboard_fold(uint8_t track);
 
@@ -34,6 +35,8 @@ static struct {
     int32_t raw;
 } widget_draw[8];
 static char labels[2][8][12], chord_voicing[12];
+static char memory_names[TK_CHORD_MEMORIES][12], preview_name[24];
+static char chord_type[12], chord_extension[12];
 /* CHORDS: the chord's name and step beside the keys, the captions of the eight cells, the
  * text graphics of the bottom row, and the line of note names over the list or the map. */
 static char chords_name[16], chords_step[12], chords_caption[8][8], chords_value[4][8],
@@ -93,6 +96,14 @@ static unsigned lock_writes, track_writes, pools;
 static bool active, held, record;
 static TkParams config;
 static TkBuild build = {.type = TK_BUILD_MAJ};
+static TkBuild held_selector;
+static uint8_t filled_slots, selected_memory;
+static const TkChordMemory saved_slots[TK_CHORD_MEMORIES] = {
+    {.count = 4, .intervals = {0, 3, 7, 10}},
+    {.count = 4, .intervals = {-5, 0, 4, 14}},
+    {.count = 4, .intervals = {0, 4, 10, 14}},
+    {.count = 4, .intervals = {0, 3, 7, 14}},
+};
 static int build_root = -1;
 static TkPatternChord anchors[TK_STEPS], audition;
 static TkNetConfig net_config = {.grid = 4};
@@ -355,10 +366,22 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
 {
     assert(b == bitmap && x >= 23 && y >= 0 && x < 122 && y <= 52);
     if (tk_chord_view_track() == selected_track) {
-        if (x == 80 && y == 17) {
+        char *text = NULL;
+        size_t size = 0;
+        if (x == 80 && y == 17)
+            text = chord_voicing, size = sizeof chord_voicing;
+        else if (x == 34 && y == 17)
+            text = chord_type, size = sizeof chord_type;
+        else if (x == 57 && y == 17)
+            text = chord_extension, size = sizeof chord_extension;
+        else if (x == 73 && y == 34)
+            text = preview_name, size = sizeof preview_name;
+        else if (y == 1 && x >= 36 && !((x - 36) % 24))
+            text = memory_names[(x - 36) / 24], size = sizeof memory_names[0];
+        if (text) {
             va_list args;
             va_start(args, fmt);
-            vsnprintf(chord_voicing, sizeof chord_voicing, fmt, args);
+            vsnprintf(text, size, fmt, args);
             va_end(args);
         }
         return 0;
@@ -393,6 +416,8 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
         }
         return 0;
     }
+    if (x == 72 && (y == 32 || y == 18))
+        return 0;
     assert(align == 1 && flags == 0 && !prefix);
     (void)f;
     /* the stock cell centres; a text value on the stock text graphic's rows (19 to 23, 46 to 50) */
@@ -453,19 +478,35 @@ bool tk_trig_open_pool(uint8_t track)
 uint8_t tk_trig_memories(uint8_t track, uint8_t *selected)
 {
     (void)track;
-    *selected = 0;
-    return 0;
+    *selected = selected_memory;
+    return filled_slots;
 }
 
-bool tk_trig_build_display(uint8_t track, TkBuild *out, int *root, TkRecipe *voiced)
+bool tk_trig_build_edit(uint8_t track, TkBuild *out)
 {
     assert(track == 0);
     if (config.chord != TK_CHORD_BUILD)
         return false;
     *out = build;
+    return true;
+}
+
+bool tk_trig_build_display(uint8_t track, TkBuild *out, int *root, TkRecipe *voiced)
+{
+    if (!tk_trig_build_edit(track, out))
+        return false;
+    if (held_selector.type)
+        out->type = held_selector.type;
+    if (held_selector.extension)
+        out->extension = held_selector.extension;
     *root = build_root;
-    *voiced =
-        build_root < 0 ? (TkRecipe){0} : tk_build_chord(build, (uint8_t)build_root, TK_BUILD_NOTES);
+    if (build_root < 0)
+        *voiced = (TkRecipe){0};
+    else if (selected_memory)
+        *voiced =
+            tk_memory_chord(&saved_slots[selected_memory - 1], (uint8_t)build_root, TK_BUILD_NOTES);
+    else
+        *voiced = tk_build_chord(*out, (uint8_t)build_root, TK_BUILD_NOTES);
     return true;
 }
 
@@ -473,7 +514,7 @@ bool tk_trig_build_write(uint8_t track, const TkBuild *value)
 {
     assert(track == 0 && tk_valid_build(*value));
     build = *value;
-    if (build.key)
+    if (build.key && !selected_memory)
         build.type = TK_BUILD_AUTO;
     return true;
 }
@@ -536,9 +577,9 @@ bool tk_trig_progression_write(uint8_t step, uint8_t root, const TkChordMemory *
 bool tk_trig_progression_memory(uint8_t track, uint8_t slot, TkChordMemory *out)
 {
     assert(track == 0);
-    if (slot)
+    if (slot >= TK_CHORD_MEMORIES || (slot && !(filled_slots & (1u << slot))))
         return false;
-    *out = (TkChordMemory){.count = 4, .intervals = {0, 3, 7, 10}};
+    *out = saved_slots[slot];
     return true;
 }
 
@@ -714,6 +755,12 @@ static void build_controls_follow_the_trig_view(void)
     assert(tk_chord_view_track() == 0 && notes == old_notes);
     assert(turn(2, 2) && build.extension == TK_BUILD_TRI);
     assert(turn(2, 6) && build.extension == TK_BUILD_7);
+    for (unsigned i = 0; i < 4; ++i) {
+        const uint8_t ext[] = {TK_BUILD_6, TK_BUILD_7, TK_BUILD_M7, TK_BUILD_9};
+        assert(key(45 + i, 1) && key(45 + i, 16) && build.extension == ext[i]);
+        assert(key(45 + i, 1) && key(45 + i, 16) && build.extension == TK_BUILD_TRI);
+    }
+    assert(key(46, 1) && key(46, 16) && build.extension == TK_BUILD_7);
     assert(turn(4, 4) && build.key == 1);
     assert(turn(1, 4) && build.type == TK_BUILD_AUTO);
     assert(tk_chord_view_scale(0) == 0xab5);
@@ -761,6 +808,57 @@ static void build_controls_follow_the_trig_view(void)
     assert(turn(2, 4) && lock_writes == old_locks + 1);
     assert(tk_chord_view_track() == TK_TRACKS);
     held = false;
+}
+
+static void memory_captions_and_edits(void)
+{
+    TkBuild previous = build;
+    int previous_root = build_root;
+    build = (TkBuild){0};
+    build_root = -1;
+    filled_slots = 15;
+    selected_memory = 1;
+    assert(key(42, 1) && key(42, 16) && tk_chord_view_track() == 0);
+    assert(key(13, 1) && key(13, 16));
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(preview_name, "PREVIEW C"));
+    assert(!strcmp(chord_type, "ORIG") && !strcmp(chord_extension, "ORIG"));
+    assert(!strcmp(memory_names[0], "Cm7") && !strcmp(memory_names[1], "C+9"));
+    assert(!strcmp(memory_names[2], "C9") && !strcmp(memory_names[3], "Cm+9"));
+    unsigned before_store = invalidations;
+    tk_chord_memory_changed(); /* Overwriting a filled slot leaves its bit set. */
+    assert(invalidations == before_store + 1);
+    build.key = TK_BUILD_MINOR_C + 2;
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(preview_name, "PREVIEW D") && !strcmp(memory_names[0], "Dm7"));
+    assert(turn(1, 4) && build.type == TK_BUILD_DIM);
+    assert(turn(1, -4) && build.type == TK_BUILD_AUTO);
+    build_root = 61;
+    build.key = 0;
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(memory_names[0], "C#m7") && !strcmp(memory_names[1], "C#+9"));
+    assert(!strcmp(memory_names[2], "C#9") && !strcmp(memory_names[3], "USER"));
+    filled_slots = 7;
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(memory_names[3], "--"));
+    assert(turn(3, 4) && build.inversion == 1 && build.type == TK_BUILD_AUTO);
+    assert(turn(3, 64) && build.inversion == TK_BUILD_MAX_INV);
+    held_selector = (TkBuild){.type = TK_BUILD_MAJ, .extension = TK_BUILD_9};
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(chord_type, "MAJ") && !strcmp(chord_extension, "9"));
+    assert(turn(3, -4) && build.inversion == 2);
+    assert(build.type == TK_BUILD_AUTO && build.extension == TK_BUILD_TRI);
+    assert(key(48, 1) && key(48, 16) && build.extension == TK_BUILD_9);
+    assert(build.type == TK_BUILD_AUTO);
+    assert(key(48, 1) && key(48, 16) && build.extension == TK_BUILD_TRI);
+    assert(key(12, 1) && key(12, 16) && tk_chord_view_track() == TK_TRACKS);
+    before_store = invalidations;
+    tk_chord_memory_changed();
+    assert(invalidations == before_store);
+    held_selector = (TkBuild){0};
+    filled_slots = selected_memory = 0;
+    build = previous;
+    build_root = previous_root;
 }
 
 static void progression_controls_use_the_pattern_grid(void)
@@ -1308,6 +1406,8 @@ static void following_tracks_have_their_octave(void)
     invalidations = invalid;
 }
 
+#include "performance-view.h"
+
 int main(void)
 {
     write(view, 0, (uint32_t)(uintptr_t)view_vtable);
@@ -1448,6 +1548,7 @@ int main(void)
     assert(!strcmp(title, "T01 S1 NOTES --"));
     note_driven_keyboard_redraw();
     build_controls_follow_the_trig_view();
+    memory_captions_and_edits();
     progression_controls_use_the_pattern_grid();
     progression_edits_are_kept_and_saved_chords_reopen_as_built();
     progression_roots_walk_the_track_key();
@@ -1459,5 +1560,6 @@ int main(void)
     net_manual_moves_restore_the_original_shape();
     net_settings_and_keep_review();
     pattern_page_keeps_the_draft_between_sounds();
+    test_performance_view();
     return 0;
 }

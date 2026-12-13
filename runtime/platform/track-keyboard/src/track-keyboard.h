@@ -5,6 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "performance.h"
+
 #define TK_NOTES 16
 #define TK_INPUT_KEYS (2 * TK_NOTES)
 #define TK_KEYS (TK_INPUT_KEYS + TK_NOTES)
@@ -219,6 +221,7 @@ typedef struct {
 
 typedef struct {
     TkParams params;
+    TkPerformance performance;
     TkRecipe user;
     TkBuild build;
     TkVoicingReference build_reference;
@@ -227,6 +230,10 @@ typedef struct {
     uint16_t pedal[3];
     TkPitch direct[TK_NOTES], candidates[TK_CANDIDATES];
     TkVoice voices[TK_NOTES], arp_voice;
+    TkVoice arp_extra[TK_BUILD_NOTES - 1];
+    uint8_t arp_extras, free_notes;
+    bool tied, reverse, alternate;
+    uint32_t strum_due;
     uint64_t clock, time_us, next, arp_off, cycle, strum_start;
     uint64_t seed_start, seed_time_us;
     uint64_t voice_order;

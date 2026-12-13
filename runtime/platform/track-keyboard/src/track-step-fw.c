@@ -1,6 +1,10 @@
 #include "track-pattern-fw.h"
 #include "track-memory.h"
-#include <dk/platform/ui.h>
+#include "dk_fw_window.h"
+
+/* The image keeps the clipboard next to the pattern records. While the
+ * player is absent, each hook still takes its displaced stock prologue. */
+extern volatile const uintptr_t tk_vec __asm__("slot.tk_vec");
 
 enum {
     NATIVE_TRACK_BYTES = 0x6a5,
@@ -51,7 +55,6 @@ enum { PASTE = 1, CLEAR };
 extern uint32_t dkrt_blocks(void);
 extern uint32_t dkrt_irq_mask(void);
 extern void dkrt_irq_restore(uint32_t);
-extern dk_ui *dk_ui_core_handle(void);
 extern void *tk_fw_alloc(uint32_t bytes);
 extern uintptr_t *tk_stock_step_clipboard(void);
 extern void tk_stock_step_clip_get(StockClip *out);
@@ -188,7 +191,7 @@ static enum TkAttachmentResult batch(Location location, const int32_t *steps, ui
 
 static int32_t feedback(const char *message)
 {
-    dk_ui_toast(dk_ui_core_handle(), message);
+    dk_fw_window_toast(dk_fw_window_ui_states(), "%s", message);
     /* The stock UI announces only a positive paste or clear count. */
     return -1;
 }
@@ -344,6 +347,8 @@ static int32_t restore(uintptr_t descriptor, Location location, uint8_t operatio
 
 int32_t tk_step_copy(uintptr_t descriptor, const StockSteps *input)
 {
+    if (!tk_vec)
+        return tk_stock_step_copy(descriptor, input);
     Location location = locate(descriptor);
     TkPattern *pattern = location.pattern ? tk_pattern_fw_peek(location.pattern) : NULL;
     int32_t steps[TK_STEPS];
@@ -388,6 +393,8 @@ int32_t tk_step_copy(uintptr_t descriptor, const StockSteps *input)
 
 int32_t tk_step_paste(uintptr_t descriptor, int32_t anchor)
 {
+    if (!tk_vec)
+        return tk_stock_step_paste(descriptor, anchor);
     Location location = locate(descriptor);
     if (!location.pattern || anchor < 0 || anchor >= TK_STEPS)
         return tk_stock_step_paste(descriptor, anchor);
@@ -441,6 +448,8 @@ int32_t tk_step_paste(uintptr_t descriptor, int32_t anchor)
 
 int32_t tk_step_clear(uintptr_t descriptor, const StockSteps *input)
 {
+    if (!tk_vec)
+        return tk_stock_step_clear(descriptor, input);
     Location location = locate(descriptor);
     int32_t steps[TK_STEPS];
     uint8_t count = location.pattern ? vector(input, steps, TK_STEPS) : 0;
@@ -478,7 +487,7 @@ int32_t tk_step_clear(uintptr_t descriptor, const StockSteps *input)
 void tk_step_toggle(uintptr_t descriptor, int32_t step, uint32_t enabled)
 {
     tk_stock_step_toggle(descriptor, step, enabled);
-    if (mutation || (enabled & 0xffu) || step < 0 || step >= TK_STEPS)
+    if (!tk_vec || mutation || (enabled & 0xffu) || step < 0 || step >= TK_STEPS)
         return;
     Location location = locate(descriptor);
     bool changed;

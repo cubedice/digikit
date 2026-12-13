@@ -461,7 +461,8 @@ static bool capture_input(uint8_t track, uint8_t source, uint8_t channel, uint32
 bool tk_capture_input_at(uint8_t track, uint8_t source, uint8_t channel, uint32_t id, uint8_t pitch,
                          uint8_t velocity, bool step_record, uint32_t now)
 {
-    return capture_input(track, source, channel, id, pitch, velocity, step_record, now, false);
+    bool tone = (source == TK_USB || source == TK_DIN) && tk_service_free_note(track, pitch);
+    return capture_input(track, source, channel, id, pitch, velocity, step_record, now, tone);
 }
 
 void tk_capture_revoice(uint8_t track, const TkKey *root, const TkRecipe *recipe)

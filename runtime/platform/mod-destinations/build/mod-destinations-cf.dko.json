@@ -256,14 +256,21 @@
   },
   {
    "addend": 0,
-   "offset": 60,
+   "offset": 32,
+   "section": ".text.encode",
+   "symbol": "ip_mod_arp_pattern",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 72,
    "section": ".text.encode",
    "symbol": "instrument_mod_target",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 106,
+   "offset": 118,
    "section": ".text.encode",
    "symbol": "ip_dest_mirror",
    "type": "cf.32"
@@ -325,7 +332,7 @@
    "type": "cf.32"
   },
   {
-   "addend": 12,
+   "addend": 16,
    "offset": 96,
    "section": ".text.ip_dest_append",
    "symbol": ".sec..rodata.keyboard_rows",
@@ -452,42 +459,42 @@
   },
   {
    "addend": 0,
-   "offset": 82,
+   "offset": 80,
    "section": ".text.ip_dest_valid",
    "symbol": ".sec..text.keyboard_dest_available",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 116,
+   "offset": 114,
    "section": ".text.ip_dest_valid",
    "symbol": ".sec..text.sound_of",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 128,
+   "offset": 126,
    "section": ".text.ip_dest_valid",
    "symbol": "instrument_mod_sound_family",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 138,
+   "offset": 136,
    "section": ".text.ip_dest_valid",
    "symbol": "instrument_mod_target",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 148,
+   "offset": 146,
    "section": ".text.ip_dest_valid",
    "symbol": "instrument_mod_available",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 158,
+   "offset": 156,
    "section": ".text.ip_dest_valid",
    "symbol": "instrument_mod_code",
    "type": "cf.32"
@@ -687,6 +694,13 @@
    "section": ".rodata.keyboard_rows",
    "symbol": "ip_mod_tonnetz",
    "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 12,
+   "section": ".rodata.keyboard_rows",
+   "symbol": "ip_mod_arp_pattern",
+   "type": "cf.32"
   }
  ],
  "sections": [
@@ -699,10 +713,10 @@
   },
   {
    "align": 2,
-   "hex": "2f02242f00080c820000000067240c820000000067200c8200000000661c70027203b2af000c67120680000000a7241f4e75428060ea700160e641f9000000004a8867222f024e90588f4a8067187203b2af000c6710222f000c06810000001ae189808160c82f024eb900000000588fe18860ba",
+   "hex": "2f02242f00080c8200000000672c0c820000000067280c820000000067240c8200000000662070037203b2af000c67160680000000a7241f4e75428060ea700160e6700260e241f9000000004a8867222f024e90588f4a8067187203b2af000c6710222f000c06810000001ae189808160c42f024eb900000000588fe18860b6",
    "kind": "text",
    "name": ".text.encode",
-   "size": 116
+   "size": 128
   },
   {
    "align": 2,
@@ -727,7 +741,7 @@
   },
   {
    "align": 2,
-   "hex": "4fefffec720248d71c0c242f001c2002246f00180680ffffff59b2806428260272237582e08320025380b280643e20522f43001c2f4a00184cd71c0c226800504fef00144ed141f90000000042a726300c002f0a4eb900000000508f4a8067be20034cd71c0c4fef00144e75200372020680ffffffe6b28065b42f0a4eb900000000588f4a8067a641f9000000004a88679c223c000000004a81679249f9000000004a8c678847f9000000004a8b6700ff7e2f004e90588f72ffb2806700ff702f022f004e94508f4a80660a205242af001c6000ff602f024e93588f4a806700ff4e6000ff7e",
+   "hex": "4fefffec720348d71c0c242f001c2002246f00180680ffffff59b2806428260272237582e08320025380b280643e20522f43001c2f4a00184cd71c0c226800504fef00144ed141f90000000042a726300c002f0a4eb900000000508f4a8067be20034cd71c0c4fef00144e75200372020680ffffffe6b28065b42f0a4eb900000000588f4a8067a641f9000000004a88679c223c000000004a81679249f9000000004a8c678847f9000000004a8b6700ff7e2f004e90588f72ffb2806700ff702f022f004e94508f4a80660a205242af001c6000ff602f024e93588f4a806700ff4e6000ff7e",
    "kind": "text",
    "name": ".text.ip_dest_lookup",
    "size": 230
@@ -748,10 +762,10 @@
   },
   {
    "align": 2,
-   "hex": "2f0a70142f02222f00100681ffffffb2226f000c242f0014b081652441f90000000073b018002042700241e8ff59b08864127003b081661e4280241f245f4e75720360e22f4100102f49000c241f245f4ef9000000002002e08806810000001ab28066d47582722320025380b28065c82f094eb900000000588f4a8067ba41f9000000004a8867b0223c000000004a8167a6223c000000004a81679c45f9000000004a8a67922f004e90588f52804a8067862f024e92588f4a8056c0710044806000ff78",
+   "hex": "2f0a70142f02222f00100681ffffffb2226f000c242f0014b081652241f90000000073b018002042700341e8ff59b0886410b081661e4280241f245f4e75720360e42f4100102f49000c241f245f4ef9000000002002e08806810000001ab28066d47582722320025380b28065c82f094eb900000000588f4a8067ba41f9000000004a8867b0223c000000004a8167a6223c000000004a81679c45f9000000004a8a67922f004e90588f52804a8067862f024e92588f4a8056c0710044806000ff78",
    "kind": "text",
    "name": ".text.ip_dest_valid",
-   "size": 196
+   "size": 194
   },
   {
    "align": 2,
@@ -783,10 +797,10 @@
   },
   {
    "align": 2,
-   "hex": "000000000000000000000000",
+   "hex": "00000000000000000000000000000000",
    "kind": "data",
    "name": ".rodata.keyboard_rows",
-   "size": 12
+   "size": 16
   },
   {
    "align": 2,
@@ -803,7 +817,7 @@
    "size": 20
   }
  ],
- "source_sha256": "61a5094b6e6e322caf23d674e0e3ae5d6429703622150445bc4cbfef18c04719",
+ "source_sha256": "a2a61355d5f6de556d3a85a3cc9f20abd910b7b23e0e2705b4c57487357124cd",
  "symbols": [
   {
    "global": false,
@@ -1155,6 +1169,12 @@
   },
   {
    "global": true,
+   "name": "ip_mod_arp_pattern",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "ip_mod_chord_memory",
    "section": null,
    "value": 0
@@ -1218,8 +1238,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "563",
-  "isa_check": "123713cb1e3f5df64a6813ce46ed0821964495f578cc29c92c12ed2edb97286a",
+  "instructions_redecoded": "566",
+  "isa_check": "39a45a0265646033266b7b774c588fe9f1925e81405343f67efae14735447a5d",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

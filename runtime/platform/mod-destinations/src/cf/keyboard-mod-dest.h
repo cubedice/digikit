@@ -7,5 +7,6 @@
 #define TK_MOD_DEST_CHORD_MEMORY 0x00a7
 #define TK_MOD_DEST_KEY 0x00a8
 #define TK_MOD_DEST_TONNETZ 0x00a9
+#define TK_MOD_DEST_ARP_PATTERN 0x00aa
 
 #endif

@@ -6,8 +6,8 @@
     .globl tk_image
 tk_image:
     .long 0x544b5331
-    .long 23
-    .long 146
+    .long 24
+    .long 148
     .long tk_defaults
     .long tk_track_defaults
     .long tk_rate_division
@@ -49,11 +49,6 @@ tk_image:
     .long tk_pool_link_ready
     .long tk_pool_publish_frame
     .long tk_pool_update
-    .long tk_stock_step_copy
-    .long tk_stock_step_paste
-    .long tk_stock_step_clear
-    .long tk_stock_step_toggle
-    .long tk_stock_step_clip_get
     .long dk_ui_core_handle
     .long dk_ui_core_list_title
     .long dk_ui_core_menu_front
@@ -86,6 +81,7 @@ tk_image:
     .long tk_chord_view_memories
     .long tk_chord_keyboard_fold
     .long tk_chord_memory_led
+    .long tk_chord_memory_changed
     .long tk_prog_view_track
     .long tk_prog_view_step
     .long tk_prog_view_pad
@@ -138,6 +134,12 @@ tk_image:
     .long tk_net_row
     .long tk_net_accept
     .long tk_net_cancel
+    .long tk_perform_pad
+    .long tk_perform_led
+    .long tk_perform_close
+    .long tk_follow_chord
+    .long tk_variant
+    .long tk_split_note
     .long cp_valid
     .long ilp_event_pair
     .long instrument_lock_source

@@ -34,7 +34,8 @@ typedef struct {
 #define TK_PATTERN_CHORD_BYTES (3 + TK_BUILD_NOTES)
 #define TK_PATTERN_BYTES                                                                           \
     (TK_PATTERN_HEADER + TK_TRACKS * TK_CONFIG_BYTES + TK_LOCKED_STEPS * 64 +                      \
-     TK_RECORDED_STEPS * (3 + TK_NOTES * 17) + 5 + TK_PATTERN_CHORDS * TK_PATTERN_CHORD_BYTES)
+     TK_RECORDED_STEPS * (3 + TK_NOTES * 17) + 5 + TK_PATTERN_CHORDS * TK_PATTERN_CHORD_BYTES +    \
+     TK_PERFORMANCE_BYTES)
 typedef struct {
     uint16_t index; /* track * TK_STEPS + step + 1. Zero is unused. */
     TkStepLocks locks;
@@ -149,6 +150,7 @@ bool tk_service_active_settings(uint8_t track, TkTrackConfig *out);
 /* Playback offsets for BUILD. Zero depth gives the saved chord memory and key. */
 void tk_service_harmony_mod(uint8_t track, int8_t memory_delta, int8_t key_delta);
 void tk_service_net_mod(uint8_t track, int32_t sample);
+void tk_service_pattern_mod(uint8_t track, int8_t delta);
 void tk_service_net_position(uint8_t step, unsigned length, uint32_t serial);
 bool tk_service_enabled(uint8_t track);
 /* Resolve a physical pad in the native folded layout from absolute pitch classes. */
@@ -170,6 +172,8 @@ bool tk_service_play_press(uint8_t track, uint8_t source, uint8_t channel, uint3
                            uint8_t pitch, uint8_t velocity, int rate);
 bool tk_service_panel_tone(uint8_t track, uint32_t id, uint8_t pitch, uint8_t velocity,
                            bool performance, int rate);
+int tk_service_split(uint8_t track, uint8_t base, uint8_t pad);
+bool tk_service_free_note(uint8_t track, uint8_t pitch);
 void tk_service_live_retrig(uint8_t track, uint32_t ticket, uint8_t pitch);
 void tk_service_live_shadow_due(uint8_t track, uint8_t ticket, uint8_t pitch, bool on);
 void tk_service_live_shadow_clear(uint8_t track, bool sequenced);
@@ -202,7 +206,9 @@ int tk_trig_arp_pitch(uint8_t track, uint32_t *token);
 uint16_t tk_trig_pitch_display(uint8_t track, uint16_t *held);
 uint8_t tk_trig_held_pitches(uint8_t track, uint8_t pitches[TK_NOTES]);
 bool tk_trig_display(uint8_t track, TkParams *out);
+bool tk_trig_performance(uint8_t track, TkPerformance *p, bool write);
 bool tk_trig_build_display(uint8_t track, TkBuild *build, int *root, TkRecipe *voiced);
+bool tk_trig_build_edit(uint8_t track, TkBuild *out);
 bool tk_trig_progression_read(uint8_t step, bool exact, uint8_t *root, TkChordMemory *voicing);
 TkRecipe tk_trig_progression_recipe(uint8_t position, uint8_t voicing, uint8_t *pitch);
 bool tk_trig_progression_write(uint8_t step, uint8_t root, const TkChordMemory *voicing);

@@ -2680,9 +2680,14 @@ static void roots_and_tones_follow_shared_harmony(void)
 }
 
 #include "track-net.h"
+#include "performance-storage.h"
+#include "performance-engine.h"
+#include "performance-live.h"
 
 int main(void)
 {
+    performance_storage();
+    performance_engine();
     test_tonnetz();
     net_pattern_roundtrip();
     net_shared_clock();
@@ -2739,4 +2744,5 @@ int main(void)
     split_failure_preserves_take(7);        /* The original trig could not be shortened. */
     split_failure_preserves_take(8);        /* The new trig could not be assigned its length. */
     split_failure_preserves_take(TK_STEPS); /* The attachment table filled during the split. */
+    test_live_performance();
 }

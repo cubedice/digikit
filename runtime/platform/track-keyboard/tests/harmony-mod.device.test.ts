@@ -14,12 +14,13 @@ import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { withSession } from '@digi/regression/session-handle.ts';
 import { expect, test } from 'vitest';
-import { trackKeyboardCard, trackKeyboardSymbols } from './track-card.ts';
+import { TRACK_CONFIG_BYTES, trackKeyboardCard, trackKeyboardSymbols } from './track-card.ts';
 
 const DEVICE = 'dt2';
 const CHORD_MEMORY = 0x00a7;
 const KEY = 0x00a8;
 const TONNETZ = 0x00a9;
+const ARP_PATTERN = 0x00aa;
 const MIDI_TRACK = 2;
 // The two MIDI LFOs read their current parameter words from this stock row.
 const MIDI_LFO1 = 0x44e3aff8 + (MIDI_TRACK - 1) * 0x8e;
@@ -113,12 +114,10 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
         );
       };
       const backOnSrc = () =>
-        pollEmulated(
-          session,
-          stack,
-          (views) => views.length === src.length && views.every((v, i) => v.vptr === src[i]),
-          { emulatedMs: 2000, message: 'the original SRC stack is restored without a pattern selector' },
-        );
+        pollEmulated(session, stack, (views) => views.length === src.length && views.every((v, i) => v.vptr === src[i]), {
+          emulatedMs: 2000,
+          message: 'the original SRC stack is restored without a pattern selector',
+        });
       const light = (pad: number, value: number) =>
         pollEmulated(
           session,
@@ -179,6 +178,7 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await setDestination(audioDestination, CHORD_MEMORY, 'audio CHORD MEMORY');
       await setDestination(audioDestination, KEY, 'audio KEY');
       await setDestination(audioDestination, TONNETZ, 'audio TONNETZ');
+      await setDestination(audioDestination, ARP_PATTERN, 'audio ARP PATTERN');
 
       await hold('TRK', `TRIG ${MIDI_TRACK}`);
       await selectDt2(sessionRt(session), MIDI_TRACK, 5, 6);
@@ -231,23 +231,61 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
               return pitches(wire, on);
             },
             (actual) => actual.length >= wanted.length,
-            { emulatedMs: 3000, message: label },
+            { emulatedMs: 3000, intervalMs: 5, message: label },
           );
         await root(pitch, true);
         try {
-          expect(await read(true), label + ' note-ons').toEqual(wanted);
+          const onset: number[] = [];
+          expect(await read(true, onset), label + ' note-ons').toEqual(wanted);
+          expect(pitches(onset, false), label + ' sounds every note before releasing any').toEqual([]);
           if (held) await held();
         } finally {
           await root(pitch, false);
         }
         expect(await read(false), label + ' note-offs').toEqual(wanted);
       };
+      const snapshot = async (label: string) => {
+        // A MIDI note can land mid-refresh. Avoid pairing its new chord
+        // name with the previous pitches in the same OLED capture.
+        let prior = '';
+        const frame = await pollEmulated(
+          session,
+          pixels,
+          (next) => {
+            const body = region(next, 23, 11, 100, 53);
+            const stable = body === prior;
+            prior = body;
+            return stable;
+          },
+          { emulatedMs: 1200, intervalMs: 60, message: label + ' stable OLED' },
+        );
+        writeFileSync(path.join(session.runDir, label + '.png'), oledPng(frame));
+      };
       await chord(60, [60, 64, 67], 'C major used to store M1', () => hold('FUNC', 'TRIG 13'));
+      await tap('TRIG 13');
+      await tap('PUSH F');
+      await chord(62, [62, 66, 69, 72], 'F adds a temporary seventh to the transposed M1');
+      await snapshot('performance-memory');
+      await tap('TRIG 13');
+      await chord(62, [62, 66, 69], 'first tap restores the stored triad');
+      await tap('TRIG 13');
+      await tap('LEFT');
+      await tap('PUSH F');
+      await chord(62, [62, 65, 69, 72], 'F adds the diatonic seventh in BUILD');
+      await snapshot('performance-chord');
+      await tap('PUSH F');
+      await tap('NO');
+      await tap('PUSH D'); // STRM → STYLE.
+      await tap('LEFT'); // INPUT.
+      await turn(1, 24);
+      await chord(62, [62, 65, 69], 'C4 zone roots still play the chord');
+      await chord(74, [74], 'C5 melody bypasses chord expansion');
+      await turn(1, -24);
       await tap('NO');
       const settings = async () => {
         const pattern = await cf(sym('pattern_slots'));
         expect(pattern, 'A01 has a saved track keyboard attachment').toBeGreaterThan(0);
-        return words(pattern, 41); // Two ColdFire TkTrackConfig records (82 bytes each).
+        return words(pattern, (2 * TRACK_CONFIG_BYTES) / 4);
       };
       const saved = await settings();
       await tap('MOD');
@@ -312,10 +350,6 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       // all three moves. Test all four actual panel lights and MIDI chords.
       await turn(2, 12);
       await turn(3, 8);
-      const snapshot = async (label: string) => {
-        const frame = await session.client.framebufferGet({ data: true });
-        writeFileSync(path.join(session.runDir, label + '.png'), oledPng(Buffer.from(frame.data_b64!, 'base64')));
-      };
       await snapshot('net-learn');
       await tap('PUSH E');
       await snapshot('net-active');
@@ -391,6 +425,36 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
         await tap('STOP');
       }
       await chord(60, [60, 64, 67], 'stopping clears the transient displacement');
+
+      // A pattern LFO is track-local. An offset of +3 on T2 reaches PULSE
+      // from OFF, giving a complete C chord on the first beat instead of one
+      // arp note. The saved pattern stays OFF and returns at zero depth.
+      await tap('MOD');
+      await setDepth(CENTER);
+      await setDestination(midiDestination, ARP_PATTERN, 'MIDI ARP PATTERN');
+      await output(ARP_PATTERN, (value) => value === 0);
+      for (let page = 0; page < 3; ++page) await tap('PAGE TRIG');
+      await tap('PUSH B'); // ORDR → PATTERN.
+      await tap('PUSH A'); // ARP on.
+      const plainArp = await settings();
+      await chord(60, [60], 'plain ARP starts on the root');
+      await offset(ARP_PATTERN, 3, 9);
+      await chord(60, [60, 64, 67], 'PULSE plays a whole chord');
+      expect(await settings(), 'modulation leaves the stored rhythm untouched').toEqual(plainArp);
+      await setDepth(CENTER);
+      await output(ARP_PATTERN, (value) => value === 0);
+      await chord(60, [60], 'zero depth returns to plain ARP');
+      await turn(2, 8); // POCKET.
+      await snapshot('performance-pattern');
+      await tap('RIGHT');
+      await turn(1, 24); // MIDI chord zone C4.
+      await turn(2, 8); // Panel split, chord tones.
+      await snapshot('performance-input');
+      await tap('RIGHT');
+      await turn(1, 12); // SLOP.
+      await snapshot('performance-style');
+      await tap('NO');
+      await tap('PAGE TRIG'); // KEYS.
       // Enter over KEYS too. A tapped PTN leaves the stock selector waiting
       // for its number even after release. That number must not edit CHORDS.
       await open();

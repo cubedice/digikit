@@ -1,0 +1,66 @@
+#ifndef DK_TK_PERFORMANCE_H
+#define DK_TK_PERFORMANCE_H
+
+#include <stdint.h>
+
+enum TkStyle {
+    TK_STYLE_UP,
+    TK_STYLE_DOWN,
+    TK_STYLE_ALT,
+    TK_STYLE_SLOP,
+    TK_STYLE_HARP,
+    TK_STYLE_ROLL
+};
+enum TkPerformancePattern {
+    TK_PATTERN_OFF,
+    TK_PATTERN_BROKEN,
+    TK_PATTERN_POCKET,
+    TK_PATTERN_PULSE,
+    TK_PATTERN_PICK,
+    TK_PATTERN_CASCADE,
+    TK_PATTERN_WALTZ,
+    TK_PATTERN_SKIP,
+    TK_PATTERN_BLOOM,
+    TK_PATTERN_USER
+};
+enum TkHitAction {
+    TK_HIT_REST,
+    TK_HIT_ROOT,
+    TK_HIT_SECOND,
+    TK_HIT_THIRD,
+    TK_HIT_FOURTH,
+    TK_HIT_TOP,
+    TK_HIT_ALL,
+    TK_HIT_TIE,
+    TK_HIT_ADD2,
+    TK_HIT_ADD3,
+    TK_HIT_ADD4
+};
+enum TkFollowRole {
+    TK_FOLLOW_ROOT,
+    TK_FOLLOW_LOW,
+    TK_FOLLOW_HIGH,
+    TK_FOLLOW_FULL,
+    TK_FOLLOW_UPPER,
+    TK_FOLLOW_FIFTH,
+    TK_FOLLOW_SECOND,
+    TK_FOLLOW_THIRD
+};
+enum TkSplit { TK_SPLIT_OFF, TK_SPLIT_SCALE, TK_SPLIT_CHORD };
+
+/* Zero velocity inherits the attack. Zero chance is the default (always). */
+typedef struct {
+    uint8_t action, velocity, chance;
+} TkHit;
+
+typedef struct {
+    uint8_t style, jitter, velocity, span, pattern, rotation;
+    TkHit hit[16];
+    uint8_t zone, split, source, role;
+    int8_t transpose;
+    uint8_t gain, legato;
+} TkPerformance;
+
+TkHit tk_performance_hit(const TkPerformance *p, unsigned step);
+
+#endif

@@ -1,5 +1,6 @@
 #include "track-native.h"
 #include "progression-view.h"
+#include "performance-view.h"
 #include "track-canopy.h"
 #include "track-capture.h"
 #include "track-memory.h"
@@ -48,6 +49,7 @@ extern bool tk_chord_keyboard_fold(uint8_t track);
 extern uint16_t tk_chord_view_scale(uint8_t track);
 extern uint8_t tk_chord_view_type(uint8_t track);
 extern bool tk_chord_view_memories(uint8_t track);
+extern void tk_chord_memory_changed(void);
 extern int tk_chord_memory_led(uint8_t slot);
 /* The claims of TRIG presses outside keyboard mode (tk_panel_trig_on): each belongs to its key's track, so the keyboard's focus
  * leaves them alone and only their release (or a cancel) ends them. */
@@ -255,12 +257,26 @@ static int progression_key(uint8_t track, uint16_t notes, uint8_t base, uint8_t 
     return pitch <= 127 ? pitch : -1;
 }
 
+/* Skip the stock octave lookup on the hot LED path unless split is enabled. */
+static int split_key(uint8_t track, uint8_t pad)
+{
+    const TkTrackConfig *c = tk_service_active_config(track);
+    return c && c->performance.split ? tk_service_split(track, tk_chord_view_root_base(track), pad)
+                                     : -2;
+}
+
 /* Zero defers to the stock mapping. One consumes an unavailable pad.
  * Pitches are encoded as pitch + 2, with bit 8 set for a full chord. */
 uint32_t tk_panel_fold_key(uint32_t key, uint32_t track)
 {
     if (key >= TK_NOTES)
         return 0;
+    if (track < TK_TRACKS && track != tk_chord_view_track() &&
+        !(tk_runtime_learn_mask() & (1u << track))) {
+        int pitch = split_key((uint8_t)track, (uint8_t)key);
+        if (pitch != -2)
+            return pitch < 0 ? 1u : ((uint32_t)pitch + 2u) | (key >= 8u ? 0x100u : 0);
+    }
     uint8_t base = 0;
     uint16_t notes = fold_layout(track, &base);
     if (!notes)
@@ -313,6 +329,7 @@ static bool refresh_pattern(void)
         if (edit != editing_pattern || project_data_changed) {
             close_notes();
             tk_prog_view_reset();
+            tk_perform_close();
             progression_preview_step = 0;
         }
         if (project_data_changed) {
@@ -413,6 +430,7 @@ static void poll(void)
             tk_midi_cancel_track(track);
             tk_service_set_backend(track, NULL);
             tk_service_harmony_mod(track, 0, 0);
+            tk_service_pattern_mod(track, 0);
             if (kind[track] == TK_NATIVE_CANOPY)
                 tk_canopy_sync(track, false);
             registered &= (uint16_t)~mask;
@@ -1346,6 +1364,10 @@ int tk_picker_key(uint32_t key, uint32_t flags)
     if (!(flags & 1u) || (flags & 8u) || (picker_foreign & bit))
         return 0;
     if (!(flags & 2u) && !dk_fw_input_key_down(KEY_TRACK) && !dk_fw_input_key_down(KEY_PATTERN)) {
+        if (index < TK_NOTES && tk_perform_pad((uint8_t)index)) {
+            picker_held |= bit;
+            return 1;
+        }
         uint8_t editor = tk_prog_view_track();
         bool note = index < 12 && tk_prog_view_learning(editor);
         bool tone = note && tk_prog_view_recording(editor);
@@ -1387,6 +1409,8 @@ int tk_picker_key(uint32_t key, uint32_t flags)
                                    : tk_trig_memory_recall(track, slot);
                     if (!ok)
                         dk_ui_toast(dk_ui_core_handle(), save ? "PLAY A CHORD FIRST" : "EMPTY");
+                    else if (save)
+                        tk_chord_memory_changed();
                     chord_keys |= (uint16_t)bit;
                     return 1;
                 }
@@ -1420,6 +1444,9 @@ int tk_picker_key(uint32_t key, uint32_t flags)
 
 int tk_picker_led(uint32_t logical)
 {
+    int groove = tk_perform_led(logical);
+    if (groove >= 0)
+        return groove;
     int chord = tk_prog_view_led(logical);
     if (chord >= 0)
         return chord;
@@ -1445,6 +1472,13 @@ int tk_picker_led(uint32_t logical)
                    !dk_fw_input_key_down(KEY_TRACK) && !dk_fw_input_key_down(KEY_PATTERN) &&
                    (recording == TK_CAPTURE_OFF || recording == TK_CAPTURE_LIVE || step_keys)) {
             owner = keyboard_track;
+            int split = split_key(owner, (uint8_t)track);
+            if (split != -2)
+                return split < 0                        ? 0x01
+                       : (panel_claims & (1u << track)) ? 0x71
+                       : track < 8                      ? 0x72
+                       : track == 8 || track == 15      ? 0x21
+                                                        : 0x41;
             uint8_t base = 0;
             uint16_t notes = fold_layout(owner, &base);
             if (notes) {

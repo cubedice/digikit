@@ -1,13 +1,13 @@
     .text
 
-| The keyboard selectors (0xa7..0xa9) use the native NONE index with a private low
+| The keyboard selectors (0xa7..0xaa) use the native NONE index with a private low
 | byte. Publish their signed, depth-scaled sample in the normal LFO state.
 | The negative tag cannot be produced by a stock signed-byte selector.
 | In the MIDI engine it also fails the native CC eligibility check.
     .macro keyboard_sample word, depth, dest, out, stock, tail
     mvz.w   \word,%d1
     subi.l  #0xa7,%d1
-    cmpi.l  #2,%d1
+    cmpi.l  #3,%d1
     bhi.s   \stock
     neg.l   %d1
     subi.l  #0xa7,%d1

@@ -330,3 +330,83 @@ bool tk_config_decode(TkTrackConfig *config, const uint8_t *data, size_t size)
     *config = next;
     return true;
 }
+
+/* A performance row contains the thirteen settings followed by a mask
+ * for the custom rhythm. Keep edited hits even while playing a preset. */
+size_t tk_performance_size(const TkPerformance *p)
+{
+    size_t n = TK_PERFORMANCE_ROW_BYTES;
+    for (unsigned i = 0; i < 16; ++i)
+        if (tk_hit_used(p->hit[i]))
+            n += 3;
+    return n;
+}
+
+size_t tk_performance_encode(const TkPerformance *p, uint8_t *data, size_t size)
+{
+    if (size < TK_PERFORMANCE_ROW_BYTES || !tk_performance_valid(p))
+        return 0;
+    data[0] = p->style;
+    data[1] = p->jitter;
+    data[2] = p->velocity;
+    data[3] = p->span;
+    data[4] = p->pattern;
+    data[5] = p->rotation;
+    data[6] = p->zone;
+    data[7] = p->split;
+    data[8] = p->source;
+    data[9] = p->role;
+    data[10] = (uint8_t)(p->transpose + 3);
+    data[11] = p->gain;
+    data[12] = p->legato;
+    size_t n = TK_PERFORMANCE_ROW_BYTES;
+    uint16_t mask = 0;
+    for (unsigned i = 0; i < 16; ++i) {
+        TkHit h = p->hit[i];
+        if (!tk_hit_used(h))
+            continue;
+        if (size - n < 3)
+            return 0;
+        mask |= (uint16_t)(1u << i);
+        data[n++] = h.action;
+        data[n++] = h.velocity;
+        data[n++] = h.chance;
+    }
+    put_u16(data + 13, mask);
+    return n;
+}
+
+size_t tk_performance_decode(TkPerformance *p, const uint8_t *data, size_t size)
+{
+    if (size < TK_PERFORMANCE_ROW_BYTES || data[10] > 6)
+        return 0;
+    TkPerformance next = {.style = data[0],
+                          .jitter = data[1],
+                          .velocity = data[2],
+                          .span = data[3],
+                          .pattern = data[4],
+                          .rotation = data[5],
+                          .zone = data[6],
+                          .split = data[7],
+                          .source = data[8],
+                          .role = data[9],
+                          .transpose = (int8_t)(data[10] - 3),
+                          .gain = data[11],
+                          .legato = data[12]};
+    size_t n = TK_PERFORMANCE_ROW_BYTES;
+    unsigned mask = get_u16(data + 13);
+    for (unsigned i = 0; i < 16; ++i) {
+        if (!(mask & (1u << i)))
+            continue;
+        if (size - n < 3)
+            return 0;
+        next.hit[i] = (TkHit){data[n], data[n + 1], data[n + 2]};
+        if (!tk_hit_used(next.hit[i]))
+            return 0;
+        n += 3;
+    }
+    if (!tk_performance_valid(&next) || !tk_performance_used(&next))
+        return 0;
+    *p = next;
+    return n;
+}

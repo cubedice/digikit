@@ -10,7 +10,7 @@ extern uint32_t ip_dest_stock_map(const void *set, uint32_t mirror);
 extern uint32_t ip_dest_midi_map(const void *set, uint32_t mirror);
 extern uint32_t ip_dest_mirror(uint32_t code);
 extern void ip_dest_vector_push(void *vector, const uint32_t *code);
-extern const uint8_t ip_mod_chord_memory, ip_mod_key, ip_mod_tonnetz;
+extern const uint8_t ip_mod_chord_memory, ip_mod_key, ip_mod_tonnetz, ip_mod_arp_pattern;
 extern volatile const uintptr_t tk_vec __asm__("slot.tk_vec") __attribute__((weak));
 extern uint32_t instrument_mod_sound_family(const void *native_sound) __attribute__((weak));
 extern uint32_t instrument_mod_code(uint32_t target) __attribute__((weak));
@@ -74,6 +74,7 @@ static const uint8_t *const keyboard_rows[] = {
     [0] = &ip_mod_chord_memory,
     [TK_MOD_DEST_KEY - TK_MOD_DEST_CHORD_MEMORY] = &ip_mod_key,
     [TK_MOD_DEST_TONNETZ - TK_MOD_DEST_CHORD_MEMORY] = &ip_mod_tonnetz,
+    [TK_MOD_DEST_ARP_PATTERN - TK_MOD_DEST_CHORD_MEMORY] = &ip_mod_arp_pattern,
 };
 enum { KEYBOARD_ROWS = sizeof(keyboard_rows) / sizeof(keyboard_rows[0]) };
 

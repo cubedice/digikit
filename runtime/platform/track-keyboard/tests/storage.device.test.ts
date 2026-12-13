@@ -54,14 +54,20 @@ describeOn('dt2', 'shared track keyboard project storage', () => {
             await edge(modifier, false);
           }
         };
-        const storage = (word: number) =>
-          target.client.memPeek(sym('tk_storage_info') + word * 4);
+        const storage = (word: number) => target.client.memPeek(sym('tk_storage_info') + word * 4);
         const arp = async (step: number) => {
           const record = await target.client.memPeek(sym('pattern_slots') + (step - 1) * 4);
           if (!record) return 0;
           const word = await target.client.memPeek(record);
           if (word === null) throw new Error('Unreadable keyboard pattern record');
           return word >>> 24; // TkTrackConfig.params.arp at the start of track 1.
+        };
+        const rhythm = async (step: number) => {
+          const address = await target.client.memPeek(sym('pattern_slots') + (step - 1) * 4);
+          if (!address) return [0, 0];
+          // T1's TkPerformance starts after selected_memory. Read pattern and rotation.
+          const word = await memory(target).cf(address + 84);
+          return [(word >>> 16) & 255, (word >>> 8) & 255];
         };
         const claims = () => target.client.memPeek(sym('tk_panel_claim_hits'));
         const pattern = () => target.client.memPeek(0x4316501c);
@@ -79,10 +85,9 @@ describeOn('dt2', 'shared track keyboard project storage', () => {
           await tap('KEYBOARD');
           await tap('TRIG 9');
           await tap('KEYBOARD');
-          expect(await claims(), 'keyboard dispatch uses the selected pattern')
-            .toBe((previous ?? 0) + Number(expected));
+          expect(await claims(), 'keyboard dispatch uses the selected pattern').toBe((previous ?? 0) + Number(expected));
         };
-        return { tap, turn, wait, modified, storage, arp, pattern, select, checkClaim };
+        return { tap, turn, wait, modified, storage, arp, rhythm, pattern, select, checkClaim };
       };
 
       const ui = panel(session, await boot(session, session.cardPath));
@@ -94,6 +99,11 @@ describeOn('dt2', 'shared track keyboard project storage', () => {
       await ui.tap(1);
       await ui.turn(1, 12); // ARP A, enable.
       expect(await ui.arp(1)).toBe(1);
+      await ui.tap('PUSH B'); // ORDR → performance rhythm.
+      await ui.turn(2, 8); // POCKET.
+      await ui.turn(3, 4); // Rotate by one.
+      await ui.tap('NO');
+      expect(await ui.rhythm(1), 'T1 stores POCKET and its rotation').toEqual([2, 1]);
       await ui.checkClaim(true);
 
       await ui.modified('FUNC', 'RECORD'); // Copy A01.
@@ -104,46 +114,61 @@ describeOn('dt2', 'shared track keyboard project storage', () => {
       await ui.checkClaim(false);
       const beforePaste = (await ui.storage(2)) ?? 0;
       await ui.modified('FUNC', 'STOP'); // Paste A01 into A02.
-      await pollEmulated(session, () => ui.storage(2), (n) => (n ?? 0) > beforePaste, {
-        emulatedMs: 5000,
-        message: 'pattern paste copies the keyboard data',
-      });
+      await pollEmulated(
+        session,
+        () => ui.storage(2),
+        (n) => (n ?? 0) > beforePaste,
+        {
+          emulatedMs: 5000,
+          message: 'pattern paste copies the keyboard data',
+        },
+      );
       expect(await ui.arp(2), 'paste takes A01’s ARP state').toBe(1);
+      expect(await ui.rhythm(2), 'paste takes A01’s rhythm').toEqual([2, 1]);
       await ui.modified('FUNC', 'STOP'); // Undo paste.
       await ui.wait(1000);
       expect(await ui.arp(2), 'undo restores A02’s ARP state').toBe(0);
+      expect(await ui.rhythm(2), 'undo restores A02’s rhythm').toEqual([0, 0]);
       await ui.checkClaim(false);
 
       await ui.select(1, (p) => p === a);
       await ui.checkClaim(true);
-      // The picker is covered in harmony-mod. Seed all three destinations in
-      // T1's live Sound (finding 64), leaving the file conversions to stock.
+      // The picker is covered in harmony-mod. Seed all four destinations in
+      // two live Sounds (finding 64), leaving the file conversions to stock.
       const sound = (await memory(session).cf(0x80004704)) + 0x34;
-      const tags = [0x00a9, 0x00a7, 0x00a8]; // Tonnetz, Chord Memory, Key.
+      const tags = [0x00a9, 0x00a7, 0x00a8, 0x00aa]; // Tonnetz, Chord Memory, Key, Arp pattern.
       const destinations = (target: Session) =>
-        Promise.all(tags.map((_, i) => memory(target).soundParam(0, 4 + 8 * i)));
+        Promise.all(tags.map((_, i) => memory(target).soundParam(Math.floor(i / 3), 4 + 8 * (i % 3))));
       for (const [i, tag] of tags.entries())
         await session.client.call('mem.cf.write', {
-          addr: sound + 0x1c + 0x10 * i,
+          addr: sound + 0x450 * Math.floor(i / 3) + 0x1c + 0x10 * (i % 3),
           hex: tag.toString(16).padStart(4, '0'),
         });
       expect(await destinations(session)).toEqual(tags);
       await ui.modified('FUNC', 'SETTINGS');
       await ui.wait(300, REDRAW);
       await ui.tap('YES'); // Save to project slot 001.
-      await pollEmulated(session, () => ui.storage(1), (n) => (n ?? 0) > 0, {
-        emulatedMs: 10_000,
-        message: 'native project writer serialized the keyboard data',
-      });
+      await pollEmulated(
+        session,
+        () => ui.storage(1),
+        (n) => (n ?? 0) > 0,
+        {
+          emulatedMs: 10_000,
+          message: 'native project writer serialized the keyboard data',
+        },
+      );
       expect(await ui.storage(3), 'pattern record fit in native project storage').toBe(0);
       await ui.wait(3500);
       await session.expectNoFault('keyboard pattern copy, undo, and project save');
 
       const overlay = path.join(session.runDir, 'keyboard-project.overlay.bin');
       await session.client.call('card.overlay', { path: overlay });
-      expect(Array.from(overlayRecords(readFileSync(overlay)), (entry) => entry.sector)
-        .some((sector) => sector >= 0x58000 && sector < 0x60000), 'stock project save reached the card')
-        .toBe(true);
+      expect(
+        Array.from(overlayRecords(readFileSync(overlay)), (entry) => entry.sector).some(
+          (sector) => sector >= 0x58000 && sector < 0x60000,
+        ),
+        'stock project save reached the card',
+      ).toBe(true);
       if (!session.cardPath) throw new Error('No card snapshot for cold boot');
       const savedCard = cardAfter(session.cardPath, overlay, path.join(session.runDir, 'keyboard-project-saved'));
       await session.client.call('run.mode', { mode: 'paused' });
@@ -157,15 +182,21 @@ describeOn('dt2', 'shared track keyboard project storage', () => {
           await restored.wait(500, REDRAW);
         }
         await restored.tap('YES');
-        await pollEmulated(cold, () => restored.storage(0), (n) => (n ?? 0) > 0, {
-          emulatedMs: 15_000,
-          message: 'native project reader loaded the saved keyboard data on a cold boot',
-        });
+        await pollEmulated(
+          cold,
+          () => restored.storage(0),
+          (n) => (n ?? 0) > 0,
+          {
+            emulatedMs: 15_000,
+            message: 'native project reader loaded the saved keyboard data on a cold boot',
+          },
+        );
         await restored.wait(6000);
         await restored.modified('TRK', 'TRIG 1');
         await restored.select(1, (p) => p === a);
         await restored.checkClaim(true);
-        expect(await destinations(cold), 'the saved Sound retains its three keyboard MOD tags').toEqual(tags);
+        expect(await restored.rhythm(1), 'the saved pattern retains POCKET and its rotation').toEqual([2, 1]);
+        expect(await destinations(cold), 'the saved Sounds retain all four keyboard MOD tags').toEqual(tags);
         await restored.select(2, (p) => p === b);
         await restored.checkClaim(false);
         await cold.expectNoFault('keyboard project cold reload');

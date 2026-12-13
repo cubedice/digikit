@@ -21,6 +21,8 @@ test('native due trigs feed bounded phrases and recorder commits retain input ti
         '-fsanitize=undefined',
         ...[
           'track-keyboard',
+          'performance',
+          'live-chord',
           'track-valid',
           'track-config',
           'track-service',
