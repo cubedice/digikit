@@ -6,8 +6,8 @@
 #define DK_TRACK_KEYBOARD_SEAM_H
 #include <stdint.h>
 #define TK_SEAM_MAGIC 0x544b5331u
-#define TK_SEAM_VERSION 25u
-#define TK_SEAM_WORDS 156u
+#define TK_SEAM_VERSION 26u
+#define TK_SEAM_WORDS 146u
 #define TKX_tk_midi_init 3u
 #define TKX_tk_midi_poll 4u
 #define TKX_tk_midi_reset 5u
@@ -92,7 +92,7 @@
 #define TKX_tk_chord_memory_changed 84u
 #define TKX_tk_prog_view_track 85u
 #define TKX_tk_prog_view_step 86u
-#define TKX_tk_prog_view_pad 87u
+#define TKX_tk_prog_view_pad_key 87u
 #define TKX_tk_prog_view_led 88u
 #define TKX_tk_prog_view_learning 89u
 #define TKX_tk_prog_view_recording 90u
@@ -132,35 +132,25 @@
 #define TKX_tk_valid_tempo 124u
 #define TKX_tk_tick 125u
 #define TKX_tk_press_tone 126u
-#define TKX_tk_service_net_mod 127u
-#define TKX_tk_net_reset 128u
-#define TKX_tk_net_record 129u
-#define TKX_tk_net_tick 130u
-#define TKX_tk_net_at 131u
-#define TKX_tk_net_current 132u
-#define TKX_tk_net_review 133u
-#define TKX_tk_net_row 134u
-#define TKX_tk_net_accept 135u
-#define TKX_tk_net_cancel 136u
-#define TKX_tk_perform_pad 137u
-#define TKX_tk_perform_led 138u
-#define TKX_tk_perform_close 139u
-#define TKX_tk_follow_chord 140u
-#define TKX_tk_variant 141u
-#define TKX_tk_split_note 142u
-#define TKX_cp_valid 143u
-#define TKX_ilp_event_pair 144u
-#define TKX_instrument_lock_source 145u
-#define TKX_instrument_locked_sound 146u
-#define TKX_instrument_src_track_keyboard 147u
-#define TKX_instrument_track_keyboard_lanes 148u
-#define TKX_instrument_track_keyboard_legacy 149u
-#define TKX_instrument_track_keyboard_locked_note 150u
-#define TKX_instrument_track_keyboard_controller 151u
-#define TKX_instrument_track_owned 152u
-#define TKX_rtm_is_type 153u
-#define TKX_ip_glide_live_event 154u
-#define TKX_pp_position 155u
+#define TKX_tk_perform_pad 127u
+#define TKX_tk_perform_led 128u
+#define TKX_tk_perform_close 129u
+#define TKX_tk_follow_chord 130u
+#define TKX_tk_variant 131u
+#define TKX_tk_split_note 132u
+#define TKX_cp_valid 133u
+#define TKX_ilp_event_pair 134u
+#define TKX_instrument_lock_source 135u
+#define TKX_instrument_locked_sound 136u
+#define TKX_instrument_src_track_keyboard 137u
+#define TKX_instrument_track_keyboard_lanes 138u
+#define TKX_instrument_track_keyboard_legacy 139u
+#define TKX_instrument_track_keyboard_locked_note 140u
+#define TKX_instrument_track_keyboard_controller 141u
+#define TKX_instrument_track_owned 142u
+#define TKX_rtm_is_type 143u
+#define TKX_ip_glide_live_event 144u
+#define TKX_pp_position 145u
 #ifdef DK_SERVICE
 extern volatile uint32_t tk_img[TK_SEAM_WORDS];
 #define TK_HAVE(f) (tk_img[TKX_##f] != 0)

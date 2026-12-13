@@ -24,15 +24,13 @@ int tk_prog_led(const TkProgPage *page, uint32_t logical)
         return shown == bank ? 0x21 : shown < tk_prog_view_pages() ? 0x0a : 0x02;
     }
     uint8_t index = (uint8_t)(logical - LED_TRIG);
-    if (page->review)
-        return 0x01;
     if (tk_prog_input(page)) {
         if (page->input == PROG_NET && index >= 12) {
             /* Steady, full-bright pads. HOME stays green and a recent move
              * gets its own flash, mirrored on the OLED. */
             if (page->move == index - 11u)
                 return 0x41;
-            if (index == 15)
+            if (index == 15 && !page->alternate)
                 return 0x21;
             TkPatternChord next = tk_prog_target(page, index - 12u);
             uint16_t scale = tk_build_scale(page->chord.key);
@@ -150,7 +148,7 @@ static void draw_list(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
 }
 
 /* A pad has room for five characters. Keep the quality visible on C#m+9
- * and C#M7. The full name is shown after a move. */
+ * and C#M7. The header spells out the full name. */
 static void net_name(char name[12], const TkPatternChord *chord)
 {
     tk_prog_chord_name(name, chord);
@@ -168,73 +166,91 @@ static void net_name(char name[12], const TkPatternChord *chord)
     }
 }
 
-/* A three-digit step and the longest compact name need 45 pixels. Two
- * columns of four on each of two pages accommodate all 16 changes. */
-static void draw_review(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
+static void draw_chord_controls(const TkProgPage *page, uint8_t *view, uint8_t *bitmap,
+                                uint8_t *font, int y)
 {
-    dk_fw_text_draw_box(bitmap, font, 25, 46, 0, 0, 0, "KEEP %d  %d/%d", page->review,
-                        page->review_page + 1, page->review > 8 ? 2 : 1);
-    dk_fw_text_draw_box(bitmap, font, 121, 46, 2, 0, 0, "%s", page->playhead >= 0 ? "STOP" : "YES");
-    unsigned start = page->review_page * 8u;
-    for (unsigned i = 0; i < 8 && start + i < page->review; ++i) {
-        TkPatternChord chord = {.step = (uint8_t)(start + i)};
-        if (!tk_trig_net(TK_NET_ROW, &chord))
-            break;
-        char name[12];
-        net_name(name, &chord);
-        dk_fw_text_draw_box(bitmap, font, i < 4 ? 25 : 75, 34 - 10 * (int)(i % 4), 0, 0, 0, "%d %s",
-                            chord.step + 1, name);
+    const TkChordEdit *edit = &page->chord;
+    /* A caption shows its value while its encoder turns or the page's key is held, as
+     * a stock knob's does. EXT and VOIC have none on a chord that no TYPE gives. */
+    static const char *const captions[] = {"ROOT", "TYPE", "EXT", "VOIC"};
+    char root[5];
+    *tk_trig_pitch_class_name(root, edit->root) = 0;
+    const char *const values[] = {
+        root,
+        edit->build ? tk_trig_chord_types[edit->shape.type] : "USER",
+        edit->build ? tk_trig_chord_extensions[edit->shape.extension] : "",
+    };
+    bool held = view && view[SHOW_VALUES] != 0;
+    for (unsigned i = 0; i < 4; ++i) {
+        int x = 33 + 26 * (int)i;
+        bool focus = view && page->input != PROG_NET ? tk_trig_focus_active(view + FOCUS_TRACKER, i)
+                                                     : page->focus == i + 1;
+        bool value = (held || focus) && (i < 2 || edit->build);
+        if (!value)
+            dk_fw_text_draw_box(bitmap, font, x, y, 1, 0, 0, "%s", captions[i]);
+        else if (i == 3)
+            tk_trig_draw_inversion(bitmap, font, x, y, edit->shape.inversion);
+        else
+            dk_fw_text_draw_box(bitmap, font, x, y, 1, 0, 0, "%s", values[i]);
     }
 }
 
-static void draw_net(const TkProgPage *page, uint8_t *bitmap, uint8_t *font, char name[12],
-                     const char *pitches)
+/* NET keeps the four destinations under the chord controls, even when A–D
+ * show values. The step and chord are always the ones the pads will edit. */
+static void draw_net(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_t *font,
+                     char name[12], unsigned chord, char *pitches, unsigned named)
 {
-    static const char *const labels[] = {"13 P", "14 L", "15 R", "16 H"};
-    static const char *const moves[] = {"P", "L", "R", "H", "K"};
-    if (page->move) {
-        dk_fw_text_draw_box(bitmap, font, 25, 46, 0, 0, 0, "%s %s", moves[page->move - 1], name);
-        dk_fw_text_draw_box(bitmap, font, 121, 46, 2, 0, 0, "%s", pitches);
-    } else {
-        TkPatternChord live;
-        int offset = page->net.source && !page->recording && !page->dirty && page->playhead >= 0
-                         ? tk_trig_net(TK_NET_CURRENT, &live)
-                         : 99;
-        int step = page->step;
-        if (offset != 99) {
-            tk_prog_chord_name(name, &live);
-            step = page->playhead;
-        }
-        dk_fw_text_draw_box(bitmap, font, 25, 46, 0, 0, 0, "S%d %s%s", step + 1, name,
-                            page->dirty ? "*" : "");
-        if (offset != 99)
-            dk_fw_text_draw_box(bitmap, font, 121, 46, 2, 0, 0, "%+d", offset);
+    int step = page->step + 1;
+    unsigned used = 4u + (step > 99) + chord + page->dirty;
+    dk_fw_text_draw_box(bitmap, font, 25, 46, 0, 0, 0, "S%02d %s%s", step, name,
+                        page->dirty ? "*" : "");
+    /* Tighten the note spacing before dropping pitches for a long chord. */
+    if (used + named > 18u) {
+        char *out = pitches;
+        for (const char *s = pitches; *s; ++s)
+            if (*s != ' ')
+                *out++ = *s;
+        *out = 0;
+        named = (unsigned)(out - pitches);
     }
+    if (used + named <= 18u)
+        dk_fw_text_draw_box(bitmap, font, 121, 46, 2, 0, 0, "%s", pitches);
+    draw_chord_controls(page, view, bitmap, font, 37);
+
     for (unsigned i = 0; i < 4; ++i) {
         TkPatternChord next = tk_prog_target(page, i);
-        int x = 33 + 26 * (int)i;
-        net_name(name, &next);
         /* Four five-character names use the whole 100 px from 23 through 122. */
-        dk_fw_text_draw_box(bitmap, font, 35 + 25 * (int)i, 36, 1, 0, 0, "%s", name);
-        dk_fw_text_draw_box(bitmap, font, x, 27, 1, 0, 0, "%s", labels[i]);
+        int x = 35 + 25 * (int)i;
+        net_name(name, &next);
+        dk_fw_text_draw_box(bitmap, font, x, 28, 1, 0, 0, "%s", name);
+        dk_fw_text_draw_box(bitmap, font, x, 20, 1, 0, 0, "%d", 13 + (int)i);
         if (page->move == i + 1u)
-            dk_fw_draw_fill_rect(bitmap, x - 10, 26, x + 10, 33, -1);
+            dk_fw_draw_fill_rect(bitmap, x - 6, 19, x + 6, 26, -1);
     }
-}
-
-static void draw_net_settings(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
-{
-    static const char *const captions[] = {"PATH", "SRC", "GRID", "KEEP"};
-    static const char *const path[] = {"5TH", "MAJ3", "MIN3"};
-    for (unsigned i = 0; i < 4; ++i)
-        dk_fw_text_draw_box(bitmap, font, 33 + 26 * (int)i, 0, 1, 0, 0, "%s", captions[i]);
-    dk_fw_text_draw_box(bitmap, font, 33, 13, 1, 0, 0, "%s", path[page->net.path]);
-    dk_fw_text_draw_box(bitmap, font, 59, 13, 1, 0, 0, page->net.source ? "T%02d" : "OFF",
-                        page->net.source);
-    dk_fw_text_draw_box(bitmap, font, 85, 13, 1, 0, 0, "%d", page->net.grid);
-    if (page->recording)
-        dk_fw_draw_fill_rect(bitmap, 75, 14, 77, 16, 1);
-    dk_fw_text_draw_box(bitmap, font, 111, 13, 1, 0, 0, "TAKE");
+    if (!page->alternate) {
+        /* House beside 16. FUNC puts a fourth destination here instead. */
+        dk_fw_draw_fill_rect(bitmap, 117, 20, 121, 23, 1);
+        dk_fw_draw_fill_rect(bitmap, 118, 24, 120, 24, 1);
+        dk_fw_draw_fill_rect(bitmap, 119, 25, 119, 25, 1);
+        dk_fw_draw_fill_rect(bitmap, 119, 20, 119, 21, 0);
+    }
+    dk_fw_text_draw_box(bitmap, font, 33, 10, 1, 0, 0, "%s", page->alternate ? "FUNC" : "NET");
+    dk_fw_text_draw_box(bitmap, font, 59, 10, 1, 0, 0, "M%d", (int)page->memory + 1);
+    dk_fw_text_draw_box(bitmap, font, 85, 10, 1, 0, 0, "%d ST", page->net.grid);
+    dk_fw_text_draw_box(bitmap, font, 33, 0, 1, 0, 0, "PADS");
+    dk_fw_text_draw_box(bitmap, font, 59, 0, 1, 0, 0, "MEM");
+    dk_fw_text_draw_box(bitmap, font, 85, 0, 1, 0, 0, "SNAP");
+    if (page->recording) {
+        dk_fw_text_draw_box(bitmap, font, 111, 5, 1, 0, 0, "REC");
+        dk_fw_draw_fill_rect(bitmap, 100, 3, 122, 13, -1);
+    } else {
+        /* A button distinguishes the press-only NEXT from the three knobs. */
+        dk_fw_text_draw_box(bitmap, font, 111, 5, 1, 0, 0, "NEXT");
+        dk_fw_draw_fill_rect(bitmap, 100, 3, 122, 3, 1);
+        dk_fw_draw_fill_rect(bitmap, 100, 13, 122, 13, 1);
+        dk_fw_draw_fill_rect(bitmap, 100, 4, 100, 12, 1);
+        dk_fw_draw_fill_rect(bitmap, 122, 4, 122, 12, 1);
+    }
 }
 
 /* CHORDS as a stock page: two rows of four cells, each caption under its cell. The top
@@ -244,10 +260,6 @@ static void draw_net_settings(const TkProgPage *page, uint8_t *bitmap, uint8_t *
  * named on a line with the step and the chord. */
 void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_t *font)
 {
-    if (page->review) {
-        draw_review(page, bitmap, font);
-        return;
-    }
     const TkChordEdit *edit = &page->chord;
     int step = page->step + 1;
     bool map = tk_prog_input(page) && !page->list;
@@ -267,27 +279,8 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
     unsigned chord = (unsigned)(tk_trig_chord_name(name, shape, edit->root, &notes) - name);
     const char *edited = page->dirty ? "*" : "";
     if (page->input == PROG_NET && map) {
-        draw_net_settings(page, bitmap, font);
-        /* A CHRD turn on KEYS can still be lit when NET opens. Only an edit
-         * made in NET should cover its neighbours with the parameter view. */
-        bool values = view ? view[SHOW_VALUES] ||
-                                 (page->net_focus &&
-                                  tk_trig_focus_active(view + FOCUS_TRACKER, page->net_focus - 1u))
-                           : page->net_focus && page->focus == page->net_focus;
-        if (!values) {
-            /* When a long move label shares the header, spell the notes
-             * together so even four sharps fit in the remaining pixels. */
-            if (page->move && chord + (unsigned)(out - pitches) > 16u) {
-                out = pitches;
-                for (const char *s = pitches; *s; ++s)
-                    if (*s != ' ')
-                        *out++ = *s;
-                *out = 0;
-            }
-            draw_net(page, bitmap, font, name, pitches);
-            return;
-        }
-        map = false;
+        draw_net(page, view, bitmap, font, name, chord, pitches, (unsigned)(out - pitches));
+        return;
     }
     if (map || page->list) {
         /* One line of at most 18 characters, five pixels each, with a gap: the notes, then
@@ -319,35 +312,9 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
         else
             dk_fw_text_draw_box(bitmap, font, 97, 43, 1, 0, 0, "%s%s", name, edited);
         dk_fw_text_draw_box(bitmap, font, 97, 35, 1, 0, 0, "STEP %d", step);
-        /* A caption shows its value while its encoder turns or the page's key is held, as
-         * a stock knob's does. EXT and VOIC have none on a chord that no TYPE gives. */
-        static const char *const captions[] = {"ROOT", "TYPE", "EXT", "VOIC"};
-        char root[5];
-        *tk_trig_pitch_class_name(root, edit->root) = 0;
-        const char *const values[] = {
-            root,
-            edit->build ? tk_trig_chord_types[edit->shape.type] : "USER",
-            edit->build ? tk_trig_chord_extensions[edit->shape.extension] : "",
-        };
-        bool held = view && view[SHOW_VALUES] != 0;
-        for (unsigned i = 0; i < 4; ++i) {
-            int x = 33 + 26 * (int)i;
-            bool focus =
-                view ? held || tk_trig_focus_active(view + FOCUS_TRACKER, i) : page->focus == i + 1;
-            bool value = focus && (i < 2 || edit->build);
-            if (!value)
-                dk_fw_text_draw_box(bitmap, font, x, 27, 1, 0, 0, "%s", captions[i]);
-            else if (i == 3)
-                tk_trig_draw_inversion(bitmap, font, x, 27, edit->shape.inversion);
-            else
-                dk_fw_text_draw_box(bitmap, font, x, 27, 1, 0, 0, "%s", values[i]);
-        }
+        draw_chord_controls(page, view, bitmap, font, 27);
     }
-    if (page->input == PROG_NET)
-        return;
     static const char *const cells[] = {"PADS", "MEM", "REC", "FILL"};
-    if (page->net.source)
-        dk_fw_text_draw_box(bitmap, font, 59, 20, 1, 0, 0, "NET");
     for (unsigned i = 0; i < 4; ++i) {
         /* The stock cell, as on KEYS: its origin, its caption and its text graphic's rows. */
         int x = 24 + 26 * (int)i;

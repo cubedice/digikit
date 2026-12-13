@@ -560,8 +560,8 @@ tk_trig_progression_edit:
 1:
     moveq #-1,%d0
     rts
-    .globl tk_trig_net
-tk_trig_net:
+    .globl tk_trig_snap
+tk_trig_snap:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1

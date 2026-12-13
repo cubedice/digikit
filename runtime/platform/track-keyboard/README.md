@@ -198,7 +198,7 @@ is the only way to replace a slot. The four slots belong to this track
 in this pattern. Changing KEY updates the track and keeps the slot.
 
 On the stock **MOD** page, **Chord Memory** and **Key** are LFO destinations
-for BUILD. **Tonnetz** controls the shared pattern progression (see below).
+for BUILD.
 Chord Memory steps through BUILD and M1–M4 relative to the
 selected slot. An empty slot falls back to the saved selection. Key moves
 the BUILD tonic in semitones and preserves major or minor. KEY OFF and
@@ -365,8 +365,8 @@ When opened from TRIG, hold the TRIG page key to see all four values.
 The bottom row, E–H, has
 **PADS**, **MEM**, **REC** and **FILL**. Turn E to choose **LEARN** or
 **NET**. Press E or **KEYBOARD** to play the selected layout. Press again
-to return to the step pads. **PADS** is highlighted while learning. NET shows
-the four chord destinations over its controls. **MEM** shows the memory
+to return to the step pads. **PADS** is highlighted while learning. In NET the last four pads show
+their destination chords and H becomes NEXT. **MEM** shows the memory
 slot, **REC** is a switch and **FILL** shows where it places trigs
 (`CHNG`, `BAR` or `BEAT`).
 
@@ -505,54 +505,59 @@ trig gets the first chord's root as its pitch. Existing trigs and step
 recipes are preserved. Fill needs the track's grid to align with the
 progression and its cycle to match the pattern's.
 
-### Play and record Tonnetz changes
+### Write chords by ear with NET
 
-In **CHORDS**, select a step, turn **E (PADS)** right from **LEARN** to **NET**
-and press E. The display shows the chord each of the last four pads will
-play. Try a C major triad and tap **14**, **15**, **16** to hear Em, G
-and C. Press E again for step selection, then turn it left for LEARN.
+Open **PTN + KEYBOARD**, select a step, turn **E (PADS)** to **NET** and
+press E. The screen shows the chord you are editing, its step, and the
+four chords you can play with TRIG 13–16. An asterisk marks a draft.
 
-- **TRIG 1–12** or a routed MIDI key plays a new root chord and makes it
-  home. Entering NET or selecting a step also sets home.
-- **13 P** switches parallel major and minor (C ↔ Cm). **14 L** connects
-  C and Em. **15 R** switches relative major and minor (C ↔ Am). Tap
-  the same pad again to undo a move. **16 H** returns home.
-- Pads 13–15 light white for chords in the track key and use a different
-  colour for chords outside it. HOME is green. The pad and its label on
-  the screen flash together when you make a move.
-- Major and minor triads, maj7/m7 and add9/madd9 keep their inversions.
-  For a sixth, dominant seventh or ninth the pads move the third and
-  keep the extension. From C7 the four choices are Cm7, Em7, Am7 and C7.
-  With a suspended, diminished or ambiguous voicing, the other side is
-  a triad. Repeating a move or pressing HOME brings back the original
-  notes, including a custom voicing.
+Try this on a fresh 16-step pattern with C major at step 1 and **SNAP**
+at 4 ST. Listen to each move before pressing **H (NEXT)**.
 
-Press **YES** to save the chord at the selected step. To record a series,
-press **G** and play along with the pattern. Each press records a whole
-chord on the nearest grid line. The last press on a line wins. Press G
-again to stop recording. CHORDS suspends Tonnetz modulation during REC.
+| Step | Play | Hear | Press H to save |
+| --- | --- | --- | --- |
+| 1 | Press A to audition | C | Move to 5 |
+| 5 | TRIG 15 | Am | Move to 9 |
+| 9 | TRIG 14 | F | Move to 13 |
+| 13 | TRIG 13 | Fm | Stay on 13 at the end |
 
-To generate changes between saved chords, set an audio or MIDI track's
-**MOD → DEST** to **Tonnetz** and raise **DEPTH**. In NET, turn **F (SRC)**
-to that track, or press F to toggle the editor's track on and off. Only
-the selected track's Tonnetz LFOs contribute. Their sum gives one signed
-position shared by every PROG, ROOT and TONE track.
+H saves even an unchanged chord. It advances by the spacing on G, loads
+the chord in effect at that step and makes it home. It never wraps over
+step 1. If all 16 changes are in use and the write fails, the cursor and
+draft stay put. **YES** saves without advancing. Moving the cursor with
+the arrows also saves an edit. **NO** closes without saving the current draft.
 
-Turn **E (PATH)** to choose **5TH**, **MAJ3** or **MIN3**. Two moves along
-a path span the named interval. For example, on 5TH from C, +1 gives Em
-and +2 gives G. The range is ±4 moves (±3 on MAJ3). Turn **G (GRID)** to
-sample the position every 1, 2, 4, 8 or 16 steps from step 1. Each saved
-change plays exactly as written and becomes the starting chord for later
-positions. Zero returns to that chord. SRC, PATH and the shared recording
-grid stay with the pattern. Automatic modulation only transforms major
-and minor triads, maj7/m7 and add9/madd9. Other voicings play as written
-with a displayed offset of zero.
+| TRIG | Tap from C | Hold FUNC and tap from C |
+| --- | --- | --- |
+| 13 | Cm, parallel | G, up a fifth |
+| 14 | Em, leading-tone exchange | F, down a fifth |
+| 15 | Am, relative | D, up a whole step |
+| 16 | Return home (house icon) | A#, down a whole step |
 
-Press **H (KEEP)** to review the last complete pass. **PAGE** or **LEFT**
-and **RIGHT** switch between groups of eight changes. **NO** cancels.
-Stop the sequencer and press **YES** to replace the progression with the
-reviewed chords and switch SRC off. If the pass exceeds 16 changes, choose
-a larger GRID and let another full cycle play.
+Hold **FUNC** to preview the alternate chords and their lights. These
+moves transpose the full voicing. Release FUNC to restore the normal pads.
+Pressing the same normal move (13–15) twice restores the original notes,
+including custom voicings. Major and minor triads, maj7/m7 and add9/madd9
+retain their inversion. On sixths, dominant sevenths and ninths the third
+moves and the extension stays. Suspended or ambiguous chords can move
+to a triad. White indicates chords in the track key, green marks home.
+
+- TRIG **1–12** or a routed MIDI key sets a new root and home.
+- Turn **A–D** to edit ROOT, TYPE, EXT and VOIC. Each value appears in
+  place while the pad destinations stay visible. Turning A sets home.
+  Press A to audition, B to list, C to copy or D to paste.
+- Turn **E** to change between LEARN and NET. Press E or **KEYBOARD** to
+  return to step selection. H then returns to FILL.
+- Turn **F (MEM)** to recall a chord memory on the current root, or press
+  F to recall the displayed slot.
+- Turn **G (SNAP)** to choose 1, 2, 4, 8 or 16 steps. For live recording,
+  press G and play with the running pattern. Each pad records a whole
+  chord on the nearest grid line. The last press on a line wins. H shows
+  REC until you press G again.
+
+Existing patterns retain their written chords and spacing. Older Tonnetz
+LFO settings are ignored during playback. The former MOD destination
+appears as None. No changes are generated between written chords.
 
 ### Pattern storage and playback
 

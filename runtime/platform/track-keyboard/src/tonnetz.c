@@ -3,12 +3,12 @@
 /* Each edge exchanges major and minor. The same edge in reverse undoes the move. */
 static const int8_t root_delta[] = {[TK_NET_P] = 0, [TK_NET_L] = 4, [TK_NET_R] = -3};
 
-static bool walk(uint8_t root, const TkChordMemory *v, uint8_t from_major, uint8_t from_minor,
-                 unsigned distance, uint8_t *out_root, TkChordMemory *out)
+bool tk_net_move(uint8_t root, const TkChordMemory *v, uint8_t move, uint8_t *out_root,
+                 TkChordMemory *out)
 {
     *out_root = root;
     *out = *v;
-    if (root >= 12 || !tk_valid_memory(v))
+    if (root >= 12 || move > TK_NET_R || !tk_valid_memory(v))
         return false;
 
     /* Work from intervals even when the third is below the root. Move just
@@ -29,26 +29,9 @@ static bool walk(uint8_t root, const TkChordMemory *v, uint8_t from_major, uint8
         classes != (triad | (1u << (minor ? 10 : 11))))
         return false;
 
-    int next = root;
-    for (unsigned i = 0; i < distance; ++i) {
-        next += minor ? -root_delta[from_minor] : root_delta[from_major];
-        minor = !minor;
-    }
-    *out_root = (uint8_t)((next + 24) % 12);
-    if (distance & 1u)
-        *out = flipped;
+    *out_root = tk_net_pad_root(root, minor, move);
+    *out = flipped;
     return true;
-}
-
-bool tk_net_move(uint8_t root, const TkChordMemory *v, uint8_t move, uint8_t *out_root,
-                 TkChordMemory *out)
-{
-    if (move > TK_NET_R) {
-        *out_root = root;
-        *out = *v;
-        return false;
-    }
-    return walk(root, v, move, move, 1, out_root, out);
 }
 
 uint8_t tk_net_pad_root(uint8_t root, bool minor, uint8_t move)
@@ -59,8 +42,7 @@ uint8_t tk_net_pad_root(uint8_t root, bool minor, uint8_t move)
     return (uint8_t)((root + 12 + (minor ? -delta : delta)) % 12);
 }
 
-/* Explicit pad presses can resolve chords that automatic modulation must
- * leave untouched. Use the established pairs first, including maj7 ↔ m7.
+/* Use the established pairs first, including maj7 ↔ m7.
  * For a 6, dominant 7 or 9, move just the third in its original register.
  * A voicing without a clear third or with an altered fifth gets a triad
  * on the other side. A lone minor third puts the original on the minor side. */
@@ -87,24 +69,4 @@ TkNetPads tk_net_pads(const TkChordMemory *voicing)
         pads.other = (TkChordMemory){3, {0, minor ? 4 : 3, 7}};
     }
     return pads;
-}
-
-bool tk_net_shift(uint8_t root, const TkChordMemory *v, uint8_t path, int8_t offset,
-                  uint8_t *out_root, TkChordMemory *out)
-{
-    /* Two edges return to the same quality a fifth, major third or minor third
-     * away. Swap their order to go in the opposite direction. */
-    static const uint8_t edges[][2] = {
-        [TK_NET_5TH] = {TK_NET_L, TK_NET_R},
-        [TK_NET_MAJ3] = {TK_NET_L, TK_NET_P},
-        [TK_NET_MIN3] = {TK_NET_P, TK_NET_R},
-    };
-    unsigned distance = offset < 0 ? -offset : offset;
-    if (path > TK_NET_MIN3 || distance > (path == TK_NET_MAJ3 ? 3u : 4u)) {
-        *out_root = root;
-        *out = *v;
-        return false;
-    }
-    const uint8_t *pair = edges[path];
-    return walk(root, v, pair[offset < 0], pair[offset >= 0], distance, out_root, out);
 }

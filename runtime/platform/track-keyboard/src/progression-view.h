@@ -12,7 +12,11 @@
 uint8_t tk_prog_view_track(void);
 uint8_t tk_prog_view_step(void);
 /* TRIG 1–16 as 0–15, PAGE as 16 and KEYBOARD as 17, pressed: true when the page took it. */
-bool tk_prog_view_pad(uint8_t index);
+bool tk_prog_view_pad_key(uint8_t index, bool func);
+static inline bool tk_prog_view_pad(uint8_t index)
+{
+    return tk_prog_view_pad_key(index, false);
+}
 /* The light of a TRIG or PAGE key, or -1 where the page gives none. */
 int tk_prog_view_led(uint32_t logical);
 /* LEARN, REC or NET takes the notes played to this track. Only ordinary REC

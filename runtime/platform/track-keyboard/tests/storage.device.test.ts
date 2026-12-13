@@ -133,10 +133,10 @@ describeOn('dt2', 'shared track keyboard project storage', () => {
 
       await ui.select(1, (p) => p === a);
       await ui.checkClaim(true);
-      // The picker is covered in harmony-mod. Seed all four destinations in
-      // two live Sounds (finding 64), leaving the file conversions to stock.
+      // Old Sounds can still carry the retired Tonnetz tag. Exercise its
+      // round trip alongside all three active targets (finding 64).
       const sound = (await memory(session).cf(0x80004704)) + 0x34;
-      const tags = [0x00a9, 0x00a7, 0x00a8, 0x00aa]; // Tonnetz, Chord Memory, Key, Arp pattern.
+      const tags = [0x00a9, 0x00a7, 0x00a8, 0x00aa]; // Legacy Tonnetz, Chord Memory, Key, Arp pattern.
       const destinations = (target: Session) =>
         Promise.all(tags.map((_, i) => memory(target).soundParam(Math.floor(i / 3), 4 + 8 * (i % 3))));
       for (const [i, tag] of tags.entries())
@@ -196,7 +196,7 @@ describeOn('dt2', 'shared track keyboard project storage', () => {
         await restored.select(1, (p) => p === a);
         await restored.checkClaim(true);
         expect(await restored.rhythm(1), 'the saved pattern retains POCKET and its rotation').toEqual([2, 1]);
-        expect(await destinations(cold), 'the saved Sounds retain all four keyboard MOD tags').toEqual(tags);
+        expect(await destinations(cold), 'the saved Sounds retain active and legacy keyboard MOD tags').toEqual(tags);
         await restored.select(2, (p) => p === b);
         await restored.checkClaim(false);
         await cold.expectNoFault('keyboard project cold reload');

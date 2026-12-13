@@ -2691,8 +2691,6 @@ int main(void)
     performance_engine();
     test_tonnetz();
     net_pattern_roundtrip();
-    net_shared_clock();
-    net_take_guards();
     net_live_ownership();
     notes_timeline_edits_and_audition();
     edit_play_preserves_recorded_notes();

@@ -9,6 +9,8 @@
     subi.l  #0xa7,%d1
     cmpi.l  #3,%d1
     bhi.s   \stock
+    cmpi.l  #2,%d1              | retired 0xa9 follows stock NONE
+    beq.s   \stock
     neg.l   %d1
     subi.l  #0xa7,%d1
     mvs.w   \depth,%d2

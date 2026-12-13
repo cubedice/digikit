@@ -17,7 +17,8 @@ typedef struct {
     int16_t playhead;
     TkChordEdit chord;
     /* NET takes over the pads only after E is pressed. HOME stays put across moves. */
-    uint8_t input, move, review, review_page, net_focus, focus;
+    uint8_t input, move, focus;
+    bool alternate;
     TkNetConfig net;
     TkPatternChord home;
     TkNetPads pads;
@@ -26,6 +27,12 @@ typedef struct {
 /* The same targets drive the preview names, the pad lights and the notes. */
 static inline TkPatternChord tk_prog_target(const TkProgPage *page, unsigned index)
 {
+    if (page->alternate) {
+        /* Two reversible pairs: fifths and whole steps. Preserve the exact voicing. */
+        static const int8_t offsets[] = {7, -7, 2, -2};
+        return (TkPatternChord){.root = (uint8_t)((page->chord.root + 12 + offsets[index]) % 12),
+                                .voicing = page->chord.voicing};
+    }
     if (index == 3)
         return page->home;
     return (TkPatternChord){.root =

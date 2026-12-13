@@ -6,8 +6,8 @@
     .globl tk_image
 tk_image:
     .long 0x544b5331
-    .long 25
-    .long 156
+    .long 26
+    .long 146
     .long tk_midi_init
     .long tk_midi_poll
     .long tk_midi_reset
@@ -92,7 +92,7 @@ tk_image:
     .long tk_chord_memory_changed
     .long tk_prog_view_track
     .long tk_prog_view_step
-    .long tk_prog_view_pad
+    .long tk_prog_view_pad_key
     .long tk_prog_view_led
     .long tk_prog_view_learning
     .long tk_prog_view_recording
@@ -132,16 +132,6 @@ tk_image:
     .long tk_valid_tempo
     .long tk_tick
     .long tk_press_tone
-    .long tk_service_net_mod
-    .long tk_net_reset
-    .long tk_net_record
-    .long tk_net_tick
-    .long tk_net_at
-    .long tk_net_current
-    .long tk_net_review
-    .long tk_net_row
-    .long tk_net_accept
-    .long tk_net_cancel
     .long tk_perform_pad
     .long tk_perform_led
     .long tk_perform_close

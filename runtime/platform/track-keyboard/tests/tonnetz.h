@@ -33,26 +33,6 @@ static void net_neighbours(uint8_t root, bool minor, uint8_t extension, int8_t i
         assert(tk_net_move(next, &v, move, &next, &v));
         assert(next == root && !memcmp(&v, &start, sizeof v));
     }
-
-    /* Expected roots around C and Cm, read from left to right on each path.
-     * The shorter six-chord cycle has just seven positions, with the ends equal. */
-    static const uint8_t roots[][2][9] = {
-        [TK_NET_5TH] = {{10, 2, 5, 9, 0, 4, 7, 11, 2}, {10, 1, 5, 8, 0, 3, 7, 10, 2}},
-        [TK_NET_MAJ3] = {{8, 8, 0, 0, 4, 4, 8}, {4, 8, 8, 0, 0, 4, 4}},
-        [TK_NET_MIN3] = {{6, 6, 9, 9, 0, 0, 3, 3, 6}, {6, 9, 9, 0, 0, 3, 3, 6, 6}},
-    };
-    for (uint8_t path = TK_NET_5TH; path <= TK_NET_MIN3; ++path) {
-        int radius = path == TK_NET_MAJ3 ? 3 : 4;
-        for (int8_t pos = -radius; pos <= radius; ++pos) {
-            TkChordMemory v;
-            uint8_t next;
-            assert(tk_net_shift(root, &start, path, pos, &next, &v));
-            assert(next == (root + roots[path][minor][pos + radius]) % 12);
-            assert(!memcmp(&v, pos % 2 ? &other : &start, sizeof v));
-            assert(tk_net_shift(next, &v, path, -pos, &next, &v));
-            assert(next == root && !memcmp(&v, &start, sizeof v));
-        }
-    }
 }
 
 static void test_tonnetz(void)
@@ -68,7 +48,7 @@ static void test_tonnetz(void)
     /* A played spread voicing is not necessarily one of the editor's inversions. */
     TkChordMemory v = {4, {-13, -5, 0, 16}};
     uint8_t root = 0;
-    assert(tk_net_shift(root, &v, TK_NET_5TH, -1, &root, &v));
+    assert(tk_net_move(root, &v, TK_NET_R, &root, &v));
     assert(root == 9 && !memcmp(v.intervals, (int8_t[]){-14, -5, 0, 15}, 4));
 
     static const TkChordMemory hold[] = {
@@ -84,7 +64,5 @@ static void test_tonnetz(void)
         const TkChordMemory *chord = &hold[i];
         assert(!tk_net_move(6, chord, TK_NET_R, &root, &v));
         assert(root == 6 && !memcmp(&v, chord, sizeof v));
-        assert(!tk_net_shift(2, chord, TK_NET_5TH, 2, &root, &v));
-        assert(root == 2 && !memcmp(&v, chord, sizeof v));
     }
 }

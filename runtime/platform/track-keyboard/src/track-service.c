@@ -2,7 +2,6 @@
 #include "track-service.h"
 #include "split-play.h"
 #include "track-midi.h"
-#include "track-net.h"
 #include "live-chord.h"
 #include "track-capture.h"
 #include "track-sequence.h"
@@ -21,7 +20,7 @@ typedef struct {
     TkState live;
     TkState sequence;
     const TkPattern *sequence_pattern;
-    TkPatternChord onset_chord; /* A retrig repeats its onset, even after another GRID edge. */
+    TkPatternChord onset_chord; /* A retrig repeats its onset, even after a chord change. */
     uint32_t sequence_address;
     TkTrackBackend backend;
     TkVoice manual_voice;
@@ -56,11 +55,6 @@ bool tk_service_init(void)
             return false;
         memset(memory, 0, sizeof(TkTrack) * TK_TRACKS);
         tracks = memory;
-        /* The pattern clock lives in the image and can outlive the card service. */
-        tk_net_reset(true);
-        tk_net_record(false);
-        for (uint8_t i = 0; i < TK_TRACKS; ++i)
-            tk_service_net_mod(i, 0);
     }
 #endif
     return true;
@@ -80,7 +74,8 @@ enum { PREVIEW_CHANNEL = 15 }; /* Ordinary panel presses use channel zero. */
 
 static const TkPatternChord *current_chord(uint8_t step)
 {
-    return tk_net_at(playing ? playing : editing, step < TK_STEPS ? step : progression_step);
+    return tk_pattern_chord_at(playing ? playing : editing,
+                               step < TK_STEPS ? step : progression_step);
 }
 
 bool tk_service_follows_progression(uint8_t track)
@@ -592,85 +587,27 @@ void tk_service_progression_position(uint8_t step)
         refresh_progression();
 }
 
-static bool clocked;
-static uint32_t clock_serial;
-
-void tk_service_net_position(uint8_t step, unsigned length, uint32_t serial)
-{
-    /* Polling, editing and leaving REC cannot resample an elapsed boundary. */
-    if (clocked && serial == clock_serial)
-        return;
-    clocked = true;
-    clock_serial = serial;
-    int result = tk_net_tick(playing, step, length, serial);
-    if (result != TK_NET_BYPASS) {
-        progression_step = step;
-        if (result == TK_NET_CHANGED)
-            refresh_progression();
-    } else {
-        tk_service_progression_position(step);
-    }
-}
-
 static void progression_changed(void)
 {
-    tk_net_reset(true);
     edit_dirty();
     if (plays_edit())
         refresh_progression();
 }
 
-#ifdef __m68k__
-/* Keep inline switch data out of ColdFire instruction sections. */
-__attribute__((optimize("no-jump-tables")))
-#endif
-int tk_trig_net(uint8_t action, void *data)
+uint8_t tk_trig_snap(uint8_t grid)
 {
     if (!editing)
-        return action == TK_NET_CURRENT ? 99 : 0;
-    TkPattern *p;
-    switch (action) {
-    case TK_NET_GET:
-        *(TkNetConfig *)data = editing->net;
-        return 1;
-    case TK_NET_SET: {
-        TkNetConfig config = *(const TkNetConfig *)data;
-        if (!tk_net_config_valid(config))
-            return 0;
-        if (tk_bytes_equal(&config, &editing->net, sizeof config))
-            return 1;
-        p = edit_for_write();
-        if (!p)
-            return 0;
-        p->net = config;
-        progression_changed();
-        return 1;
-    }
-    case TK_NET_REC_ON:
-    case TK_NET_REC_OFF:
-        tk_net_record(action == TK_NET_REC_ON);
-        if (playing && plays_edit() && playing->net.source)
-            refresh_progression();
-        return 1;
-    case TK_NET_CURRENT:
-        return plays_edit() ? tk_net_current(data) : 99;
-    case TK_NET_REVIEW:
-        return plays_edit() ? tk_net_review() : 0;
-    case TK_NET_ROW:
-        return tk_net_row(data);
-    case TK_NET_KEEP:
-        if (playing)
-            return -1;
-        if (!tk_net_accept(edit_for_write()))
-            return 0;
-        progression_changed();
-        return 1;
-    case TK_NET_CANCEL:
-        tk_net_cancel();
-        return 1;
-    default:
         return 0;
-    }
+    if (!grid || grid == editing->net.grid)
+        return editing->net.grid;
+    if (!tk_net_config_valid((TkNetConfig){.grid = grid}))
+        return 0;
+    TkPattern *p = edit_for_write();
+    if (!p)
+        return 0;
+    p->net.grid = grid;
+    edit_dirty();
+    return grid;
 }
 
 bool tk_service_edit_shape(uint8_t track, TkRecordedShape *shape)
@@ -881,8 +818,6 @@ static void configure_live(TkTrack *t)
 
 void tk_service_edit_address(uint32_t address, const TkPattern *p)
 {
-    tk_net_record(false);
-    tk_net_reset(true);
     if (!playing && !same_live_pattern(editing_address, editing, address, p)) {
         clear_build_latches();
         progression_step = 0;
@@ -911,8 +846,6 @@ void tk_service_play_address_at(uint32_t address, const TkPattern *p, uint8_t po
     bool changed =
         !same_live_pattern(playing ? playing_address : editing_address, playing ? playing : editing,
                            p ? address : editing_address, p ? p : editing);
-    clocked = false;
-    tk_net_reset(changed);
     if (changed)
         clear_build_latches();
     playing = p;
@@ -968,7 +901,6 @@ bool tk_service_set_backend(uint8_t track, const TkTrackBackend *backend)
     t->key_delta = key_delta;
     t->pattern_delta = pattern_delta;
     if (!backend) {
-        tk_service_net_mod(track, 0);
         progression_tracks &= (uint16_t)~(1u << track);
         return true;
     }
@@ -1702,7 +1634,7 @@ static bool seed_for(const TkPattern *p, uint32_t address, uint8_t track, uint8_
         return false;
     if (progression) {
         if (!retrig) {
-            const TkPatternChord *onset = tk_net_at(p, position);
+            const TkPatternChord *onset = tk_pattern_chord_at(p, position);
             t->onset_chord = onset ? *onset : (TkPatternChord){0};
         }
         const TkPatternChord *chord = t->onset_chord.voicing.count ? &t->onset_chord : NULL;

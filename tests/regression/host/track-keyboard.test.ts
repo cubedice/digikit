@@ -27,7 +27,6 @@ test('tracks own chord notes independently and schedule direct and arpeggiated p
         join(module, 'src/track-config.c'),
         join(module, 'src/track-service.c'),
         join(module, 'src/tonnetz.c'),
-        join(module, 'src/track-net.c'),
         join(module, 'tests/track-capture-host.c'),
         join(module, 'src/track-pattern.c'),
         join(module, 'src/track-record.c'),

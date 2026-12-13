@@ -8,7 +8,7 @@
 # firmware runs stock: no ARP or KEYS page, no track keyboard, the stock step edits, MIDI routes and sequencer records.
 # Changing the order or the count changes the layout: bump `version`.
 # Match the shared CpPreset Sound and track-keyboard layout.
-version = 25
+version = 26
 
 [output]
 service_file = "services/track-keyboard.dks"
@@ -90,7 +90,7 @@ entries = [
     ["tk_trig_progression_key", "zero"],
     ["tk_trig_progression_now", "minus1"],
     ["tk_trig_progression_edit", "minus1"],
-    ["tk_trig_net", "zero"],
+    ["tk_trig_snap", "zero"],
     ["tk_trig_performance", "zero"],
     # The MIDI router and Split performance keys live with the panel in the image.
     ["tk_midi_selected_track", "minus1"],
@@ -154,15 +154,13 @@ functions = [
     "tk_chord_view_track", "tk_chord_view_root_base", "tk_chord_view_scale",
     "tk_chord_view_type", "tk_chord_view_memories", "tk_chord_keyboard_fold", "tk_chord_memory_led",
     "tk_chord_memory_changed",
-    "tk_prog_view_track", "tk_prog_view_step", "tk_prog_view_pad", "tk_prog_view_led",
+    "tk_prog_view_track", "tk_prog_view_step", "tk_prog_view_pad_key", "tk_prog_view_led",
     "tk_prog_view_learning", "tk_prog_view_recording", "tk_prog_view_note", "tk_prog_view_reset",
     "tk_build_chord", "tk_memory_chord", "tk_resolve_build", "tk_build_scale", "tk_build_limit", "tk_held_build",
     "tk_set_build", "tk_set_memory", "tk_revoice_build", "tk_revoice_progression", "tk_window_memory", "tk_revoice_window", "tk_init", "tk_set_backend", "tk_set_copies", "tk_configure",
     "tk_arp_traversal", "tk_press", "tk_press_gesture", "tk_release", "tk_pedal", "tk_clear_source", "tk_panic",
     "tk_mute_output", "tk_retire_arp", "tk_manual_retrig_voice", "tk_retrig_live", "tk_seed", "tk_stop_seed",
     "tk_stop_transport", "tk_pattern_boundary", "tk_valid_tempo", "tk_tick", "tk_press_tone",
-    "tk_service_net_mod", "tk_net_reset", "tk_net_record", "tk_net_tick", "tk_net_at",
-    "tk_net_current", "tk_net_review", "tk_net_row", "tk_net_accept", "tk_net_cancel",
     "tk_perform_pad", "tk_perform_led", "tk_perform_close",
     "tk_follow_chord", "tk_variant", "tk_split_note",
 ]

@@ -6,7 +6,6 @@
 #include "track-capture.h"
 #include "track-memory.h"
 #include "track-midi.h"
-#include "track-net.h"
 #include "track-pattern-fw.h"
 #include "track-pool.h"
 #include "track-sequence.h"
@@ -37,7 +36,7 @@ extern void tk_trig_refresh_keys(void);
 extern void tk_mod_poll(uint8_t track, bool midi);
 
 static uint32_t pattern, editing_pattern, revision, block, boundary, block_fraction;
-static uint32_t stopped_boundary, transport_run;
+static uint32_t stopped_boundary;
 static bool was_running;
 static uint8_t progression_preview_step;
 static uint16_t progression_pads;
@@ -498,20 +497,12 @@ static void poll(void)
     if (was_running) {
         uint32_t sr = dkrt_irq_mask();
         uint32_t serial = pp_position[3];
-        uint32_t generation = pp_position[4];
-        uint32_t length = pp_position[8];
         uint8_t step = playing_step(pattern);
         bool valid =
             (pp_position[5] & 1u) && pp_position[6] == pattern && serial != stopped_boundary;
         dkrt_irq_restore(sr);
-        if (valid) {
-            /* A rapid STOP/START can fit between two polls of the same pattern. */
-            if (transport_run != generation) {
-                transport_run = generation;
-                tk_net_reset(false);
-            }
-            tk_service_net_position(step, length, serial);
-        }
+        if (valid)
+            tk_service_progression_position(step);
     } else {
         tk_service_progression_position(progression_preview_step);
     }
@@ -1370,15 +1361,16 @@ int tk_picker_key(uint32_t key, uint32_t flags)
         return 1;
     if (!(flags & 1u) || (flags & 8u) || (picker_foreign & bit))
         return 0;
-    if (!(flags & 2u) && !dk_fw_input_key_down(KEY_TRACK) && !dk_fw_input_key_down(KEY_PATTERN)) {
-        if (index < TK_NOTES && tk_perform_pad((uint8_t)index)) {
+    if (!dk_fw_input_key_down(KEY_TRACK) && !dk_fw_input_key_down(KEY_PATTERN)) {
+        bool func = (flags & 2u) != 0;
+        if (!func && index < TK_NOTES && tk_perform_pad((uint8_t)index)) {
             picker_held |= bit;
             return 1;
         }
         uint8_t editor = tk_prog_view_track();
         bool note = index < 12 && tk_prog_view_learning(editor);
         bool tone = note && tk_prog_view_recording(editor);
-        if (tk_prog_view_pad((uint8_t)index)) {
+        if (tk_prog_view_pad_key((uint8_t)index, func)) {
             picker_held |= bit;
             if (note) {
                 progression_pads |= (uint16_t)bit;

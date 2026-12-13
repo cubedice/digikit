@@ -19,7 +19,7 @@ import { TRACK_CONFIG_BYTES, trackKeyboardCard, trackKeyboardSymbols } from './t
 const DEVICE = 'dt2';
 const CHORD_MEMORY = 0x00a7;
 const KEY = 0x00a8;
-const TONNETZ = 0x00a9;
+const LEGACY_TONNETZ = 0x00a9;
 const ARP_PATTERN = 0x00aa;
 const MIDI_TRACK = 2;
 // The two MIDI LFOs read their current parameter words from this stock row.
@@ -34,7 +34,7 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
   });
 
   test(
-    'selects the harmony destinations and modulates BUILD and the pattern progression independently',
+    'modulates BUILD and the arp rhythm, records a split and writes manual NET chord changes',
     async () => {
       const { session } = handle;
       const image = await prepareRuntimePlanModulesOffline(
@@ -79,7 +79,12 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       };
       const setDestination = async (read: () => Promise<number>, target: number, label: string) => {
         await turn(4, 1); // The regular DEST encoder opens the grouped picker.
-        for (let row = 0; row < 80 && (await read()) !== target; row++) await tap('DOWN');
+        for (let row = 0; row < 80; row++) {
+          const selected = await read();
+          expect(selected, 'the retired Tonnetz slot is absent from the picker').not.toBe(LEGACY_TONNETZ);
+          if (selected === target) break;
+          await tap('DOWN');
+        }
         expect(await read(), label + ' previews in the native picker').toBe(target);
         await tap('YES');
         expect(await read(), label + ' remains selected after confirmation').toBe(target);
@@ -178,7 +183,6 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       const audioDestination = () => soundParam(0, 4);
       await setDestination(audioDestination, CHORD_MEMORY, 'audio CHORD MEMORY');
       await setDestination(audioDestination, KEY, 'audio KEY');
-      await setDestination(audioDestination, TONNETZ, 'audio TONNETZ');
       await setDestination(audioDestination, ARP_PATTERN, 'audio ARP PATTERN');
 
       await hold('TRK', `TRIG ${MIDI_TRACK}`);
@@ -261,6 +265,7 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
           { emulatedMs: 1200, intervalMs: 60, message: label + ' stable OLED' },
         );
         writeFileSync(path.join(session.runDir, label + '.png'), oledPng(frame));
+        return frame;
       };
       await chord(60, [60, 64, 67], 'C major used to store M1', () => hold('FUNC', 'TRIG 13'));
       await tap('TRIG 13');
@@ -409,13 +414,9 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await setDepth(CENTER);
       await output(KEY, (value) => value === 0);
       await chord(62, [62, 65, 69], 'removing modulation restores the saved BUILD');
-      await setDestination(midiDestination, TONNETZ, 'MIDI TONNETZ');
-      await offset(TONNETZ, 2, 4);
-      await chord(62, [62, 65, 69], 'Tonnetz leaves the live BUILD alone');
       expect(await settings(), 'both saved keyboard records retain their exact bytes').toEqual(saved);
 
-      // One written chord and a following trig on every beat. Only T2 supplies
-      // the NET displacement. Two positive edges on 5TH take C through Em to G.
+      // Compose on the MIDI track so each manual move can be heard on the wire.
       for (let page = 0; page < 4; page++) await tap('PAGE TRIG');
       await turn(2, 4); // CHRD: BUILD → PROG.
       await tap('PUSH B');
@@ -437,10 +438,21 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
         (v) => v.equals(Buffer.from([0x61, 0x71, 0x71, 0x21])),
         { emulatedMs: 2000, message: 'NET C7 lights P, L, R and HOME in C major' },
       );
-      await snapshot('net-degrees');
-      const move = async (pad: number, expected: number[]) => {
+      const degrees = await snapshot('net-degrees');
+      const voic = (frame: Buffer) => region(frame, 100, 20, 22, 7);
+      const padNumbers = (frame: Buffer) => region(frame, 23, 37, 100, 7);
+      await turn(4, 4);
+      await pollEmulated(
+        session,
+        pixels,
+        (frame) => voic(frame) !== voic(degrees) && padNumbers(frame) === padNumbers(degrees),
+        { emulatedMs: 2000, message: 'D shows the inversion without replacing the NET pads with a piano' },
+      );
+      await turn(4, -4);
+      const move = async (pad: number, expected: number[], alternate = false) => {
         await outgoing();
-        await tap('TRIG ' + pad);
+        if (alternate) await hold('FUNC', 'TRIG ' + pad);
+        else await tap('TRIG ' + pad);
         const wire: number[] = [];
         const played = await pollEmulated(
           session,
@@ -451,7 +463,7 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
           (notes) => notes.length >= expected.length,
           { emulatedMs: 2000, message: 'whole NET chord on TRIG ' + pad },
         );
-        expect(played).toEqual(expected);
+        expect(played, (alternate ? 'FUNC + ' : '') + 'TRIG ' + pad).toEqual(expected);
       };
       const home = [60, 64, 67, 70];
       await move(13, [60, 63, 67, 70]); // Cm7
@@ -461,23 +473,51 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await move(14, home);
       await move(15, [69, 72, 76, 79]); // Am7
       await move(16, home);
+      await tap('PUSH F'); // Recall the M1 triad on C. Refresh the targets too.
+      await move(13, [60, 63, 67]);
+      await move(13, [60, 64, 67]);
+      await move(13, [67, 71, 74], true); // Up a fifth.
+      await move(14, [60, 64, 67], true); // Down a fifth.
+      await move(15, [62, 66, 69], true); // Up a whole tone, preserving major quality.
+      await move(16, [60, 64, 67], true);
       await tap('NO'); // Discard the manual audition and reopen the original step.
       await tap('PUSH B');
-      await tap('YES'); // C major.
       await turn(5, 4);
       await tap('PUSH E'); // LEARN → NET.
-      await tap('PUSH F'); // SRC: T02.
-      const frame = await session.client.framebufferGet({ data: true });
-      writeFileSync(path.join(session.runDir, 'chords-net.png'), oledPng(Buffer.from(frame.data_b64!, 'base64')));
+      await snapshot('chords-net');
+      // NEXT commits even the initial, unedited C. On a blank step the last
+      // chord remains in hand, so 15 → 14 → 13 gives Am → F → Fm.
+      await tap('PUSH H');
+      await move(15, [69, 72, 76]);
+      await tap('PUSH H');
+      await move(14, [65, 69, 72]);
+      await tap('PUSH H');
+      await move(13, [65, 68, 72]);
+      await tap('PUSH H');
       await tap('PUSH E'); // Return to the step pads before filling the track.
+      // NEXT stops at the pattern boundary, not at the end of a page.
+      const length = await half(selectedPattern + 0x1db74);
+      expect(length).toBeGreaterThanOrEqual(16);
+      await snapshot('net-after-next');
+      if (length > 16) {
+        await light(1, 0x71); // Step 17 on page 2.
+        await tap('LEFT');
+        await light(16, 0x71);
+        await light(13, 0x41);
+      } else {
+        await light(13, 0x71);
+      }
+      await tap('TRIG 1');
+      await light(1, 0x71);
+      for (const pad of [5, 9, 13]) await light(pad, 0x41);
       await turn(8, 4);
       await turn(8, 4); // FILL: changes → bars → beats.
       await tap('PUSH H');
       await tap('NO');
       await chord(60, [60, 64, 67], 'stopped PROG uses the written chord');
       const position = sym('pp_position');
-      const wire: number[] = [];
       const throughStep = async (last: number) => {
+        const wire: number[] = [];
         await pollEmulated(
           session,
           async () => {
@@ -493,12 +533,14 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await outgoing();
       await tap('PLAY');
       try {
-        expect(await throughStep(1), 'the written C anchor wins on beat 1').toEqual([60, 64, 67]);
-        expect(await throughStep(5), 'G major joins the C notes on beat 2').toEqual([60, 64, 67, 71, 74]);
+        expect(await throughStep(1), 'C at step 1').toEqual([60, 64, 67]);
+        expect(await throughStep(5), 'Am at step 5').toEqual([69, 72, 76]);
+        expect(await throughStep(9), 'F at step 9').toEqual([65, 69, 72]);
+        expect(await throughStep(13), 'Fm at step 13').toEqual([65, 68, 72]);
       } finally {
         await tap('STOP');
       }
-      await chord(60, [60, 64, 67], 'stopping clears the transient displacement');
+      await chord(60, [60, 64, 67], 'stopping returns to the selected step');
 
       // A pattern LFO is track-local. An offset of +3 on T2 reaches PULSE
       // from OFF, giving a complete C chord on the first beat instead of one
