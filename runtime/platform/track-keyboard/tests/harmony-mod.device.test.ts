@@ -280,6 +280,59 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await turn(1, 24);
       await chord(62, [62, 65, 69], 'C4 zone roots still play the chord');
       await chord(74, [74], 'C5 melody bypasses chord expansion');
+      // T02 is a MIDI chord track. Turn H to T01, a stock sample track.
+      // Verify the separate audio voice and the MIDI wire while holding both.
+      await turn(8, 4);
+      await turn(2, 8); // CHRD
+      const lead = async (down: boolean) =>
+        pollEmulated(
+          session,
+          () => cf(sym('tk_native_audio_active')),
+          (mask) => Boolean(mask & 1) === down,
+          { emulatedMs: 2000, message: 'T01 lead ' + (down ? 'starts' : 'ends') },
+        );
+      await chord(62, [62, 65, 69], 'T02 holds D minor under an independent T01 lead', async () => {
+        await root(74, true);
+        try {
+          await lead(true);
+        } finally {
+          await root(74, false);
+        }
+        await lead(false);
+        expect(await outgoing(), 'the melody never doubles onto the MIDI chord track').toEqual([]);
+      });
+      await tap('NO');
+      await tap('KEYBOARD');
+      await outgoing();
+      await edge('TRIG 13', true);
+      try {
+        const held: number[] = [];
+        await pollEmulated(
+          session,
+          async () => {
+            held.push(...(await outgoing()));
+            return pitches(held, true);
+          },
+          (notes) => notes.length >= 3,
+          { emulatedMs: 2000, message: 'the fifth degree on pad 13 plays a full chord' },
+        );
+        expect(pitches(held, true)).toEqual([67, 71, 74]);
+        await edge('TRIG 2', true);
+        try {
+          await lead(true);
+        } finally {
+          await edge('TRIG 2', false);
+        }
+        await lead(false);
+        expect(await outgoing(), 'the lead pad leaves the held chord sounding').toEqual([]);
+      } finally {
+        await edge('TRIG 13', false);
+        await tap('KEYBOARD');
+      }
+      await tap('PUSH D');
+      await tap('LEFT');
+      await turn(8, -4);
+      await turn(2, -8);
       await turn(1, -24);
       await tap('NO');
       const settings = async () => {

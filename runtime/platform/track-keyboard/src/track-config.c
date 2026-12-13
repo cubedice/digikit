@@ -331,7 +331,7 @@ bool tk_config_decode(TkTrackConfig *config, const uint8_t *data, size_t size)
     return true;
 }
 
-/* A performance row contains the thirteen settings followed by a mask
+/* A performance row contains thirteen settings bytes followed by a mask
  * for the custom rhythm. Keep edited hits even while playing a preset. */
 size_t tk_performance_size(const TkPerformance *p)
 {
@@ -353,7 +353,8 @@ size_t tk_performance_encode(const TkPerformance *p, uint8_t *data, size_t size)
     data[4] = p->pattern;
     data[5] = p->rotation;
     data[6] = p->zone;
-    data[7] = p->split;
+    /* Legacy V7 split values leave the melody track at SELF (zero). */
+    data[7] = (uint8_t)(p->split | (p->lead << 2));
     data[8] = p->source;
     data[9] = p->role;
     data[10] = (uint8_t)(p->transpose + 3);
@@ -387,7 +388,8 @@ size_t tk_performance_decode(TkPerformance *p, const uint8_t *data, size_t size)
                           .pattern = data[4],
                           .rotation = data[5],
                           .zone = data[6],
-                          .split = data[7],
+                          .split = data[7] & 3u,
+                          .lead = data[7] >> 2,
                           .source = data[8],
                           .role = data[9],
                           .transpose = (int8_t)(data[10] - 3),

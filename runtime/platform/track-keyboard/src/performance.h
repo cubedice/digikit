@@ -56,7 +56,9 @@ typedef struct {
 typedef struct {
     uint8_t style, jitter, velocity, span, pattern, rotation;
     TkHit hit[16];
-    uint8_t zone, split, source, role;
+    uint8_t zone;
+    uint8_t split : 2, lead : 6; /* Melody track, one-based or zero for this track. */
+    uint8_t source, role;
     int8_t transpose;
     uint8_t gain, legato;
 } TkPerformance;

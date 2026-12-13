@@ -2745,4 +2745,5 @@ int main(void)
     split_failure_preserves_take(8);        /* The new trig could not be assigned its length. */
     split_failure_preserves_take(TK_STEPS); /* The attachment table filled during the split. */
     test_live_performance();
+    test_split_tracks();
 }

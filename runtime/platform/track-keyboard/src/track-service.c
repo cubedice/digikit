@@ -24,6 +24,7 @@ typedef struct {
     TkTrackBackend backend;
     TkVoice manual_voice;
     uint16_t sequence_pinned;
+    uint16_t lead_tracks; /* Destinations with keys that began on this keyboard. */
     TkBuildModifier modifiers[8];
     TkBuild base_build; /* The controls and recorder see the unmodulated chord. */
     int8_t memory_delta, key_delta, pattern_delta;
@@ -341,6 +342,9 @@ static void live_priority(TkTrack *t, bool muting);
 static TkTrackConfig track_settings(uint8_t track);
 static void configure_live(TkTrack *t);
 static void configure_build(TkTrack *t, TkBuild build);
+enum LeadEnd { LEAD_KEY, LEAD_PEDAL, LEAD_CLEAR, LEAD_ALL };
+static bool end_leads(TkTrack *owner, enum LeadEnd how, uint8_t source, uint8_t channel,
+                      uint32_t id);
 
 static bool send_live(void *context, const TkNoteEvent *event)
 {
@@ -943,6 +947,8 @@ bool tk_service_set_backend(uint8_t track, const TkTrackBackend *backend)
         return false;
     TkTrack *t = &tracks[track];
     tk_service_manual_retrig(track, false);
+    if (t->lead_tracks)
+        end_leads(t, LEAD_ALL, 0, 0, 0);
     t->number = track;
     unlink_track(t);
     t->modifier_count = 0;
@@ -1054,6 +1060,8 @@ void tk_service_cancel_track(uint8_t track)
     if (track >= TK_TRACKS || !tracks[track].backend.output)
         return;
     TkTrack *t = &tracks[track];
+    if (t->lead_tracks)
+        end_leads(t, LEAD_ALL, 0, 0, 0);
     tk_service_manual_retrig(track, false);
     t->modifier_count = 0;
     t->latched_type = TK_BUILD_AUTO;
@@ -1230,16 +1238,40 @@ int tk_service_split(uint8_t track, uint8_t base, uint8_t pad)
     return tk_split_note(&t->live, t->played_build ? t->last_root : 255, base, pad);
 }
 
+/* Each physical panel key or MIDI note retains its original track, port
+ * and channel even if LEAD changes before its release. */
+static uint32_t lead_key(uint8_t track, uint8_t source, uint8_t channel, uint32_t id)
+{
+    return (uint32_t)track << 24 | (uint32_t)source << 20 | (uint32_t)channel << 16 | id;
+}
+
 static bool press_live(uint8_t track, uint8_t source, uint8_t channel, uint32_t id, uint8_t pitch,
                        uint8_t velocity, bool performance, int rate, bool tone)
 {
     if (!tk_service_enabled(track))
         return false;
     TkTrack *t = &tracks[track];
+    bool zone = (source == TK_USB || source == TK_DIN) && tk_service_free_note(track, pitch);
+    if (zone)
+        tone = true;
+    uint8_t lead = t->live.performance.lead;
+    if (lead && lead <= TK_TRACKS && lead != track + 1 && tone &&
+        (zone || (source == TK_PANEL && !channel && id < 8 && t->live.performance.split &&
+                  t->live.params.chord == TK_CHORD_BUILD)) &&
+        channel < 16 && id <= UINT16_MAX && available(lead - 1u)) {
+        /* One hop only. Never feed a lead through another keyboard's zone,
+         * chord generator or input selector. Keep panel focus on the owner. */
+        uint8_t destination = (uint8_t)(lead - 1u);
+        t->lead_tracks |= (uint16_t)(1u << destination);
+        id = lead_key(track, source, channel, id);
+        source = TK_PANEL;
+        channel = TK_LEAD_CHANNEL;
+        track = destination;
+        t = &tracks[track];
+        rate = TK_RETRIG_TRACK_DEFAULT;
+    }
     if (t->following)
         configure_live(t);
-    if ((source == TK_USB || source == TK_DIN) && tk_service_free_note(track, pitch))
-        tone = true;
     /* A folded pad is a note of its own and keeps its octave. */
     if (!tone && tk_service_follows_progression(track))
         pitch = follow_pitch(&t->live.params, pitch);
@@ -1316,11 +1348,59 @@ static void after_release(TkTrack *t)
         follow_changes(t);
 }
 
+/* Search only destinations actually played by this source, never all live
+ * tracks on the tick path. The source pedal owns sustained virtual keys. */
+static bool end_leads(TkTrack *owner, enum LeadEnd how, uint8_t source, uint8_t channel,
+                      uint32_t id)
+{
+    uint32_t wanted = lead_key(owner->number, source, channel, id);
+    bool matched = false;
+    for (unsigned i = 0; i < TK_TRACKS; ++i) {
+        uint16_t bit = (uint16_t)(1u << i);
+        if (!(owner->lead_tracks & bit))
+            continue;
+        TkTrack *dst = &tracks[i];
+        bool changed = false, held = false;
+        for (unsigned j = dst->live.key_count; j; --j) {
+            TkKey *key = &dst->live.keys[j - 1u];
+            if (key->source != TK_PANEL || key->channel != TK_LEAD_CHANNEL ||
+                key->id >> 24 != owner->number)
+                continue;
+            if ((how != LEAD_ALL && (key->id >> 16) != (wanted >> 16)) ||
+                (how == LEAD_PEDAL && key->down) ||
+                (how == LEAD_KEY && (key->id != wanted || !key->down))) {
+                held = true;
+                continue;
+            }
+            matched = true;
+            if (how == LEAD_KEY && (owner->live.pedal[source] & (1u << channel))) {
+                key->down = false;
+                held = true;
+                continue;
+            }
+            tk_release(&dst->live, TK_PANEL, TK_LEAD_CHANNEL, key->id);
+            changed = true;
+        }
+        if (!held)
+            owner->lead_tracks &= (uint16_t)~bit;
+        if (changed) {
+            after_release(dst);
+            if (dst->backend.live_native)
+                sync_live_shadow(dst);
+            live_priority(dst, dst->live.key_count != 0);
+        }
+    }
+    return matched;
+}
+
 void tk_service_release(uint8_t track, uint8_t source, uint8_t channel, uint32_t id)
 {
     if (track >= TK_TRACKS || !tracks[track].backend.output)
         return;
     TkTrack *t = &tracks[track];
+    if (t->lead_tracks && source < TK_SEQUENCER && channel < 16 && id <= UINT16_MAX &&
+        end_leads(t, LEAD_KEY, source, channel, id))
+        return;
     tk_release(&t->live, source, channel, id);
     after_release(t);
     if (t->backend.live_native)
@@ -1333,6 +1413,8 @@ void tk_service_pedal(uint8_t track, uint8_t source, uint8_t channel, bool down)
     if (track >= TK_TRACKS || !tracks[track].backend.output)
         return;
     TkTrack *t = &tracks[track];
+    if (!down && t->lead_tracks)
+        end_leads(t, LEAD_PEDAL, source, channel, 0);
     tk_pedal(&t->live, source, channel, down);
     if (!down)
         after_release(t);
@@ -1346,6 +1428,8 @@ void tk_service_clear_source(uint8_t track, uint8_t source, uint8_t channel)
     if (track >= TK_TRACKS || !tracks[track].backend.output)
         return;
     TkTrack *t = &tracks[track];
+    if (t->lead_tracks)
+        end_leads(t, LEAD_CLEAR, source, channel, 0);
     uint8_t kept = 0;
     for (uint8_t i = 0; i < t->modifier_count; ++i) {
         TkBuildModifier modifier = t->modifiers[i];

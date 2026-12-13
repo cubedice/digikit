@@ -620,7 +620,8 @@ static int panel_press(uint32_t key, uint32_t track, uint32_t pitch, uint32_t ve
         trig_claims |= mask;
     ++tk_panel_claim_hits;
     tk_service_tick(0, (uint16_t)pp_selected_tempo());
-    if (tk_native_audio_waiting() & (1u << track))
+    /* A split tone may queue its attack on a different track. */
+    if (tk_native_audio_waiting() & (tone ? UINT16_MAX : 1u << track))
         update_pool();
     tk_native_drain();
     return 1;

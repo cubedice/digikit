@@ -14,6 +14,91 @@ static bool inherit_live(uint8_t track, TkTrackConfig *config)
     return true;
 }
 
+static void test_split_tracks(void)
+{
+    static TkPattern p;
+    tk_pattern_init(&p);
+    tk_service_edit_pattern(&p);
+    Events e[3] = {0};
+    for (uint8_t i = 0; i < 3; ++i) {
+        TkTrackBackend b = {.output = live_sink, .context = &e[i], .voices = 4};
+        assert(tk_service_set_backend(i, &b));
+    }
+    assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_BUILD));
+    TkBuild build = {.key = 1};
+    assert(tk_trig_build_write(0, &build));
+    TkPerformance in = {.zone = 6, .split = TK_SPLIT_CHORD, .lead = 2};
+    assert(tk_trig_performance(0, &in, true));
+
+    /* D minor on T1 with F5 on a stock mono T2. Releasing a new lead
+     * returns to the preceding note without touching the chord. */
+    assert(tk_service_split(0, 60, 9) == 62);
+    assert(tk_service_press(0, TK_PANEL, 0, 9, 62, 100));
+    assert(e[0].count == 3 && tk_service_split(0, 60, 1) == 77);
+    assert(tk_service_panel_tone(0, 1, 77, 89, true, -1));
+    assert(!tk_service_enabled(1) && !p.tracks[1].override);
+    expect(&e[1], 0, true, 77, TK_DIRECT);
+    assert(e[1].events[0].velocity == 89);
+    assert(tk_service_panel_tone(0, 2, 81, 101, true, -1));
+    expect(&e[1], 1, false, 77, TK_DIRECT);
+    expect(&e[1], 2, true, 81, TK_DIRECT);
+    tk_service_release(0, TK_PANEL, 0, 2);
+    expect(&e[1], 3, false, 81, TK_DIRECT);
+    expect(&e[1], 4, true, 77, TK_DIRECT);
+    assert(e[0].count == 3);
+
+    /* A new LEAD selection affects the next key. A second BUILD track
+     * with its own routing still plays just one pitch, exactly one hop. */
+    assert(tk_trig_write(2, TK_CTL_CHORD, TK_CHORD_BUILD));
+    TkPerformance back = {.split = TK_SPLIT_SCALE, .lead = 1};
+    assert(tk_trig_performance(2, &back, true));
+    in.lead = 3;
+    assert(tk_trig_performance(0, &in, true));
+    assert(tk_service_panel_tone(0, 2, 81, 100, true, -1));
+    assert(e[0].count == 3 && e[1].count == 5 && e[2].count == 1);
+    expect(&e[2], 0, true, 81, TK_DIRECT);
+    tk_service_release(0, TK_PANEL, 0, 9);
+    assert(e[0].count == 6 && e[1].count == 5 && e[2].count == 1);
+    tk_service_release(0, TK_PANEL, 0, 1);
+    expect(&e[1], 5, false, 77, TK_DIRECT);
+    tk_service_release(0, TK_PANEL, 0, 2);
+    expect(&e[2], 1, false, 81, TK_DIRECT);
+
+    /* Same pitch and channel on two ports. Only the original pedal owns
+     * the sustained lead, even after reverting the routing to SELF. */
+    assert(tk_service_press(0, TK_DIN, 4, 62, 62, 98));
+    assert(e[0].count == 9);
+    tk_service_pedal(0, TK_USB, 4, true);
+    assert(tk_service_press(0, TK_USB, 4, 76, 76, 85));
+    assert(tk_service_press(0, TK_DIN, 4, 76, 76, 90));
+    expect(&e[2], 2, true, 76, TK_DIRECT);
+    tk_service_release(0, TK_USB, 4, 76);
+    tk_service_release(0, TK_DIN, 4, 76);
+    in.lead = 0;
+    assert(tk_trig_performance(0, &in, true));
+    assert(e[2].count == 3);
+    tk_service_pedal(0, TK_USB, 4, false);
+    expect(&e[2], 3, false, 76, TK_DIRECT);
+    assert(tk_service_panel_tone(0, 0, 74, 95, false, -1));
+    expect(&e[0], 9, true, 74, TK_DIRECT);
+    tk_service_release(0, TK_PANEL, 0, 0);
+    tk_service_release(0, TK_DIN, 4, 62);
+    assert(e[0].count == 14);
+
+    /* Port loss and a track change must not leave virtual keys behind. */
+    in.lead = 2;
+    assert(tk_trig_performance(0, &in, true));
+    assert(tk_service_press(0, TK_DIN, 1, 75, 75, 100));
+    tk_service_clear_source(0, TK_DIN, 1);
+    expect(&e[1], 7, false, 75, TK_DIRECT);
+    assert(tk_service_panel_tone(0, 1, 77, 89, true, -1));
+    tk_service_cancel_track(0);
+    expect(&e[1], 9, false, 77, TK_DIRECT);
+    tk_service_edit_pattern(NULL);
+    for (uint8_t i = 0; i < 3; ++i)
+        assert(tk_service_set_backend(i, NULL));
+}
+
 static void test_live_performance(void)
 {
     static TkPattern p;

@@ -668,6 +668,18 @@ static void rebuild_output(TkState *s, bool restart, bool revoice)
     n = 0;
     if (s->params.poly && (!s->params.arp || s->blend))
         n = input(s, root, live, true, notes);
+    else if (live && !s->params.arp) {
+        /* A stock mono track can play the other row without enabling POLY
+         * on its own keyboard or changing how the sequencer plays it. */
+        for (unsigned i = s->key_count; i; --i) {
+            const TkKey *k = &s->keys[i - 1];
+            if (k->source == TK_PANEL && k->channel == TK_LEAD_CHANNEL) {
+                append(notes, &n, 1, k->pitch, k->velocity, k->glide_ticket);
+                play = true;
+                break;
+            }
+        }
+    }
     uint8_t copies = 0;
     int8_t intervals[TK_COPIES] = {0};
     if (live_build && !s->params.arp)

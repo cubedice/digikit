@@ -35,7 +35,8 @@ static void pattern_masks(const TkPerformance *p)
 
 static void select_tab(uint8_t tab, const TkPerformance *p)
 {
-    static const char *const titles[] = {"Strum style (1/3)", "Arp pattern (2/3)", "Input (3/3)"};
+    static const char *const titles[] = {"Strum style (1/3)", "Arp pattern (2/3)",
+                                         "Input 3/3 H=melody"};
     tk_trig_encoder_reset();
     editor.tab = tab;
     dk_fw_window_toast(dk_fw_window_ui_states(), "%s", titles[tab]);
@@ -102,6 +103,16 @@ int tk_perform_led(uint32_t logical)
     if (i == editor.step)
         return 0x71;
     return editor.ties & (1u << i) ? 0x21 : editor.attacks & (1u << i) ? 0x41 : 0x01;
+}
+
+static bool read_editor(TkPerformance *p)
+{
+    if (!tk_trig_performance(editor.track, p, false))
+        return false;
+    /* Pasting the chord track onto its lead destination produces a self route. */
+    if (p->lead == editor.track + 1)
+        p->lead = 0;
+    return true;
 }
 
 static bool store(TkPerformance *p)
@@ -197,11 +208,18 @@ static void input_turn(TkPerformance *p, uint8_t knob, int delta)
     case 2:
         p->split = (uint8_t)tk_clamp(p->split + delta, TK_SPLIT_OFF, TK_SPLIT_CHORD);
         break;
-    case 3: {
-        /* Omit this track. Skip a descendant that would feed back into
-         * its own source, so it cannot trap a slow turn of the encoder. */
-        int index = p->source - (p->source > editor.track);
+    case 3:
+    case 8: {
+        /* Both lists omit the current track. Index zero means FROM off or LEAD self. */
+        int track = knob == 3 ? p->source : p->lead;
+        int index = track - (track > editor.track);
         index = tk_clamp(index + delta, 0, TK_TRACKS - 1);
+        if (knob == 8) {
+            p->lead = (uint8_t)(index + (index > editor.track));
+            break;
+        }
+        /* Skip a descendant that would feed back into its own source,
+         * so it cannot trap a slow turn of the encoder. */
         for (; index >= 0 && index < TK_TRACKS; index += delta > 0 ? 1 : -1) {
             p->source = (uint8_t)(index + (index > editor.track));
             if (tk_trig_performance(editor.track, p, true))
@@ -241,9 +259,9 @@ bool tk_perform_turn(uint8_t *view, uint8_t knob, int32_t delta)
         delta = tk_trig_discrete_delta(delta, editor.track, ALL_PAGES + 2 + editor.tab, knob,
                                        editor.step);
     TkPerformance p;
-    if (!delta || !tk_trig_performance(editor.track, &p, false))
+    if (!delta || !read_editor(&p))
         return true;
-    if (knob == 8)
+    if (knob == 8 && editor.tab != TK_TAB_INPUT)
         select_tab((uint8_t)tk_clamp(editor.tab + delta, TK_TAB_STYLE, TK_TAB_INPUT), &p);
     else if (editor.tab == TK_TAB_STYLE)
         style_turn(&p, knob, delta);
@@ -288,7 +306,7 @@ bool tk_perform_key(uint8_t *view, uint32_t key, uint32_t flags)
         editor.exiting = true;
     else if (key == KEY_LEFT || key == KEY_RIGHT || key == FIRST_ENCODER_KEY + 7) {
         TkPerformance p;
-        if (tk_trig_performance(editor.track, &p, false))
+        if (read_editor(&p))
             select_tab((uint8_t)((editor.tab + (key == KEY_LEFT ? 2 : 1)) % 3), &p);
     } else if (key == FIRST_ENCODER_KEY && editor.tab == TK_TAB_PATTERN) {
         TkParams params;
@@ -307,6 +325,13 @@ static void cell(uint8_t *b, uint8_t *font, unsigned i, const char *label, const
         dk_fw_text_draw_box(b, font, x, y + 13, 1, 0, 0, "%s", value);
     else
         dk_fw_text_draw_box(b, font, x, y + 13, 1, 0, 0, "%d", n);
+}
+
+static void track_cell(uint8_t *b, uint8_t *font, unsigned i, const char *label, uint8_t track,
+                       const char *zero)
+{
+    char text[4] = {'T', (char)('0' + track / 10), (char)('0' + track % 10), 0};
+    cell(b, font, i, label, track ? text : zero, 0);
 }
 
 /* The same width as the main TRIG controls. The step cursor is an underline,
@@ -365,7 +390,6 @@ void tk_perform_draw(uint8_t *b, uint8_t *font)
                                           "ALL",  "TIE",  "ADD2", "ADD3", "ADD4"};
     static const char *const splits[] = {"OFF", "KEY", "CHRD"};
     static const char *const roles[] = {"ROOT", "LOW", "HIGH", "FULL", "UPPR", "5TH", "2ND", "3RD"};
-    static const char *const pages[] = {"1/3", "2/3", "3/3"};
     if (editor.confirming) {
         dk_fw_text_draw_box(b, font, 72, 32, 1, 0, 0, "%s", "REPLACE USER?");
         dk_fw_text_draw_box(b, font, 72, 18, 1, 0, 0, "%s", "YES / NO");
@@ -373,9 +397,10 @@ void tk_perform_draw(uint8_t *b, uint8_t *font)
     }
     TkPerformance p;
     TkParams params;
-    if (!tk_trig_performance(editor.track, &p, false) || !tk_trig_display(editor.track, &params))
+    if (!read_editor(&p) || !tk_trig_display(editor.track, &params))
         return;
-    cell(b, font, 7, "PAGE", pages[editor.tab], 0);
+    if (editor.tab != TK_TAB_INPUT)
+        cell(b, font, 7, "PAGE", editor.tab == TK_TAB_STYLE ? "1/3" : "2/3", 0);
     if (editor.tab == TK_TAB_STYLE) {
         draw_attack(b, &p, params.strum_ms);
         cell(b, font, 0, "STYL", styles[p.style], 0);
@@ -397,16 +422,16 @@ void tk_perform_draw(uint8_t *b, uint8_t *font)
         cell(b, font, 5, "VEL", hit.velocity ? NULL : "INH", hit.velocity);
         cell(b, font, 6, "PROB", NULL, hit.chance ? hit.chance : 100);
     } else {
-        char zone[5],
-            source[4] = {'T', (char)('0' + p.source / 10), (char)('0' + p.source % 10), 0};
+        char zone[5];
         if (p.zone)
             *tk_trig_pitch_name(zone, (uint8_t)((p.zone - 1) * 12)) = 0;
         cell(b, font, 0, "ZONE", p.zone ? zone : "OFF", 0);
         cell(b, font, 1, "SPLT", splits[p.split], 0);
-        cell(b, font, 2, "FROM", p.source ? source : "OFF", 0);
+        track_cell(b, font, 2, "FROM", p.source, "OFF");
         cell(b, font, 3, "ROLE", roles[p.role], 0);
         cell(b, font, 4, "OCT", NULL, p.transpose);
         cell(b, font, 5, "VEL", p.gain ? NULL : "INH", p.gain);
         cell(b, font, 6, "LGTO", p.legato ? "ON" : "OFF", 0);
+        track_cell(b, font, 7, "LEAD", p.lead, "SELF");
     }
 }

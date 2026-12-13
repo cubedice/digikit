@@ -43,8 +43,9 @@ static inline bool tk_performance_valid(const TkPerformance *p)
 {
     if (p->style > TK_STYLE_ROLL || p->jitter > 100 || p->velocity > 127 || p->span > 3 ||
         p->pattern > TK_PATTERN_USER || p->rotation > 15 || p->zone > 10 ||
-        p->split > TK_SPLIT_CHORD || p->source > TK_TRACKS || p->role > TK_FOLLOW_THIRD ||
-        p->transpose < -3 || p->transpose > 3 || p->gain > 127 || p->legato > 1)
+        p->split > TK_SPLIT_CHORD || p->lead > TK_TRACKS || p->source > TK_TRACKS ||
+        p->role > TK_FOLLOW_THIRD || p->transpose < -3 || p->transpose > 3 || p->gain > 127 ||
+        p->legato > 1)
         return false;
     for (unsigned i = 0; i < 16; ++i)
         if (p->hit[i].action > TK_HIT_ADD4 || p->hit[i].velocity > 127 || p->hit[i].chance > 100)
@@ -60,7 +61,7 @@ static inline bool tk_hit_used(TkHit hit)
 static inline bool tk_performance_used(const TkPerformance *p)
 {
     if (p->style || p->jitter || p->velocity || p->span || p->pattern || p->rotation || p->zone ||
-        p->split || p->source || p->role || p->transpose || p->gain || p->legato)
+        p->split || p->lead || p->source || p->role || p->transpose || p->gain || p->legato)
         return true;
     for (unsigned i = 0; i < 16; ++i)
         if (tk_hit_used(p->hit[i]))

@@ -350,6 +350,14 @@ void tk_pool_fw_update(uint32_t pattern, uint32_t selected, const TkTrackConfig 
     }
 
     uint16_t requested = 0, musical = 0;
+    /* Reserve the other instrument before the first chord can borrow its
+     * empty track. The BUILD track itself may be MIDI or CANOPY. */
+    if (config)
+        for (unsigned i = 0; i < TK_TRACKS; ++i) {
+            const TkPerformance *p = &config[i].performance;
+            if (p->lead && p->lead <= TK_TRACKS && (p->split || p->zone))
+                eligible &= (uint16_t)~(1u << (p->lead - 1u));
+        }
     if (config)
         for (uint8_t owner = 0; owner < TK_TRACKS; ++owner) {
             uint16_t bit = (uint16_t)(1u << owner);

@@ -136,7 +136,9 @@ void ip_panel_on(uint8_t *view, uint32_t key, uint32_t track, uint32_t pitch, ui
     int shared_step = canopy && (step || held) && !live && IP_HAVE(tk_panel_on);
     if (key < 16 && shared_record[key])
         return;
-    if (tone)
+    /* Both rows already have their physical pitch. A split chord root on
+     * TRIG 13–16 must not fall through to BUILD's quality modifiers. */
+    if (mapped)
         pitch = mapped_root.pitch;
     else if (keyboard && !held && !step && IP_HAVE(tk_panel_build_key)) {
         uint32_t build_key = tk_panel_build_key(key, track);

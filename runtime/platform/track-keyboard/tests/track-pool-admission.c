@@ -249,5 +249,23 @@ int main(void)
         poll(config);
     assert(!tk_pool_fw_reserved(HELPER_1) && !tk_pool_fw_reserved(HELPER_2));
     assert(tk_native_idle(OWNER));
+    /* An empty second instrument must still be playable after the chord. */
+    focused = OWNER;
+    config[OWNER].performance = (TkPerformance){.split = TK_SPLIT_SCALE, .lead = HELPER_1 + 1};
+    poll(config);
+    assert(tk_pool_fw_eligible(OWNER) == (1u << HELPER_2));
+    chord(&audio, first, 60, true);
+    for (unsigned i = 0; i < 32; ++i)
+        poll(config);
+    assert(tk_pool_fw_helpers(OWNER) == (1u << HELPER_2));
+    assert(!tk_pool_fw_reserved(HELPER_1));
+    chord(&audio, first, 60, false);
+    config[OWNER].performance.split = TK_SPLIT_OFF;
+    config[OWNER].performance.zone = 6;
+    poll(config);
+    assert(!(tk_pool_fw_eligible(OWNER) & (1u << HELPER_1)));
+    config[OWNER].performance.zone = 0;
+    poll(config);
+    assert(tk_pool_fw_eligible(OWNER) & (1u << HELPER_1));
     return 0;
 }

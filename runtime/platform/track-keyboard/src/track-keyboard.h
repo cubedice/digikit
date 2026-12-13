@@ -59,6 +59,8 @@ static inline bool tk_chord_single(uint8_t chord)
 enum TkVoicing { TK_VOICE_CLOSE, TK_VOICE_OPEN, TK_VOICE_INV1, TK_VOICE_INV2, TK_VOICE_LEAD };
 enum TkLane { TK_DIRECT, TK_ARP };
 enum TkSource { TK_PANEL, TK_USB, TK_DIN, TK_SEQUENCER };
+/* Virtual panel input kept separate from local keys, followers and previews. */
+enum { TK_LEAD_CHANNEL = 13 };
 
 enum TkBuildType { TK_BUILD_AUTO, TK_BUILD_DIM, TK_BUILD_MIN, TK_BUILD_MAJ, TK_BUILD_SUS };
 enum TkBuildExtension {

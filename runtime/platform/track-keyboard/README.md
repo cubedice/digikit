@@ -218,9 +218,9 @@ the pattern has no available helper, those three pitches keep sounding.
 ### Perform a chord
 
 Press **D (STRM) on KEYS** to open STYLE or **B (ORDR) on ARP** to open
-PATTERN. LEFT, RIGHT or the H encoder move between STYLE, PATTERN and
-INPUT. NO returns to the original TRIG page. Each track has its own
-settings in the pattern.
+PATTERN. Use LEFT, RIGHT or press H to move between STYLE, PATTERN and
+INPUT. Turn H on INPUT to select the melody track. NO returns to the
+original TRIG page. Each track has its own settings in the pattern.
 
 **STYLE** shapes the initial chord attack. A selects UP, DOWN, ALT
 (alternate direction), SLOP, HARP or ROLL. B sets the total sweep time
@@ -262,6 +262,14 @@ The other rhythms are BRKN, CASC, WLTZ and SKIP.
   from the scale (KEY) or last chord (CHRD). With KEY off the scale
   defaults to C major. Opening CHORD restores the twelve roots and
   four quality pads. SPLT OFF returns to the usual keyboard and KB FOLD.
+- Turn **H (LEAD)** to send TRIG 1–8 to a second track. TRIG 9–16 keep
+  playing chords on the selected BUILD track. **SELF** plays both parts
+  on that track. LEAD also routes incoming MIDI notes outside an active
+  ZONE. Held notes finish on the sound where they started. A stock mono
+  track works directly, and a track with POLY or ARP on uses its own
+  voices or arpeggiator. If the destination is unavailable, the melody
+  stays on the chord track. This routes live sound only. Recording still
+  uses the original track.
 - On a destination track, C (FROM) chooses a live source track.
   D (ROLE) selects the played root, lowest or highest voiced note,
   full chord, upper voices, fifth above the root, second or third voice.
@@ -270,7 +278,12 @@ The other rhythms are BRKN, CASC, WLTZ and SKIP.
   its own sound, voice limit, strum and arpeggiator. Routing skips
   feedback loops. Local playing takes priority until you release it.
 
-For example, set T1 to BUILD in C major. On T2 select FROM T01, ROOT
+To play two sounds, set T1 to BUILD in C major. Press D on KEYS,
+then LEFT for INPUT. Set SPLT to CHRD and LEAD to T02. Return to
+KEYBOARD, hold TRIG 10 for D minor on T1 and play TRIG 1–3 for D, F
+and A on T2. With SPLT set to KEY the same three pads play C, D and E.
+
+For linked parts, set T1 to BUILD in C major. On T2 select FROM T01, ROOT
 and OCT −2. On T3 select FROM T01, UPPR and LGTO ON. Play Dm7 on T1
 to hear a low D on T2 and F, A, C on T3. FROM follows live input only.
 For a sequenced arrangement use the shared progression below.
