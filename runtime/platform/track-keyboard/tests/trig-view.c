@@ -1249,7 +1249,7 @@ static void net_moves_preview_and_record_whole_chords(void)
     assert(tk_prog_view_pad(12) && audition.voicing.intervals[1] == 4);
     assert(tk_prog_view_pad(14) && audition.root == 9);
     tk_trig_draw(view, bitmap);
-    assert(!strcmp(chords_notes, "S01 Am*") && !strcmp(chords_place, "A C E"));
+    assert(!strcmp(chords_notes, "S01 Am*") && !chords_place[0]);
     assert(tk_prog_view_pad(13) && audition.root == 5);
     assert(tk_prog_view_pad(14) && audition.root == 2);
     assert(tk_prog_view_pad(15) && audition.root == 0 && changes == before);
@@ -1369,6 +1369,7 @@ static void net_manual_moves_restore_the_original_shape(void)
         /* Do not imply a perfect fifth in the shell ninth, or a third in a suspension. */
         bool mapped = i < 2 || i == 3;
         assert((vertices[1][0][0] != 0) == mapped);
+        assert((chords_place[0] != 0) == !mapped);
         for (uint8_t pad = 12; pad < 15; ++pad) {
             assert(tk_prog_view_led(26 + pad) != 0x01);
             assert(tk_prog_view_pad(pad) && audition.voicing.count);
@@ -1453,7 +1454,7 @@ static void net_recall_and_advance(void)
     blocks += 751;
     tk_prog_view_poll();
     tk_trig_draw(view, bitmap);
-    assert(!chords_caption[3][0] && !strcmp(chords_place, "E G C"));
+    assert(!chords_caption[3][0] && !chords_place[0]);
     refuse_write = true;
     assert(key(48, 1) && key(48, 16) && !strcmp(last_toast, "CHORDS FULL"));
     assert(!tk_prog_view_step() && !anchors[0].voicing.count);
@@ -1476,6 +1477,7 @@ static void net_func_preserves_voicing(void)
     tk_prog_view_poll();
     tk_trig_draw(view, bitmap);
     assert(!strcmp(chords_value[0], "FUNC") && !strcmp(neighbours[0], "G+9"));
+    assert(!strcmp(chords_place, "G C E D"));
     assert(!vertices[1][0][0] && !strcmp(chords_caption[3], "VOIC"));
     assert(!strcmp(neighbours[3], "A#+9") && tk_prog_view_led(41) != 0x21);
     const uint8_t expected[] = {7, 0, 2, 0};

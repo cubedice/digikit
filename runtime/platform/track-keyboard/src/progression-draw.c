@@ -216,7 +216,7 @@ static void draw_net(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uin
         *out = 0;
         named = (unsigned)(out - pitches);
     }
-    if (!controls && used + named <= 18u)
+    if (!diagram && used + named <= 18u)
         dk_fw_text_draw_box(bitmap, font, 121, heading, 2, 0, 0, "%s", pitches);
     if (!diagram || controls)
         draw_chord_controls(page, view, bitmap, font, diagram ? heading : 37);
@@ -277,10 +277,13 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
     const TkChordEdit *edit = &page->chord;
     int step = page->step + 1;
     bool map = tk_prog_input(page) && !page->list;
+    bool net = map && page->input == PROG_NET;
+    bool diagram = net && tk_prog_has_triangle(page);
     TkRecipe notes = tk_memory_recipe(&edit->voicing);
     uint16_t classes = 0;
     char name[12] = {0}, pitches[24], *out = pitches;
-    for (uint8_t i = 0; i < notes.count; ++i) {
+    /* The triangle labels its own pitches, including during a fold. */
+    for (uint8_t i = 0; !diagram && i < notes.count; ++i) {
         /* Note names without an octave: the track that plays the chord gives it. */
         unsigned note = (unsigned)(edit->root + notes.notes[i].interval + 132) % 12u;
         classes |= (uint16_t)(1u << note);
@@ -292,8 +295,7 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
     TkBuild shape = edit->build ? edit->shape : (TkBuild){.type = TK_BUILD_MAJ};
     unsigned chord = (unsigned)(tk_trig_chord_name(name, shape, edit->root, &notes) - name);
     const char *edited = page->dirty ? "*" : "";
-    if (page->input == PROG_NET && map) {
-        bool diagram = tk_prog_has_triangle(page);
+    if (net) {
         if (diagram)
             tk_prog_triangle(page, bitmap, font);
         draw_net(page, view, bitmap, font, name, chord, pitches, (unsigned)(out - pitches),

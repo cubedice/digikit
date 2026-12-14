@@ -522,10 +522,11 @@ across the two highlighted notes the chords share. The fold takes about
 a fifth of a second. Press another pad at any point to start the next
 move. **16** jumps straight home.
 
-The map shows the basic triad. The heading shows the full voicing,
-including extensions. When either side of a move lacks a complete major
-or minor triad, or while **FUNC** is held, the four destinations appear
-in pad order across the screen.
+The map shows the basic triad. The heading shows the step and chord
+name, including extensions. When either side of a move lacks a complete
+major or minor triad, or while **FUNC** is held, the heading also lists
+the notes that fit. The four destinations then appear in pad order
+across the screen.
 
 Try this on a fresh 16-step pattern with C major at step 1 and **SNAP**
 at 4 ST. Listen to each move before pressing **H (NEXT)**.
