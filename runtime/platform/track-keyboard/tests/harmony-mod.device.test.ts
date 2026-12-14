@@ -1,7 +1,7 @@
 // device-literals: allow — the MOD picker and MIDI LFO fixture are pinned to DTII 1.17.
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { emulatorRead, frameRows, oledPng, readViewStack, viewStackFacts } from '@digi/test-support';
+import { emulatorRead, frameRows, litPixels, oledPng, readViewStack, viewStackFacts } from '@digi/test-support';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
@@ -439,14 +439,15 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
         { emulatedMs: 2000, message: 'NET C7 lights P, L, R and HOME in C major' },
       );
       const degrees = await snapshot('net-degrees');
-      const voic = (frame: Buffer) => region(frame, 100, 20, 22, 7);
-      const padNumbers = (frame: Buffer) => region(frame, 23, 37, 100, 7);
+      const voic = (frame: Buffer) => region(frame, 100, 11, 22, 6);
+      // Exclude the destination list on the right, which flashes the last pad.
+      const lattice = (frame: Buffer) => region(frame, 23, 18, 58, 33);
       await turn(4, 4);
       await pollEmulated(
         session,
         pixels,
-        (frame) => voic(frame) !== voic(degrees) && padNumbers(frame) === padNumbers(degrees),
-        { emulatedMs: 2000, message: 'D shows the inversion without replacing the NET pads with a piano' },
+        (frame) => voic(frame) !== voic(degrees) && lattice(frame) === lattice(degrees),
+        { emulatedMs: 2000, message: 'D shows the inversion above the unchanged Tonnetz' },
       );
       await turn(4, -4);
       const move = async (pad: number, expected: number[], alternate = false) => {
@@ -467,21 +468,42 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       };
       const home = [60, 64, 67, 70];
       await move(13, [60, 63, 67, 70]); // Cm7
-      await snapshot('net-parallel');
+      const parallel = await snapshot('net-parallel');
+      // Parallel exchanges the highlighted third across the shared C–G edge.
+      const upperTip = (frame: Buffer) => litPixels(frame, 45, 60, 18, 25);
+      const lowerTip = (frame: Buffer) => litPixels(frame, 45, 60, 44, 51);
+      expect(upperTip(parallel), 'E above the edge loses its highlight').toBeLessThan(upperTip(degrees));
+      expect(lowerTip(parallel), 'D# below the edge gains the highlight').toBeGreaterThan(lowerTip(degrees));
       await move(13, home);
       await move(14, [64, 67, 71, 74]); // Em7
       await move(14, home);
       await move(15, [69, 72, 76, 79]); // Am7
       await move(16, home);
+      await pollEmulated(session, pixels, (frame) => lattice(frame) === lattice(degrees), {
+        emulatedMs: 2000,
+        message: 'HOME restores the original C7 Tonnetz after Am7',
+      });
       await tap('PUSH F'); // Recall the M1 triad on C. Refresh the targets too.
       await move(13, [60, 63, 67]);
       await move(13, [60, 64, 67]);
-      await move(13, [67, 71, 74], true); // Up a fifth.
+      await edge('FUNC', true);
+      try {
+        // The service polls FUNC independently of the LED and OLED updates.
+        await pollEmulated(session, pixels, (frame) => litPixels(frame, 45, 60, 44, 48) === 0, {
+          emulatedMs: 2000,
+          message: 'FUNC replaces the map with four transpositions',
+        });
+        await snapshot('net-func');
+        await move(13, [67, 71, 74]); // Up a fifth.
+      } finally {
+        await edge('FUNC', false);
+      }
       await move(14, [60, 64, 67], true); // Down a fifth.
       await move(15, [62, 66, 69], true); // Up a whole tone, preserving major quality.
       await move(16, [60, 64, 67], true);
       await tap('NO'); // Discard the manual audition and reopen the original step.
-      await tap('PUSH B');
+      await open(); // Write the same chords from the pattern-level shortcut.
+      await light(1, 0x71);
       await turn(5, 4);
       await tap('PUSH E'); // LEARN → NET.
       await snapshot('chords-net');
@@ -489,10 +511,13 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       // chord remains in hand, so 15 → 14 → 13 gives Am → F → Fm.
       await tap('PUSH H');
       await move(15, [69, 72, 76]);
+      await snapshot('net-am');
       await tap('PUSH H');
       await move(14, [65, 69, 72]);
+      await snapshot('net-f');
       await tap('PUSH H');
       await move(13, [65, 68, 72]);
+      await snapshot('net-fm');
       await tap('PUSH H');
       await tap('PUSH E'); // Return to the step pads before filling the track.
       // NEXT stops at the pattern boundary, not at the end of a page.

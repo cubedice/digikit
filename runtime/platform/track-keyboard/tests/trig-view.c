@@ -44,7 +44,8 @@ static char chord_type[12], chord_extension[12];
 static char chords_name[16], chords_step[12], chords_caption[8][8], chords_value[4][8],
     chords_notes[24], chords_place[24];
 static char neighbours[4][12], pad_labels[4][4];
-static uint16_t chords_keys; /* The notes marked on the octave of keys. */
+static char vertices[3][3][4]; /* Tonnetz pitch names, bottom row first. */
+static uint16_t chords_keys;   /* The notes marked on the octave of keys. */
 static bool chords_octave;
 static unsigned focus, focus_touches, locks_drawn;
 static uint16_t voice_group;
@@ -302,6 +303,7 @@ void tk_trig_stock_draw(uint8_t *p, uint8_t *b)
     memset(chords_value, 0, sizeof chords_value);
     memset(neighbours, 0, sizeof neighbours);
     memset(pad_labels, 0, sizeof pad_labels);
+    memset(vertices, 0, sizeof vertices);
     chords_keys = 0;
     chords_octave = false;
 }
@@ -424,17 +426,26 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
             text = chords_name, size = sizeof chords_name;
         else if (x == 97 && y == 35)
             text = chords_step, size = sizeof chords_step;
-        else if (cell && (y == 27 || y == 37 || y == 0))
+        else if (cell && (y == 27 || y == 37 || y == 47 || y == 0))
             text = chords_caption[column + (y ? 0u : 4u)], size = sizeof chords_caption[0];
-        else if (cell && (y == 13 || y == 10 || (x == 111 && y == 5)))
+        else if (cell && (y == 13 || y == 10 || y == 7 || (x == 111 && y == 5)))
             text = chords_value[column], size = sizeof chords_value[0];
-        else if ((x == 35 || x == 60 || x == 85 || x == 110) && y == 28)
+        else if ((x == 98 || x == 86) && y >= 15 && y <= 39 && (39 - y) % 8 == 0) {
+            unsigned row = (39 - y) / 8;
+            text = x == 98 ? neighbours[row] : pad_labels[row];
+            size = x == 98 ? sizeof neighbours[0] : sizeof pad_labels[0];
+        } else if (((x == 28 || x == 52 || x == 76) && (y == 40 || y == 14)) ||
+                   ((x == 40 || x == 64) && y == 27)) {
+            unsigned row = (y - 14) / 13;
+            unsigned pos = row == 1 ? (x - 40) / 24 : (x - 28) / 24;
+            text = vertices[row][pos], size = sizeof vertices[0][0];
+        } else if ((x == 35 || x == 60 || x == 85 || x == 110) && y == 28)
             text = neighbours[(x - 35) / 25], size = sizeof neighbours[0];
         else if ((x == 35 || x == 60 || x == 85 || x == 110) && y == 20)
             text = pad_labels[(x - 35) / 25], size = sizeof pad_labels[0];
-        else if (x == 25 && y == 46)
+        else if (x == 25 && (y == 46 || y == 47))
             text = chords_notes, size = sizeof chords_notes;
-        else if (x == 121 && y == 46)
+        else if (x == 121 && (y == 46 || y == 47))
             text = chords_place, size = sizeof chords_place;
         if (text) {
             va_list args;
@@ -1214,7 +1225,10 @@ static void net_moves_preview_and_record_whole_chords(void)
     focus = 0;
     assert(!strcmp(neighbours[0], "Cm") && !strcmp(neighbours[1], "Em"));
     assert(!strcmp(neighbours[2], "Am") && !strcmp(neighbours[3], "C"));
-    assert(!strcmp(chords_caption[0], "ROOT") && !strcmp(chords_caption[3], "VOIC"));
+    assert(!strcmp(vertices[2][0], "A") && !strcmp(vertices[2][1], "E") &&
+           !strcmp(vertices[2][2], "B"));
+    assert(!strcmp(vertices[1][0], "C") && !strcmp(vertices[1][1], "G"));
+    assert(!strcmp(vertices[0][1], "D#"));
     assert(!strcmp(pad_labels[0], "13") && !strcmp(pad_labels[3], "16"));
     assert(!strcmp(chords_caption[4], "PADS") && !strcmp(chords_caption[6], "SNAP"));
     assert(!strcmp(chords_value[0], "NET") && !strcmp(chords_value[1], "M1"));
@@ -1225,6 +1239,11 @@ static void net_moves_preview_and_record_whole_chords(void)
     unsigned before = changes;
     assert(tk_prog_view_pad(12) && tk_prog_view_led(38) == 0x41);
     assert(audition.root == 0 && audition.voicing.intervals[1] == 3);
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(vertices[0][0], "G#") && !strcmp(vertices[0][1], "D#") &&
+           !strcmp(vertices[0][2], "A#"));
+    assert(!strcmp(vertices[1][0], "C") && !strcmp(vertices[1][1], "G"));
+    assert(!strcmp(vertices[2][1], "E"));
     assert(tk_prog_view_pad(12) && audition.voicing.intervals[1] == 4);
     assert(tk_prog_view_pad(14) && audition.root == 9);
     tk_trig_draw(view, bitmap);
@@ -1291,10 +1310,16 @@ static void net_manual_moves_restore_the_original_shape(void)
         clear_anchors();
         anchors[0] = (TkPatternChord){.root = 0, .voicing = originals[i]};
         open_net();
+        tk_trig_draw(view, bitmap);
+        /* Do not imply a perfect fifth in the shell ninth, or a third in a suspension. */
+        bool mapped = i < 2 || i == 3;
+        assert((vertices[1][0][0] != 0) == mapped);
         for (uint8_t pad = 12; pad < 15; ++pad) {
             assert(tk_prog_view_led(26 + pad) != 0x01);
             assert(tk_prog_view_pad(pad) && audition.voicing.count);
             assert(tk_valid_memory(&audition.voicing));
+            tk_trig_draw(view, bitmap);
+            assert((vertices[1][0][0] != 0) == mapped);
             if (!i)
                 assert(!memcmp(audition.voicing.intervals, (int8_t[]){-5, -2, 0, 3}, 4));
             assert(tk_prog_view_pad(pad) && audition.root == 0);
@@ -1364,10 +1389,11 @@ static void net_recall_and_advance(void)
     assert(turn(4, 4));
     tk_trig_draw(view, bitmap);
     assert(!chords_octave && !strcmp(neighbours[1], "Em") && !strcmp(pad_labels[2], "15"));
+    assert(!strcmp(chords_caption[0], "ROOT") && !strcmp(chords_caption[3], "+1"));
     blocks += 751;
     tk_prog_view_poll();
     tk_trig_draw(view, bitmap);
-    assert(!strcmp(chords_caption[3], "VOIC"));
+    assert(!chords_caption[3][0] && !strcmp(chords_place, "E G C"));
     refuse_write = true;
     assert(key(48, 1) && key(48, 16) && !strcmp(last_toast, "CHORDS FULL"));
     assert(!tk_prog_view_step() && !anchors[0].voicing.count);
@@ -1390,6 +1416,7 @@ static void net_func_preserves_voicing(void)
     tk_prog_view_poll();
     tk_trig_draw(view, bitmap);
     assert(!strcmp(chords_value[0], "FUNC") && !strcmp(neighbours[0], "G+9"));
+    assert(!vertices[1][0][0] && !strcmp(chords_caption[3], "VOIC"));
     assert(!strcmp(neighbours[3], "A#+9") && tk_prog_view_led(41) != 0x21);
     const uint8_t expected[] = {7, 0, 2, 0};
     for (uint8_t i = 0; i < 4; ++i) {

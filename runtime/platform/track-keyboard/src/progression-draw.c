@@ -195,15 +195,18 @@ static void draw_chord_controls(const TkProgPage *page, uint8_t *view, uint8_t *
     }
 }
 
-/* NET keeps the four destinations under the chord controls, even when A–D
- * show values. The step and chord are always the ones the pads will edit. */
+/* On the map, A–D temporarily use the heading. The four destinations
+ * stay visible on both layouts while the controls show values. */
 static void draw_net(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_t *font,
-                     char name[12], unsigned chord, char *pitches, unsigned named)
+                     char name[12], unsigned chord, char *pitches, unsigned named, bool diagram)
 {
     int step = page->step + 1;
     unsigned used = 4u + (step > 99) + chord + page->dirty;
-    dk_fw_text_draw_box(bitmap, font, 25, 46, 0, 0, 0, "S%02d %s%s", step, name,
-                        page->dirty ? "*" : "");
+    bool controls = diagram && (page->focus || (view && view[SHOW_VALUES]));
+    int heading = diagram ? 47 : 46;
+    if (!controls)
+        dk_fw_text_draw_box(bitmap, font, 25, heading, 0, 0, 0, "S%02d %s%s", step, name,
+                            page->dirty ? "*" : "");
     /* Tighten the note spacing before dropping pitches for a long chord. */
     if (used + named > 18u) {
         char *out = pitches;
@@ -213,15 +216,24 @@ static void draw_net(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uin
         *out = 0;
         named = (unsigned)(out - pitches);
     }
-    if (used + named <= 18u)
-        dk_fw_text_draw_box(bitmap, font, 121, 46, 2, 0, 0, "%s", pitches);
-    draw_chord_controls(page, view, bitmap, font, 37);
+    if (!controls && used + named <= 18u)
+        dk_fw_text_draw_box(bitmap, font, 121, heading, 2, 0, 0, "%s", pitches);
+    if (!diagram || controls)
+        draw_chord_controls(page, view, bitmap, font, diagram ? heading : 37);
 
     for (unsigned i = 0; i < 4; ++i) {
         TkPatternChord next = tk_prog_target(page, i);
+        net_name(name, &next);
+        if (diagram) {
+            int y = 39 - (int)i * 8;
+            dk_fw_text_draw_box(bitmap, font, 86, y, 1, 0, 0, "%d", 13 + (int)i);
+            dk_fw_text_draw_box(bitmap, font, 98, y, 0, 0, 0, "%s", name);
+            if (page->move == i + 1u)
+                dk_fw_draw_fill_rect(bitmap, 81, y - 1, 91, y + 5, -1);
+            continue;
+        }
         /* Four five-character names use the whole 100 px from 23 through 122. */
         int x = 35 + 25 * (int)i;
-        net_name(name, &next);
         dk_fw_text_draw_box(bitmap, font, x, 28, 1, 0, 0, "%s", name);
         dk_fw_text_draw_box(bitmap, font, x, 20, 1, 0, 0, "%d", 13 + (int)i);
         if (page->move == i + 1u)
@@ -229,14 +241,16 @@ static void draw_net(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uin
     }
     if (!page->alternate) {
         /* House beside 16. FUNC puts a fourth destination here instead. */
-        dk_fw_draw_fill_rect(bitmap, 117, 20, 121, 23, 1);
-        dk_fw_draw_fill_rect(bitmap, 118, 24, 120, 24, 1);
-        dk_fw_draw_fill_rect(bitmap, 119, 25, 119, 25, 1);
-        dk_fw_draw_fill_rect(bitmap, 119, 20, 119, 21, 0);
+        int x = diagram ? 92 : 117, y = diagram ? 15 : 20;
+        dk_fw_draw_fill_rect(bitmap, x, y, x + 4, y + 3, 1);
+        dk_fw_draw_fill_rect(bitmap, x + 1, y + 4, x + 3, y + 4, 1);
+        dk_fw_draw_fill_rect(bitmap, x + 2, y + 5, x + 2, y + 5, 1);
+        dk_fw_draw_fill_rect(bitmap, x + 2, y, x + 2, y + 1, 0);
     }
-    dk_fw_text_draw_box(bitmap, font, 33, 10, 1, 0, 0, "%s", page->alternate ? "FUNC" : "NET");
-    dk_fw_text_draw_box(bitmap, font, 59, 10, 1, 0, 0, "M%d", (int)page->memory + 1);
-    dk_fw_text_draw_box(bitmap, font, 85, 10, 1, 0, 0, "%d ST", page->net.grid);
+    int row = diagram ? 7 : 10;
+    dk_fw_text_draw_box(bitmap, font, 33, row, 1, 0, 0, "%s", page->alternate ? "FUNC" : "NET");
+    dk_fw_text_draw_box(bitmap, font, 59, row, 1, 0, 0, "M%d", (int)page->memory + 1);
+    dk_fw_text_draw_box(bitmap, font, 85, row, 1, 0, 0, "%d ST", page->net.grid);
     dk_fw_text_draw_box(bitmap, font, 33, 0, 1, 0, 0, "PADS");
     dk_fw_text_draw_box(bitmap, font, 59, 0, 1, 0, 0, "MEM");
     dk_fw_text_draw_box(bitmap, font, 85, 0, 1, 0, 0, "SNAP");
@@ -279,7 +293,9 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
     unsigned chord = (unsigned)(tk_trig_chord_name(name, shape, edit->root, &notes) - name);
     const char *edited = page->dirty ? "*" : "";
     if (page->input == PROG_NET && map) {
-        draw_net(page, view, bitmap, font, name, chord, pitches, (unsigned)(out - pitches));
+        bool diagram = tk_prog_triangle(page, &notes, bitmap, font);
+        draw_net(page, view, bitmap, font, name, chord, pitches, (unsigned)(out - pitches),
+                 diagram);
         return;
     }
     if (map || page->list) {

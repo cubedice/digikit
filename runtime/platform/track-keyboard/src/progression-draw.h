@@ -47,6 +47,9 @@ static inline bool tk_prog_input(const TkProgPage *page)
 }
 
 void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_t *font);
+/* Draw the four adjacent triads when the current pads share their edges. */
+bool tk_prog_triangle(const TkProgPage *page, const TkRecipe *notes, uint8_t *bitmap,
+                      uint8_t *font);
 /* The light of a TRIG or PAGE key of the shown page. */
 int tk_prog_led(const TkProgPage *page, uint32_t logical);
 /* The name of a chord and a tag that changes with it. */

@@ -511,6 +511,17 @@ Open **PTN + KEYBOARD**, select a step, turn **E (PADS)** to **NET** and
 press E. The screen shows the chord you are editing, its step, and the
 four chords you can play with TRIG 13–16. An asterisk marks a draft.
 
+The three highlighted notes on the left form a triangle. It points up
+for major and down for minor. Each neighbouring triangle shares two of
+those notes. Its number matches a TRIG and the chord beside it on the
+right. From C, **13** keeps C and G and moves E to D# for Cm. **15**
+keeps C and E and moves G to A for Am. **16** returns home.
+
+The map shows the basic triad. The heading shows the full voicing,
+including extensions. When either side of a move lacks a complete major
+or minor triad, or while **FUNC** is held, the four destinations appear
+in pad order across the screen.
+
 Try this on a fresh 16-step pattern with C major at step 1 and **SNAP**
 at 4 ST. Listen to each move before pressing **H (NEXT)**.
 
@@ -543,8 +554,8 @@ moves and the extension stays. Suspended or ambiguous chords can move
 to a triad. White indicates chords in the track key, green marks home.
 
 - TRIG **1–12** or a routed MIDI key sets a new root and home.
-- Turn **A–D** to edit ROOT, TYPE, EXT and VOIC. Each value appears in
-  place while the pad destinations stay visible. Turning A sets home.
+- Turn **A–D** to edit ROOT, TYPE, EXT and VOIC. On the map these controls
+  briefly replace the heading. The destinations stay visible. Turning A sets home.
   Press A to audition, B to list, C to copy or D to paste.
 - Turn **E** to change between LEARN and NET. Press E or **KEYBOARD** to
   return to step selection. H then returns to FILL.
