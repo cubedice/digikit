@@ -394,7 +394,8 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
         va_end(args);
         return 0;
     }
-    assert(b == bitmap && x >= 23 && y >= 0 && x < 122 && y <= 52);
+    bool pattern_step = panel_open && x == 10 && y == 47 && align == 1;
+    assert(b == bitmap && (x >= 23 || pattern_step) && y >= 0 && x < 122 && y <= 52);
     if (tk_chord_view_track() == selected_track) {
         char *text = NULL;
         size_t size = 0;
@@ -430,10 +431,14 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
             text = chords_caption[column + (y ? 0u : 4u)], size = sizeof chords_caption[0];
         else if (cell && (y == 13 || y == 10 || y == 7 || (x == 111 && y == 5)))
             text = chords_value[column], size = sizeof chords_value[0];
-        else if ((x == 98 || x == 86) && y >= 15 && y <= 39 && (39 - y) % 8 == 0) {
+        else if (pattern_step || (!panel_open && x == 23 && y == 47 && !align))
+            text = chords_step, size = sizeof chords_step;
+        else if (y == 47 && x >= 52 && x <= 71 && align == 1)
+            text = chords_notes, size = sizeof chords_notes;
+        else if ((x == 103 || x == 99 || x == 92) && y >= 15 && y <= 39 && (39 - y) % 8 == 0) {
             unsigned row = (39 - y) / 8;
-            text = x == 98 ? neighbours[row] : pad_labels[row];
-            size = x == 98 ? sizeof neighbours[0] : sizeof pad_labels[0];
+            text = x == 92 ? pad_labels[row] : neighbours[row];
+            size = x == 92 ? sizeof pad_labels[0] : sizeof neighbours[0];
         } else if (((x == 28 || x == 52 || x == 76) && (y == 40 || y == 14)) ||
                    ((x == 40 || x == 64) && y == 27)) {
             unsigned row = (y - 14) / 13;
@@ -452,6 +457,12 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
             va_start(args, fmt);
             vsnprintf(text, size, fmt, args);
             va_end(args);
+            if (x == 99 || x == 103)
+                assert(x + 5 * (int)strlen(text) - 2 <= 122);
+            if (text == chords_notes && y == 47) {
+                int left = x - 5 * (int)strlen(text) / 2;
+                assert(panel_open ? x == 52 : left >= 23 + 5 * (int)strlen(chords_step) + 3);
+            }
         }
         return 0;
     }
@@ -1249,7 +1260,7 @@ static void net_moves_preview_and_record_whole_chords(void)
     assert(tk_prog_view_pad(12) && audition.voicing.intervals[1] == 4);
     assert(tk_prog_view_pad(14) && audition.root == 9);
     tk_trig_draw(view, bitmap);
-    assert(!strcmp(chords_notes, "S01 Am*") && !chords_place[0]);
+    assert(!strcmp(chords_step, "S01") && !strcmp(chords_notes, "Am*") && !chords_place[0]);
     assert(tk_prog_view_pad(13) && audition.root == 5);
     assert(tk_prog_view_pad(14) && audition.root == 2);
     assert(tk_prog_view_pad(15) && audition.root == 0 && changes == before);
@@ -1322,13 +1333,15 @@ static void net_folds_follow_the_last_pad(void)
     assert(!strcmp(vertices[1][0], "C") && !strcmp(vertices[1][1], "G"));
     assert(!strcmp(vertices[2][1], "E") && !strcmp(vertices[0][1], "D#"));
     assert(!vertices[2][0][0] && !vertices[0][0][0]);
-    assert(!strcmp(chords_notes, "S01 Cm*") && !strcmp(neighbours[2], "D#"));
+    assert(!strcmp(chords_step, "S01") && !strcmp(chords_notes, "Cm*") &&
+           !strcmp(neighbours[2], "D#"));
 
     /* Press R before P finishes. The sound and the targets change now,
      * and the redraws continue past the original fold's end. */
     assert(tk_prog_view_pad(14) && audition.root == 3 && audition.voicing.intervals[1] == 4);
     tk_trig_draw(view, bitmap);
-    assert(!strcmp(chords_notes, "S01 D#*") && !strcmp(neighbours[2], "Cm"));
+    assert(!strcmp(chords_step, "S01") && !strcmp(chords_notes, "D#*") &&
+           !strcmp(neighbours[2], "Cm"));
     redraws = invalidations;
     /* Every frame is reachable between the slower sequencer polls. */
     for (unsigned i = 1; i <= 8; ++i) {
@@ -1350,6 +1363,36 @@ static void net_folds_follow_the_last_pad(void)
     blocks += 1000;
     tk_prog_view_poll();
     assert(invalidations == redraws + 9 && changes == before);
+    clear_anchors();
+}
+
+static void net_step_and_legend_fit_both_views(void)
+{
+    for (unsigned pattern = 0; pattern < 2; ++pattern) {
+        clear_anchors();
+        pattern_length = TK_STEPS;
+        anchors[127] = (TkPatternChord){.step = 127, .root = 1, .voicing = {4, {0, 4, 7, 14}}};
+        if (pattern) {
+            tk_pattern_page_open();
+            assert(panel_open);
+        } else {
+            assert(key(42, 1) && key(42, 16));
+        }
+        for (unsigned i = 0; i < 7; ++i)
+            assert(tk_prog_view_pad(16));
+        assert(tk_prog_view_pad(15) && tk_prog_view_step() == 127);
+        if (pattern) {
+            assert(tk_prog_view_turn(view, 0, TK_PATTERN_PAGE, true, 5, 4));
+            assert(tk_prog_view_key(view, 0, TK_PATTERN_PAGE, true, 45, 1));
+            tk_trig_stock_draw(view, bitmap);
+            tk_prog_view_draw(view, bitmap, NULL);
+        } else {
+            assert(turn(5, 4) && key(45, 1) && key(45, 16));
+            tk_trig_draw(view, bitmap);
+        }
+        assert(!strcmp(chords_step, "S128") && !strcmp(chords_notes, "C#add9"));
+        assert(!strcmp(pad_labels[0], "13") && !strcmp(neighbours[0], "C#m+9"));
+    }
     clear_anchors();
 }
 
@@ -1701,6 +1744,7 @@ int main(void)
     progression_page_has_the_stock_cells();
     net_moves_preview_and_record_whole_chords();
     net_folds_follow_the_last_pad();
+    net_step_and_legend_fit_both_views();
     net_manual_moves_restore_the_original_shape();
     net_recall_and_advance();
     net_func_preserves_voicing();

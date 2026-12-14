@@ -522,8 +522,9 @@ across the two highlighted notes the chords share. The fold takes about
 a fifth of a second. Press another pad at any point to start the next
 move. **16** jumps straight home.
 
-The map shows the basic triad. The heading shows the step and chord
-name, including extensions. When either side of a move lacks a complete
+The step sits above PAGE in Pattern Chords and beside the track badge
+on the TRIG page. The chord name above the triangle includes extensions.
+The map shows the basic triad. When either side of a move lacks a complete
 major or minor triad, or while **FUNC** is held, the heading also lists
 the notes that fit. The four destinations then appear in pad order
 across the screen.

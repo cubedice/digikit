@@ -1,4 +1,5 @@
 #include "progression-draw.h"
+#include "pattern-page.h"
 #include "progression-view.h"
 #include "tonnetz.h"
 #include "track-memory.h"
@@ -204,9 +205,27 @@ static void draw_net(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uin
     unsigned used = 4u + (step > 99) + chord + page->dirty;
     bool controls = diagram && (page->focus || (view && view[SHOW_VALUES]));
     int heading = diagram ? 47 : 46;
-    if (!controls)
+    if (diagram) {
+        /* PTN has a free column above PAGE. On TRIG the stock track
+         * badge owns that column, so the step starts beside it. */
+        bool pattern = page->page == TK_PATTERN_PAGE;
+        if (pattern || !controls)
+            dk_fw_text_draw_box(bitmap, font, pattern ? 10 : 23, heading, pattern, 0, 0, "S%02d",
+                                step);
+        if (!controls) {
+            /* Centre over the triangle unless a long name would hit the step. */
+            int x = 52;
+            int first = 23 + (step > 99 ? 20 : 15) + 3;
+            int half = (int)(chord + page->dirty) * 5 / 2;
+            if (!pattern && x - half < first)
+                x = first + half;
+            dk_fw_text_draw_box(bitmap, font, x, heading, 1, 0, 0, "%s%s", name,
+                                page->dirty ? "*" : "");
+        }
+    } else {
         dk_fw_text_draw_box(bitmap, font, 25, heading, 0, 0, 0, "S%02d %s%s", step, name,
                             page->dirty ? "*" : "");
+    }
     /* Tighten the note spacing before dropping pitches for a long chord. */
     if (used + named > 18u) {
         char *out = pitches;
@@ -226,10 +245,13 @@ static void draw_net(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uin
         net_name(name, &next);
         if (diagram) {
             int y = 39 - (int)i * 8;
-            dk_fw_text_draw_box(bitmap, font, 86, y, 1, 0, 0, "%d", 13 + (int)i);
-            dk_fw_text_draw_box(bitmap, font, 98, y, 0, 0, 0, "%s", name);
+            /* Keep the pad column fixed. A five-character chord uses
+             * the extra space to its left to fit through pixel 122. */
+            bool wide = name[1] && name[2] && name[3] && name[4];
+            dk_fw_text_draw_box(bitmap, font, 92, y, 1, 0, 0, "%d", 13 + (int)i);
+            dk_fw_text_draw_box(bitmap, font, wide ? 99 : 103, y, 0, 0, 0, "%s", name);
             if (page->move == i + 1u)
-                dk_fw_draw_fill_rect(bitmap, 81, y - 1, 91, y + 5, -1);
+                dk_fw_draw_fill_rect(bitmap, 87, y - 1, 97, y + 5, -1);
             continue;
         }
         /* Four five-character names use the whole 100 px from 23 through 122. */
@@ -241,7 +263,7 @@ static void draw_net(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uin
     }
     if (!page->alternate) {
         /* House beside 16. FUNC puts a fourth destination here instead. */
-        int x = diagram ? 92 : 117, y = diagram ? 15 : 20;
+        int x = diagram ? 82 : 117, y = diagram ? 15 : 20;
         dk_fw_draw_fill_rect(bitmap, x, y, x + 4, y + 3, 1);
         dk_fw_draw_fill_rect(bitmap, x + 1, y + 4, x + 3, y + 4, 1);
         dk_fw_draw_fill_rect(bitmap, x + 2, y + 5, x + 2, y + 5, 1);
