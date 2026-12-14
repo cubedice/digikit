@@ -48,17 +48,101 @@ static bool has_triad(const TkRecipe *notes, bool minor)
     return (tk_recipe_classes(notes) & (base | thirds)) == (base | (1u << (minor ? 3 : 4)));
 }
 
-bool tk_prog_triangle(const TkProgPage *page, const TkRecipe *notes, uint8_t *bitmap, uint8_t *font)
+bool tk_prog_has_triangle(const TkProgPage *page)
 {
     /* FUNC is transposition. A learned voicing can also lack a third or
      * fifth on either side of a move. Never draw notes the pads won't play. */
-    bool minor = page->pads.minor;
-    if (page->alternate || !has_triad(notes, minor))
+    if (page->alternate)
         return false;
+    TkRecipe notes = tk_memory_recipe(&page->chord.voicing);
     TkRecipe other = tk_memory_recipe(&page->pads.other);
-    if (!has_triad(&other, !minor))
-        return false;
+    return has_triad(&notes, page->pads.minor) && has_triad(&other, !page->pads.minor);
+}
 
+typedef struct {
+    int x, y;
+    unsigned note;
+} Corner;
+
+/* Integer lines in the small moving diamond. Draw the labels last so the
+ * shared notes remain clear as the two sides pass over their common edge. */
+static void stroke(uint8_t *bitmap, Corner a, Corner b, bool dotted)
+{
+    int sx = a.x < b.x ? 1 : -1, sy = a.y < b.y ? 1 : -1;
+    int dx = (b.x - a.x) * sx, dy = (b.y - a.y) * sy;
+    int error = dx - dy;
+    for (int i = 0;; ++i) {
+        if (!dotted || !(i % 3))
+            dk_fw_draw_fill_rect(bitmap, a.x, a.y, a.x, a.y, 1);
+        if (a.x == b.x && a.y == b.y)
+            return;
+        int twice = 2 * error;
+        if (twice > -dy) {
+            error -= dy;
+            a.x += sx;
+        }
+        if (twice < dx) {
+            error += dx;
+            a.y += sy;
+        }
+    }
+}
+
+static void corner(uint8_t *bitmap, uint8_t *font, Corner p, bool selected)
+{
+    dk_fw_draw_fill_rect(bitmap, p.x - 5, p.y - 3, p.x + 5, p.y + 3, 0);
+    vertex(bitmap, font, p.x, p.y, p.note, selected);
+}
+
+static int between(int from, int to, int t)
+{
+    return (from * (16 - t) + to * t + 8) / 16;
+}
+
+/* P, L and R are their own inverses. In the new chord's coordinates the
+ * old tip is just across the edge named by the pressed pad. Slide the
+ * two common notes together while the tip pivots from old to new. */
+static void fold(uint8_t *bitmap, uint8_t *font, const TkProgPage *page)
+{
+    static const uint8_t ease[TK_FOLD_FRAMES] = {0, 1, 3, 6, 10, 13, 15, 16};
+    int t = ease[page->fold - 1];
+    int dir = page->pads.minor ? -1 : 1;
+    int move = page->move - 1;
+    int side = move == TK_NET_P ? 0 : move == TK_NET_L ? dir : -dir;
+    int x = between(CX - side * HALF, CX, t);
+    int y = between(side ? CY - dir * RISE : CY, CY, t);
+    unsigned root = page->chord.root, third = root + (page->pads.minor ? 3 : 4);
+    Corner left = {x - HALF, y, root}, right = {x + HALF, y, root + 7};
+    Corner a = left, b = right, to = {x, y + dir * RISE, third};
+    Corner from = {x, y - dir * RISE, root + (page->pads.minor ? 4 : 3)};
+    if (side) {
+        a = side < 0 ? left : right;
+        b = to;
+        to = side < 0 ? right : left;
+        from = (Corner){x + side * 2 * HALF, b.y, third + (side < 0 ? 5 : 7)};
+    }
+    Corner tip = {between(from.x, to.x, t), between(from.y, to.y, t), 0};
+    stroke(bitmap, a, from, true);
+    stroke(bitmap, b, from, true);
+    stroke(bitmap, a, to, true);
+    stroke(bitmap, b, to, true);
+    stroke(bitmap, a, b, false);
+    stroke(bitmap, a, tip, false);
+    stroke(bitmap, b, tip, false);
+    dk_fw_draw_fill_rect(bitmap, tip.x - 1, tip.y - 1, tip.x + 1, tip.y + 1, 1);
+    corner(bitmap, font, a, true);
+    corner(bitmap, font, b, true);
+    corner(bitmap, font, from, t <= 1);
+    corner(bitmap, font, to, t >= 15);
+}
+
+void tk_prog_triangle(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
+{
+    if (page->fold) {
+        fold(bitmap, font, page);
+        return;
+    }
+    bool minor = page->pads.minor;
     int dir = minor ? -1 : 1;
     int row = CY + dir * RISE;
     unsigned root = page->chord.root, third = root + (minor ? 3 : 4);
@@ -82,5 +166,4 @@ bool tk_prog_triangle(const TkProgPage *page, const TkRecipe *notes, uint8_t *bi
     vertex(bitmap, font, CX, row, third, true);
     vertex(bitmap, font, CX, CY - dir * RISE, root + (minor ? 4 : 3), false);
     face(bitmap, CX, CY - dir * 6, TK_NET_P);
-    return true;
 }

@@ -39,6 +39,8 @@ bool tk_prog_view_shown(uint8_t track, uint32_t page, bool active);
 void tk_prog_view_draw(uint8_t *view, uint8_t *bitmap, uint8_t *font);
 /* Follow the sequencer's step while the page is open. */
 void tk_prog_view_poll(void);
+/* Between polls, advance only an active Tonnetz fold. */
+void tk_prog_view_animate(void);
 /* A key or an encoder of the view: true when the page took it. */
 bool tk_prog_view_key(uint8_t *view, uint8_t track, uint32_t page, bool active, uint32_t key,
                       uint32_t flags);

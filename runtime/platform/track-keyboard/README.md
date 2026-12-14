@@ -517,6 +517,11 @@ those notes. Its number matches a TRIG and the chord beside it on the
 right. From C, **13** keeps C and G and moves E to D# for Cm. **15**
 keeps C and E and moves G to A for Am. **16** returns home.
 
+Press **13–15** to hear the new chord immediately. The triangle folds
+across the two highlighted notes the chords share. The fold takes about
+a fifth of a second. Press another pad at any point to start the next
+move. **16** jumps straight home.
+
 The map shows the basic triad. The heading shows the full voicing,
 including extensions. When either side of a move lacks a complete major
 or minor triad, or while **FUNC** is held, the four destinations appear

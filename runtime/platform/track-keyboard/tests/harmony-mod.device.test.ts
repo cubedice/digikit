@@ -466,9 +466,34 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
         );
         expect(played, (alternate ? 'FUNC + ' : '') + 'TRIG ' + pad).toEqual(expected);
       };
+      // Only the resting map has the full two-pixel edge between root and
+      // fifth. Its second row faces the third, above for major, below for minor.
+      // Check where the fold lands even if the host misses intermediate frames.
+      const fold = async (pad: number, notes: [number, number, number, ...number[]], label: string) => {
+        const y = notes[1] - notes[0] === 3 ? 34 : 33;
+        let prior = lattice(await pixels());
+        const frames: Buffer[] = [];
+        const [, settled] = await Promise.all([
+          move(pad, notes),
+          pollEmulated(
+            session,
+            pixels,
+            (frame) => {
+              if (litPixels(frame, 46, 59, y, y + 2) === 26) return true;
+              const map = lattice(frame);
+              if (map !== prior) frames.push(frame);
+              prior = map;
+              return false;
+            },
+            { emulatedMs: 2000, intervalMs: 8, message: label + ' settles on the new Tonnetz triangle' },
+          ),
+        ]);
+        frames.forEach((frame, i) => writeFileSync(path.join(session.runDir, label + '-fold-' + i + '.png'), oledPng(frame)));
+        writeFileSync(path.join(session.runDir, label + '.png'), oledPng(settled));
+        return settled;
+      };
       const home = [60, 64, 67, 70];
-      await move(13, [60, 63, 67, 70]); // Cm7
-      const parallel = await snapshot('net-parallel');
+      const parallel = await fold(13, [60, 63, 67, 70], 'net-parallel'); // Cm7
       // Parallel exchanges the highlighted third across the shared C–G edge.
       const upperTip = (frame: Buffer) => litPixels(frame, 45, 60, 18, 25);
       const lowerTip = (frame: Buffer) => litPixels(frame, 45, 60, 44, 51);
@@ -510,14 +535,11 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       // NEXT commits even the initial, unedited C. On a blank step the last
       // chord remains in hand, so 15 → 14 → 13 gives Am → F → Fm.
       await tap('PUSH H');
-      await move(15, [69, 72, 76]);
-      await snapshot('net-am');
+      await fold(15, [69, 72, 76], 'net-am');
       await tap('PUSH H');
-      await move(14, [65, 69, 72]);
-      await snapshot('net-f');
+      await fold(14, [65, 69, 72], 'net-f');
       await tap('PUSH H');
-      await move(13, [65, 68, 72]);
-      await snapshot('net-fm');
+      await fold(13, [65, 68, 72], 'net-fm');
       await tap('PUSH H');
       await tap('PUSH E'); // Return to the step pads before filling the track.
       // NEXT stops at the pattern boundary, not at the end of a page.

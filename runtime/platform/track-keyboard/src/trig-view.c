@@ -955,6 +955,8 @@ void tk_trig_refresh_keys(void)
     if (tk_prog_view_is_open()) {
         if ((++chord_poll & 7u) == 0)
             tk_prog_view_poll();
+        else
+            tk_prog_view_animate();
         return;
     }
     if (chord_track < TK_TRACKS) {

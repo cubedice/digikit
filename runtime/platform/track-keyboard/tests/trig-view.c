@@ -1239,6 +1239,8 @@ static void net_moves_preview_and_record_whole_chords(void)
     unsigned before = changes;
     assert(tk_prog_view_pad(12) && tk_prog_view_led(38) == 0x41);
     assert(audition.root == 0 && audition.voicing.intervals[1] == 3);
+    blocks += 400;
+    tk_prog_view_poll();
     tk_trig_draw(view, bitmap);
     assert(!strcmp(vertices[0][0], "G#") && !strcmp(vertices[0][1], "D#") &&
            !strcmp(vertices[0][2], "A#"));
@@ -1298,6 +1300,59 @@ static void net_moves_preview_and_record_whole_chords(void)
     clear_anchors();
 }
 
+static void net_folds_follow_the_last_pad(void)
+{
+    clear_anchors();
+    blocks = UINT32_MAX - 50;
+    open_net();
+    unsigned before = changes;
+    assert(tk_prog_view_pad(12) && audition.root == 0 && audition.voicing.intervals[1] == 3);
+    unsigned redraws = invalidations;
+    blocks += 10;
+    tk_prog_view_poll();
+    assert(invalidations == redraws);
+
+    /* C -> Cm across a clock wrap. One redraw catches up with missed frames.
+     * The two shared notes stay in place as E folds onto D#. */
+    blocks += 110;
+    tk_trig_refresh_keys();
+    tk_trig_refresh_keys();
+    assert(invalidations == redraws + 1);
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(vertices[1][0], "C") && !strcmp(vertices[1][1], "G"));
+    assert(!strcmp(vertices[2][1], "E") && !strcmp(vertices[0][1], "D#"));
+    assert(!vertices[2][0][0] && !vertices[0][0][0]);
+    assert(!strcmp(chords_notes, "S01 Cm*") && !strcmp(neighbours[2], "D#"));
+
+    /* Press R before P finishes. The sound and the targets change now,
+     * and the redraws continue past the original fold's end. */
+    assert(tk_prog_view_pad(14) && audition.root == 3 && audition.voicing.intervals[1] == 4);
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(chords_notes, "S01 D#*") && !strcmp(neighbours[2], "Cm"));
+    redraws = invalidations;
+    /* Every frame is reachable between the slower sequencer polls. */
+    for (unsigned i = 1; i <= 8; ++i) {
+        blocks += 40;
+        tk_trig_refresh_keys();
+        tk_trig_refresh_keys();
+        assert(invalidations == redraws + i);
+    }
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(vertices[1][0], "D#") && !strcmp(vertices[1][1], "A#"));
+    assert(!strcmp(vertices[2][1], "G") && !strcmp(vertices[2][0], "C"));
+    /* The pad flash expires independently. No polling redraws at rest. */
+    blocks += 380;
+    tk_prog_view_poll();
+    assert(invalidations == redraws + 8 && tk_prog_view_led(40) == 0x41);
+    blocks += 51;
+    tk_prog_view_poll();
+    assert(invalidations == redraws + 9 && tk_prog_view_led(40) != 0x41);
+    blocks += 1000;
+    tk_prog_view_poll();
+    assert(invalidations == redraws + 9 && changes == before);
+    clear_anchors();
+}
+
 static void net_manual_moves_restore_the_original_shape(void)
 {
     static const TkChordMemory originals[] = {
@@ -1318,6 +1373,11 @@ static void net_manual_moves_restore_the_original_shape(void)
             assert(tk_prog_view_led(26 + pad) != 0x01);
             assert(tk_prog_view_pad(pad) && audition.voicing.count);
             assert(tk_valid_memory(&audition.voicing));
+            unsigned redraws = invalidations;
+            blocks += 400;
+            tk_prog_view_poll();
+            /* The text-only fallback never starts a fold. */
+            assert(invalidations == redraws + mapped);
             tk_trig_draw(view, bitmap);
             assert((vertices[1][0][0] != 0) == mapped);
             if (!i)
@@ -1422,6 +1482,10 @@ static void net_func_preserves_voicing(void)
     for (uint8_t i = 0; i < 4; ++i) {
         assert(tk_prog_view_pad_key((uint8_t)(12 + i), true));
         assert(audition.root == expected[i] && !memcmp(&audition.voicing, &shape, sizeof shape));
+        unsigned redraws = invalidations;
+        blocks += 100;
+        tk_prog_view_poll();
+        assert(invalidations == redraws);
     }
     func_down = false;
     tk_prog_view_poll();
@@ -1634,6 +1698,7 @@ int main(void)
     progression_list_and_whole_edits();
     progression_page_has_the_stock_cells();
     net_moves_preview_and_record_whole_chords();
+    net_folds_follow_the_last_pad();
     net_manual_moves_restore_the_original_shape();
     net_recall_and_advance();
     net_func_preserves_voicing();

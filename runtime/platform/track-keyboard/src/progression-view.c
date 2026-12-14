@@ -18,6 +18,7 @@ extern uint32_t dkrt_blocks(void);
 
 enum {
     PROG_FUNC = 17,
+    FOLD_FRAME_BLOCKS = 40, /* 26.7 ms per frame on the existing 1500 Hz clock. */
     PROG_GESTURE_BLOCKS = 450
 }; /* 0.3 s: a later note starts another recorded chord. */
 static TkProgPage progression = {.track = TK_TRACKS, .playhead = -1};
@@ -56,6 +57,11 @@ static void progression_record(bool on)
     tk_chord_edit_listen(&progression.chord);
 }
 
+static void clear_move(void)
+{
+    progression.move = progression.fold = 0;
+}
+
 static void progression_close(void)
 {
     if (progression.track < TK_TRACKS && progression.page == TK_PATTERN_PAGE)
@@ -66,7 +72,8 @@ static void progression_close(void)
     progression_record(false);
     progression.track = TK_TRACKS;
     progression.alternate = false;
-    progression.move = progression.input = 0;
+    clear_move();
+    progression.input = 0;
     progression_exit = progression.focus = 0;
     progression.list = false;
 }
@@ -171,7 +178,7 @@ static void progression_select(uint8_t step)
     else
         tk_chord_edit_default(chord);
     set_home();
-    progression.move = 0;
+    clear_move();
     progression.focus = 0;
 }
 
@@ -219,6 +226,33 @@ static int progression_now(void)
     return now;
 }
 
+/* Sample the current frame instead of queuing redraws. A missed poll
+ * skips to the right position, even across a block counter wrap. */
+static bool update_move(void)
+{
+    if (!progression.move)
+        return false;
+    uint32_t age = dkrt_blocks() - progression.gesture_time;
+    if (age >= 750u) {
+        clear_move();
+        return true;
+    }
+    if (!progression.fold)
+        return false;
+    unsigned frame = age / FOLD_FRAME_BLOCKS;
+    uint8_t next = frame < TK_FOLD_FRAMES ? (uint8_t)(frame + 1) : 0;
+    if (next == progression.fold)
+        return false;
+    progression.fold = next;
+    return true;
+}
+
+void tk_prog_view_animate(void)
+{
+    if (progression.fold && update_move())
+        progression_redraw();
+}
+
 void tk_prog_view_poll(void)
 {
     if (progression.page == TK_PATTERN_PAGE && progression.track < TK_TRACKS)
@@ -227,7 +261,7 @@ void tk_prog_view_poll(void)
     bool changed = alternate != progression.alternate;
     if (changed) {
         progression.alternate = alternate;
-        progression.move = 0;
+        clear_move();
     }
     if (progression.focus && dkrt_blocks() - focus_time >= 750u) {
         progression.focus = 0;
@@ -237,10 +271,7 @@ void tk_prog_view_poll(void)
     if (progression.recording && tk_prog_view_track() >= TK_TRACKS)
         progression_record(false);
     progression_now();
-    bool expired = progression.move && dkrt_blocks() - progression.gesture_time >= 750u;
-    if (expired)
-        progression.move = 0;
-    if (changed || expired || before != progression.playhead)
+    if (update_move() || changed || before != progression.playhead)
         progression_redraw();
 }
 
@@ -274,10 +305,13 @@ static void net_play(uint8_t move)
         progression.step = progression_record_step();
     progression.list = false;
     progression.move = move;
+    progression.fold = 0;
     progression.focus = 0;
     progression.gesture_time = dkrt_blocks();
     progression_changed();
     audition();
+    if (move && move <= 3 && tk_prog_has_triangle(&progression))
+        progression.fold = 1;
     progression_redraw();
 }
 
@@ -353,7 +387,7 @@ static void progression_learn(void)
     progression_record(false);
     progression.list = false;
     progression.alternate = false;
-    progression.move = 0;
+    clear_move();
     progression.focus = 0;
     if (progression.input == PROG_LEARN)
         progression.learning = learn;
@@ -504,7 +538,7 @@ static void progression_turn(uint8_t *view, uint8_t knob, int32_t delta)
             set_home();
         else if (progression.input == PROG_NET)
             progression.pads = tk_net_pads(&progression.chord.voicing);
-        progression.move = 0;
+        clear_move();
         progression.learning = false;
         progression.dirty = true;
         if (progression.page == TK_PATTERN_PAGE || progression.input == PROG_NET) {
@@ -535,7 +569,8 @@ static void progression_turn(uint8_t *view, uint8_t knob, int32_t delta)
                 set_home();
         }
         progression.list = false;
-        progression.focus = progression.move = 0;
+        clear_move();
+        progression.focus = 0;
         break;
     }
     case 6:
@@ -688,6 +723,7 @@ static bool progression_key(uint8_t *view, uint32_t key, uint32_t flags)
     } else if (key == FIRST_ENCODER_KEY + 5) {
         progression_memory();
     } else if (key == FIRST_ENCODER_KEY + 1) {
+        progression.fold = 0;
         progression.list = !progression.list;
     } else if (key == FIRST_ENCODER_KEY + 2) {
         progression_edit_all(TK_PROG_COPY, 0, "CHORDS COPIED");

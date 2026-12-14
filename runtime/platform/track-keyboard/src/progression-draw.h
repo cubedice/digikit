@@ -7,6 +7,7 @@
 #include "track-service.h"
 
 enum TkProgInput { PROG_LEARN, PROG_NET_READY, PROG_NET };
+enum { TK_FOLD_FRAMES = 8 };
 
 /* The page. progression-view.c holds the one there is, and it alone changes it. */
 typedef struct {
@@ -17,7 +18,7 @@ typedef struct {
     int16_t playhead;
     TkChordEdit chord;
     /* NET takes over the pads only after E is pressed. HOME stays put across moves. */
-    uint8_t input, move, focus;
+    uint8_t input, move, focus, fold; /* Fold is 1..TK_FOLD_FRAMES, zero at rest. */
     bool alternate;
     TkNetConfig net;
     TkPatternChord home;
@@ -47,9 +48,9 @@ static inline bool tk_prog_input(const TkProgPage *page)
 }
 
 void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_t *font);
-/* Draw the four adjacent triads when the current pads share their edges. */
-bool tk_prog_triangle(const TkProgPage *page, const TkRecipe *notes, uint8_t *bitmap,
-                      uint8_t *font);
+/* Only neighbouring triads with a shared edge can animate. */
+bool tk_prog_has_triangle(const TkProgPage *page);
+void tk_prog_triangle(const TkProgPage *page, uint8_t *bitmap, uint8_t *font);
 /* The light of a TRIG or PAGE key of the shown page. */
 int tk_prog_led(const TkProgPage *page, uint32_t logical);
 /* The name of a chord and a tag that changes with it. */

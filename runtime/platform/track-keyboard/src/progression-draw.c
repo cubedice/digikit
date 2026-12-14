@@ -293,7 +293,9 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
     unsigned chord = (unsigned)(tk_trig_chord_name(name, shape, edit->root, &notes) - name);
     const char *edited = page->dirty ? "*" : "";
     if (page->input == PROG_NET && map) {
-        bool diagram = tk_prog_triangle(page, &notes, bitmap, font);
+        bool diagram = tk_prog_has_triangle(page);
+        if (diagram)
+            tk_prog_triangle(page, bitmap, font);
         draw_net(page, view, bitmap, font, name, chord, pitches, (unsigned)(out - pitches),
                  diagram);
         return;
