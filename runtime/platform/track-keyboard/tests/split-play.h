@@ -104,6 +104,9 @@ static void test_pattern_split(void)
     c.enabled = 1;
     assert(tk_split_settings(&c, true));
     assert(!tk_split_pad(0, true, false));
+    assert(tk_split_led(0, false) == -1);
+    for (unsigned pad = 0; pad < 16; ++pad)
+        assert(tk_split_led(pad, true) == (pad < 8 ? 0x71 : 0x31));
     /* No prior keyboard or poly setup on either track. Leave a third
      * track in focus, with a different clock for each destination. */
     focus = 7;
@@ -117,13 +120,16 @@ static void test_pattern_split(void)
     expect(events, 1, true, 65, TK_DIRECT);
     tk_test_capture_blocks(250);
     assert(tk_split_pad(1, true, true)); /* linked F */
+    assert(tk_split_led(1, true) == 0x11 && tk_split_led(9, true) == 0x11);
     expect(events + 1, 0, true, 77, TK_DIRECT);
     assert(events[1].events[0].velocity == 81);
     tk_test_capture_blocks(300);
     assert(tk_split_pad(1, false, false));
+    assert(tk_split_led(1, true) == 0x71 && tk_split_led(9, true) == 0x11);
     assert(events[0].count == 3 && events[1].count == 2);
     c.enabled = 0;
     assert(tk_split_settings(&c, true));
+    assert(tk_split_led(9, true) == -1);
     tk_test_capture_blocks(600);
     assert(tk_split_pad(9, false, false));
     assert(!warnings && events[0].count == 6);

@@ -47,14 +47,13 @@ static void test_split_view(void)
     assert(tk_split_visible() && !tk_prog_view_is_open());
     assert(!tk_split_view_key(view, 16, 1) && !tk_split_view_turn(view, 0, 4));
     tk_split_view_draw(bitmap, NULL);
-    assert(!strcmp(split_title, "SPLIT OFF") && !strcmp(split_page, "1/2"));
+    assert(!strcmp(split_title, "SPLIT ON") && !strcmp(split_page, "1/2"));
+    assert(split_writes == 1 && saved_split.enabled);
     assert(!strcmp(labels[0][0], "UPPER") && !strcmp(labels[1][0], "T01"));
     assert(!strcmp(labels[0][4], "LOWER") && !strcmp(labels[1][4], "T16"));
     assert(!strcmp(labels[1][1], "CHRD") && !strcmp(labels[1][5], "BUILD"));
     assert(!strcmp(labels[1][3], "INH") && !strcmp(labels[1][7], "INH"));
     assert(tk_split_view_key(view, KEY_YES, 3) && tk_split_view_key(view, KEY_YES, 9));
-    assert(!split_writes);
-    split_key(KEY_YES);
     assert(split_writes == 1 && saved_split.enabled);
     selected_track = 6;
     assert(!tk_prog_view_pad(2) && tk_prog_view_led(LED_TRIG) == -1);
@@ -118,13 +117,30 @@ static void test_split_view(void)
     split_refuse = false;
     split_key(KEY_NO);
     assert(!panel_open && !tk_split_visible() && saved_split.enabled);
+    unsigned writes = split_writes;
+    TkSplitConfig configured = saved_split;
     split_shortcut();
+    assert(split_writes == writes && !memcmp(&configured, &saved_split, sizeof configured));
     split_key(FIRST_ENCODER_KEY);
     tk_prog_view_reset();
     assert(!panel_open && !tk_prog_view_pad(3) && tk_prog_view_led(LED_TRIG) == -1);
     split_shortcut();
     split_key(KEY_YES);
+    tk_split_view_draw(bitmap, NULL);
+    assert(!strcmp(split_title, "SPLIT OFF"));
     split_shortcut();
     assert(!panel_open && !saved_split.enabled && saved_split.row[1].track == 4);
+    /* Re-entering after an explicit OFF restores the same rows, MIDI and recording options. */
     selected_track = 0;
+    split_refuse = true;
+    last_toast[0] = 0;
+    split_shortcut();
+    assert(!panel_open && !tk_split_visible() && !saved_split.enabled);
+    assert(!strcmp(last_toast, "SPLIT UNAVAILABLE"));
+    split_refuse = false;
+    split_shortcut();
+    assert(tk_split_visible() && split_writes == writes + 2);
+    assert(!memcmp(&configured, &saved_split, sizeof configured));
+    split_key(KEY_NO);
+    assert(!panel_open && saved_split.enabled);
 }

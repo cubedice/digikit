@@ -251,7 +251,8 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
         }
         return ordered ? notes : notes.sort((a, b) => a - b);
       };
-      const chord = async (pitch: number, wanted: number[], label: string, held?: () => Promise<void>) => {
+      const chord = async (trigger: number | string, wanted: number[], label: string, held?: () => Promise<void>) => {
+        const play = (down: boolean) => typeof trigger === 'string' ? edge(trigger, down) : root(trigger, down);
         await outgoing();
         const read = async (on: boolean, wire: number[] = []) =>
           pollEmulated(
@@ -263,14 +264,14 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
             (actual) => actual.length >= wanted.length,
             { emulatedMs: 3000, intervalMs: 5, message: label },
           );
-        await root(pitch, true);
+        await play(true);
         try {
           const onset: number[] = [];
           expect(await read(true, onset), label + ' note-ons').toEqual(wanted);
           expect(pitches(onset, false), label + ' sounds every note before releasing any').toEqual([]);
           if (held) await held();
         } finally {
-          await root(pitch, false);
+          await play(false);
         }
         expect(await read(false), label + ' note-offs').toEqual(wanted);
       };
@@ -316,19 +317,32 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
 
       // T02 is a MIDI chord track. Put T01, a stock sample track, on the
       // upper row. The shortcut leaves the stock keyboard and track alone.
+      const rows = Buffer.concat([Buffer.alloc(8, 0x71), Buffer.alloc(8, 0x31)]);
+      const splitLights = () =>
+        pollEmulated(
+          session,
+          async () => Buffer.from((await session.leds()).leds, 'hex').subarray(25, 41),
+          (pads) => pads.equals(rows),
+          { emulatedMs: 2000, message: 'Split has steady white upper pads and blue lower pads' },
+        );
       await open('TRK');
+      await splitLights();
+      expect(await cf(keyboardMode), 'opening Split leaves native KEYBOARD off').toBe(0);
+      await chord('TRIG 10', [62, 65, 69], 'Split plays D minor immediately without YES', async () => {
+        await light(10, 0x11);
+      });
+      await splitLights();
       await tap('PUSH A');
       await light(3, 0x71);
+      await light(1, 0x02);
       await tap('TRIG 1');
-      await tap('YES');
-      await light(1, 0x72);
-      await light(9, 0x41);
+      await splitLights();
       await hold('TRK', 'TRIG 1');
       await tap('PUSH E');
       await light(2, 0x71);
       await tap('TRIG 2');
       await hold('TRK', 'TRIG 2');
-      await light(9, 0x41);
+      await splitLights();
       await snapshot('split-rows');
       await tap('RIGHT');
       await tap('PUSH A');
@@ -357,30 +371,24 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
         expect(await outgoing(), 'the melody never doubles onto the MIDI chord track').toEqual([]);
       });
       await tap('KEYBOARD');
-      await outgoing();
-      await edge('TRIG 13', true);
       try {
-        const held: number[] = [];
-        await pollEmulated(
-          session,
-          async () => {
-            held.push(...(await outgoing()));
-            return pitches(held, true);
-          },
-          (notes) => notes.length >= 3,
-          { emulatedMs: 2000, message: 'the fifth degree on pad 13 plays a full chord' },
-        );
-        expect(pitches(held, true)).toEqual([67, 71, 74]);
-        await edge('TRIG 2', true);
-        try {
-          await lead(true);
-        } finally {
-          await edge('TRIG 2', false);
-        }
-        await lead(false);
-        expect(await outgoing(), 'the lead pad leaves the held chord sounding').toEqual([]);
+        await splitLights();
+        await chord('TRIG 13', [67, 71, 74], 'the fifth degree on pad 13 plays a full chord', async () => {
+          await edge('TRIG 2', true);
+          try {
+            await lead(true);
+            await light(2, 0x11);
+            await light(13, 0x11);
+          } finally {
+            await edge('TRIG 2', false);
+          }
+          await lead(false);
+          await light(2, 0x71);
+          await light(13, 0x11);
+          expect(await outgoing(), 'the lead pad leaves the held chord sounding').toEqual([]);
+        });
+        await splitLights();
       } finally {
-        await edge('TRIG 13', false);
         await tap('KEYBOARD');
       }
       await open('TRK');
@@ -831,8 +839,7 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await tap('SRC');
       await hold('TRK', 'TRIG 1');
       await open('TRK');
-      await tap('YES');
-      await light(1, 0x72);
+      await splitLights();
       await tap('NO');
       await tap('RECORD');
       for (const track of [1, 2, 3]) {

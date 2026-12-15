@@ -272,12 +272,17 @@ For a sequenced arrangement use the shared progression below.
 
 ### Play and record two tracks with Split
 
-From a parameter page, hold **TRK** and press **KEYBOARD**. Press **YES**
-to switch Split on or off for this pattern. Play in the editor, or press
-**NO** to close it and use the ordinary KEYBOARD view. Selecting another
-track leaves the two rows in place. **PTN + KEYBOARD** still opens CHORDS.
+From a parameter page, hold **TRK**, press **KEYBOARD** and release **TRK**.
+Split turns on for this pattern and both rows are ready to play. Press
+**NO** to close the editor and keep playing Split in the ordinary KEYBOARD
+view. **YES** switches Split off or back on. Opening Split again enables
+the saved rows, even if another track is selected. **PTN + KEYBOARD**
+still opens CHORDS.
 
-On a new pattern, start on T01 and turn Split on. Hold **TRIG 10** for
+The upper row (TRIG 1–8) lights white and the lower row (TRIG 9–16)
+lights blue. Held pads turn red in both the editor and KEYBOARD view.
+
+On a new pattern, open Split from T01. Hold **TRIG 10** for
 D minor on T01. Play **TRIG 1, 2, 3** for D, F and A an octave higher on
 T02. Change the upper MODE to KEY to play C, D and E instead.
 

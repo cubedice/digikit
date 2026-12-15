@@ -31,9 +31,24 @@ void tk_split_view_open(uint8_t *view)
     tk_perform_close();
     tk_chord_view_close();
     cancel();
+    /* TRK + KEYBOARD enters a playable Split. Use the pattern's stored rows
+     * (or the selected track's defaults), and only write on an OFF → ON edge. */
+    TkSplitConfig c;
+    if (!tk_split_settings(&c, false))
+        goto unavailable;
+    if (!c.enabled) {
+        c.enabled = 1;
+        if (!tk_split_settings(&c, true))
+            goto unavailable;
+    }
     split.open = true;
     split.midi = split.exiting = false;
     dk_fw_view_invalidate(view);
+    return;
+
+unavailable:
+    tk_pattern_page_close();
+    tk_split_notice("SPLIT UNAVAILABLE");
 }
 
 void tk_split_view_close(void)

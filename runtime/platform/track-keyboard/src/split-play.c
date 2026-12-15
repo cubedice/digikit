@@ -284,7 +284,10 @@ int tk_split_led(uint8_t pad, bool keyboard)
     if (pad >= 16 || (!keyboard && !tk_split_visible()) || !tk_split_settings(&c, false) ||
         !c.enabled)
         return -1;
-    return (pads & (1u << pad)) ? 0x71 : pad < 8 ? 0x72 : 0x41;
+    /* Steady panel palette (finding 122). Dim white can look unlit on
+     * hardware, and 0x41 is yellow. Use stock TRIG red while held. */
+    enum { WHITE = 0x71, BLUE = 0x31, RED = 0x11 };
+    return (pads & (1u << pad)) ? RED : pad < 8 ? WHITE : BLUE;
 }
 
 void tk_split_midi(uint8_t route, uint8_t pitch, uint8_t velocity)
