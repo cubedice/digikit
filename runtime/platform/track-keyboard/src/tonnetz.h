@@ -20,4 +20,22 @@ typedef struct {
 TkNetPads tk_net_pads(const TkChordMemory *voicing);
 uint8_t tk_net_pad_root(uint8_t root, bool minor, uint8_t move);
 
+/* A triangle points up (+1) for major, down (-1) for minor. Zero means
+ * that the voicing cannot be represented by a Tonnetz face. */
+typedef struct {
+    uint8_t root;
+    int8_t dir;
+} TkNetTriangle;
+
+enum { TK_NET_STILL, TK_NET_FOLD, TK_NET_PAN, TK_NET_ZOOM };
+typedef struct {
+    TkNetTriangle from, to;
+    int8_t dx, dy; /* Movement of the root, in half-fifths and rows. */
+    uint8_t motion, frame;
+} TkNetCamera;
+
+TkNetTriangle tk_net_triangle(uint8_t root, const TkChordMemory *voicing);
+TkNetCamera tk_net_camera(TkNetTriangle from, TkNetTriangle to);
+bool tk_net_camera_advance(TkNetCamera *camera, unsigned duration_ms, unsigned remaining_ms);
+
 #endif

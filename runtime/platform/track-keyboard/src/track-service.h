@@ -230,6 +230,8 @@ enum TkProgressionEdit {
     TK_PROG_ROTATE,       /* Move every change by `amount` steps around the pattern length. */
     TK_PROG_LENGTH,       /* The length of the edited pattern in steps. It changes nothing. */
     TK_PROG_PREVIEW_STEP, /* Read the independent audition cursor, -1 when stopped. */
+    /* High/low halves: milliseconds per step and left in this step, or -1. */
+    TK_PROG_PREVIEW_TIME,
 };
 int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount);
 /* The KEY of the track's chord builder, zero when off. */

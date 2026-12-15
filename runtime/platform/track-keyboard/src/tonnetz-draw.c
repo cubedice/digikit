@@ -7,6 +7,8 @@
 #include "dk_fw_text.h"
 
 enum { CX = 52, CY = 29, HALF = 12, RISE = 13 };
+/* The wider audition pane leaves the title and ruler in fixed rows. */
+enum { LEFT = 23, RIGHT = 122, BOTTOM = 14, TOP = 43, MID = 73, ROW = 11 };
 
 static void vertex(uint8_t *bitmap, uint8_t *font, int x, int y, unsigned note, bool selected)
 {
@@ -41,22 +43,15 @@ static void face(uint8_t *bitmap, int x, int y, unsigned move)
     }
 }
 
-static bool has_triad(const TkRecipe *notes, bool minor)
-{
-    unsigned base = 1u | (1u << 7);
-    unsigned thirds = (1u << 3) | (1u << 4);
-    return (tk_recipe_classes(notes) & (base | thirds)) == (base | (1u << (minor ? 3 : 4)));
-}
-
 bool tk_prog_has_triangle(const TkProgPage *page)
 {
     /* FUNC is transposition. A learned voicing can also lack a third or
      * fifth on either side of a move. Never draw notes the pads won't play. */
     if (page->alternate)
         return false;
-    TkRecipe notes = tk_memory_recipe(&page->chord.voicing);
-    TkRecipe other = tk_memory_recipe(&page->pads.other);
-    return has_triad(&notes, page->pads.minor) && has_triad(&other, !page->pads.minor);
+    int dir = page->pads.minor ? -1 : 1;
+    return tk_net_triangle(0, &page->chord.voicing).dir == dir &&
+           tk_net_triangle(0, &page->pads.other).dir == -dir;
 }
 
 typedef struct {
@@ -72,7 +67,7 @@ static void stroke(uint8_t *bitmap, Corner a, Corner b, bool dotted)
     int dx = (b.x - a.x) * sx, dy = (b.y - a.y) * sy;
     int error = dx - dy;
     for (int i = 0;; ++i) {
-        if (!dotted || !(i % 3))
+        if ((!dotted || !(i % 3)) && a.x >= LEFT && a.x <= RIGHT && a.y >= BOTTOM && a.y <= TOP)
             dk_fw_draw_fill_rect(bitmap, a.x, a.y, a.x, a.y, 1);
         if (a.x == b.x && a.y == b.y)
             return;
@@ -102,19 +97,13 @@ static int between(int from, int to, int t)
 /* P, L and R are their own inverses. In the new chord's coordinates the
  * old tip is just across the edge named by the pressed pad. Slide the
  * two common notes together while the tip pivots from old to new. */
-static void fold(uint8_t *bitmap, uint8_t *font, const TkProgPage *page)
+static void fold(uint8_t *bitmap, uint8_t *font, unsigned root, int dir, int side, int x, int y,
+                 int rise, int t)
 {
-    static const uint8_t ease[TK_FOLD_FRAMES] = {0, 1, 3, 6, 10, 13, 15, 16};
-    int t = ease[page->fold - 1];
-    int dir = page->pads.minor ? -1 : 1;
-    int move = page->move - 1;
-    int side = move == TK_NET_P ? 0 : move == TK_NET_L ? dir : -dir;
-    int x = between(CX - side * HALF, CX, t);
-    int y = between(side ? CY - dir * RISE : CY, CY, t);
-    unsigned root = page->chord.root, third = root + (page->pads.minor ? 3 : 4);
+    unsigned third = root + (dir < 0 ? 3 : 4);
     Corner left = {x - HALF, y, root}, right = {x + HALF, y, root + 7};
-    Corner a = left, b = right, to = {x, y + dir * RISE, third};
-    Corner from = {x, y - dir * RISE, root + (page->pads.minor ? 4 : 3)};
+    Corner a = left, b = right, to = {x, y + dir * rise, third};
+    Corner from = {x, y - dir * rise, root + (dir < 0 ? 4 : 3)};
     if (side) {
         a = side < 0 ? left : right;
         b = to;
@@ -139,7 +128,14 @@ static void fold(uint8_t *bitmap, uint8_t *font, const TkProgPage *page)
 void tk_prog_triangle(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
 {
     if (page->fold) {
-        fold(bitmap, font, page);
+        static const uint8_t ease[TK_FOLD_FRAMES] = {0, 1, 3, 6, 10, 13, 15, 16};
+        int t = ease[page->fold - 1];
+        int dir = page->pads.minor ? -1 : 1;
+        int move = page->move - 1;
+        int side = move == TK_NET_P ? 0 : move == TK_NET_L ? dir : -dir;
+        int x = between(CX - side * HALF, CX, t);
+        int y = between(side ? CY - dir * RISE : CY, CY, t);
+        fold(bitmap, font, page->chord.root, dir, side, x, y, RISE, t);
         return;
     }
     bool minor = page->pads.minor;
@@ -166,4 +162,105 @@ void tk_prog_triangle(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
     vertex(bitmap, font, CX, row, third, true);
     vertex(bitmap, font, CX, CY - dir * RISE, root + (minor ? 4 : 3), false);
     face(bitmap, CX, CY - dir * 6, TK_NET_P);
+}
+
+/* Pan the whole lattice as one object. Each point is a fifth from its
+ * right neighbour and a major third from the next point up and right. */
+typedef struct {
+    int x, y, half, rise;
+} Grid;
+
+static void lattice(uint8_t *bitmap, uint8_t *font, Grid grid, unsigned root)
+{
+    int half = grid.half, rise = grid.rise;
+    for (int row = -5; row <= 5; ++row) {
+        int y = grid.y + row * rise;
+        if (y < BOTTOM - rise || y > TOP)
+            continue;
+        int first = grid.x + (row - 1) * half;
+        int column = (LEFT - first) / (2 * half) - 1;
+        for (int x = first + column * 2 * half; x <= RIGHT + half; x += 2 * half, ++column) {
+            /* At a distance the vertices alone describe the grid. Three
+             * dotted edges at every point would drown out the two faces. */
+            if (half != HALF) {
+                if (x >= LEFT && x <= RIGHT && y >= BOTTOM)
+                    dk_fw_draw_fill_rect(bitmap, x, y, x, y, 1);
+                continue;
+            }
+            Corner a = {x, y, 0};
+            stroke(bitmap, a, (Corner){x + 2 * half, y, 0}, true);
+            stroke(bitmap, a, (Corner){x + half, y + rise, 0}, true);
+            stroke(bitmap, a, (Corner){x - half, y + rise, 0}, true);
+        }
+    }
+    if (half != HALF)
+        return;
+    /* Only complete labels fit. Dots take their place at the edges and
+     * at smaller scales. Paint after the lines so letters stay legible. */
+    for (int row = -3; row <= 3; ++row) {
+        int y = grid.y + row * rise;
+        if (y < BOTTOM + 3 || y > TOP - 3)
+            continue;
+        for (int col = -4; col <= 4; ++col) {
+            int x = grid.x + (2 * col + row - 1) * half;
+            if (x >= LEFT + 5 && x <= RIGHT - 5)
+                corner(bitmap, font, (Corner){x, y, (unsigned)(root + 60 + 7 * col + 4 * row)},
+                       false);
+        }
+    }
+}
+
+static void highlight(uint8_t *bitmap, uint8_t *font, Grid grid, TkNetTriangle chord, bool active)
+{
+    if (grid.half != HALF) {
+        int tip = grid.y + grid.rise * chord.dir;
+        if (grid.y < BOTTOM || grid.y > TOP || tip < BOTTOM || tip > TOP ||
+            grid.x - grid.half < LEFT || grid.x + grid.half > RIGHT)
+            return;
+        /* A filled face sounds now. The outlined one is the landing spot. */
+        if (active) {
+            for (int i = 0; i <= grid.rise; ++i) {
+                int width = i == grid.rise ? 0 : grid.half - i;
+                int y = grid.y + i * chord.dir;
+                dk_fw_draw_fill_rect(bitmap, grid.x - width, y, grid.x + width, y, 1);
+            }
+            return;
+        }
+    }
+    Corner points[] = {
+        {grid.x - grid.half, grid.y, chord.root},
+        {grid.x + grid.half, grid.y, chord.root + 7},
+        {grid.x, grid.y + grid.rise * chord.dir, chord.root + (chord.dir > 0 ? 4 : 3)}};
+    for (int i = 0; i < 3; ++i)
+        stroke(bitmap, points[i], points[(i + 1) % 3], false);
+    for (int i = 0; i < 3; ++i) {
+        Corner p = points[i];
+        if (grid.half == HALF && p.x >= LEFT + 5 && p.x <= RIGHT - 5 && p.y >= BOTTOM + 3 &&
+            p.y <= TOP - 3) {
+            corner(bitmap, font, p, active);
+        }
+    }
+}
+
+void tk_prog_camera_draw(const TkNetCamera *camera, uint8_t *bitmap, uint8_t *font)
+{
+    /* Zoom out first, cross the map at its widest, then restore the labels.
+     * A short pan keeps the same scale throughout. */
+    static const uint8_t travel[] = {0, 0, 0, 0, 1, 2, 4, 6, 8, 10, 12, 14, 15, 16, 16, 16, 16};
+    static const uint8_t zoom[] = {0, 1, 2, 3, 4, 5, 5, 5, 5, 5, 5, 5, 4, 3, 2, 1, 0};
+    int frame = camera->frame;
+    int t = camera->motion == TK_NET_ZOOM ? travel[frame] : frame;
+    int shrink = camera->motion == TK_NET_ZOOM ? zoom[frame] : 0;
+    int half = HALF - shrink, rise = ROW - shrink;
+    int dx = camera->dx * half, dy = camera->dy * rise;
+    Grid from = {between(MID, MID - dx, t), between(CY, CY - dy, t), half, rise};
+    Grid to = {from.x + dx, from.y + dy, half, rise};
+    lattice(bitmap, font, from, camera->from.root);
+    if (frame && camera->motion == TK_NET_FOLD) {
+        fold(bitmap, font, camera->to.root, camera->to.dir, -camera->dx, to.x, to.y, rise, t);
+    } else {
+        if (frame)
+            highlight(bitmap, font, to, camera->to, false);
+        highlight(bitmap, font, from, camera->from, true);
+    }
 }

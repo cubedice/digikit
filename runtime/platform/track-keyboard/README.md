@@ -427,10 +427,22 @@ Steps before the first chord are silent. Each change holds until the next
 one, including a draft (`*`) at its edited step. You can listen before
 using FILL, without writing any chords or trigs.
 
-The display follows the chord and its notes. Marks under the timeline show
-the changes, and the red TRIG light follows the playing step. Press **A**
-or **NO** to stop early. Playback returns to the same layout, step and
-draft. Press **B** to see the change list and the **FUNC+A PLAY** shortcut.
+In **LEARN** the piano shows the sounding notes. In **NET** the map follows
+the progression. A shared edge folds, a nearby chord slides into view, and
+a distant jump zooms out and back in. In the wide view the filled triangle
+is sounding and the outline marks the destination. From C major the map
+folds to Am, pans to G major, or zooms to F# minor. The map starts moving
+before the change. The name and audio switch together on the new step.
+The trip across the map plays no extra chords.
+
+Changing just the extension keeps the triangle in place. Chords without
+a clear major or minor triad use the piano display. Shorter chords get
+shorter moves, with an immediate cut for very fast changes.
+
+Marks under the timeline show the changes, and the red TRIG light follows
+the playing step. Press **A** or **NO** to stop early. Playback returns
+to the same layout, step and draft. Press **B** to see the change list
+and the **FUNC+A PLAY** shortcut.
 
 Record a progression by playing it. Press **G (REC)** and start the
 pattern. Each chord you play on TRIG 1–12 or a routed MIDI keyboard is

@@ -2167,6 +2167,16 @@ int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount)
     uint8_t count = editing->chord_count;
     if (edit == TK_PROG_PREVIEW_STEP)
         return listen.length ? listen.step : -1;
+    if (edit == TK_PROG_PREVIEW_TIME) {
+        if (!listen.length || !tempo)
+            return -1;
+        /* The display reads the same deadline as listen_tick. A tick of
+         * one millisecond advances the live clock by 3 * tempo. */
+        unsigned rate = 3u * tempo;
+        unsigned left = (unsigned)(listen.next - tracks[listen.track].live.clock);
+        unsigned step_ms = (listen.ticks + rate / 2) / rate;
+        return (int)((step_ms << 16) | ((left + rate - 1) / rate));
+    }
     if (edit == TK_PROG_LENGTH) {
         int length = TK_STEPS;
 #ifdef __m68k__

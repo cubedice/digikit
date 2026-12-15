@@ -10706,6 +10706,34 @@
    "type": "cf.32"
   },
   {
+   "addend": 0,
+   "offset": 22,
+   "section": ".text.tk_net_triangle",
+   "symbol": "memset",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 80,
+   "section": ".text.tk_net_triangle",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 88,
+   "section": ".text.tk_net_camera",
+   "symbol": ".sec..rodata.rows.0",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 218,
+   "section": ".text.tk_net_camera",
+   "symbol": ".sec..rodata.CSWTCH.27",
+   "type": "cf.32"
+  },
+  {
    "addend": 60,
    "offset": 18,
    "section": ".text.tk_net_pads",
@@ -15263,59 +15291,115 @@
    "type": "cf.32"
   },
   {
+   "addend": 57,
+   "offset": 10,
+   "section": ".text.preview_camera.part.0",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 56,
+   "offset": 16,
+   "section": ".text.preview_camera.part.0",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 55,
+   "offset": 22,
+   "section": ".text.preview_camera.part.0",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 58,
+   "offset": 28,
+   "section": ".text.preview_camera.part.0",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 115,
+   "offset": 44,
+   "section": ".text.preview_camera.part.0",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 75,
+   "offset": 78,
+   "section": ".text.preview_camera.part.0",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 57,
+   "offset": 84,
+   "section": ".text.preview_camera.part.0",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
    "addend": 0,
-   "offset": 12,
-   "section": ".text.preview_frame.part.0",
+   "offset": 112,
+   "section": ".text.preview_camera.part.0",
+   "symbol": "tk_net_camera",
+   "type": "cf.32"
+  },
+  {
+   "addend": 109,
+   "offset": 128,
+   "section": ".text.preview_camera.part.0",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 113,
+   "offset": 134,
+   "section": ".text.preview_camera.part.0",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 154,
+   "section": ".text.preview_camera.part.0",
    "symbol": "tk_trig_progression_edit",
    "type": "cf.32"
   },
   {
-   "addend": 0,
-   "offset": 20,
-   "section": ".text.preview_frame.part.0",
-   "symbol": ".sec..text.editor_view",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 34,
-   "section": ".text.preview_frame.part.0",
-   "symbol": ".sec..text.stop_preview",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 40,
-   "section": ".text.preview_frame.part.0",
-   "symbol": ".sec..text.progression_redraw",
-   "type": "cf.32"
-  },
-  {
-   "addend": 54,
-   "offset": 52,
-   "section": ".text.preview_frame.part.0",
-   "symbol": ".sec..data.progression",
-   "type": "cf.32"
-  },
-  {
-   "addend": 54,
-   "offset": 64,
-   "section": ".text.preview_frame.part.0",
+   "addend": 58,
+   "offset": 170,
+   "section": ".text.preview_camera.part.0",
    "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
    "addend": 55,
-   "offset": 72,
-   "section": ".text.preview_frame.part.0",
+   "offset": 188,
+   "section": ".text.preview_camera.part.0",
    "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
-   "addend": 55,
-   "offset": 82,
-   "section": ".text.preview_frame.part.0",
+   "addend": 57,
+   "offset": 212,
+   "section": ".text.preview_camera.part.0",
    "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 109,
+   "offset": 232,
+   "section": ".text.preview_camera.part.0",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 238,
+   "section": ".text.preview_camera.part.0",
+   "symbol": "tk_net_camera_advance",
    "type": "cf.32"
   },
   {
@@ -15988,6 +16072,76 @@
    "offset": 64,
    "section": ".text.progression_move.isra.0",
    "symbol": ".sec..text.progression_select",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 14,
+   "section": ".text.preview_frame.part.0",
+   "symbol": "tk_trig_progression_edit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 22,
+   "section": ".text.preview_frame.part.0",
+   "symbol": ".sec..text.editor_view",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 36,
+   "section": ".text.preview_frame.part.0",
+   "symbol": ".sec..text.stop_preview",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 42,
+   "section": ".text.preview_frame.part.0",
+   "symbol": ".sec..text.progression_redraw",
+   "type": "cf.32"
+  },
+  {
+   "addend": 54,
+   "offset": 50,
+   "section": ".text.preview_frame.part.0",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 54,
+   "offset": 62,
+   "section": ".text.preview_frame.part.0",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 55,
+   "offset": 70,
+   "section": ".text.preview_frame.part.0",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 55,
+   "offset": 76,
+   "section": ".text.preview_frame.part.0",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 33,
+   "offset": 86,
+   "section": ".text.preview_frame.part.0",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 110,
+   "section": ".text.preview_frame.part.0",
+   "symbol": ".sec..text.preview_camera.part.0",
    "type": "cf.32"
   },
   {
@@ -17469,510 +17623,503 @@
   },
   {
    "addend": 2,
-   "offset": 358,
+   "offset": 356,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
    "addend": 2,
-   "offset": 388,
+   "offset": 386,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 398,
+   "offset": 396,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..text.progression_move.isra.0",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 406,
+   "offset": 404,
    "section": ".text.tk_prog_view_key",
    "symbol": "cf.view.fn.invalidate",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 440,
+   "offset": 436,
    "section": ".text.tk_prog_view_key",
    "symbol": "tk_trig_progression_read",
    "type": "cf.32"
   },
   {
    "addend": 2,
-   "offset": 472,
+   "offset": 468,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 484,
+   "offset": 480,
    "section": ".text.tk_prog_view_key",
    "symbol": "tk_trig_progression_write",
    "type": "cf.32"
   },
   {
    "addend": 2,
-   "offset": 500,
+   "offset": 496,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 508,
+   "offset": 504,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..text.progression_select",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 518,
+   "offset": 514,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..bss.progression_exit",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 528,
+   "offset": 524,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..text.progression_commit",
    "type": "cf.32"
   },
   {
    "addend": 6,
-   "offset": 542,
+   "offset": 538,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..data.progression",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 552,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..rodata.tk_prog_view_key.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 2,
-   "offset": 564,
+   "offset": 548,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 588,
+   "offset": 572,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..text.progression_move.isra.0",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 614,
+   "offset": 598,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..rodata.tk_prog_view_turn.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 630,
+   "offset": 616,
    "section": ".text.tk_prog_view_key",
    "symbol": "tk_trig_progression_edit",
    "type": "cf.32"
   },
   {
    "addend": 101,
-   "offset": 648,
+   "offset": 634,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..rodata.tk_prog_view_key.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 662,
+   "offset": 648,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..text.draft",
    "type": "cf.32"
   },
   {
    "addend": 2,
-   "offset": 668,
+   "offset": 654,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
    "addend": 7,
-   "offset": 678,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..data.progression",
-   "type": "cf.32"
-  },
-  {
-   "addend": 56,
-   "offset": 712,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..data.progression",
-   "type": "cf.32"
-  },
-  {
-   "addend": 56,
-   "offset": 720,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..data.progression",
-   "type": "cf.32"
-  },
-  {
-   "addend": 56,
-   "offset": 744,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..data.progression",
-   "type": "cf.32"
-  },
-  {
-   "addend": 56,
-   "offset": 756,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..data.progression",
-   "type": "cf.32"
-  },
-  {
-   "addend": 56,
-   "offset": 772,
+   "offset": 664,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
    "addend": 0,
+   "offset": 696,
+   "section": ".text.tk_prog_view_key",
+   "symbol": "tk_net_triangle",
+   "type": "cf.32"
+  },
+  {
+   "addend": 56,
+   "offset": 708,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 56,
+   "offset": 714,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 56,
+   "offset": 758,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 56,
+   "offset": 770,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 33,
    "offset": 780,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 852,
+   "section": ".text.tk_prog_view_key",
+   "symbol": "tk_trig_progression_read",
+   "type": "cf.32"
+  },
+  {
+   "addend": 56,
+   "offset": 874,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 882,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..rodata.progression_edit_all.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 786,
+   "offset": 888,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..text.notice",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 824,
-   "section": ".text.tk_prog_view_key",
-   "symbol": "tk_trig_progression_read",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 844,
+   "offset": 902,
    "section": ".text.tk_prog_view_key",
    "symbol": "tk_chord_view_root_base",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 878,
+   "offset": 936,
    "section": ".text.tk_prog_view_key",
    "symbol": "tk_trig_progression_audition",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 894,
+   "offset": 952,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..text.clear_move",
    "type": "cf.32"
   },
   {
    "addend": 54,
-   "offset": 902,
+   "offset": 960,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
    "addend": 35,
-   "offset": 908,
+   "offset": 966,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
    "addend": 55,
-   "offset": 914,
+   "offset": 972,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
-   "addend": 78,
-   "offset": 928,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..text.audition",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 950,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..text.progression_learn",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 966,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..text.progression_memory",
-   "type": "cf.32"
-  },
-  {
-   "addend": 11,
-   "offset": 982,
+   "addend": 57,
+   "offset": 978,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
-   "addend": 36,
+   "addend": 109,
+   "offset": 988,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 113,
    "offset": 994,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
-   "addend": 11,
+   "addend": 33,
    "offset": 1000,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
-   "addend": 122,
-   "offset": 1016,
+   "addend": 0,
+   "offset": 1010,
    "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..rodata.tk_prog_view_key.str1.1",
+   "symbol": ".sec..text.preview_camera.part.0",
+   "type": "cf.32"
+  },
+  {
+   "addend": 78,
+   "offset": 1024,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..text.audition",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1026,
+   "offset": 1046,
    "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..text.progression_edit_all",
+   "symbol": ".sec..text.progression_learn",
    "type": "cf.32"
   },
   {
-   "addend": 136,
-   "offset": 1042,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..rodata.tk_prog_view_key.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 9,
+   "addend": 0,
    "offset": 1062,
    "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..data.progression",
+   "symbol": ".sec..text.progression_memory",
    "type": "cf.32"
   },
   {
-   "addend": 7,
-   "offset": 1070,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..data.progression",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
+   "addend": 11,
    "offset": 1078,
    "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..text.progression_commit",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1088,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..rodata.progression_changed.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 9,
-   "offset": 1098,
-   "section": ".text.tk_prog_view_key",
    "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
-   "addend": 0,
-   "offset": 1110,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..text.progression_record",
-   "type": "cf.32"
-  },
-  {
-   "addend": 33,
-   "offset": 1128,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..data.progression",
-   "type": "cf.32"
-  },
-  {
-   "addend": 9,
-   "offset": 1142,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..data.progression",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1150,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..rodata.tk_prog_view_turn.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1168,
-   "section": ".text.tk_prog_view_key",
-   "symbol": "tk_trig_progression_edit",
-   "type": "cf.32"
-  },
-  {
-   "addend": 2,
-   "offset": 1192,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..data.progression",
-   "type": "cf.32"
-  },
-  {
-   "addend": 150,
-   "offset": 1202,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..rodata.tk_prog_view_key.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1212,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..text.progression_commit",
-   "type": "cf.32"
-  },
-  {
-   "addend": 28,
-   "offset": 1222,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..data.progression",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1232,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..rodata.progression_changed.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 40,
-   "offset": 1244,
+   "addend": 36,
+   "offset": 1090,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
    "addend": 11,
-   "offset": 1250,
+   "offset": 1096,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
-   "addend": 2,
-   "offset": 1256,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..data.progression",
-   "type": "cf.32"
-  },
-  {
-   "addend": 166,
-   "offset": 1280,
+   "addend": 122,
+   "offset": 1112,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..rodata.tk_prog_view_key.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1122,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..text.progression_edit_all",
+   "type": "cf.32"
+  },
+  {
+   "addend": 136,
+   "offset": 1138,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..rodata.tk_prog_view_key.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 9,
+   "offset": 1158,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
    "addend": 7,
-   "offset": 1290,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..data.progression",
-   "type": "cf.32"
-  },
-  {
-   "addend": 4,
-   "offset": 1298,
+   "offset": 1166,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1306,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..data.progression",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1314,
-   "section": ".text.tk_prog_view_key",
-   "symbol": "tk_trig_progression_fill",
-   "type": "cf.32"
-  },
-  {
-   "addend": 22,
-   "offset": 1326,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..rodata.tk_prog_view_key.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 28,
-   "offset": 1336,
-   "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..data.progression",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1344,
+   "offset": 1174,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..text.progression_commit",
    "type": "cf.32"
   },
   {
-   "addend": 41,
-   "offset": 1356,
+   "addend": 0,
+   "offset": 1184,
    "section": ".text.tk_prog_view_key",
-   "symbol": ".sec..rodata.tk_prog_view_key.str1.1",
+   "symbol": ".sec..rodata.progression_changed.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 9,
+   "offset": 1194,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1396,
+   "offset": 1206,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..text.progression_record",
+   "type": "cf.32"
+  },
+  {
+   "addend": 33,
+   "offset": 1224,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
    "addend": 9,
+   "offset": 1238,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1246,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..rodata.tk_prog_view_turn.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1264,
+   "section": ".text.tk_prog_view_key",
+   "symbol": "tk_trig_progression_edit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 2,
+   "offset": 1288,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 150,
+   "offset": 1298,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..rodata.tk_prog_view_key.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1308,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..text.progression_commit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 28,
+   "offset": 1318,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1326,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..rodata.progression_changed.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1336,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..rodata.tk_prog_view_key.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 40,
+   "offset": 1348,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 11,
+   "offset": 1354,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 2,
+   "offset": 1360,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 166,
+   "offset": 1384,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..rodata.tk_prog_view_key.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 7,
+   "offset": 1394,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 4,
    "offset": 1402,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..data.progression",
@@ -17980,21 +18127,77 @@
   },
   {
    "addend": 0,
-   "offset": 1412,
+   "offset": 1410,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1418,
+   "section": ".text.tk_prog_view_key",
+   "symbol": "tk_trig_progression_fill",
+   "type": "cf.32"
+  },
+  {
+   "addend": 22,
+   "offset": 1430,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..rodata.tk_prog_view_key.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 28,
+   "offset": 1438,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1446,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..text.progression_commit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 41,
+   "offset": 1460,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..rodata.tk_prog_view_key.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1498,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 9,
+   "offset": 1504,
+   "section": ".text.tk_prog_view_key",
+   "symbol": ".sec..data.progression",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1514,
    "section": ".text.tk_prog_view_key",
    "symbol": "tk_trig_progression_now",
    "type": "cf.32"
   },
   {
    "addend": 9,
-   "offset": 1424,
+   "offset": 1526,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..data.progression",
    "type": "cf.32"
   },
   {
    "addend": 11,
-   "offset": 1434,
+   "offset": 1536,
    "section": ".text.tk_prog_view_key",
    "symbol": ".sec..rodata.tk_prog_view_key.str1.1",
    "type": "cf.32"
@@ -18044,20 +18247,6 @@
   {
    "addend": 0,
    "offset": 202,
-   "section": ".text.tk_memory_recipe",
-   "symbol": "memcpy",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 258,
-   "section": ".text.tk_memory_recipe",
-   "symbol": "memset",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 320,
    "section": ".text.tk_memory_recipe",
    "symbol": "memcpy",
    "type": "cf.32"
@@ -18224,736 +18413,806 @@
    "type": "cf.32"
   },
   {
+   "addend": 38,
+   "offset": 54,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
+   "type": "cf.32"
+  },
+  {
    "addend": 0,
-   "offset": 32,
+   "offset": 76,
    "section": ".text.tk_prog_draw",
    "symbol": "cf.text.fn.draw_box",
    "type": "cf.32"
   },
   {
+   "addend": 49,
+   "offset": 92,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
+   "type": "cf.32"
+  },
+  {
    "addend": 0,
-   "offset": 40,
+   "offset": 150,
    "section": ".text.tk_prog_draw",
    "symbol": "cf.draw.fn.fill_rect",
    "type": "cf.32"
   },
   {
-   "addend": 38,
-   "offset": 56,
-   "section": ".text.tk_prog_draw",
-   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 49,
-   "offset": 88,
-   "section": ".text.tk_prog_draw",
-   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
-   "type": "cf.32"
-  },
-  {
    "addend": 0,
-   "offset": 324,
+   "offset": 340,
    "section": ".text.tk_prog_draw",
    "symbol": "tk_trig_progression_read",
    "type": "cf.32"
   },
   {
    "addend": 56,
-   "offset": 338,
+   "offset": 356,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 474,
+   "offset": 384,
+   "section": ".text.tk_prog_draw",
+   "symbol": "cf.text.fn.draw_box",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 496,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..text.tk_prog_chord_name",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 520,
+   "offset": 550,
    "section": ".text.tk_prog_draw",
    "symbol": "tk_trig_draw_octave",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 534,
+   "offset": 566,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
-   "addend": 61,
-   "offset": 544,
+   "addend": 67,
+   "offset": 576,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 614,
+   "offset": 604,
+   "section": ".text.tk_prog_draw",
+   "symbol": "cf.text.fn.draw_box",
+   "type": "cf.32"
+  },
+  {
+   "addend": 61,
+   "offset": 624,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 646,
+   "section": ".text.tk_prog_draw",
+   "symbol": "cf.text.fn.draw_box",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 666,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 67,
+   "offset": 676,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 49,
+   "offset": 726,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 770,
+   "section": ".text.tk_prog_draw",
+   "symbol": "tk_prog_camera_draw",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 784,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.draw_chord_controls.str1.1",
    "type": "cf.32"
   },
   {
-   "addend": 66,
-   "offset": 630,
+   "addend": 72,
+   "offset": 796,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 668,
+   "offset": 896,
    "section": ".text.tk_prog_draw",
-   "symbol": "cf.text.fn.draw_box",
+   "symbol": ".sec..rodata.draw_chord_controls.str1.1",
    "type": "cf.32"
   },
   {
-   "addend": 78,
-   "offset": 690,
+   "addend": 74,
+   "offset": 914,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 718,
+   "offset": 952,
+   "section": ".text.tk_prog_draw",
+   "symbol": "cf.text.fn.draw_box",
+   "type": "cf.32"
+  },
+  {
+   "addend": 61,
+   "offset": 974,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1002,
    "section": ".text.tk_prog_draw",
    "symbol": "cf.text.fn.draw_box",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 746,
+   "offset": 1030,
    "section": ".text.tk_prog_draw",
    "symbol": "tk_trig_progression_read",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 772,
+   "offset": 1056,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..text.tk_prog_chord_name",
    "type": "cf.32"
   },
   {
-   "addend": 84,
-   "offset": 800,
+   "addend": 86,
+   "offset": 1084,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 850,
+   "offset": 1134,
    "section": ".text.tk_prog_draw",
    "symbol": "cf.text.fn.draw_box",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 950,
+   "offset": 1234,
    "section": ".text.tk_prog_draw",
    "symbol": "cf.draw.fn.fill_rect",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 988,
+   "offset": 1272,
    "section": ".text.tk_prog_draw",
    "symbol": "cf.draw.fn.fill_rect",
    "type": "cf.32"
   },
   {
-   "addend": 90,
-   "offset": 1006,
+   "addend": 92,
+   "offset": 1290,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 6,
-   "offset": 1012,
+   "offset": 1296,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.draw_chord_controls.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1040,
+   "offset": 1324,
    "section": ".text.tk_prog_draw",
    "symbol": "cf.text.fn.draw_box",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1104,
+   "offset": 1388,
    "section": ".text.tk_prog_draw",
    "symbol": "tk_prog_has_triangle",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1130,
+   "offset": 1414,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..text.tk_memory_recipe",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1152,
+   "offset": 1436,
    "section": ".text.tk_prog_draw",
    "symbol": "memset",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1220,
+   "offset": 1504,
    "section": ".text.tk_prog_draw",
    "symbol": "tk_trig_chord_name",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1246,
+   "offset": 1530,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1274,
+   "offset": 1558,
    "section": ".text.tk_prog_draw",
    "symbol": "tk_prog_triangle",
    "type": "cf.32"
   },
   {
-   "addend": 78,
-   "offset": 1394,
+   "addend": 61,
+   "offset": 1678,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1414,
+   "offset": 1698,
    "section": ".text.tk_prog_draw",
    "symbol": "cf.text.fn.draw_box",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1504,
+   "offset": 1788,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
-   "addend": 61,
-   "offset": 1514,
+   "addend": 67,
+   "offset": 1798,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1612,
+   "offset": 1896,
    "section": ".text.tk_prog_draw",
    "symbol": "tk_trig_pitch_class_name",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1648,
+   "offset": 1932,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.draw_chord_controls.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1696,
+   "offset": 1980,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.draw_chord_controls.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1710,
-   "section": ".text.tk_prog_draw",
-   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 100,
-   "offset": 1722,
-   "section": ".text.tk_prog_draw",
-   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1750,
-   "section": ".text.tk_prog_draw",
-   "symbol": "cf.text.fn.draw_box",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1822,
-   "section": ".text.tk_prog_draw",
-   "symbol": ".sec..text.draw_chord_controls",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1834,
-   "section": ".text.tk_prog_draw",
-   "symbol": ".sec..rodata.draw_chord_controls.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1872,
-   "section": ".text.tk_prog_draw",
-   "symbol": "cf.text.fn.draw_box",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1888,
-   "section": ".text.tk_prog_draw",
-   "symbol": ".sec..text.tk_prog_target",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1900,
-   "section": ".text.tk_prog_draw",
-   "symbol": ".sec..text.tk_prog_chord_name",
-   "type": "cf.32"
-  },
-  {
-   "addend": 111,
-   "offset": 1986,
-   "section": ".text.tk_prog_draw",
-   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 1994,
    "section": ".text.tk_prog_draw",
-   "symbol": "memcpy",
+   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
-   "addend": 114,
-   "offset": 2098,
+   "addend": 102,
+   "offset": 2006,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
-   "addend": 6,
-   "offset": 2148,
+   "addend": 0,
+   "offset": 2034,
+   "section": ".text.tk_prog_draw",
+   "symbol": "cf.text.fn.draw_box",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2106,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..text.draw_chord_controls",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2118,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.draw_chord_controls.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 2206,
+   "offset": 2156,
+   "section": ".text.tk_prog_draw",
+   "symbol": "cf.text.fn.draw_box",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2172,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..text.tk_prog_target",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2184,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..text.tk_prog_chord_name",
+   "type": "cf.32"
+  },
+  {
+   "addend": 113,
+   "offset": 2270,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2278,
+   "section": ".text.tk_prog_draw",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 116,
+   "offset": 2382,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 6,
+   "offset": 2432,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..rodata.draw_chord_controls.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2490,
    "section": ".text.tk_prog_draw",
    "symbol": "cf.draw.fn.fill_rect",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 2230,
+   "offset": 2514,
    "section": ".text.tk_prog_draw",
    "symbol": "cf.draw.fn.fill_rect",
    "type": "cf.32"
   },
   {
    "addend": 7,
-   "offset": 2366,
+   "offset": 2650,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 2,
-   "offset": 2378,
+   "offset": 2662,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 6,
-   "offset": 2386,
+   "offset": 2670,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.draw_chord_controls.str1.1",
    "type": "cf.32"
   },
   {
-   "addend": 117,
-   "offset": 2428,
+   "addend": 119,
+   "offset": 2712,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
-   "addend": 121,
-   "offset": 2466,
+   "addend": 123,
+   "offset": 2750,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
-   "addend": 127,
-   "offset": 2498,
+   "addend": 129,
+   "offset": 2782,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
-   "addend": 132,
-   "offset": 2530,
+   "addend": 134,
+   "offset": 2814,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
-   "addend": 136,
-   "offset": 2562,
+   "addend": 138,
+   "offset": 2846,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
-   "addend": 141,
-   "offset": 2602,
+   "addend": 143,
+   "offset": 2886,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 1,
-   "offset": 2708,
+   "offset": 2992,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.draw_chord_controls.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 6,
-   "offset": 2750,
+   "offset": 3034,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.draw_chord_controls.str1.1",
    "type": "cf.32"
   },
   {
-   "addend": 114,
-   "offset": 2792,
+   "addend": 116,
+   "offset": 3076,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
-   "addend": 145,
-   "offset": 2880,
+   "addend": 147,
+   "offset": 3164,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 3034,
+   "offset": 3318,
    "section": ".text.tk_prog_draw",
    "symbol": "cf.text.fn.draw_box",
    "type": "cf.32"
   },
   {
    "addend": 6,
-   "offset": 3094,
+   "offset": 3378,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.draw_chord_controls.str1.1",
    "type": "cf.32"
   },
   {
-   "addend": 150,
-   "offset": 3136,
+   "addend": 152,
+   "offset": 3420,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 3184,
+   "offset": 3468,
    "section": ".text.tk_prog_draw",
    "symbol": "tk_chord_edit_shown_type",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 3198,
+   "offset": 3482,
    "section": ".text.tk_prog_draw",
    "symbol": "tk_chord_view_root_base",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 3214,
+   "offset": 3498,
    "section": ".text.tk_prog_draw",
    "symbol": "tk_build_scale",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 3278,
+   "offset": 3562,
    "section": ".text.tk_prog_draw",
    "symbol": "cf.draw.fn.fill_rect",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 3340,
+   "offset": 3624,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.cells.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 3350,
+   "offset": 3634,
    "section": ".text.tk_prog_draw",
    "symbol": "cf.text.fn.draw_box",
    "type": "cf.32"
   },
   {
    "addend": 6,
-   "offset": 3358,
+   "offset": 3642,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.draw_chord_controls.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 7,
-   "offset": 3422,
+   "offset": 3706,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 6,
-   "offset": 3430,
+   "offset": 3714,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.draw_chord_controls.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 3490,
+   "offset": 3774,
    "section": ".text.tk_prog_draw",
    "symbol": "cf.draw.fn.fill_rect",
    "type": "cf.32"
   },
   {
-   "addend": 61,
-   "offset": 3556,
+   "addend": 67,
+   "offset": 3840,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
-   "addend": 154,
-   "offset": 3600,
+   "addend": 156,
+   "offset": 3884,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 3696,
+   "offset": 3980,
    "section": ".text.tk_prog_draw",
    "symbol": "tk_trig_chord_types",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 3724,
+   "offset": 4008,
    "section": ".text.tk_prog_draw",
    "symbol": "memcpy",
    "type": "cf.32"
   },
   {
    "addend": 6,
-   "offset": 3792,
+   "offset": 4076,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.draw_chord_controls.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 3820,
+   "offset": 4104,
    "section": ".text.tk_prog_draw",
    "symbol": "cf.text.fn.draw_box",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 3858,
+   "offset": 4142,
    "section": ".text.tk_prog_draw",
    "symbol": "cf.draw.fn.fill_rect",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 3874,
+   "offset": 4158,
    "section": ".text.tk_prog_draw",
    "symbol": "tk_trig_pitch_class_name",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 3910,
+   "offset": 4194,
    "section": ".text.tk_prog_draw",
    "symbol": "tk_build_chord",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 4092,
+   "offset": 4376,
    "section": ".text.tk_prog_draw",
    "symbol": "tk_trig_draw_octave",
    "type": "cf.32"
   },
   {
-   "addend": 163,
-   "offset": 4108,
+   "addend": 165,
+   "offset": 4392,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 6,
-   "offset": 4114,
+   "offset": 4398,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.draw_chord_controls.str1.1",
    "type": "cf.32"
   },
   {
-   "addend": 172,
-   "offset": 4150,
+   "addend": 174,
+   "offset": 4434,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 4200,
+   "offset": 4484,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..text.draw_chord_controls",
    "type": "cf.32"
   },
   {
-   "addend": 61,
-   "offset": 4224,
-   "section": ".text.tk_prog_draw",
-   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 61,
-   "offset": 4264,
-   "section": ".text.tk_prog_draw",
-   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 11,
-   "offset": 4288,
-   "section": ".text.tk_prog_draw",
-   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 117,
-   "offset": 4314,
-   "section": ".text.tk_prog_draw",
-   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 26,
-   "offset": 4374,
-   "section": ".text.tk_prog_draw",
-   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 6,
-   "offset": 4382,
-   "section": ".text.tk_prog_draw",
-   "symbol": ".sec..rodata.draw_chord_controls.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 22,
-   "offset": 4406,
-   "section": ".text.tk_prog_draw",
-   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 17,
-   "offset": 4414,
-   "section": ".text.tk_prog_draw",
-   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 4454,
-   "section": ".text.tk_prog_draw",
-   "symbol": "tk_trig_draw_switch",
-   "type": "cf.32"
-  },
-  {
-   "addend": 31,
-   "offset": 4474,
-   "section": ".text.tk_prog_draw",
-   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 6,
-   "offset": 4482,
-   "section": ".text.tk_prog_draw",
-   "symbol": ".sec..rodata.draw_chord_controls.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 34,
+   "addend": 67,
    "offset": 4508,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
+   "addend": 67,
+   "offset": 4548,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 11,
+   "offset": 4572,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 119,
+   "offset": 4598,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 26,
+   "offset": 4658,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
+   "type": "cf.32"
+  },
+  {
    "addend": 6,
-   "offset": 4536,
+   "offset": 4666,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..rodata.draw_chord_controls.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 22,
+   "offset": 4690,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 17,
+   "offset": 4698,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 4738,
+   "section": ".text.tk_prog_draw",
+   "symbol": "tk_trig_draw_switch",
+   "type": "cf.32"
+  },
+  {
+   "addend": 31,
+   "offset": 4758,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 6,
+   "offset": 4766,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..rodata.draw_chord_controls.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 34,
+   "offset": 4792,
+   "section": ".text.tk_prog_draw",
+   "symbol": ".sec..rodata.tk_prog_draw.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 6,
+   "offset": 4820,
    "section": ".text.tk_prog_draw",
    "symbol": ".sec..rodata.draw_chord_controls.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 4562,
+   "offset": 4846,
    "section": ".text.tk_prog_draw",
    "symbol": "cf.text.fn.draw_box",
    "type": "cf.32"
@@ -18987,21 +19246,21 @@
    "type": "cf.32"
   },
   {
-   "addend": 127,
+   "addend": 129,
    "offset": 0,
    "section": ".rodata.cells.1",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
-   "addend": 132,
+   "addend": 134,
    "offset": 4,
    "section": ".rodata.cells.1",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
    "type": "cf.32"
   },
   {
-   "addend": 141,
+   "addend": 143,
    "offset": 8,
    "section": ".rodata.cells.1",
    "symbol": ".sec..rodata.tk_prog_draw.str1.1",
@@ -22301,7 +22560,7 @@
    "addend": 0,
    "offset": 68,
    "section": ".text.face",
-   "symbol": ".sec..rodata.units.0",
+   "symbol": ".sec..rodata.units.2",
    "type": "cf.32"
   },
   {
@@ -22348,121 +22607,219 @@
   },
   {
    "addend": 0,
-   "offset": 68,
+   "offset": 142,
    "section": ".text.stroke.isra.0",
    "symbol": "cf.draw.fn.fill_rect",
    "type": "cf.32"
   },
   {
-   "addend": 118,
-   "offset": 34,
-   "section": ".text.tk_prog_has_triangle",
-   "symbol": ".sec..text.tk_memory_recipe",
-   "type": "cf.32"
-  },
-  {
-   "addend": 118,
-   "offset": 56,
-   "section": ".text.tk_prog_has_triangle",
-   "symbol": ".sec..text.tk_memory_recipe",
+   "addend": 0,
+   "offset": 114,
+   "section": ".text.highlight",
+   "symbol": "cf.draw.fn.fill_rect",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 68,
-   "section": ".text.tk_prog_has_triangle",
-   "symbol": ".sec..text.has_triad",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 44,
-   "section": ".text.tk_prog_triangle",
-   "symbol": ".sec..rodata.ease.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 340,
-   "section": ".text.tk_prog_triangle",
+   "offset": 296,
+   "section": ".text.highlight",
    "symbol": ".sec..text.stroke.isra.0",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 556,
-   "section": ".text.tk_prog_triangle",
+   "offset": 384,
+   "section": ".text.highlight",
    "symbol": "memcpy",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 562,
-   "section": ".text.tk_prog_triangle",
+   "offset": 400,
+   "section": ".text.highlight",
    "symbol": ".sec..text.corner",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 572,
+   "offset": 242,
+   "section": ".text.fold",
+   "symbol": ".sec..text.stroke.isra.0",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 426,
+   "section": ".text.fold",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 432,
+   "section": ".text.fold",
+   "symbol": ".sec..text.corner",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 442,
+   "section": ".text.fold",
+   "symbol": "cf.draw.fn.fill_rect",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 626,
+   "section": ".text.fold",
+   "symbol": ".sec..text.corner",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 40,
+   "section": ".text.tk_prog_has_triangle",
+   "symbol": "tk_net_triangle",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 40,
+   "section": ".text.tk_prog_triangle",
+   "symbol": ".sec..rodata.ease.3",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 194,
+   "section": ".text.tk_prog_triangle",
+   "symbol": ".sec..text.fold",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 254,
    "section": ".text.tk_prog_triangle",
    "symbol": "cf.draw.fn.fill_rect",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 868,
-   "section": ".text.tk_prog_triangle",
-   "symbol": "cf.draw.fn.fill_rect",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1120,
+   "offset": 264,
    "section": ".text.tk_prog_triangle",
    "symbol": ".sec..text.vertex",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1168,
-   "section": ".text.tk_prog_triangle",
-   "symbol": ".sec..text.vertex",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1200,
+   "offset": 582,
    "section": ".text.tk_prog_triangle",
    "symbol": ".sec..text.face",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1250,
+   "offset": 630,
    "section": ".text.tk_prog_triangle",
    "symbol": "cf.draw.fn.fill_rect",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1276,
+   "offset": 656,
    "section": ".text.tk_prog_triangle",
    "symbol": ".sec..text.vertex",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1314,
+   "offset": 694,
    "section": ".text.tk_prog_triangle",
    "symbol": ".sec..text.vertex",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1344,
+   "offset": 722,
    "section": ".text.tk_prog_triangle",
    "symbol": ".sec..text.face",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 38,
+   "section": ".text.tk_prog_camera_draw",
+   "symbol": ".sec..rodata.travel.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 48,
+   "section": ".text.tk_prog_camera_draw",
+   "symbol": ".sec..rodata.zoom.0",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 260,
+   "section": ".text.tk_prog_camera_draw",
+   "symbol": ".sec..text.stroke.isra.0",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 378,
+   "section": ".text.tk_prog_camera_draw",
+   "symbol": ".sec..text.corner",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 456,
+   "section": ".text.tk_prog_camera_draw",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 588,
+   "section": ".text.tk_prog_camera_draw",
+   "symbol": ".sec..text.fold",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 660,
+   "section": ".text.tk_prog_camera_draw",
+   "symbol": "cf.draw.fn.fill_rect",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 780,
+   "section": ".text.tk_prog_camera_draw",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 794,
+   "section": ".text.tk_prog_camera_draw",
+   "symbol": ".sec..text.highlight",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 830,
+   "section": ".text.tk_prog_camera_draw",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 844,
+   "section": ".text.tk_prog_camera_draw",
+   "symbol": ".sec..text.highlight",
    "type": "cf.32"
   },
   {
@@ -23474,7 +23831,7 @@
    "type": "cf.32"
   },
   {
-   "addend": 236,
+   "addend": 118,
    "offset": 296,
    "section": ".text.record",
    "symbol": ".sec..text.tk_memory_recipe",
@@ -23733,7 +24090,7 @@
    "type": "cf.32"
   },
   {
-   "addend": 236,
+   "addend": 118,
    "offset": 1046,
    "section": ".text.play",
    "symbol": ".sec..text.tk_memory_recipe",
@@ -25962,10 +26319,45 @@
   },
   {
    "align": 2,
+   "hex": "4e56ffa448d7043c4878002042a72448486effe04eb9000000004fef000c206e000c43eeffe04280141073822d41ffb85280220053817381b2aeffb8655448780021486effdf486effbe1d42ffdf4eb9000000004fef000c4201424041eeffbf7781b6aeffb866360280000000990c800000009167440c800000008957c01540000114ae000b200a4cee043cffa44e5e4e75206e000c12b008005489609277107a0c52815488224343e9008428094c4548037801e7ac808460a6700160c0",
+   "kind": "text",
+   "name": ".text.tk_net_triangle",
+   "size": 190
+  },
+  {
+   "align": 2,
+   "hex": "4fefffc4326f0046302f004248d70cfc2209e089e0882f41002c2f4000284a2f0043670000f234094a02670000f2718173af002b780c4286752f004306800000000c90814c4408012f4200382a3c000003e84203420245f900000000700e4c01080073092f4100342f4000301e326800710718072200e78948849081d0af00303f4400242640701847eb0084280b4c40480120010680fffffff4322f002428004c0048002644c3fc000347f3ba00d2af003492af00382f4100244c011800d7c1ba8b6f06160014072a0b52867007b086669a720cb285654a45f900000000103258003809114000061143000411420005420010af002b116f00430001116f002f0002114400034cd70cfc1140000720084fef003c4e7542034202420060c4420360f8700360bc",
+   "kind": "text",
+   "name": ".text.tk_net_camera",
+   "size": 294
+  },
+  {
+   "align": 2,
+   "hex": "598f2f032f02206f0010226f001810280006738057814a81670e4a0066464200241f261f588f4e75223c00000168202f00147603d0804c430000b280640220017631b68064d8b3c064d422009289e9894c40100171a80007b28063c211410007700160bc223c000000d260c2",
+   "kind": "text",
+   "name": ".text.tk_net_camera_advance",
+   "size": 108
+  },
+  {
+   "align": 2,
    "hex": "4e56ffdc48d70c3c266e000824482f0b4eb900000000588f4a006746779342814282b283655072187808c282486efffa486efff942a72f0b42a7b88157c32d41fff444831d43ffff4eb9000000004fef00144a00673a356efffe000424aefffa60084240429235400004200a4cee0c3cffdc4e5e4e7571331801780c52810680000000844c4408057001eba8848060920802000067562a2efff4203c000101000b00676a0282000001404a82663e71aefffa26404a03672c7601327c000341eefffbb48b64901218780c71010680000000844c440805b3c56606d2831141ffff528260de50c3327c000460d27208b2aefff456c0588078037a0742aefffb1d40fffc1d44fffa1d45fffd6000ff4a700360e4",
    "kind": "text",
    "name": ".text.tk_net_pads",
    "size": 274
+  },
+  {
+   "align": 1,
+   "hex": "00030303010303030303030302",
+   "kind": "data",
+   "name": ".rodata.CSWTCH.27",
+   "size": 13
+  },
+  {
+   "align": 1,
+   "hex": "0001ff02fe03fd",
+   "kind": "data",
+   "name": ".rodata.rows.0",
+   "size": 7
   },
   {
    "align": 1,
@@ -27005,10 +27397,10 @@
   },
   {
    "align": 2,
-   "hex": "2f0242a742a7487800064eb90000000024004eb9000000004fef000c4a8066124eb9000000004eb9000000007001241f4e7571b900000000b082620a420013c00000000060e071b900000000b08267dc13c20000000060ce",
+   "hex": "4fefffe848d7440c73b90000000071b90000000075b90000000043f9000000002c41bdc06518bdc166204a3900000000665e42004cd7440c4fef00184e7577b1e800b48365e0528e60d8320e41f90000000013c100000000bdc0643071ce30300a002f003f30eafe558f41ef00184eb900000000202f0018222f001c508f23c00000000023c100000000609e424060d242a742a7487800074eb9000000004fef000c4a806f8c220041f90000000075b0e8004241484171c0204275b90000000026012208928253814c031800244148720800203c0000000073b60800200890814c0038002f034879000000004eb9000000004fef000c6000ff3c",
    "kind": "text",
-   "name": ".text.preview_frame.part.0",
-   "size": 88
+   "name": ".text.preview_camera.part.0",
+   "size": 250
   },
   {
    "align": 2,
@@ -27093,6 +27485,13 @@
    "kind": "text",
    "name": ".text.progression_move.isra.0",
    "size": 68
+  },
+  {
+   "align": 2,
+   "hex": "598f2f0242a742a7487800064eb90000000024004eb9000000004fef000c4a80660e4eb9000000004eb900000000603471b900000000b082620a420013c00000000060e410390000000013c2000000001f4000074a3900000000661071af0007b08266c47001241f588f4e754eb9000000004a0066b260e4",
+   "kind": "text",
+   "name": ".text.preview_frame.part.0",
+   "size": 120
   },
   {
    "align": 2,
@@ -27250,10 +27649,10 @@
   },
   {
    "align": 2,
-   "hex": "4fefffd071af004348d74c7c242f00342a2f0044262f00482f002f2f004071af00432f002f024eb9000000001239000000004fef00107981ba84662e4a01672a080300006624420013c0000000004eb9000000002f024eb9000000007001588f4cd74c7c4fef00304e754a00670004e6200572050680fffffff6b280640c0680ffffffe1e688660004cc7009c08353804a8066284a3900000000660a700bb08566267001602a4eb9000000002f024eb900000000588f7229b2856604700160a0700cb08566d660f4720eb285664470ff41f90000000008030001672873b9000000004879000000004c0018002f01487800044e904fef000c2f024eb900000000588f60b84879000000002f004878000260e070fd720dc085b280660000ac08030001672cb285662470ff4879000000002f00487800034eb9000000002f024eb9000000004fef00106000ff72700160da4a3900000000670000da760db6856640347cffff77b9000000002a0f2c0f068500000029068600000024d68a727fb283642418390000000079842f044eb9000000002f024eb900000000508f6000ff1e347c000160be200371802f052f064878000118032f004eb9000000004fef00104a0066c4d68a60b4700cb0856600038c08030001672c71b90000000042a742a72f004eb9000000004fef000c4a006700ff0871b9000000002f004eb900000000604e720c13c1000000006000feec4eb9000000004a00670002ac420313c3000000006000fed4203c000000002f00600000e0103900000000720db28566184a006700feb6538071802f004eb900000000588f6000fea473805281ee896600fe9a528060e2203c0000000060c042a742a7487800054eb9000000004fef000c28005380ee88670a4879000000006000008241ef00294eb9000000001039000000001f4000294a390000000067064a2f002b66689dce42032a0f2c0f06850000002406860000002313c300000000428371b9000000007211b280676c4a8e674a71af0029b680664210390000000022005281718013c100000000158308395283b68466cc4a3900000000663c4879000000004eb9000000006000ff387180b0845dc0710044802c40608c200371802f052f06487800012f004eb9000000004fef00104a0066a260b671922f004eb900000000588f4a8e6744220f06810000002971802f012f00719208c000072f004eb9000000004fef000c4a006700ff0c4eb900000000420113c40000000013c10000000013c1000000006000fd60428160c04eb9000000004a006600fd506000feda762db685660a4eb9000000006000fd3c702eb085660a4eb9000000006000fd2c722ab285661c10390000000072014203b38013c30000000013c0000000006000fd0a762bb685661448790000000042a742a74eb9000000006000fcec702cb085660e48790000000042a74878000160e2722fb285663a4a3900000000661c4a390000000067144eb9000000004a00660a4879000000006000feca71b9000000007601b1832f034eb9000000006000fdf47030b0856600fc9471b90000000055804a80660000964a3900000000670a4879000000006000fe8c42a742a7487800054eb9000000004fef000c26005380ee886706263c0000008071b900000000b6806e0a4879000000006000fe584eb9000000004a0066144a39000000006700fd5a203c000000006000fd56420018390000000013c0000000001039000000007b847380d285b6816308d08471806000fcfc4879000000006000fe0a4a3900000000662671b9000000002f0071b9000000002f004eb900000000508f4a00671e203c000000006000fcf84a390000000067d24eb9000000004a0066c86084203c000000006000fcda42806000fb08720ab2856700fcae7029b0856600fe46080300016700fe2e45f9000000004a39000000006600fce44eb9000000004a806d00fce04a39000000006600fcce203c000000006000fc8c",
+   "hex": "4fefffc471af004f48d75cfc242f00402a2f0050262f00542f002f2f004c71af004f2f002f024eb9000000001239000000004fef00107981ba84662e4a01672a080300006624420013c0000000004eb9000000002f024eb9000000007001588f4cd75cfc4fef003c4e754a006700054c200572050680fffffff6b280640c0680ffffffe1e688660005327009c08353804a8066284a3900000000660a700bb08566267001602a4eb9000000002f024eb900000000588f7229b2856604700160a0700cb08566d660f4720eb285664470ff41f90000000008030001672873b9000000004879000000004c0018002f01487800044e904fef000c2f024eb900000000588f60b84879000000002f004878000260e070fd720dc085b280660000a808030001672cb285662470ff4879000000002f00487800034eb9000000002f024eb9000000004fef00106000ff72700160da4a3900000000670000ca760db685663e7aff77b9000000002c0f2e0f068600000035068700000030d685727fb283642218390000000079842f044eb9000000002f024eb900000000508f6000ff207a0160c0200371802f062f074878000118032f004eb9000000004fef00104a0066c6d68560b6700cb085660003f608030001672c71b90000000042a742a72f004eb9000000004fef000c4a006700ff0c71b9000000002f004eb9000000006042720c13c1000000006000fef04eb9000000004a0067000310420313c3000000006000fed8103900000000720db28566184a006700fec6538071802f004eb900000000588f6000feb473805281ee896600feaa528060e2203c00000000600003a842a742a7487800054eb9000000004fef000c28005380ee88670a487900000000600000f641ef00354eb9000000001039000000001f4000354a390000000067084a2f0037660000909dce42032a0f2c0f428706850000003047f90000000006860000002f13c30000000071b9000000007211b280670000ac4a8e676a71af0035be8066621f6f0036002f1f6f003b00342f6f0037003010390000000022005281718013c1000000001587083a4a3900000000674e2f05260006830000002571af00332f0041ef00324e9341ef0032508f35903a01602c7180b0845dc0710044802c406000ff66260777832f052f06487800012f034eb9000000004fef00104a0066945287be846600ff624a390000000066104879000000004eb9000000006000fec271922f004eb900000000588f4a8e676a220f06810000003571802f012f00719208c000072f004eb9000000004fef000c4a006700fec44eb900000000420013c40000000013c00000000013c00000000013c0000000004280428123c00000000023c1000000004a39000000006700fd0a4eb9000000006000fd004281609a4eb9000000004a006600fcf06000fe6c722db285660a4eb9000000006000fcdc762eb685660a4eb9000000006000fccc702ab085661c10390000000076014201b78013c10000000013c0000000006000fcaa702bb085661448790000000042a742a74eb9000000006000fc8c722cb285660e48790000000042a74878000160e2762fb685663a4a3900000000661c4a390000000067144eb9000000004a00660a4879000000006000fed071b9000000007201b1812f014eb9000000006000fd847630b6856600fc3471b90000000055804a806600009e4a3900000000670a4879000000006000fe9242a742a7487800054eb9000000004fef000c26005380ee886706263c0000008071b900000000b6806e0a4879000000006000fe5e4eb9000000004a00661c4a3900000000670a203c00000000600000d0203c00000000600000c6420018390000000013c0000000001039000000007b847380d285b6816308d08471806000fc904879000000006000fe084a3900000000662471b9000000002f0071b9000000002f004eb900000000508f4a00671e203c0000000060684a390000000067d44eb9000000004a0066ca6000ff7c203c00000000604a42806000faa2720ab2856700fc447029b0856600fe40080300016700fe2845f9000000004a39000000006600fc6e4eb9000000004a806d00fc6c4a39000000006600fc58203c000000002f006000fd6e",
    "kind": "text",
    "name": ".text.tk_prog_view_key",
-   "size": 1442
+   "size": 1546
   },
   {
    "align": 2,
@@ -27292,17 +27691,17 @@
   },
   {
    "align": 2,
-   "hex": "10000000000000000000000000000000ffff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "hex": "10000000000000000000000000000000ffff00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
    "kind": "data",
    "name": ".data.progression",
-   "size": 74
+   "size": 118
   },
   {
    "align": 2,
-   "hex": "4e56ffd82f0a2f024878002042a72408486effe04eb9000000004fef000c226e0008101143eeffe030404280320873812d41ffd85280220053817381b2aeffd86528300848780021486effdf2f021d40ffdf4eb900000000246effd44fef000c2002242effd04e5e4e75246e000812b20800548960be4e56ffd82f0a2f024878002042a72408486effe04eb9000000004fef000c226e0008101143eeffe030404280320873812d41ffd85280220053817381b2aeffd86528300848780021486effdf2f021d40ffdf4eb900000000246effd44fef000c2002242effd04e5e4e75246e000812b20800548960be4e56ffd82f0a2f024878002042a72408486effe04eb9000000004fef000c226e0008101143eeffe030404280320873812d41ffd85280220053817381b2aeffd86528300848780021486effdf2f021d40ffdf4eb900000000246effd44fef000c2002242effd04e5e4e75246e000812b20800548960be",
+   "hex": "4e56ffd82f0a2f024878002042a72408486effe04eb9000000004fef000c226e0008101143eeffe030404280320873812d41ffd85280220053817381b2aeffd86528300848780021486effdf2f021d40ffdf4eb900000000246effd44fef000c2002242effd04e5e4e75246e000812b20800548960be4e56ffd82f0a2f024878002042a72408486effe04eb9000000004fef000c226e0008101143eeffe030404280320873812d41ffd85280220053817381b2aeffd86528300848780021486effdf2f021d40ffdf4eb900000000246effd44fef000c2002242effd04e5e4e75246e000812b20800548960be",
    "kind": "text",
    "name": ".text.tk_memory_recipe",
-   "size": 354
+   "size": 236
   },
   {
    "align": 1,
@@ -27327,7 +27726,7 @@
   },
   {
    "align": 2,
-   "hex": "4e56ffe8206e000848d7003c262e000c4a280036674271a800372400e88a71807229b283644a0683ffffffd678ffb880670e2200e889b68166060800000166147582b682670001be4eb900000000b680650001b87002607c206e000875a80002e88a4eb9000000004a806cb270ff60b0206e00080683ffffffe64a280036672ce98ad4837382b081674873a8003875824280b08165047001603a206e000877b00839b4836700012a528060e6206e000873a800214a28000666244a280009661e55814a816720e98ad4837582b0826600010670114cee003cffe84e5e4e7555814a816600008e7183720bb280640000ae206e000822000681fffffff575a80022b282670000cc720fb28066084a280025670000f2204042824868fff42f2e000841eefff94eb900000000206e000871a800132f004eb90000000073aefffa77aefffb4fef000c71c020417382b283650470716080733628fc780c5282d2880681000000844c4410050b0066de70616000ff647583700bb0826422206e00080682fffffff5486800124eb900000000588f7180b48067ba70726000ff3a206e0008778371902f004eb900000000206e0008758071a80013d6822f00740c4eb9000000004c42300171c0508f03006700fec870416000ff00206e000871a80002b4806700ff6e486efff9486efff8487800012f024eb9000000004fef00104a006700fe9660cc70216000fecc700a6000fec6",
+   "hex": "4e56ffe8206e000848d7003c262e000c4a280036674271a800372400e88a71807229b283644a0683ffffffd678ffb880670e2200e889b68166060800000166147582b682670001be4eb900000000b680650001b87002607c206e000875a80002e88a4eb9000000004a806cb270ff60b0206e00080683ffffffe64a280036672ce98ad4837382b081674873a8003875824280b08165047001603a206e000877b0083ab4836700012a528060e6206e000873a800214a28000666244a280009661e55814a816720e98ad4837582b0826600010670114cee003cffe84e5e4e7555814a816600008e7183720bb280640000ae206e000822000681fffffff575a80022b282670000cc720fb28066084a280025670000f2204042824868fff42f2e000841eefff94eb900000000206e000871a800132f004eb90000000073aefffa77aefffb4fef000c71c020417382b283650470716080733628fc780c5282d2880681000000844c4410050b0066de70616000ff647583700bb0826422206e00080682fffffff5486800124eb900000000588f7180b48067ba70726000ff3a206e0008778371902f004eb900000000206e0008758071a80013d6822f00740c4eb9000000004c42300171c0508f03006700fec870416000ff00206e000871a80002b4806700ff6e486efff9486efff8487800012f024eb9000000004fef00104a006700fe9660cc70216000fecc700a6000fec6",
    "kind": "text",
    "name": ".text.tk_prog_led",
    "size": 528
@@ -27341,17 +27740,17 @@
   },
   {
    "align": 1,
-   "hex": "2a0046554e43004e4554004c4541524e0043484e47004241520042454154004f4e004f46460053253032642f2530326400412053544f50005245535400257325730046554e432b4120504c4159005325303264002564202573004e4f2043484f5244530053253032642025732573002b39002564004d2564002564205354004d4f4445004d454d00534e415000524543004e45585400532564005325642025732573004e4f2043484f5244005354455020256400",
+   "hex": "2a0046554e43004e4554004c4541524e0043484e47004241520042454154004f4e004f46460053253032642f2530326400412053544f500052455354005325303264002573257300410046554e432b4120504c4159002564202573004e4f2043484f5244530053253032642025732573002b39002564004d2564002564205354004d4f4445004d454d00534e415000524543004e45585400532564005325642025732573004e4f2043484f5244005354455020256400",
    "kind": "data",
    "name": ".rodata.tk_prog_draw.str1.1",
-   "size": 180
+   "size": 182
   },
   {
    "align": 2,
-   "hex": "4e56ff4448d73cfc246e00082c2e0014162a00366700025675aa0037778349f900000000428547f90000000078ff20422f034868000148790000000042a742a742a74878002e487800192f062f2e00104e944fef00242ebc0000000042a742a7487800024878002e487800792f062f2e00104e944fef002048780001487800074878007848780007487800192f2e00104e934fef001871aa0038b085620000dec5fc006048780001487800093a7c000a4c432802224226024869001948780008487800192f2e00104e934fef001806830000000f068200000023487800012f0d487538002002908d2f0d2f00528d2f2e00104e934fef0018720db28d66dc4a2a000767084a2a001c660000ae428242051d6a0012ffbf1d6a0020ffc42d6a001cffc07eff1d45ffbebe8467244a82660000987984486effc0486effbf487800012f044eb9000000004fef00104a00667848790000000042a742a7487800014878001b487800492f062f2e00104e944fef00204cee3cfcff444e5e4e757fb258392007be826f022e04c1fc00604878000148780006528528074c4308000680000000192f00487800032f002f2e00104e934fef00186000fee075aa0002b88257c2750244826000ff484243486effbe280e0684ffffffdf2f044eb900000000508f73aeffbf71aeffc02a4142812440b5c1625242a73f03426742a74878001b487800342f2e00104eb9000000004fef00184a826750203c000000002f002f0448790000000042a742a74878000148780012487800492f062f2e00104e944fef00286000ff30713618c17e0c528143f5080043e900842a094c4758002a007001eba88680608a203c0000000060ae4a2a000b670001a848790000000078ff42a742a742a74878002e487800192f06367cffff99cc9bcd42832f2e00104eb90000000071aa00024fef0020428222404869000148790000000042a742a7487800024878002e487800792f062f2e00104eb9000000004fef00242002486effc07180486effbf487800012f004eb9000000004fef00104a0067000092486effbe7e06486effdf4eb900000000508f486effdf200322424c4700014c4700004869000148790000000042a742a742a77140eb8820402001e78892800681000000242f014868001c2f062f2e00102d41ff7c2d48ff784eb9000000004fef002871aa0002222eff7c206eff78b48062062a4147e8001a302a00106b107140b480620a2808284106840000001a528352820c820000008067567012b0836600ff3e72ffb28b671e4878ffff486d0006486b001f2f0d2f0b2f2e00104eb9000000004fef00187affba846700fdae4878ffff486c00042f04486c00022f042f2e00104eb9000000004fef00186000fd8c4a8366ae48790000000048790000000042a742a74878000148780016487800492f062f2e00104eb9000000004fef002460801e2a000271aa00211d47ff814a2a00066606182a0009671255804a80671442047a011d45ff824282601c55804a80660001c62f0a4eb9000000007201588f780175801d41ff82486a001c41eeffbe4eb9000000004878000c42a7260e0683ffffff9a2f034eb9000000004fef00104a82660001ce41eeffa6420597cb71aeffbe7385b2806500017642104a2a0017670001ba202a0018486effbe73aa00122f012f002f032d48ff784eb9000000004fef0010206eff782a009a83102a00076700019449f9000000004a04670006ee4a82671a2f062f2e00102f0a2d48ff784eb9000000004fef000c206eff7871aa000249eeffa6726391cc2d48ff822640528bb28b6c00015a7205102a00077f80de85de814a82670001784a2a0023660001464aae000c67000144226e000c4a29019056c173014481102a00011d40ff8171800c80000000ff670001284a81660000a291c870172f0b48790000000042a742a72f084878002f2f002f064bf9000000002f2e00102d41ff7c4e954fef00244aaeff7c666c7263b28b6c0000ee722e71aeff81182a00070c80000000ff671e71842240d3c543f19c0020096a025280327c0034e28093c0b2896e0000c472344a04670000c2203c000000002f002f03487900000000420442a742a7487800014878002f2f012f062f2e00104e954fef0028702f600000d242056000fe2873361abf71aa0012d0812240700c43e900842e094c407001200b7e01e3af2d41ff86808726404a05670410fc00202f2eff862f084eb9000000005285508f20406000fe3e97cb41eeffa66000fe40203c030000006000fe4449f9000000006000fe6c72046000fea622026000fece42816000fec82042700a6000fede72296000ff12d2806000ff3c203c000000006000ff3e4a00677c203c000000002f002f032f0b48790000000042a742a742a74878002e487800192f0642042f2e00104eb9000000004fef002c702e206eff827a12d1c7ba8864000ac243eeffa620492a491a11663642104a82664091cdd1c77812b88864000aaa70252f002f062f2e00102f2e000c2f0a4eb9000000004fef0014601c203c0000000060827305528926417220b28b67ba10c560b64a0466ca3a7c0026387c0023428447f9000000002f047a232f0a41eeffdf4eb900000000486effdf2f034eb900000000122eff9b4fef00107101ba806656307c0002d1c310107e6d7b00be856618102800017a617f00ba8766407f2800027a6aba87673e528871007a61ba80660002ba712800017e64be80660002ae487800034879000000002f084eb9000000004fef000c6036307c000160a852887a6dba8766c4712800017e61be806600027c712800027a6aba8066000270420710bc004d116800030001114700022204528406810000000d4a82670002a241ed00014a2eff9b67084a2eff9c6600027442872f0148790000000042a742a7487800012f084878005c2f062f2e00102d48ff784e934fef0024206eff784a876700025870632f0348790000000042a742a742a72f082f002f062f2e00104e9371aa00224fef0024b88066204878ffff486d0006487800612f0d487800572f2e00104eb9000000004fef001849ec0019518d7004b0846600fea24bf9000000004a2a0025660008e24a8267000262387c0052760f48780001204348680003486c00042f032f0c2f2e00104e9548780001200358802f00486c00032f00486c0001548c2f2e00104e954fef00304878000120035a802f002f0c2f002f0c2f2e00104e9542a72243486900012f0c2f032f0c2f2e00104e954fef00304a82660001fa740a203c000000004a2a00256706203c000000002f0048790000000042a742a7487800012f02487800212f062f2e00104e9371aa00034fef002420404868000148790000000042a742a7487800012f024878003b2f062f2e00104e9371aa00284fef00242f0048790000000042a742a7487800012f02487800552f062f2e00104e934fef00202ebc0000000042a742a74878000142a7487800212f062f2e00104e934fef001c2ebc0000000042a742a74878000142a74878003b2f062f2e00104e934fef001c2ebc0000000042a742a74878000142a7487800552f062f2e00104e934fef00204a2a00096700011848790000000042a742a748780001487800054878006f2f062f2e00104e934fef00204878ffff4878000d4878007a48780003487800642f2e00104e956000f97a4a016700fd9e4a2eff9c6700fd964a2eff9d6700fd8e4a2eff9e6700fd864a2eff9f6700fd7e487800054879000000002f036000fd2c4a2eff9d6700fd884a2eff9e56c77f0744876000fd7c70676000fda82f0348790000000042a742a7487800014878001c2f0c2f062f2e00102d41ff7c4e934fef0024222eff7c2f0148790000000042a742a748780001487800142f0c2f062f2e00104e9371aa00224fef0024b8806600fd984878ffff4878001a486c000648780013486cfffa6000fd72387c007576146000fd9e74076000fe0674076000fe0c48790000000042a742a748780001487800054878006f2f062f2e00104e934fef002048780001487800034878007a48780003487800642f2e00104e95487800014878000d4878007a4878000d487800642f2e00104e954fef0030487800014878000c4878006448780004487800642f2e00104e95487800014878000c4878007a487800044878007a2f2e00104e954fef00306000f5a075aeff814bf90000000052824a2eff826700040043eeffa6720928089889b2826c0001c87e0371802644da80d7c57012b08b64084a2effbe660001fa486effa648790000000042a742a742a74878002e487800192f062f2e00104e954fef00244a2effbe6600018a2f0248790000000042a742a7487800024878002e487800792f062f2e00104e954fef00241a2a0013486a001242831d45ff814eb9000000007985758071922f004eb9000000002f04e18c71802d40ff864eb9000000004fef000c2d44ff8e2d42ff8243eeff953d40ff922d49ff6c7007c083c1fc000c26407007b0836500017a387c0024202eff86720cd0834c41000541f900000000780b200c5280b8836500016073eeff920b0166000166487800012f00486b00202f00486b001e2f2e00104e904fef001852837e10be8366a049f9000000007821428347f9000000002f1c48790000000042a742a74878000142a72f042f062f2e00104e934fef00244a836600038a142a000666000378142a00096600037071aa002153804a8066000364203c000000002f0048790000000042a742a7487800014878000d487800212f062f2e00104e934fef00244a0267204878ffff487800064878002b42a7487800172f2e00104eb9000000004fef0018528306840000001a7e04be836600ff626000f3b67e026000fe387263b2825dc020447812710091c0b88b6532da88da87b885642a2f0c2f0348790000000042a742a7487800024878002e487800792f062f2e00104e954fef00286000fe5a2f0c2f032f0248790000000042a742a7487800024878002e487800792f062f2e00104e954fef002c6000fe2e387c00196000fe8622030681fffffff5b2aeff826600fe9e487800017e0b2f00486b00232f0c486b001b2f2e00104e904fef0018be83640000ae41f900000000226eff824a2a001656c2487800032f309c00486eff954eb90000000047eb00214fef000c204044825688421091eeff6c4bf08c00200d6a025280e2802a4028004bed00185284b7cd6d0c3a7c00799bc4b7cd6c022a4b486eff9548790000000042a742a7487800012a0c56852f052f0d2f062f2e00104eb9000000004fef00244a026700fe0a4878ffff486c0009487548009bc42f052f0d2f2e00104eb9000000006000fde62f05486eff954eb900000000508f24004a2eff81670000a44878000420454868003c2f2eff8e41eeffdf4eb9000000004fef000c420073aeffdf41eeffe02a411d40ff77424079aeff77bbc4663072487848c2802042b881664a10fc006fb1c256c2750247f3281f4a2a001767064a2a001c664a42827a01c4856000ff0879107e0c54880684000000842d44ff8a4c4748017801e3ac122eff77808452811d41ff7760a244c06a0610fc006d60b00800000867aa10fc002b60a4204060a075aa0012ba8257c27502448260aa42a73f0b426742a748780023487800192f2e00104eb9000000004fef00184a2effbe666a48790000000048790000000042a742a7487800014878002b487800612f062f2e00104e954fef00242f0248790000000042a742a74878000148780023487800612f062f2e00104e954fef00244878001b2f062f2e00102f2e000c2f0a4eb9000000004fef00146000fc987008b08564282f0c2f0348790000000042a742a7487800024878002b487800792f062f2e00104e954fef002860902f0c2f0348790000000042a742a7487800014878002b4878006160d6203c000000006000fc9c7a01ba83663071aa000320404868000148790000000042a742a7487800014878000d4878003b2f062f2e00104e934fef00246000fcae7003b083664071aa00047210b280672659804a806628203c000000002f0048790000000042a742a7487800014878000d4878006f60ba203c0000000060de203c0000000060d6142a00094aae000c672671822f0042a74878004c487800062f2e00102f2e000c4eb9000000004fef00184a006600fc384a026722203c000000002f0048790000000042a742a7487800014878000d487800556000ff56203c0000000060dc4a826600f992740a6000f79c4a826600f58e2f0c48790000000042a742a7487800022f00487800792f062f2e00104eb9000000004fef00246000f530",
+   "hex": "4e56ff4448d73cfc246e00082c2e0014142a00366700037277aa003775824a2a002167084a2a006e660001682f0220434868000148790000000042a742a742a74878002e487800192f0647f9000000002f2e00104e934fef00242ebc0000000042a7420442a7487800024878002e487800792f062f2e00104e934fef0020487800017eff4878000748780078487800074878001947f90000000042852f2e00104e934fef001871aa0038b085620000ea3a034878000148780009387c000acbfc00604c42580520452a454868001948780008487800192f2e00104e934fef00180685000000234bed000f487800012f0c4875c8002005908c2f0c2f00528c2f2e00104e934fef0018720db28c66dc4a2a000767084a2a001c660000ba428242051d6a0012ffbf1d6a0020ffc42d6a001cffc070ff1d45ffbeb08767264a82660000a47f87486effc0486effbf487800012f074eb9000000004fef00104a006600008448790000000042a742a7487800014878001b487800492f062f2e00104eb9000000004fef00204cee3cfcff444e5e4e7578016000fee871b2583a2840b0836f022847c1fc0060487800014878000652852e0c4c4208000680000000192f00487800032f002f2e00104e934fef00186000fed475aa0002be8257c2750244826000ff3c486effbe49eeffdf2f0c4eb900000000508f4a04666e424373aeffc079aeffbf224142812644b3c16200014e42a73f03426742a74878001b487800342f2e00104eb9000000004fef00184a826700014c203c000000002f002f0c48790000000042a742a74878000148780012487800492f062f2e00104eb9000000004fef00286000ff2220434868000148790000000042a742a742a74878002e487800192f064bf9000000002f2e00104e954fef00244a826776203c000000002f002f0c48790000000042a742a7487800014878002e487800452f062f2e00104e954fef002842804a340800664ad0827208b280654648790000000042a742a7487800024878002e487800792f062f2e00104e954fef00202f062f2e0010486a006d4eb9000000004fef000c6000fe7c203c000000006088528060ac48790000000042a742a7487800024878002e487800702f062f2e00104e954fef00204878000148780032487800784878002e487800742f2e00104e934fef0018609a713618c17a0c528141f3080041e8008428084c45480028007001e9a886806000fe8e203c000000006000feb44a2a000b670001a848790000000078ff42a742a742a74878002e487800192f06367cffff99cc9bcd42832f2e00104eb90000000071aa00024fef0020428222404869000148790000000042a742a7487800024878002e487800792f062f2e00104eb9000000004fef00242002486effc07180486effbf487800012f004eb9000000004fef00104a0067000092486effbe7e06486effdf4eb900000000508f486effdf200322424c4700014c4700004869000148790000000042a742a742a77140eb8820402001e78892800681000000242f014868001c2f062f2e00102d41ff7c2d48ff784eb9000000004fef002871aa0002222eff7c206eff78b48062062a4147e8001a302a00106b107140b480620a2808284106840000001a528352820c820000008067567012b0836600ff3e72ffb28b671e4878ffff486d0006486b001f2f0d2f0b2f2e00104eb9000000004fef00187affba846700fca84878ffff486c00042f04486c00022f042f2e00104eb9000000004fef00186000fc864a8366ae48790000000048790000000042a742a74878000148780016487800492f062f2e00104eb9000000004fef002460801e2a000271aa00211d47ff814a2a00066606182a0009671255804a80671442047a011d45ff824282601c55804a80660001c62f0a4eb9000000007201588f780175801d41ff82486a001c41eeffbe4eb9000000004878000c42a7260e0683ffffff9a2f034eb9000000004fef00104a82660001ce41eeffa6420597cb71aeffbe7385b2806500017642104a2a0017670001ba202a0018486effbe73aa00122f012f002f032d48ff784eb9000000004fef0010206eff782a009a83102a00076700019449f9000000004a04670006ee4a82671a2f062f2e00102f0a2d48ff784eb9000000004fef000c206eff7871aa000249eeffa6726391cc2d48ff822640528bb28b6c00015a7205102a00077f80de85de814a82670001784a2a0023660001464aae000c67000144226e000c4a29019056c173014481102a00011d40ff8171800c80000000ff670001284a81660000a291c870172f0b48790000000042a742a72f084878002f2f002f064bf9000000002f2e00102d41ff7c4e954fef00244aaeff7c666c7263b28b6c0000ee722e71aeff81182a00070c80000000ff671e71842240d3c543f19c0020096a025280327c0034e28093c0b2896e0000c472344a04670000c2203c000000002f002f03487900000000420442a742a7487800014878002f2f012f062f2e00104e954fef0028702f600000d242056000fe2873361abf71aa0012d0812240700c43e900842e094c407001200b7e01e3af2d41ff86808726404a05670410fc00202f2eff862f084eb9000000005285508f20406000fe3e97cb41eeffa66000fe40203c030000006000fe4449f9000000006000fe6c72046000fea622026000fece42816000fec82042700a6000fede72296000ff12d2806000ff3c203c000000006000ff3e4a00677c203c000000002f002f032f0b48790000000042a742a742a74878002e487800192f0642042f2e00104eb9000000004fef002c702e206eff827a12d1c7ba8864000ac243eeffa620492a491a11663642104a82664091cdd1c77812b88864000aaa70252f002f062f2e00102f2e000c2f0a4eb9000000004fef0014601c203c0000000060827305528926417220b28b67ba10c560b64a0466ca3a7c0026387c0023428447f9000000002f047a232f0a41eeffdf4eb900000000486effdf2f034eb900000000122eff9b4fef00107101ba806656307c0002d1c310107e6d7b00be856618102800017a617f00ba8766407f2800027a6aba87673e528871007a61ba80660002ba712800017e64be80660002ae487800034879000000002f084eb9000000004fef000c6036307c000160a852887a6dba8766c4712800017e61be806600027c712800027a6aba8066000270420710bc004d116800030001114700022204528406810000000d4a82670002a241ed00014a2eff9b67084a2eff9c6600027442872f0148790000000042a742a7487800012f084878005c2f062f2e00102d48ff784e934fef0024206eff784a876700025870632f0348790000000042a742a742a72f082f002f062f2e00104e9371aa00224fef0024b88066204878ffff486d0006487800612f0d487800572f2e00104eb9000000004fef001849ec0019518d7004b0846600fea24bf9000000004a2a0025660008e24a8267000262387c0052760f48780001204348680003486c00042f032f0c2f2e00104e9548780001200358802f00486c00032f00486c0001548c2f2e00104e954fef00304878000120035a802f002f0c2f002f0c2f2e00104e9542a72243486900012f0c2f032f0c2f2e00104e954fef00304a82660001fa740a203c000000004a2a00256706203c000000002f0048790000000042a742a7487800012f02487800212f062f2e00104e9371aa00034fef002420404868000148790000000042a742a7487800012f024878003b2f062f2e00104e9371aa00284fef00242f0048790000000042a742a7487800012f02487800552f062f2e00104e934fef00202ebc0000000042a742a74878000142a7487800212f062f2e00104e934fef001c2ebc0000000042a742a74878000142a74878003b2f062f2e00104e934fef001c2ebc0000000042a742a74878000142a7487800552f062f2e00104e934fef00204a2a00096700011848790000000042a742a748780001487800054878006f2f062f2e00104e934fef00204878ffff4878000d4878007a48780003487800642f2e00104e956000f97a4a016700fd9e4a2eff9c6700fd964a2eff9d6700fd8e4a2eff9e6700fd864a2eff9f6700fd7e487800054879000000002f036000fd2c4a2eff9d6700fd884a2eff9e56c77f0744876000fd7c70676000fda82f0348790000000042a742a7487800014878001c2f0c2f062f2e00102d41ff7c4e934fef0024222eff7c2f0148790000000042a742a748780001487800142f0c2f062f2e00104e9371aa00224fef0024b8806600fd984878ffff4878001a486c000648780013486cfffa6000fd72387c007576146000fd9e74076000fe0674076000fe0c48790000000042a742a748780001487800054878006f2f062f2e00104e934fef002048780001487800034878007a48780003487800642f2e00104e95487800014878000d4878007a4878000d487800642f2e00104e954fef0030487800014878000c4878006448780004487800642f2e00104e95487800014878000c4878007a487800044878007a2f2e00104e954fef00306000f49a75aeff814bf90000000052824a2eff826700040043eeffa6720928089889b2826c0001c87e0371802644da80d7c57012b08b64084a2effbe660001fa486effa648790000000042a742a742a74878002e487800192f062f2e00104e954fef00244a2effbe6600018a2f0248790000000042a742a7487800024878002e487800792f062f2e00104e954fef00241a2a0013486a001242831d45ff814eb9000000007985758071922f004eb9000000002f04e18c71802d40ff864eb9000000004fef000c2d44ff8e2d42ff8243eeff953d40ff922d49ff6c7007c083c1fc000c26407007b0836500017a387c0024202eff86720cd0834c41000541f900000000780b200c5280b8836500016073eeff920b0166000166487800012f00486b00202f00486b001e2f2e00104e904fef001852837e10be8366a049f9000000007821428347f9000000002f1c48790000000042a742a74878000142a72f042f062f2e00104e934fef00244a836600038a142a000666000378142a00096600037071aa002153804a8066000364203c000000002f0048790000000042a742a7487800014878000d487800212f062f2e00104e934fef00244a0267204878ffff487800064878002b42a7487800172f2e00104eb9000000004fef0018528306840000001a7e04be836600ff626000f2b07e026000fe387263b2825dc020447812710091c0b88b6532da88da87b885642a2f0c2f0348790000000042a742a7487800024878002e487800792f062f2e00104e954fef00286000fe5a2f0c2f032f0248790000000042a742a7487800024878002e487800792f062f2e00104e954fef002c6000fe2e387c00196000fe8622030681fffffff5b2aeff826600fe9e487800017e0b2f00486b00232f0c486b001b2f2e00104e904fef0018be83640000ae41f900000000226eff824a2a001656c2487800032f309c00486eff954eb90000000047eb00214fef000c204044825688421091eeff6c4bf08c00200d6a025280e2802a4028004bed00185284b7cd6d0c3a7c00799bc4b7cd6c022a4b486eff9548790000000042a742a7487800012a0c56852f052f0d2f062f2e00104eb9000000004fef00244a026700fe0a4878ffff486c0009487548009bc42f052f0d2f2e00104eb9000000006000fde62f05486eff954eb900000000508f24004a2eff81670000a44878000420454868003c2f2eff8e41eeffdf4eb9000000004fef000c420073aeffdf41eeffe02a411d40ff77424079aeff77bbc4663072487848c2802042b881664a10fc006fb1c256c2750247f3281f4a2a001767064a2a001c664a42827a01c4856000ff0879107e0c54880684000000842d44ff8a4c4748017801e3ac122eff77808452811d41ff7760a244c06a0610fc006d60b00800000867aa10fc002b60a4204060a075aa0012ba8257c27502448260aa42a73f0b426742a748780023487800192f2e00104eb9000000004fef00184a2effbe666a48790000000048790000000042a742a7487800014878002b487800612f062f2e00104e954fef00242f0248790000000042a742a74878000148780023487800612f062f2e00104e954fef00244878001b2f062f2e00102f2e000c2f0a4eb9000000004fef00146000fc987008b08564282f0c2f0348790000000042a742a7487800024878002b487800792f062f2e00104e954fef002860902f0c2f0348790000000042a742a7487800014878002b4878006160d6203c000000006000fc9c7a01ba83663071aa000320404868000148790000000042a742a7487800014878000d4878003b2f062f2e00104e934fef00246000fcae7003b083664071aa00047210b280672659804a806628203c000000002f0048790000000042a742a7487800014878000d4878006f60ba203c0000000060de203c0000000060d6142a00094aae000c672671822f0042a74878004c487800062f2e00102f2e000c4eb9000000004fef00184a006600fc384a026722203c000000002f0048790000000042a742a7487800014878000d487800556000ff56203c0000000060dc4a826600f992740a6000f79c4a826600f58e2f0c48790000000042a742a7487800022f00487800792f062f2e00104eb9000000004fef00246000f530",
    "kind": "text",
    "name": ".text.tk_prog_draw",
-   "size": 4574
+   "size": 4858
   },
   {
    "align": 2,
@@ -27971,13 +28370,6 @@
   },
   {
    "align": 2,
-   "hex": "4fefffec48d7007c42014240206f001875987981b484662622000281000000994a2f001f673470080080000000814cd7007cb28057c044804fef00144e7579107c0c52815488224443e900842a094c4658047a01e9ad808560b8701060ca",
-   "kind": "text",
-   "name": ".text.has_triad",
-   "size": 94
-  },
-  {
-   "align": 2,
    "hex": "4fefffe848d71c1c246f0020200a206f002426084878000154832f0355802f004868fffe2f002f2f003047f90000000042824e93302f00424fef0018c0fc00052840d9fc0000000071b42800280372059882b2806646487800012f042f0a2f042f0a2f2f00304e934fef0018220a54817002487800012f04487208002f042f012f2f00304e9352824fef00187005b08266b64cd71c1c4fef00184e757201b2806606220a548160c87204b28056c0220a71004480d08060ba",
    "kind": "text",
    "name": ".text.face",
@@ -28006,37 +28398,72 @@
   },
   {
    "align": 2,
-   "hex": "4fefffcc48d73cfc242f003c262f0040b4af00446c00008e367c0001b6af00486c00008a387c00012a2f0048220c9a834c015800282f0044200b98824c0048009bcd45f9000000002e0544872f4700302c049c854a2f004f670c200d72034c4108074a876616487800012f032f022f032f022f2f004c4e924fef0018b4af00446606b6af0048672c2006d0802040b0af00306f049c85d48bb1c46c04dc84d68c528d60b0367cffff6000ff72387cffff6000ff764cd73cfc4fef00344e75",
+   "hex": "4fefffd848d71cfc242f0030262f0034b4af00386c0000a6387c0001b6af003c6c0000a2347c00012a2f003c220a9a834c015800282f0038200c98824c00480042862e0544872f470024264497c54a2f0043670c220670034c4018074a876636200272630680ffffffe9b280652820037e1d0680fffffff2be80651a487800012f032f022f032f022f2f00404eb9000000004fef0018b4af00386606b6af003c672a200bd080b0af00246f0497c5d48cb0846c04d7c4d68a52866092387cffff6000ff5a347cffff6000ff5e4cd71cfc4fef00284e75",
    "kind": "text",
    "name": ".text.stroke.isra.0",
-   "size": 190
+   "size": 214
   },
   {
    "align": 2,
-   "hex": "4fefffac48d7401c2c6f00584a2e0025665e486e001c280f068400000016204443f9000000004e91486e0030260f06830000003b204343f9000000004e91142e00354df90000000071822f002f044e964fef00104a00670e7001b18275822f022f034e96508f4cd7401c4fef00544e75420060f2",
+   "hex": "4e56ffbc222e001448d70c7c342e00227c0c282e001c262e0018246e00102d43ffd87b0220054c0408002040d1c1bc8367000082200126010680fffffff27c1dbc80653620080680fffffff2bc80652a200a7c1690aeffd8bc806c1e202effd87c7ad08abc806d124a2e00276746428247f900000000b8826c0a4cee0c7cffbc4e5e4e75b8826728206effd891c2487800012f034870a800200a90882f032f0052822f2e00084e93d6854fef001860c691c860da2002e088260a96aeffd82c2effd8dc8a71802d41ffe02d43ffdc2d46ffe822405e892d40ffe42d41ffec2d49fff02d4afff42d48fff84a026f0000ba7204d08145eeffdc42822d40fffc264a5282220276034c43180042a747eb000cc0fc000c41f208002f2800042f102f2bfff82f2bfff441f9000000002f2e00084e904fef0018b68266c64282700cb0aeffd86654201272590680ffffffe4b2806546202a000476170680ffffffefb680653671ae00272f00700c4c0208004feffff4220f4878000c487608dc2f014eb900000000508f2eae000c2f2e00084eb9000000004fef0018528245ea000c7c03bc8266986000fed472036000ff46",
+   "kind": "text",
+   "name": ".text.highlight",
+   "size": 430
+  },
+  {
+   "align": 2,
+   "hex": "4e56ff8c222e001048d73cfc266e00142e2e0018242e001c2a2e0020262e00242d6e0008ffbc2d6e000cffcc2d6e0028ffb44a8b6c0002407003d0812d40ffb8200b28424c03080020415e88280206840000000c49ecfff42d45ffd42d41ffd82d48ffe42c002440dc854a8b6c00020e367c0004d7c12d4bfffc4a876600020622452e0693ca22022c053a7c00109beeffb4260d4c0138002643262effb44c023800d7c345eb00084a8a6c0445eb0017200ae88026092440200d4c0038002a43262effb44c073800dbc347ed00084a8b6c0447ed00172d41fff476012d49fff8487800012f092f01200be8802f052f0c4bf9000000002f2effbc26402d41ffc42d49ffc84e952d46ffe048780001226effc82f09222effc42f012f062f042f2effbc4e954fef00302d42ffe82d47ffec2d6effb8fff0487800012f072f022f052f0c2f2effbc4e95487800012f072f022f062f042f2effbc4e954fef002c42972f062f042f052f0c2f2effbc4e9542a72f0b2f0a2f052f0c2f2effbc4e954fef002c42972f0b2f0a2f067c0e2f042f2effbc4e9548780001486b0001486a0001486bffff486affff45f90000000047f9000000002f2effbc4eb9000000002d4cffd04fef0030487800014feffff4240f4878000c486effd02f024e922e422f2effcc2f2effbc4e932d44ffdc487800014feffff4200f4878000c486effdc2f004e92508f2eaeffcc2f2effbc4e93b6aeffb45cc04fef0030448071802f002e424878000c486efff42f024e922e422f2effcc2f2effbc4e93bcaeffb45dc34fef0018448377832d43001c4878000c486effe8486e00104e924fef000c4cee3cfcff8c2d6effcc000c2d6effbc00084e5e4ef90000000070046000fdc0367c00036000fdf24a876d0c2d48ffd820412204280c284172184c0718002d6effb8ffe4d2824a876c1e327c0005d3eeffb824422e052404280a2d48ffb82d49fffc22466000fdc8327c000760e0",
+   "kind": "text",
+   "name": ".text.fold",
+   "size": 714
+  },
+  {
+   "align": 2,
+   "hex": "4fefffec48d74c04246f0018142a002566544a2a003567483c7cffff486a001c42a741ef001a47f9000000004e93712f001b508fbdc0661c486a003042a741ef001a4e93752f001b200e4480508fb08257c2448210024cd74c044fef00144e753c7c000160b6420260ea",
    "kind": "text",
    "name": ".text.tk_prog_has_triangle",
-   "size": 116
+   "size": 106
   },
   {
    "align": 2,
-   "hex": "4e56ff7c206e000848d73cfc282e00101228002471a8001224404a01670003201c28003573811028002241f90000000073b018ff4a06670002ae7aff7180740126005383b480670ab483670002a02605448324032003e58a367c001097c12e0b9082e5883401068000000034c5fc00344c070800d082240050824a826c0606820000000f70f3e8824c0508004a83670002622a0006850000001d2e0b4c0758003e012045cffc001dd1c72a0850854a856c0606850000000f7d86e88541ea000428424bf2680391c643ea00072c022e0549ecfff406860000000c2d45ffd42d4affd82d49ffe49e802d4dfffc4a8366000208d08522472e052d40ffb82d42ffb42601200b4c0238002443262effb44c0308004bf2080045ed00084a8a6c0445ed0017200ae880260b2440202effb84c003800264326094c0138004bf3380047ed00084a8b6c0447ed0017200be880262effb44bf9000000002640202effb82d43fff42d40fff8487800012f002f032f052f0c2f2e000c2d48ffac2d41ffa82d49ffb04e952d47ffe0487800012f2effb82f032f072f062f2e000c4e954fef0030226effb02d42ffe82d6effacfff02d49ffec487800012f092f022f052f0c2f2e000c4e9548780001226effb02f092f022f072f062f2e000c4e954fef002c42972f072f062f052f0c2f2e000c4e9542a72f0b2f0a2f057a012f0c2f2e000c4e954fef002c42972f0b2f0a2f077e0e2f062f2e000c4e9548780001486b0001486a0001486bffff486affff47f90000000045f9000000002f2e000c4eb9000000004fef00302d4cffd0487800014feffff4260f4878000c486effd02f034e932e432f042f2e000c4e922d46ffdc487800014feffff4240f4878000c486effdc2f024e932e422f042f2e000c4e924fef0030baaeffa85cc0448071802f002e434878000c486efff42f034e932e432f042f2e000c4e92beaeffa85dc1448173812f012e424878000c486effe82f024e932e422f042f2e000c4e924fef00304cee3cfcff7c4e5e4e757a016000fd5226056000fd627a1d6000fda470ffb083670c2d49ffd82006224a2c0c284070184c0308002d48ffe45283d0822d40ffb44a83661a7605d1c32d48fffc24422049240622452d47ffb82c0a6000fdc8760760e4102800356700020874ff71802602720de58b4c0218002d40ffc07e22200a588090aeffc047f9000000002d40ffb820022841e7882d43ffc876ff2d41ffb449ec001d908206800000001d2d40ffc42a075c852d45ffbc487800012f0c20472c034868000c2f0c2f072f2e000c4e93307c00064fef00182003e988e78e2a2effc806850000001d2a402003d0800686000000344bed00342d40ffcc487800012f052003d0862f002f052f062f2e000c2d48ffac2d40ffb04e9348780001723a92852f012f062f012f062f2e000c4e934fef0030487800012f052f0d2f052f0dda82dbc32f2e000c4e932c2effb0206effac53884fef00189caeffcc4a88669c72ffb2836704307c0007487800017aff4870a8004878001d2f2effbc2f042f2e000c4eb9000000004fef0018ba83660000ec307c000542a7202effb8487008002007d0802f0c20404868ffd82f042f2e000c4eb9000000004fef0018b682660000c470012f002f2effc42f2effbc2f2e000c4eb9000000000687000000184fef001052834a836700008e4878000120424868001d4878003a4878001d4878002e2f2e000c4eb900000000487800012f2effb82f0c487800342f042f2e000c4eb9000000004fef002c4297206effc0701d4870a80390aeffb42f00487800342f042f2e000c4eb90000000042a72002e5889480d48220424868001d487800342f2e000c4eb9000000004fef00286000fd9274016000fdf876016000fe36307c00076000ff1470026000ff3c",
+   "hex": "4fefffb048d77cfc206f0054262f0058122800351028002475a8001226424a00670000c2718043f90000000075b108ff4a01670000a078ff71a800227a0122005381ba80670aba8167000090220444812a012001e58d7c109c829085e5883a02068000000034cbfc00344c060800d0852a0050854a856c0606850000000fe8854a81675c70f34c04080006800000001d2f02c5fc001d4c0608004878000dd082240050824a826c0606820000000fe8822f022f052f012f042f0b2f2f00782f034eb9000000004fef00244cd77cfc4fef00504e7578016000ff6022046000ff72701d60ac4a01670001f674ff700d7e224c02080073812a0278ffe58d45f9000000002f4100404bf9000000002f4000342840200b588090812f4000382002e78849ec001d2f450048908206800000001d2f40004420475c882f48003c487800012f0c20472c044868000c2f0c2f072f034e92307c00064fef00182004e988e78e2a2f004806850000001d2c402004d0800686000000344dee00342f40004c487800012f052004d0862f002f052f062f032f4000482f4800444e9248780001723a92852f012f062f012f062f034e924fef0030487800012f052f0e2f052f0e2f034e92da82ddc42c2f0048206f004453889caf00644fef00184a8866a27affba846704307c0007487800014870b8004878001d2f2f00482f2f006c2f034e954fef001870ffb084660000e2307c00052007d08042a72a2f003c487058002f0c20404868ffd82f2f006c2f034e954fef0018b882660000be70012f002f2f00482f2f00442f034eb9000000000687000000184fef001052844a846700008a4878000120424868001d4878003a4878001d4878002e2f034eb900000000487800012f2f00542f0c487800342f2f00842f034eb9000000004fef002c4297701d206f00444870b80390af003c2f00487800342f2f006c2f034eb90000000042a72002e5889480d48220424868001d487800342f034eb9000000004fef00286000fdee74016000fe0a78016000fe4c307c00076000ff1e70026000ff42",
    "kind": "text",
    "name": ".text.tk_prog_triangle",
-   "size": 1382
+   "size": 760
+  },
+  {
+   "align": 2,
+   "hex": "4e56ff78226e000848d73cfc242e000c73a9000771a900062d41ffae57804a806600023c41f9000000007bb0180041f9000000007db0180028463a7c000c71290004780b7649988c9bcc220d4c001800712900054c0408002d41ffbe721092854c0138002d40ffc2704990aeffbe4c050800d083260050834a836c0606830000000fe883701d90aeffc22d43ffb6761d4c0318004c050800d081220050814a816c0606810000000f76fbe8814c043800200d2e0dd0802d41ffb22d41ffe41d51ffcb2c2effb6d68172fa4c0178002d46ffe041ec00032d40ffba203c00000086908c2d4dffe82d44ffecde867c0b2d4dfff82d44fffc2d48ffcc2d46ffa02d40ffd047f900000000b6aeffcc6d36722bb2836d30307c0017202effba91c72c0820474c40680620062c0d53804c0608002c0306860000000b45f00a00b5eeffd06f00012653aeffa0d684de8d4aaeffa066b64a8c660000ae77aeffcb266effb6347cfffd2c2effb20686ffffffce06830000005347ebff5449f9000000007217b286656a2a462e034bed00110687ffffffc1220b7059b081654842a74feffff4200f20414878000c486effd42f0041e8001c2d41ffaa2d49ffa42d48ffd42d4dffd82d47ffdc4eb900000000508f2eae00102f024e944fef0018226effa4222effaa0681000000185e87be8366a6528a06860000000b588347eb000c7004b08a6600ff7c4aaeffae6700011c77a90006222effbe202effc2d2aeffb6d0aeffb253834a83660000c22f052f042f002f017129000444802f00712900032f0071a900022f002f2e00102f024eb9000000004fef00244cee3cfcff784e5e4e752a2effae99cc6000fdd44a8c673c200a72630680ffffffe9b2806526700db0836c20487800012f032f0a2f032f0a2f022d49ffa44eb9000000004fef0018226effa4d5eeffba6000fe96487800012f03486a00182f032f0a2f022d49ffa44e93487800012f06486a000c2f032f0a2f024e934fef0030487800012f06486afff42f032f0a2f024e9360b042a73f2900022d40fff42d41fff04fefffee200f48780010486efff02f002d49ffa44eb900000000508f2eae00102f024eb9000000004fef0020226effa4487800013f114fefffee200f48780010486effe02f004eb900000000508f2eae00102f024eb9000000004fef00206000fefe",
+   "kind": "text",
+   "name": ".text.tk_prog_camera_draw",
+   "size": 856
+  },
+  {
+   "align": 1,
+   "hex": "0001020304050505050505050403020100",
+   "kind": "data",
+   "name": ".rodata.zoom.0",
+   "size": 17
+  },
+  {
+   "align": 1,
+   "hex": "0000000001020406080a0c0e0f10101010",
+   "kind": "data",
+   "name": ".rodata.travel.1",
+   "size": 17
   },
   {
    "align": 1,
    "hex": "070107010705050701010704070107",
    "kind": "data",
-   "name": ".rodata.units.0",
+   "name": ".rodata.units.2",
    "size": 15
   },
   {
    "align": 1,
    "hex": "000103060a0d0f10",
    "kind": "data",
-   "name": ".rodata.ease.1",
+   "name": ".rodata.ease.3",
    "size": 8
   },
   {
@@ -28285,7 +28712,7 @@
    "size": 1280
   }
  ],
- "source_sha256": "38f7df310b828f876fa31953564c76003aa98c74a4caabc08e05c92639da52a8",
+ "source_sha256": "abd888df7340af58b45cc9969735ccd53b71a2b4d0a6ee1f21be8a9eaee7bfad",
  "symbols": [
   {
    "global": false,
@@ -28865,6 +29292,12 @@
   },
   {
    "global": false,
+   "name": ".sec..rodata.CSWTCH.27",
+   "section": ".rodata.CSWTCH.27",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": ".sec..rodata.CSWTCH.30",
    "section": ".rodata.CSWTCH.30",
    "value": 0
@@ -28997,8 +29430,8 @@
   },
   {
    "global": false,
-   "name": ".sec..rodata.ease.1",
-   "section": ".rodata.ease.1",
+   "name": ".sec..rodata.ease.3",
+   "section": ".rodata.ease.3",
    "value": 0
   },
   {
@@ -29243,6 +29676,12 @@
   },
   {
    "global": false,
+   "name": ".sec..rodata.rows.0",
+   "section": ".rodata.rows.0",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": ".sec..rodata.save.str1.1",
    "section": ".rodata.save.str1.1",
    "value": 0
@@ -29441,8 +29880,14 @@
   },
   {
    "global": false,
-   "name": ".sec..rodata.units.0",
-   "section": ".rodata.units.0",
+   "name": ".sec..rodata.travel.1",
+   "section": ".rodata.travel.1",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..rodata.units.2",
+   "section": ".rodata.units.2",
    "value": 0
   },
   {
@@ -29467,6 +29912,12 @@
    "global": false,
    "name": ".sec..rodata.white.2",
    "section": ".rodata.white.2",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..rodata.zoom.0",
+   "section": ".rodata.zoom.0",
    "value": 0
   },
   {
@@ -29837,6 +30288,12 @@
   },
   {
    "global": false,
+   "name": ".sec..text.fold",
+   "section": ".text.fold",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": ".sec..text.group_context",
    "section": ".text.group_context",
    "value": 0
@@ -29849,14 +30306,14 @@
   },
   {
    "global": false,
-   "name": ".sec..text.has_triad",
-   "section": ".text.has_triad",
+   "name": ".sec..text.hash_bytes",
+   "section": ".text.hash_bytes",
    "value": 0
   },
   {
    "global": false,
-   "name": ".sec..text.hash_bytes",
-   "section": ".text.hash_bytes",
+   "name": ".sec..text.highlight",
+   "section": ".text.highlight",
    "value": 0
   },
   {
@@ -30067,6 +30524,12 @@
    "global": false,
    "name": ".sec..text.press_gesture",
    "section": ".text.press_gesture",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.preview_camera.part.0",
+   "section": ".text.preview_camera.part.0",
    "value": 0
   },
   {
@@ -30935,6 +31398,12 @@
   },
   {
    "global": false,
+   "name": "CSWTCH.27",
+   "section": ".rodata.CSWTCH.27",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": "CSWTCH.30",
    "section": ".rodata.CSWTCH.30",
    "value": 0
@@ -31661,8 +32130,8 @@
   },
   {
    "global": false,
-   "name": "ease.1",
-   "section": ".rodata.ease.1",
+   "name": "ease.3",
+   "section": ".rodata.ease.3",
    "value": 0
   },
   {
@@ -31811,6 +32280,12 @@
   },
   {
    "global": false,
+   "name": "fold",
+   "section": ".text.fold",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": "gap.1",
    "section": ".rodata.gap.1",
    "value": 0
@@ -31835,12 +32310,6 @@
   },
   {
    "global": false,
-   "name": "has_triad",
-   "section": ".text.has_triad",
-   "value": 0
-  },
-  {
-   "global": false,
    "name": "hash_bytes",
    "section": ".text.hash_bytes",
    "value": 0
@@ -31849,6 +32318,12 @@
    "global": false,
    "name": "held",
    "section": ".bss.held",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "highlight",
+   "section": ".text.highlight",
    "value": 0
   },
   {
@@ -32453,6 +32928,12 @@
   },
   {
    "global": false,
+   "name": "preview_camera.part.0",
+   "section": ".text.preview_camera.part.0",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": "preview_frame.part.0",
    "section": ".text.preview_frame.part.0",
    "value": 0
@@ -32821,6 +33302,12 @@
    "global": false,
    "name": "row_key",
    "section": ".text.row_key",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "rows.0",
+   "section": ".rodata.rows.0",
    "value": 0
   },
   {
@@ -33472,12 +33959,6 @@
    "value": 118
   },
   {
-   "global": false,
-   "name": "tk_memory_recipe",
-   "section": ".text.tk_memory_recipe",
-   "value": 236
-  },
-  {
    "global": true,
    "name": "tk_midi_cancel_track",
    "section": ".text.tk_midi_cancel_track",
@@ -33677,6 +34158,18 @@
   },
   {
    "global": true,
+   "name": "tk_net_camera",
+   "section": ".text.tk_net_camera",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "tk_net_camera_advance",
+   "section": ".text.tk_net_camera_advance",
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "tk_net_move",
    "section": ".text.tk_net_move",
    "value": 0
@@ -33691,6 +34184,12 @@
    "global": true,
    "name": "tk_net_pads",
    "section": ".text.tk_net_pads",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "tk_net_triangle",
+   "section": ".text.tk_net_triangle",
    "value": 0
   },
   {
@@ -34399,6 +34898,12 @@
    "global": true,
    "name": "tk_press_tone",
    "section": ".text.tk_press_tone",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "tk_prog_camera_draw",
+   "section": ".text.tk_prog_camera_draw",
    "value": 0
   },
   {
@@ -35723,6 +36228,12 @@
   },
   {
    "global": false,
+   "name": "travel.1",
+   "section": ".rodata.travel.1",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": "turn",
    "section": ".text.turn",
    "value": 0
@@ -35753,8 +36264,8 @@
   },
   {
    "global": false,
-   "name": "units.0",
-   "section": ".rodata.units.0",
+   "name": "units.2",
+   "section": ".rodata.units.2",
    "value": 0
   },
   {
@@ -35864,14 +36375,20 @@
    "name": "write_varint",
    "section": ".text.write_varint",
    "value": 0
+  },
+  {
+   "global": false,
+   "name": "zoom.0",
+   "section": ".rodata.zoom.0",
+   "value": 0
   }
  ],
  "toolchain": {
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "33529",
-  "isa_check": "6c297e4b4325b7180f3df515ade5282376db517bcfacf72ba2e8ce5062ecff04",
+  "instructions_redecoded": "34286",
+  "isa_check": "7c4658e4fda32bc06cfc6faa9bb6a650c3ee51b143ef90cb1410230dfcf2bbe6",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

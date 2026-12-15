@@ -535,7 +535,55 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       // NEXT commits even the initial, unedited C. On a blank step the last
       // chord remains in hand, so 15 → 14 → 13 gives Am → F → Fm.
       await tap('PUSH H');
-      await fold(15, [69, 72, 76], 'net-am');
+
+      // Audition a distant draft at step 5 before replacing it with Am. Set
+      // MIN first so the root encoder can leave the seven notes of C major.
+      await turn(2, -4);
+      await turn(1, 24);
+      const sharp = await snapshot('net-draft-f-sharp');
+      // The highlighted root moves from x=40 to x=61 on the wider audition map.
+      const editorRoot = (frame: Buffer) => region(frame, 37, 31, 7, 7);
+      const previewRoot = (frame: Buffer) => region(frame, 58, 31, 7, 7);
+      const c = editorRoot(degrees);
+      const fs = editorRoot(sharp);
+      expect(fs, 'F# and C have distinct root labels').not.toBe(c);
+      await outgoing();
+      await hold('FUNC', 'PUSH A');
+      const start = await pollEmulated(session, pixels, (frame) => previewRoot(frame) === c, {
+        emulatedMs: 1000,
+        intervalMs: 8,
+        message: 'NET audition starts at the saved C triangle',
+      });
+      // Count changes to the lattice only. The step and the timeline keep
+      // moving even if the camera were to jump directly to the destination.
+      const camera = (frame: Buffer) => region(frame, 23, 20, 100, 30);
+      const frames = new Map([[camera(start), start]]);
+      const jumpWire: number[] = [];
+      await pollEmulated(
+        session,
+        async () => {
+          const frame = await pixels();
+          jumpWire.push(...(await outgoing()));
+          const map = camera(frame);
+          if (!frames.has(map)) frames.set(map, frame);
+          return previewRoot(frame) === fs && pitches(jumpWire, true).length >= 6;
+        },
+        (arrived) => arrived,
+        { emulatedMs: 1500, intervalMs: 8, message: 'NET lands on the F#m draft and plays it' },
+      );
+      await tap('PUSH A');
+      jumpWire.push(...(await outgoing()));
+      Array.from(frames.values()).forEach((frame, i) =>
+        writeFileSync(path.join(session.runDir, 'net-zoom-' + String(i).padStart(2, '0') + '.png'), oledPng(frame)),
+      );
+      expect(frames.size, 'at least two intermediate views between the two settled triangles').toBeGreaterThanOrEqual(4);
+      expect(pitches(jumpWire, true), 'only C and F#m sound during camera travel').toEqual([60, 64, 66, 67, 69, 73]);
+      await move(1, [60, 64, 67]); // Restore C on the same step without saving F#m.
+      await pollEmulated(session, pixels, (frame) => editorRoot(frame) === c, {
+        emulatedMs: 1000,
+        message: 'TRIG 1 resets the draft to C',
+      });
+      const am = await fold(15, [69, 72, 76], 'net-am');
       await tap('PUSH H');
       await fold(14, [65, 69, 72], 'net-f');
       await tap('PUSH H');
@@ -566,7 +614,12 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
         expect(played.sort((a, b) => a - b)).toEqual(expected);
         if (index === 1) {
           await playhead(5);
-          writeFileSync(path.join(session.runDir, 'net-sequence.png'), oledPng(await pixels()));
+          const settled = await pollEmulated(session, pixels, (frame) => previewRoot(frame) === editorRoot(am), {
+            emulatedMs: 1000,
+            intervalMs: 8,
+            message: 'the neighbouring fold settles on Am',
+          });
+          writeFileSync(path.join(session.runDir, 'net-sequence.png'), oledPng(settled));
         }
       }
       await tap('PUSH A'); // Stop without leaving NET.
@@ -575,6 +628,12 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await outgoing();
       await hold('FUNC', 'PUSH A');
       await playhead(1);
+      const piano = await pollEmulated(session, pixels, (frame) => litPixels(frame, 52, 95, 22, 37) > 300, {
+        emulatedMs: 1000,
+        intervalMs: 8,
+        message: 'LEARN keeps its piano keyboard during audition',
+      });
+      writeFileSync(path.join(session.runDir, 'net-sequence-learn.png'), oledPng(piano));
       const learnWire = await outgoing();
       expect(pitches(learnWire, true)).toEqual(sequence[0]);
       await tap('NO'); // Stop, keep the editor and cursor.

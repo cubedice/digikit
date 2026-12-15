@@ -1,4 +1,5 @@
 #include "../src/progression-view.h"
+#include "../src/progression-draw.h"
 #include "../src/pattern-page.h"
 #include "../src/split-view.h"
 #include "../src/tonnetz.h"
@@ -47,6 +48,8 @@ static char neighbours[4][12], pad_labels[4][4];
 static char vertices[3][3][4]; /* Tonnetz pitch names, bottom row first. */
 static uint16_t chords_keys;   /* The notes marked on the octave of keys. */
 static bool chords_octave;
+static bool camera_only;
+static unsigned camera_labels;
 static unsigned focus, focus_touches, locks_drawn;
 static uint16_t voice_group;
 static uint16_t held_pitches, sounding_pitches;
@@ -347,6 +350,10 @@ uint8_t *dk_fw_view_brain_view_manager(uint8_t *brain)
 void dk_fw_draw_fill_rect(uint8_t *b, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t color)
 {
     assert(b == bitmap && x0 >= 23 && y0 >= 0 && x1 <= 122 && y1 <= 52);
+    if (camera_only) {
+        assert(x0 <= x1 && y0 <= y1 && y0 >= 14 && y1 <= 43);
+        return;
+    }
     if (color == -1 && tk_chord_view_track() != selected_track && tk_prog_view_step() == TK_STEPS) {
         assert(x0 == 102 && y0 == 6 && x1 == 122 && y1 == 24);
         ++locks_drawn;
@@ -396,6 +403,11 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
     }
     bool pattern_step = panel_open && x == 10 && y == 47 && align == 1;
     assert(b == bitmap && (x >= 23 || pattern_step) && y >= 0 && x < 122 && y <= 52);
+    if (camera_only) {
+        assert(align == 1 && x >= 28 && x <= 117 && y >= 15 && y <= 38);
+        ++camera_labels;
+        return 0;
+    }
     if (tk_chord_view_track() == selected_track) {
         char *text = NULL;
         size_t size = 0;
@@ -423,7 +435,7 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
         unsigned column = (unsigned)(x - 33) / 26u;
         char *text = NULL;
         size_t size = 0;
-        if ((x == 97 || x == 121) && y == 43)
+        if (((x == 97 || x == 121) && y == 43) || (x == 69 && y == 46))
             text = chords_name, size = sizeof chords_name;
         else if (x == 97 && y == 35)
             text = chords_step, size = sizeof chords_step;
@@ -636,6 +648,7 @@ bool tk_trig_progression_memory(uint8_t track, uint8_t slot, TkChordMemory *out)
 }
 
 static int preview_step = -1;
+static int preview_time;
 
 void tk_notes_stop_audition(void)
 {
@@ -705,6 +718,8 @@ int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount)
         return pattern_length;
     if (edit == TK_PROG_PREVIEW_STEP)
         return preview_step;
+    if (edit == TK_PROG_PREVIEW_TIME)
+        return preview_time;
     last_edit = edit;
     last_amount = amount;
     if (edit != TK_PROG_NUDGE)
@@ -1273,6 +1288,58 @@ static void progression_audition_keeps_the_editor_in_place(void)
     assert(preview_step == -1 && changes == before);
 }
 
+static void net_camera_tracks_the_audition(void)
+{
+    clear_anchors();
+    camera_only = true;
+    /* Every inversion of the camera direction must stay inside its pane.
+     * Include sharp note labels and both orientations of all three folds. */
+    for (int a = -1; a <= 1; a += 2)
+        for (int b = -1; b <= 1; b += 2)
+            for (int i = 0; i < 12; ++i) {
+                TkNetCamera camera = tk_net_camera((TkNetTriangle){1, a}, (TkNetTriangle){i, b});
+                for (unsigned f = 0; f < 16; ++f) {
+                    if (!camera.motion && f)
+                        break;
+                    camera.frame = f;
+                    camera_labels = 0;
+                    tk_prog_camera_draw(&camera, bitmap, NULL);
+                    if (camera.motion == TK_NET_ZOOM && f == 8)
+                        assert(!camera_labels);
+                    if (!f)
+                        assert(camera_labels >= 3);
+                }
+            }
+    camera_only = false;
+    anchors[0] = (TkPatternChord){.root = 0, .voicing = {3, {0, 4, 7}}};
+    anchors[4] = (TkPatternChord){.root = 6, .voicing = {3, {0, 3, 7}}};
+    anchors[8] = (TkPatternChord){.root = 2, .voicing = {3, {0, 5, 7}}};
+    anchors[12] = (TkPatternChord){.root = 9, .voicing = {3, {0, 3, 7}}};
+    open_net();
+    preview_time = (125 << 16) | 125;
+    assert(key(41, 3) && key(41, 16));
+    preview_step = 2;
+    preview_time = (125 << 16) | 45;
+    tk_prog_view_animate();
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(chords_name, "C") && !strcmp(chords_notes, "S03"));
+    preview_step = 4;
+    tk_prog_view_poll();
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(chords_name, "F#m") && !strcmp(chords_notes, "S05"));
+    preview_step = 8;
+    tk_prog_view_animate();
+    tk_trig_draw(view, bitmap);
+    assert(!chords_name[0] && !strcmp(chords_notes, "S09/128"));
+    preview_step = 14;
+    tk_prog_view_animate();
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(chords_name, "Am") && tk_prog_view_step() == 0);
+    assert(key(12, 1) && key(12, 16));
+    preview_time = 0;
+    clear_anchors();
+}
+
 static void net_moves_preview_and_record_whole_chords(void)
 {
     clear_anchors();
@@ -1791,6 +1858,7 @@ int main(void)
     progression_list_and_whole_edits();
     progression_page_has_the_stock_cells();
     progression_audition_keeps_the_editor_in_place();
+    net_camera_tracks_the_audition();
     net_moves_preview_and_record_whole_chords();
     net_folds_follow_the_last_pad();
     net_step_and_legend_fit_both_views();

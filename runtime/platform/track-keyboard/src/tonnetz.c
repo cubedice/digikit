@@ -42,6 +42,62 @@ uint8_t tk_net_pad_root(uint8_t root, bool minor, uint8_t move)
     return (uint8_t)((root + 12 + (minor ? -delta : delta)) % 12);
 }
 
+TkNetTriangle tk_net_triangle(uint8_t root, const TkChordMemory *voicing)
+{
+    TkRecipe recipe = tk_memory_recipe(voicing);
+    unsigned mask = tk_recipe_classes(&recipe);
+    unsigned base = 1u | (1u << 7);
+    unsigned triad = mask & (base | (1u << 3) | (1u << 4));
+    return (TkNetTriangle){root, triad == (base | (1u << 4))   ? 1
+                                 : triad == (base | (1u << 3)) ? -1
+                                                               : 0};
+}
+
+TkNetCamera tk_net_camera(TkNetTriangle from, TkNetTriangle to)
+{
+    TkNetCamera camera = {.from = from, .to = to};
+    if (!from.dir || !to.dir)
+        return camera;
+    /* A fifth moves (2,0), a major third (1,1). For interval n this
+     * gives 7x + y = 2n modulo 24. Choose the closest copy on each row,
+     * then compare the two triangle centres on an equilateral lattice.
+     * Rows beyond +/-3 cannot beat the worst nearest distance (52). */
+    int n = (to.root + 12 - from.root) % 12;
+    int best = 1000;
+    static const int8_t rows[] = {0, 1, -1, 2, -2, 3, -3};
+    for (unsigned i = 0; i < sizeof rows; ++i) {
+        int y = rows[i], x = (14 * n - 7 * y + 132) % 24 - 12;
+        int height = 3 * y + to.dir - from.dir;
+        int score = 3 * x * x + height * height;
+        if (score < best) {
+            camera.dx = (int8_t)x;
+            camera.dy = (int8_t)y;
+            best = score;
+        }
+    }
+    camera.motion = best == 0    ? TK_NET_STILL
+                    : best == 4  ? TK_NET_FOLD
+                    : best == 12 ? TK_NET_PAN
+                                 : TK_NET_ZOOM;
+    return camera;
+}
+
+/* Sample the final part of the sounding chord. Keep at least a third
+ * of short chords still, and never rewind the camera on a tempo cut. */
+bool tk_net_camera_advance(TkNetCamera *camera, unsigned duration_ms, unsigned remaining_ms)
+{
+    unsigned window = camera->motion == TK_NET_ZOOM ? 360u : 210u;
+    if (window > duration_ms * 2 / 3)
+        window = duration_ms * 2 / 3;
+    if (!camera->motion || window < 50 || remaining_ms >= window)
+        return false;
+    unsigned frame = (window - remaining_ms) * 16 / window;
+    if (frame <= camera->frame)
+        return false;
+    camera->frame = (uint8_t)frame;
+    return true;
+}
+
 /* Use the established pairs first, including maj7 ↔ m7.
  * For a 6, dominant 7 or 9, move just the third in its original register.
  * A voicing without a clear third or with an altered fifth gets a triad

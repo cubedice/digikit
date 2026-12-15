@@ -49,11 +49,14 @@ static void stopped_sequence_audition(void)
     assert(tk_trig_progression_now() == -1 && !events->count);
     tk_service_tick(249999, 120 * 120);
     assert(!events->count && tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) == 1);
+    assert(tk_trig_progression_edit(TK_PROG_PREVIEW_TIME, 0, 0) == (125 << 16 | 1));
     tk_service_tick(1, 120 * 120);
+    assert(tk_trig_progression_edit(TK_PROG_PREVIEW_TIME, 0, 0) == (125 << 16 | 125));
     assert(sounding(events, notes) == 3 && !memcmp(notes, (uint8_t[]){60, 64, 67}, 3));
     /* The ordinary one-chord gate has expired. The sequence sustains and
      * follows a tempo change without retriggering between changes. */
     tk_service_tick(500000, 60 * 120);
+    assert(tk_trig_progression_edit(TK_PROG_PREVIEW_TIME, 0, 0) == (250 << 16 | 250));
     assert(events->count == 3 && tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) == 4);
     tk_service_tick(250000, 120 * 120);
     assert(sounding(events, notes) == 3 && !memcmp(notes, (uint8_t[]){69, 72, 76}, 3));
@@ -64,6 +67,7 @@ static void stopped_sequence_audition(void)
     assert(tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) == 127);
     tk_service_tick(1, 120 * 120);
     assert(!sounding(events, notes) && tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) == -1);
+    assert(tk_trig_progression_edit(TK_PROG_PREVIEW_TIME, 0, 0) == -1);
     assert(tk_trig_progression_audition(TK_AUDITION_SEQUENCE, 60, NULL));
     unsigned before = events->count;
     tk_service_tick(1000000, 120 * 120);

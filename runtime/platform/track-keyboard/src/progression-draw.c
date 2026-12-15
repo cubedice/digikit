@@ -306,8 +306,11 @@ static void draw_net(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uin
 static void draw_preview(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
 {
     int step = page->preview.step, length = page->preview.length;
-    dk_fw_text_draw_box(bitmap, font, 25, 46, 0, 0, 0, "S%02d/%02d", step + 1, length);
-    dk_fw_text_draw_box(bitmap, font, 121, 46, 2, 0, 0, "A STOP");
+    bool net = page->input != PROG_LEARN && page->preview.camera.from.dir;
+    if (!net) {
+        dk_fw_text_draw_box(bitmap, font, 25, 46, 0, 0, 0, "S%02d/%02d", step + 1, length);
+        dk_fw_text_draw_box(bitmap, font, 121, 46, 2, 0, 0, "A STOP");
+    }
     /* A proportional ruler. The ticks are chord changes, not grid lines. */
     dk_fw_draw_fill_rect(bitmap, 25, 7, 120, 7, 1);
     int change = -1;
@@ -332,6 +335,22 @@ static void draw_preview(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
     }
     char name[12];
     tk_prog_chord_name(name, &chord);
+    if (net) {
+        /* Keep the chord title still while the map moves beneath it. */
+        dk_fw_text_draw_box(bitmap, font, 25, 46, 0, 0, 0, "S%02d", step + 1);
+        dk_fw_text_draw_box(bitmap, font, 69, 46, 1, 0, 0, "%s%s", name, edited ? "*" : "");
+        unsigned width = 0;
+        while (name[width])
+            ++width;
+        if (width + edited <= 8)
+            dk_fw_text_draw_box(bitmap, font, 121, 46, 2, 0, 0, "A STOP");
+        else {
+            dk_fw_text_draw_box(bitmap, font, 112, 46, 2, 0, 0, "A");
+            dk_fw_draw_fill_rect(bitmap, 116, 46, 120, 50, 1);
+        }
+        tk_prog_camera_draw(&page->preview.camera, bitmap, font);
+        return;
+    }
     uint16_t keys = 0;
     for (unsigned i = 0; i < chord.voicing.count; ++i)
         keys |= 1u << ((chord.root + chord.voicing.intervals[i] + 132) % 12);

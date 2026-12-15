@@ -23,11 +23,13 @@ typedef struct {
     TkNetConfig net;
     TkPatternChord home;
     TkNetPads pads;
-    /* Stopped playback has its own cursor. Keep only the timeline marks,
-     * including room for a draft between all sixteen saved changes. */
+    /* The camera follows the same changes as the audio, including room
+     * for a draft between all sixteen saved changes. */
     struct {
-        uint8_t length, step, count;
+        uint8_t length, step, count, started;
         uint8_t marks[TK_PATTERN_CHORDS + 1];
+        TkNetTriangle triangles[TK_PATTERN_CHORDS + 1];
+        TkNetCamera camera;
     } preview;
 } TkProgPage;
 
@@ -57,6 +59,7 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
 /* Only neighbouring triads with a shared edge can animate. */
 bool tk_prog_has_triangle(const TkProgPage *page);
 void tk_prog_triangle(const TkProgPage *page, uint8_t *bitmap, uint8_t *font);
+void tk_prog_camera_draw(const TkNetCamera *camera, uint8_t *bitmap, uint8_t *font);
 /* The light of a TRIG or PAGE key of the shown page. */
 int tk_prog_led(const TkProgPage *page, uint32_t logical);
 /* The name of a chord and a tag that changes with it. */

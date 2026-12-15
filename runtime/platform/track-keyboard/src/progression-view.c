@@ -262,6 +262,36 @@ static bool update_move(void)
     return true;
 }
 
+/* The timeline only advances. A late refresh jumps straight to the current
+ * chord, even when several changes have passed since the last frame. */
+static bool preview_camera(void)
+{
+    if (progression.input == PROG_LEARN)
+        return false;
+    TkNetCamera *camera = &progression.preview.camera;
+    unsigned started = progression.preview.started;
+    unsigned count = progression.preview.count;
+    const uint8_t *marks = progression.preview.marks;
+    const TkNetTriangle *triangles = progression.preview.triangles;
+    while (started < count && marks[started] <= progression.preview.step)
+        ++started;
+    if (started != progression.preview.started) {
+        progression.preview.started = (uint8_t)started;
+        TkNetTriangle to = started < count ? triangles[started] : (TkNetTriangle){0};
+        *camera = tk_net_camera(triangles[started - 1], to);
+    }
+    if (!camera->motion)
+        return false;
+    int timing = tk_trig_progression_edit(TK_PROG_PREVIEW_TIME, 0, 0);
+    if (timing <= 0)
+        return false;
+    unsigned step_ms = (unsigned)timing >> 16;
+    unsigned duration = (marks[started] - marks[started - 1]) * step_ms;
+    unsigned remaining =
+        (marks[started] - progression.preview.step - 1) * step_ms + (timing & 0xffffu);
+    return tk_net_camera_advance(camera, duration, remaining);
+}
+
 /* The service drives the notes. A skipped OLED frame cannot delay a change. */
 static bool preview_frame(void)
 {
@@ -272,10 +302,12 @@ static bool preview_frame(void)
         stop_preview();
     else if (step < 0 || step >= progression.preview.length)
         progression.preview.length = 0;
-    else if (step == progression.preview.step)
-        return true;
-    else
+    else {
+        bool moved = step != progression.preview.step;
         progression.preview.step = (uint8_t)step;
+        if (!preview_camera() && !moved)
+            return true;
+    }
     progression_redraw();
     return true;
 }
@@ -353,9 +385,15 @@ static void preview_sequence(void)
             break;
         uint8_t root;
         TkChordMemory voicing;
-        if ((use_edit && step == edit.step) ||
-            tk_trig_progression_read((uint8_t)step, true, &root, &voicing))
-            progression.preview.marks[progression.preview.count++] = (uint8_t)step;
+        if (use_edit && step == edit.step) {
+            root = edit.root;
+            voicing = edit.voicing;
+        } else if (!tk_trig_progression_read((uint8_t)step, true, &root, &voicing))
+            continue;
+        unsigned i = progression.preview.count++;
+        progression.preview.marks[i] = (uint8_t)step;
+        if (progression.input != PROG_LEARN)
+            progression.preview.triangles[i] = tk_net_triangle(root, &voicing);
     }
     if (!progression.preview.count) {
         notice("NO CHORDS");
@@ -371,6 +409,9 @@ static void preview_sequence(void)
     progression.focus = 0;
     progression.preview.length = (uint8_t)length;
     progression.preview.step = 0;
+    progression.preview.started = 0;
+    progression.preview.camera = (TkNetCamera){0};
+    preview_camera();
 }
 
 /* A recalled memory and a played pad each give one complete chord. */
