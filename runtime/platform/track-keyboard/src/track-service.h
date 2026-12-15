@@ -219,6 +219,9 @@ int tk_trig_arp_pitch(uint8_t track, uint32_t *token);
 uint16_t tk_trig_pitch_display(uint8_t track, uint16_t *held);
 uint8_t tk_trig_held_pitches(uint8_t track, uint8_t pitches[TK_NOTES]);
 bool tk_trig_display(uint8_t track, TkParams *out);
+/* Current note count, or -1 outside LEARN. Only the painter needs a copy. */
+int tk_trig_learn_read(uint8_t track, TkNotesDraft *out);
+void tk_trig_learn_finish(uint8_t track, bool save);
 bool tk_trig_performance(uint8_t track, TkPerformance *p, bool write);
 bool tk_trig_build_display(uint8_t track, TkBuild *build, int *root, TkRecipe *voiced);
 bool tk_trig_build_edit(uint8_t track, TkBuild *out);

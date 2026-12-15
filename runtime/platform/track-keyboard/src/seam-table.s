@@ -6,7 +6,7 @@
     .globl tk_image
 tk_image:
     .long 0x544b5331
-    .long 26
+    .long 27
     .long 146
     .long tk_midi_init
     .long tk_midi_poll

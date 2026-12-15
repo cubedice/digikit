@@ -834,3 +834,22 @@ tk_split_advance:
     jmp (%a1)
 1:
     rts
+    .globl tk_trig_learn_read
+tk_trig_learn_read:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 340(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #-1,%d0
+    rts
+    .globl tk_trig_learn_finish
+tk_trig_learn_finish:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 344(%a1),%a1
+    jmp (%a1)
+1:
+    rts

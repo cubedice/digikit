@@ -110,6 +110,15 @@ uint16_t tk_runtime_learn_mask(void)
     return draft.open && draft.learn && draft.track < TK_TRACKS ? (uint16_t)(1u << draft.track) : 0;
 }
 
+int tk_trig_learn_read(uint8_t track, TkNotesDraft *out)
+{
+    if (!draft.open || !draft.learn || draft.track != track)
+        return -1;
+    if (out)
+        *out = draft;
+    return draft.recipe.count;
+}
+
 void tk_runtime_midi_busy(void)
 {
     static uint32_t last_notice;
@@ -122,7 +131,7 @@ void tk_runtime_midi_busy(void)
 
 bool tk_runtime_learn_note(uint8_t track, uint8_t pitch, uint8_t velocity)
 {
-    if (!draft.open || !draft.learn || draft.track != track)
+    if (tk_trig_learn_read(track, NULL) < 0)
         return false;
     if (!tk_notes_append(&draft, pitch, velocity))
         dk_ui_toast(dk_ui_core_handle(), "NOTES FULL");
@@ -658,10 +667,28 @@ static void notes_apply(void *unused, int32_t value)
         dk_ui_toast(dk_ui_core_handle(), "STEP UNAVAILABLE");
         return;
     }
+    if (!draft.recipe.count && !draft.clear) {
+        dk_ui_toast(dk_ui_core_handle(), "PLAY NOTES FIRST");
+        return;
+    }
     if (tk_notes_commit(&draft))
         dk_ui_menu_close(notes_menu);
     else
-        dk_ui_toast(dk_ui_core_handle(), "PLAY NOTES FIRST");
+        dk_ui_toast(dk_ui_core_handle(), "CANNOT SAVE NOTES");
+}
+
+void tk_trig_learn_finish(uint8_t track, bool save)
+{
+    if (tk_trig_learn_read(track, NULL) < 0)
+        return;
+    if (save) {
+        /* Take the last routed note even if YES arrived in the same UI pass. */
+        tk_midi_poll();
+        if (tk_trig_learn_read(track, NULL) >= 0)
+            notes_apply(NULL, 0);
+    } else
+        draft.open = false;
+    tk_midi_poll();
 }
 
 static void notes_learn(void *unused, int32_t value)
@@ -672,7 +699,6 @@ static void notes_learn(void *unused, int32_t value)
     tk_notes_learn(&draft);
     tk_midi_poll();
     dk_ui_menu_close(notes_menu);
-    dk_ui_toast(dk_ui_core_handle(), "PLAY KEYS. CLICK CHRD TO SAVE");
 }
 
 static int32_t notes_back(void *unused)

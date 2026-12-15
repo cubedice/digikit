@@ -69,9 +69,17 @@ play their own.
 MIDI tracks show their configured channel, output routes and transmit
 budgets. CANOPY shows its internal voice limit.
 
-In PLAY or USER, press CHRD to open NOTES. Choose LEARN, play notes from the panel or an
-external keyboard, then click CHRD again and choose APPLY USER. Open a
-note row to edit its interval or velocity. Use RIGHT to insert, move or remove
+In PLAY or USER, press **CHRD** (H on ARP, B on KEYS) and choose **LEARN**.
+Play up to 16 notes on the DTII in KEYBOARD mode or on a routed MIDI keyboard.
+The grid fills from left to right in the order you play, including repeated
+notes. The latest note is highlighted and the underline marks the next slot.
+The header shows the track, step when applicable, and note count.
+
+Press **YES** to save this USER phrase or **NO** to discard it. The first
+note sets the reference pitch. The phrase keeps the intervals and velocities
+you played. To edit before saving, click **CHRD** again. Open a
+note row to edit its interval or velocity, then choose APPLY USER.
+Use RIGHT to insert, move or remove
 an entry, choose a reference note, clear the recipe or configure a silent
 chord selector for a track. The APPLY row identifies the track and step
 when editing a step recipe. In grid recording,

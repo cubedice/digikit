@@ -8,7 +8,7 @@
 # firmware runs stock: no ARP or KEYS page, no track keyboard, the stock step edits, MIDI routes and sequencer records.
 # Changing the order or the count changes the layout: bump `version`.
 # Match the shared CpPreset Sound and track-keyboard layout.
-version = 26
+version = 27
 
 [output]
 service_file = "services/track-keyboard.dks"
@@ -119,6 +119,8 @@ entries = [
     ["tk_split_grid", "zero"],
     ["tk_split_native", "zero"],
     ["tk_split_advance", "rts"],
+    ["tk_trig_learn_read", "minus1"],
+    ["tk_trig_learn_finish", "rts"],
 ]
 
 # The image table `tk_image` of core/track-keyboard (its [[info]]): what the service takes from the image. The service copies it at

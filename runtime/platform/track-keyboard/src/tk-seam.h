@@ -6,7 +6,7 @@
 #define DK_TRACK_KEYBOARD_SEAM_H
 #include <stdint.h>
 #define TK_SEAM_MAGIC 0x544b5331u
-#define TK_SEAM_VERSION 26u
+#define TK_SEAM_VERSION 27u
 #define TK_SEAM_WORDS 146u
 #define TKX_tk_midi_init 3u
 #define TKX_tk_midi_poll 4u

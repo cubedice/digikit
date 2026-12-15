@@ -341,15 +341,48 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
         message: 'paired native release after keyboard release',
       });
       expect(await held()).toBe(0);
-      await tap(48); // Encoder H, CHRD on ARP.
-      await tap('DOWN');
-      await tap('YES'); // LEARN closes the list so the panel can play.
+      const learn = async () => {
+        await tap(48); // Encoder H, CHRD on ARP.
+        await tap('DOWN');
+        await tap('YES'); // Release of the menu selection must leave LEARN open.
+      };
+      const lastNote = (frame: Buffer, index: number) => {
+        const x = 24 + 25 * (index % 4);
+        const y = 22 + 9 * Math.floor(index / 4);
+        return crop(frame, x, y, x + 22, y + 6).reduce((a, b) => a + b, 0) > 95;
+      };
+      const track = await session.client.memPeek(sym('pattern_slots'));
+      if (!track) throw new Error('Missing A01 track settings');
+      // T1's TkParams.chord is byte 8. Its USER recipe follows the 16-byte TkParams.
+      const recipe = async () => Buffer.from(await read(track + 8, 41));
+      const beforeLearn = await recipe();
+      await learn();
+      const pads = [9, 11, 13, 11];
+      for (const [index, pad] of pads.entries()) {
+        await tap('TRIG ' + pad);
+        const preview = await waitFrame('LEARN highlights note ' + (index + 1), (f) => lastNote(f, index));
+        if (index) expect(lastNote(preview, index - 1), 'previous pitch loses focus').toBe(false);
+        if (index === pads.length - 1) await capture('track-learn', preview);
+      }
+      expect(await recipe(), 'preview leaves the stored notes untouched').toEqual(beforeLearn);
+      await tap('YES');
+      const saved = await recipe();
+      expect(saved[0], 'YES selects USER directly').toBe(11);
+      expect(saved[8], 'all four notes were saved').toBe(4);
+      expect(saved[15], 'a repeated pitch keeps its position').toBe(saved[11]);
+      await learn();
+      await tap('TRIG 12');
+      await waitFrame('a new LEARN begins at the first note', (f) => lastNote(f, 0) && !lastNote(f, 3));
+      await tap('NO');
+      expect(await recipe(), 'NO preserves the saved USER phrase').toEqual(saved);
+      await learn();
       await tap('TRIG 9');
       await tap('TRIG 11');
-      await tap('TRIG 13');
-      await tap(48);
-      await capture('track-notes');
-      await tap('YES'); // Apply USER and return to ARP.
+      const draft = await waitFrame('second draft is ready for detail edits', (f) => lastNote(f, 1));
+      await tap(48); // CHRD still opens the detailed list before saving.
+      await capture('track-notes', await waitRedraw('CHRD opens NOTES from the preview', draft));
+      await tap('YES');
+      expect((await recipe())[8], 'the detailed list applies the previewed draft').toBe(2);
       await tap('KEYBOARD');
       await tap(1);
       await capture('track-keys');

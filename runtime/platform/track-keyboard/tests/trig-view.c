@@ -5,6 +5,7 @@
 #include "../src/tonnetz.h"
 #include "../src/track-native.h"
 #include "../src/track-service.h"
+#include "../src/trig-view.h"
 #include "dk_fw_draw.h"
 #include "dk_fw_input.h"
 #include "dk_fw_mem.h"
@@ -59,6 +60,12 @@ static char last_toast[32];
 static uint8_t selected_track;
 static bool panel_open, pattern_down, track_down, split_requested;
 static char split_title[24], split_page[8];
+static TkNotesDraft learning;
+static bool learn_saved;
+static struct {
+    char header[24], count[8], prompt[24], footer[24], notes[TK_NOTES][8];
+    unsigned latest, next, ticks;
+} learn_screen;
 bool tk_pattern_page_pending;
 
 bool tk_pattern_page_shortcut(void)
@@ -309,6 +316,7 @@ void tk_trig_stock_draw(uint8_t *p, uint8_t *b)
     memset(neighbours, 0, sizeof neighbours);
     memset(pad_labels, 0, sizeof pad_labels);
     memset(vertices, 0, sizeof vertices);
+    memset(&learn_screen, 0, sizeof learn_screen);
     chords_keys = 0;
     chords_octave = false;
 }
@@ -349,9 +357,25 @@ uint8_t *dk_fw_view_brain_view_manager(uint8_t *brain)
     return manager;
 }
 
+static unsigned learn_cell(int x, int y)
+{
+    assert(x >= 35 && x <= 110 && (x - 35) % 25 == 0);
+    assert(y >= 9 && y <= 36 && (36 - y) % 9 == 0);
+    return 4 * ((36 - y) / 9) + (x - 35) / 25;
+}
+
 void dk_fw_draw_fill_rect(uint8_t *b, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t color)
 {
     assert(b == bitmap && x0 >= 23 && y0 >= 0 && x1 <= 122 && y1 <= 52);
+    if (learning.open && color) {
+        if (color == -1)
+            learn_screen.latest |= 1u << learn_cell((x0 + x1) / 2, y0 + 1);
+        else if (x1 - x0 > 1)
+            learn_screen.next |= 1u << learn_cell((x0 + x1) / 2, y0);
+        else
+            learn_screen.ticks |= 1u << learn_cell(x1, y0 - 2);
+        return;
+    }
     if (camera_only) {
         assert(x0 <= x1 && y0 <= y1 && y0 >= 14 && y1 <= 43);
         for (int y = y0; y <= y1; ++y)
@@ -417,6 +441,25 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
     }
     bool pattern_step = panel_open && x == 10 && y == 47 && align == 1;
     assert(b == bitmap && (x >= 23 || pattern_step) && y >= 0 && x < 122 && y <= 52);
+    if (learning.open) {
+        va_list args;
+        va_start(args, fmt);
+        if (y == 46 && x == 24)
+            vsnprintf(learn_screen.header, sizeof learn_screen.header, fmt, args);
+        else if (y == 46 && x == 121)
+            vsnprintf(learn_screen.count, sizeof learn_screen.count, fmt, args);
+        else if (y == 23)
+            vsnprintf(learn_screen.prompt, sizeof learn_screen.prompt, fmt, args);
+        else if (y == 0)
+            vsnprintf(learn_screen.footer, sizeof learn_screen.footer, fmt, args);
+        else {
+            assert(align == 1);
+            unsigned i = learn_cell(x, y);
+            vsnprintf(learn_screen.notes[i], sizeof learn_screen.notes[i], fmt, args);
+        }
+        va_end(args);
+        return 0;
+    }
     if (camera_only) {
         assert(align == 1 && x >= 28 && x <= 117 && y >= 15 && y <= 38);
         ++camera_labels;
@@ -628,6 +671,22 @@ bool tk_trig_open_notes(uint8_t track, int step)
     return true;
 }
 
+int tk_trig_learn_read(uint8_t track, TkNotesDraft *out)
+{
+    if (!learning.open || !learning.learn || learning.track != track)
+        return -1;
+    if (out)
+        *out = learning;
+    return learning.recipe.count;
+}
+
+void tk_trig_learn_finish(uint8_t track, bool save)
+{
+    assert(tk_trig_learn_read(track, NULL) >= 0);
+    learn_saved = save;
+    learning.open = false;
+}
+
 static unsigned next_anchor(void)
 {
     unsigned next = (playing_now & 0xff) + 1;
@@ -830,6 +889,63 @@ static void note_driven_keyboard_redraw(void)
     held_pitches = 0;
     tk_trig_refresh_keys();
     assert(invalidations == before + 4);
+}
+
+static void learn_previews_each_note_until_confirmed(void)
+{
+    write(view, PAGE_INDEX, ARP_PAGE);
+    learning = (TkNotesDraft){.open = true, .learn = true, .first_pitch = 60};
+    assert(key(KEY_YES, 16) && learning.open); /* Release from choosing LEARN. */
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(learn_screen.header, "LEARN T01") && !strcmp(learn_screen.count, "0/16"));
+    assert(!strcmp(learn_screen.prompt, "PLAY KEYS OR MIDI"));
+    assert(!strcmp(learn_screen.footer, "NO CANCEL"));
+    /* The idle preview may not starve a pending PTN+KB shortcut. */
+    tk_pattern_page_pending = true;
+    tk_trig_refresh_keys();
+    assert(panel_open && !tk_pattern_page_pending);
+    tk_prog_view_dismiss();
+    assert(!panel_open && learning.open);
+
+    unsigned writes = track_writes, keys = stock_keys;
+    for (unsigned i = 1; i <= 8; ++i)
+        assert(turn(i, 8));
+    assert(track_writes == writes);
+    assert(!key(18, 1) && !key(18, 16)); /* KEYBOARD and TRIG 1 still reach stock. */
+    assert(!key(25, 1) && !key(25, 16) && stock_keys == keys + 4);
+
+    static const int8_t intervals[] = {0, 0, -59, 67, -12, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+    static const char *const names[] = {"C4",  "C4", "C#-1", "G9",  "C3", "B3",  "C#4", "D4",
+                                        "D#4", "E4", "F4",   "F#4", "G4", "G#4", "A4",  "A#4"};
+    for (unsigned i = 0; i < TK_NOTES; ++i) {
+        unsigned before = invalidations;
+        learning.recipe.notes[i] = (TkRecipeNote){intervals[i], 100};
+        ++learning.recipe.count;
+        tk_trig_refresh_keys();
+        tk_trig_refresh_keys();
+        assert(invalidations == before + 1); /* Even a repeated pitch adds a cell. */
+        tk_trig_draw(view, bitmap);
+        for (unsigned j = 0; j < TK_NOTES; ++j)
+            assert(!strcmp(learn_screen.notes[j], j <= i ? names[j] : ""));
+        assert(learn_screen.latest == (1u << i));
+        /* One underline, then a tick on each remaining empty cell. */
+        assert(learn_screen.next == ((2u << i) & 0xffffu));
+        assert(learn_screen.ticks == ((0xfffcu << i) & 0xffffu));
+    }
+    assert(!strcmp(learn_screen.count, "16/16") && !learn_screen.prompt[0]);
+    assert(!strcmp(learn_screen.footer, "YES SAVE  NO CANCEL"));
+    assert(key(KEY_YES, 1) && learning.open);
+    assert(key(KEY_YES, 16) && !learning.open && learn_saved);
+
+    write(view, PAGE_INDEX, KEYS_PAGE);
+    learning.open = learning.step_scope = true;
+    learning.step = 127;
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(learn_screen.header, "LEARN T01 S128"));
+    assert(key(KEY_NO, 1) && learning.open);
+    assert(key(KEY_NO, 16) && !learning.open && !learn_saved);
+    tk_trig_draw(view, bitmap);
+    assert(keyboard_drawn);
 }
 
 static void build_controls_follow_the_trig_view(void)
@@ -2065,6 +2181,7 @@ int main(void)
     tk_trig_notes_title(title, 0, 0, -1);
     assert(!strcmp(title, "T01 S1 NOTES --"));
     note_driven_keyboard_redraw();
+    learn_previews_each_note_until_confirmed();
     keyboard_and_builder_show_the_playing_chord();
     build_controls_follow_the_trig_view();
     memory_captions_and_edits();

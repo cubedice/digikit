@@ -91,6 +91,8 @@ tk_vec_table:
     .long tk_split_grid
     .long tk_split_native
     .long tk_split_advance
+    .long tk_trig_learn_read
+    .long tk_trig_learn_finish
     .text
     .even
     .globl tk_midi_init

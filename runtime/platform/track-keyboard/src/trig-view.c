@@ -160,6 +160,7 @@ static bool click_modified;
 static uint8_t owned_clicks;
 static uint8_t keys_track = TK_TRACKS;
 static uint32_t keys_pitches;
+static uint8_t learn_track = TK_TRACKS, learn_page, learn_count, learn_key;
 static uint8_t chord_track = TK_TRACKS, chord_page, chord_exit_key;
 static uint32_t chord_frame;
 static uint8_t chord_cached_type = TK_BUILD_MAJ, chord_cached_key = UINT8_MAX;
@@ -886,6 +887,40 @@ static void draw_chord(uint8_t *bitmap, uint8_t *font, uint8_t track)
     chord_frame = chord_display_key(build, root, &voiced, playing);
 }
 
+/* Keep the stock track, level and page frame. The four rows follow admission
+ * order, including repeated pitches. Each cell fits the longest name (C#-1). */
+static void draw_learn(uint8_t *bitmap, uint8_t *font, const TkNotesDraft *draft)
+{
+    unsigned count = draft->recipe.count;
+    char scope[10];
+    char *end = track_label(scope, draft->track);
+    if (draft->step_scope) {
+        *end++ = ' ';
+        *end++ = 'S';
+        end = tk_trig_decimal(end, (unsigned)draft->step + 1u);
+    }
+    *end = 0;
+    dk_fw_text_draw_box(bitmap, font, 24, 46, 0, 0, 0, "LEARN %s", scope);
+    dk_fw_text_draw_box(bitmap, font, 121, 46, 2, 0, 0, "%d/16", (int)count);
+    if (!count)
+        dk_fw_text_draw_box(bitmap, font, 73, 23, 1, 0, 0, "PLAY KEYS OR MIDI");
+    else
+        for (unsigned i = 0; i < TK_NOTES; ++i) {
+            int x = 35 + 25 * (int)(i % 4u), y = 36 - 9 * (int)(i / 4u);
+            if (i < count) {
+                char name[5];
+                *tk_trig_pitch_name(name, draft->first_pitch + draft->recipe.notes[i].interval) = 0;
+                dk_fw_text_draw_box(bitmap, font, x, y, 1, 0, 0, "%s", name);
+                if (i + 1u == count)
+                    dk_fw_draw_fill_rect(bitmap, x - 11, y - 1, x + 11, y + 5, -1);
+            } else if (i == count)
+                dk_fw_draw_fill_rect(bitmap, x - 5, y, x + 5, y, 1);
+            else
+                dk_fw_draw_fill_rect(bitmap, x - 1, y + 2, x, y + 2, 1);
+        }
+    dk_fw_text_draw_box(bitmap, font, 73, 0, 1, 0, 0, count ? "YES SAVE  NO CANCEL" : "NO CANCEL");
+}
+
 void tk_trig_draw(uint8_t *view, uint8_t *bitmap)
 {
     uint8_t track = current_track(view);
@@ -893,6 +928,7 @@ void tk_trig_draw(uint8_t *view, uint8_t *bitmap)
     uint32_t page = word(view, PAGE_INDEX);
     tk_trig_stock_draw(view, bitmap);
     keys_track = TK_TRACKS;
+    learn_track = TK_TRACKS;
     if (chord_track < TK_TRACKS && (!active || chord_track != track || chord_page != page))
         tk_chord_view_close();
     bool chords = tk_prog_view_shown(track, page, active);
@@ -901,6 +937,14 @@ void tk_trig_draw(uint8_t *view, uint8_t *bitmap)
         return;
     uint8_t *font = (uint8_t *)(uintptr_t)tk_trig_label_font;
     dk_fw_draw_fill_rect(bitmap, 23, 0, 122, 52, 0);
+    TkNotesDraft learning;
+    if (tk_trig_learn_read(track, &learning) >= 0) {
+        learn_track = track;
+        learn_page = (uint8_t)page;
+        learn_count = learning.recipe.count;
+        draw_learn(bitmap, font, &learning);
+        return;
+    }
     if (performance) {
         tk_perform_draw(bitmap, font);
         return;
@@ -1007,6 +1051,20 @@ void tk_trig_refresh_keys(void)
             tk_prog_view_poll();
         else
             tk_prog_view_animate();
+        return;
+    }
+    if (learn_track < TK_TRACKS) {
+        /* LEARN only appends. Redraw once per batch of notes, never on release. */
+        int count = tk_trig_learn_read(learn_track, NULL);
+        if (count == learn_count)
+            return;
+        uint8_t *view = tk_trig_visible(learn_track, learn_page);
+        if (view)
+            dk_fw_view_invalidate(view);
+        if (count >= 0 && view)
+            learn_count = (uint8_t)count;
+        else
+            learn_track = TK_TRACKS;
         return;
     }
     if (chord_track < TK_TRACKS) {
@@ -1159,6 +1217,25 @@ uint8_t tk_trig_key(uint8_t *view, uint8_t *event)
     bool active = update_pages(view, track);
     uint32_t page = word(view, PAGE_INDEX), key = word(event, EVENT_NUMBER);
     uint32_t flags = word(event, EVENT_VALUE);
+    if (active && (page == ARP_PAGE || page == KEYS_PAGE) && tk_trig_learn_read(track, NULL) >= 0) {
+        bool encoder = key >= FIRST_ENCODER_KEY && key < FIRST_ENCODER_KEY + 8;
+        if (key == KEY_YES || key == KEY_NO || encoder) {
+            /* The YES release which selected LEARN must never confirm it. */
+            if (flags & 1u) {
+                if (!(flags & 8u))
+                    learn_key = flags & 2u ? 0 : (uint8_t)key;
+            } else if (learn_key == key) {
+                learn_key = 0;
+                if (!encoder)
+                    tk_trig_learn_finish(track, key == KEY_YES);
+                else if (key == FIRST_ENCODER_KEY + (page == ARP_PAGE ? 7 : 1) &&
+                         tk_trig_open_notes)
+                    tk_trig_open_notes(track, -1);
+                dk_fw_view_invalidate(view);
+            }
+            return 1;
+        }
+    }
     if (tk_prog_view_key(view, track, page, active, key, flags))
         return 1;
     if (tk_perform_shown(track, page, active) && tk_perform_key(view, key, flags))
@@ -1311,6 +1388,9 @@ uint8_t tk_trig_turn(uint8_t *view, uint8_t *event)
     uint8_t track = current_track(view);
     bool active = update_pages(view, track);
     uint32_t page = word(view, PAGE_INDEX), knob = word(event, EVENT_NUMBER);
+    if (active && (page == ARP_PAGE || page == KEYS_PAGE) && knob >= 1 && knob <= 8 &&
+        tk_trig_learn_read(track, NULL) >= 0)
+        return 1;
     if (tk_prog_view_turn(view, track, page, active, knob, (int32_t)word(event, EVENT_VALUE)))
         return 1;
     if (tk_perform_shown(track, page, active) && knob >= 1 && knob <= 8 &&
