@@ -389,8 +389,8 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
       expect(await drawnText(), 'KEYS control labels render below the header').toBeGreaterThan(135);
 
       const checkPage = async (stem: string, isArp: boolean, nativeColumn: Buffer, valueColumn: Buffer) => {
-        const controls = isArp ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 1, 2, 3, 6, 7];
-        // On KEYS, MAX (B) and INPT (G) are track controls. H locks CHRD on either page.
+        const controls = isArp ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 1, 2, 3, 7];
+        // On KEYS, MAX (B) is track-only and G is part of the piano. H locks CHRD on either page.
         const lockable = isArp ? controls : [0, 2, 3, 7];
         // the knobs (GATE and SWNG; STRM), whose captions show their values with TRIG held, as the stock VFAD and PTIM
         const knobs = isArp ? [2, 5] : [3];
@@ -437,6 +437,14 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
         const idle = await pixels();
         expect(trackColumn(idle), `${stem} idle track column`).toEqual(nativeColumn);
         await capture(`${stem}-idle`);
+        if (!isArp) {
+          // The white keys continue through the old G slot. Its push should leave KEYS alone.
+          const keyboard = (frame: Buffer) => crop(frame, 24, 42, 94, 63);
+          expect(cellCaption(idle, 6).includes(1), `${stem} G has no caption`).toBe(false);
+          expect(crop(idle, 76, 52, 93, 55).filter(Boolean).length).toBeGreaterThan(56);
+          await tap('PUSH G');
+          expect(keyboard(await pixels()), `${stem} G leaves the keyboard visible`).toEqual(keyboard(idle));
+        }
         await hold('PAGE TRIG', async () => {
           try {
             await pollEmulated(
@@ -552,6 +560,7 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
           });
         }
         await hold('TRIG 1', () => hold('TRIG 3', () => tap('PUSH D')));
+        if (kind === 'audio') await turn(1, -16); // Disable ARP for the chord preview below.
         await tap('PAGE TRIG');
         await checkPage(`${kind}-keys-matrix`, false, nativeColumn, valueColumn);
         await tap('RECORD');
@@ -574,6 +583,23 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
           });
         } finally {
           await capture(`${kind}-keys-matrix-return`);
+        }
+        if (kind === 'audio') {
+          // Follow the same compact H path as a PROG track on TRIG 4.
+          // Check actual native voice ownership, independently of the OLED.
+          await hold('PUSH H', () => turn(8, 20));
+          await tap('PUSH H');
+          const voice = async (on: boolean, message: string) => {
+            await pollEmulated(session, held, (n) => n === Number(on), { emulatedMs: 2500, intervalMs: 10, message });
+          };
+          await voice(false, 'opening KEYS is silent');
+          await tap('TRIG 11');
+          await voice(true, 'step 11 previews the resolved chord on the audio track');
+          await tap('KEYBOARD');
+          await voice(false, 'switching to note entry releases the step preview');
+          await hold('TRIG 3', () => voice(true, 'the D pad sounds the KEYS draft'));
+          await voice(false, 'the last key release silences the draft');
+          await tap('NO');
         }
       }
       await session.expectNoFault('shared track keyboard');

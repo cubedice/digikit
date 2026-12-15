@@ -65,6 +65,53 @@ static void split_shortcut(void)
     assert(!tk_pattern_page_pending);
 }
 
+static void test_split_links(void)
+{
+    unsigned writes = split_writes;
+    uint8_t chord = config.chord;
+    config.chord = TK_CHORD_BUILD;
+    TkPerformance before = saved_performance;
+    saved_performance = (TkPerformance){0};
+    other_performance = (TkPerformance){.lead = 1};
+    assert(tk_prog_view_led(LED_PAGE + 2) == 0x21 && tk_prog_view_led(LED_PAGE + 3) == 0x02);
+    memset(labels, 0, sizeof labels);
+    tk_split_view_draw(bitmap, NULL);
+    assert(!strcmp(split_title, "LINKS  SPL ON") && !strcmp(split_page, "< MIDI"));
+    assert(!strcmp(labels[1][0], "T07") && !strcmp(labels[1][1], "OFF"));
+    assert(!labels[0][2][0] && !labels[0][7][0]);
+    split_key(FIRST_ENCODER_KEY);
+    assert(!tk_split_learning() && !tk_prog_view_pad(2));
+    split_turn(8, 24);
+    split_turn(3, 12);
+    assert(!saved_performance.zone && !saved_performance.role);
+    split_turn(1, -64);
+    split_turn(8, 24);
+    /* Legacy LEAD can be a self route after a paste. Clear it on edit. */
+    assert(!other_performance.lead && other_performance.zone == 6);
+    split_turn(2, 4);
+    assert(other_performance.source == 2);
+    split_turn(3, 12);
+    split_turn(4, -8);
+    split_turn(5, 62);
+    split_turn(6, 4);
+    tk_split_view_draw(bitmap, NULL);
+    assert(!strcmp(labels[1][0], "T01") && !strcmp(labels[1][1], "T02"));
+    assert(!strcmp(labels[1][2], "FULL") && !strcmp(labels[1][3], "-2"));
+    assert(!strcmp(labels[1][4], "62") && !strcmp(labels[1][5], "ON"));
+    assert(!strcmp(labels[1][7], "C5") && !labels[0][6][0]);
+    split_turn(2, -4);
+    assert(!other_performance.source);
+    invalid_parent = 2;
+    split_turn(2, 4);
+    assert(other_performance.source == 3);
+    split_turn(2, -4);
+    assert(!other_performance.source);
+    invalid_parent = 0;
+    assert(split_writes == writes && selected_track == 6 && !saved_performance.source);
+    saved_performance = before;
+    config.chord = chord;
+}
+
 static void test_split_view(void)
 {
     selected_track = 15;
@@ -183,10 +230,10 @@ static void test_split_view(void)
 
     split_key(KEY_RIGHT);
     tk_split_view_draw(bitmap, NULL);
-    assert(!strcmp(split_title, "SPLIT ON") && !strcmp(split_page, "< ROWS"));
+    assert(!strcmp(split_title, "SPLIT ON") && !strcmp(split_page, "<ROWS LINKS>"));
     assert(!strcmp(split_hint[0], "SET SPLIT KEY") && !strcmp(split_hint[1], "PUSH A THEN PLAY"));
     assert(tk_prog_view_led(LED_PAGE) == 0x0a && tk_prog_view_led(LED_PAGE + 1) == 0x21);
-    assert(tk_prog_view_led(LED_PAGE + 2) == 0x02);
+    assert(tk_prog_view_led(LED_PAGE + 2) == 0x0a);
     assert(saved_split.point == 60 && !strcmp(labels[1][0], "C5") && !strcmp(labels[1][1], "ON"));
     assert(!strcmp(labels[1][4], "BOTH"));
     split_turn(1, -64);
@@ -195,7 +242,13 @@ static void test_split_view(void)
     assert(tk_split_learning() && !tk_split_learn(0) && !tk_split_learn(128));
     tk_split_view_draw(bitmap, NULL);
     assert(!strcmp(split_hint[1], "PLAY A MIDI KEY"));
-    assert(tk_prog_view_pad(16) && !tk_split_learning() && tk_prog_view_led(LED_PAGE) == 0x21);
+    assert(tk_prog_view_pad(16) && !tk_split_learning());
+    test_split_links();
+    assert(tk_prog_view_pad(16) && tk_prog_view_led(LED_PAGE) == 0x21);
+    split_key(KEY_LEFT);
+    assert(tk_prog_view_led(LED_PAGE + 2) == 0x21);
+    split_key(KEY_RIGHT);
+    assert(tk_prog_view_led(LED_PAGE) == 0x21);
     assert(tk_prog_view_pad(16) && tk_prog_view_led(LED_PAGE + 1) == 0x21);
     split_key(FIRST_ENCODER_KEY);
     assert(tk_split_learn(61) && !tk_split_learn(67) && !saved_split.point);

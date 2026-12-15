@@ -203,7 +203,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         try {
           const on = await pollEmulated(session, () => read(true), (notes) => notes.length >= want.length, {
             emulatedMs: 3000,
-            message: 'BUILD plays every pitch of ' + label,
+            message: 'plays every pitch of ' + label,
           });
           expect(on).toEqual(want);
           expect(pitches(wire, false)).toEqual([]);
@@ -212,7 +212,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         }
         const off = await pollEmulated(session, () => read(false), (notes) => notes.length >= want.length, {
           emulatedMs: 3000,
-          message: 'BUILD releases every pitch of ' + label,
+          message: 'releases every pitch of ' + label,
         });
         expect(off).toEqual(want);
       };
@@ -638,12 +638,13 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       } finally {
         await tap('KEYBOARD');
       }
-      const previewAnchor = async (step: number) => {
+      const previewAnchor = async (step: number, notes: number[]) => {
         await tap('PUSH H');
-        await tap('TRIG ' + (step + 1));
-        await tap('NO');
+        // Before KEYBOARD takes over the pads, a step tap auditions the
+        // resolved chord. Leaving the compact editor must release it.
+        await expectChord((down) => tap(down ? 'TRIG ' + (step + 1) : 'NO'), notes, 'KEYS step ' + (step + 1));
       };
-      await previewAnchor(openingAnchor);
+      await previewAnchor(openingAnchor, [60, 64, 67]);
       await tap('KEYBOARD');
       try {
         await folded(9, 60, 'selecting the C major anchor moves the same pad back to C');
@@ -651,7 +652,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       } finally {
         await tap('KEYBOARD');
       }
-      await previewAnchor(lastAnchor);
+      await previewAnchor(lastAnchor, [69, 73, 76]);
       await tap('KEYBOARD');
       try {
         await folded(9, 69, 'returning to A restores its scale');
@@ -725,15 +726,22 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       );
       await tap('KEYBOARD'); // KEYS: TRIG 1–12 are note keys, TRIG 13–16 chord types.
       await buildLeds('CHORDS', 2); // The same lights as the chord builder; MAJ for the C major in hand.
-      await tap('TRIG 3'); // D minor, the chord of its degree.
+      await expectChord((down) => edge('TRIG 3', down), [62, 65, 69], 'the KEYS draft D minor');
       await buildLeds('CHORDS after D', 1); // MIN lights for D minor.
       copyFileSync(await captureRemoteOled(session, 'progression-learn-keys'), join(linkCaptures, 'progression-learn-keys.png'));
       await tap('TRIG 14'); // MIN latches, as in the chord builder.
       await tap('TRIG 1'); // C minor.
       await buildLeds('CHORDS with MIN latched', 1);
-      await tap('TRIG 14'); // Clearing the latch gives the chord of the KEY again: C major.
-      await buildLeds('CHORDS after clearing MIN', 2);
-      await tap('KEYBOARD');
+      // Clearing MIN with no root held previews C major, then leaving
+      // note entry releases the chord and keeps the draft for YES.
+      await expectChord(
+        async (down) => {
+          await tap(down ? 'TRIG 14' : 'KEYBOARD');
+          if (down) await buildLeds('CHORDS after clearing MIN', 2);
+        },
+        [60, 64, 67],
+        'the KEYS draft after clearing MIN',
+      );
       await tap('YES');
       await tap('PUSH H');
       await tap('NO');

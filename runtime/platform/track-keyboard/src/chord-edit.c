@@ -213,13 +213,17 @@ enum TkChordEditNote tk_chord_edit_note(TkChordEdit *edit, uint8_t pitch, bool f
         build(edit);
         return TK_CHORD_EDIT_CHANGED;
     }
+    int interval = (int)pitch - (edit->played - 1);
     if (edit->lone) {
+        /* Panel and MIDI can hold the same root. Only a distinct pitch
+         * replaces the generated chord with a set of literal notes. */
+        if (!interval)
+            return TK_CHORD_EDIT_SAME;
         /* A second key: the chord is the played notes themselves. */
         edit->root = (uint8_t)((edit->played - 1u) % 12u);
         *notes = (TkChordMemory){.count = 1};
         edit->lone = false;
     }
-    int interval = (int)pitch - (edit->played - 1);
     uint8_t i = 0;
     while (i < notes->count && notes->intervals[i] < interval)
         ++i;

@@ -25,6 +25,7 @@ static TkProgPage progression = {.track = TK_TRACKS, .playhead = -1};
 static uint8_t progression_exit;
 static uint32_t focus_time;
 static bool show_edit;
+static bool keys_preview;
 
 static uint8_t *editor_view(void)
 {
@@ -56,8 +57,18 @@ bool tk_prog_view_is_open(void)
     return progression.track < TK_TRACKS;
 }
 
+/* A late key-up must never cut off A's audition or a running sequence. */
+static void stop_keys_preview(void)
+{
+    if (keys_preview) {
+        keys_preview = false;
+        tk_notes_stop_audition();
+    }
+}
+
 static void progression_record(bool on)
 {
+    stop_keys_preview();
     progression.recording = on;
     progression.learning = progression.gesture = false;
     progression.held = 0;
@@ -146,6 +157,7 @@ static void select_track(uint8_t track)
     if (track >= TK_TRACKS || track == progression.track)
         return;
     progression.preview.length = 0;
+    keys_preview = false;
     tk_notes_stop_audition();
     tk_trig_encoder_reset();
     progression.held = 0;
@@ -198,6 +210,8 @@ static void progression_select(uint8_t step)
     TkChordEdit *chord = &progression.chord;
     uint8_t root;
     TkChordMemory voicing;
+    stop_keys_preview();
+    progression.held = 0;
     progression.step = step;
     progression.learning = progression.dirty = progression.gesture = false;
     tk_chord_edit_key(chord, tk_trig_progression_key(progression.track));
@@ -402,7 +416,7 @@ void tk_prog_view_poll(void)
         changed = true;
     }
     int16_t before = progression.playhead;
-    if (progression.recording && tk_prog_view_track() >= TK_TRACKS)
+    if ((progression.recording || keys_preview) && tk_prog_view_track() >= TK_TRACKS)
         progression_record(false);
     progression_now();
     changed |= update_move();
@@ -426,11 +440,23 @@ static uint8_t progression_record_step(void)
 
 static bool audition(void)
 {
-    if (progression.input != PROG_NET && tk_trig_progression_now() >= 0)
+    /* Single chords can use the live preview channel during playback.
+     * KEYS REC already monitors each note through the runtime. */
+    if (progression.input == PROG_LEARN && progression.recording)
         return false;
     TkPatternChord sounds = draft();
     uint8_t pitch = tk_chord_view_root_base(progression.track);
     return sounds.voicing.count && tk_trig_progression_audition(progression.track, pitch, &sounds);
+}
+
+/* With REC off, sound the chord in hand: the first pad's generated chord,
+ * then the literal notes when another key joins it. REC monitors individual
+ * notes through the runtime and must not also start a chord here. */
+static void keys_changed(void)
+{
+    progression_changed();
+    if (!progression.recording)
+        keys_preview = audition();
 }
 
 static void preview_sequence(void)
@@ -475,6 +501,7 @@ static void preview_sequence(void)
     }
     clear_move();
     progression.focus = 0;
+    keys_preview = false;
     progression.preview.length = (uint8_t)length;
     progression.preview.step = 0;
     progression.preview.started = 0;
@@ -535,8 +562,8 @@ bool tk_prog_view_note(uint8_t track, uint8_t pitch)
         return true;
     }
     if (pitch & 0x80u) { /* A key was released. */
-        if (progression.held)
-            --progression.held;
+        if (progression.held && !--progression.held)
+            stop_keys_preview();
         return true;
     }
     /* A key played after all were released starts another chord. */
@@ -564,7 +591,7 @@ bool tk_prog_view_note(uint8_t track, uint8_t pitch)
     case TK_CHORD_EDIT_CHANGED:
         break;
     }
-    progression_changed();
+    keys_changed();
     progression_redraw();
     return true;
 }
@@ -633,15 +660,15 @@ bool tk_prog_view_pad_key(uint8_t index, bool func)
              * chord a single key gave, and the same key again clears it. */
             progression.focus = 0;
             if (tk_chord_edit_latch(&progression.chord, (uint8_t)(TK_BUILD_DIM + index - 12u)))
-                progression_changed();
+                keys_changed();
             progression_redraw();
         }
     } else {
         uint8_t bank = progression.step / 16u;
         if (index == 16) /* PAGE goes round the pages of the pattern, as in GRID RECORDING. */
             progression_move((uint8_t)(16u * ((bank + 1u) % tk_prog_view_pages())));
-        else
-            progression_move((uint8_t)(16u * bank + index));
+        else if (progression_move((uint8_t)(16u * bank + index)) && progression.input == PROG_LEARN)
+            keys_preview = audition();
         progression_redraw();
     }
     return true;
@@ -668,7 +695,7 @@ uint16_t tk_prog_view_chord_name(char name[12], uint16_t *playing)
         uint16_t classes = tk_pattern_chord_classes(&chord);
         if (running)
             *playing = classes;
-        /* OCT and INPT leave a single cell for the KEYS readout. */
+        /* Keep the KEYS caption compact beside the keyboard. */
         tk_trig_compact_name(name, chord.root, &chord.voicing);
         return (uint16_t)((classes << 4) | chord.root);
     }
@@ -745,7 +772,8 @@ static void progression_turn(uint8_t *view, uint8_t knob, int32_t delta)
             progression.pads = tk_net_pads(&progression.chord.voicing);
         clear_move();
         progression.dirty = true;
-        if (progression.page == TK_PATTERN_PAGE || tk_prog_input(&progression)) {
+        if (progression.page == TK_PATTERN_PAGE || tk_prog_input(&progression) ||
+            progression.input == PROG_NET_READY) {
             progression.focus = knob;
             focus_time = dkrt_blocks();
         } else {
@@ -934,8 +962,8 @@ static bool progression_key(uint8_t *view, uint32_t key, uint32_t flags)
             notice(chord->voicing.count ? "CHORDS FULL" : "PLAY NOTES");
         else if (entry)
             progression_learn();
-        else
-            progression.learning = false;
+        else if (progression.learning)
+            progression_record(false);
     } else if (key == KEY_LEFT && progression.step) {
         progression_move((uint8_t)(progression.step - 1u));
     } else if (key == KEY_RIGHT && progression.step + 1u < TK_STEPS) {
@@ -945,6 +973,8 @@ static bool progression_key(uint8_t *view, uint32_t key, uint32_t flags)
             preview_sequence();
         else if (!audition())
             notice("AUDITION UNAVAILABLE");
+        else
+            keys_preview = false;
     } else if (key == FIRST_ENCODER_KEY + 4) {
         progression_learn();
     } else if (key == FIRST_ENCODER_KEY + 5) {

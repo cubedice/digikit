@@ -128,14 +128,47 @@ static void fold(uint8_t *bitmap, uint8_t *font, unsigned root, int dir, int sid
     corner(bitmap, font, to, t >= 15);
 }
 
-void tk_prog_triangle(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
+/* Without a triad there is no single face to fill. Three staggered rows of
+ * fourths/fifths give each pitch class one place. The root and fifth still
+ * straddle the centre and both possible thirds sit above/below the midpoint.
+ * Draw only the short edges between labels, including room for sharps. */
+static void pitch_map(uint8_t *bitmap, uint8_t *font, unsigned root, uint16_t pitches, int cx,
+                      int cy, int half, int rise)
+{
+    for (int row = -1; row <= 1; ++row) {
+        int y = cy + row * rise;
+        for (int col = -1; col <= 2; ++col) {
+            int x = cx + (2 * col + row - 1) * half;
+            unsigned pc = (root + (unsigned)(12 + 7 * col + 4 * row)) % 12u;
+            if (col < 2)
+                dk_fw_draw_fill_rect(bitmap, x + 6, y, x + 2 * half - 6, y, 1);
+            if (row < 1) {
+                for (int side = -1; side <= 1; side += 2) {
+                    if (side < 0 && col == -1)
+                        continue;
+                    Corner a = {x + side * 2, y + 4, 0};
+                    Corner b = {x + side * (half - 2), y + rise - 4, 0};
+                    stroke(bitmap, a, b, false, false);
+                }
+            }
+            vertex(bitmap, font, x, y, pc, pitches & (1u << pc));
+        }
+    }
+}
+
+void tk_prog_map(const TkProgPage *page, uint8_t *bitmap, uint8_t *font, uint16_t pitches)
 {
     /* PTN has the full left panel. Keep the same selected nodes, faces and
      * easing when moving between the small TRIG pane and this larger map. */
     bool full = page->page == TK_PATTERN_PAGE;
     int cx = full ? 34 : CX, cy = full ? 22 : CY;
+    bool faces = tk_prog_has_triangle(page);
+    if (!faces && !tk_net_triangle(0, &page->chord.voicing).dir) {
+        pitch_map(bitmap, font, page->chord.root, pitches, cx, cy, full ? 7 : 6, full ? 14 : 10);
+        return;
+    }
     int half = full ? 14 : HALF, rise = full ? 16 : RISE;
-    if (page->fold) {
+    if (faces && page->fold) {
         static const uint8_t ease[TK_FOLD_FRAMES] = {0, 1, 3, 6, 10, 13, 15, 16};
         int t = ease[page->fold - 1];
         int dir = page->pads.minor ? -1 : 1;
@@ -165,12 +198,14 @@ void tk_prog_triangle(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
         }
         vertex(bitmap, font, x, cy, root + (side < 0 ? 0 : 7), true);
         vertex(bitmap, font, cx + side * 2 * half, row, third + (side < 0 ? 5 : 7), false);
-        face(bitmap, x, cy + dir * ((rise + 1) / 2), side == dir ? TK_NET_L : TK_NET_R);
+        if (faces)
+            face(bitmap, x, cy + dir * ((rise + 1) / 2), side == dir ? TK_NET_L : TK_NET_R);
     }
     dk_fw_draw_fill_rect(bitmap, cx - half + 6, cy, cx + half - 6, cy + dir, 1);
     vertex(bitmap, font, cx, row, third, true);
     vertex(bitmap, font, cx, cy - dir * rise, root + (minor ? 4 : 3), false);
-    face(bitmap, cx, cy - dir * (rise / 2), TK_NET_P);
+    if (faces)
+        face(bitmap, cx, cy - dir * (rise / 2), TK_NET_P);
 }
 
 /* Pan the whole lattice as one object. Each point is a fifth from its
@@ -290,8 +325,13 @@ static void highlight(uint8_t *bitmap, uint8_t *font, Grid grid, TkNetTriangle c
     }
 }
 
-void tk_prog_camera_draw(const TkNetCamera *camera, uint8_t *bitmap, uint8_t *font)
+void tk_prog_camera_draw(const TkNetCamera *camera, uint8_t *bitmap, uint8_t *font,
+                         uint16_t pitches)
 {
+    if (!camera->from.dir) {
+        pitch_map(bitmap, font, camera->from.root, pitches, MID, CY, 10, ROW);
+        return;
+    }
     /* Zoom out first, cross the map at its widest, then restore the labels.
      * A short pan keeps the same scale throughout. */
     static const uint8_t travel[] = {0, 0, 0, 0, 1, 2, 4, 6, 8, 10, 12, 14, 15, 16, 16, 16, 16};

@@ -2,7 +2,7 @@
 #include "../src/performance-view.h"
 #include "../src/trig-view.h"
 
-static TkPerformance saved_performance;
+static TkPerformance saved_performance, other_performance;
 static uint8_t invalid_parent;
 static TkState performance_state;
 
@@ -14,15 +14,16 @@ uint8_t tk_trig_pitches(uint8_t track, TkPitch notes[TK_NOTES])
 
 bool tk_trig_performance(uint8_t track, TkPerformance *p, bool store)
 {
-    assert(track == selected_track && track < TK_TRACKS);
+    assert(track < TK_TRACKS && (track == selected_track || (tk_split_visible() && !track)));
+    TkPerformance *target = track == selected_track ? &saved_performance : &other_performance;
     if (store) {
         assert(tk_performance_valid(p));
         assert(p->source != track + 1 && p->lead != track + 1);
         if (invalid_parent && p->source == invalid_parent)
             return false;
-        saved_performance = *p;
+        *target = *p;
     } else
-        *p = saved_performance;
+        *p = *target;
     return true;
 }
 
@@ -211,36 +212,11 @@ static void test_performance_view(void)
     assert(key(KEY_RIGHT, 1) && key(KEY_RIGHT, 16));
     assert(turn(8, 4) && key(48, 1) && key(48, 16) && tk_perform_pad(8));
     assert(key(KEY_NO, 1) && key(KEY_NO, 16) && !tk_perform_active());
-    /* Direct KEYS G. Skip this track in the source picker in both directions. */
+    /* The wider KEYS piano has no hidden G action. */
     write(view, PAGE_INDEX, KEYS_PAGE);
-    assert(key(47, 1) && key(47, 16));
-    assert(!strcmp(last_toast, "Live input"));
-    assert(!tk_perform_pad(0) && tk_perform_led(LED_TRIG) == -1);
-    assert(turn(1, 24) && turn(2, 8) && turn(3, 4));
-    assert(saved_performance.zone == 6 && saved_performance.split == TK_SPLIT_OFF);
-    assert(saved_performance.source == 2);
-    assert(turn(4, 12) && turn(5, -8) && turn(6, 62) && turn(7, 4));
-    tk_trig_draw(view, bitmap);
-    assert(!strcmp(labels[1][0], "C5") && !strcmp(labels[1][2], "T02"));
-    assert(!strcmp(labels[1][3], "FULL") && !strcmp(labels[1][4], "-2"));
-    assert(!strcmp(labels[1][5], "62") && !strcmp(labels[0][6], "LGTO"));
-    assert(widget_draw[6].code == PARAMETER_RTRG && widget_draw[6].raw == 0x100);
-    assert(turn(3, -4) && !saved_performance.source);
-    invalid_parent = 2;
-    assert(turn(3, 4) && saved_performance.source == 3);
-    assert(turn(3, -4) && !saved_performance.source);
-    invalid_parent = 0;
-    /* The retired Split slot and H both stay empty. */
-    saved_performance.lead = 2;
-    tk_trig_draw(view, bitmap);
-    assert(!labels[0][1][0] && !labels[1][1][0]);
-    assert(!labels[0][7][0] && !labels[1][7][0]);
-    assert(turn(8, -4) && !tk_perform_pad(8) && saved_performance.lead == 2);
-    assert(key(48, 1) && key(48, 16));
-    assert(key(KEY_LEFT, 1) && key(KEY_LEFT, 16) && !tk_perform_pad(8));
-    tk_trig_draw(view, bitmap);
-    assert(!strcmp(labels[0][2], "FROM") && !labels[0][7][0] && !labels[1][7][0]);
-    assert(key(KEY_NO, 1) && key(KEY_NO, 16));
+    before = saved_performance;
+    assert(key(47, 1) && key(47, 16) && turn(7, 4));
+    assert(!tk_perform_active() && !memcmp(&before, &saved_performance, sizeof before));
     write(view, PAGE_INDEX, ARP_PAGE);
     assert(key(42, 1) && key(42, 16) && tk_perform_pad(8));
     /* A hidden or retired TRIG view cannot own any key or light. */
@@ -250,12 +226,4 @@ static void test_performance_view(void)
     assert(!tk_perform_shown(1, ARP_PAGE, true));
     assert(!tk_perform_pad(5) && !tk_perform_turn(view, 5, 4));
     assert(!tk_perform_key(view, KEY_RIGHT, 1));
-
-    /* An old LEAD route cannot become a self route on a paste. */
-    selected_track = 7;
-    saved_performance.lead = 8;
-    tk_perform_open(view, selected_track, KEYS_PAGE, TK_TAB_INPUT);
-    assert(tk_perform_turn(view, 6, 1) && !saved_performance.lead);
-    tk_perform_close();
-    selected_track = 0;
 }

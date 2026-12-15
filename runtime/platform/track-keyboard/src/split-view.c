@@ -19,8 +19,10 @@
 extern uint32_t dkrt_blocks(void);
 
 enum { SPLIT_FUNC = 17, LEARN_NEXT = 255, FOCUS_BLOCKS = 1200 };
+enum { SPLIT_ROWS, SPLIT_MIDI, SPLIT_LINKS, SPLIT_PAGES };
 static struct {
-    bool open, midi, exiting, labels;
+    bool open, exiting, labels;
+    uint8_t page, destination;
     uint8_t assign, selected; /* Row + 1 while picking, and its highlighted destination. */
     uint8_t focus;
     uint32_t turned;
@@ -49,7 +51,8 @@ void tk_split_view_open(uint8_t *view)
             goto unavailable;
     }
     split.open = true;
-    split.midi = split.exiting = false;
+    split.page = SPLIT_ROWS;
+    split.exiting = false;
     split.labels = dk_fw_input_key_down(SPLIT_FUNC);
     dk_fw_view_invalidate(view);
     return;
@@ -126,7 +129,7 @@ bool tk_split_learn(uint8_t pitch)
 
 void tk_split_view_poll(void)
 {
-    if (!split.midi) {
+    if (split.page == SPLIT_ROWS) {
         /* Read FUNC without consuming it. The stock page keys, including
          * TRIG, dismiss the overlay and must keep doing so. */
         bool labels = dk_fw_input_key_down(SPLIT_FUNC);
@@ -159,11 +162,15 @@ static void assign(TkSplitConfig *c, unsigned row, uint8_t track)
     c->row[row].track = track;
 }
 
-static void change_page(uint8_t *view)
+static void change_page(uint8_t *view, bool back)
 {
     cancel();
-    split.midi = !split.midi;
-    split.labels = !split.midi && dk_fw_input_key_down(SPLIT_FUNC);
+    split.page = (uint8_t)((split.page + (back ? SPLIT_PAGES - 1 : 1)) % SPLIT_PAGES);
+    split.labels = split.page == SPLIT_ROWS && dk_fw_input_key_down(SPLIT_FUNC);
+    if (split.page == SPLIT_LINKS) {
+        uint8_t track = tk_pattern_page_track();
+        split.destination = track < TK_TRACKS ? track : 0;
+    }
     dk_fw_view_invalidate(view);
 }
 
@@ -172,7 +179,7 @@ bool tk_split_view_pad(uint8_t index)
     /* PAGE arrives with the TRIG events, before the stock sequencer. */
     if (index == 16 && tk_split_visible() && !tk_pattern_page_selecting()) {
         if (!split.exiting)
-            change_page(tk_pattern_page_visible());
+            change_page(tk_pattern_page_visible(), false);
         return true;
     }
     if (!split.assign || index >= TK_TRACKS || !tk_split_visible() || tk_pattern_page_selecting())
@@ -196,7 +203,7 @@ int tk_split_view_led(uint32_t logical)
     if (logical >= LED_PAGE && logical < LED_PAGE + TK_STEPS / 16u && tk_split_visible() &&
         !tk_pattern_page_selecting()) {
         unsigned page = logical - LED_PAGE;
-        return page == (unsigned)split.midi ? 0x21 : page < 2 ? 0x0a : 0x02;
+        return page == split.page ? 0x21 : page < SPLIT_PAGES ? 0x0a : 0x02;
     }
     unsigned index = logical - LED_TRIG;
     if (!split.assign || index >= TK_TRACKS || !tk_split_visible() || tk_pattern_page_selecting())
@@ -217,7 +224,7 @@ bool tk_split_view_key(uint8_t *view, uint32_t key, uint32_t flags)
     if (!(flags & 1u) || (flags & (2u | 8u)) || split.exiting)
         return true;
     if (key == KEY_LEFT || key == KEY_RIGHT) {
-        change_page(view);
+        change_page(view, key == KEY_LEFT);
         return true;
     }
     uint8_t picking = split.assign;
@@ -229,9 +236,10 @@ bool tk_split_view_key(uint8_t *view, uint32_t key, uint32_t flags)
     else if (key == KEY_YES && tk_split_settings(&c, false)) {
         c.enabled ^= 1u;
         save(&c);
-    } else if (split.midi && key == FIRST_ENCODER_KEY && !learning)
+    } else if (split.page == SPLIT_MIDI && key == FIRST_ENCODER_KEY && !learning)
         split.learn = LEARN_NEXT;
-    else if (!split.midi && (key == FIRST_ENCODER_KEY || key == FIRST_ENCODER_KEY + 4) &&
+    else if (split.page == SPLIT_ROWS &&
+             (key == FIRST_ENCODER_KEY || key == FIRST_ENCODER_KEY + 4) &&
              tk_split_settings(&c, false)) {
         unsigned row = key == FIRST_ENCODER_KEY ? 0 : 1;
         if (picking != row + 1) {
@@ -243,26 +251,89 @@ bool tk_split_view_key(uint8_t *view, uint32_t key, uint32_t flags)
     return true;
 }
 
+static bool builder_zone(void)
+{
+    TkParams params;
+    return tk_trig_display(split.destination, &params) && params.chord == TK_CHORD_BUILD;
+}
+
+/* Links belong to the destination track, independently of either Split row. */
+static void link_turn(uint32_t knob, int delta)
+{
+    uint8_t track = split.destination;
+    if (knob == 1) {
+        split.destination = (uint8_t)tk_clamp(track + delta, 0, TK_TRACKS - 1);
+        return;
+    }
+    TkPerformance p;
+    if (!tk_trig_performance(track, &p, false) || (!p.source && knob >= 3 && knob <= 6))
+        return;
+    if (p.lead == track + 1)
+        p.lead = 0;
+    switch (knob) {
+    case 2: {
+        /* Omit self and skip descendants so a turn can never create a loop. */
+        int index = p.source - (p.source > track);
+        index = tk_clamp(index + delta, 0, TK_TRACKS - 1);
+        for (; index >= 0 && index < TK_TRACKS; index += delta > 0 ? 1 : -1) {
+            p.source = (uint8_t)(index + (index > track));
+            if (tk_trig_performance(track, &p, true))
+                return;
+        }
+        return;
+    }
+    case 3:
+        p.role = (uint8_t)tk_clamp(p.role + delta, TK_FOLLOW_ROOT, TK_FOLLOW_THIRD);
+        break;
+    case 4:
+        p.transpose = (int8_t)tk_clamp(p.transpose + delta, -3, 3);
+        break;
+    case 5:
+        p.gain = (uint8_t)tk_clamp(p.gain + delta, 0, 127);
+        break;
+    case 6:
+        p.legato = delta > 0;
+        break;
+    case 8:
+        if (!builder_zone())
+            return;
+        p.zone = (uint8_t)tk_clamp(p.zone + delta, 0, 10);
+        break;
+    default:
+        return;
+    }
+    tk_trig_performance(track, &p, true);
+}
+
 bool tk_split_view_turn(uint8_t *view, uint32_t knob, int32_t delta)
 {
     if (knob < 1 || knob > 8)
         return false;
-    if (split.exiting || !delta || (split.midi && knob > 5))
+    if (split.exiting || !delta || (split.page == SPLIT_MIDI && knob > 5))
         return true;
     if (split.assign || split.learn) {
         cancel();
         dk_fw_view_invalidate(view);
     }
     delta = tk_clamp(delta, -64, 64);
-    if (split.midi ? knob == 1 : knob == 4 || knob == 8)
+    if (split.page == SPLIT_LINKS  ? knob == 5
+        : split.page == SPLIT_MIDI ? knob == 1
+                                   : knob == 4 || knob == 8)
         tk_trig_encoder_reset();
     else
-        delta = tk_trig_discrete_delta(delta, 0, TK_PATTERN_PAGE, (uint8_t)knob, split.midi);
+        delta = tk_trig_discrete_delta(delta, 0, TK_PATTERN_PAGE, (uint8_t)knob, split.page);
+    if (!delta)
+        return true;
+    if (split.page == SPLIT_LINKS) {
+        link_turn(knob, delta);
+        dk_fw_view_invalidate(view);
+        return true;
+    }
     TkSplitConfig c;
-    if (!delta || !tk_split_settings(&c, false))
+    if (!tk_split_settings(&c, false))
         return true;
     TkSplitConfig before = c;
-    if (split.midi) {
+    if (split.page == SPLIT_MIDI) {
         if (knob == 1)
             c.point = (uint8_t)tk_clamp(c.point + delta, 0, 127);
         else if (knob == 2)
@@ -283,7 +354,7 @@ bool tk_split_view_turn(uint8_t *view, uint32_t knob, int32_t delta)
         else
             r->velocity = (uint8_t)tk_clamp(r->velocity + delta, 0, 127);
     }
-    if (!split.midi) {
+    if (split.page == SPLIT_ROWS) {
         split.focus = (uint8_t)knob;
         split.turned = dkrt_blocks();
     }
@@ -301,6 +372,34 @@ static void cell(uint8_t *b, uint8_t *font, unsigned i, const char *label, const
         dk_fw_text_draw_box(b, font, x, y + 13, 1, 0, 0, "%s", value);
     else
         dk_fw_text_draw_box(b, font, x, y + 13, 1, 0, 0, "%d", n);
+}
+
+static void track_cell(uint8_t *b, uint8_t *font, unsigned i, const char *label, uint8_t track)
+{
+    char name[4] = {'T', (char)('0' + track / 10), (char)('0' + track % 10), 0};
+    cell(b, font, i, label, track ? name : "OFF", 0);
+}
+
+static void draw_links(uint8_t *b, uint8_t *font)
+{
+    static const char *const roles[] = {"ROOT", "LOW", "HIGH", "FULL", "UPPR", "5TH", "2ND", "3RD"};
+    TkPerformance p;
+    track_cell(b, font, 0, "DEST", split.destination + 1);
+    if (!tk_trig_performance(split.destination, &p, false))
+        return;
+    track_cell(b, font, 1, "FROM", p.source);
+    if (p.source) {
+        cell(b, font, 2, "ROLE", roles[p.role], 0);
+        cell(b, font, 3, "OCT", NULL, p.transpose);
+        cell(b, font, 4, "VEL", p.gain ? NULL : "INH", p.gain);
+        cell(b, font, 5, "LGTO", p.legato ? "ON" : "OFF", 0);
+    }
+    if (builder_zone()) {
+        char zone[5];
+        if (p.zone)
+            *tk_trig_pitch_name(zone, (uint8_t)((p.zone - 1) * 12)) = 0;
+        cell(b, font, 7, "ZONE", p.zone ? zone : "OFF", 0);
+    }
 }
 
 /* Keep the full name for the title. The pad grid wraps longer names. */
@@ -383,13 +482,17 @@ void tk_split_view_draw(uint8_t *b, uint8_t *font)
         dk_fw_text_draw_box(b, font, 64, 27, 1, 0, 0, "SPLIT UNAVAILABLE");
         return;
     }
-    dk_fw_text_draw_box(b, font, 126, 57, 2, 0, 0, "%s", split.midi ? "< ROWS" : "MIDI >");
-    if (split.midi) {
-        dk_fw_text_draw_box(b, font, 57, 57, 1, 0, 0, "SPLIT %s", c.enabled ? "ON" : "OFF");
+    static const char *const pages[] = {"MIDI >", "<ROWS LINKS>", "< MIDI"};
+    dk_fw_text_draw_box(b, font, 126, 57, 2, 0, 0, "%s", pages[split.page]);
+    if (split.page == SPLIT_LINKS) {
+        dk_fw_text_draw_box(b, font, 57, 57, 1, 0, 0, "LINKS  SPL %s", c.enabled ? "ON" : "OFF");
+        draw_links(b, font);
+    } else if (split.page == SPLIT_MIDI) {
+        dk_fw_text_draw_box(b, font, 44, 57, 1, 0, 0, "SPLIT %s", c.enabled ? "ON" : "OFF");
         char note[5];
         *tk_trig_pitch_name(note, c.point) = 0;
         cell(b, font, 0, "MIDI", split.learn ? "KEY?" : c.point ? note : "OFF", 0);
-        cell(b, font, 1, "LINK", c.link ? "ON" : "OFF", 0);
+        cell(b, font, 1, "HARM", c.link ? "ON" : "OFF", 0);
         cell(b, font, 2, "UP", NULL, c.transpose[0]);
         cell(b, font, 3, "LO", NULL, c.transpose[1]);
         cell(b, font, 4, "REC", recording[c.record], 0);

@@ -227,9 +227,9 @@ static void draw_chord_controls(const TkProgPage *page, uint8_t *view, uint8_t *
     };
     bool held = view && view[SHOW_VALUES] != 0;
     for (unsigned i = 0; i < 4; ++i) {
-        int x = 33 + 26 * (int)i;
-        bool focus = view && !tk_prog_input(page) ? tk_trig_focus_active(view + FOCUS_TRACKER, i)
-                                                  : page->focus == i + 1;
+        int x = !view && y == 47 ? 11 + 24 * (int)i : 33 + 26 * (int)i;
+        bool focus =
+            view && y == 27 ? tk_trig_focus_active(view + FOCUS_TRACKER, i) : page->focus == i + 1;
         bool normal = !view && y == 27;
         bool value = (held || focus || normal) && (i < 2 || edit->build);
         if (normal)
@@ -246,7 +246,7 @@ static void draw_chord_controls(const TkProgPage *page, uint8_t *view, uint8_t *
     }
 }
 
-static void draw_net_controls(const TkProgPage *page, uint8_t *bitmap, uint8_t *font, int row);
+static void draw_net_controls(const TkProgPage *page, uint8_t *bitmap, uint8_t *font);
 
 /* KEYS and MAP edit one draft. Its spelling, step, and '*' stay put on E.
  * PTN has the whole width and its own STEP field. TRIG needs the space
@@ -254,11 +254,16 @@ static void draw_net_controls(const TkProgPage *page, uint8_t *bitmap, uint8_t *
 static void draw_heading(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_t *font,
                          int step, const char *name, unsigned width, char *pitches, unsigned named)
 {
+    bool full = page->page == TK_PATTERN_PAGE;
+    if (full) {
+        bool map = page->input == PROG_NET || !tk_prog_input(page);
+        dk_fw_text_draw_box(bitmap, font, 112, 47, 1, 0, 0, "%s", map ? "MAP" : "KEYS");
+        dk_fw_draw_fill_rect(bitmap, 99, 46, 125, 52, -1);
+    }
     if (page->focus || (view && view[SHOW_VALUES])) {
         draw_chord_controls(page, view, bitmap, font, 47);
         return;
     }
-    bool full = page->page == TK_PATTERN_PAGE;
     bool dirty = page->dirty && !page->live.keys;
     int start = full ? 1 : step > 99 ? 46 : 41;
     int end = full ? 95 : 121;
@@ -271,13 +276,8 @@ static void draw_heading(const TkProgPage *page, uint8_t *view, uint8_t *bitmap,
         *out = 0;
         named = (unsigned)(out - pitches);
     }
-    if (full) {
-        dk_fw_text_draw_box(bitmap, font, 112, 47, 1, 0, 0, "%s",
-                            page->input == PROG_NET ? "MAP" : "KEYS");
-        dk_fw_draw_fill_rect(bitmap, 99, 46, 125, 52, -1);
-    } else {
+    if (!full)
         dk_fw_text_draw_box(bitmap, font, 23, 47, 0, 0, 0, "S%02d", step);
-    }
     dk_fw_text_draw_box(bitmap, font, start, 47, 0, 0, 0, "%s%s", name, dirty ? "*" : "");
     if (used + 5 * (int)named <= end) {
         int half = 5 * (int)named / 2;
@@ -286,15 +286,12 @@ static void draw_heading(const TkProgPage *page, uint8_t *view, uint8_t *bitmap,
     }
 }
 
-static void draw_net(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_t *font,
-                     bool diagram)
+static void draw_net(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
 {
     char name[12];
     bool full = page->page == TK_PATTERN_PAGE;
     if (full)
         dk_fw_draw_fill_rect(bitmap, 70, 2, 70, 42, 1);
-    if (!full && !diagram && !page->focus && !(view && view[SHOW_VALUES]))
-        draw_chord_controls(page, view, bitmap, font, 37);
     for (unsigned i = 0; i < 4; ++i) {
         TkPatternChord next = tk_prog_target(page, i);
         net_name(name, &next);
@@ -307,39 +304,31 @@ static void draw_net(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uin
                 dk_fw_draw_fill_rect(bitmap, 75, y - 1, 87, y + 5, -1);
             continue;
         }
-        if (diagram) {
-            int y = 39 - (int)i * 8;
-            /* Keep the pad column fixed. A five-character chord uses
-             * the extra space to its left to fit through pixel 122. */
-            bool wide = name[1] && name[2] && name[3] && name[4];
-            dk_fw_text_draw_box(bitmap, font, 92, y, 1, 0, 0, "%d", 13 + (int)i);
-            dk_fw_text_draw_box(bitmap, font, wide ? 99 : 103, y, 0, 0, 0, "%s", name);
-            if (page->move == i + 1u)
-                dk_fw_draw_fill_rect(bitmap, 87, y - 1, 97, y + 5, -1);
-            continue;
-        }
-        /* Four five-character names use the whole 100 px from 23 through 122. */
-        int x = 35 + 25 * (int)i;
-        dk_fw_text_draw_box(bitmap, font, x, 28, 1, 0, 0, "%s", name);
-        dk_fw_text_draw_box(bitmap, font, x, 20, 1, 0, 0, "%d", 13 + (int)i);
+        int y = 39 - (int)i * 8;
+        /* Keep the pad column fixed. A five-character chord uses
+         * the extra space to its left to fit through pixel 122. */
+        bool wide = name[1] && name[2] && name[3] && name[4];
+        dk_fw_text_draw_box(bitmap, font, 92, y, 1, 0, 0, "%d", 13 + (int)i);
+        dk_fw_text_draw_box(bitmap, font, wide ? 99 : 103, y, 0, 0, 0, "%s", name);
         if (page->move == i + 1u)
-            dk_fw_draw_fill_rect(bitmap, x - 6, 19, x + 6, 26, -1);
+            dk_fw_draw_fill_rect(bitmap, 87, y - 1, 97, y + 5, -1);
     }
     if (full)
         return;
     if (!page->alternate) {
         /* House beside 16. FUNC puts a fourth destination here instead. */
-        int x = diagram ? 82 : 117, y = diagram ? 15 : 20;
+        int x = 82, y = 15;
         dk_fw_draw_fill_rect(bitmap, x, y, x + 4, y + 3, 1);
         dk_fw_draw_fill_rect(bitmap, x + 1, y + 4, x + 3, y + 4, 1);
         dk_fw_draw_fill_rect(bitmap, x + 2, y + 5, x + 2, y + 5, 1);
         dk_fw_draw_fill_rect(bitmap, x + 2, y, x + 2, y + 1, 0);
     }
-    draw_net_controls(page, bitmap, font, diagram ? 7 : 10);
+    draw_net_controls(page, bitmap, font);
 }
 
-static void draw_net_controls(const TkProgPage *page, uint8_t *bitmap, uint8_t *font, int row)
+static void draw_net_controls(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
 {
+    int row = 7;
     dk_fw_text_draw_box(bitmap, font, 33, row, 1, 0, 0, "%s", page->alternate ? "FUNC" : "MAP");
     dk_fw_text_draw_box(bitmap, font, 59, row, 1, 0, 0, "M%d", (int)page->memory + 1);
     dk_fw_text_draw_box(bitmap, font, 85, row, 1, 0, 0, "%d ST", page->net.grid);
@@ -363,7 +352,7 @@ static void draw_net_controls(const TkProgPage *page, uint8_t *bitmap, uint8_t *
 static void draw_preview(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
 {
     int step = page->preview.step, length = page->preview.length;
-    bool net = page->input != PROG_LEARN && page->preview.camera.from.dir;
+    bool net = page->input != PROG_LEARN && page->preview.started;
     if (!net) {
         dk_fw_text_draw_box(bitmap, font, 25, 46, 0, 0, 0, "S%02d/%02d", step + 1, length);
         dk_fw_text_draw_box(bitmap, font, 121, 46, 2, 0, 0, "A STOP");
@@ -405,7 +394,7 @@ static void draw_preview(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
             dk_fw_text_draw_box(bitmap, font, 112, 46, 2, 0, 0, "A");
             dk_fw_draw_fill_rect(bitmap, 116, 46, 120, 50, 1);
         }
-        tk_prog_camera_draw(&page->preview.camera, bitmap, font);
+        tk_prog_camera_draw(&page->preview.camera, bitmap, font, tk_pattern_chord_classes(&chord));
         return;
     }
     tk_trig_draw_octave(bitmap, 52, 27, false, tk_pattern_chord_classes(&chord), 0);
@@ -442,7 +431,7 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
     const TkChordEdit *edit = &page->chord;
     bool net = page->input == PROG_NET;
     bool live_net = live && page->input != PROG_LEARN;
-    bool diagram = live_net || (net && tk_prog_has_triangle(page));
+    bool map_step = !input && page->input == PROG_NET_READY;
     uint8_t root = live ? page->live.chord.root : edit->root;
     TkRecipe notes = tk_memory_recipe(live ? &page->live.chord.voicing : &edit->voicing);
     uint16_t classes = 0;
@@ -464,33 +453,29 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
         dk_fw_text_draw_box(bitmap, font, 25, 46, 0, 0, 0, "S%02d", step);
         dk_fw_text_draw_box(bitmap, font, 69, 46, 1, 0, 0, "%s", name);
         dk_fw_text_draw_box(bitmap, font, 121, 46, 2, 0, 0, "PLAY");
-        if (page->live.camera.from.dir)
-            tk_prog_camera_draw(&page->live.camera, bitmap, font);
-        else
-            tk_trig_draw_octave(bitmap, 52, 27, false, page->live.keys, 0);
+        tk_prog_camera_draw(&page->live.camera, bitmap, font, page->live.keys);
         if (net) {
-            draw_net_controls(page, bitmap, font, 7);
+            draw_net_controls(page, bitmap, font);
             return;
         }
-    } else if (input) {
+    } else if (input || map_step) {
         draw_heading(page, view, bitmap, font, step, name, chord, pitches,
                      (unsigned)(out - pitches));
         if (net) {
-            if (diagram)
-                tk_prog_triangle(page, bitmap, font);
-            else if (full) {
-                /* A suspension, a shell or a transposition has no triangle.
-                 * Keep the destinations in place and show the actual notes. */
-                tk_trig_draw_octave(bitmap, 13, 18, false, classes, 0);
-                dk_fw_text_draw_box(bitmap, font, 34, 7, 1, 0, 0, "%s",
-                                    page->alternate ? "TRANSPOSE" : "CHORD");
-            }
-            draw_net(page, view, bitmap, font, diagram);
+            tk_prog_map(page, bitmap, font, classes);
+            draw_net(page, bitmap, font);
             return;
         }
-        draw_keys(page, bitmap, font, root, classes);
-        if (full)
-            return;
+        if (map_step) {
+            /* E selects MAP before it takes the pads. A step or knob gesture
+             * shows the draft in the same pane as the moving playback map. */
+            TkNetCamera camera = {.from = tk_net_triangle(root, &edit->voicing)};
+            tk_prog_camera_draw(&camera, bitmap, font, classes);
+        } else {
+            draw_keys(page, bitmap, font, root, classes);
+            if (full)
+                return;
+        }
     } else if (full && !live) {
         /* The same A-D row as the builder. Reserve the line between the
          * parameter rows for the chord and the notes it will play. */
@@ -511,7 +496,7 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
         draw_chord_controls(page, view, bitmap, font, 27);
     }
     static const char *const cells[] = {"MODE", "MEM", "REC", "FILL"};
-    int row = live_net ? 7 : full && !live ? 9 : 13;
+    int row = map_step ? 7 : full && !live ? 9 : 13;
     for (unsigned i = 0; i < 4; ++i) {
         /* The stock cell, as on KEYS: its origin, its caption and its text graphic's rows. */
         int x = 24 + 26 * (int)i;
@@ -532,7 +517,7 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
                                                   : "CHNG");
         } else {
             bool on = page->recording;
-            if (live_net || !view || !tk_trig_draw_switch(view, bitmap, 4 + i, x, 0, on))
+            if (map_step || !view || !tk_trig_draw_switch(view, bitmap, 4 + i, x, 0, on))
                 dk_fw_text_draw_box(bitmap, font, x + 9, row, 1, 0, 0, "%s", on ? "ON" : "OFF");
         }
     }

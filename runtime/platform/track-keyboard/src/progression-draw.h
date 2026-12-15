@@ -67,8 +67,9 @@ static inline bool tk_prog_input(const TkProgPage *page)
 void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_t *font);
 /* Only neighbouring triads with a shared edge can animate. */
 bool tk_prog_has_triangle(const TkProgPage *page);
-void tk_prog_triangle(const TkProgPage *page, uint8_t *bitmap, uint8_t *font);
-void tk_prog_camera_draw(const TkNetCamera *camera, uint8_t *bitmap, uint8_t *font);
+void tk_prog_map(const TkProgPage *page, uint8_t *bitmap, uint8_t *font, uint16_t pitches);
+void tk_prog_camera_draw(const TkNetCamera *camera, uint8_t *bitmap, uint8_t *font,
+                         uint16_t pitches);
 /* The light of a TRIG or PAGE key of the shown page. */
 int tk_prog_led(const TkProgPage *page, uint32_t logical);
 /* The name of a chord and a tag that changes with it. */

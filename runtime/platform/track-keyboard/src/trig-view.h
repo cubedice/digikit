@@ -70,7 +70,7 @@ void tk_trig_compact_name(char out[5], uint8_t root, const TkChordMemory *m);
 /* One octave of keys from `left` with its lowest row at `bottom`, the stock switch of
  * the cell at `x`, `y` (false when the view cannot draw one), and a builder chord's
  * inversion as text. */
-void tk_trig_draw_octave(uint8_t *bitmap, int left, int bottom, bool narrow, uint16_t sounding,
+void tk_trig_draw_octave(uint8_t *bitmap, int left, int bottom, bool wide, uint16_t sounding,
                          uint16_t held);
 bool tk_trig_draw_switch(uint8_t *view, uint8_t *bitmap, unsigned encoder, int x, int y, bool on);
 bool tk_trig_draw_dial(uint8_t *view, uint8_t *bitmap, unsigned encoder, int value, int high);

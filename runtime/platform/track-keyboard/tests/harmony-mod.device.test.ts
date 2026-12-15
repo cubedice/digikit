@@ -323,15 +323,7 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await snapshot('performance-chord');
       await tap('PUSH F');
       await tap('NO');
-      await tap('PUSH G'); // Live input.
-      await turn(1, 24);
-      await chord(62, [62, 65, 69], 'C5 zone roots still play the chord');
-      await chord(74, [74], 'C6 melody bypasses chord expansion');
-      await turn(1, -24); // ZONE off. Only the pattern split should route the next notes.
-      await tap('NO');
 
-      // T02 is a MIDI chord track. Put T01, a stock sample track, on the
-      // upper row. The shortcut leaves the stock keyboard and track alone.
       const rows = Buffer.concat([Buffer.alloc(8, 0x71), Buffer.alloc(8, 0x31)]);
       const panelLeds = async () => Buffer.from((await session.leds()).leds, 'hex');
       const splitLights = () =>
@@ -350,6 +342,44 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
             !views.some((v) => v.opaque),
           { emulatedMs: 2000, message: on ? 'plain KB returns to the single-track keyboard' : 'stock KB switches off' },
         );
+      const splitPage = (page: 0 | 1 | 2) =>
+        pollEmulated(
+          session,
+          panelLeds,
+          (leds) => leds[1] === 0x71 && [0, 1, 2].every((i) => leds[41 + i] === (i === page ? 0x21 : 0x0a)),
+          { emulatedMs: 2000, message: 'Split keeps KEYBOARD lit and indicates page ' + (page + 1) },
+        );
+      const openLinks = async () => {
+        await open('TRK');
+        await splitPage(0);
+        await tap('PAGE');
+        await splitPage(1);
+        await tap('PAGE');
+        await splitPage(2);
+        await tap('YES'); // Turn off the two-row split while editing per-track links.
+      };
+      const targetCell = (frame: Buffer) => region(frame, 0, 14, 32, 12);
+      const zoneCell = (frame: Buffer) => litPixels(frame, 96, 128, 38, 64);
+      await openLinks();
+      const t2 = await snapshot('split-links-t02');
+      expect(zoneCell(t2), 'LINKS opens on the selected BUILD track').toBeGreaterThan(0);
+      await turn(1, -4); // A selects a destination without changing the active track.
+      const t1 = await snapshot('split-links-t01');
+      expect(targetCell(t1)).not.toBe(targetCell(t2));
+      expect(zoneCell(t1), 'T01 has no BUILD zone').toBe(0);
+      await turn(1, 4);
+      await turn(8, 24); // H reserves C5 for chord roots on T02.
+      const zone = await snapshot('split-links-zone');
+      expect(targetCell(zone)).toBe(targetCell(t2));
+      expect(region(zone, 96, 38, 32, 26)).not.toBe(region(t2, 96, 38, 32, 26));
+      await chord(62, [62, 65, 69], 'C5 zone roots still play the chord');
+      await chord(74, [74], 'C6 melody bypasses chord expansion');
+      await turn(8, -24); // ZONE off. Only the pattern split should route the next notes.
+      await tap('NO');
+      await regularKeyboard(false);
+
+      // T02 is a MIDI chord track. Put T01, a stock sample track, on the
+      // upper row. The shortcut leaves the stock keyboard and track alone.
       await open('TRK');
       await splitLights();
       expect(await cf(keyboardMode), 'opening Split leaves native KEYBOARD off').toBe(0);
@@ -379,13 +409,6 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await tap('TRIG 2');
       await hold('TRK', 'TRIG 2');
       await splitLights();
-      const splitPage = (page: 0 | 1) =>
-        pollEmulated(
-          session,
-          panelLeds,
-          (leds) => leds[1] === 0x71 && leds[41 + page] === 0x21 && leds[42 - page] === 0x0a,
-          { emulatedMs: 2000, message: 'Split keeps KEYBOARD lit and indicates page ' + (page + 1) },
-        );
       const caption = (frame: Buffer) => region(frame, 94, 0, 34, 10);
       await splitPage(0);
       const rowCaption = caption(await snapshot('split-rows'));
@@ -399,6 +422,15 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await tap('PAGE');
       await splitPage(1);
       await tap('PAGE');
+      await splitPage(2);
+      const linksCaption = caption(await snapshot('split-links-page'));
+      expect(linksCaption).not.toBe(midiCaption);
+      await tap('PAGE');
+      await splitPage(0);
+      await tap('LEFT');
+      await splitPage(2);
+      expect(caption(await snapshot('split-links-left'))).toBe(linksCaption);
+      await tap('RIGHT');
       await splitPage(0);
       await tap('RIGHT');
       await splitPage(1);
@@ -622,11 +654,17 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await move(13, [60, 64, 67]);
       await edge('FUNC', true);
       try {
-        // The service polls FUNC independently of the LED and OLED updates.
-        await pollEmulated(session, pixels, (frame) => litPixels(frame, 45, 60, 44, 48) === 0, {
-          emulatedMs: 2000,
-          message: 'FUNC replaces the map with four transpositions',
-        });
+        // FUNC changes the pad destinations, not the chord or the C–G edge.
+        // The little 13 below that edge only describes a parallel move.
+        const edgeCG = (frame: Buffer) => region(frame, 37, 31, 31, 7);
+        const face13 = (frame: Buffer) => litPixels(frame, 50, 55, 38, 43);
+        expect(face13(degrees)).toBeGreaterThan(0);
+        await pollEmulated(
+          session,
+          pixels,
+          (frame) => face13(frame) === 0 && edgeCG(frame) === edgeCG(degrees),
+          { emulatedMs: 2000, message: 'FUNC keeps the C–G edge while switching to transpositions' },
+        );
         await snapshot('map-func');
         await move(13, [67, 71, 74]); // Up a fifth.
       } finally {
@@ -891,10 +929,11 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await chord(60, [60, 64, 67], 'editor B recalls the POCKET chord');
       await tap('NO');
       await tap('PAGE TRIG'); // KEYS.
-      await tap('PUSH G'); // Live input.
-      await turn(1, 24); // MIDI chord zone C5.
-      await snapshot('performance-input');
+      await openLinks();
+      await turn(8, 24);
+      expect(zoneCell(await snapshot('split-links-prog')), 'PROG has no BUILD zone').toBe(0);
       await tap('NO');
+      await regularKeyboard(false);
       await tap('PUSH D'); // Strum.
       await turn(1, 12); // SLOP.
       await snapshot('performance-style');

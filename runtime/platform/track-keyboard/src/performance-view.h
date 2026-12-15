@@ -5,7 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-enum TkPerformTab { TK_TAB_STYLE, TK_TAB_PATTERN, TK_TAB_INPUT };
+enum TkPerformTab { TK_TAB_STYLE, TK_TAB_PATTERN };
 
 void tk_perform_open(uint8_t *view, uint8_t track, uint8_t page, uint8_t tab);
 void tk_perform_close(void);

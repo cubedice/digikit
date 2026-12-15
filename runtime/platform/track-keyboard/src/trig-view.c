@@ -143,7 +143,7 @@ static const TrigCell keys[] = {
     {"STRM", TK_CTL_STRUM, 0, 500, false},
     {"OCT", TK_CTL_FOLLOW_OCTAVE, 0, TK_FOLLOW_OCTAVES, true},
     {0, TK_CONTROL_COUNT, 0, 0, false},
-    {"INPT", TK_CONTROL_COUNT, 0, 0, false},
+    {0, TK_CONTROL_COUNT, 0, 0, false},
     {"CHRD", TK_CTL_CHORD, 0, TK_CHORD_COUNT - 1, true},
 };
 
@@ -609,43 +609,42 @@ static uint32_t keys_display_pitches(void)
 }
 
 /* One octave of keys from `left`, its lowest row at `bottom`: a sounding note has a block
- * and a held one a dot. The narrow one is half as wide. */
-void tk_trig_draw_octave(uint8_t *bitmap, int left, int bottom, bool narrow, uint16_t sounding,
+ * and a held one a dot. Use the wide version when three cells are free. */
+void tk_trig_draw_octave(uint8_t *bitmap, int left, int bottom, bool wide, uint16_t sounding,
                          uint16_t held)
 {
     static const uint8_t white[] = {0, 2, 4, 5, 7, 9, 11};
     static const uint8_t black[] = {1, 3, 6, 8, 10};
     static const uint8_t gap[] = {0, 1, 3, 4, 5};
-    int key = narrow ? 3 : 6, right = left + 7 * key, top = bottom + 14;
+    int key = wide ? 10 : 6, right = left + 7 * key, top = bottom + 14;
+    int half = wide ? 3 : 2;
     dk_fw_draw_fill_rect(bitmap, left, bottom, right, top, 1);
     for (unsigned i = 0; i < sizeof white; ++i) {
         int x = left + key * (int)i;
         uint16_t mask = (uint16_t)(1u << white[i]);
         dk_fw_draw_fill_rect(bitmap, x, bottom, x, top, 0);
         if (sounding & mask)
-            dk_fw_draw_fill_rect(bitmap, x + (narrow ? 1 : 2), bottom + 1, x + (narrow ? 2 : 4),
+            dk_fw_draw_fill_rect(bitmap, x + key / 2 - half + 1, bottom + 1, x + key / 2 + half - 1,
                                  bottom + 5, 0);
         else if (held & mask)
             dk_fw_draw_fill_rect(bitmap, x + key / 2, bottom + 2, x + key / 2, bottom + 2, 0);
     }
     dk_fw_draw_fill_rect(bitmap, right, bottom, right, top, 0);
     for (unsigned i = 0; i < sizeof black; ++i) {
-        int x = left + key * gap[i] + (narrow ? 2 : 4);
+        int x = left + key * (gap[i] + 1) - half;
         uint16_t mask = (uint16_t)(1u << black[i]);
-        dk_fw_draw_fill_rect(bitmap, x, bottom + 7, x + (narrow ? 1 : 3), top, 0);
+        dk_fw_draw_fill_rect(bitmap, x, bottom + 7, x + 2 * half - 1, top, 0);
         if (sounding & mask)
-            dk_fw_draw_fill_rect(bitmap, x + !narrow, bottom + 8, x + (narrow ? 0 : 2), bottom + 12,
-                                 1);
+            dk_fw_draw_fill_rect(bitmap, x + 1, bottom + 8, x + 2 * half - 2, bottom + 12, 1);
         else if (held & mask)
-            dk_fw_draw_fill_rect(bitmap, x + !narrow, bottom + 8, x + !narrow, bottom + 8, 1);
+            dk_fw_draw_fill_rect(bitmap, x + 1, bottom + 8, x + 1, bottom + 8, 1);
     }
 }
 
-/* The keys of the KEYS page, with the held and sounding notes. A track that follows the
- * pattern's chords has the narrow one, in cell F beside its OCT. */
-static void draw_keyboard(uint8_t *bitmap, uint32_t pitches, bool narrow)
+/* The piano uses E–G, or F–G when E shows the follow octave. */
+static void draw_keyboard(uint8_t *bitmap, uint32_t pitches, bool octave)
 {
-    tk_trig_draw_octave(bitmap, narrow ? 48 : 25, 7, narrow, (uint16_t)(pitches >> 16),
+    tk_trig_draw_octave(bitmap, octave ? 51 : 24, 7, !octave, (uint16_t)(pitches >> 16),
                         (uint16_t)pitches);
 }
 
@@ -1131,14 +1130,10 @@ void tk_trig_draw(uint8_t *view, uint8_t *bitmap)
                 memcpy(name, playing, sizeof name);
         }
         keys_pitches = keys_display_pitches();
-        draw_keyboard(bitmap, keys_pitches, follows);
+        bool octave = follows && params.chord != TK_CHORD_PROG_SCALE;
+        draw_keyboard(bitmap, keys_pitches, octave);
         if (name[0])
-            dk_fw_text_draw_box(bitmap, font, follows ? 59 : 46, 0, 1, 0, 0, "%s", name);
-        TkPerformance input;
-        if (tk_trig_performance(track, &input, false) && input.source)
-            dk_fw_text_draw_box(bitmap, font, 85, 13, 1, 0, 0, "T%02d", (int)input.source);
-        else
-            dk_fw_text_draw_box(bitmap, font, 85, 13, 1, 0, 0, "LOCAL");
+            dk_fw_text_draw_box(bitmap, font, octave ? 72 : 59, 0, 1, 0, 0, "%s", name);
         if (params.chord == TK_CHORD_PROG_SCALE && step == -1) {
             dk_fw_text_draw_box(bitmap, font, 85, 40, 1, 0, 0, "FOLD %s",
                                 tk_chord_keyboard_fold(track) ? "ON" : "OFF");
@@ -1396,7 +1391,7 @@ static bool action_for(uint32_t page, uint8_t key)
 {
     unsigned i = key - FIRST_ENCODER_KEY;
     return (i == 7 && tk_trig_open_notes) || (i == 1 && (page == ARP_PAGE || tk_trig_pool)) ||
-           (page == KEYS_PAGE && (i == 3 || i == 6));
+           (page == KEYS_PAGE && i == 3);
 }
 
 uint8_t tk_trig_key(uint8_t *view, uint8_t *event)
@@ -1543,9 +1538,7 @@ uint8_t tk_trig_key(uint8_t *view, uint8_t *event)
                 }
             } else if (i != 7) {
                 tk_perform_open(view, track, page,
-                                page == ARP_PAGE ? TK_TAB_PATTERN
-                                : i == 3         ? TK_TAB_STYLE
-                                                 : TK_TAB_INPUT);
+                                page == ARP_PAGE ? TK_TAB_PATTERN : TK_TAB_STYLE);
             } else if (tk_trig_open_notes) {
                 TkParams params;
                 bool have_params = tk_trig_display(track, &params);
