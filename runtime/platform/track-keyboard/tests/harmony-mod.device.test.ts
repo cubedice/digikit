@@ -841,6 +841,30 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
         message: 'STOP restores the original Fm editor and step',
       });
 
+      // In KEYS step selection, the stopped editor shows Fm. During PLAY
+      // its encoder values must not overprint the live C chord or piano.
+      await turn(5, -4);
+      const stoppedKeys = await snapshot('keys-transport-editor');
+      const octave = region(piano, 52, 22, 43, 15);
+      await tap('PLAY');
+      try {
+        const playing = await pollEmulated(session, pixels, (frame) => region(frame, 25, 14, 43, 15) === octave, {
+          emulatedMs: 1500,
+          intervalMs: 8,
+          message: 'the first live octave matches the clean C piano from audition',
+        });
+        expect(litPixels(playing, 70, 125, 21, 24), 'space between chord name and pitches').toBe(0);
+        expect(litPixels(playing, 70, 125, 24, 29), 'live chord spelling').toBeGreaterThan(0);
+        writeFileSync(path.join(session.runDir, 'keys-transport.png'), oledPng(playing));
+      } finally {
+        await tap('STOP');
+      }
+      const upperRow = (frame: Buffer) => region(frame, 23, 14, 102, 32);
+      await pollEmulated(session, pixels, (frame) => upperRow(frame) === upperRow(stoppedKeys), {
+        emulatedMs: 1200,
+        message: 'STOP restores the Fm draft and the full encoder row',
+      });
+
       // The BUILD keyboard has no following note trigs. Read the actual TRIG
       // lights so a stale overlay or a stock repaint can't pass as a chord.
       await tap('NO');

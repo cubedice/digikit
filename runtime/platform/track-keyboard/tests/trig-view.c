@@ -53,6 +53,7 @@ static uint16_t map_notes, map_selected, map_bit;
 static int map_x, map_y;
 static uint16_t chords_keys; /* The notes marked on the octave of keys. */
 static bool chords_octave;
+static unsigned chord_values_drawn;
 static bool camera_only;
 static unsigned camera_labels;
 static uint8_t camera_pixels[64][128];
@@ -341,6 +342,7 @@ void tk_trig_stock_draw(uint8_t *p, uint8_t *b)
     memset(&learn_screen, 0, sizeof learn_screen);
     chords_keys = 0;
     chords_octave = false;
+    chord_values_drawn = 0;
 }
 
 uint8_t *dk_fw_window_ui_states(void)
@@ -626,8 +628,13 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
             size = sizeof chords_pads[0];
         } else if (((x == 97 || x == 121) && y == 43) || (x == 69 && y == 46))
             text = chords_name, size = sizeof chords_name;
-        else if (x == 97 && y == 35)
-            text = chords_step, size = sizeof chords_step;
+        else if (x == 97 && y == 35) {
+            if (panel_open)
+                text = chords_notes, size = sizeof chords_notes;
+            else
+                text = chords_step, size = sizeof chords_step;
+        } else if (cell && y == 40)
+            ++chord_values_drawn;
         else if (y == 47 && align == 1 && chords_notes[0])
             text = chords_place, size = sizeof chords_place;
         else if (cell && (y == 27 || y == 37 || y == 47 || y == 0))
@@ -1423,6 +1430,10 @@ static void keyboard_and_builder_show_the_playing_chord(void)
     tk_trig_draw(view, bitmap);
     assert(!strcmp(builder_name, "D7") && !strcmp(preview_name, "A D F# C"));
     assert(!strcmp(chord_type, "MAJ") && !strcmp(chord_extension, "TRI"));
+    anchors[8] = (TkPatternChord){.step = 8, .root = 1, .voicing = {4, {0, 5, 7, 14}}};
+    playing_now = 16 << 8 | 8;
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(builder_name, "C#susadd9") && !strcmp(preview_name, "C#F#G#D#"));
     redraws = invalidations;
     playing_now = 16 << 8;
     blocks += 40;
@@ -1901,6 +1912,33 @@ static void net_camera_tracks_the_audition(void)
     assert(!strcmp(chords_name, "Am") && tk_prog_view_step() == 0);
     assert(key(12, 1) && key(12, 16));
     preview_time = 0;
+    clear_anchors();
+}
+
+static void pattern_keyboard_playback_owns_the_value_row(void)
+{
+    clear_anchors();
+    anchors[0] = (TkPatternChord){.root = 0, .voicing = {3, {0, 4, 7}}};
+    anchors[8] = (TkPatternChord){.step = 8, .root = 1, .voicing = {4, {0, 5, 7, 14}}};
+    tk_pattern_page_open();
+    assert(panel_open && !tk_prog_view_learning(0));
+    playing_now = (32 << 8) | 8;
+    tk_prog_view_poll();
+    tk_trig_stock_draw(view, bitmap);
+    tk_prog_view_draw(view, bitmap, NULL);
+    /* The editor's values at y=40 would overwrite the piano and name. */
+    assert(chords_octave && !chord_values_drawn);
+    assert(chords_keys == tk_pattern_chord_classes(&anchors[8]));
+    assert(!strcmp(chords_step, "STEP 9") && !strcmp(chords_name, "C#susadd9"));
+    assert(!strcmp(chords_notes, "C# F# G# D#"));
+    assert(!strcmp(chords_caption[0], "ROOT") && !strcmp(chords_caption[3], "INV"));
+    assert(!strcmp(chords_value[0], "KEYS") && !strcmp(chords_value[3], "CHNG"));
+    playing_now = -1;
+    tk_prog_view_poll();
+    tk_trig_stock_draw(view, bitmap);
+    tk_prog_view_draw(view, bitmap, NULL);
+    assert(!chords_octave && chord_values_drawn == 4);
+    assert(!strcmp(chords_step, "STEP 1") && !tk_prog_view_step());
     clear_anchors();
 }
 
@@ -2637,6 +2675,7 @@ int main(void)
     progression_page_has_the_stock_cells();
     progression_audition_keeps_the_editor_in_place();
     net_camera_tracks_the_audition();
+    pattern_keyboard_playback_owns_the_value_row();
     transport_follows_without_moving_the_editor();
     net_moves_preview_and_record_whole_chords();
     net_folds_follow_the_last_pad();

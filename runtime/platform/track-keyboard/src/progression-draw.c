@@ -226,20 +226,20 @@ static void draw_chord_controls(const TkProgPage *page, uint8_t *view, uint8_t *
         edit->build ? tk_trig_chord_extensions[edit->shape.extension] : "",
     };
     bool held = view && view[SHOW_VALUES] != 0;
+    /* The live piano and chord occupy the value row. Only the full
+     * editor has space for separate A–D values above the captions. */
+    bool two_rows = !view && y == 27 && !page->live.keys;
     for (unsigned i = 0; i < 4; ++i) {
         int x = !view && y == 47 ? 11 + 24 * (int)i : 33 + 26 * (int)i;
         bool focus =
             view && y == 27 ? tk_trig_focus_active(view + FOCUS_TRACKER, i) : page->focus == i + 1;
-        bool normal = !view && y == 27;
-        bool value = (held || focus || normal) && (i < 2 || edit->build);
-        if (normal)
+        bool value = (held || focus || two_rows) && (i < 2 || edit->build);
+        if (two_rows || !value)
             dk_fw_text_draw_box(bitmap, font, x, y, 1, 0, 0, "%s", captions[i]);
-        if (normal && !value)
-            continue;
-        int row = normal ? 40 : y;
         if (!value)
-            dk_fw_text_draw_box(bitmap, font, x, y, 1, 0, 0, "%s", captions[i]);
-        else if (i == 3)
+            continue;
+        int row = two_rows ? 40 : y;
+        if (i == 3)
             tk_trig_draw_inversion(bitmap, font, x, row, edit->shape.inversion);
         else
             dk_fw_text_draw_box(bitmap, font, x, row, 1, 0, 0, "%s", values[i]);
@@ -268,14 +268,8 @@ static void draw_heading(const TkProgPage *page, uint8_t *view, uint8_t *bitmap,
     int start = full ? 1 : step > 99 ? 46 : 41;
     int end = full ? 95 : 121;
     int used = start + 5 * (int)(width + dirty) + 2;
-    if (used + 5 * (int)named > end) {
-        char *out = pitches;
-        for (const char *s = pitches; *s; ++s)
-            if (*s != ' ')
-                *out++ = *s;
-        *out = 0;
-        named = (unsigned)(out - pitches);
-    }
+    if (used + 5 * (int)named > end)
+        named = tk_trig_join_pitches(pitches);
     if (!full)
         dk_fw_text_draw_box(bitmap, font, 23, 47, 0, 0, 0, "S%02d", step);
     dk_fw_text_draw_box(bitmap, font, start, 47, 0, 0, 0, "%s%s", name, dirty ? "*" : "");
@@ -481,8 +475,9 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
          * parameter rows for the chord and the notes it will play. */
         draw_chord_controls(page, view, bitmap, font, 27);
         dk_fw_text_draw_box(bitmap, font, 24, 19, 0, 0, 0, "%s%s", name, edited);
-        if (chord + page->dirty + (unsigned)(out - pitches) <= 18)
-            dk_fw_text_draw_box(bitmap, font, 121, 19, 2, 0, 0, "%s", pitches);
+        if (chord + page->dirty + (unsigned)(out - pitches) > 18)
+            tk_trig_join_pitches(pitches);
+        dk_fw_text_draw_box(bitmap, font, 121, 19, 2, 0, 0, "%s", pitches);
     } else {
         /* The stock graphic rows of the top cells, 13 to 29, hold the keys and two lines. */
         tk_trig_draw_octave(bitmap, 25, 35, false, classes, 0);
@@ -492,11 +487,16 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
             dk_fw_text_draw_box(bitmap, font, 121, 43, 2, 0, 0, "%s%s", name, edited);
         else
             dk_fw_text_draw_box(bitmap, font, 97, 43, 1, 0, 0, "%s%s", name, edited);
-        dk_fw_text_draw_box(bitmap, font, 97, 35, 1, 0, 0, "STEP %d", step);
+        /* The full page already has STEP in the header. Four sharp notes
+         * fit beside the keyboard (11 glyphs, x70–124). */
+        if (full)
+            dk_fw_text_draw_box(bitmap, font, 97, 35, 1, 0, 0, "%s", pitches);
+        else
+            dk_fw_text_draw_box(bitmap, font, 97, 35, 1, 0, 0, "STEP %d", step);
         draw_chord_controls(page, view, bitmap, font, 27);
     }
     static const char *const cells[] = {"MODE", "MEM", "REC", "FILL"};
-    int row = map_step ? 7 : full && !live ? 9 : 13;
+    int row = map_step ? 7 : full ? 9 : 13;
     for (unsigned i = 0; i < 4; ++i) {
         /* The stock cell, as on KEYS: its origin, its caption and its text graphic's rows. */
         int x = 24 + 26 * (int)i;

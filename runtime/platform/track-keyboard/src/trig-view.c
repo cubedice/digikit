@@ -799,6 +799,18 @@ char *tk_trig_chord_name(char name[12], TkBuild build, uint8_t root, const TkRec
     return out;
 }
 
+/* Long chord names can leave fewer than eleven glyphs for four notes.
+ * Keep all accidentals and remove only the spaces between notes. */
+unsigned tk_trig_join_pitches(char *pitches)
+{
+    char *out = pitches;
+    for (const char *s = pitches; *s; ++s)
+        if (*s != ' ')
+            *out++ = *s;
+    *out = 0;
+    return (unsigned)(out - pitches);
+}
+
 void tk_trig_draw_inversion(uint8_t *bitmap, uint8_t *font, int x, int y, int inversion)
 {
     if (inversion == TK_BUILD_AUTO_INV)
@@ -888,9 +900,10 @@ static void draw_chord(uint8_t *bitmap, uint8_t *font, uint8_t track)
     static const char *const labels[] = {"KEY", "TYPE", "EXT", "INV"};
     if (root >= 0) {
         char name[12], pitches[24], *out = pitches;
+        unsigned width = 0;
         if (voiced.count) {
-            tk_trig_chord_name(name, playing ? (TkBuild){.type = TK_BUILD_MAJ} : build,
-                               (uint8_t)root, &voiced);
+            TkBuild shape = playing ? (TkBuild){.type = TK_BUILD_MAJ} : build;
+            width = (unsigned)(tk_trig_chord_name(name, shape, (uint8_t)root, &voiced) - name);
             dk_fw_text_draw_box(bitmap, font, 24, 19, 0, 0, 0, "%s", name);
         }
         for (uint8_t i = 0; i < voiced.count && i < TK_BUILD_NOTES; ++i) {
@@ -900,6 +913,8 @@ static void draw_chord(uint8_t *bitmap, uint8_t *font, uint8_t track)
             out = tk_trig_pitch_class_name(out, (pitch + 132) % 12);
         }
         *out = 0;
+        if (width + (unsigned)(out - pitches) > 18)
+            tk_trig_join_pitches(pitches);
         dk_fw_text_draw_box(bitmap, font, 121, 19, 2, 0, 0, "%s", pitches);
     } else if (chord_memory_bank) {
         char note[3];
