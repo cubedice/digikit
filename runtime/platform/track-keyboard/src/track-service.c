@@ -668,14 +668,26 @@ static TkTrackConfig settings_of(const TkPattern *p, uint8_t track, bool *inheri
     return config;
 }
 
-bool tk_service_active_settings(uint8_t track, TkTrackConfig *out)
+unsigned tk_service_sync_lanes(uint8_t track)
 {
     const TkPattern *p = playing ? playing : editing;
     bool inherited;
     if (!p || track >= TK_TRACKS)
-        return false;
-    *out = settings_of(p, track, &inherited);
-    return out->override || inherited;
+        return 0;
+    TkTrackConfig config = settings_of(p, track, &inherited);
+    if (!config.override && !inherited)
+        return 0;
+    TkTrack *t = &tracks[track];
+    TkParams *params = &config.params;
+    if (inherited && (params->poly != t->live.params.poly || params->arp != t->live.params.arp)) {
+        /* SRC MIX crossed an endpoint or the Sound just became available.
+         * Keep a follower's held chord and its link to the source intact. */
+        if (t->following)
+            params->chord = t->live.params.chord;
+        tk_configure(&t->live, params, &config.user);
+    }
+    unsigned lanes = params->poly | (unsigned)params->arp << 1;
+    return lanes ? lanes : 1;
 }
 
 static TkTrackConfig track_settings(uint8_t track)
@@ -765,6 +777,16 @@ static void revoice_build(TkTrack *t, TkBuild build)
 static uint8_t mod_pattern(const TkTrack *t, uint8_t pattern)
 {
     return (uint8_t)tk_clamp((int)pattern + t->pattern_delta, 0, TK_PATTERN_USER);
+}
+
+/* A locked ordinary order wins for the entire trig, including subsequent
+ * knob turns and modulation updates. PATT locks can recall a parked phrase. */
+static uint8_t sequence_rhythm(const TkTrack *t, const TkPerformance *p, uint16_t pinned,
+                               uint8_t order)
+{
+    if (pinned & (1u << TK_CTL_ORDER))
+        return order == TK_ORDER_PATTERN ? mod_pattern(t, tk_pattern_choice(p)) : TK_PATTERN_OFF;
+    return mod_pattern(t, p->pattern);
 }
 
 static void unlink_track(TkTrack *t)
@@ -1061,7 +1083,8 @@ void tk_service_pattern_mod(uint8_t track, int8_t delta)
         t->live.performance.pattern = mod_pattern(t, c->performance.pattern);
     if (t->sequence_pattern)
         t->sequence.performance.pattern =
-            mod_pattern(t, t->sequence_pattern->tracks[track].performance.pattern);
+            sequence_rhythm(t, &t->sequence_pattern->tracks[track].performance, t->sequence_pinned,
+                            t->sequence.params.order);
 }
 
 int tk_fold_pitch(uint16_t pitch_classes, uint8_t base, uint8_t key)
@@ -1728,7 +1751,8 @@ static bool seed_for(const TkPattern *p, uint32_t address, uint8_t track, uint8_
         }
     bool same_pattern = t->sequence_pattern == p && t->sequence_address == address;
     t->sequence.performance = settings.performance;
-    t->sequence.performance.pattern = mod_pattern(t, settings.performance.pattern);
+    t->sequence.performance.pattern =
+        sequence_rhythm(t, &settings.performance, pinned, params.order);
     bool handoff = same_pattern && t->sequence.seed.count &&
                    t->sequence.seed.next_step == step + 1u &&
                    effective.previous_step == t->sequence_step + 1u && !params.arp &&
@@ -2010,7 +2034,10 @@ bool tk_trig_display(uint8_t track, TkParams *out)
 {
     if (!tk_trig_ready(track))
         return false;
-    *out = track_settings(track).params;
+    TkTrackConfig config = track_settings(track);
+    *out = config.params;
+    if (config.performance.pattern)
+        out->order = TK_ORDER_PATTERN;
     return true;
 }
 
@@ -2100,7 +2127,8 @@ bool tk_trig_performance(uint8_t track, TkPerformance *p, bool write)
     }
     if (t->sequence_pattern == editing && t->sequence_address == editing_address) {
         t->sequence.performance = *p;
-        t->sequence.performance.pattern = mod_pattern(t, p->pattern);
+        t->sequence.performance.pattern =
+            sequence_rhythm(t, p, t->sequence_pinned, t->sequence.params.order);
     }
     return true;
 }
@@ -2490,6 +2518,28 @@ bool tk_trig_write(uint8_t track, enum TkControl control, int value)
     if (!tk_trig_ready(track))
         return false;
     TkTrackConfig config = track_settings(track);
+    TkTrack *t = &tracks[track];
+    if (control == TK_CTL_ORDER) {
+        /* Keep the ordinary traversal underneath PATT for the editor's OFF
+         * position and for pre-existing projects with a selected rhythm. */
+        TkPerformance *p = &config.performance;
+        if (value == TK_ORDER_PATTERN) {
+            p->pattern = tk_pattern_choice(p);
+            p->parked_pattern = 0;
+            value = config.params.order;
+        } else if (p->pattern) {
+            p->parked_pattern = p->pattern;
+            p->pattern = TK_PATTERN_OFF;
+        }
+    }
+    if (control == TK_CTL_ARP && value == 1 && !config.params.arp && config.params.poly &&
+        t->backend.blend && t->backend.inherit) {
+        /* A pad-only Sound would mute a newly enabled arp. Select just the
+         * arp at that endpoint, without rewriting the Sound's MIX control. */
+        TkTrackConfig sound;
+        if (t->backend.inherit(track, &sound) && !sound.canopy_mix)
+            config.params.poly = 0;
+    }
     if (!tk_set_control(&config.params, control, value))
         return false;
     /* BUILD and PROG are chords and switch POLY on. ROOT and TONE do not need it. */
@@ -2499,15 +2549,17 @@ bool tk_trig_write(uint8_t track, enum TkControl control, int value)
     config.override = true;
     bool arp_setting = control == TK_CTL_GATE || control == TK_CTL_RATE ||
                        control == TK_CTL_ORDER || control == TK_CTL_OCTAVES;
-    TkTrack *t = &tracks[track];
     if (arp_setting && (editing->tracks[track].override || !t->backend.inherit)) {
         TkPattern *pattern = edit_for_write();
         if (!pattern)
             return false;
         pattern->tracks[track] = config;
         edit_dirty();
-        if (plays_edit())
+        if (plays_edit()) {
+            if (control == TK_CTL_ORDER)
+                t->live.performance.pattern = mod_pattern(t, config.performance.pattern);
             tk_arp_traversal(&t->live, &config.params);
+        }
     } else if (!apply_track_settings(track, &config)) {
         return false;
     }
@@ -2515,6 +2567,8 @@ bool tk_trig_write(uint8_t track, enum TkControl control, int value)
         !(t->sequence_pinned & (1u << control))) {
         TkParams params = t->sequence.params;
         tk_set_control(&params, control, value);
+        if (control == TK_CTL_ORDER)
+            t->sequence.performance.pattern = mod_pattern(t, config.performance.pattern);
         tk_arp_traversal(&t->sequence, &params);
     }
     return true;
@@ -2530,6 +2584,8 @@ bool tk_trig_lock_display(uint8_t track, uint8_t step, TkParams *out, uint16_t *
     if (!tk_resolve_step(&config, locks, out, &ignored))
         return false;
     *lock_mask = locks ? locks->mask : 0;
+    if (config.performance.pattern && !(*lock_mask & (1u << TK_CTL_ORDER)))
+        out->order = TK_ORDER_PATTERN;
     return true;
 }
 

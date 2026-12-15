@@ -156,8 +156,9 @@ uint16_t tk_service_helpers(uint8_t track);
 bool tk_service_assign_helpers(uint8_t track, uint16_t request, uint16_t selectable);
 bool tk_service_set_backend(uint8_t track, const TkTrackBackend *backend);
 const TkTrackConfig *tk_service_active_config(uint8_t track);
-/* The settings the active pattern's track plays (its override, or what an inheriting backend's Sound carries); false when it has neither. */
-bool tk_service_active_settings(uint8_t track, TkTrackConfig *out);
+/* Sync live scheduling to the inherited Sound and return the DSP lane mask
+ * (PAD 1, ARP 2, zero while the Sound is unavailable). */
+unsigned tk_service_sync_lanes(uint8_t track);
 /* Playback offsets for BUILD. Zero depth gives the saved chord memory and key. */
 void tk_service_harmony_mod(uint8_t track, int8_t memory_delta, int8_t key_delta);
 void tk_service_pattern_mod(uint8_t track, int8_t delta);

@@ -350,7 +350,9 @@ size_t tk_performance_encode(const TkPerformance *p, uint8_t *data, size_t size)
     data[1] = p->jitter;
     data[2] = p->velocity;
     data[3] = p->span;
-    data[4] = p->pattern;
+    /* Existing rows (0..9) keep their exact meaning. Never serialize the
+     * compiler's bit-field layout, which differs between host and target. */
+    data[4] = (uint8_t)(p->pattern | (p->parked_pattern << 4));
     data[5] = p->rotation;
     data[6] = p->zone;
     /* Legacy V7 split values leave the melody track at SELF (zero). */
@@ -385,7 +387,8 @@ size_t tk_performance_decode(TkPerformance *p, const uint8_t *data, size_t size)
                           .jitter = data[1],
                           .velocity = data[2],
                           .span = data[3],
-                          .pattern = data[4],
+                          .pattern = data[4] & 15u,
+                          .parked_pattern = data[4] >> 4,
                           .rotation = data[5],
                           .zone = data[6],
                           .split = data[7] & 3u,

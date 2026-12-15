@@ -54,7 +54,11 @@ typedef struct {
 } TkHit;
 
 typedef struct {
-    uint8_t style, jitter, velocity, span, pattern, rotation;
+    uint8_t style, jitter, velocity, span;
+    /* Keep the active ID in the low nibble on ColdFire. Ordinary orders
+     * remember the last PATT selection in the other nibble. */
+    uint8_t parked_pattern : 4, pattern : 4;
+    uint8_t rotation;
     TkHit hit[16];
     uint8_t zone;
     uint8_t split : 2, lead : 6; /* Melody track, one-based or zero for this track. */
@@ -62,6 +66,11 @@ typedef struct {
     int8_t transpose;
     uint8_t gain, legato;
 } TkPerformance;
+
+static inline uint8_t tk_pattern_choice(const TkPerformance *p)
+{
+    return p->pattern ? p->pattern : p->parked_pattern ? p->parked_pattern : TK_PATTERN_BROKEN;
+}
 
 TkHit tk_performance_hit(const TkPerformance *p, unsigned step);
 

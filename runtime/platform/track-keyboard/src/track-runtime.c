@@ -1318,6 +1318,13 @@ static unsigned picker_front(void)
     return PICKER_OFF;
 }
 
+/* The ARP pattern stays visible behind KEYBOARD. STEP owns the pads even
+ * between note entries, when KeyboardView may have cleared its focus. */
+static bool pattern_step_pads(uint32_t recording)
+{
+    return keyboard_track >= TK_TRACKS && recording != TK_CAPTURE_STEP;
+}
+
 int tk_picker_key(uint32_t key, uint32_t flags)
 {
     if (key == KEY_KEYBOARD) {
@@ -1360,9 +1367,11 @@ int tk_picker_key(uint32_t key, uint32_t flags)
         return 1;
     if (!(flags & 1u) || (flags & 8u) || (picker_foreign & bit))
         return 0;
+    uint32_t recording = tk_capture_midi_mode();
     if (!dk_fw_input_key_down(KEY_TRACK) && !dk_fw_input_key_down(KEY_PATTERN)) {
         bool func = (flags & 2u) != 0;
-        if (!func && index < TK_NOTES && tk_perform_pad((uint8_t)index)) {
+        if (!func && index < TK_NOTES && pattern_step_pads(recording) &&
+            tk_perform_pad((uint8_t)index)) {
             picker_held |= bit;
             return 1;
         }
@@ -1385,7 +1394,6 @@ int tk_picker_key(uint32_t key, uint32_t flags)
     unsigned mode = picker_front();
     if (mode == PICKER_OFF && index < 16 && !dk_fw_input_key_down(KEY_TRACK) &&
         !dk_fw_input_key_down(KEY_PATTERN)) {
-        uint32_t recording = tk_capture_midi_mode();
         bool keyboard = recording == TK_CAPTURE_STEP ? dk_fw_input_key_down(KEY_KEYBOARD)
                                                      : keyboard_track < TK_TRACKS;
         if (!(flags & 2u) && tk_chord_view_track() >= TK_TRACKS && !tk_runtime_learn_mask() &&
@@ -1473,9 +1481,13 @@ static int build_key_led(uint8_t owner, unsigned key, uint16_t scale, uint32_t r
 
 int tk_picker_led(uint32_t logical)
 {
-    int groove = tk_perform_led(logical);
-    if (groove >= 0)
-        return groove;
+    unsigned track = logical - LED_TRIG;
+    uint32_t recording = track < TK_NOTES ? tk_capture_midi_mode() : TK_CAPTURE_OFF;
+    if (track < TK_NOTES && pattern_step_pads(recording)) {
+        int groove = tk_perform_led(logical);
+        if (groove >= 0)
+            return groove;
+    }
     int chord = tk_prog_view_led(logical);
     if (chord >= 0)
         return chord;
@@ -1485,9 +1497,7 @@ int tk_picker_led(uint32_t logical)
     unsigned mode = picker_front();
     if (mode == PICKER_STEP && logical >= LED_PAGE && logical < LED_PAGE + TK_STEPS / 16)
         return logical - LED_PAGE == note_bank ? 0x0a : 0x02;
-    unsigned track = logical - LED_TRIG;
     if (!mode && track < 16) {
-        uint32_t recording = tk_capture_midi_mode();
         bool step = recording == TK_CAPTURE_STEP;
         bool step_keys = step && dk_fw_input_key_down(KEY_KEYBOARD);
         uint8_t owner = step ? TK_TRACKS : tk_chord_view_track();

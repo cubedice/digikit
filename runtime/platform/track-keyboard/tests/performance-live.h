@@ -14,6 +14,79 @@ static bool inherit_live(uint8_t track, TkTrackConfig *config)
     return true;
 }
 
+static unsigned mix_reads;
+static uint8_t sound_mix;
+
+static bool inherit_mix(uint8_t track, TkTrackConfig *config)
+{
+    ++mix_reads;
+    inherit_live(track, config);
+    config->canopy_mix = sound_mix;
+    config->params.poly = sound_mix < 127;
+    config->params.arp = sound_mix != 0;
+    return true;
+}
+
+static void test_inherited_lanes(void)
+{
+    static TkPattern p;
+    tk_pattern_init(&p);
+    p.tracks[0].performance = (TkPerformance){.source = 2, .role = TK_FOLLOW_FULL};
+    p.tracks[1].params.poly = 1;
+    p.tracks[1].params.chord = TK_CHORD_MAJ;
+    tk_service_edit_pattern(&p);
+    Events pad = {0}, source = {0};
+    TkTrackBackend sound = {
+        .output = live_sink, .context = &pad, .voices = 4, .inherit = inherit_mix, .blend = true};
+    TkTrackBackend keys = {.output = live_sink, .context = &source, .voices = 4};
+    sound_mix = 0;
+    assert(tk_service_set_backend(1, &keys) && tk_service_set_backend(0, &sound));
+    assert(tk_service_sync_lanes(0) == 1);
+    assert(tk_service_press(1, TK_USB, 0, 60, 60, 100));
+    assert(pad.count == 3);
+    expect(&pad, 1, true, 64, TK_DIRECT);
+
+    /* Adding ARP keeps the held major chord, even though the Sound plays minor.
+     * Moving within the blend leaves its notes and clock alone. */
+    mix_reads = 0;
+    sound_mix = 40;
+    assert(tk_service_sync_lanes(0) == 3 && mix_reads == 1);
+    tk_service_tick(0, 14400);
+    expect(&pad, 3, true, 60, TK_ARP);
+    sound_mix = 80;
+    assert(tk_service_sync_lanes(0) == 3 && tk_service_sync_lanes(0) == 3 && mix_reads == 3);
+    assert(pad.count == 4);
+    tk_service_tick(125000, 14400);
+    expect(&pad, 5, true, 64, TK_ARP);
+    sound_mix = 127;
+    assert(tk_service_sync_lanes(0) == 2 && pad.count == 9);
+    tk_service_release(1, TK_USB, 0, 60);
+    expect(&pad, 9, false, 64, TK_ARP);
+
+    /* A local key returns from ARP to the pad without another key press. */
+    pad.count = 0;
+    assert(tk_service_press(0, TK_PANEL, 0, 0, 60, 100));
+    tk_service_tick(0, 14400);
+    expect(&pad, 0, true, 60, TK_ARP);
+    sound_mix = 0;
+    assert(tk_service_sync_lanes(0) == 1 && !p.tracks[0].override);
+    expect(&pad, 1, false, 60, TK_ARP);
+    expect(&pad, 3, true, 63, TK_DIRECT);
+    tk_service_release(0, TK_PANEL, 0, 0);
+    assert(tk_trig_write(0, TK_CTL_GATE, 65) && p.tracks[0].override);
+    sound_mix = 127;
+    mix_reads = 0;
+    assert(tk_service_sync_lanes(0) == 1 && !mix_reads);
+    /* An explicit edit consults today's Sound MIX, not yesterday's override. */
+    assert(tk_trig_write(0, TK_CTL_ARP, 1) && tk_service_sync_lanes(0) == 3);
+    assert(tk_trig_write(0, TK_CTL_ARP, 0));
+    sound_mix = 0;
+    assert(tk_trig_write(0, TK_CTL_ARP, 1) && tk_service_sync_lanes(0) == 2);
+    assert(tk_trig_write(0, TK_CTL_POLY, 1) && tk_service_sync_lanes(0) == 3);
+    tk_service_edit_pattern(NULL);
+    assert(tk_service_set_backend(0, NULL) && tk_service_set_backend(1, NULL));
+}
+
 static void test_split_tracks(void)
 {
     static TkPattern p;
@@ -101,6 +174,7 @@ static void test_split_tracks(void)
 
 static void test_live_performance(void)
 {
+    test_inherited_lanes();
     static TkPattern p;
     tk_pattern_init(&p);
     tk_service_edit_pattern(&p);
@@ -215,6 +289,24 @@ static void test_live_performance(void)
         tk_service_release(0, TK_PANEL, 0, 1);
     }
     tk_service_pattern_mod(0, 0);
+    TkParams panel;
+    assert(tk_trig_display(0, &panel) && panel.order == TK_ORDER_PATTERN);
+    for (unsigned order = TK_ORDER_PLAY; order <= TK_ORDER_RANDOM; ++order) {
+        assert(tk_trig_write(0, TK_CTL_ORDER, order));
+        assert(tk_trig_display(0, &panel) && panel.order == order);
+        assert(!p.tracks[0].performance.pattern);
+        assert(tk_trig_write(0, TK_CTL_ORDER, TK_ORDER_PATTERN));
+        assert(p.tracks[0].performance.pattern == TK_PATTERN_PULSE);
+    }
+    assert(tk_trig_write(0, TK_CTL_ORDER, TK_ORDER_DOWN));
+    e[0].count = 0;
+    assert(tk_service_press(0, TK_PANEL, 0, 1, 60, 100));
+    tk_service_tick(0, 14400);
+    expect(&e[0], 0, true, 67, TK_ARP);
+    assert(e[0].count == 1);
+    tk_service_release(0, TK_PANEL, 0, 1);
+    assert(tk_trig_write(0, TK_CTL_ORDER, TK_ORDER_PATTERN));
+    assert(p.tracks[0].performance.hit[0].velocity == 77);
     tk_service_edit_pattern(NULL);
     for (uint8_t i = 0; i < 3; ++i)
         assert(tk_service_set_backend(i, NULL));

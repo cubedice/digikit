@@ -132,7 +132,7 @@ typedef struct {
 } TrigCell;
 
 static const TrigCell arp[] = {
-    {"ARP", TK_CTL_ARP, 0, 1, true},       {"ORDR", TK_CTL_ORDER, 0, 4, true},
+    {"ARP", TK_CTL_ARP, 0, 1, true},       {"ORDR", TK_CTL_ORDER, 0, TK_ORDER_PATTERN, true},
     {"GATE", TK_CTL_GATE, 1, 100, false},  {"RATE", TK_CTL_RATE, 0, TK_RATE_5Q, true},
     {"OCTS", TK_CTL_OCTAVES, -3, 3, true}, {"SWNG", TK_CTL_SWING, 50, 75, false},
     {"RST", TK_CTL_RESET, 0, 2, true},     {"CHRD", TK_CTL_CHORD, 0, TK_CHORD_COUNT - 1, true},
@@ -350,7 +350,7 @@ static const TrigCell *event_cell(uint8_t track, uint32_t page, unsigned i, int 
 static void draw_value(uint8_t *bitmap, uint8_t *font, int x, int y, const TrigCell *cell,
                        int value)
 {
-    static const char *const order[] = {"PLAY", "UP", "DOWN", "UPDN", "RAND"};
+    static const char *const order[] = {"PLAY", "UP", "DOWN", "UPDN", "RAND", "PATT"};
     static const char *const reset[] = {"TRIG", "PATT", "CONT"};
     static const char *const voicing[] = {"CLOSE", "OPEN", "INV1", "INV2", "LEAD"};
     static const char *const chord[] = {
@@ -415,7 +415,7 @@ static void draw_value(uint8_t *bitmap, uint8_t *font, int x, int y, const TrigC
 static const char *focus_description(enum TkControl control, int value)
 {
     static const char *const order[] = {
-        "As played", "Ascending", "Descending", "Up then down", "Random",
+        "As played", "Ascending", "Descending", "Up then down", "Random", "Pattern",
     };
     static const char *const reset[] = {
         "Restart on trig",

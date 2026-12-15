@@ -14,8 +14,12 @@ the stock pattern keyboard and track routing for panel, USB and DIN input.
 The arpeggiator follows the selected pattern tempo when the sequencer is stopped
 or playing. MIDI tracks use the configured output channel.
 
-Turn A on ARP to enable the arpeggiator. Its controls set traversal order,
-note gate, rate, signed octave spread, swing and restart behavior. Changes
+Turn **A** on **ARP** to enable the arpeggiator. Turn **B (ORDR)** to
+choose PLAY, UP, DOWN, UPDN, RAND or **PATT**. PATT recalls your last
+16-step rhythm, starting with BRKN on a new track. Choose any other order
+to play normally while keeping the rhythm and its edits. Press B to edit
+the rhythm. The remaining controls set note gate, rate, signed octave
+spread, swing and restart behavior. Changes
 to gate, rate, spread or order apply from the next onset and preserve an
 open gate. A sequenced phrase keeps any of those values locked by its seed.
 Holding a pad in stock RETRIGS mode pauses generated arp notes for the
@@ -234,14 +238,17 @@ with SPAN (E). ROLL shuffles the notes. The same voicing gives the
 same shuffle. The track's available voices still limit playback.
 
 **PATTERN** plays a 16-step rhythm at the track's ARP rate, swing, gate
-and octave spread. A toggles ARP. B selects ORDR for ordinary traversal
-or one of eight starting rhythms and USER. Try PCKT for syncopated
+and octave spread. A is unused here. Turn **B** to select a preset or
+USER. This sets ORDR to PATT on the main ARP page. OFF returns to the
+previous ordinary order. Try PCKT for syncopated
 chord stabs, PULS for repeated chords, PICK for alternating bass and
 upper notes, or BLM for a chord that builds one voice at a time.
 The other rhythms are BRKN, CASC, WLTZ and SKIP.
 
-- C rotates the rhythm. D or TRIG 1–16 selects the step. Blue pads
-  attack, green pads tie and white marks the selected step.
+- C rotates the rhythm. D selects the step. With KEYBOARD off, TRIG 1–16
+  also select steps. Blue pads attack, green pads tie and white marks the
+  selected step. Turn KEYBOARD on to play notes with the editor open.
+  An empty USER rhythm is silent until you add a hit.
 - E sets HIT. REST is silent, ROOT through 4TH count up from the bottom
   of the voicing, TOP plays the highest note, ALL plays the chord and
   TIE extends a previous hit. ADD2, ADD3 and ADD4 build up to that many
@@ -694,9 +701,11 @@ track keyboard. An inherited
 sound continues to use its legacy performer. Its effective controls appear
 on TRIG and go into the pattern on the first performance edit. CANOPY's
 SOURCE page retains MIX and its native TUNE and LEVEL/DATA handling.
-Wavetable and FM sources add their respective TONE and ENV pages. When
-both ARP and POLY are enabled, MIX balances four foreground pad voices
-and the separately timed CANOPY voice. The shared note scheduler keeps the
+Wavetable and FM sources add their respective TONE and ENV pages.
+Enabling ARP on a pad-only Sound (MIX 0) switches POLY off so the arp
+is audible. With POLY off, PATT can use all four CANOPY voices for chord
+hits. Turn POLY back on for a blend. With both enabled, MIX balances the
+four pad voices and one separately timed arp voice. The shared note scheduler keeps the
 legacy 5/Q and 7/Q rates and the original swing percentage on migration.
 Packed CANOPY trig locks travel with the generated phrase. Chord, timing and
 blend locks apply to the shared scheduler, and timbre locks reach the DSP

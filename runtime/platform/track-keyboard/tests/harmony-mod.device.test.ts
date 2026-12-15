@@ -848,8 +848,8 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await setDestination(midiDestination, ARP_PATTERN, 'MIDI ARP PATTERN');
       await output(ARP_PATTERN, (value) => value === 0);
       for (let page = 0; page < 3; ++page) await tap('PAGE TRIG');
+      await turn(1, 12); // ARP on from the main page.
       await tap('PUSH B'); // ORDR → PATTERN.
-      await tap('PUSH A'); // ARP on.
       const plainArp = await settings();
       await chord(60, [60], 'plain ARP starts on the root');
       await offset(ARP_PATTERN, 3, 9);

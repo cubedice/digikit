@@ -52,7 +52,10 @@ static void test_performance_view(void)
     write(view, PAGE_INDEX, ARP_PAGE);
     assert(key(42, 1) && key(42, 16));
     assert(!strcmp(last_toast, "Arp pattern (2/3)"));
-    assert(key(41, 1) && key(41, 16) && config.arp);
+    assert(key(41, 1) && key(41, 16) && turn(1, 12) && !config.arp);
+    labels[0][0][0] = labels[1][0][0] = 0;
+    tk_trig_draw(view, bitmap);
+    assert(!labels[0][0][0] && !labels[1][0][0] && !strcmp(labels[1][1], "OFF"));
     assert(turn(2, 4) && turn(3, 12));
     TkPerformance before = saved_performance;
     assert(before.pattern == TK_PATTERN_BROKEN && before.rotation == 3);

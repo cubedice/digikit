@@ -89,7 +89,8 @@ static TkNoteEvent note_event(const TkState *s, TkPitch pitch, uint8_t lane)
             event.copies = s->direct_copies;
             memcpy(event.intervals, s->direct_intervals, sizeof event.intervals);
         }
-    }
+    } else
+        event.arp_pattern = s->performance.pattern != TK_PATTERN_OFF;
     return event;
 }
 

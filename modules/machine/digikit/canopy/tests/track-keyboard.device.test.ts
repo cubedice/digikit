@@ -14,6 +14,8 @@ import { captureRemoteOled } from '@digi/regression/runtime/remote.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { seedModules, seedServices } from '@digi/regression/runtime/card-seed.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
+import { dspWords } from '@digi/regression/runtime/dsp-state.ts';
+import { envelope } from './audio.ts';
 import { canopyPanel } from './canopy-panel.ts';
 import { trackKeyboardSymbols } from '../../../../../runtime/platform/track-keyboard/tests/track-card.ts';
 
@@ -52,6 +54,7 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
         'DKRT_BOOT',
         '_iv_lock_slots',
         '_iv_shared_controls',
+        '_ir_rows',
       ],
       { modules: ['core/track-keyboard', 'core/instrument-play', 'core/health'] },
     );
@@ -136,10 +139,10 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
     await pollEmulated(
       session,
       () => byte('track_keyboard_lanes'),
-      (n) => n === 3,
+      (n) => n === 2,
       {
         emulatedMs: 5000,
-        message: 'the first performance edit adds the arp lane to the track own settings',
+        message: 'enabling ARP on a pad-only Sound selects the audible arp lane',
       },
     );
     const before = await cf('tk_panel_claim_hits');
@@ -164,20 +167,18 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
       return bytes.length === len ? bytes : null;
     };
     const mix = async () => (await dsp('_iv_shared_controls', 24, 4))?.readUInt32LE(0);
-    const originalMix = await mix();
-    expect(originalMix).toBeLessThan(127);
-    await tap(1); // TRIG 4, KEYS
-    await turn(1, -12);
     await pollEmulated(session, mix, (n) => n === 127, {
       emulatedMs: 5000,
-      message: 'switching from both lanes to arp-only updates the DSP mix without a Sound edit',
+      message: 'the first held pad reaches the arp renderer without a Sound edit',
     });
     expect(await byte('track_keyboard_lanes')).toBe(2);
+    await tap(1); // TRIG 4, KEYS
     await turn(1, 12);
-    await pollEmulated(session, mix, (n) => n === originalMix, {
+    await pollEmulated(session, mix, (n) => n === 0, {
       emulatedMs: 5000,
       message: 'restoring both lanes restores the saved CANOPY blend',
     });
+    expect(await byte('track_keyboard_lanes')).toBe(3);
     await tap('RECORD');
     const pattern = (await session.client.memPeek(0x4316501c)) ?? 0;
     expect(pattern, 'scheduled pattern is in ColdFire RAM').toBeGreaterThanOrEqual(0x40000000);
@@ -682,6 +683,78 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
       await write(trackRate, [inheritedRate]);
       await write(mode, [...originalMode]);
     }
+    // Reproduce a held keyboard pad on the FM voice, MIN7, INV1, GATE 46,
+    // OCTS +1. The pattern editor stays open for the sparse USER and POCKET.
+    await panel.voicePage(1);
+    await turn(1, 28);
+    await pollEmulated(session, family, (v) => v === 3, {
+      emulatedMs: 4000,
+      message: 'the held-pad arp check uses FM',
+    });
+    for (let page = 0; page < 3; ++page) await tap(1);
+    await turn(1, 12);
+    await turn(3, -4);
+    await turn(5, 4);
+    await tap(1); // TRIG 4, KEYS
+    await turn(1, -12);
+    await turn(2, 20);
+    await turn(2, 20);
+    await turn(3, 8);
+    await tap('SRC');
+    for (let page = 0; page < 3; ++page) await tap(1);
+    expect(await byte('track_keyboard_lanes')).toBe(2);
+    const state = (await dspWords(session, sym('_ir_rows'), 5))[4]!;
+    const playArp = async (name: string, voices: number) => {
+      const file = path.join(output, name + '.f32le');
+      const claims = await cf('tk_panel_claim_hits');
+      const pitches = new Set<number>();
+      await tap('KEYBOARD');
+      try {
+        await session.client.call('pcm.tap', { action: 'capture', path: file });
+        try {
+          await edge('TRIG 9', true);
+          try {
+            await pollEmulated(session, async () => {
+              if (voices) {
+                const pad = await dspWords(session, state, 32);
+                return [0, 8, 16, 24].filter((i) =>
+                  pad[i] && (pad[i + 1]! & 3) === 1 && pad[i + 7],
+                ).length;
+              }
+              const arp = await dspWords(session, state + 544, 16);
+              if (arp[0] && arp[7]) pitches.add(arp[15]!);
+              return pitches.size;
+            }, (n) => n === (voices || 4), {
+              emulatedMs: 2500,
+              intervalMs: 8,
+              message: name + ' reaches the expected CANOPY voices on one held keyboard pad',
+            });
+            await session.wait(150);
+          } finally {
+            await edge('TRIG 9', false);
+          }
+        } finally {
+          await session.client.call('pcm.tap', { action: 'capture_stop' });
+        }
+      } finally {
+        await tap('KEYBOARD');
+      }
+      expect(await cf('tk_panel_claim_hits'), name).toBe(claims + 1);
+      expect(Math.max(...envelope(fs.readFileSync(file))), name + ' sounds').toBeGreaterThan(-50);
+    };
+    await playArp('ordinary', 0);
+    await tap('PUSH B');
+    await turn(2, 24);
+    await turn(2, 12); // USER
+    await turn(5, 12); // 3RD on step 1, then fifteen rests
+    await playArp('user-editor', 1);
+    await turn(2, -28); // POCKET starts with ALL
+    await playArp('pocket-editor', 4);
+    await tap('NO');
+    await turn(2, -12); // PATT to DOWN
+    await playArp('ordinary-again', 0);
+    await turn(2, 12); // PATT recalls POCKET
+    await playArp('pocket-again', 4);
     await session.expectNoFault('CANOPY track keyboard handoff');
   });
 });

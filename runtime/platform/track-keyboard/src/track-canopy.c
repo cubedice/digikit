@@ -116,9 +116,10 @@ static bool send(void *unused, uint8_t track, const TkNoteEvent *event)
         snapshot = sequence_snapshot[track];
         snapshot.lanes = event->lanes;
     }
+    uint8_t lane = tk_canopy_voice_lane(event, &snapshot.lanes);
     bool sent =
         instrument_track_keyboard_locked_note(track, event->token, event->pitch, event->velocity,
-                                              event->on, event->lane, &snapshot) != 0;
+                                              event->on, lane, &snapshot) != 0;
     if (sent && event->manual_retrig && event->on)
         ++tk_canopy_manual_retrigs;
     return sent;
@@ -320,15 +321,8 @@ void tk_canopy_backend(TkTrackBackend *out)
  * (`prepare_seed`). */
 void tk_canopy_sync(uint8_t track, bool active)
 {
-    TkTrackConfig config;
-    bool settled = active && tk_service_active_settings(track, &config);
-    unsigned lanes = 0;
+    unsigned lanes = active ? tk_service_sync_lanes(track) : 0;
     uint16_t bit = (uint16_t)(1u << track);
-    if (settled) {
-        lanes = config.params.poly | (unsigned)config.params.arp << 1;
-        if (!lanes)
-            lanes = 1;
-    }
     if (!lanes && (routed & bit)) {
         tk_midi_cancel_track(track);
         tk_service_cancel_track(track);

@@ -20,7 +20,14 @@ static inline int tk_clamp(int value, int low, int high)
 
 enum { TK_RATE_7Q = 17, TK_RATE_5Q };
 
-enum TkOrder { TK_ORDER_PLAY, TK_ORDER_UP, TK_ORDER_DOWN, TK_ORDER_UPDN, TK_ORDER_RANDOM };
+enum TkOrder {
+    TK_ORDER_PLAY,
+    TK_ORDER_UP,
+    TK_ORDER_DOWN,
+    TK_ORDER_UPDN,
+    TK_ORDER_RANDOM,
+    TK_ORDER_PATTERN
+};
 enum TkReset { TK_RESET_TRIG, TK_RESET_PATTERN, TK_RESET_CONTINUE };
 enum TkChord {
     TK_CHORD_PLAY,
@@ -200,8 +207,10 @@ typedef struct {
     /* A chord the backend plays from this one note: the other notes, in semitones from it. */
     uint8_t copies;
     int8_t intervals[TK_COPIES];
-    bool manual_retrig, independent_chord;
+    bool manual_retrig;
+    bool independent_chord : 1, arp_pattern : 1;
 } TkNoteEvent;
+_Static_assert(sizeof(TkNoteEvent) == 16, "pattern routing fits the existing voice event");
 
 /* Return false to decline an onset. Accept every release for any accepted onset.
  * Run all calls for one state in the same event task. Callbacks cannot re-enter it.

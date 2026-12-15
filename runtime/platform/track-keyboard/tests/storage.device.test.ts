@@ -104,6 +104,10 @@ describeOn('dt2', 'shared track keyboard project storage', () => {
       await ui.turn(3, 4); // Rotate by one.
       await ui.tap('NO');
       expect(await ui.rhythm(1), 'T1 stores POCKET and its rotation').toEqual([2, 1]);
+      await ui.turn(2, -12); // PATT → DOWN
+      expect(await ui.rhythm(1), 'DOWN bypasses POCKET and remembers it').toEqual([0x20, 1]);
+      await ui.turn(2, 12); // DOWN → PATT
+      expect(await ui.rhythm(1), 'PATT restores the selected rhythm').toEqual([2, 1]);
       await ui.checkClaim(true);
 
       await ui.modified('FUNC', 'RECORD'); // Copy A01.

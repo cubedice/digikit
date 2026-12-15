@@ -543,6 +543,34 @@ static void traversal_edits_keep_active_locks(void)
     assert(e.count == 7);
     tk_service_tick(1, 0);
     expect(&e, 7, false, 60, TK_ARP);
+
+    /* PLAY locked on step 5 must bypass a selected rhythm, even while the
+     * preset changes. A PATT lock on step 6 can recall it over DOWN. */
+    TkPerformance phrase = {.pattern = TK_PATTERN_PULSE};
+    assert(tk_trig_performance(0, &phrase, true));
+    TkParams shown;
+    uint16_t locks;
+    assert(tk_trig_lock_display(0, 5, &shown, &locks) && shown.order == TK_ORDER_PLAY);
+    assert(tk_trig_lock_display(0, 6, &shown, &locks) && shown.order == TK_ORDER_PATTERN);
+    e.count = 0;
+    assert(tk_service_seed(0, 5, &seed));
+    expect(&e, 0, true, 60, TK_ARP);
+    assert(e.count == 1);
+    phrase.pattern = TK_PATTERN_POCKET;
+    assert(tk_trig_performance(0, &phrase, true));
+    tk_service_pattern_mod(0, 1);
+    tk_service_tick(125000, 14400);
+    expect(&e, 2, true, 64, TK_ARP);
+    tk_service_pattern_mod(0, 0);
+    assert(tk_trig_write(0, TK_CTL_ORDER, TK_ORDER_DOWN));
+    assert(tk_trig_lock_write(0, 6, TK_CTL_ORDER, TK_ORDER_PATTERN, false));
+    assert(tk_trig_lock_display(0, 6, &shown, &locks) && shown.order == TK_ORDER_PATTERN);
+    assert(tk_service_seed(0, 6, &seed));
+    expect(&e, 4, true, 60, TK_ARP);
+    expect(&e, 5, true, 64, TK_ARP);
+    assert(tk_trig_write(0, TK_CTL_ORDER, TK_ORDER_UP));
+    assert(tk_trig_lock_write(0, 6, TK_CTL_ORDER, 0, true));
+    assert(tk_trig_lock_display(0, 6, &shown, &locks) && shown.order == TK_ORDER_UP);
     tk_service_stop();
     tk_service_edit_pattern(NULL);
     assert(tk_service_set_backend(0, NULL));

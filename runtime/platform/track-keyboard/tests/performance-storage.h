@@ -116,6 +116,20 @@ static void performance_storage(void)
     assert(tk_pattern_copy_track(&restored, 8, &restored, 15));
     assert(!memcmp(b, &restored.tracks[8].performance, sizeof *b));
 
+    /* A bypassed USER rhythm keeps its hits and its place in the selector.
+     * Active and parked IDs are mutually exclusive, even on corrupt input. */
+    TkPerformance parked = *b, roundtrip;
+    parked.pattern = 0;
+    parked.parked_pattern = TK_PATTERN_USER;
+    size_t row = tk_performance_encode(&parked, bytes, sizeof bytes);
+    assert(row && bytes[4] == (TK_PATTERN_USER << 4));
+    assert(tk_performance_decode(&roundtrip, bytes, row) == row);
+    assert(!memcmp(&roundtrip, &parked, sizeof parked));
+    bytes[4] |= TK_PATTERN_POCKET;
+    assert(!tk_performance_decode(&roundtrip, bytes, row));
+    bytes[4] = (TK_PATTERN_USER + 1) << 4;
+    assert(!tk_performance_decode(&roundtrip, bytes, row));
+
     /* Recompute the checksum to exercise the row validator. No early
      * settings may escape into the destination when a later row fails. */
     const unsigned second = first + TK_PERFORMANCE_ROW_BYTES + 3;

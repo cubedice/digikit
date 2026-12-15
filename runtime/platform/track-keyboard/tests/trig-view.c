@@ -1956,6 +1956,10 @@ int main(void)
     assert(!strcmp(labels[0][0], "ARP") && !strcmp(labels[0][2], "50%"));
     assert(!strcmp(labels[0][3], "RATE") && widget_draw[3].code == 0x107);
     assert(!strcmp(labels[0][1], "ORDR") && !strcmp(labels[1][1], "PLAY"));
+    config.order = TK_ORDER_PATTERN;
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(labels[0][1], "ORDR") && !strcmp(labels[1][1], "PATT"));
+    config.order = TK_ORDER_PLAY;
     view[0x190] = 0;
     config.rate = TK_RATE_7Q;
     tk_trig_draw(view, bitmap);

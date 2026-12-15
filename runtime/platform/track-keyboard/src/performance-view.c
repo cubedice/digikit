@@ -156,6 +156,7 @@ static void change_hit(TkPerformance *p, unsigned knob, int delta)
         }
         p->rotation = rotation;
         p->pattern = TK_PATTERN_USER;
+        p->parked_pattern = 0;
     }
     p->hit[(editor.step + 16u - p->rotation) & 15u] = hit;
     if (confirm) {
@@ -238,7 +239,7 @@ bool tk_perform_turn(uint8_t *view, uint8_t knob, int32_t delta)
 {
     if (editor.track >= TK_TRACKS || knob < 1 || knob > 8)
         return false;
-    if (editor.confirming || editor.exiting)
+    if (editor.confirming || editor.exiting || (editor.tab == TK_TAB_PATTERN && knob == 1))
         return true;
     delta = tk_clamp(delta, -64, 64);
     bool continuous = editor.tab == TK_TAB_STYLE     ? knob >= 2 && knob <= 4
@@ -258,12 +259,14 @@ bool tk_perform_turn(uint8_t *view, uint8_t knob, int32_t delta)
         style_turn(&p, knob, delta);
     else if (editor.tab == TK_TAB_INPUT)
         input_turn(&p, knob, delta);
-    else if (knob == 1)
-        tk_trig_write(editor.track, TK_CTL_ARP, delta > 0);
     else if (knob == 2 || knob == 3) {
-        if (knob == 2)
-            p.pattern = (uint8_t)tk_clamp(p.pattern + delta, TK_PATTERN_OFF, TK_PATTERN_USER);
-        else
+        if (knob == 2) {
+            uint8_t next = (uint8_t)tk_clamp(p.pattern + delta, TK_PATTERN_OFF, TK_PATTERN_USER);
+            if (p.pattern != next) {
+                p.parked_pattern = next ? 0 : p.pattern;
+                p.pattern = next;
+            }
+        } else
             p.rotation = (uint8_t)tk_clamp(p.rotation + delta, 0, 15);
         store(&p);
     } else if (knob == 4)
@@ -299,10 +302,6 @@ bool tk_perform_key(uint8_t *view, uint32_t key, uint32_t flags)
         TkPerformance p;
         if (read_editor(&p))
             select_tab((uint8_t)((editor.tab + (key == KEY_LEFT ? 2 : 1)) % 3), &p);
-    } else if (key == FIRST_ENCODER_KEY && editor.tab == TK_TAB_PATTERN) {
-        TkParams params;
-        if (tk_trig_display(editor.track, &params))
-            tk_trig_write(editor.track, TK_CTL_ARP, !params.arp);
     }
     dk_fw_view_invalidate(view);
     return true;
@@ -375,7 +374,7 @@ static void draw_attack(uint8_t *b, const TkPerformance *p, int ms)
 void tk_perform_draw(uint8_t *b, uint8_t *font)
 {
     static const char *const styles[] = {"UP", "DOWN", "ALT", "SLOP", "HARP", "ROLL"};
-    static const char *const patterns[] = {"ORDR", "BRKN", "PCKT", "PULS", "PICK",
+    static const char *const patterns[] = {"OFF",  "BRKN", "PCKT", "PULS", "PICK",
                                            "CASC", "WLTZ", "SKIP", "BLM",  "USER"};
     static const char *const actions[] = {"REST", "ROOT", "2ND",  "3RD",  "4TH", "TOP",
                                           "ALL",  "TIE",  "ADD2", "ADD3", "ADD4"};
@@ -404,7 +403,6 @@ void tk_perform_draw(uint8_t *b, uint8_t *font)
         pattern_masks(&p);
         draw_strip(b);
         TkHit hit = tk_performance_hit(&p, editor.step);
-        cell(b, font, 0, "ARP", params.arp ? "ON" : "OFF", 0);
         cell(b, font, 1, "PATT", patterns[p.pattern], 0);
         cell(b, font, 2, "ROT", NULL, p.rotation);
         cell(b, font, 3, "STEP", NULL, editor.step + 1);

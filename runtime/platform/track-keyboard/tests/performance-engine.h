@@ -1,3 +1,6 @@
+#include "../src/track-canopy.h"
+#include "../../instrument-play/src/cf/shared-notes.h"
+
 /* These tests share the public note sink with the original keyboard checks. */
 static void performance_balanced(const Events *e)
 {
@@ -150,6 +153,85 @@ static void test_pattern_pulses(void)
     assert(!memcmp(e.events[0].intervals, (int8_t[]){3, 7, 10}, 3));
     tk_panic(&s);
     performance_balanced(&e);
+}
+
+/* Pass the scheduler's actual notes through CANOPY's voice selection and wire
+ * queue. The DSP uses the token bit to choose its bank and the snapshot to mix it. */
+static bool canopy_pattern_note(void *context, const TkNoteEvent *event)
+{
+    IsnSnapshot snapshot = {.valid = 1};
+    uint8_t lane = tk_canopy_voice_lane(event, &snapshot.lanes);
+    return isn_submit_locked(context, event->token, event->pitch, event->velocity, event->on, lane,
+                             &snapshot);
+}
+
+static void test_canopy_pattern_voices(void)
+{
+    IsnQueue queue = {0};
+    MiEvent wire[8];
+    TkState s;
+    tk_init(&s, canopy_pattern_note, &queue);
+    tk_set_backend(&s, 4, true);
+    TkParams p = tk_defaults();
+    p.arp = 1;
+    p.order = TK_ORDER_PATTERN;
+    p.chord = TK_CHORD_MIN7;
+    const TkRecipe none = {0};
+    const uint8_t chord[] = {60, 63, 67, 70};
+    assert(tk_configure(&s, &p, &none));
+    s.performance.pattern = TK_PATTERN_POCKET;
+    assert(tk_press(&s, TK_PANEL, 0, 1, 60, 100));
+    tk_tick(&s, 0, 14400);
+    assert(isn_take(&queue, wire) == 4 && wire[0].shared_lanes == 1);
+    for (unsigned i = 0; i < 4; ++i) {
+        assert(wire[i].kind == MI_NOTE_ON && wire[i].note == chord[i]);
+        assert(!(wire[i].token & ISN_ARP_TOKEN));
+    }
+    tk_tick(&s, 125000, 0); /* Hold the whole chord through the tie. */
+    assert(queue.active_count == 4 && !queue.count);
+    tk_tick(&s, 62500, 0);
+    assert(!queue.active_count && isn_take(&queue, wire) == 4);
+    for (unsigned i = 0; i < 4; ++i)
+        assert(wire[i].kind == MI_NOTE_OFF && !(wire[i].token & ISN_ARP_TOKEN));
+    tk_panic(&s);
+
+    /* BLOOM starts with just the root. Each ADD must leave all prior voices up. */
+    s.performance.pattern = TK_PATTERN_BLOOM;
+    const TkSeed seed = {.count = 1, .notes = {{60, 100, 0, 0}}};
+    assert(tk_seed(&s, &seed));
+    for (unsigned i = 0; i <= 12; ++i) {
+        tk_tick(&s, i ? 125000 : 0, 14400);
+        if (!(i % 4)) {
+            assert(isn_take(&queue, wire) == 1 && wire[0].shared_lanes == 1);
+            assert(wire[0].note == chord[i / 4] && !(wire[0].token & ISN_ARP_TOKEN));
+        }
+        assert(queue.active_count == i / 4 + 1 && !queue.count);
+    }
+    tk_stop_seed(&s);
+    assert(!queue.active_count && isn_take(&queue, wire) == 4);
+
+    /* Ordinary order still plays one timed voice. A live PAD + ARP blend
+     * keeps both banks and the Sound's own mix even during a pattern. */
+    s.performance.pattern = TK_PATTERN_OFF;
+    p.order = TK_ORDER_UP;
+    assert(tk_configure(&s, &p, &none));
+    assert(tk_press(&s, TK_PANEL, 0, 1, 60, 100));
+    tk_tick(&s, 0, 14400);
+    assert(isn_take(&queue, wire) == 1 && !wire[0].shared_lanes);
+    assert(wire[0].token & ISN_ARP_TOKEN);
+    tk_panic(&s);
+    assert(!queue.active_count && isn_take(&queue, wire) == 1);
+    p.poly = 1;
+    p.chord = TK_CHORD_PLAY;
+    p.order = TK_ORDER_PATTERN;
+    s.performance.pattern = TK_PATTERN_POCKET;
+    assert(tk_configure(&s, &p, &none));
+    assert(tk_press(&s, TK_PANEL, 0, 1, 60, 100));
+    tk_tick(&s, 0, 14400);
+    assert(isn_take(&queue, wire) == 2 && !wire[0].shared_lanes);
+    assert(!(wire[0].token & ISN_ARP_TOKEN) && (wire[1].token & ISN_ARP_TOKEN));
+    tk_panic(&s);
+    assert(!queue.active_count && isn_take(&queue, wire) == 2);
 }
 
 static void test_performance_steps(void)
@@ -333,6 +415,7 @@ static void performance_engine(void)
 {
     test_gesture_attacks();
     test_pattern_pulses();
+    test_canopy_pattern_voices();
     test_performance_steps();
     test_free_melody();
     test_harp_melody();
