@@ -342,6 +342,7 @@ From a parameter page, hold **PTN** and press **KEYBOARD** to open
 The header shows the pattern on the left and the audition track on the
 right. Use **TRK + TRIG 1–16** to change sounds without moving the cursor
 or saving the chord in hand. Press **A** to hear it while stopped.
+Hold **FUNC** and press **A** to hear the whole progression once.
 **KEYBOARD** alone toggles the editor's note pads. Press **NO** or repeat
 **PTN + KEYBOARD** to return to the previous page. Save the current chord
 with **YES** first if you want to keep it.
@@ -363,9 +364,11 @@ its step, over the captions **ROOT**, **TYPE**, **EXT** and **VOIC**. As
 on a stock page, a caption shows its value while its encoder turns.
 When opened from TRIG, hold the TRIG page key to see all four values.
 The bottom row, E–H, has
-**PADS**, **MEM**, **REC** and **FILL**. Turn E to choose **LEARN** or
-**NET**. Press E or **KEYBOARD** to play the selected layout. Press again
-to return to the step pads. **PADS** is highlighted while learning. In NET the last four pads show
+**MODE**, **MEM**, **REC** and **FILL**. Turn E to choose how the 16 TRIG
+keys enter chords. **LEARN** takes the notes you play. **NET** gives you
+roots and moves between related chords. Press E or **KEYBOARD** to play
+the selected layout. Press again to return to step selection.
+**MODE** is highlighted while learning. In NET the last four pads show
 their destination chords and H becomes NEXT. **MEM** shows the memory
 slot, **REC** is a switch and **FILL** shows where it places trigs
 (`CHNG`, `BAR` or `BEAT`).
@@ -387,7 +390,7 @@ Edit a chord:
    notes. On a track with a KEY, ROOT on a new step goes round the scale
    and TYPE **AUTO** gives each root the chord of its degree; on a saved
    chord ROOT transposes it.
-3. To capture your own voicing, select **LEARN** on **E (PADS)**,
+3. To capture your own voicing, select **LEARN** on **E (MODE)**,
    press E or **KEYBOARD** and play up to four
    notes together on TRIG 1–12 or a routed MIDI keyboard. The chord keeps
    the pitches you played and is named from its root. A single key
@@ -416,6 +419,18 @@ Edit a chord:
    saved when you move to another step, or with **YES**. **NO** closes
    CHORDS without saving the step in hand. **FUNC + NO** removes the
    step's chord change.
+
+To audition the sequence in **LEARN** or **NET**, stop the transport and
+turn off chord **REC**. Hold **FUNC** and press **A**. The selected track
+plays from step 1 to the end of the pattern at its current tempo and scale.
+Steps before the first chord are silent. Each change holds until the next
+one, including a draft (`*`) at its edited step. You can listen before
+using FILL, without writing any chords or trigs.
+
+The display follows the chord and its notes. Marks under the timeline show
+the changes, and the red TRIG light follows the playing step. Press **A**
+or **NO** to stop early. Playback returns to the same layout, step and
+draft. Press **B** to see the change list and the **FUNC+A PLAY** shortcut.
 
 Record a progression by playing it. Press **G (REC)** and start the
 pattern. Each chord you play on TRIG 1–12 or a routed MIDI keyboard is
@@ -507,7 +522,7 @@ progression and its cycle to match the pattern's.
 
 ### Write chords by ear with NET
 
-Open **PTN + KEYBOARD**, select a step, turn **E (PADS)** to **NET** and
+Open **PTN + KEYBOARD**, select a step, turn **E (MODE)** to **NET** and
 press E. The screen shows the chord you are editing, its step, and the
 four chords you can play with TRIG 13–16. An asterisk marks a draft.
 
@@ -563,7 +578,8 @@ to a triad. White indicates chords in the track key, green marks home.
 - TRIG **1–12** or a routed MIDI key sets a new root and home.
 - Turn **A–D** to edit ROOT, TYPE, EXT and VOIC. On the map these controls
   briefly replace the heading. The destinations stay visible. Turning A sets home.
-  Press A to audition, B to list, C to copy or D to paste.
+  Press A for one chord or FUNC + A for the whole sequence. Press B to list,
+  C to copy or D to paste.
 - Turn **E** to change between LEARN and NET. Press E or **KEYBOARD** to
   return to step selection. H then returns to FILL.
 - Turn **F (MEM)** to recall a chord memory on the current root, or press

@@ -106,6 +106,7 @@ int tk_progression_fill_track(uint32_t pattern, uint8_t track, const TkPattern *
 int tk_progression_master_step(uint32_t pattern, uint8_t track, uint8_t step);
 /* The pattern's master length in steps, at most the 128 the progression covers. */
 unsigned tk_progression_length(uint32_t pattern);
+unsigned tk_progression_step_ticks(uint32_t pattern);
 /* Read and map the selected pattern's native step-record cursor, or -1 outside step record. */
 int tk_progression_step_cursor(uint8_t track);
 /* The track keyboard queues a note of its own for `track` itself. Call it with interrupts

@@ -44,6 +44,11 @@ uint8_t tk_prog_view_step(void)
     return tk_prog_view_track() < TK_TRACKS ? progression.step : TK_STEPS;
 }
 
+uint8_t tk_prog_view_display_step(void)
+{
+    return progression.preview.length ? progression.preview.step : progression.step;
+}
+
 bool tk_prog_view_is_open(void)
 {
     return progression.track < TK_TRACKS;
@@ -62,8 +67,17 @@ static void clear_move(void)
     progression.move = progression.fold = 0;
 }
 
+static void stop_preview(void)
+{
+    if (progression.preview.length) {
+        progression.preview.length = 0;
+        tk_notes_stop_audition();
+    }
+}
+
 static void progression_close(void)
 {
+    stop_preview();
     if (progression.track < TK_TRACKS && progression.page == TK_PATTERN_PAGE)
         tk_pattern_page_close();
     if (progression.input == PROG_NET ||
@@ -117,6 +131,7 @@ static void select_track(uint8_t track)
 {
     if (track >= TK_TRACKS || track == progression.track)
         return;
+    progression.preview.length = 0;
     tk_notes_stop_audition();
     tk_trig_encoder_reset();
     progression.held = 0;
@@ -247,9 +262,27 @@ static bool update_move(void)
     return true;
 }
 
+/* The service drives the notes. A skipped OLED frame cannot delay a change. */
+static bool preview_frame(void)
+{
+    if (!progression.preview.length)
+        return false;
+    int step = tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0);
+    if (!editor_view())
+        stop_preview();
+    else if (step < 0 || step >= progression.preview.length)
+        progression.preview.length = 0;
+    else if (step == progression.preview.step)
+        return true;
+    else
+        progression.preview.step = (uint8_t)step;
+    progression_redraw();
+    return true;
+}
+
 void tk_prog_view_animate(void)
 {
-    if (progression.fold && update_move())
+    if (!preview_frame() && progression.fold && update_move())
         progression_redraw();
 }
 
@@ -257,6 +290,8 @@ void tk_prog_view_poll(void)
 {
     if (progression.page == TK_PATTERN_PAGE && progression.track < TK_TRACKS)
         select_track(tk_pattern_page_track());
+    if (preview_frame())
+        return;
     bool alternate = progression.input == PROG_NET && dk_fw_input_key_down(PROG_FUNC);
     bool changed = alternate != progression.alternate;
     if (changed) {
@@ -296,6 +331,46 @@ static bool audition(void)
     TkPatternChord sounds = draft();
     uint8_t pitch = tk_chord_view_root_base(progression.track);
     return sounds.voicing.count && tk_trig_progression_audition(progression.track, pitch, &sounds);
+}
+
+static void preview_sequence(void)
+{
+    if (progression.recording || tk_trig_progression_now() >= 0) {
+        notice(progression.recording ? "STOP REC FIRST" : "STOP FIRST");
+        return;
+    }
+    int length = tk_trig_progression_edit(TK_PROG_LENGTH, 0, 0);
+    if (length <= 0 || length > TK_STEPS) {
+        notice("AUDITION UNAVAILABLE");
+        return;
+    }
+    TkPatternChord edit = draft();
+    edit.step = progression.step;
+    bool use_edit = progression.dirty && edit.voicing.count && edit.step < length;
+    progression.preview.count = 0;
+    for (int step = 0; step < length; ++step) {
+        if (progression.preview.count == sizeof progression.preview.marks)
+            break;
+        uint8_t root;
+        TkChordMemory voicing;
+        if ((use_edit && step == edit.step) ||
+            tk_trig_progression_read((uint8_t)step, true, &root, &voicing))
+            progression.preview.marks[progression.preview.count++] = (uint8_t)step;
+    }
+    if (!progression.preview.count) {
+        notice("NO CHORDS");
+        return;
+    }
+    uint8_t pitch = tk_chord_view_root_base(progression.track);
+    if (!tk_trig_progression_audition(progression.track | TK_AUDITION_SEQUENCE, pitch,
+                                      use_edit ? &edit : NULL)) {
+        notice("AUDITION UNAVAILABLE");
+        return;
+    }
+    clear_move();
+    progression.focus = 0;
+    progression.preview.length = (uint8_t)length;
+    progression.preview.step = 0;
 }
 
 /* A recalled memory and a played pad each give one complete chord. */
@@ -340,6 +415,10 @@ bool tk_prog_view_note(uint8_t track, uint8_t pitch)
 {
     if (!tk_prog_view_learning(track))
         return false;
+    if (pitch < 128 && progression.preview.length) {
+        stop_preview();
+        progression_redraw();
+    }
     if (progression.input == PROG_NET) {
         if (pitch < 128)
             net_press((uint8_t)(pitch % 12u));
@@ -421,6 +500,8 @@ bool tk_prog_view_pad_key(uint8_t index, bool func)
     uint8_t track = tk_prog_view_track();
     if (track >= TK_TRACKS)
         return false;
+    if (index <= 17)
+        stop_preview();
     if (index == 17) {
         progression_learn();
         progression_redraw();
@@ -615,6 +696,10 @@ bool tk_prog_view_turn(uint8_t *view, uint8_t track, uint32_t page, bool active,
 {
     if (!progression_matches(view, track, page, active) || knob < 1 || knob > 8)
         return false;
+    if (delta && progression.preview.length) {
+        stop_preview();
+        progression_redraw();
+    }
     progression_turn(view, (uint8_t)knob, delta);
     return true;
 }
@@ -680,6 +765,12 @@ static bool progression_key(uint8_t *view, uint32_t key, uint32_t flags)
         return false;
     if (!(flags & 1u) || (flags & 8u))
         return true;
+    if (progression.preview.length) {
+        stop_preview();
+        dk_fw_view_invalidate(view);
+        if (key == FIRST_ENCODER_KEY || key == KEY_NO)
+            return true;
+    }
     if (key == KEY_UP || key == KEY_DOWN) {
         int direction = key == KEY_UP ? 1 : -1;
         if (flags & 2u)
@@ -716,7 +807,9 @@ static bool progression_key(uint8_t *view, uint32_t key, uint32_t flags)
     } else if (key == KEY_RIGHT && progression.step + 1u < TK_STEPS) {
         progression_move((uint8_t)(progression.step + 1u));
     } else if (key == FIRST_ENCODER_KEY) {
-        if (!audition())
+        if (flags & 2u)
+            preview_sequence();
+        else if (!audition())
             notice("AUDITION UNAVAILABLE");
     } else if (key == FIRST_ENCODER_KEY + 4) {
         progression_learn();

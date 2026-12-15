@@ -11,9 +11,9 @@
 
 int tk_prog_led(const TkProgPage *page, uint32_t logical)
 {
-    uint8_t bank = page->step / 16u;
+    uint8_t bank = (page->preview.length ? page->preview.step : page->step) / 16u;
     /* Read with each frame of lights, so that the step light moves with the sequencer's own. */
-    int now = tk_trig_progression_now();
+    int now = page->preview.length ? page->preview.step : tk_trig_progression_now();
     int playhead = now < 0 ? -1 : now & 0xff;
     if (logical >= LED_PAGE) {
         /* The values of the sequencer in GRID RECORDING (finding 420): the page
@@ -25,6 +25,15 @@ int tk_prog_led(const TkProgPage *page, uint32_t logical)
         return shown == bank ? 0x21 : shown < tk_prog_view_pages() ? 0x0a : 0x02;
     }
     uint8_t index = (uint8_t)(logical - LED_TRIG);
+    if (page->preview.length) {
+        uint8_t step = 16u * bank + index;
+        if (step == playhead)
+            return 0x11;
+        for (unsigned i = 0; i < page->preview.count; ++i)
+            if (step == page->preview.marks[i])
+                return 0x41;
+        return 0x01;
+    }
     if (tk_prog_input(page)) {
         if (page->input == PROG_NET && index >= 12) {
             /* Steady, full-bright pads. HOME stays green and a recent move
@@ -273,7 +282,7 @@ static void draw_net(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uin
     dk_fw_text_draw_box(bitmap, font, 33, row, 1, 0, 0, "%s", page->alternate ? "FUNC" : "NET");
     dk_fw_text_draw_box(bitmap, font, 59, row, 1, 0, 0, "M%d", (int)page->memory + 1);
     dk_fw_text_draw_box(bitmap, font, 85, row, 1, 0, 0, "%d ST", page->net.grid);
-    dk_fw_text_draw_box(bitmap, font, 33, 0, 1, 0, 0, "PADS");
+    dk_fw_text_draw_box(bitmap, font, 33, 0, 1, 0, 0, "MODE");
     dk_fw_text_draw_box(bitmap, font, 59, 0, 1, 0, 0, "MEM");
     dk_fw_text_draw_box(bitmap, font, 85, 0, 1, 0, 0, "SNAP");
     if (page->recording) {
@@ -294,11 +303,57 @@ static void draw_net(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uin
  * and its step. The bottom row, E to H, has the stock switch and text cells. The list, and
  * the map of the keys while LEARN or REC takes notes, take the top row: the notes are then
  * named on a line with the step and the chord. */
+static void draw_preview(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
+{
+    int step = page->preview.step, length = page->preview.length;
+    dk_fw_text_draw_box(bitmap, font, 25, 46, 0, 0, 0, "S%02d/%02d", step + 1, length);
+    dk_fw_text_draw_box(bitmap, font, 121, 46, 2, 0, 0, "A STOP");
+    /* A proportional ruler. The ticks are chord changes, not grid lines. */
+    dk_fw_draw_fill_rect(bitmap, 25, 7, 120, 7, 1);
+    int change = -1;
+    for (unsigned i = 0; i < page->preview.count; ++i) {
+        int mark = page->preview.marks[i];
+        if (mark <= step)
+            change = mark;
+        int x = 25 + 96 * mark / length;
+        dk_fw_draw_fill_rect(bitmap, x, 3, x, 6, 1);
+    }
+    int x = 25 + 96 * step / length;
+    dk_fw_draw_fill_rect(bitmap, 25, 8, x, 9, 1);
+    for (int i = 0; i < 3; ++i)
+        dk_fw_draw_fill_rect(bitmap, x - i, 10 + i, x + i, 10 + i, 1);
+
+    bool edited = page->dirty && page->chord.voicing.count && change == page->step;
+    TkPatternChord chord = {.root = page->chord.root, .voicing = page->chord.voicing};
+    if (change < 0 || (!edited && !tk_trig_progression_read((uint8_t)change, true, &chord.root,
+                                                            &chord.voicing))) {
+        dk_fw_text_draw_box(bitmap, font, 73, 27, 1, 0, 0, "REST");
+        return;
+    }
+    char name[12];
+    tk_prog_chord_name(name, &chord);
+    uint16_t keys = 0;
+    for (unsigned i = 0; i < chord.voicing.count; ++i)
+        keys |= 1u << ((chord.root + chord.voicing.intervals[i] + 132) % 12);
+    tk_trig_draw_octave(bitmap, 52, 27, false, keys, 0);
+    dk_fw_text_draw_box(bitmap, font, 73, 18, 1, 0, 0, "%s%s", name, edited ? "*" : "");
+}
+
 void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_t *font)
 {
+    if (page->preview.length) {
+        draw_preview(page, bitmap, font);
+        return;
+    }
+    if (page->list) {
+        dk_fw_text_draw_box(bitmap, font, 25, 46, 0, 0, 0, "FUNC+A PLAY");
+        dk_fw_text_draw_box(bitmap, font, 121, 46, 2, 0, 0, "S%02d", page->step + 1);
+        draw_list(page, bitmap, font);
+        return;
+    }
     const TkChordEdit *edit = &page->chord;
     int step = page->step + 1;
-    bool map = tk_prog_input(page) && !page->list;
+    bool map = tk_prog_input(page);
     bool net = map && page->input == PROG_NET;
     bool diagram = net && tk_prog_has_triangle(page);
     TkRecipe notes = tk_memory_recipe(&edit->voicing);
@@ -324,7 +379,7 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
                  diagram);
         return;
     }
-    if (map || page->list) {
+    if (map) {
         /* One line of at most 18 characters, five pixels each, with a gap: the notes, then
          * the step and the chord. Beside a long chord the step goes first, then the notes. */
         unsigned named = (unsigned)(out - pitches), place = 2u + (step > 9) + (step > 99);
@@ -338,10 +393,6 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
             dk_fw_text_draw_box(bitmap, font, 121, 46, 2, 0, 0, "%s%s", name, edited);
         else
             dk_fw_text_draw_box(bitmap, font, 121, 46, 2, 0, 0, "S%d %s%s", step, name, edited);
-        if (page->list) {
-            draw_list(page, bitmap, font);
-            return;
-        }
         /* The steps are on the TRIG keys' lights, so the screen does not repeat them. */
         draw_keys(page, bitmap, font);
     } else {
@@ -356,7 +407,7 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
         dk_fw_text_draw_box(bitmap, font, 97, 35, 1, 0, 0, "STEP %d", step);
         draw_chord_controls(page, view, bitmap, font, 27);
     }
-    static const char *const cells[] = {"PADS", "MEM", "REC", "FILL"};
+    static const char *const cells[] = {"MODE", "MEM", "REC", "FILL"};
     for (unsigned i = 0; i < 4; ++i) {
         /* The stock cell, as on KEYS: its origin, its caption and its text graphic's rows. */
         int x = 24 + 26 * (int)i;

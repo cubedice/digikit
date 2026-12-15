@@ -31,6 +31,71 @@ static void net_pattern_roundtrip(void)
     assert(!restored.chord_count && !memcmp(&p.net, &restored.net, sizeof p.net));
 }
 
+static void stopped_sequence_audition(void)
+{
+    static TkPattern pattern;
+    Events events[2] = {0};
+    TkTrackBackend backend = {.output = progression_sink, .context = events, .voices = 4};
+    uint8_t notes[TK_NOTES];
+    tk_pattern_init(&pattern);
+    tk_service_edit_pattern(&pattern);
+    assert(tk_service_set_backend(0, &backend));
+    assert(!tk_trig_progression_audition(TK_AUDITION_SEQUENCE, 60, NULL));
+    assert(tk_trig_progression_write(2, 0, &net_major));
+    assert(tk_trig_progression_write(6, 5, &net_major));
+    assert(tk_trig_progression_write(8, 7, &net_major));
+    TkPatternChord draft = {.step = 6, .root = 9, .voicing = {3, {0, 3, 7}}};
+    assert(tk_trig_progression_audition(TK_AUDITION_SEQUENCE, 60, &draft));
+    assert(tk_trig_progression_now() == -1 && !events->count);
+    tk_service_tick(249999, 120 * 120);
+    assert(!events->count && tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) == 1);
+    tk_service_tick(1, 120 * 120);
+    assert(sounding(events, notes) == 3 && !memcmp(notes, (uint8_t[]){60, 64, 67}, 3));
+    /* The ordinary one-chord gate has expired. The sequence sustains and
+     * follows a tempo change without retriggering between changes. */
+    tk_service_tick(500000, 60 * 120);
+    assert(events->count == 3 && tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) == 4);
+    tk_service_tick(250000, 120 * 120);
+    assert(sounding(events, notes) == 3 && !memcmp(notes, (uint8_t[]){69, 72, 76}, 3));
+    assert(pattern.chord_count == 3 && pattern.chords[1].root == 5);
+    tk_service_tick(250000, 120 * 120);
+    assert(sounding(events, notes) == 3 && !memcmp(notes, (uint8_t[]){67, 71, 74}, 3));
+    tk_service_tick(14999999, 120 * 120);
+    assert(tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) == 127);
+    tk_service_tick(1, 120 * 120);
+    assert(!sounding(events, notes) && tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) == -1);
+    assert(tk_trig_progression_audition(TK_AUDITION_SEQUENCE, 60, NULL));
+    unsigned before = events->count;
+    tk_service_tick(1000000, 120 * 120);
+    assert(events->count == before + 3 && sounding(events, notes) == 3 && notes[0] == 67);
+    tk_service_play_pattern(&pattern);
+    assert(!sounding(events, notes) && tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) == -1);
+    assert(!tk_trig_progression_audition(TK_AUDITION_SEQUENCE, 60, NULL));
+    tk_service_stop();
+    assert(tk_trig_progression_audition(0, 60, &draft));
+    tk_service_tick(300000, 120 * 120);
+    assert(!sounding(events, notes));
+
+    /* Release the ARP before its next hit on the exact boundary. */
+    assert(tk_trig_write(0, TK_CTL_ARP, 1));
+    assert(tk_trig_progression_write(0, 0, &net_major));
+    assert(tk_trig_progression_write(1, 5, &net_major));
+    before = events->count;
+    assert(tk_trig_progression_audition(TK_AUDITION_SEQUENCE, 60, NULL));
+    expect(events, before, true, 60, TK_ARP);
+    tk_service_tick(125000, 120 * 120);
+    assert(events->count == before + 3);
+    expect(events, before + 1, false, 60, TK_ARP);
+    expect(events, before + 2, true, 65, TK_ARP);
+    tk_service_cancel_track(0);
+    assert(!sounding(events, notes) && tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) == -1);
+    assert(tk_trig_progression_audition(TK_AUDITION_SEQUENCE, 60, NULL));
+    assert(tk_service_set_backend(0, &backend));
+    assert(!sounding(events, notes) && tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) == -1);
+    tk_service_edit_pattern(NULL);
+    assert(tk_service_set_backend(0, NULL));
+}
+
 static void net_live_ownership(void)
 {
     static TkPattern p;

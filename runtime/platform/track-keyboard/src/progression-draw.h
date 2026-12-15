@@ -23,6 +23,12 @@ typedef struct {
     TkNetConfig net;
     TkPatternChord home;
     TkNetPads pads;
+    /* Stopped playback has its own cursor. Keep only the timeline marks,
+     * including room for a draft between all sixteen saved changes. */
+    struct {
+        uint8_t length, step, count;
+        uint8_t marks[TK_PATTERN_CHORDS + 1];
+    } preview;
 } TkProgPage;
 
 /* The same targets drive the preview names, the pad lights and the notes. */

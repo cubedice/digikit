@@ -214,18 +214,22 @@ bool tk_trig_progression_read(uint8_t step, bool exact, uint8_t *root, TkChordMe
 TkRecipe tk_trig_progression_recipe(uint8_t position, uint8_t voicing, uint8_t *pitch);
 bool tk_trig_progression_write(uint8_t step, uint8_t root, const TkChordMemory *voicing);
 bool tk_trig_progression_memory(uint8_t track, uint8_t slot, TkChordMemory *out);
-/* Sound a chord on the track as a trig of `pitch` plays it there. Its step is not read. */
+/* Sound one chord at pitch, ignoring step. OR TK_AUDITION_SEQUENCE into track
+ * for a stopped, one-pass preview with an optional draft at chord->step.
+ * Older services reject the flagged track as out of range. */
+enum { TK_AUDITION_SEQUENCE = 0x80 };
 bool tk_trig_progression_audition(uint8_t track, uint8_t pitch, const TkPatternChord *chord);
 /* `every`: zero for a trig at each change, or also one on every multiple of that many steps. */
 bool tk_trig_progression_fill(uint8_t track, uint8_t every);
 /* Edits of the whole progression. Each returns a count or a step, or -1 when it does not fit. */
 enum TkProgressionEdit {
-    TK_PROG_COPY,      /* Keep every change for a paste, in this or another pattern. */
-    TK_PROG_PASTE,     /* Add the kept changes from `step` on. */
-    TK_PROG_TRANSPOSE, /* Move every chord by `amount` semitones, round the twelve notes. */
-    TK_PROG_NUDGE,     /* Move the change at `step` by `amount` steps onto a free step. */
-    TK_PROG_ROTATE,    /* Move every change by `amount` steps around the pattern length. */
-    TK_PROG_LENGTH,    /* The length of the edited pattern in steps. It changes nothing. */
+    TK_PROG_COPY,         /* Keep every change for a paste, in this or another pattern. */
+    TK_PROG_PASTE,        /* Add the kept changes from `step` on. */
+    TK_PROG_TRANSPOSE,    /* Move every chord by `amount` semitones, round the twelve notes. */
+    TK_PROG_NUDGE,        /* Move the change at `step` by `amount` steps onto a free step. */
+    TK_PROG_ROTATE,       /* Move every change by `amount` steps around the pattern length. */
+    TK_PROG_LENGTH,       /* The length of the edited pattern in steps. It changes nothing. */
+    TK_PROG_PREVIEW_STEP, /* Read the independent audition cursor, -1 when stopped. */
 };
 int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount);
 /* The KEY of the track's chord builder, zero when off. */

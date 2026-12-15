@@ -70,6 +70,15 @@ static void follow_changes(TkTrack *source);
 static uint8_t progression_step;
 static uint32_t preview_us;
 static uint8_t preview_track;
+/* A stopped preview borrows this track's live clock, never the transport or
+ * the editor cursor. The only chord we need to copy is the unsaved one. */
+static struct {
+    uint64_t next;
+    uint32_t ticks;
+    TkPatternChord draft;
+    uint8_t track, pitch, step, length; /* Zero length when inactive. */
+} listen;
+static void listen_tick(TkTrack *t, uint32_t elapsed_us);
 enum { PREVIEW_CHANNEL = 15 }; /* Ordinary panel presses use channel zero. */
 
 static const TkPatternChord *current_chord(uint8_t step)
@@ -818,6 +827,8 @@ static void configure_live(TkTrack *t)
 
 void tk_service_edit_address(uint32_t address, const TkPattern *p)
 {
+    if (listen.length)
+        tk_notes_stop_audition();
     if (!playing && !same_live_pattern(editing_address, editing, address, p)) {
         clear_build_latches();
         progression_step = 0;
@@ -839,6 +850,8 @@ void tk_service_edit_pattern(TkPattern *p)
 
 void tk_service_play_address_at(uint32_t address, const TkPattern *p, uint8_t position)
 {
+    if (p && listen.length)
+        tk_notes_stop_audition();
     if (playing == p && playing_address == address) {
         tk_service_progression_position(position);
         return;
@@ -880,6 +893,8 @@ bool tk_service_set_backend(uint8_t track, const TkTrackBackend *backend)
     if (track >= TK_TRACKS ||
         (backend && (!backend->output || !backend->voices || backend->voices > TK_NOTES)))
         return false;
+    if (listen.length && listen.track == track)
+        tk_notes_stop_audition();
     TkTrack *t = &tracks[track];
     tk_service_manual_retrig(track, false);
     if (t->lead_tracks)
@@ -993,6 +1008,8 @@ void tk_service_cancel_track(uint8_t track)
 {
     if (track >= TK_TRACKS || !tracks[track].backend.output)
         return;
+    if (listen.length && listen.track == track)
+        tk_notes_stop_audition();
     TkTrack *t = &tracks[track];
     if (t->lead_tracks)
         end_leads(t, LEAD_ALL, 0, 0, 0);
@@ -1792,6 +1809,7 @@ void tk_service_tick(uint32_t elapsed_us, uint16_t bpm)
     }
     if (tk_valid_tempo(bpm))
         tempo = bpm;
+    unsigned listening = listen.length ? listen.track : TK_TRACKS;
     for (unsigned i = 0; i < TK_TRACKS; ++i) {
         TkTrack *t = &tracks[i];
         if (live_shadows[i].pending)
@@ -1799,6 +1817,14 @@ void tk_service_tick(uint32_t elapsed_us, uint16_t bpm)
         if (!t->backend.output)
             continue;
         tk_tick(&t->live, elapsed_us, tempo);
+        if (i == listening) {
+            if (t->live.key_count || t->sequence_pattern)
+                tk_notes_stop_audition();
+            else {
+                listen_tick(t, elapsed_us);
+                continue;
+            }
+        }
         /* Direct notes can be queued before a physical helper is ready. Let
          * their seed gates run from the first dispatch opportunity. ARP and
          * the live clock keep their time on the native transport. */
@@ -2139,6 +2165,8 @@ int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount)
     if (!editing || step >= TK_STEPS || editing->chord_count > TK_PATTERN_CHORDS)
         return -1;
     uint8_t count = editing->chord_count;
+    if (edit == TK_PROG_PREVIEW_STEP)
+        return listen.length ? listen.step : -1;
     if (edit == TK_PROG_LENGTH) {
         int length = TK_STEPS;
 #ifdef __m68k__
@@ -2656,7 +2684,7 @@ bool tk_notes_timeline_commit(TkNotesDraft *draft, const TkSeed *expected, const
 
 static uint8_t audition_track = TK_TRACKS;
 
-void tk_notes_stop_audition(void)
+static void release_audition(void)
 {
     if (preview_us) {
         preview_us = 0;
@@ -2670,6 +2698,12 @@ void tk_notes_stop_audition(void)
     audition_track = TK_TRACKS;
 }
 
+void tk_notes_stop_audition(void)
+{
+    listen.length = 0;
+    release_audition();
+}
+
 static bool audition(const TkNotesDraft *draft, const TkRecipe *recipe, const TkSeedNote *root,
                      const TkParams *settings)
 {
@@ -2681,12 +2715,13 @@ static bool audition(const TkNotesDraft *draft, const TkRecipe *recipe, const Tk
         return false;
     uint16_t bpm = tk_valid_tempo(tempo) ? tempo : 120u * 120u;
     TkSeed seed = {.count = 1,
-                   .length_ticks =
-                       settings && settings->arp ? 2u * TK_TICKS_PER_QUARTER : 900u * bpm,
+                   .length_ticks = listen.length               ? 0
+                                   : settings && settings->arp ? 2u * TK_TICKS_PER_QUARTER
+                                                               : 900u * bpm,
                    .notes = {{.pitch = root->pitch, .velocity = root->velocity}}};
     if (!tk_seed_valid(&seed))
         return false;
-    tk_notes_stop_audition();
+    release_audition();
     TkParams params = settings ? *settings : tk_defaults();
     params.chord = TK_CHORD_USER;
     params.poly = true;
@@ -2708,10 +2743,12 @@ static bool audition(const TkNotesDraft *draft, const TkRecipe *recipe, const Tk
 
 bool tk_notes_audition(const TkNotesDraft *draft, const TkRecipe *recipe, const TkSeedNote *root)
 {
+    if (listen.length)
+        tk_notes_stop_audition();
     return audition(draft, recipe, root, NULL);
 }
 
-bool tk_trig_progression_audition(uint8_t track, uint8_t pitch, const TkPatternChord *chord)
+static bool sound_chord(uint8_t track, uint8_t pitch, const TkPatternChord *chord)
 {
     if (!tk_trig_ready(track))
         return false;
@@ -2736,4 +2773,83 @@ bool tk_trig_progression_audition(uint8_t track, uint8_t pitch, const TkPatternC
     TkNotesDraft draft = {.track = track, .edit_generation = edit_generation, .open = true};
     TkSeedNote note = {.pitch = pitch, .velocity = 100};
     return audition(&draft, &recipe, &note, &config.params);
+}
+
+/* Hold through empty steps. After a late tick only the newest change is
+ * audible, even when the poll crossed several closely spaced changes. */
+static const TkPatternChord *listen_change(uint8_t first)
+{
+    const TkPatternChord *chord = tk_pattern_chord_at(editing, listen.step);
+    if (listen.draft.voicing.count && listen.draft.step <= listen.step &&
+        (!chord || listen.draft.step >= chord->step))
+        chord = &listen.draft;
+    return chord && chord->step >= first ? chord : NULL;
+}
+
+static bool listen_sound(TkTrack *t, const TkPatternChord *chord)
+{
+    if (!chord)
+        return true;
+    if (!sound_chord(listen.track, listen.pitch, chord)) {
+        tk_notes_stop_audition();
+        return false;
+    }
+    if (t->sequence.params.arp)
+        tk_tick(&t->sequence, 0, tempo);
+    return true;
+}
+
+static void listen_tick(TkTrack *t, uint32_t elapsed_us)
+{
+    /* Stop the old seed before dispatching any ARP or strum due on the
+     * boundary. The incoming chord starts on the advanced sequence clock. */
+    const TkPatternChord *change = NULL;
+    if (t->live.clock >= listen.next) {
+        uint8_t first = listen.step + 1u;
+        do {
+            if (++listen.step == listen.length) {
+                tk_notes_stop_audition();
+                break;
+            }
+            listen.next += listen.ticks;
+        } while (t->live.clock >= listen.next);
+        if (listen.length && (change = listen_change(first)))
+            release_audition();
+    }
+    tk_tick(&t->sequence, elapsed_us, tempo);
+    if (change)
+        listen_sound(t, change);
+}
+
+bool tk_trig_progression_audition(uint8_t track, uint8_t pitch, const TkPatternChord *chord)
+{
+    if (!(track & TK_AUDITION_SEQUENCE)) {
+        if (listen.length)
+            tk_notes_stop_audition();
+        return chord && sound_chord(track, pitch, chord);
+    }
+    track &= ~TK_AUDITION_SEQUENCE;
+    if (playing || !tk_trig_ready(track) || !available(track) || tracks[track].live.key_count ||
+        tracks[track].sequence_pattern)
+        return false;
+    int length = tk_trig_progression_edit(TK_PROG_LENGTH, 0, 0);
+    unsigned ticks = TK_TICKS_PER_QUARTER / 4u;
+#ifdef __m68k__
+    ticks = tk_progression_step_ticks(editing_address);
+#endif
+    if (!ticks || length <= 0 || length > TK_STEPS)
+        return false;
+    if (chord && (chord->step >= length || !chord->voicing.count))
+        chord = NULL;
+    if (!chord && !tk_pattern_chord_at(editing, (uint8_t)(length - 1)))
+        return false;
+    tk_notes_stop_audition();
+    listen.track = track;
+    listen.pitch = pitch;
+    listen.length = (uint8_t)length;
+    listen.step = 0;
+    listen.draft = chord ? *chord : (TkPatternChord){0};
+    listen.ticks = ticks;
+    listen.next = tracks[track].live.clock + ticks;
+    return listen_sound(&tracks[track], listen_change(0));
 }

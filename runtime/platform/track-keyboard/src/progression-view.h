@@ -11,6 +11,7 @@
  * and TK_STEPS while no view shows it. */
 uint8_t tk_prog_view_track(void);
 uint8_t tk_prog_view_step(void);
+uint8_t tk_prog_view_display_step(void);
 /* TRIG 1–16 as 0–15, PAGE as 16 and KEYBOARD as 17, pressed: true when the page took it. */
 bool tk_prog_view_pad_key(uint8_t index, bool func);
 static inline bool tk_prog_view_pad(uint8_t index)

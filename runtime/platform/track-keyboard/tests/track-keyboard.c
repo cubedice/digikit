@@ -2692,6 +2692,7 @@ int main(void)
     test_tonnetz();
     net_pattern_roundtrip();
     net_live_ownership();
+    stopped_sequence_audition();
     notes_timeline_edits_and_audition();
     edit_play_preserves_recorded_notes();
     named_step_recipe_matches_fixed_voicing();

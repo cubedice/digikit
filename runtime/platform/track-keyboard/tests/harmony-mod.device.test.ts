@@ -210,7 +210,7 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
         const { hex } = await session.client.call<{ hex: string }>('midi.out', {});
         return [...Buffer.from(hex.replaceAll(/\s/g, ''), 'hex')].filter((byte) => byte < 0xf8);
       };
-      const pitches = (bytes: number[], on: boolean) => {
+      const pitches = (bytes: number[], on: boolean, ordered = false) => {
         const notes: number[] = [];
         for (let i = 0; i + 2 < bytes.length; i++) {
           const command = bytes[i]! & 0xf0;
@@ -224,7 +224,7 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
           )
             notes.push(pitch);
         }
-        return notes.sort((a, b) => a - b);
+        return ordered ? notes : notes.sort((a, b) => a - b);
       };
       const chord = async (pitch: number, wanted: number[], label: string, held?: () => Promise<void>) => {
         await outgoing();
@@ -541,6 +541,54 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await tap('PUSH H');
       await fold(13, [65, 68, 72], 'net-fm');
       await tap('PUSH H');
+      // Preview the saved progression before FILL, with no trigs or transport.
+      const sequence = [[60, 64, 67], [69, 72, 76], [65, 69, 72], [65, 68, 72]];
+      const playhead = (first: number) =>
+        pollEmulated(
+          session,
+          async () => Buffer.from((await session.leds()).leds, 'hex').subarray(24 + first, 28 + first),
+          (lights) => lights.includes(0x11),
+          { emulatedMs: 1000, intervalMs: 10, message: 'preview playhead on beat starting at ' + first },
+        );
+      const previewWire: number[] = [];
+      await outgoing();
+      await hold('FUNC', 'PUSH A');
+      for (const [index, expected] of sequence.entries()) {
+        const played = await pollEmulated(
+          session,
+          async () => {
+            previewWire.push(...(await outgoing()));
+            return pitches(previewWire, true, true).slice(3 * index, 3 * index + 3);
+          },
+          (notes) => notes.length === 3,
+          { emulatedMs: 1500, intervalMs: 10, message: 'NET audition chord ' + (index + 1) },
+        );
+        expect(played.sort((a, b) => a - b)).toEqual(expected);
+        if (index === 1) {
+          await playhead(5);
+          writeFileSync(path.join(session.runDir, 'net-sequence.png'), oledPng(await pixels()));
+        }
+      }
+      await tap('PUSH A'); // Stop without leaving NET.
+      await light(16, 0x21);
+      await turn(5, -4); // Same command in active LEARN.
+      await outgoing();
+      await hold('FUNC', 'PUSH A');
+      await playhead(1);
+      const learnWire = await outgoing();
+      expect(pitches(learnWire, true)).toEqual(sequence[0]);
+      await tap('NO'); // Stop, keep the editor and cursor.
+      await pollEmulated(
+        session,
+        async () => {
+          learnWire.push(...(await outgoing()));
+          return pitches(learnWire, false);
+        },
+        (released) => released.length >= 3,
+        { emulatedMs: 1000, intervalMs: 10, message: 'NO releases the entire LEARN chord' },
+      );
+      expect(pitches(learnWire, false)).toEqual(sequence[0]);
+      await turn(5, 4);
       await tap('PUSH E'); // Return to the step pads before filling the track.
       // NEXT stops at the pattern boundary, not at the end of a page.
       const length = await half(selectedPattern + 0x1db74);

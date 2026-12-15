@@ -578,6 +578,15 @@ bool tk_split_native(uint8_t track, TkCaptureGrid grid, uint8_t pitch, uint8_t v
                                         velocity != 0);
 }
 
+unsigned tk_progression_step_ticks(uint32_t pattern)
+{
+    unsigned master, local;
+    if (!editor_ram(pattern, PATTERN_SLOT + 4) ||
+        !progression_step_pulses((const uint8_t *)(uintptr_t)pattern, 0, &master, &local))
+        return 0;
+    return master * (TK_TICKS_PER_QUARTER / 24u);
+}
+
 unsigned tk_progression_length(uint32_t pattern)
 {
     if (!editor_ram(pattern, PATTERN_SLOT + 4))
