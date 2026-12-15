@@ -24,7 +24,7 @@ static uint32_t scan_checked, scan_patterns[4], scan_kits[2];
 static bool scan_due;
 static uint16_t relay_owners, automatic_owners;
 static uint16_t planned_chords, wanted[TK_TRACKS];
-static uint16_t helper_candidates, owners, empty_tracks;
+static uint16_t helper_candidates, owners, empty_tracks, eligible;
 static uint8_t machine[TK_TRACKS];
 static bool relay_head_package;
 static volatile uint16_t preparing, reserved;
@@ -125,7 +125,7 @@ static bool empty_track(uint32_t pattern, uint8_t track)
                             base + LOCK_COUNTS + TK_STEPS * track);
 }
 
-static uint16_t eligible_helpers(void);
+static void refresh_eligible(void);
 
 uint16_t tk_pool_fw_eligible(uint8_t owner)
 {
@@ -135,7 +135,9 @@ uint16_t tk_pool_fw_eligible(uint8_t owner)
     for (uint8_t track = 0; track < TK_TRACKS; ++track)
         if (track != owner && (pool.assigned[track] || pool.draining[track]))
             excluded |= (uint16_t)((1u << track) | pool.assigned[track] | pool.draining[track]);
-    return eligible_helpers() & ~excluded;
+    if (scan_due)
+        refresh_eligible();
+    return eligible & ~excluded;
 }
 
 int tk_pool_fw_owner(uint8_t track)
@@ -277,11 +279,8 @@ static void check_scan_context(uint32_t selected, bool watch_targets, bool force
 
 /* A VOICE GROUP query can be the first consumer after idle playback.
  * Apply the latest machine and split exclusions even on a cache hit. */
-static uint16_t eligible_helpers(void)
+static void refresh_eligible(void)
 {
-    if (!scan_due)
-        return helper_candidates & empty_tracks;
-
     uint32_t current[4];
     memcpy(current, scan_patterns, sizeof current);
     unsigned count = additional_patterns(last_pattern, current);
@@ -297,7 +296,7 @@ static uint16_t eligible_helpers(void)
             empty_tracks |= (uint16_t)(1u << track);
     }
     scan_due = false;
-    return helper_candidates & empty_tracks;
+    eligible = helper_candidates & empty_tracks;
 }
 
 /* A Split destination can play its first note before the track has any
@@ -310,8 +309,8 @@ static uint16_t split_destinations(uint32_t address)
     return (uint16_t)((1u << p->split.row[0].track) | (1u << p->split.row[1].track));
 }
 
-static uint16_t plan_automatic(uint16_t waiting, uint16_t eligible, uint16_t candidates,
-                               uint16_t quiet, uint16_t reusable_helpers)
+static uint16_t plan_automatic(uint16_t waiting, uint16_t candidates, uint16_t quiet,
+                               uint16_t reusable_helpers)
 {
     const uint16_t active = (uint16_t)tk_native_audio_active;
     uint16_t requested = 0;
@@ -422,6 +421,9 @@ void tk_pool_fw_update(uint32_t pattern, uint32_t selected, const TkTrackConfig 
             if (p->lead && p->lead <= TK_TRACKS && (p->split || p->zone))
                 helper_candidates &= (uint16_t)~(1u << (p->lead - 1u));
         }
+    /* Expose only confirmed helpers. A deferred scan leaves no tracks
+     * eligible until a consumer requests a fresh result. */
+    eligible = scan_due ? 0 : helper_candidates & empty_tracks;
     if (config)
         for (uint8_t owner = 0; owner < TK_TRACKS; ++owner) {
             uint16_t bit = (uint16_t)(1u << owner);
@@ -440,9 +442,9 @@ void tk_pool_fw_update(uint32_t pattern, uint32_t selected, const TkTrackConfig 
         }
     /* Saved groups may acquire at rest. During playback only an AUTO
      * onset or an existing preparation, assignment or tail needs a scan. */
-    uint16_t eligible = 0;
-    if (pattern && kit && (stopped || (waiting & automatic_owners) || preparing || reserved))
-        eligible = eligible_helpers();
+    if (scan_due && pattern && kit &&
+        (stopped || (waiting & automatic_owners) || preparing || reserved))
+        refresh_eligible();
     for (uint8_t track = 0; track < TK_TRACKS; ++track)
         if ((reserved & (1u << track)) && (int32_t)(observed - guard_at[track]) < 0)
             dsp_quiet &= (uint16_t)~(1u << track);
@@ -463,7 +465,7 @@ void tk_pool_fw_update(uint32_t pattern, uint32_t selected, const TkTrackConfig 
         candidates = 0;
     uint16_t reusable_helpers =
         capture == TK_CAPTURE_OFF || capture == TK_CAPTURE_LIVE ? eligible & ~focus_mask : 0;
-    requested |= plan_automatic(waiting, eligible, candidates, dsp_quiet, reusable_helpers);
+    requested |= plan_automatic(waiting, candidates, dsp_quiet, reusable_helpers);
 
     uint16_t changed = requested & ~preparing;
     preparing = requested | reserved;

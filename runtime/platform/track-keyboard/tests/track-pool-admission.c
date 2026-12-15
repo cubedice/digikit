@@ -209,6 +209,7 @@ static void shared_kit(const TkTrackConfig *config)
     canopy_mask = 0;
     tk_pool_fw_update(pattern_address, pattern_address, config, false, NULL);
     assert(tk_pool_fw_eligible(OWNER) == HELPER_MASK);
+    assert(eligible == HELPER_MASK);
 }
 
 static void empty_track_scan(void)
@@ -258,7 +259,7 @@ static void deferred_scan(void)
     empty_tracks = HELPER_MASK;
     tk_pool_fw_update(unreadable, unreadable, config, false, NULL);
     tk_pool_fw_update(unreadable, unreadable, config, false, NULL);
-    assert(scan_due && empty_tracks == HELPER_MASK && !reserved && !preparing);
+    assert(scan_due && empty_tracks == HELPER_MASK && !eligible && !reserved && !preparing);
     /* VOICE GROUP is the first consumer during playback. */
     assert(!tk_pool_fw_eligible(OWNER));
     assert(!scan_due && !empty_tracks);
