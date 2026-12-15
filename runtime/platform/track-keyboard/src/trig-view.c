@@ -166,6 +166,7 @@ static uint8_t chord_cached_type = TK_BUILD_MAJ, chord_cached_key = UINT8_MAX;
 static uint16_t chord_scale;
 static uint8_t chord_slots, chord_selected_slot;
 static bool chord_memory_bank;
+const char *const tk_trig_orders[] = {"PLAY", "UP", "DOWN", "UPDN", "RAND", "PATT"};
 const char *const tk_trig_chord_types[] = {"AUTO", "DIM", "MIN", "MAJ", "SUS"};
 const char *const tk_trig_chord_extensions[] = {"TRI", "6", "7", "M7", "ADD9", "9"};
 static const uint8_t quick_ext[] = {TK_BUILD_6, TK_BUILD_7, TK_BUILD_M7, TK_BUILD_9};
@@ -350,7 +351,6 @@ static const TrigCell *event_cell(uint8_t track, uint32_t page, unsigned i, int 
 static void draw_value(uint8_t *bitmap, uint8_t *font, int x, int y, const TrigCell *cell,
                        int value)
 {
-    static const char *const order[] = {"PLAY", "UP", "DOWN", "UPDN", "RAND", "PATT"};
     static const char *const reset[] = {"TRIG", "PATT", "CONT"};
     static const char *const voicing[] = {"CLOSE", "OPEN", "INV1", "INV2", "LEAD"};
     static const char *const chord[] = {
@@ -364,7 +364,7 @@ static void draw_value(uint8_t *bitmap, uint8_t *font, int x, int y, const TrigC
         text = value ? "ON" : "OFF";
         break;
     case TK_CTL_ORDER:
-        text = order[value];
+        text = tk_trig_orders[value];
         break;
     case TK_CTL_RESET:
         text = reset[value];

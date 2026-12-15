@@ -19,6 +19,57 @@ bool tk_trig_performance(uint8_t track, TkPerformance *p, bool store)
     return true;
 }
 
+/* The pattern editor is already open. Work on an isolated USER rhythm. */
+static void test_pattern_note_editor(void)
+{
+    TkPerformance previous = saved_performance;
+    saved_performance = (TkPerformance){.pattern = TK_PATTERN_USER};
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(labels[0][4], "NOTE") && !strcmp(labels[1][4], "REST"));
+    assert(!labels[0][5][0] && !labels[0][6][0]);
+    assert(turn(6, 60) && turn(7, -20) && !tk_hit_used(saved_performance.hit[0]));
+    /* No predecessor on an empty pattern. Both directions skip TIE. */
+    assert(turn(5, -4) && saved_performance.hit[0].action == TK_HIT_TOP);
+    assert(turn(5, 4) && saved_performance.hit[0].action == TK_HIT_REST);
+    assert(turn(5, 16) && saved_performance.hit[0].action == TK_HIT_FOURTH);
+    assert(turn(5, 4) && saved_performance.hit[0].action == TK_HIT_FIFTH);
+    assert(turn(5, 44) && saved_performance.hit[0].action == TK_HIT_SIXTEENTH);
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(labels[1][4], "16TH"));
+    /* The full chord and additions remain close to REST. */
+    assert(turn(5, -64) && turn(5, -8) && saved_performance.hit[0].action == TK_HIT_ALL);
+    assert(turn(5, -12) && saved_performance.hit[0].action == TK_HIT_ADD4);
+    assert(turn(5, 20) && saved_performance.hit[0].action == TK_HIT_REST);
+
+    /* A tied chain can wrap. Deleting the preceding attack under ROT clears
+     * precisely that chain. The next independent hit survives. */
+    assert(tk_perform_pad(15) && turn(5, 4));
+    assert(tk_perform_pad(0) && turn(5, -4) && saved_performance.hit[0].action == TK_HIT_TIE);
+    assert(turn(6, 70) && !saved_performance.hit[0].velocity);
+    assert(turn(7, -25) && saved_performance.hit[0].chance == 75);
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(labels[1][4], "TIE") && !labels[0][5][0] && !strcmp(labels[1][6], "75"));
+    assert(tk_perform_pad(1) && turn(5, -4));
+    assert(tk_perform_pad(2) && turn(5, 8));
+    assert(tk_perform_led(LED_TRIG) == 0x21 && tk_perform_led(LED_TRIG + 1) == 0x21);
+    assert(turn(3, 4) && tk_perform_pad(0) && turn(5, -4));
+    assert(!tk_hit_used(saved_performance.hit[15]) && !tk_hit_used(saved_performance.hit[0]) &&
+           !tk_hit_used(saved_performance.hit[1]) &&
+           saved_performance.hit[2].action == TK_HIT_SECOND);
+    assert(tk_perform_led(LED_TRIG + 1) == 1 && tk_perform_led(LED_TRIG + 2) == 1);
+
+    /* Old orphan ties display as rests. Simply viewing them changes no data. */
+    saved_performance.hit[0].action = saved_performance.hit[1].action = TK_HIT_TIE;
+    TkPerformance legacy = saved_performance;
+    assert(tk_perform_pad(1));
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(labels[1][4], "REST") && tk_perform_led(LED_TRIG + 2) == 1);
+    assert(!memcmp(&legacy, &saved_performance, sizeof legacy));
+    assert(tk_perform_pad(0));
+    saved_performance = previous;
+    tk_trig_draw(view, bitmap);
+}
+
 static void test_performance_view(void)
 {
     active = true;
@@ -55,24 +106,37 @@ static void test_performance_view(void)
     assert(key(41, 1) && key(41, 16) && turn(1, 12) && !config.arp);
     labels[0][0][0] = labels[1][0][0] = 0;
     tk_trig_draw(view, bitmap);
-    assert(!labels[0][0][0] && !labels[1][0][0] && !strcmp(labels[1][1], "OFF"));
+    assert(!labels[0][0][0] && !labels[1][0][0] && !strcmp(labels[1][1], "PLAY"));
+    assert(!strcmp(labels[0][1], "ORDR") && !strcmp(labels[1][5], "PUSH B FOR BRKN"));
+    assert(!tk_perform_pad(0) && tk_perform_led(LED_TRIG) == -1);
+    assert(key(42, 1) && key(42, 16) && saved_performance.pattern == TK_PATTERN_BROKEN);
+    test_pattern_note_editor();
+    assert(key(42, 1) && key(42, 16) && !saved_performance.pattern);
     assert(turn(2, 4) && turn(3, 12));
     TkPerformance before = saved_performance;
     assert(before.pattern == TK_PATTERN_BROKEN && before.rotation == 3);
     assert(tk_perform_pad(3) && !tk_perform_pad(16));
     assert(tk_perform_led(LED_TRIG + 3) == 0x71 && tk_perform_led(LED_PAGE) == -1);
     tk_trig_draw(view, bitmap);
-    assert(!strcmp(labels[1][3], "4") && !strcmp(labels[1][4], "ROOT"));
-    assert(turn(5, 24) && turn(6, 52) && turn(7, -40));
+    assert(!strcmp(labels[1][3], "4") && !strcmp(labels[1][4], "1ST"));
+    assert(turn(5, 16) && turn(6, 52) && turn(7, -40));
     assert(saved_performance.pattern == TK_PATTERN_USER);
     for (unsigned i = 0; i < 16; ++i) {
         TkHit h = tk_performance_hit(&saved_performance, i);
         if (i == 3)
-            assert(h.action == TK_HIT_TIE && h.velocity == 52 && h.chance == 60);
+            assert(h.action == TK_HIT_FIFTH && h.velocity == 52 && h.chance == 60);
         else
             assert(h.action == tk_performance_hit(&before, i).action);
     }
-    assert(tk_perform_pad(6) && tk_perform_led(LED_TRIG + 3) == 0x21);
+    TkPerformance user = saved_performance;
+    config.order = TK_ORDER_DOWN;
+    assert(key(42, 1) && key(42, 16));
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(labels[1][1], "DOWN") && !strcmp(labels[1][5], "PUSH B FOR USER"));
+    assert(turn(3, 4) && turn(4, 4) && turn(5, 4) && turn(6, 4) && turn(7, -4));
+    assert(key(42, 1) && key(42, 16) && !memcmp(&saved_performance, &user, sizeof user));
+    assert(config.order == TK_ORDER_DOWN && !config.arp);
+    assert(tk_perform_pad(6) && tk_perform_led(LED_TRIG + 3) == 0x41);
     /* A second preset can't silently replace an edited phrase. */
     assert(turn(2, -24) && saved_performance.pattern == TK_PATTERN_PULSE);
     assert(turn(5, 4));

@@ -57,6 +57,7 @@ uint8_t tk_trig_focus_active(uint8_t *tracker, uint32_t encoder);
 /* The shown view of this track's TRIG page, or NULL. */
 uint8_t *tk_trig_visible(uint8_t track, uint32_t page);
 
+extern const char *const tk_trig_orders[];           /* By TK_ORDER_PLAY to TK_ORDER_PATTERN. */
 extern const char *const tk_trig_chord_types[];      /* By TK_BUILD_AUTO to TK_BUILD_SUS. */
 extern const char *const tk_trig_chord_extensions[]; /* By TK_BUILD_TRI to TK_BUILD_9. */
 /* Each writes a name and returns its end; only the chord's name is terminated. */

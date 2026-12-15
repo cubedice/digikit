@@ -314,6 +314,59 @@ static void test_performance_steps(void)
     tk_stop_seed(&s);
 }
 
+static void test_pattern_members(void)
+{
+    /* A monophonic arp can still address all sixteen held pitches. Play them
+     * high to low so each HIT has to pick its member from the sorted chord. */
+    static const uint8_t actions[] = {
+        TK_HIT_ROOT,       TK_HIT_SECOND,     TK_HIT_THIRD,     TK_HIT_FOURTH,
+        TK_HIT_FIFTH,      TK_HIT_SIXTH,      TK_HIT_SEVENTH,   TK_HIT_EIGHTH,
+        TK_HIT_NINTH,      TK_HIT_TENTH,      TK_HIT_ELEVENTH,  TK_HIT_TWELFTH,
+        TK_HIT_THIRTEENTH, TK_HIT_FOURTEENTH, TK_HIT_FIFTEENTH, TK_HIT_SIXTEENTH,
+    };
+    TkState s;
+    Events e = {0};
+    tk_init(&s, sink, &e);
+    tk_set_backend(&s, 1, false);
+    TkParams p = tk_defaults();
+    p.arp = 1;
+    p.voices = 1;
+    s.performance.pattern = TK_PATTERN_USER;
+    assert(tk_configure(&s, &p, &(TkRecipe){0}));
+    for (unsigned i = 0; i < sizeof actions; ++i) {
+        s.performance.hit[i].action = actions[i];
+        assert(tk_press(&s, TK_USB, 0, 75 - i, 75 - i, 95 - i));
+    }
+    for (unsigned i = 0; i < sizeof actions; ++i) {
+        tk_tick(&s, i ? 62500 : 0, 14400);
+        expect(&e, 2 * i, true, 60 + i, TK_ARP);
+        assert(e.events[2 * i].velocity == 80 + i && !e.events[2 * i].copies);
+        tk_tick(&s, 62500, 0); /* A numbered hit never ties the previous gate. */
+        expect(&e, 2 * i + 1, false, 60 + i, TK_ARP);
+        assert(e.count == 2 * i + 2);
+    }
+    tk_panic(&s);
+    performance_balanced(&e);
+
+    /* A shorter sequenced USER voicing falls back to TOP only when the
+     * requested member is missing. */
+    e.count = 0;
+    p.chord = TK_CHORD_USER;
+    const TkRecipe user = {.count = 6,
+                           .notes = {{0, 0}, {4, 0}, {7, 0}, {11, 0}, {14, 0}, {17, 0}}};
+    s.performance.hit[0] = (TkHit){.action = TK_HIT_FIFTH, .velocity = 88};
+    s.performance.hit[1] = (TkHit){.action = TK_HIT_SIXTEENTH};
+    assert(tk_configure(&s, &p, &user));
+    assert(tk_seed(&s, &(TkSeed){.count = 1, .notes = {{60, 100, 0, 0}}}));
+    tk_tick(&s, 0, 14400);
+    expect(&e, 0, true, 74, TK_ARP);
+    assert(e.events[0].velocity == 88);
+    tk_tick(&s, 125000, 0);
+    expect(&e, 2, true, 77, TK_ARP);
+    tk_stop_seed(&s);
+    performance_balanced(&e);
+}
+
 static void test_free_melody(void)
 {
     Events e = {0};
@@ -417,6 +470,7 @@ static void performance_engine(void)
     test_pattern_pulses();
     test_canopy_pattern_voices();
     test_performance_steps();
+    test_pattern_members();
     test_free_melody();
     test_harp_melody();
 }

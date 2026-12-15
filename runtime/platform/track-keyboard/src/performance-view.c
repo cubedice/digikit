@@ -14,22 +14,78 @@
 /* Never retain the stock view pointer. A covered TRIG view must give back the pads. */
 static struct {
     uint8_t track, page, tab, step;
-    bool exiting, confirming;
+    bool exiting, confirming, rhythm;
     uint16_t attacks, ties;
     TkPerformance pending;
 } editor = {.track = TK_TRACKS};
+
+/* The encoder runs outward from REST. Keep the persisted action numbers
+ * independent of knob order so older USER phrases play unchanged. */
+static const struct {
+    uint8_t id;
+    char label[5];
+} notes[] = {
+    {TK_HIT_ADD4, "ADD4"},      {TK_HIT_ADD3, "ADD3"},       {TK_HIT_ADD2, "ADD2"},
+    {TK_HIT_ALL, "ALL"},        {TK_HIT_TOP, "TOP"},         {TK_HIT_TIE, "TIE"},
+    {TK_HIT_REST, "REST"},      {TK_HIT_ROOT, "1ST"},        {TK_HIT_SECOND, "2ND"},
+    {TK_HIT_THIRD, "3RD"},      {TK_HIT_FOURTH, "4TH"},      {TK_HIT_FIFTH, "5TH"},
+    {TK_HIT_SIXTH, "6TH"},      {TK_HIT_SEVENTH, "7TH"},     {TK_HIT_EIGHTH, "8TH"},
+    {TK_HIT_NINTH, "9TH"},      {TK_HIT_TENTH, "10TH"},      {TK_HIT_ELEVENTH, "11TH"},
+    {TK_HIT_TWELFTH, "12TH"},   {TK_HIT_THIRTEENTH, "13TH"}, {TK_HIT_FOURTEENTH, "14TH"},
+    {TK_HIT_FIFTEENTH, "15TH"}, {TK_HIT_SIXTEENTH, "16TH"},
+};
+enum { NOTE_COUNT = sizeof notes / sizeof notes[0] };
+_Static_assert(NOTE_COUNT == TK_HIT_SIXTEENTH + 1, "each pattern action has a label");
+
+static int note_index(uint8_t action)
+{
+    for (int i = 0; i < NOTE_COUNT; ++i)
+        if (notes[i].id == action)
+            return i;
+    return 0;
+}
+
+/* A tie can cross 16 -> 1, but cannot rely on the very note it replaces. */
+static bool can_tie(const TkPerformance *p, unsigned step)
+{
+    for (unsigned back = 1; back < 16; ++back) {
+        uint8_t action = tk_performance_hit(p, (step + 16 - back) & 15u).action;
+        if (action != TK_HIT_TIE)
+            return action != TK_HIT_REST;
+    }
+    return false;
+}
+
+static TkHit visible_hit(const TkPerformance *p, unsigned step)
+{
+    TkHit hit = tk_performance_hit(p, step);
+    /* Older USER rows may contain ties after a rest. Opening one is read-only. */
+    if (hit.action == TK_HIT_TIE && !can_tie(p, step))
+        return (TkHit){0};
+    return hit;
+}
 
 /* The strip and the sixteen TRIG lights show the same rotated sequence. Cache
  * the masks here rather than reading the service sixteen times per LED frame. */
 static void pattern_masks(const TkPerformance *p)
 {
+    editor.rhythm = p->pattern != TK_PATTERN_OFF;
     editor.attacks = editor.ties = 0;
+    if (!editor.rhythm)
+        return;
+    uint16_t ties = 0;
     for (unsigned i = 0; i < 16; ++i) {
         TkHit hit = tk_performance_hit(p, i);
         if (hit.action == TK_HIT_TIE)
-            editor.ties |= (uint16_t)(1u << i);
+            ties |= (uint16_t)(1u << i);
         else if (hit.action != TK_HIT_REST)
             editor.attacks |= (uint16_t)(1u << i);
+    }
+    /* Propagate from each attack through its tied steps in parallel. */
+    for (uint16_t front = editor.attacks; front && ties;) {
+        front = (uint16_t)((front << 1) | (front >> 15)) & ties;
+        editor.ties |= front;
+        ties &= (uint16_t)~front;
     }
 }
 
@@ -74,7 +130,7 @@ bool tk_perform_shown(uint8_t track, uint8_t page, bool active)
 
 static uint8_t *step_view(void)
 {
-    return editor.track < TK_TRACKS && editor.tab == TK_TAB_PATTERN
+    return editor.track < TK_TRACKS && editor.tab == TK_TAB_PATTERN && editor.rhythm
                ? tk_trig_visible(editor.track, editor.page)
                : NULL;
 }
@@ -125,12 +181,34 @@ static bool store(TkPerformance *p)
     return true;
 }
 
+static void select_rhythm(TkPerformance *p, uint8_t next)
+{
+    if (p->pattern == next)
+        return;
+    p->parked_pattern = next ? 0 : p->pattern;
+    p->pattern = next;
+    store(p);
+}
+
 static void change_hit(TkPerformance *p, unsigned knob, int delta)
 {
-    TkHit original = tk_performance_hit(p, editor.step);
+    TkHit original = visible_hit(p, editor.step);
     TkHit hit = original;
-    if (knob == 5)
-        hit.action = (uint8_t)tk_clamp(hit.action + delta, TK_HIT_REST, TK_HIT_ADD4);
+    if (knob == 5) {
+        int direction = delta > 0 ? 1 : -1;
+        int index = note_index(hit.action);
+        while (delta && index + direction >= 0 && index + direction < NOTE_COUNT) {
+            index += direction;
+            if (notes[index].id != TK_HIT_TIE || can_tie(p, editor.step))
+                delta -= direction;
+        }
+        hit.action = notes[index].id;
+        if (hit.action == TK_HIT_REST)
+            hit = (TkHit){0};
+        else if (hit.action == TK_HIT_TIE)
+            hit.velocity = 0;
+    } else if (hit.action == TK_HIT_REST || (hit.action == TK_HIT_TIE && knob == 6))
+        return;
     else if (knob == 6)
         hit.velocity = (uint8_t)tk_clamp(hit.velocity + delta, 0, 127);
     else {
@@ -158,7 +236,14 @@ static void change_hit(TkPerformance *p, unsigned knob, int delta)
         p->pattern = TK_PATTERN_USER;
         p->parked_pattern = 0;
     }
-    p->hit[(editor.step + 16u - p->rotation) & 15u] = hit;
+    unsigned index = (editor.step + 16u - p->rotation) & 15u;
+    p->hit[index] = hit;
+    /* Deleting an attack or breaking a tie ends just its chain, including
+     * ties across the loop boundary. Leave the next attack untouched. */
+    if (hit.action == TK_HIT_REST) {
+        for (unsigned i = (index + 1u) & 15u; p->hit[i].action == TK_HIT_TIE; i = (i + 1u) & 15u)
+            p->hit[i] = (TkHit){0};
+    }
     if (confirm) {
         editor.pending = *p;
         editor.confirming = true;
@@ -259,15 +344,12 @@ bool tk_perform_turn(uint8_t *view, uint8_t knob, int32_t delta)
         style_turn(&p, knob, delta);
     else if (editor.tab == TK_TAB_INPUT)
         input_turn(&p, knob, delta);
-    else if (knob == 2 || knob == 3) {
-        if (knob == 2) {
-            uint8_t next = (uint8_t)tk_clamp(p.pattern + delta, TK_PATTERN_OFF, TK_PATTERN_USER);
-            if (p.pattern != next) {
-                p.parked_pattern = next ? 0 : p.pattern;
-                p.pattern = next;
-            }
-        } else
-            p.rotation = (uint8_t)tk_clamp(p.rotation + delta, 0, 15);
+    else if (knob == 2)
+        select_rhythm(&p, (uint8_t)tk_clamp(p.pattern + delta, TK_PATTERN_OFF, TK_PATTERN_USER));
+    else if (!p.pattern)
+        return true;
+    else if (knob == 3) {
+        p.rotation = (uint8_t)tk_clamp(p.rotation + delta, 0, 15);
         store(&p);
     } else if (knob == 4)
         editor.step = (uint8_t)tk_clamp(editor.step + delta, 0, 15);
@@ -298,7 +380,13 @@ bool tk_perform_key(uint8_t *view, uint32_t key, uint32_t flags)
             editor.confirming = false;
     } else if (key == KEY_NO)
         editor.exiting = true;
-    else if (key == KEY_LEFT || key == KEY_RIGHT || key == FIRST_ENCODER_KEY + 7) {
+    else if (key == FIRST_ENCODER_KEY + 1 && editor.tab == TK_TAB_PATTERN) {
+        TkPerformance p;
+        if (read_editor(&p)) {
+            tk_trig_encoder_reset();
+            select_rhythm(&p, p.pattern ? TK_PATTERN_OFF : tk_pattern_choice(&p));
+        }
+    } else if (key == KEY_LEFT || key == KEY_RIGHT || key == FIRST_ENCODER_KEY + 7) {
         TkPerformance p;
         if (read_editor(&p))
             select_tab((uint8_t)((editor.tab + (key == KEY_LEFT ? 2 : 1)) % 3), &p);
@@ -374,10 +462,8 @@ static void draw_attack(uint8_t *b, const TkPerformance *p, int ms)
 void tk_perform_draw(uint8_t *b, uint8_t *font)
 {
     static const char *const styles[] = {"UP", "DOWN", "ALT", "SLOP", "HARP", "ROLL"};
-    static const char *const patterns[] = {"OFF",  "BRKN", "PCKT", "PULS", "PICK",
+    static const char *const patterns[] = {NULL,   "BRKN", "PCKT", "PULS", "PICK",
                                            "CASC", "WLTZ", "SKIP", "BLM",  "USER"};
-    static const char *const actions[] = {"REST", "ROOT", "2ND",  "3RD",  "4TH", "TOP",
-                                          "ALL",  "TIE",  "ADD2", "ADD3", "ADD4"};
     static const char *const roles[] = {"ROOT", "LOW", "HIGH", "FULL", "UPPR", "5TH", "2ND", "3RD"};
     if (editor.confirming) {
         dk_fw_text_draw_box(b, font, 72, 32, 1, 0, 0, "%s", "REPLACE USER?");
@@ -401,14 +487,23 @@ void tk_perform_draw(uint8_t *b, uint8_t *font)
             cell(b, font, 4, "SPAN", NULL, p.span);
     } else if (editor.tab == TK_TAB_PATTERN) {
         pattern_masks(&p);
+        if (!p.pattern) {
+            cell(b, font, 1, "ORDR", tk_trig_orders[params.order], 0);
+            dk_fw_text_draw_box(b, font, 59, 13, 1, 0, 0, "PUSH B FOR %s",
+                                patterns[tk_pattern_choice(&p)]);
+            return;
+        }
         draw_strip(b);
-        TkHit hit = tk_performance_hit(&p, editor.step);
+        TkHit hit = visible_hit(&p, editor.step);
         cell(b, font, 1, "PATT", patterns[p.pattern], 0);
         cell(b, font, 2, "ROT", NULL, p.rotation);
         cell(b, font, 3, "STEP", NULL, editor.step + 1);
-        cell(b, font, 4, "HIT", actions[hit.action], 0);
-        cell(b, font, 5, "VEL", hit.velocity ? NULL : "INH", hit.velocity);
-        cell(b, font, 6, "PROB", NULL, hit.chance ? hit.chance : 100);
+        cell(b, font, 4, "NOTE", notes[note_index(hit.action)].label, 0);
+        if (hit.action != TK_HIT_REST) {
+            if (hit.action != TK_HIT_TIE)
+                cell(b, font, 5, "VEL", hit.velocity ? NULL : "INH", hit.velocity);
+            cell(b, font, 6, "PROB", NULL, hit.chance ? hit.chance : 100);
+        }
     } else {
         char zone[5];
         if (p.zone)

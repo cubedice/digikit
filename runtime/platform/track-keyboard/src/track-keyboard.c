@@ -1286,7 +1286,7 @@ static void pattern_onset(TkState *s, bool skipped)
     bool sustain = hit.action == TK_HIT_TIE && s->tied && !skipped;
     /* The growing voicing belongs to each hit. Detaching BLOOM into an
      * editable USER pattern must preserve its held notes and timing. */
-    bool bloom = hit.action >= TK_HIT_ADD2;
+    bool bloom = tk_hit_add(hit.action);
     if (!sustain) {
         if (hit.action == TK_HIT_REST || hit.action == TK_HIT_TIE || !plays(s, hit)) {
             tk_retire_arp(s);
@@ -1324,7 +1324,7 @@ static void pattern_onset(TkState *s, bool skipped)
         s->have_last = true;
     }
     TkHit next = tk_performance_hit(&s->performance, s->cursor);
-    s->tied = next.action >= TK_HIT_ADD2 || (next.action == TK_HIT_TIE && plays(s, next));
+    s->tied = tk_hit_add(next.action) || (next.action == TK_HIT_TIE && plays(s, next));
 }
 
 bool tk_valid_tempo(uint16_t bpm)

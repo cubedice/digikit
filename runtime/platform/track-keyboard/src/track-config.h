@@ -49,7 +49,8 @@ static inline bool tk_performance_valid(const TkPerformance *p)
         p->legato > 1)
         return false;
     for (unsigned i = 0; i < 16; ++i)
-        if (p->hit[i].action > TK_HIT_ADD4 || p->hit[i].velocity > 127 || p->hit[i].chance > 100)
+        if (p->hit[i].action > TK_HIT_SIXTEENTH || p->hit[i].velocity > 127 ||
+            p->hit[i].chance > 100)
             return false;
     return true;
 }

@@ -62,11 +62,14 @@ describeOn('dt2', 'shared track keyboard project storage', () => {
           if (word === null) throw new Error('Unreadable keyboard pattern record');
           return word >>> 24; // TkTrackConfig.params.arp at the start of track 1.
         };
-        const rhythm = async (step: number) => {
+        const rhythmWord = async (step: number) => {
           const address = await target.client.memPeek(sym('pattern_slots') + (step - 1) * 4);
-          if (!address) return [0, 0];
-          // T1's TkPerformance starts after selected_memory. Read pattern and rotation.
-          const word = await memory(target).cf(address + 84);
+          // T1's TkPerformance.span, pattern, rotation and first USER action.
+          return address ? memory(target).cf(address + 84) : 0;
+        };
+        const firstAction = async (step: number) => (await rhythmWord(step)) & 255;
+        const rhythm = async (step: number) => {
+          const word = await rhythmWord(step);
           return [(word >>> 16) & 255, (word >>> 8) & 255];
         };
         const claims = () => target.client.memPeek(sym('tk_panel_claim_hits'));
@@ -87,7 +90,7 @@ describeOn('dt2', 'shared track keyboard project storage', () => {
           await tap('KEYBOARD');
           expect(await claims(), 'keyboard dispatch uses the selected pattern').toBe((previous ?? 0) + Number(expected));
         };
-        return { tap, turn, wait, modified, storage, arp, rhythm, pattern, select, checkClaim };
+        return { tap, turn, wait, modified, storage, arp, rhythm, firstAction, pattern, select, checkClaim };
       };
 
       const ui = panel(session, await boot(session, session.cardPath));
@@ -100,7 +103,20 @@ describeOn('dt2', 'shared track keyboard project storage', () => {
       await ui.turn(1, 12); // ARP A, enable.
       expect(await ui.arp(1)).toBe(1);
       await ui.tap('PUSH B'); // ORDR → performance rhythm.
-      await ui.turn(2, 8); // POCKET.
+      await ui.turn(2, 24);
+      await ui.turn(2, 12); // USER.
+      await ui.turn(5, -4);
+      expect(await ui.firstAction(1), 'empty first step skips TIE and selects TOP').toBe(5);
+      await ui.turn(5, 4); // REST.
+      for (const delta of [24, 24, 16]) await ui.turn(5, delta);
+      expect(await ui.firstAction(1), '16TH is reachable from REST').toBe(22);
+      await ui.tap('PUSH B');
+      expect(await ui.rhythm(1), 'editor B returns to ordinary order').toEqual([0x90, 0]);
+      await ui.turn(5, -4); // Inactive NOTE cannot edit the parked rhythm.
+      await ui.tap('PUSH B');
+      expect(await ui.rhythm(1), 'editor B recalls USER').toEqual([9, 0]);
+      expect(await ui.firstAction(1), 'recall preserves 16TH').toBe(22);
+      await ui.turn(2, -28); // POCKET.
       await ui.turn(3, 4); // Rotate by one.
       await ui.tap('NO');
       expect(await ui.rhythm(1), 'T1 stores POCKET and its rotation').toEqual([2, 1]);
@@ -200,6 +216,7 @@ describeOn('dt2', 'shared track keyboard project storage', () => {
         await restored.select(1, (p) => p === a);
         await restored.checkClaim(true);
         expect(await restored.rhythm(1), 'the saved pattern retains POCKET and its rotation').toEqual([2, 1]);
+        expect(await restored.firstAction(1), 'inactive USER still contains 16TH after cold boot').toBe(22);
         expect(await destinations(cold), 'the saved Sounds retain active and legacy keyboard MOD tags').toEqual(tags);
         await restored.select(2, (p) => p === b);
         await restored.checkClaim(false);

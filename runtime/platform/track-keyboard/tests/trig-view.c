@@ -37,7 +37,7 @@ static struct {
     unsigned code;
     int32_t raw;
 } widget_draw[8];
-static char labels[2][8][12], chord_voicing[12];
+static char labels[2][8][18], chord_voicing[12];
 static char memory_names[TK_CHORD_MEMORIES][12], preview_name[24];
 static char chord_type[12], chord_extension[12], builder_name[12];
 /* CHORDS: the chord's name and step beside the keys, the captions of the eight cells, the

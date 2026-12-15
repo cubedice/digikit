@@ -1,6 +1,7 @@
 #ifndef DK_TK_PERFORMANCE_H
 #define DK_TK_PERFORMANCE_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 enum TkStyle {
@@ -34,8 +35,27 @@ enum TkHitAction {
     TK_HIT_TIE,
     TK_HIT_ADD2,
     TK_HIT_ADD3,
-    TK_HIT_ADD4
+    TK_HIT_ADD4,
+    /* Hit actions are stored as bytes. Preserve the original IDs 0..10. */
+    TK_HIT_FIFTH,
+    TK_HIT_SIXTH,
+    TK_HIT_SEVENTH,
+    TK_HIT_EIGHTH,
+    TK_HIT_NINTH,
+    TK_HIT_TENTH,
+    TK_HIT_ELEVENTH,
+    TK_HIT_TWELFTH,
+    TK_HIT_THIRTEENTH,
+    TK_HIT_FOURTEENTH,
+    TK_HIT_FIFTEENTH,
+    TK_HIT_SIXTEENTH
 };
+
+static inline bool tk_hit_add(uint8_t action)
+{
+    return action >= TK_HIT_ADD2 && action <= TK_HIT_ADD4;
+}
+
 enum TkFollowRole {
     TK_FOLLOW_ROOT,
     TK_FOLLOW_LOW,

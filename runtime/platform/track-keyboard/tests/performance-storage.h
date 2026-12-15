@@ -104,7 +104,9 @@ static void performance_storage(void)
     b->transpose = 3;
     b->pattern = TK_PATTERN_USER;
     b->hit[0] = (TkHit){TK_HIT_ALL, 87, 33};
+    b->hit[4] = (TkHit){.action = TK_HIT_FIFTH};
     b->hit[9].velocity = 76;
+    b->hit[15] = (TkHit){.action = TK_HIT_SIXTEENTH};
     assert(!tk_follow_valid(p.tracks, 3, 1) && !tk_follow_valid(p.tracks, 3, 4));
     assert(tk_follow_valid(p.tracks, 3, 5));
     size_t sparse = tk_pattern_encoded_size(&p);
@@ -125,6 +127,10 @@ static void performance_storage(void)
     assert(row && bytes[4] == (TK_PATTERN_USER << 4));
     assert(tk_performance_decode(&roundtrip, bytes, row) == row);
     assert(!memcmp(&roundtrip, &parked, sizeof parked));
+    /* Keep the original ALL code and append the new members after ADD4. */
+    assert(bytes[TK_PERFORMANCE_ROW_BYTES] == 6);
+    assert(bytes[TK_PERFORMANCE_ROW_BYTES + 3] == 11);
+    assert(bytes[TK_PERFORMANCE_ROW_BYTES + 9] == 22);
     bytes[4] |= TK_PATTERN_POCKET;
     assert(!tk_performance_decode(&roundtrip, bytes, row));
     bytes[4] = (TK_PATTERN_USER + 1) << 4;
@@ -135,7 +141,7 @@ static void performance_storage(void)
     const unsigned second = first + TK_PERFORMANCE_ROW_BYTES + 3;
     const unsigned bad[] = {first + 7,   first + 7,   second + 8, second + 10,
                             second + 15, second + 16, second + 17};
-    const uint8_t values[] = {3, (TK_TRACKS + 1) << 2, 1, 7, TK_HIT_ADD4 + 1, 128, 101};
+    const uint8_t values[] = {3, (TK_TRACKS + 1) << 2, 1, 7, TK_HIT_SIXTEENTH + 1, 128, 101};
     for (unsigned i = 0; i < sizeof values; ++i) {
         assert(tk_pattern_encode(&p, bytes, sparse));
         bytes[bad[i]] = values[i];

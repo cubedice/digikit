@@ -858,8 +858,13 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await setDepth(CENTER);
       await output(ARP_PATTERN, (value) => value === 0);
       await chord(60, [60], 'zero depth returns to plain ARP');
+      await snapshot('performance-order');
       await turn(2, 8); // POCKET.
       await snapshot('performance-pattern');
+      await tap('PUSH B');
+      await chord(60, [60], 'editor B restores ordinary ARP');
+      await tap('PUSH B');
+      await chord(60, [60, 64, 67], 'editor B recalls the POCKET chord');
       await tap('RIGHT');
       await turn(1, 24); // MIDI chord zone C4.
       await snapshot('performance-input');
@@ -890,6 +895,9 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       // the emulator card and leave the third in focus for the whole take.
       await tap('SRC');
       await hold('TRK', 'TRIG 1');
+      // Wait for the previous track selector to detach. Otherwise splitShortcut
+      // can mistake that closing view for the next TRK press.
+      await backOnSrc();
       await open('TRK');
       await splitLights();
       await tap('NO');

@@ -238,9 +238,14 @@ with SPAN (E). ROLL shuffles the notes. The same voicing gives the
 same shuffle. The track's available voices still limit playback.
 
 **PATTERN** plays a 16-step rhythm at the track's ARP rate, swing, gate
-and octave spread. A is unused here. Turn **B** to select a preset or
-USER. This sets ORDR to PATT on the main ARP page. OFF returns to the
-previous ordinary order. Try PCKT for syncopated
+and octave spread. Enable ARP on the main page. A is unused in the editor.
+Opening the editor leaves the current order playing. If B shows **ORDR**,
+press it to recall the last rhythm (BRKN the first time), or turn it to
+choose a preset or USER. The main ARP page now shows **ORDR PATT**.
+Press B in the editor again to hear the previous ordinary order. Press
+once more to bring back the rhythm, rotation and edits.
+
+Try PCKT for syncopated
 chord stabs, PULS for repeated chords, PICK for alternating bass and
 upper notes, or BLM for a chord that builds one voice at a time.
 The other rhythms are BRKN, CASC, WLTZ and SKIP.
@@ -248,13 +253,17 @@ The other rhythms are BRKN, CASC, WLTZ and SKIP.
 - C rotates the rhythm. D selects the step. With KEYBOARD off, TRIG 1–16
   also select steps. Blue pads attack, green pads tie and white marks the
   selected step. Turn KEYBOARD on to play notes with the editor open.
-  An empty USER rhythm is silent until you add a hit.
-- E sets HIT. REST is silent, ROOT through 4TH count up from the bottom
-  of the voicing, TOP plays the highest note, ALL plays the chord and
-  TIE extends a previous hit. ADD2, ADD3 and ADD4 build up to that many
-  voices while sustaining shared notes. A missing upper note uses TOP.
-- F sets velocity (INH uses the incoming velocity). G sets probability
-  from 1 to 100 percent. Editing a preset copies it to USER. If USER
+  An empty USER rhythm is silent until you add a note.
+- Turn **E (NOTE)** clockwise from REST for 1ST through 16TH, counting
+  from the lowest pitch in the voicing. If you select 5TH and play a
+  triad, you hear its highest note. Turn the other way for TIE, TOP
+  (highest), ALL (up to four voices), ADD2, ADD3 and ADD4. ADD builds
+  up to that many voices while sustaining shared notes.
+- TIE extends a sounding step, including from step 16 to step 1. E skips
+  TIE after silence. Changing a note to REST also clears its trailing ties.
+- F sets velocity on notes (INH uses the incoming velocity). G sets
+  probability from 1 to 100 percent on notes and ties. REST hides both.
+  Editing a preset copies it to USER. If USER
   already has steps, YES replaces it and NO cancels.
 - The **Arp pattern** MOD destination moves B relative to the stored
   rhythm on audio and MIDI tracks. Return depth to zero to hear the

@@ -45,11 +45,14 @@ static void sort(TkPitch *notes, uint8_t count)
 
 uint8_t tk_performance_pitches(TkPitch *notes, uint8_t count, TkHit hit, int offset)
 {
-    if (!count || hit.action < TK_HIT_ROOT || hit.action > TK_HIT_ALL)
+    if (!count || hit.action == TK_HIT_REST || hit.action == TK_HIT_TIE || tk_hit_add(hit.action) ||
+        hit.action > TK_HIT_SIXTEENTH)
         return 0;
     sort(notes, count);
     if (hit.action != TK_HIT_ALL) {
         unsigned member = hit.action - TK_HIT_ROOT;
+        if (hit.action >= TK_HIT_FIFTH)
+            member = 4u + hit.action - TK_HIT_FIFTH;
         if (hit.action == TK_HIT_TOP || member >= count)
             member = count - 1u;
         notes[0] = notes[member];
