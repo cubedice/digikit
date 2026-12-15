@@ -24,6 +24,7 @@ enum {
 static TkProgPage progression = {.track = TK_TRACKS, .playhead = -1};
 static uint8_t progression_exit;
 static uint32_t focus_time;
+static bool show_edit;
 
 static uint8_t *editor_view(void)
 {
@@ -46,6 +47,7 @@ uint8_t tk_prog_view_step(void)
 
 uint8_t tk_prog_view_display_step(void)
 {
+    /* PAGE identifies the bank under the pads. Only audition takes them over. */
     return progression.preview.length ? progression.preview.step : progression.step;
 }
 
@@ -77,6 +79,8 @@ static void stop_preview(void)
 
 static void progression_close(void)
 {
+    progression.live.keys = 0;
+    show_edit = false;
     stop_preview();
     if (progression.track < TK_TRACKS && progression.page == TK_PATTERN_PAGE)
         tk_pattern_page_close();
@@ -117,6 +121,16 @@ static void progression_redraw(void)
     uint8_t *view = editor_view();
     if (view)
         dk_fw_view_invalidate(view);
+}
+
+/* A hand on the editor takes priority over the read-only playback view. */
+static void reveal_editor(void)
+{
+    if (progression.playhead >= 0) {
+        progression.live.keys = 0;
+        show_edit = true;
+        focus_time = dkrt_blocks();
+    }
 }
 
 void tk_prog_view_dismiss(void)
@@ -237,8 +251,60 @@ void tk_prog_view_open(uint8_t *view, uint8_t track, uint32_t page, bool from_bu
 static int progression_now(void)
 {
     int now = tk_trig_progression_now();
-    progression.playhead = (int16_t)(now < 0 ? -1 : now & 0xff);
+    int16_t step = (int16_t)(now < 0 ? -1 : now & 0xff);
+    /* Track boundaries even while the draft temporarily hides the map. */
+    if (step != progression.playhead)
+        progression.live.since = dkrt_blocks();
+    progression.playhead = step;
+    if (step < 0)
+        show_edit = false;
     return now;
+}
+
+/* The sequencer owns chord changes. Elapsed time only interpolates the last
+ * part of a step, so a late poll, seek or tempo change can't advance a chord. */
+static bool follow_transport(bool refresh, int before)
+{
+    if (progression.playhead < 0 || progression.recording || progression.held || progression.list ||
+        progression.move || progression.focus || progression.alternate || show_edit) {
+        progression.live.keys = 0;
+        return refresh;
+    }
+    TkNetCamera *camera = &progression.live.camera;
+    if (refresh) {
+        TkPatternChord *chord = &progression.live.chord;
+        bool continuing = progression.live.keys && progression.playhead > before &&
+                          progression.playhead < progression.live.end;
+        if (!tk_trig_progression_read(TK_PROG_CURRENT, false, &chord->root, &chord->voicing)) {
+            progression.live.keys = 0;
+            return true;
+        }
+        progression.live.keys = tk_pattern_chord_classes(chord);
+        if (progression.input == PROG_LEARN)
+            return true;
+        int span = tk_trig_progression_edit(TK_PROG_PLAY_SPAN, 0, 0);
+        progression.live.step_ms = span > 0 ? (uint16_t)(span >> 16) : 0;
+        /* Keep the frame across steps of a held chord. A tempo cut can
+         * extend the wait for the change, but must never rewind a fold. */
+        if (!continuing || (uint16_t)span != (progression.live.end << 8 | chord->step)) {
+            chord->step = (uint8_t)span;
+            progression.live.end = (uint8_t)((unsigned)span >> 8);
+            TkPatternChord next;
+            TkNetTriangle to = {0};
+            if (progression.live.step_ms &&
+                tk_trig_progression_read(TK_PROG_NEXT, false, &next.root, &next.voicing))
+                to = tk_net_triangle(next.root, &next.voicing);
+            *camera = tk_net_camera(tk_net_triangle(chord->root, &chord->voicing), to);
+        }
+    }
+    if (!progression.live.keys || progression.input == PROG_LEARN || !camera->motion)
+        return refresh;
+    unsigned end = progression.live.end, ms = progression.live.step_ms;
+    unsigned duration = (end - progression.live.chord.step) * ms;
+    unsigned remaining = (end - progression.playhead) * ms;
+    unsigned elapsed = (dkrt_blocks() - progression.live.since) * 2u / 3u;
+    return tk_net_camera_advance(camera, duration, remaining > elapsed ? remaining - elapsed : 1) ||
+           refresh;
 }
 
 /* Sample the current frame instead of queuing redraws. A missed poll
@@ -330,7 +396,8 @@ void tk_prog_view_poll(void)
         progression.alternate = alternate;
         clear_move();
     }
-    if (progression.focus && dkrt_blocks() - focus_time >= 750u) {
+    if ((progression.focus || show_edit) && dkrt_blocks() - focus_time >= 750u) {
+        show_edit = false;
         progression.focus = 0;
         changed = true;
     }
@@ -338,7 +405,8 @@ void tk_prog_view_poll(void)
     if (progression.recording && tk_prog_view_track() >= TK_TRACKS)
         progression_record(false);
     progression_now();
-    if (update_move() || changed || before != progression.playhead)
+    changed |= update_move();
+    if (follow_transport(changed || before != progression.playhead, before))
         progression_redraw();
 }
 
@@ -456,6 +524,7 @@ bool tk_prog_view_note(uint8_t track, uint8_t pitch)
 {
     if (!tk_prog_view_learning(track))
         return false;
+    reveal_editor();
     if (pitch < 128 && progression.preview.length) {
         stop_preview();
         progression_redraw();
@@ -541,8 +610,10 @@ bool tk_prog_view_pad_key(uint8_t index, bool func)
     uint8_t track = tk_prog_view_track();
     if (track >= TK_TRACKS)
         return false;
-    if (index <= 17)
+    if (index <= 17) {
+        reveal_editor();
         stop_preview();
+    }
     if (index == 17) {
         progression_learn();
         progression_redraw();
@@ -585,13 +656,17 @@ int tk_prog_view_led(uint32_t logical)
     return tk_prog_led(&progression, logical);
 }
 
-uint16_t tk_prog_view_chord_name(char name[12])
+uint16_t tk_prog_view_chord_name(char name[12], uint16_t *playing)
 {
-    int now = tk_trig_progression_now();
+    bool running = tk_trig_progression_now() >= 0;
     TkPatternChord chord;
-    uint8_t step = (uint8_t)(now < 0 ? progression.step : now & 0xff);
-    if (step < TK_STEPS && tk_trig_progression_read(step, false, &chord.root, &chord.voicing))
+    *playing = 0;
+    uint8_t step = running ? TK_PROG_CURRENT : progression.step;
+    if (tk_trig_progression_read(step, false, &chord.root, &chord.voicing)) {
+        if (running)
+            *playing = tk_pattern_chord_classes(&chord);
         return tk_prog_chord_name(name, &chord);
+    }
     name[0] = 0;
     return 0;
 }
@@ -647,6 +722,7 @@ static void progression_turn(uint8_t *view, uint8_t knob, int32_t delta)
     delta = tk_trig_discrete_delta(delta, progression.track, ALL_PAGES + 1, knob, progression.step);
     if (!delta)
         return;
+    reveal_editor();
     switch (knob) {
     case 1:
     case 2:
@@ -806,6 +882,7 @@ static bool progression_key(uint8_t *view, uint32_t key, uint32_t flags)
         return false;
     if (!(flags & 1u) || (flags & 8u))
         return true;
+    reveal_editor();
     if (progression.preview.length) {
         stop_preview();
         dk_fw_view_invalidate(view);

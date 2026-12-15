@@ -13,7 +13,9 @@ int tk_prog_led(const TkProgPage *page, uint32_t logical)
 {
     uint8_t bank = (page->preview.length ? page->preview.step : page->step) / 16u;
     /* Read with each frame of lights, so that the step light moves with the sequencer's own. */
-    int now = page->preview.length ? page->preview.step : tk_trig_progression_now();
+    int now = page->preview.length ? page->preview.step : page->playhead;
+    if (!page->preview.length && (logical >= LED_PAGE || !tk_prog_input(page)))
+        now = tk_trig_progression_now();
     int playhead = now < 0 ? -1 : now & 0xff;
     if (logical >= LED_PAGE) {
         /* The values of the sequencer in GRID RECORDING (finding 420): the page
@@ -57,7 +59,13 @@ int tk_prog_led(const TkProgPage *page, uint32_t logical)
             return tk_chord_edit_shown_type(&page->chord) == TK_BUILD_DIM + index - 12u ? 0x71
                                                                                         : 0x72;
         unsigned note = (tk_chord_view_root_base(page->track) + index) % 12u;
-        return tk_build_scale(page->chord.key) & (1u << note) ? 0x41 : 0x01;
+        bool scale = tk_build_scale(page->chord.key) & (1u << note);
+        if (page->live.keys) {
+            if (note == page->live.chord.root)
+                return 0x41;
+            return page->live.keys & (1u << note) ? 0x72 : scale ? 0x42 : 0x01;
+        }
+        return scale ? 0x41 : 0x01;
     }
     uint8_t step = (uint8_t)(16u * bank + index);
     /* The sequencer's red step light (0x11) passes over the other lights while it runs. */
@@ -90,7 +98,7 @@ static void draw_keys(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
     uint8_t key = chord->key;
     uint8_t type = tk_chord_edit_shown_type(chord);
     unsigned base = tk_chord_view_root_base(page->track);
-    uint16_t scale = tk_build_scale(key);
+    uint16_t scale = tk_build_scale(key) | page->live.keys;
     for (unsigned i = 0; i < 16; ++i) {
         int x = 31 + 12 * (int)(i % 8u), y = i < 8 ? 36 : 25;
         unsigned note = (base + i) % 12u;
@@ -106,7 +114,7 @@ static void draw_keys(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
             x += 2; /* Clear of a wide name on TRIG 12. */
         } else {
             char *plain = out = tk_trig_pitch_class_name(name, note);
-            if (key) {
+            if (key && !page->live.keys) {
                 TkRecipe notes = tk_build_chord((TkBuild){.type = TK_BUILD_AUTO, .key = key},
                                                 (uint8_t)(60u + note), TK_BUILD_NOTES);
                 uint16_t classes = tk_recipe_classes(&notes);
@@ -119,7 +127,8 @@ static void draw_keys(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
             }
             /* A minor or diminished degree can have a major one on the next key: keep a gap. */
             x -= out != plain;
-            chosen = chord->build && chord->voicing.count && chord->root == note;
+            chosen = page->live.keys ? (page->live.keys & (1u << note)) != 0
+                                     : chord->build && chord->voicing.count && chord->root == note;
         }
         *out = 0;
         /* Centred on the key, but kept inside the page at its edges. */
@@ -205,6 +214,8 @@ static void draw_chord_controls(const TkProgPage *page, uint8_t *view, uint8_t *
     }
 }
 
+static void draw_net_controls(const TkProgPage *page, uint8_t *bitmap, uint8_t *font, int row);
+
 /* On the map, A–D temporarily use the heading. The four destinations
  * stay visible on both layouts while the controls show values. */
 static void draw_net(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_t *font,
@@ -278,7 +289,11 @@ static void draw_net(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uin
         dk_fw_draw_fill_rect(bitmap, x + 2, y + 5, x + 2, y + 5, 1);
         dk_fw_draw_fill_rect(bitmap, x + 2, y, x + 2, y + 1, 0);
     }
-    int row = diagram ? 7 : 10;
+    draw_net_controls(page, bitmap, font, diagram ? 7 : 10);
+}
+
+static void draw_net_controls(const TkProgPage *page, uint8_t *bitmap, uint8_t *font, int row)
+{
     dk_fw_text_draw_box(bitmap, font, 33, row, 1, 0, 0, "%s", page->alternate ? "FUNC" : "NET");
     dk_fw_text_draw_box(bitmap, font, 59, row, 1, 0, 0, "M%d", (int)page->memory + 1);
     dk_fw_text_draw_box(bitmap, font, 85, row, 1, 0, 0, "%d ST", page->net.grid);
@@ -351,10 +366,7 @@ static void draw_preview(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
         tk_prog_camera_draw(&page->preview.camera, bitmap, font);
         return;
     }
-    uint16_t keys = 0;
-    for (unsigned i = 0; i < chord.voicing.count; ++i)
-        keys |= 1u << ((chord.root + chord.voicing.intervals[i] + 132) % 12);
-    tk_trig_draw_octave(bitmap, 52, 27, false, keys, 0);
+    tk_trig_draw_octave(bitmap, 52, 27, false, tk_pattern_chord_classes(&chord), 0);
     dk_fw_text_draw_box(bitmap, font, 73, 18, 1, 0, 0, "%s%s", name, edited ? "*" : "");
 }
 
@@ -371,38 +383,52 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
         return;
     }
     const TkChordEdit *edit = &page->chord;
-    int step = page->step + 1;
+    bool live = page->live.keys != 0;
+    int step = 1 + (live ? page->playhead : page->step);
     bool map = tk_prog_input(page);
     bool net = map && page->input == PROG_NET;
-    bool diagram = net && tk_prog_has_triangle(page);
-    TkRecipe notes = tk_memory_recipe(&edit->voicing);
+    bool live_net = live && page->input != PROG_LEARN;
+    bool diagram = live_net || (net && tk_prog_has_triangle(page));
+    uint8_t root = live ? page->live.chord.root : edit->root;
+    TkRecipe notes = tk_memory_recipe(live ? &page->live.chord.voicing : &edit->voicing);
     uint16_t classes = 0;
     char name[12] = {0}, pitches[24], *out = pitches;
     /* The triangle labels its own pitches, including during a fold. */
     for (uint8_t i = 0; !diagram && i < notes.count; ++i) {
         /* Note names without an octave: the track that plays the chord gives it. */
-        unsigned note = (unsigned)(edit->root + notes.notes[i].interval + 132) % 12u;
+        unsigned note = (unsigned)(root + notes.notes[i].interval + 132) % 12u;
         classes |= (uint16_t)(1u << note);
         if (i)
             *out++ = ' ';
         out = tk_trig_pitch_class_name(out, note);
     }
     *out = 0;
-    TkBuild shape = edit->build ? edit->shape : (TkBuild){.type = TK_BUILD_MAJ};
-    unsigned chord = (unsigned)(tk_trig_chord_name(name, shape, edit->root, &notes) - name);
-    const char *edited = page->dirty ? "*" : "";
-    if (net) {
+    TkBuild shape = !live && edit->build ? edit->shape : (TkBuild){.type = TK_BUILD_MAJ};
+    unsigned chord = (unsigned)(tk_trig_chord_name(name, shape, root, &notes) - name);
+    const char *edited = !live && page->dirty ? "*" : "";
+    if (live_net) {
+        dk_fw_text_draw_box(bitmap, font, 25, 46, 0, 0, 0, "S%02d", step);
+        dk_fw_text_draw_box(bitmap, font, 69, 46, 1, 0, 0, "%s", name);
+        dk_fw_text_draw_box(bitmap, font, 121, 46, 2, 0, 0, "PLAY");
+        if (page->live.camera.from.dir)
+            tk_prog_camera_draw(&page->live.camera, bitmap, font);
+        else
+            tk_trig_draw_octave(bitmap, 52, 27, false, page->live.keys, 0);
+        if (net) {
+            draw_net_controls(page, bitmap, font, 7);
+            return;
+        }
+    } else if (net) {
         if (diagram)
             tk_prog_triangle(page, bitmap, font);
         draw_net(page, view, bitmap, font, name, chord, pitches, (unsigned)(out - pitches),
                  diagram);
         return;
-    }
-    if (map) {
+    } else if (map) {
         /* One line of at most 18 characters, five pixels each, with a gap: the notes, then
          * the step and the chord. Beside a long chord the step goes first, then the notes. */
         unsigned named = (unsigned)(out - pitches), place = 2u + (step > 9) + (step > 99);
-        chord += page->dirty;
+        chord += !live && page->dirty;
         bool both = named + chord <= 18u;
         if (both || !notes.count)
             dk_fw_text_draw_box(bitmap, font, 25, 46, 0, 0, 0, "%s", pitches);
@@ -427,28 +453,29 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_
         draw_chord_controls(page, view, bitmap, font, 27);
     }
     static const char *const cells[] = {"MODE", "MEM", "REC", "FILL"};
+    int row = live_net ? 7 : 13;
     for (unsigned i = 0; i < 4; ++i) {
         /* The stock cell, as on KEYS: its origin, its caption and its text graphic's rows. */
         int x = 24 + 26 * (int)i;
         dk_fw_text_draw_box(bitmap, font, x + 9, 0, 1, 0, 0, "%s", cells[i]);
         if (!i) {
             bool active = page->learning || page->recording;
-            dk_fw_text_draw_box(bitmap, font, x + 9, 13, 1, 0, 0, "%s",
+            dk_fw_text_draw_box(bitmap, font, x + 9, row, 1, 0, 0, "%s",
                                 !active && page->input == PROG_NET_READY ? "NET" : "LEARN");
             if (active)
                 dk_fw_draw_fill_rect(bitmap, 23, 0, 43, 6, -1);
         } else if (i == 1) {
-            dk_fw_text_draw_box(bitmap, font, x + 9, 13, 1, 0, 0, "M%d", (int)page->memory + 1);
+            dk_fw_text_draw_box(bitmap, font, x + 9, row, 1, 0, 0, "M%d", (int)page->memory + 1);
         } else if (i == 3) {
             /* What FILL writes a trig at: each change, or also every bar or beat. */
-            dk_fw_text_draw_box(bitmap, font, x + 9, 13, 1, 0, 0, "%s",
+            dk_fw_text_draw_box(bitmap, font, x + 9, row, 1, 0, 0, "%s",
                                 page->fill == 16  ? "BAR"
                                 : page->fill == 4 ? "BEAT"
                                                   : "CHNG");
         } else {
             bool on = page->recording;
-            if (!view || !tk_trig_draw_switch(view, bitmap, 4 + i, x, 0, on))
-                dk_fw_text_draw_box(bitmap, font, x + 9, 13, 1, 0, 0, "%s", on ? "ON" : "OFF");
+            if (live_net || !view || !tk_trig_draw_switch(view, bitmap, 4 + i, x, 0, on))
+                dk_fw_text_draw_box(bitmap, font, x + 9, row, 1, 0, 0, "%s", on ? "ON" : "OFF");
         }
     }
 }

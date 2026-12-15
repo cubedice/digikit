@@ -23,6 +23,15 @@ typedef struct {
     TkNetConfig net;
     TkPatternChord home;
     TkNetPads pads;
+    /* Read-only display of the sequencer. Never replaces the edit cursor,
+     * pending draft, pad destinations or audition state. */
+    struct {
+        TkPatternChord chord;
+        uint16_t keys, step_ms;
+        uint8_t end;
+        uint32_t since;
+        TkNetCamera camera;
+    } live;
     /* The camera follows the same changes as the audio, including room
      * for a draft between all sixteen saved changes. */
     struct {

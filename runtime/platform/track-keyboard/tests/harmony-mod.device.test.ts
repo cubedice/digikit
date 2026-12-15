@@ -686,6 +686,66 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       } else {
         await light(13, 0x71);
       }
+      // Leave the cursor on Fm with NET set to step selection. Before FILL
+      // there are no trigs, held keys or auditions to drive the camera.
+      const position = sym('pp_position');
+      const editor = chordRow(await snapshot('net-transport-editor'));
+      await outgoing();
+      await tap('PLAY');
+      try {
+        const maps = new Set<string>();
+        const playing = await pollEmulated(
+          session,
+          pixels,
+          (frame) => {
+            if (maps.size || previewRoot(frame) === c) maps.add(camera(frame));
+            return maps.size > 0 && previewRoot(frame) === editorRoot(am);
+          },
+          { emulatedMs: 1500, intervalMs: 8, message: 'PLAY moves the NET map from C to Am' },
+        );
+        const state = await words(position + 20, 3);
+        expect(state[0]! & 3, 'regular pattern transport is running').toBe(3);
+        expect(state[2], 'Am appears on the second beat').toBeGreaterThanOrEqual(4);
+        expect(state[2]).toBeLessThan(8);
+        expect(maps.size, 'the map animates between C and Am').toBeGreaterThan(2);
+        writeFileSync(path.join(session.runDir, 'net-transport.png'), oledPng(playing));
+      } finally {
+        await tap('STOP');
+      }
+      expect(pitches(await outgoing(), true), 'following the playhead never auditions notes').toEqual([]);
+      await light(length > 16 ? 16 : 13, 0x71);
+      await pollEmulated(session, pixels, (frame) => chordRow(frame) === editor, {
+        emulatedMs: 1000,
+        message: 'STOP restores the original Fm editor and step',
+      });
+
+      // The BUILD keyboard has no following note trigs. Read the actual TRIG
+      // lights so a stale overlay or a stock repaint can't pass as a chord.
+      await tap('NO');
+      await turn(2, -4); // PROG → BUILD.
+      await tap('PUSH B');
+      const builderLights = async (root: number, other: number[], label: string) =>
+        pollEmulated(
+          session,
+          async () => Buffer.from((await session.leds()).leds, 'hex').subarray(25, 37),
+          (pads) =>
+            pads[root] === 0x41 &&
+            other.every((pc) => pads[pc] === 0x72) &&
+            pads[2] === 0x42 &&
+            pads[1] === 0x01,
+          { emulatedMs: 1500, intervalMs: 10, message: 'BUILD lights ' + label + ' during PLAY' },
+        );
+      await tap('PLAY');
+      try {
+        await builderLights(0, [4, 7], 'C');
+        await builderLights(9, [0, 4], 'Am');
+      } finally {
+        await tap('STOP');
+      }
+      await light(3, 0x41); // D is back to its normal scale brightness.
+      await tap('NO');
+      await turn(2, 4); // Restore PROG before FILL.
+      await open();
       await tap('TRIG 1');
       await light(1, 0x71);
       for (const pad of [5, 9, 13]) await light(pad, 0x41);
@@ -694,7 +754,6 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await tap('PUSH H');
       await tap('NO');
       await chord(60, [60, 64, 67], 'stopped PROG uses the written chord');
-      const position = sym('pp_position');
       const throughStep = async (last: number) => {
         const wire: number[] = [];
         await pollEmulated(

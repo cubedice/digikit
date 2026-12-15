@@ -39,6 +39,8 @@ static bool was_running;
 static uint8_t progression_preview_step;
 static uint16_t progression_pads;
 static uint8_t progression_pad_pitch[12];
+static uint16_t build_led_notes;
+static uint8_t build_led_root;
 static uint16_t registered;
 static uint8_t kind[TK_TRACKS], panel_track[TK_NOTES];
 static uint8_t keyboard_track = TK_TRACKS;
@@ -507,6 +509,9 @@ static void poll(void)
     } else {
         tk_service_progression_position(progression_preview_step);
     }
+    /* Resolve the chord only if the unfolded BUILD keyboard asks for lights.
+     * UINT16_MAX cannot be a twelve-note pitch mask. */
+    build_led_notes = was_running ? UINT16_MAX : 0;
     tk_sequence_due();
     tk_service_tick(time / 3u, (uint16_t)pp_selected_tempo());
     tk_midi_poll();
@@ -1447,6 +1452,32 @@ int tk_picker_key(uint32_t key, uint32_t flags)
     return 1;
 }
 
+static int build_key_led(uint8_t owner, unsigned key, uint16_t scale, uint32_t recording)
+{
+    uint16_t bit = (uint16_t)(1u << key);
+    int normal = (scale & bit) ? 0x41 : 0x01;
+    if (!build_led_notes || recording != TK_CAPTURE_OFF)
+        return normal;
+    if (build_led_notes == UINT16_MAX) {
+        TkPatternChord chord;
+        if (tk_chord_view_memories(owner) ||
+            !tk_trig_progression_read(TK_PROG_CURRENT, false, &chord.root, &chord.voicing)) {
+            build_led_notes = 0;
+            return normal;
+        }
+        build_led_root = chord.root;
+        build_led_notes = tk_pattern_chord_classes(&chord);
+    }
+    if ((panel_claims & ~trig_claims & bit) && panel_track[key] == owner)
+        return 0x71;
+    /* Match the folded keyboard without changing the chromatic root mapping. */
+    if (key == build_led_root)
+        return 0x41;
+    if (build_led_notes & bit)
+        return 0x72;
+    return (scale & bit) ? 0x42 : 0x01;
+}
+
 int tk_picker_led(uint32_t logical)
 {
     int groove = tk_perform_led(logical);
@@ -1508,7 +1539,7 @@ int tk_picker_led(uint32_t logical)
         }
         if (scale) {
             if (track < 12)
-                return (scale & (1u << track)) ? 0x41 : 0x01;
+                return build_key_led(owner, track, scale, recording);
             if (!step && tk_chord_view_memories(owner))
                 return tk_chord_memory_led((uint8_t)(track - 12u));
             /* Available types use the white palette and the stock dim level. */

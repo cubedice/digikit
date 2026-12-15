@@ -71,6 +71,14 @@ typedef struct {
     TkChordMemory voicing;
 } TkPatternChord;
 
+static inline uint16_t tk_pattern_chord_classes(const TkPatternChord *chord)
+{
+    uint16_t classes = 0;
+    for (uint8_t i = 0; chord && i < chord->voicing.count; ++i)
+        classes |= (uint16_t)(1u << ((132 + chord->root + chord->voicing.intervals[i]) % 12));
+    return classes;
+}
+
 typedef struct {
     uint8_t source, path, grid; /* Legacy source and path round-trip only. Grid is SNAP in steps. */
 } TkNetConfig;
@@ -210,6 +218,9 @@ bool tk_trig_display(uint8_t track, TkParams *out);
 bool tk_trig_performance(uint8_t track, TkPerformance *p, bool write);
 bool tk_trig_build_display(uint8_t track, TkBuild *build, int *root, TkRecipe *voiced);
 bool tk_trig_build_edit(uint8_t track, TkBuild *out);
+/* Ordinary steps address the editor. These two read-only positions address
+ * the playing pattern, including the return to a change on step one. */
+enum { TK_PROG_CURRENT = TK_STEPS, TK_PROG_NEXT };
 bool tk_trig_progression_read(uint8_t step, bool exact, uint8_t *root, TkChordMemory *voicing);
 TkRecipe tk_trig_progression_recipe(uint8_t position, uint8_t voicing, uint8_t *pitch);
 bool tk_trig_progression_write(uint8_t step, uint8_t root, const TkChordMemory *voicing);
@@ -232,6 +243,9 @@ enum TkProgressionEdit {
     TK_PROG_PREVIEW_STEP, /* Read the independent audition cursor, -1 when stopped. */
     /* High/low halves: milliseconds per step and left in this step, or -1. */
     TK_PROG_PREVIEW_TIME,
+    /* High half: step duration in ms. Low bytes: exclusive end and start
+     * of the playing chord, or -1 if there is no chord to follow. */
+    TK_PROG_PLAY_SPAN,
 };
 int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount);
 /* The KEY of the track's chord builder, zero when off. */

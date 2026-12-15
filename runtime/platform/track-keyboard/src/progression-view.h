@@ -47,9 +47,9 @@ bool tk_prog_view_key(uint8_t *view, uint8_t track, uint32_t page, bool active, 
                       uint32_t flags);
 bool tk_prog_view_turn(uint8_t *view, uint8_t track, uint32_t page, bool active, uint32_t knob,
                        int32_t delta);
-/* The name of the chord that plays, or at the page's step while the sequencer is stopped,
- * and a tag that changes with it. */
-uint16_t tk_prog_view_chord_name(char name[12]);
+/* The chord name and its redraw tag. While stopped use the selected step.
+ * Only the running pattern supplies pitch classes in *playing. */
+uint16_t tk_prog_view_chord_name(char name[12], uint16_t *playing);
 /* The pages of the edited pattern, sixteen steps each, as the sequencer counts them. */
 unsigned tk_prog_view_pages(void);
 

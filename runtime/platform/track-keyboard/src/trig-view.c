@@ -170,7 +170,7 @@ const char *const tk_trig_chord_types[] = {"AUTO", "DIM", "MIN", "MAJ", "SUS"};
 const char *const tk_trig_chord_extensions[] = {"TRI", "6", "7", "M7", "ADD9", "9"};
 static const uint8_t quick_ext[] = {TK_BUILD_6, TK_BUILD_7, TK_BUILD_M7, TK_BUILD_9};
 
-static uint16_t keys_chord_tag;
+static uint16_t keys_chord_tag, keys_playing;
 static bool keys_chord;
 
 void tk_chord_view_close(void)
@@ -527,6 +527,14 @@ static uint32_t keyboard_pitches(uint8_t track)
     return ((uint32_t)sounding << 16) | held;
 }
 
+/* Keep the whole pattern chord visible across short gates and rests between
+ * trigs. Playing the keyboard takes precedence, including its held-key dots. */
+static uint32_t keys_display_pitches(void)
+{
+    uint32_t pitches = keyboard_pitches(keys_track);
+    return keys_playing && !(uint16_t)pitches ? (uint32_t)keys_playing << 16 : pitches;
+}
+
 /* One octave of keys from `left`, its lowest row at `bottom`: a sounding note has a block
  * and a held one a dot. The narrow one is half as wide. */
 void tk_trig_draw_octave(uint8_t *bitmap, int left, int bottom, bool narrow, uint16_t sounding,
@@ -646,7 +654,25 @@ static bool read_build(uint8_t track, TkBuild *build, int *root, TkRecipe *voice
     return true;
 }
 
-static uint32_t chord_display_key(TkBuild build, int root, const TkRecipe *voiced)
+/* The pattern stores pitch classes, without an octave. Only replace the displayed
+ * notes, never the builder settings, memory preview or notes under the fingers. */
+static bool read_chord(uint8_t track, TkBuild *build, int *root, TkRecipe *voiced, bool *playing)
+{
+    if (!read_build(track, build, root, voiced))
+        return false;
+    uint8_t pc;
+    TkChordMemory memory;
+    *playing = !chord_memory_bank &&
+               tk_trig_progression_read(TK_PROG_CURRENT, false, &pc, &memory) &&
+               !(uint16_t)keyboard_pitches(track);
+    if (*playing) {
+        *root = pc;
+        *voiced = tk_memory_recipe(&memory);
+    }
+    return true;
+}
+
+static uint32_t chord_display_key(TkBuild build, int root, const TkRecipe *voiced, bool playing)
 {
     uint32_t key = ((uint32_t)build.type << 17) | ((uint32_t)build.extension << 14) |
                    ((uint32_t)build.key << 9) | ((uint32_t)(build.inversion + 3) << 6);
@@ -654,7 +680,7 @@ static uint32_t chord_display_key(TkBuild build, int root, const TkRecipe *voice
     for (uint8_t i = 0; i < voiced->count; ++i)
         key = key * 257u + (uint32_t)(voiced->notes[i].interval + 128);
     return key * 257u + ((uint32_t)chord_slots << 4) + chord_selected_slot +
-           (chord_memory_bank ? 256u : 0);
+           (chord_memory_bank ? 256u : 0) + (playing ? 512u : 0);
 }
 
 /* Names the chord and returns the end of the name. */
@@ -777,7 +803,8 @@ static void draw_chord(uint8_t *bitmap, uint8_t *font, uint8_t track)
     TkBuild build;
     int root;
     TkRecipe voiced;
-    if (!read_build(track, &build, &root, &voiced))
+    bool playing;
+    if (!read_chord(track, &build, &root, &voiced, &playing))
         return;
     unsigned preview = root >= 0 ? (unsigned)root % 12u : build.key ? (build.key - 1u) % 12u : 0u;
     static const char *const labels[] = {"TYPE", "EXT", "VOIC", "KEY"};
@@ -792,13 +819,16 @@ static void draw_chord(uint8_t *bitmap, uint8_t *font, uint8_t track)
     if (root >= 0) {
         char name[12], pitches[24], *out = pitches;
         if (voiced.count) {
-            tk_trig_chord_name(name, build, (uint8_t)root, &voiced);
+            tk_trig_chord_name(name, playing ? (TkBuild){.type = TK_BUILD_MAJ} : build,
+                               (uint8_t)root, &voiced);
             dk_fw_text_draw_box(bitmap, font, 121, 45, 2, 0, 0, "%s", name);
         }
         for (uint8_t i = 0; i < voiced.count && i < TK_BUILD_NOTES; ++i) {
             if (i)
                 *out++ = ' ';
-            out = tk_trig_pitch_name(out, (uint8_t)(root + voiced.notes[i].interval));
+            int pitch = root + voiced.notes[i].interval;
+            out = playing ? tk_trig_pitch_class_name(out, (pitch + 132) % 12)
+                          : tk_trig_pitch_name(out, (uint8_t)pitch);
         }
         *out = 0;
         dk_fw_text_draw_box(bitmap, font, 73, 34, 1, 0, 0, "%s", pitches);
@@ -853,7 +883,7 @@ static void draw_chord(uint8_t *bitmap, uint8_t *font, uint8_t track)
         if (selected)
             dk_fw_draw_fill_rect(bitmap, x - 11, 0, x + 11, 7, -1);
     }
-    chord_frame = chord_display_key(build, root, &voiced);
+    chord_frame = chord_display_key(build, root, &voiced, playing);
 }
 
 void tk_trig_draw(uint8_t *view, uint8_t *bitmap)
@@ -901,16 +931,18 @@ void tk_trig_draw(uint8_t *view, uint8_t *bitmap)
                 inversion = build.inversion;
             }
         }
+        bool follows = tk_chord_follows(params.chord);
         keys_track = track;
-        keys_pitches = keyboard_pitches(track);
-        draw_keyboard(bitmap, keys_pitches, tk_chord_follows(params.chord));
-        /* A following track shows the chord the progression gives now, as the caption of the free cell F. */
-        keys_chord = step == -1 && tk_chord_follows(params.chord);
+        keys_playing = 0;
+        keys_chord = step == -1 && (follows || params.chord == TK_CHORD_BUILD);
         if (keys_chord) {
             char name[12];
-            keys_chord_tag = tk_prog_view_chord_name(name);
-            dk_fw_text_draw_box(bitmap, font, 59, 0, 1, 0, 0, "%s", name);
+            keys_chord_tag = tk_prog_view_chord_name(name, &keys_playing);
+            if (follows)
+                dk_fw_text_draw_box(bitmap, font, 59, 0, 1, 0, 0, "%s", name);
         }
+        keys_pitches = keys_display_pitches();
+        draw_keyboard(bitmap, keys_pitches, follows);
     }
     for (unsigned i = 0; i < 8; ++i) {
         const TrigCell *cell = page_cell(page, i, &params);
@@ -979,21 +1011,23 @@ void tk_trig_refresh_keys(void)
         TkBuild build;
         TkRecipe voiced;
         int root;
-        if (!view || !read_build(chord_track, &build, &root, &voiced))
+        bool playing;
+        if (!view || !read_chord(chord_track, &build, &root, &voiced, &playing)) {
             tk_chord_view_close();
-        if (view &&
-            (chord_track >= TK_TRACKS || chord_frame != chord_display_key(build, root, &voiced)))
+            if (view)
+                dk_fw_view_invalidate(view);
+        } else if (chord_frame != chord_display_key(build, root, &voiced, playing))
             dk_fw_view_invalidate(view);
         return;
     }
     if (keys_track >= TK_TRACKS)
         return;
-    uint32_t pitches = keyboard_pitches(keys_track);
     bool renamed = false;
     if (keys_chord && chord_refresh_due()) {
         char name[12];
-        renamed = tk_prog_view_chord_name(name) != keys_chord_tag;
+        renamed = tk_prog_view_chord_name(name, &keys_playing) != keys_chord_tag;
     }
+    uint32_t pitches = keys_display_pitches();
     if (pitches == keys_pitches && !renamed)
         return;
     keys_pitches = pitches;

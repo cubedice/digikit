@@ -100,6 +100,39 @@ static void stopped_sequence_audition(void)
     assert(tk_service_set_backend(0, NULL));
 }
 
+static void transport_chord_reads(void)
+{
+    static TkPattern editor, transport;
+    TkChordMemory voicing;
+    uint8_t root;
+    tk_pattern_init(&editor);
+    tk_pattern_init(&transport);
+    tk_service_edit_pattern(&editor);
+    assert(tk_trig_progression_write(0, 9, &net_major));
+    assert(tk_pattern_set_chord(&transport, 2, 0, &net_major));
+    assert(tk_pattern_set_chord(&transport, 6, 5, &net_major));
+    tk_service_play_address_at(1, &transport, 0);
+    tk_service_tick(0, 120 * 120);
+    /* No look-ahead into the first change during a leading rest. */
+    assert(!tk_trig_progression_read(TK_PROG_CURRENT, false, &root, &voicing));
+    assert(tk_trig_progression_edit(TK_PROG_PLAY_SPAN, 0, 0) == -1);
+    tk_service_progression_position(4);
+    assert(tk_trig_progression_read(4, false, &root, &voicing) && root == 9);
+    assert(tk_trig_progression_read(TK_PROG_CURRENT, false, &root, &voicing) && !root);
+    assert(tk_trig_progression_read(TK_PROG_NEXT, false, &root, &voicing) && root == 5);
+    assert(tk_trig_progression_edit(TK_PROG_PLAY_SPAN, 0, 0) == (125 << 16 | 6 << 8 | 2));
+    tk_service_progression_position(127);
+    tk_service_tick(0, 60 * 120);
+    assert(!tk_trig_progression_read(TK_PROG_NEXT, false, &root, &voicing));
+    assert(tk_trig_progression_edit(TK_PROG_PLAY_SPAN, 0, 0) == (250 << 16 | 128 << 8 | 6));
+    assert(tk_pattern_set_chord(&transport, 0, 7, &net_major));
+    assert(tk_trig_progression_read(TK_PROG_NEXT, false, &root, &voicing) && root == 7);
+    tk_service_stop();
+    assert(!tk_trig_progression_read(TK_PROG_CURRENT, false, &root, &voicing));
+    assert(!tk_trig_progression_read(TK_PROG_NEXT, false, &root, &voicing));
+    tk_service_edit_pattern(NULL);
+}
+
 static void net_live_ownership(void)
 {
     static TkPattern p;

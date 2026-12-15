@@ -523,6 +523,12 @@ a following track names the chord that sounds. When stopped, the keyboard
 previews the last step selected in CHORDS. During step recording, it
 follows the stock step cursor.
 
+During ordinary **PLAY**, the KEYS keyboard and Chord Builder show the
+current pattern chord, even between trigs. On the unfolded BUILD pads the
+root is blue, the other chord tones are white and the rest of the scale
+is dim blue. Playing keys takes priority on screen. The pads still play
+their usual notes, and the modifier keys keep their assignments.
+
 With the sequencer stopped, press **H (FILL)** in CHORDS to place regular
 note trigs on the selected track. Turn **H** to choose where: at the
 saved changes, or also on every bar or every beat. A track that does not
@@ -537,6 +543,13 @@ progression and its cycle to match the pattern's.
 Open **PTN + KEYBOARD**, select a step, turn **E (MODE)** to **NET** and
 press E. The screen shows the chord you are editing, its step, and the
 four chords you can play with TRIG 13–16. An asterisk marks a draft.
+
+Press **PLAY** with NET selected to follow the saved progression. This
+works with either step selection or the NET pads active. The map folds,
+pans or zooms toward the next chord, including the return to step 1.
+Chords without a major or minor triangle appear on a piano keyboard.
+Editing briefly brings back your draft. **STOP** restores the selected
+step and draft. Watching the map plays no extra notes.
 
 The three highlighted notes on the left form a triangle. It points up
 for major and down for minor. Each neighbouring triangle shares two of
