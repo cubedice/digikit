@@ -832,10 +832,16 @@ static void build_controls_follow_the_trig_view(void)
 
     tk_trig_draw(view, bitmap);
     assert(!strcmp(chord_voicing, "AUTO"));
+    blocks = UINT32_MAX - 19u;
+    tk_trig_refresh_keys();
     unsigned refreshed = invalidations;
     build_root = 62;
+    blocks += 39;
     for (unsigned i = 0; i < 8; ++i)
         tk_trig_refresh_keys();
+    assert(invalidations == refreshed);
+    ++blocks;
+    tk_trig_refresh_keys();
     assert(invalidations == refreshed + 1);
     assert(key(15, 1) && key(15, 16));
     assert(tk_chord_view_track() == TK_TRACKS && notes == old_notes + 1);
@@ -1097,9 +1103,13 @@ static void progression_records_played_chords_on_the_grid(void)
     playing_now = -1;
     assert(tk_prog_view_led(26 + 3) == 0x41 && tk_prog_view_led(26 + 2) == 0x71);
     playing_now = 16 << 8 | 7;
+    blocks += 40;
+    unsigned before_playhead = invalidations;
     tk_trig_refresh_keys();
-    for (unsigned i = 0; i < 8; ++i)
-        tk_trig_refresh_keys();
+    assert(invalidations == before_playhead + 1);
+    blocks += 40;
+    tk_trig_refresh_keys();
+    assert(invalidations == before_playhead + 1);
     assert(key(12, 1) && key(12, 16));
     /* the KEYS page of a following track names the chord that sounds */
     tk_trig_draw(view, bitmap);

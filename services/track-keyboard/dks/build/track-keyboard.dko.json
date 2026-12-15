@@ -19730,7 +19730,7 @@
   },
   {
    "addend": 0,
-   "offset": 142,
+   "offset": 144,
    "section": ".text.tk_pool_fw_update",
    "symbol": "tk_pool_link_quiet",
    "type": "cf.32"
@@ -19765,98 +19765,98 @@
   },
   {
    "addend": 0,
-   "offset": 182,
+   "offset": 186,
    "section": ".text.tk_pool_fw_update",
    "symbol": "tk_capture_midi_mode",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 236,
+   "offset": 238,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.reserved",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 262,
+   "offset": 266,
    "section": ".text.tk_pool_fw_update",
    "symbol": "memset",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 278,
+   "offset": 282,
    "section": ".text.tk_pool_fw_update",
    "symbol": "tk_sequence_native_targets",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 292,
+   "offset": 296,
    "section": ".text.tk_pool_fw_update",
    "symbol": "pp_current_pattern",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 340,
+   "offset": 342,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.rescanned",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 358,
+   "offset": 360,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.scan_patterns",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 392,
+   "offset": 394,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.scan_kits",
    "type": "cf.32"
   },
   {
    "addend": 4,
-   "offset": 400,
+   "offset": 402,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.scan_kits",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 408,
+   "offset": 410,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.scan_kits",
    "type": "cf.32"
   },
   {
    "addend": 4,
-   "offset": 414,
+   "offset": 416,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.scan_kits",
    "type": "cf.32"
   },
   {
    "addend": 572,
-   "offset": 434,
+   "offset": 436,
    "section": ".text.tk_pool_fw_update",
    "symbol": "tk_img",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 448,
+   "offset": 450,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..rodata.module_id.0",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 458,
+   "offset": 460,
    "section": ".text.tk_pool_fw_update",
    "symbol": "dkrt_module",
    "type": "cf.32"
@@ -19870,532 +19870,532 @@
   },
   {
    "addend": 0,
-   "offset": 552,
+   "offset": 594,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..text.empty_track",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 566,
+   "offset": 604,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.empty_tracks",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 654,
+   "offset": 734,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.empty_tracks",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 664,
+   "offset": 744,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.empty_tracks",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 684,
+   "offset": 762,
    "section": ".text.tk_pool_fw_update",
    "symbol": "tk_sequence_target_kind",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 718,
+   "offset": 792,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.rescanned",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 728,
+   "offset": 802,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.machine",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 738,
+   "offset": 812,
    "section": ".text.tk_pool_fw_update",
    "symbol": "tk_fw_track_type",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 780,
+   "offset": 844,
    "section": ".text.tk_pool_fw_update",
    "symbol": "tk_fw_midi_mode",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 802,
+   "offset": 864,
    "section": ".text.tk_pool_fw_update",
    "symbol": "tk_canopy_is_owner",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 848,
+   "offset": 906,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.relay_owners",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 856,
+   "offset": 914,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..text.split_destinations",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 864,
+   "offset": 922,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.owners",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 870,
+   "offset": 928,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.empty_tracks",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 878,
+   "offset": 936,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.eligible",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 886,
+   "offset": 944,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.eligible",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 898,
+   "offset": 956,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.eligible",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 922,
+   "offset": 980,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.eligible",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 934,
+   "offset": 992,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.eligible",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 948,
+   "offset": 1006,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.eligible",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1022,
+   "offset": 1080,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.eligible",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1034,
+   "offset": 1092,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.pool",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1044,
+   "offset": 1102,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.owners",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1114,
+   "offset": 1170,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..text.tk_pool_fw_eligible",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1134,
+   "offset": 1190,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.relay_owners",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1160,
+   "offset": 1218,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.relay_head_package",
    "type": "cf.32"
   },
   {
    "addend": 572,
-   "offset": 1170,
+   "offset": 1228,
    "section": ".text.tk_pool_fw_update",
    "symbol": "tk_img",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1184,
+   "offset": 1240,
    "section": ".text.tk_pool_fw_update",
    "symbol": "rtm_is_type",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1200,
+   "offset": 1256,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.relay_owners",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1210,
+   "offset": 1266,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.relay_owners",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1270,
+   "offset": 1322,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.guard_at",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1276,
+   "offset": 1328,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.reserved",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1316,
+   "offset": 1376,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.reserved",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1330,
+   "offset": 1390,
    "section": ".text.tk_pool_fw_update",
    "symbol": "dkrt_irq_mask",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1340,
+   "offset": 1400,
    "section": ".text.tk_pool_fw_update",
    "symbol": "tk_pool_fw_audio_queue",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1400,
+   "offset": 1460,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.automatic_owners",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1408,
+   "offset": 1468,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.automatic_owners",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1518,
+   "offset": 1574,
    "section": ".text.tk_pool_fw_update",
    "symbol": "dkrt_irq_restore",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1526,
+   "offset": 1590,
    "section": ".text.tk_pool_fw_update",
    "symbol": "tk_midi_selected_track",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1550,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.reserved",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1556,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.eligible",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1592,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": "tk_native_audio_active",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
    "offset": 1614,
    "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.wanted",
+   "symbol": ".sec..bss.reserved",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 1620,
    "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.eligible",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1666,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.wanted",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1672,
+   "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.pool",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1632,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.planned_chords",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1638,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": "memset",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1664,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.automatic_owners",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 1682,
    "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.reserved",
+   "symbol": "tk_native_audio_active",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1696,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.eligible",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1736,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": "tk_native_audio_pending",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1764,
+   "offset": 1688,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.planned_chords",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1774,
+   "offset": 1694,
    "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.planned_chords",
+   "symbol": "memset",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1810,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": "tk_native_pending_hidden",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1838,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.relay_owners",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1860,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.generation",
-   "type": "cf.32"
-  },
-  {
-   "addend": 64,
-   "offset": 1866,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.pool",
-   "type": "cf.32"
-  },
-  {
-   "addend": 70,
-   "offset": 1886,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.pool",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2054,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.wanted",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2086,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.preparing",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2102,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.guard_at",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2114,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.reserved",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2126,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.preparing",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2146,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.reserved",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2180,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.relay_owners",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2186,
+   "offset": 1724,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.automatic_owners",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 2194,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.wanted",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2200,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.generation",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2210,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.owners",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2220,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.eligible",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2252,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.pool",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2292,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": "tk_pool_update",
-   "type": "cf.32"
-  },
-  {
-   "addend": 32,
-   "offset": 2304,
-   "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.pool",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2326,
+   "offset": 1742,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.reserved",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 2332,
+   "offset": 1756,
    "section": ".text.tk_pool_fw_update",
-   "symbol": ".sec..bss.preparing",
+   "symbol": ".sec..bss.eligible",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 2338,
+   "offset": 1794,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": "tk_native_audio_pending",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1822,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.planned_chords",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1832,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.planned_chords",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1866,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": "tk_native_pending_hidden",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1894,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.relay_owners",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1916,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.generation",
+   "type": "cf.32"
+  },
+  {
+   "addend": 64,
+   "offset": 1922,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.pool",
+   "type": "cf.32"
+  },
+  {
+   "addend": 70,
+   "offset": 1940,
    "section": ".text.tk_pool_fw_update",
    "symbol": ".sec..bss.pool",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 2344,
+   "offset": 2120,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.wanted",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2152,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.preparing",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2168,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.guard_at",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2180,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.reserved",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2192,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.preparing",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2212,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.reserved",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2246,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.relay_owners",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2252,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.automatic_owners",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2260,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.generation",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2270,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.owners",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2280,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.eligible",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2312,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.wanted",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2318,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.pool",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2356,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": "tk_pool_update",
+   "type": "cf.32"
+  },
+  {
+   "addend": 32,
+   "offset": 2368,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.pool",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2390,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.reserved",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2396,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.preparing",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2402,
+   "section": ".text.tk_pool_fw_update",
+   "symbol": ".sec..bss.pool",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2408,
    "section": ".text.tk_pool_fw_update",
    "symbol": "tk_pool_publish_frame",
    "type": "cf.32"
@@ -24513,10 +24513,10 @@
   },
   {
    "align": 2,
-   "hex": "4feffff0202f0014220048d71c040681c00000000c8107fe2474630c42004cd71c044fef00104e757201c28022410800000066e8122f001b26402040d7fc00012a50d1fc0001d36048813401c5fc06a52442d5c075c17341200a5280e18aef89d7c2d1c1284012140801000066ae73c94a331a006ca64a30980066a052895480b3fc0000008066dc307c010071b288000c80000000ff66845288b1fc0000048066ea70016000ff78",
+   "hex": "4feffff4226f0010200948d70c040680c00000000c8007fe2474630c42004cd70c044fef000c4e7520090800000066ec102f0017207c0001d360d1c9267cfffd839097c94880320071c0ef88c3fc06a5d1c0d28924412001528a0680000001011412324224090802000066b04a338a006caa4a1066a6548a5288b08a66e220010680000001007403c4804a82661a204141e8047cb1c06422068100000480b081652670016000ff782240759920090c82000000ff67d06000ff6474ff2240b4916600ff5a588060cc2240759920090c82000000ff67c86000ff44",
    "kind": "text",
    "name": ".text.empty_track",
-   "size": 168
+   "size": 218
   },
   {
    "align": 2,
@@ -24618,10 +24618,10 @@
   },
   {
    "align": 2,
-   "hex": "4e56fef848d73cfc1e2e0017262e00084eb90000000024004a80670c2f004eb900000000588f24004eb900000000b6b9000000006612b0b900000000660ab4b9000000006700019823c000000000203900000000528023c30000000023c2000000004a806700017223c00000000078014eb900000000486eff50223900000000486eff4c2d41ff3e3d40ff384eb9000000002c2eff3e4686cc80424033c00000000033c00000000033c00000000033c0000000004eb900000000508f2a004a8057c04480c0872d40ff424a83670002dc4a82670002d62d6eff50ff3a4a07660001044a6eff38660001024a790000000056c07100448024404878001842a747eeff6c2f0b4eb9000000004fef000c4a8a670a2f0b4eb900000000588f2d6e000cff5c4eb9000000002d6eff74ff64226eff78206eff802d40ff602d6eff7cff682d49ff542d48ff584a046612282eff3a707798b900000000b08455c44484428149eeff5c45f900000000267418007e10b7f2180056c0258b18005881448080841800be8166e4b3f90000000056c1b1f90000000056c423c90000000023c80000000044814484828480814a00670001244ab900000000671c428449eeff8447f9000000002f0c2f044eb900000000508f4a8067264200604470016000fe8c42046000fe8e95ca6000ff10347c00016000ff0852807216b28067107fb4080073b30800b28767ec528460ba4aaefff066c4307c0500b1eeffa455c0448013c0000000004240428445f90000000049eeff644beeff5433c000000000220473811e0447eeff5c2f012f034e9241eb00102d48ff32508f4a006706b7eeff32660442816058221b4a8167f0b28367ec71872f002f014e9260dc203418002641588b4a80661c220b7008b08166ec7201303900000000e9a9828033c1000000006020b08367e071872f002f3518004eb900000000508f220b4a8057c044804a0066c652847210b2846600ff742e2eff3a23c7000000004244428745f9000000002f072f024eb900000000508f41eeff312d40ff2e10327800159078004aaeff2e6d48718073aeff31b280663e2f074eb900000000588f4a806630200771802f2eff2e2f004eb900000000508f4a00661a7206b2aeff2e6d0001527005b0aeff2e670001487001efa8888052877210b287668e3039000000002f0345f900000000808433c000000000303900000000c08433c0000000004e92323900000000588f4680c08133c0000000004aae000c671eb6ae000c67182f2e000c4e92323900000000588f4680c08133c0000000004aae0010670001d83239000000004204266e001041eb008743eb0967102800017e3fce804a87671e77877410b48765167180ec8866044a10670c53837001e7a878014680c28041e8008eb1c966ce4a04670633c10000000095ca424442874bf9000000007401efaa303900000000c0824a40670000c2362b00324a1366084a2b000167000094200a808224404a436700013c4a2b00016700009e4a2eff4566084a757a0067000090220773812f014eb90000000073c3588f71c04680c0814a806674303900000000c4804a42670a20015380c0814a80665e8883605a4a39000000006700feb84ab9000000006700feae2f2eff2e4eb900000000588f4a806700fe9c7201303900000000efa9828033c1000000006000fe86102b00080680fffffff07180e2886700ff5e4a436700009e200a80822440528747eb008e7410b4876600ff22206eff4c428043f90000000073f90000000001016710220892b10c006a087201e1a94681cc8152807e10be8066de4a6eff38660e30390000000080844a406700025a4eb900000000424328404eb90000000072212240203c000000804a896700009853814a816700008e207cc0000000d1c9b1fc07ffffec627c2e0908070000667420690008603e303900000000808233c0000000006000ff5a95ca42446000ff60740fb4a80010650a242800107e01e5af86877e02be90673c7408b49065362068006853804a8867244a806728267cc0000000d7c8b7fc07ffff9462182e080807000066107401b49065c860b4226900106000ff6876ff4683c6862f0c4eb900000000588f4eb900000000720f7180b2806500018c7201e1a93e2eff3834390000000030390000000084872e0a848484877e0184814682c480be8566000168c4834681c28042402e390000000099cc4878002042a73d41ff342d47ff2e48790000000047f9000000002e0646872a4b33c0000000004eb90000000042414fef000c2d47ff463d41ff3c72012e0cefa93039000000002d41ff22c0814a4067000186303900000000c0814a40660001783039000000003a15222eff2eca80302eff38c285c0aeff224a40670000fc200c71802f002d41ff2a4eb900000000588f222eff2a71802d40ff267001b0aeff26640000c630390000000080aeff2233c000000000202eff2ec0aeff224a40660a53aeff264aaeff26672471872f002d41ff2a4eb900000000588f222eff2a7180b0aeff266304202eff2691aeff26307900000000326d00202008c0aeff224a406600008e2e3900000000beb90000000066322e2eff2e4687ce85200920473e3900000000c0872e088e802d47ff223e2eff34ceaeff46ceaeff224a4767064aaeff26663c307c0003604a36066000fe6842416000fe764a856606c4866000fe94424242416000fe904aaeff26678070012d40ff266000ff3e42aeff266000ff7020074480c08753aeff268280b18760aa307c00012e2eff462009ce8580874a4067064a8866000154ca8693c9b3c86712b3eeff26670c4a456600014c4a426600015c3e2eff3c41f9000000003181ca008e813d47ff3c528c548d7010b08c6600fe5a322eff3c303900000000226eff5042852c2eff4c41f90000000043e9001888813239000000004680c084828433c1000000007201eba92401c4804a42670220893439000000008484c4814a42670a240694906a044681c681528558887410b48566d0323900000000303900000000240a2e3c0000000041f9000000002d50ff8441f9000000003d50ff8841f9000000002d47ff963d50ff8e3d41ff8ac081322eff382f2e0010486eff844879000000003d43ff903d6eff34ff9282aeff3e82827401c0813d40ff8c202eff42b5801d40ff944eb90000000042414fef000c41f900000000341b302b001e808280813200b7c866f033c00000000033c4000000004879000000004eb9000000004cee3cfcfef8588f4e5e4e752e005387c08753886000fe9a3e0520074480c087528982804680ca80c4806000fe923e0260e8",
+   "hex": "4e56fef848d73cfc1a2e0017262e00084eb90000000024004a80670c2f004eb900000000588f24004eb900000000b6b9000000006612b0b900000000660ab4b9000000006700019a23c000000000203900000000528023c30000000023c2000000004a806700017423c00000000078014eb900000000486eff50223900000000486eff4c42462d41ff3e3d40ff3c4eb900000000222eff3e4681c28033c60000000033c60000000033c60000000033c6000000003d41ff344eb900000000508f2c004a8057c04480c0852d40ff424a83670003124a826700030c2a6eff504a05660001044a6eff3c660001024a790000000056c57b0544854878001842a72e0e0687ffffff6c2f074eb9000000004fef000c4a85670a2f074eb900000000588f2d6e000cff5c4eb9000000002d6eff74ff64226eff78206eff802d40ff602d6eff7cff682d49ff542d48ff584a046610280d707798b900000000b08455c44484428147eeff5c45f9000000002a331800bab2180056c0258518007a105881448080841800ba8166e4b3f90000000056c1b1f90000000056c423c90000000023c80000000044814484828480814a006700016c4ab900000000671c428449eeff8447f9000000002f0c2f044eb900000000508f4a8067244200604270016000fe8a42046000fe8c42856000ff0e7a016000ff0852807e16be8067107bb4080073b30800b28567ec528460bc4aaefff066c6307c0500b1eeffa455c0448013c000000000283cffffff6c4285d88e41eeff5c20184a806712b083670e43eeff5c4281ba816752b0916648b1c466e44240428445f90000000049eeff6c33c000000000220497cb73811e042f012f034e927384508f41eeff5c2d48ff2e2d41ff364a006704ba8b661c41eeff5442aeff2e60785889528160aa43f65c0052852340ff5c60a6206eff2e528b58aeff2e20182f2eff362f004e92508f60c452aeff2e71eeff3047e80004e788203408004a80661e204b7002b0aeff2e66e07201303900000000e9a9828033c100000000601eb08367de71872f002f104eb900000000508f204b4a8057c044804a0066c652847210b2846600ff4c23cd000000004244428545f9000000002f052f024eb900000000508f2e0010325800158758004a876d4071807387b28066382f054eb900000000588f4a80662a200571802f072f004eb900000000508f4a0066167206b2876d0001507005b087670001487001eba8888052857210b285669e3039000000002f0345f900000000808433c000000000303900000000c08433c0000000004e92323900000000588f4680c08133c0000000004aae000c671eb6ae000c67182f2e000c4e92323900000000588f4680c08133c0000000004aae0010670001da3239000000004204246e001041ea008743ea0967102800017a3fca804a85671e77857e10be8565167180ec8866044a10670c53837001e7a878014680c28041e8008eb1c966ce4a04670633c10000000042474244428549f9000000007401ebaa303900000000c0824a40670000bc3a6a00324a1266084a2a000167000092300d8e824a40670001404a2a00016700009a4a2eff4566084a745a006700008c220573812f014eb90000000073cd588f71c04680c0814a806670303900000000c4804a42670a20015380c0814a80665a240d888260544a39000000006700feb84ab9000000006700feae2f074eb900000000588f4a806700fe9e7201303900000000eba9828033c1000000006000fe88102a00080680fffffff07180e2886700ff60300d670000a28e82528545ea008e7010b0856600ff28206eff4c428043f90000000073f90000000001016718220892b10c006a107201e1a9362eff344681c6813d43ff3452807a10ba8066d64a6eff3c660e30390000000080844a40670002544eb900000000424326404eb90000000072212240203c000000804a896700009853814a816700008e207cc0000000d1c9b1fc07ffffec627c2a0908050000667420690008603e303900000000808233c0000000006000ff52424742446000ff58740fb4a80010650a242800107a01e5ad86857a02ba90673c7408b49065362068006853804a8867244a806728247cc0000000d5c8b5fc07ffff9462182a080805000066107401b49065c860b4226900106000ff6876ff2f0b4eb900000000322eff344683588fc6814eb900000000740f7180b480650001847201e1a93a2eff3c34390000000030390000000084857a018484848784814682c480ba8666000162c4834681c280424542464878002042a73d41ff3048790000000045f90000000099cc2a4a26790000000033c5000000004eb900000000322eff344fef000c3d46ff3846812d41ff467a012c0cedad3039000000002d45ff22c0854a406700018c303900000000c0854a406600017e3039000000003a15220bca80302eff3cc285c0aeff224a4067000100200c71802f002d41ff2a4eb900000000588f222eff2a71802d40ff267001b0aeff26640000c830390000000080aeff2233c000000000200bc0aeff224a40660a53aeff264aaeff26672471862f002d41ff2a4eb900000000588f222eff2a7180b0aeff266304202eff2691aeff26307900000000326d00202008c0aeff224a40660000942c3900000000bcb90000000066302c0b4686cc85200920463c3900000000c0862c088c802d46ff223c2eff30ccaeff46ccaeff224a4667064aaeff266644307c00036052362eff346000fe7042416000fe7e4a86660a3c2eff34c4866000fe96424242416000fe924aaeff266700ff7c70012d40ff266000ff3a42aeff266000ff6a20064480c08653aeff268280b18660a2307c00012c2eff462009cc8580864a4067064a88660001563c2eff3493c9ca86b3c86712b3eeff26670c4a456600014a4a426600015a3a2eff3841f9000000003181ca008a813d45ff38528c548d7c10bc8c6600fe54322eff38303900000000226eff5042852c2eff4c41f90000000043e9001888813239000000004680c084828433c1000000007201eba92401c4804a42670220893439000000008484c4814a42670a240694906a044681c681528558887410b48566d0323900000000303900000000740141f9000000002d50ff8441f9000000003d50ff8841f9000000003d50ff8e3d41ff8ac081322eff3c2f2e00103d43ff90486eff84263c000000004879000000002d43ff963d6eff30ff9282aeff3e8287c0813d40ff8c202eff42b5801d40ff944eb90000000042414fef000c41f900000000341a302a001e808280813200b5c866f033c00000000033c4000000004879000000004eb9000000004cee3cfcfef8588f4e5e4e752c005386c08653886000fe983c0520064480c086528982804680ca80c4806000fe943c0260e8",
    "kind": "text",
    "name": ".text.tk_pool_fw_update",
-   "size": 2398
+   "size": 2462
   },
   {
    "align": 1,
@@ -25114,7 +25114,7 @@
    "size": 24
   }
  ],
- "source_sha256": "81f7f913263f0346bb71de6812095d5015baae75dd5e1672b9f5209b5898a427",
+ "source_sha256": "b10ddee046e4c8978dd5e405ebeb67fec661e952837ab2aa20f397c24fdd54d2",
  "symbols": [
   {
    "global": false,
@@ -32034,8 +32034,8 @@
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror -DDK_SERVICE=1",
   "exports": "DK_SVC_OWNER dk_module dk_svc_abi",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "24518",
-  "isa_check": "b46234447443a15badd18b6a7700925e62bdda628856e177c8ff121e77ce2fe1",
+  "instructions_redecoded": "24564",
+  "isa_check": "1e7bec266d7a4d56a1e32e7dc73eb3be01fe35a9e00458ee4d541a649fa74e76",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",

@@ -185,8 +185,45 @@ static void chord(const TkTrackBackend *audio, uint32_t token, uint8_t root, boo
     }
 }
 
+static void empty_track_scan(void)
+{
+    _Alignas(4) uint8_t storage[0x480 + 4] = {0};
+    uint8_t heads[2 * TK_STEPS], locks[TK_STEPS] = {0};
+    memset(heads, 0x80, sizeof heads);
+    for (unsigned alignment = 0; alignment < 4; ++alignment) {
+        uint8_t *trk = storage + alignment;
+        memset(storage, 0, sizeof storage);
+        memset(trk + 0x100, 0xff, 0x380);
+        assert(empty_track_data(trk, heads, locks));
+        /* A single occupied byte anywhere, including either unaligned
+         * edge, must disqualify a lane on its very next scan. */
+        for (unsigned i = 0x100; i < 0x480; ++i) {
+            trk[i] = 0xfe;
+            assert(!empty_track_data(trk, heads, locks));
+            trk[i] = 0xff;
+        }
+        for (unsigned i = 0; i < TK_STEPS; ++i) {
+            trk[2 * i + 1] = 1;
+            assert(!empty_track_data(trk, heads, locks));
+            trk[2 * i + 1] = 0;
+            heads[2 * i] = 0;
+            assert(!empty_track_data(trk, heads, locks));
+            heads[2 * i] = 0x80;
+            locks[i] = 1;
+            assert(!empty_track_data(trk, heads, locks));
+            locks[i] = 0;
+        }
+        assert(empty_track_data(trk, heads, locks));
+    }
+    uint32_t same[] = {1, 0, 1, 1}, repeated[] = {0, 2, 2, 3}, all[] = {2, 3, 4, 5};
+    assert(!additional_patterns(1, same));
+    assert(additional_patterns(1, repeated) == 2 && repeated[0] == 2 && repeated[1] == 3);
+    assert(additional_patterns(1, all) == 4 && all[3] == 5);
+}
+
 int main(void)
 {
+    empty_track_scan();
     /* Supply the results of an already cached native pattern scan. Only
      * the two stock helper tracks are empty in this pattern. */
     last_pattern = scan_patterns[0] = scan_patterns[1] = pattern_address;

@@ -99,6 +99,7 @@ pub unsafe extern "C" fn dkrt_tick() {
         }
         i += 1;
     }
+    // Run registered polls exactly once, after the modules have ticked.
     poll_all();
 }
 
@@ -130,7 +131,6 @@ unsafe fn mailbox() {
         write_volatile(addr_of_mut!(mb.seq), mb.seq.wrapping_add(1));
         write_volatile(addr_of_mut!(mb.cmd), 0);
     }
-    poll_all();
 }
 
 #[cfg(test)]

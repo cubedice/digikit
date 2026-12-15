@@ -93,25 +93,39 @@ static uint16_t queued_tracks(void)
     return tracks;
 }
 
+static bool empty_track_data(const volatile uint8_t *trk, const volatile uint8_t *head,
+                             const volatile uint8_t *locks)
+{
+    for (unsigned step = 0; step < TK_STEPS; ++step) {
+        if ((trk[step * 2 + 1] & 1u) || !(head[step * 2] & 0x80u) || locks[step])
+            return false;
+    }
+    /* The 0x6a5-byte stride puts the same field at all four alignments.
+     * Use aligned RAM loads for the interior and never inspect adjacent fields. */
+    typedef uint32_t Word __attribute__((may_alias));
+    const volatile uint8_t *p = trk + 0x100, *end = trk + 0x480;
+    while ((uintptr_t)p & 3u)
+        if (*p++ != 0xffu)
+            return false;
+    while (p <= end - sizeof(Word)) {
+        if (*(const volatile Word *)p != UINT32_MAX)
+            return false;
+        p += sizeof(Word);
+    }
+    while (p < end)
+        if (*p++ != 0xffu)
+            return false;
+    return true;
+}
+
 static bool empty_track(uint32_t pattern, uint8_t track)
 {
     enum { PATTERN_SIZE = 0x1db8c, TRACK_SIZE = 0x6a5, NOTE_HEAD = 0x12a50, LOCK_COUNTS = 0x1d360 };
     if (!ram_record(pattern, PATTERN_SIZE))
         return false;
-    const volatile uint8_t *trk =
-        (const volatile uint8_t *)(uintptr_t)(pattern + track * TRACK_SIZE);
-    const volatile uint8_t *head =
-        (const volatile uint8_t *)(uintptr_t)(pattern + NOTE_HEAD + 2u * TK_STEPS * track);
-    const volatile uint8_t *locks =
-        (const volatile uint8_t *)(uintptr_t)(pattern + LOCK_COUNTS + TK_STEPS * track);
-    for (unsigned step = 0; step < TK_STEPS; ++step) {
-        if ((trk[step * 2 + 1] & 1u) || !(head[step * 2] & 0x80u) || locks[step])
-            return false;
-    }
-    for (unsigned offset = 0x100; offset < 0x480; ++offset)
-        if (trk[offset] != 0xffu)
-            return false;
-    return true;
+    const volatile uint8_t *base = (const volatile uint8_t *)(uintptr_t)pattern;
+    return empty_track_data(base + track * TRACK_SIZE, base + NOTE_HEAD + 2u * TK_STEPS * track,
+                            base + LOCK_COUNTS + TK_STEPS * track);
 }
 
 uint16_t tk_pool_fw_eligible(uint8_t owner)
@@ -219,6 +233,24 @@ int tk_pool_fw_block_note(const int32_t *event)
     return (reserved & bit) || (event[3] == 1 && (preparing & bit));
 }
 
+/* Keep one scan per distinct pattern. Queued kits remain independent even
+ * when the queued and direct requests point into the same pattern. */
+static unsigned additional_patterns(uint32_t pattern, uint32_t current[4])
+{
+    unsigned count = 0;
+    for (unsigned i = 0; i < 4; ++i) {
+        uint32_t address = current[i];
+        if (!address || address == pattern)
+            continue;
+        unsigned j = 0;
+        while (j < count && current[j] != address)
+            ++j;
+        if (j == count)
+            current[count++] = address;
+    }
+    return count;
+}
+
 static void scan_empty(uint32_t pattern, uint32_t selected, bool watch_targets, bool force,
                        uint32_t now)
 {
@@ -240,14 +272,14 @@ static void scan_empty(uint32_t pattern, uint32_t selected, bool watch_targets, 
         return;
 
     relay_head_package = relay_head_module();
+    unsigned count = additional_patterns(pattern, current);
     empty_tracks = 0;
     for (uint8_t track = 0; track < TK_TRACKS; ++track) {
         bool empty = empty_track(pattern, track);
-        for (unsigned i = 0; empty && i < 4; ++i)
-            if (current[i] && current[i] != pattern)
-                empty = empty_track(current[i], track);
+        for (unsigned i = 0; empty && i < count; ++i)
+            empty = empty_track(current[i], track);
         for (unsigned i = 0; empty && i < 2; ++i)
-            if (current[i + 2] && current[i + 2] != pattern)
+            if (targets[i + 1].address && targets[i + 1].address != pattern)
                 empty = tk_sequence_target_kind(kits[i], track) == TK_NATIVE_AUDIO;
         if (empty)
             empty_tracks |= (uint16_t)(1u << track);

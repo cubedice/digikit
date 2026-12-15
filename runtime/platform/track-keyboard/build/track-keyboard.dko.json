@@ -11101,7 +11101,7 @@
    "addend": 0,
    "offset": 74,
    "section": ".text.page_cell",
-   "symbol": ".sec..rodata.none.7",
+   "symbol": ".sec..rodata.none.8",
    "type": "cf.32"
   },
   {
@@ -11253,6 +11253,27 @@
   },
   {
    "addend": 0,
+   "offset": 6,
+   "section": ".text.chord_refresh_due",
+   "symbol": "dkrt_blocks",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 14,
+   "section": ".text.chord_refresh_due",
+   "symbol": ".sec..bss.last.3",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 24,
+   "section": ".text.chord_refresh_due",
+   "symbol": ".sec..bss.last.3",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
    "offset": 32,
    "section": ".text.read_build",
    "symbol": "tk_trig_build_display",
@@ -11353,7 +11374,7 @@
    "addend": 0,
    "offset": 118,
    "section": ".text.draw_value.isra.0",
-   "symbol": ".sec..rodata.chord.4",
+   "symbol": ".sec..rodata.chord.5",
    "type": "cf.32"
   },
   {
@@ -11381,21 +11402,21 @@
    "addend": 0,
    "offset": 174,
    "section": ".text.draw_value.isra.0",
-   "symbol": ".sec..rodata.order.6",
+   "symbol": ".sec..rodata.order.7",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 186,
    "section": ".text.draw_value.isra.0",
-   "symbol": ".sec..rodata.reset.5",
+   "symbol": ".sec..rodata.reset.6",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 194,
    "section": ".text.draw_value.isra.0",
-   "symbol": ".sec..rodata.voicing.3",
+   "symbol": ".sec..rodata.voicing.4",
    "type": "cf.32"
   },
   {
@@ -11458,7 +11479,7 @@
    "addend": 0,
    "offset": 16,
    "section": ".text.tk_trig_pitch_class_name",
-   "symbol": ".sec..rodata.name.15",
+   "symbol": ".sec..rodata.name.16",
    "type": "cf.32"
   },
   {
@@ -11605,7 +11626,7 @@
    "addend": 0,
    "offset": 8,
    "section": ".text.tk_trig_draw_switch",
-   "symbol": ".sec..rodata.toggle.14",
+   "symbol": ".sec..rodata.toggle.15",
    "type": "cf.32"
   },
   {
@@ -11626,28 +11647,28 @@
    "addend": 0,
    "offset": 120,
    "section": ".text.tk_trig_draw_octave",
-   "symbol": ".sec..rodata.white.13",
+   "symbol": ".sec..rodata.white.14",
    "type": "cf.32"
   },
   {
    "addend": 7,
    "offset": 218,
    "section": ".text.tk_trig_draw_octave",
-   "symbol": ".sec..rodata.white.13",
+   "symbol": ".sec..rodata.white.14",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 272,
    "section": ".text.tk_trig_draw_octave",
-   "symbol": ".sec..rodata.gap.12",
+   "symbol": ".sec..rodata.gap.13",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 278,
    "section": ".text.tk_trig_draw_octave",
-   "symbol": ".sec..rodata.black.11",
+   "symbol": ".sec..rodata.black.12",
    "type": "cf.32"
   },
   {
@@ -11661,7 +11682,7 @@
    "addend": 5,
    "offset": 406,
    "section": ".text.tk_trig_draw_octave",
-   "symbol": ".sec..rodata.gap.12",
+   "symbol": ".sec..rodata.gap.13",
    "type": "cf.32"
   },
   {
@@ -12144,14 +12165,14 @@
    "addend": 0,
    "offset": 606,
    "section": ".text.tk_trig_draw",
-   "symbol": ".sec..rodata.labels.10",
+   "symbol": ".sec..rodata.labels.11",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 614,
    "section": ".text.tk_trig_draw",
-   "symbol": ".sec..rodata.control_x.9",
+   "symbol": ".sec..rodata.control_x.10",
    "type": "cf.32"
   },
   {
@@ -12368,7 +12389,7 @@
    "addend": 0,
    "offset": 1376,
    "section": ".text.tk_trig_draw",
-   "symbol": ".sec..rodata.names.8",
+   "symbol": ".sec..rodata.names.9",
    "type": "cf.32"
   },
   {
@@ -12389,7 +12410,7 @@
    "addend": 2,
    "offset": 1502,
    "section": ".text.tk_trig_draw",
-   "symbol": ".sec..rodata.names.8",
+   "symbol": ".sec..rodata.names.9",
    "type": "cf.32"
   },
   {
@@ -12718,201 +12739,187 @@
    "addend": 0,
    "offset": 54,
    "section": ".text.tk_trig_refresh_keys",
-   "symbol": ".sec..bss.chord_poll",
+   "symbol": ".sec..text.chord_refresh_due",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 64,
-   "section": ".text.tk_trig_refresh_keys",
-   "symbol": ".sec..bss.chord_poll",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 82,
+   "offset": 70,
    "section": ".text.tk_trig_refresh_keys",
    "symbol": "tk_prog_view_poll",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 94,
+   "offset": 82,
    "section": ".text.tk_trig_refresh_keys",
    "symbol": "tk_prog_view_animate",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 100,
+   "offset": 88,
    "section": ".text.tk_trig_refresh_keys",
    "symbol": ".sec..data.chord_track",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 114,
+   "offset": 100,
    "section": ".text.tk_trig_refresh_keys",
-   "symbol": ".sec..bss.chord_poll",
+   "symbol": ".sec..text.chord_refresh_due",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 124,
-   "section": ".text.tk_trig_refresh_keys",
-   "symbol": ".sec..bss.chord_poll",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 138,
+   "offset": 112,
    "section": ".text.tk_trig_refresh_keys",
    "symbol": ".sec..bss.chord_page",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 148,
-   "section": ".text.tk_trig_refresh_keys",
-   "symbol": ".sec..text.tk_trig_visible",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 170,
-   "section": ".text.tk_trig_refresh_keys",
-   "symbol": ".sec..text.tk_chord_view_close",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 176,
+   "offset": 120,
    "section": ".text.tk_trig_refresh_keys",
    "symbol": ".sec..data.chord_track",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 202,
+   "offset": 128,
+   "section": ".text.tk_trig_refresh_keys",
+   "symbol": ".sec..text.tk_trig_visible",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 150,
+   "section": ".text.tk_trig_refresh_keys",
+   "symbol": ".sec..text.tk_chord_view_close",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 156,
+   "section": ".text.tk_trig_refresh_keys",
+   "symbol": ".sec..data.chord_track",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 182,
    "section": ".text.tk_trig_refresh_keys",
    "symbol": ".sec..text.read_build",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 216,
+   "offset": 196,
    "section": ".text.tk_trig_refresh_keys",
    "symbol": ".sec..text.tk_chord_view_close",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 222,
+   "offset": 202,
    "section": ".text.tk_trig_refresh_keys",
    "symbol": ".sec..data.chord_track",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 242,
+   "offset": 222,
    "section": ".text.tk_trig_refresh_keys",
    "symbol": ".sec..text.chord_display_key",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 252,
+   "offset": 232,
    "section": ".text.tk_trig_refresh_keys",
    "symbol": ".sec..bss.chord_frame",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 264,
+   "offset": 244,
    "section": ".text.tk_trig_refresh_keys",
    "symbol": "cf.view.fn.invalidate",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 280,
+   "offset": 260,
    "section": ".text.tk_trig_refresh_keys",
    "symbol": ".sec..data.keys_track",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 294,
+   "offset": 274,
    "section": ".text.tk_trig_refresh_keys",
    "symbol": "tk_trig_pitch_display",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 322,
+   "offset": 308,
    "section": ".text.tk_trig_refresh_keys",
    "symbol": ".sec..bss.keys_chord",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 338,
+   "offset": 316,
    "section": ".text.tk_trig_refresh_keys",
-   "symbol": ".sec..bss.chord_poll",
+   "symbol": ".sec..text.chord_refresh_due",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 348,
-   "section": ".text.tk_trig_refresh_keys",
-   "symbol": ".sec..bss.chord_poll",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 364,
+   "offset": 330,
    "section": ".text.tk_trig_refresh_keys",
    "symbol": "tk_prog_view_chord_name",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 370,
+   "offset": 336,
    "section": ".text.tk_trig_refresh_keys",
    "symbol": ".sec..bss.keys_chord_tag",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 386,
+   "offset": 352,
    "section": ".text.tk_trig_refresh_keys",
    "symbol": ".sec..bss.keys_pitches",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 398,
+   "offset": 364,
    "section": ".text.tk_trig_refresh_keys",
    "symbol": ".sec..data.keys_track",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 408,
+   "offset": 374,
    "section": ".text.tk_trig_refresh_keys",
    "symbol": ".sec..bss.keys_pitches",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 416,
+   "offset": 382,
    "section": ".text.tk_trig_refresh_keys",
    "symbol": ".sec..text.tk_trig_visible",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 444,
+   "offset": 406,
    "section": ".text.tk_trig_refresh_keys",
    "symbol": ".sec..data.keys_track",
    "type": "cf.32"
@@ -14166,245 +14173,245 @@
   {
    "addend": 433,
    "offset": 0,
-   "section": ".rodata.voicing.3",
+   "section": ".rodata.voicing.4",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 439,
    "offset": 4,
-   "section": ".rodata.voicing.3",
+   "section": ".rodata.voicing.4",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 444,
    "offset": 8,
-   "section": ".rodata.voicing.3",
+   "section": ".rodata.voicing.4",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 449,
    "offset": 12,
-   "section": ".rodata.voicing.3",
+   "section": ".rodata.voicing.4",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 454,
    "offset": 16,
-   "section": ".rodata.voicing.3",
+   "section": ".rodata.voicing.4",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 459,
    "offset": 0,
-   "section": ".rodata.chord.4",
+   "section": ".rodata.chord.5",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 464,
    "offset": 4,
-   "section": ".rodata.chord.4",
+   "section": ".rodata.chord.5",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 468,
    "offset": 8,
-   "section": ".rodata.chord.4",
+   "section": ".rodata.chord.5",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 473,
    "offset": 12,
-   "section": ".rodata.chord.4",
+   "section": ".rodata.chord.5",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 478,
    "offset": 16,
-   "section": ".rodata.chord.4",
+   "section": ".rodata.chord.5",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 483,
    "offset": 20,
-   "section": ".rodata.chord.4",
+   "section": ".rodata.chord.5",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 487,
    "offset": 24,
-   "section": ".rodata.chord.4",
+   "section": ".rodata.chord.5",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 492,
    "offset": 28,
-   "section": ".rodata.chord.4",
+   "section": ".rodata.chord.5",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 497,
    "offset": 32,
-   "section": ".rodata.chord.4",
+   "section": ".rodata.chord.5",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 502,
    "offset": 36,
-   "section": ".rodata.chord.4",
+   "section": ".rodata.chord.5",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 506,
    "offset": 40,
-   "section": ".rodata.chord.4",
+   "section": ".rodata.chord.5",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 68,
    "offset": 44,
-   "section": ".rodata.chord.4",
+   "section": ".rodata.chord.5",
    "symbol": ".sec..rodata.tk_trig_draw.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 511,
    "offset": 48,
-   "section": ".rodata.chord.4",
+   "section": ".rodata.chord.5",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 516,
    "offset": 52,
-   "section": ".rodata.chord.4",
+   "section": ".rodata.chord.5",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 520,
    "offset": 56,
-   "section": ".rodata.chord.4",
+   "section": ".rodata.chord.5",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 526,
    "offset": 60,
-   "section": ".rodata.chord.4",
+   "section": ".rodata.chord.5",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 531,
    "offset": 64,
-   "section": ".rodata.chord.4",
+   "section": ".rodata.chord.5",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 536,
    "offset": 68,
-   "section": ".rodata.chord.4",
+   "section": ".rodata.chord.5",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 541,
    "offset": 0,
-   "section": ".rodata.reset.5",
+   "section": ".rodata.reset.6",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 546,
    "offset": 4,
-   "section": ".rodata.reset.5",
+   "section": ".rodata.reset.6",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 551,
    "offset": 8,
-   "section": ".rodata.reset.5",
+   "section": ".rodata.reset.6",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 459,
    "offset": 0,
-   "section": ".rodata.order.6",
+   "section": ".rodata.order.7",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 556,
    "offset": 4,
-   "section": ".rodata.order.6",
+   "section": ".rodata.order.7",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 559,
    "offset": 8,
-   "section": ".rodata.order.6",
+   "section": ".rodata.order.7",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 564,
    "offset": 12,
-   "section": ".rodata.order.6",
+   "section": ".rodata.order.7",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 569,
    "offset": 16,
-   "section": ".rodata.order.6",
+   "section": ".rodata.order.7",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 574,
    "offset": 0,
-   "section": ".rodata.labels.10",
+   "section": ".rodata.labels.11",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 579,
    "offset": 4,
-   "section": ".rodata.labels.10",
+   "section": ".rodata.labels.11",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 583,
    "offset": 8,
-   "section": ".rodata.labels.10",
+   "section": ".rodata.labels.11",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 588,
    "offset": 12,
-   "section": ".rodata.labels.10",
+   "section": ".rodata.labels.11",
    "symbol": ".sec..rodata.str1.1",
    "type": "cf.32"
   },
@@ -26669,6 +26676,13 @@
   },
   {
    "align": 2,
+   "hex": "2f0274274eb900000000220092b900000000b481640c23c0000000007001241f4e75420060f8",
+   "kind": "text",
+   "name": ".text.chord_refresh_due",
+   "size": 38
+  },
+  {
+   "align": 2,
    "hex": "4fefffe448d704fc282f002c246f00242f042f2f002c2f0a77af002f2f034eb9000000004fef00101400670000944879000000002f034eb900000000508f13c0000000004a3900000000660e4a2a000266084a12660414bc00031212663693c94240204479983c097786b883665ee28c672272487648c280b681676a44c06b6a0800000466687c24c0864a4056c044802200e58913c100000000122a000277b9000000007181b68067162f0013c1000000004eb900000000588f33c00000000010024cd704fc4fef001c4e7577107e0c528954880683000000844c4738067601edab80836080720160aa720260a6720360a2",
    "kind": "text",
    "name": ".text.read_build",
@@ -26865,10 +26879,10 @@
   },
   {
    "align": 2,
-   "hex": "4e56ffd02f024a390000000067064eb9000000004eb9000000004a00670c242effcc4e5e4ef9000000004eb9000000004a00672e1039000000007207528013c000000000c0814a00660c242effcc4e5e4ef900000000242effcc4e5e4ef90000000073b900000000740fb481650000a81039000000007407528013c000000000c0824a006600008871b9000000002f002f014eb900000000508f2d40ffd04a80660c242effcc4e5e4ef90000000071b900000000240e0682ffffffde2f02486effd6486effda2f004eb9000000004fef00104a0066064eb90000000071b900000000e888661c2f022f2effd62f2effda4eb9000000004fef000cb0b900000000670c2f2effd04eb900000000588f242effcc4e5e4e7571b900000000740fb48065ec424141f9000000003d41ffde4a88677e486effde2f004e90508f4840424012390000000075eeffde84804a0167301039000000007207528013c000000000c0814a00664e486effde4eb900000000323900000000588fb1814a4156c14481b4b90000000066044a01678271b9000000004878000323c2000000002f004eb900000000508f4a80670e2f006000ff5842406088420160c8741013c2000000006000ff4c",
+   "hex": "4e56ffd02f024a390000000067064eb9000000004eb9000000004a00670c242effcc4e5e4ef9000000004eb9000000004a0067224eb9000000004a00670c242effcc4e5e4ef900000000242effcc4e5e4ef90000000071b900000000e888660000a24eb9000000004a006700008e71b9000000002f0071b9000000002f004eb900000000508f2d40ffd04a80660c242effcc4e5e4ef90000000071b900000000240e0682ffffffde2f02486effd6486effda2f004eb9000000004fef00104a0066064eb90000000071b900000000e888661c2f022f2effd62f2effda4eb9000000004fef000cb0b900000000670c2f2effd04eb900000000588f242effcc4e5e4e7571b900000000720fb28065ec424141f9000000003d41ffde4a886770486effde2f004e90508f4840424075eeffde848010390000000067244eb9000000004a00671a486effde4eb900000000323900000000588fb3804a4056c04480b4b90000000066044a00679071b9000000004878000323c2000000002f004eb900000000508f4a80670a2f006000ff6642406096701013c0000000006000ff5e",
    "kind": "text",
    "name": ".text.tk_trig_refresh_keys",
-   "size": 452
+   "size": 414
   },
   {
    "align": 2,
@@ -26942,93 +26956,100 @@
   },
   {
    "align": 2,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss.last.3",
+   "size": 4
+  },
+  {
+   "align": 2,
    "hex": "0000000000000000000000000000000000000000",
    "kind": "data",
-   "name": ".rodata.voicing.3",
+   "name": ".rodata.voicing.4",
    "size": 20
   },
   {
    "align": 2,
    "hex": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
    "kind": "data",
-   "name": ".rodata.chord.4",
+   "name": ".rodata.chord.5",
    "size": 72
   },
   {
    "align": 2,
    "hex": "000000000000000000000000",
    "kind": "data",
-   "name": ".rodata.reset.5",
+   "name": ".rodata.reset.6",
    "size": 12
   },
   {
    "align": 2,
    "hex": "0000000000000000000000000000000000000000",
    "kind": "data",
-   "name": ".rodata.order.6",
+   "name": ".rodata.order.7",
    "size": 20
   },
   {
    "align": 2,
    "hex": "000000000000000d000000000000",
    "kind": "data",
-   "name": ".rodata.none.7",
+   "name": ".rodata.none.8",
    "size": 14
   },
   {
    "align": 2,
    "hex": "00910000000000896d00000000496f00000000a17334000000857332000002913600000002896d36000002496f37000004913700000004896d37000004a17337000008914d37000008896d4d370000952b390000008d6d2b3900041539000000040d6d39000008154d390000080d6d4d3900",
    "kind": "data",
-   "name": ".rodata.names.8",
+   "name": ".rodata.names.9",
    "size": 114
   },
   {
    "align": 1,
    "hex": "2239506a",
    "kind": "data",
-   "name": ".rodata.control_x.9",
+   "name": ".rodata.control_x.10",
    "size": 4
   },
   {
    "align": 2,
    "hex": "00000000000000000000000000000000",
    "kind": "data",
-   "name": ".rodata.labels.10",
+   "name": ".rodata.labels.11",
    "size": 16
   },
   {
    "align": 1,
    "hex": "010306080a",
    "kind": "data",
-   "name": ".rodata.black.11",
+   "name": ".rodata.black.12",
    "size": 5
   },
   {
    "align": 1,
    "hex": "0001030405",
    "kind": "data",
-   "name": ".rodata.gap.12",
+   "name": ".rodata.gap.13",
    "size": 5
   },
   {
    "align": 1,
    "hex": "0002040507090b",
    "kind": "data",
-   "name": ".rodata.white.13",
+   "name": ".rodata.white.14",
    "size": 7
   },
   {
    "align": 2,
    "hex": "0000000000000001000000000000",
    "kind": "data",
-   "name": ".rodata.toggle.14",
+   "name": ".rodata.toggle.15",
    "size": 14
   },
   {
    "align": 1,
    "hex": "43434444454646474741414200",
    "kind": "data",
-   "name": ".rodata.name.15",
+   "name": ".rodata.name.16",
    "size": 13
   },
   {
@@ -27114,13 +27135,6 @@
    "kind": "bss",
    "name": ".bss.chord_frame",
    "size": 4
-  },
-  {
-   "align": 1,
-   "hex": "",
-   "kind": "bss",
-   "name": ".bss.chord_poll",
-   "size": 1
   },
   {
    "align": 1,
@@ -28754,7 +28768,7 @@
    "size": 1280
   }
  ],
- "source_sha256": "d809b1e54d5e7538541ee1a4ecbeaea7dff0381b68ccf3eb302a23a97032a455",
+ "source_sha256": "2dc6f36a9b6cccd45e877e33b290b7b208a850d9d9b7b10aa20dc222e9967d58",
  "symbols": [
   {
    "global": false,
@@ -28814,12 +28828,6 @@
    "global": false,
    "name": ".sec..bss.chord_page",
    "section": ".bss.chord_page",
-   "value": 0
-  },
-  {
-   "global": false,
-   "name": ".sec..bss.chord_poll",
-   "section": ".bss.chord_poll",
    "value": 0
   },
   {
@@ -28946,6 +28954,12 @@
    "global": false,
    "name": ".sec..bss.last",
    "section": ".bss.last",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..bss.last.3",
+   "section": ".bss.last.3",
    "value": 0
   },
   {
@@ -29382,8 +29396,8 @@
   },
   {
    "global": false,
-   "name": ".sec..rodata.black.11",
-   "section": ".rodata.black.11",
+   "name": ".sec..rodata.black.12",
+   "section": ".rodata.black.12",
    "value": 0
   },
   {
@@ -29418,14 +29432,14 @@
   },
   {
    "global": false,
-   "name": ".sec..rodata.chord.4",
-   "section": ".rodata.chord.4",
+   "name": ".sec..rodata.chord.5",
+   "section": ".rodata.chord.5",
    "value": 0
   },
   {
    "global": false,
-   "name": ".sec..rodata.control_x.9",
-   "section": ".rodata.control_x.9",
+   "name": ".sec..rodata.control_x.10",
+   "section": ".rodata.control_x.10",
    "value": 0
   },
   {
@@ -29508,8 +29522,8 @@
   },
   {
    "global": false,
-   "name": ".sec..rodata.gap.12",
-   "section": ".rodata.gap.12",
+   "name": ".sec..rodata.gap.13",
+   "section": ".rodata.gap.13",
    "value": 0
   },
   {
@@ -29544,8 +29558,8 @@
   },
   {
    "global": false,
-   "name": ".sec..rodata.labels.10",
-   "section": ".rodata.labels.10",
+   "name": ".sec..rodata.labels.11",
+   "section": ".rodata.labels.11",
    "value": 0
   },
   {
@@ -29568,8 +29582,8 @@
   },
   {
    "global": false,
-   "name": ".sec..rodata.name.15",
-   "section": ".rodata.name.15",
+   "name": ".sec..rodata.name.16",
+   "section": ".rodata.name.16",
    "value": 0
   },
   {
@@ -29580,14 +29594,14 @@
   },
   {
    "global": false,
-   "name": ".sec..rodata.names.8",
-   "section": ".rodata.names.8",
+   "name": ".sec..rodata.names.9",
+   "section": ".rodata.names.9",
    "value": 0
   },
   {
    "global": false,
-   "name": ".sec..rodata.none.7",
-   "section": ".rodata.none.7",
+   "name": ".sec..rodata.none.8",
+   "section": ".rodata.none.8",
    "value": 0
   },
   {
@@ -29610,8 +29624,8 @@
   },
   {
    "global": false,
-   "name": ".sec..rodata.order.6",
-   "section": ".rodata.order.6",
+   "name": ".sec..rodata.order.7",
+   "section": ".rodata.order.7",
    "value": 0
   },
   {
@@ -29688,8 +29702,8 @@
   },
   {
    "global": false,
-   "name": ".sec..rodata.reset.5",
-   "section": ".rodata.reset.5",
+   "name": ".sec..rodata.reset.6",
+   "section": ".rodata.reset.6",
    "value": 0
   },
   {
@@ -29916,8 +29930,8 @@
   },
   {
    "global": false,
-   "name": ".sec..rodata.toggle.14",
-   "section": ".rodata.toggle.14",
+   "name": ".sec..rodata.toggle.15",
+   "section": ".rodata.toggle.15",
    "value": 0
   },
   {
@@ -29940,14 +29954,14 @@
   },
   {
    "global": false,
-   "name": ".sec..rodata.voicing.3",
-   "section": ".rodata.voicing.3",
+   "name": ".sec..rodata.voicing.4",
+   "section": ".rodata.voicing.4",
    "value": 0
   },
   {
    "global": false,
-   "name": ".sec..rodata.white.13",
-   "section": ".rodata.white.13",
+   "name": ".sec..rodata.white.14",
+   "section": ".rodata.white.14",
    "value": 0
   },
   {
@@ -30086,6 +30100,12 @@
    "global": false,
    "name": ".sec..text.chord_display_key",
    "section": ".text.chord_display_key",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.chord_refresh_due",
+   "section": ".text.chord_refresh_due",
    "value": 0
   },
   {
@@ -31602,8 +31622,8 @@
   },
   {
    "global": false,
-   "name": "black.11",
-   "section": ".rodata.black.11",
+   "name": "black.12",
+   "section": ".rodata.black.12",
    "value": 0
   },
   {
@@ -31758,8 +31778,8 @@
   },
   {
    "global": false,
-   "name": "chord.4",
-   "section": ".rodata.chord.4",
+   "name": "chord.5",
+   "section": ".rodata.chord.5",
    "value": 0
   },
   {
@@ -31806,8 +31826,8 @@
   },
   {
    "global": false,
-   "name": "chord_poll",
-   "section": ".bss.chord_poll",
+   "name": "chord_refresh_due",
+   "section": ".text.chord_refresh_due",
    "value": 0
   },
   {
@@ -31902,8 +31922,8 @@
   },
   {
    "global": false,
-   "name": "control_x.9",
-   "section": ".rodata.control_x.9",
+   "name": "control_x.10",
+   "section": ".rodata.control_x.10",
    "value": 0
   },
   {
@@ -32340,8 +32360,8 @@
   },
   {
    "global": false,
-   "name": "gap.12",
-   "section": ".rodata.gap.12",
+   "name": "gap.13",
+   "section": ".rodata.gap.13",
    "value": 0
   },
   {
@@ -32544,14 +32564,20 @@
   },
   {
    "global": false,
-   "name": "labels.10",
-   "section": ".rodata.labels.10",
+   "name": "labels.11",
+   "section": ".rodata.labels.11",
    "value": 0
   },
   {
    "global": false,
    "name": "last",
    "section": ".bss.last",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "last.3",
+   "section": ".bss.last.3",
    "value": 0
   },
   {
@@ -32664,8 +32690,8 @@
   },
   {
    "global": false,
-   "name": "name.15",
-   "section": ".rodata.name.15",
+   "name": "name.16",
+   "section": ".rodata.name.16",
    "value": 0
   },
   {
@@ -32682,8 +32708,8 @@
   },
   {
    "global": false,
-   "name": "names.8",
-   "section": ".rodata.names.8",
+   "name": "names.9",
+   "section": ".rodata.names.9",
    "value": 0
   },
   {
@@ -32706,8 +32732,8 @@
   },
   {
    "global": false,
-   "name": "none.7",
-   "section": ".rodata.none.7",
+   "name": "none.8",
+   "section": ".rodata.none.8",
    "value": 0
   },
   {
@@ -32760,8 +32786,8 @@
   },
   {
    "global": false,
-   "name": "order.6",
-   "section": ".rodata.order.6",
+   "name": "order.7",
+   "section": ".rodata.order.7",
    "value": 0
   },
   {
@@ -33294,8 +33320,8 @@
   },
   {
    "global": false,
-   "name": "reset.5",
-   "section": ".rodata.reset.5",
+   "name": "reset.6",
+   "section": ".rodata.reset.6",
    "value": 0
   },
   {
@@ -36258,8 +36284,8 @@
   },
   {
    "global": false,
-   "name": "toggle.14",
-   "section": ".rodata.toggle.14",
+   "name": "toggle.15",
+   "section": ".rodata.toggle.15",
    "value": 0
   },
   {
@@ -36372,14 +36398,14 @@
   },
   {
    "global": false,
-   "name": "voicing.3",
-   "section": ".rodata.voicing.3",
+   "name": "voicing.4",
+   "section": ".rodata.voicing.4",
    "value": 0
   },
   {
    "global": false,
-   "name": "white.13",
-   "section": ".rodata.white.13",
+   "name": "white.14",
+   "section": ".rodata.white.14",
    "value": 0
   },
   {
@@ -36441,8 +36467,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "34422",
-  "isa_check": "d76eea1580178bcc0d77d4d377f8a7dfa135c4d8fc352528fcd35bd3f3a548ab",
+  "instructions_redecoded": "34420",
+  "isa_check": "deec8e3fe7115f28be95689986dac8ba412b7e2caf0515c010b58eaa886fd46c",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

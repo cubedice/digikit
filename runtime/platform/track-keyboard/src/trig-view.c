@@ -27,6 +27,7 @@ extern uint8_t tk_trig_stock_held(uint32_t);
 extern uint8_t tk_trig_stock_live_record(uint32_t);
 extern void tk_trig_stock_mark_edited(uint32_t, uint32_t);
 extern uintptr_t tk_fw_project(void);
+extern uint32_t dkrt_blocks(void);
 extern uint32_t tk_trig_pattern_editors(uint32_t project);
 extern uint32_t tk_trig_track_editor(uint32_t editors, uint32_t track);
 extern uint8_t tk_trig_keyboard_fold(uint32_t editor);
@@ -159,7 +160,7 @@ static bool click_modified;
 static uint8_t owned_clicks;
 static uint8_t keys_track = TK_TRACKS;
 static uint32_t keys_pitches;
-static uint8_t chord_track = TK_TRACKS, chord_page, chord_exit_key, chord_poll;
+static uint8_t chord_track = TK_TRACKS, chord_page, chord_exit_key;
 static uint32_t chord_frame;
 static uint8_t chord_cached_type = TK_BUILD_MAJ, chord_cached_key = UINT8_MAX;
 static uint16_t chord_scale;
@@ -944,6 +945,18 @@ void tk_trig_draw(uint8_t *view, uint8_t *bitmap)
     }
 }
 
+/* The UI loop speeds up with input and slows down at rest. Sample chord
+ * state by elapsed time (40 blocks at 1500 Hz), never by counting passes. */
+static bool chord_refresh_due(void)
+{
+    static uint32_t last;
+    uint32_t now = dkrt_blocks();
+    if (now - last < 40u)
+        return false;
+    last = now;
+    return true;
+}
+
 void tk_trig_refresh_keys(void)
 {
     if (tk_pattern_page_pending)
@@ -953,15 +966,14 @@ void tk_trig_refresh_keys(void)
         return;
     }
     if (tk_prog_view_is_open()) {
-        if ((++chord_poll & 7u) == 0)
+        if (chord_refresh_due())
             tk_prog_view_poll();
         else
             tk_prog_view_animate();
         return;
     }
     if (chord_track < TK_TRACKS) {
-        /* OLED updates need only a fraction of the audio task's tick rate. */
-        if ((++chord_poll & 7u) != 0)
+        if (!chord_refresh_due())
             return;
         uint8_t *view = tk_trig_visible(chord_track, chord_page);
         TkBuild build;
@@ -978,7 +990,7 @@ void tk_trig_refresh_keys(void)
         return;
     uint32_t pitches = keyboard_pitches(keys_track);
     bool renamed = false;
-    if (keys_chord && (++chord_poll & 7u) == 0) {
+    if (keys_chord && chord_refresh_due()) {
         char name[12];
         renamed = tk_prog_view_chord_name(name) != keys_chord_tag;
     }
