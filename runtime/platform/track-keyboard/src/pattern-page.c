@@ -10,6 +10,7 @@
 #include "../../ui/src/std_fn.h"
 #include "dk_fw_draw.h"
 #include "dk_fw_input.h"
+#include "dk_fw_project.h"
 #include "dk_fw_text.h"
 #include "dk_fw_window.h"
 
@@ -71,6 +72,15 @@ static uint8_t parameter_track(uint8_t **selector, bool split)
 uint8_t tk_pattern_page_track(void)
 {
     return parameter_track(NULL, false);
+}
+
+bool tk_pattern_page_keyboard(void)
+{
+    /* DTII 1.17 keeps KeyboardView on the stack even when KEYBOARD is off.
+     * Read the native mode, independent of the temporary STEP key hold. */
+    uintptr_t project = dk_fw_project_singleton();
+    uintptr_t settings = project ? read_u32((const uint8_t *)project + 0x40) : 0;
+    return settings && read_u32((const uint8_t *)settings + 0x38);
 }
 
 bool tk_pattern_page_selecting(void)

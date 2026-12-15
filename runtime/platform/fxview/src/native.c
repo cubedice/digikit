@@ -64,9 +64,10 @@ uint32_t fxv_key_filter(uint8_t *manager, uint8_t *event)
 
 void fxv_panel_led(uint8_t *manager, uint32_t logical, uint32_t layer, uint32_t value)
 {
-    if (logical >= 26 && logical < 50) {
+    /* KEYBOARD (2) belongs to the Split editor too. Phrase only uses TRIG and PAGE. */
+    if (logical == 2 || (logical >= 26 && logical < 50)) {
         int claim = tk_picker_led ? tk_picker_led(logical) : -1;
-        if (claim < 0 && phrase_led_claim)
+        if (claim < 0 && logical >= 26 && phrase_led_claim)
             claim = phrase_led_claim(logical);
         if (claim >= 0) {
             layer = 2;

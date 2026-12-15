@@ -795,70 +795,70 @@
   },
   {
    "addend": 0,
-   "offset": 314,
+   "offset": 310,
    "section": ".text.ip_panel_key_event",
    "symbol": "ip_panel_selected_track",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 338,
-   "section": ".text.ip_panel_key_event",
-   "symbol": "ip_panel_key_down",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 356,
-   "section": ".text.ip_panel_key_event",
-   "symbol": "ip_panel_key_down",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 368,
-   "section": ".text.ip_panel_key_event",
-   "symbol": "tk_panel_fold_key",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 422,
+   "offset": 342,
    "section": ".text.ip_panel_key_event",
    "symbol": "tk_capture_panel_press",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 476,
+   "offset": 394,
    "section": ".text.ip_panel_key_event",
    "symbol": "ip_panel_trig_held",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 520,
+   "offset": 414,
+   "section": ".text.ip_panel_key_event",
+   "symbol": "ip_panel_key_down",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 430,
+   "section": ".text.ip_panel_key_event",
+   "symbol": "ip_panel_key_down",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 442,
+   "section": ".text.ip_panel_key_event",
+   "symbol": "tk_panel_fold_key",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 502,
    "section": ".text.ip_panel_key_event",
    "symbol": "tk_panel_build_key",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 592,
+   "offset": 574,
    "section": ".text.ip_panel_key_event",
    "symbol": ".sec..bss.shared_step_keys",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 600,
+   "offset": 582,
    "section": ".text.ip_panel_key_event",
    "symbol": "tk_panel_off",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 618,
+   "offset": 600,
    "section": ".text.ip_panel_key_event",
    "symbol": ".sec..bss.shared_step_keys",
    "type": "cf.32"
@@ -979,10 +979,10 @@
   },
   {
    "align": 2,
-   "hex": "4fefffd048d77cfc286f0038266f00344a8c67000226282c000c700f0684ffffffe7b08465000216242c00102002e88872017a01e9adc2807009c0822c45244153804a80670000a44203420242064205420041f9000000004a8867124a8a670e2f042f4000304e90588f202f002c1239000000002e39000000002f0c13c3000000002f0b13c00000000013c50000000013c6000000003a4113c2000000004eb90000000023c700000000508f2600300d13c0000000004a8a671a41f9000000004a704a00670001882f042f0b4eb900000000508f2f0b4eb900000000588f20034cd77cfc4fef00304e75262b00982c2b00a04a8367262f034eb900000000588f4a006718487800124eb900000000588f4a806700ff343a7c000160182f064eb900000000588f4a00670001044a83660000a89bcd2f067c024eb900000000cc82588f2e0008020001660000a2487800104eb900000000588f4a8066000090487800174eb900000000588f4a80667e41f9000000004a8867742f072f044e90508f26007001b0836700ff564a83675e2403e08b1a041c075582c680b1834a8d6700feb2700141f9000000004a886700fea47201c2832f014878000148780064487800802f072f042f4000444e904fef0018202f002c6000fe7c2f034eb900000000588f4a006600fe626000ff484a8d6700fe58720bb28465044a86670a4205420042024206602241f9000000004a8867ec2f072f044e90508f7201b28064de558014001a041c07700142036000ff7842034202420642056000fe1a7810420042024206420542039dce95ca6000fe22203900000000220e41f900000000c2804a81670c2a0e4685ca8023c5000000004a886700fe622f044e90588f6000fe58",
+   "hex": "4fefffd048d77cfc286f0038266f00344a8c67000214262c000c700f0683ffffffe7b08365000204282c00102004e88872017a01e7adc2807009c0842c45244153804a80670000a44202420442064205420041f9000000004a8867124a8a670e2f032f4000304e90588f202f002c1239000000002e39000000002f0c13c2000000002f0b13c00000000013c50000000013c6000000003a4113c4000000004eb90000000023c700000000508f2400300d13c0000000004a8a671a41f9000000004a703a00670001762f032f0b4eb900000000508f2f0b4eb900000000588f20024cd77cfc4fef00304e75242b00982c2b00a04a8267262f024eb900000000588f4a006718487800124eb900000000588f4a806700ff343a7c000160162f064eb900000000588f4a00670000f24a8266569bcd2f064eb900000000588f2e00080400016754420242044206420542004a8d6700ff0041f9000000004a886700fef473822f014878000148780064487800802f072f032f4000444e904fef0018202f002c6000fece2f024eb900000000588f4a006600feb46098487800104eb900000000588f4a80669c487800174eb900000000588f4a80668c41f9000000004a88672a2f072f034e90508f24007001b0826700ff0c4a8267142802e08a1a031c075584c480b18270016000ff64720bb2836500ff5241f9000000004a886700ff462f072f034e90508f7201b2806400ff3655801a031c071800428260ca42024204420642056000fe2c7610420042024204420642059dce95ca6000fe34203900000000220e41f900000000c2804a81670c2a0e4685ca8023c5000000004a886700fe742f034e90588f6000fe6a",
    "kind": "text",
    "name": ".text.ip_panel_key_event",
-   "size": 638
+   "size": 620
   },
   {
    "align": 2,
@@ -1062,7 +1062,7 @@
    "size": 82
   }
  ],
- "source_sha256": "5fb9b88ea341eb5c13ccd5be94a4af83b67d9227123677b324421626bc44dfb4",
+ "source_sha256": "b4c2bdf4d618b847ca791c3c0f22c0e67c7482d270bdf410c6f457642b9c6145",
  "symbols": [
   {
    "global": false,
@@ -1483,8 +1483,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "1050",
-  "isa_check": "c7755f646d427d0fa50e0e4e264a19fa27742fb98ae7f8950a783e1223291125",
+  "instructions_redecoded": "1043",
+  "isa_check": "12f3ffe814a18666fd11bbf37426e9840c83a332fff57bf8696421b07746da34",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

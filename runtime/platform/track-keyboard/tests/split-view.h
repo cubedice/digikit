@@ -1,7 +1,20 @@
 /* The panel stack is mocked in trig-view.c. Use the real picker, UI poll and controls. */
+#include "../src/track-capture.h"
+
 static TkSplitConfig saved_split;
 static unsigned split_writes;
-static bool split_refuse;
+static bool split_refuse, native_keyboard;
+static uint32_t split_capture;
+
+bool tk_pattern_page_keyboard(void)
+{
+    return native_keyboard;
+}
+
+uint32_t tk_capture_midi_mode(void)
+{
+    return split_capture;
+}
 
 bool tk_split_settings(TkSplitConfig *config, bool write)
 {
@@ -45,9 +58,11 @@ static void test_split_view(void)
     track_down = pattern_down = false;
     split_shortcut();
     assert(tk_split_visible() && !tk_prog_view_is_open());
+    assert(tk_prog_view_led(LED_KEYBOARD) == 0x71);
     assert(!tk_split_view_key(view, 16, 1) && !tk_split_view_turn(view, 0, 4));
     tk_split_view_draw(bitmap, NULL);
-    assert(!strcmp(split_title, "SPLIT ON") && !strcmp(split_page, "1/2"));
+    assert(!strcmp(split_title, "SPLIT ON") && !strcmp(split_page, "ROWS >"));
+    assert(tk_prog_view_led(LED_PAGE) == 0x21 && tk_prog_view_led(LED_PAGE + 1) == 0x0a);
     assert(split_writes == 1 && saved_split.enabled);
     assert(!strcmp(labels[0][0], "UPPER") && !strcmp(labels[1][0], "T01"));
     assert(!strcmp(labels[0][4], "LOWER") && !strcmp(labels[1][4], "T16"));
@@ -64,8 +79,9 @@ static void test_split_view(void)
     assert(tk_prog_view_led(LED_TRIG) == 0x71 && tk_prog_view_led(LED_TRIG + 15) == 0x02);
     pattern_down = true;
     assert(!tk_prog_view_pad(5) && tk_prog_view_led(LED_TRIG) == -1);
+    assert(!tk_prog_view_pad(16) && tk_prog_view_led(LED_PAGE) == -1);
     pattern_down = false;
-    assert(!tk_prog_view_pad(16) && tk_prog_view_pad(15));
+    assert(!tk_prog_view_pad_key(16, true) && tk_prog_view_pad(15));
     assert(saved_split.row[0].track == 15 && saved_split.row[1].track == 0);
     assert(saved_split.row[0].mode == TK_ROW_CHRD && saved_split.row[1].mode == TK_ROW_BUILD);
     assert(!tk_prog_view_pad(15) && tk_prog_view_led(LED_TRIG) == -1);
@@ -89,13 +105,18 @@ static void test_split_view(void)
 
     split_key(KEY_RIGHT);
     tk_split_view_draw(bitmap, NULL);
-    assert(!strcmp(split_title, "SPLIT ON") && !strcmp(split_page, "2/2"));
+    assert(!strcmp(split_title, "SPLIT ON") && !strcmp(split_page, "< MIDI"));
+    assert(tk_prog_view_led(LED_PAGE) == 0x0a && tk_prog_view_led(LED_PAGE + 1) == 0x21);
+    assert(tk_prog_view_led(LED_PAGE + 2) == 0x02);
     assert(!strcmp(labels[1][0], "C4") && !strcmp(labels[1][1], "ON"));
     assert(!strcmp(labels[1][4], "BOTH"));
     split_turn(1, -64);
     assert(!saved_split.point && !tk_split_learn(65));
     split_key(FIRST_ENCODER_KEY);
     assert(tk_split_learning() && !tk_split_learn(0) && !tk_split_learn(128));
+    assert(tk_prog_view_pad(16) && !tk_split_learning() && tk_prog_view_led(LED_PAGE) == 0x21);
+    assert(tk_prog_view_pad(16) && tk_prog_view_led(LED_PAGE + 1) == 0x21);
+    split_key(FIRST_ENCODER_KEY);
     assert(tk_split_learn(61) && !tk_split_learn(67) && !saved_split.point);
     tk_trig_refresh_keys();
     assert(!tk_split_learning() && saved_split.point == 61);
@@ -128,6 +149,7 @@ static void test_split_view(void)
     split_key(KEY_YES);
     tk_split_view_draw(bitmap, NULL);
     assert(!strcmp(split_title, "SPLIT OFF"));
+    assert(tk_prog_view_led(LED_KEYBOARD) == -1);
     split_shortcut();
     assert(!panel_open && !saved_split.enabled && saved_split.row[1].track == 4);
     /* Re-entering after an explicit OFF restores the same rows, MIDI and recording options. */
@@ -143,4 +165,36 @@ static void test_split_view(void)
     assert(!memcmp(&configured, &saved_split, sizeof configured));
     split_key(KEY_NO);
     assert(!panel_open && saved_split.enabled);
+    assert(tk_prog_view_led(LED_PAGE) == -1 && !tk_prog_view_pad(16));
+    assert(tk_prog_view_led(LED_KEYBOARD) == -1);
+    /* NO keeps the split ready for the next stock KB press. */
+    assert(!tk_prog_view_pad(17) && saved_split.enabled);
+    native_keyboard = true;
+    split_capture = TK_CAPTURE_STEP;
+    assert(!tk_prog_view_pad(17) && saved_split.enabled);
+    split_capture = TK_CAPTURE_OFF;
+    assert(!tk_prog_view_pad_key(17, true) && saved_split.enabled);
+    assert(tk_prog_view_pad(17) && !saved_split.enabled);
+    assert(!tk_prog_view_pad(17)); /* a second press is stock */
+
+    /* KB closes the editor, including any unfinished assignment or MIDI learn.
+     * Only pass the press to stock if it still needs to turn KEYBOARD on. */
+    split_shortcut();
+    split_key(FIRST_ENCODER_KEY);
+    assert(tk_prog_view_pad(17) && !panel_open && !saved_split.enabled);
+    native_keyboard = false;
+    split_shortcut();
+    assert(!memcmp(&configured, &saved_split, sizeof configured));
+    split_key(KEY_RIGHT);
+    split_key(FIRST_ENCODER_KEY);
+    assert(tk_split_learning());
+    split_refuse = true;
+    last_toast[0] = 0;
+    assert(tk_prog_view_pad(17) && saved_split.enabled && tk_split_visible());
+    assert(!strcmp(last_toast, "SPLIT UNAVAILABLE"));
+    split_refuse = false;
+    assert(!tk_prog_view_pad(17) && !panel_open && !saved_split.enabled);
+    assert(!tk_split_learning() && tk_prog_view_led(LED_KEYBOARD) == -1);
+    configured.enabled = 0;
+    assert(!memcmp(&configured, &saved_split, sizeof configured));
 }

@@ -273,20 +273,29 @@ For a sequenced arrangement use the shared progression below.
 ### Play and record two tracks with Split
 
 From a parameter page, hold **TRK**, press **KEYBOARD** and release **TRK**.
-Split turns on for this pattern and both rows are ready to play. Press
-**NO** to close the editor and keep playing Split in the ordinary KEYBOARD
-view. **YES** switches Split off or back on. Opening Split again enables
-the saved rows, even if another track is selected. **PTN + KEYBOARD**
-still opens CHORDS.
+The KEYBOARD button lights up and both rows are ready to play.
+
+- Press **KEYBOARD** once to leave Split and play the selected track across
+  the whole keyboard. Press it again to leave keyboard mode.
+- Press **NO** to close the editor and keep Split enabled. If the KEYBOARD
+  light is off, press **KEYBOARD** to play the two rows. While playing those
+  rows, **KEYBOARD** returns to the single-track keyboard.
+- **YES** switches Split off or back on without leaving the editor.
+  **TRK + KEYBOARD** reopens Split with this pattern's saved assignments,
+  even if another track is selected. **PTN + KEYBOARD** still opens CHORDS.
 
 The upper row (TRIG 1–8) lights white and the lower row (TRIG 9–16)
 lights blue. Held pads turn red in both the editor and KEYBOARD view.
+
+Press **PAGE** to switch between **ROWS** and **MIDI**. The arrow beside
+the page name shows which arrow key takes you to the other page. The
+first two page lights indicate which page is open.
 
 On a new pattern, open Split from T01. Hold **TRIG 10** for
 D minor on T01. Play **TRIG 1, 2, 3** for D, F and A an octave higher on
 T02. Change the upper MODE to KEY to play C, D and E instead.
 
-| Page 1 | Track | Mode | Panel octave | Velocity |
+| ROWS | Track | Mode | Panel octave | Velocity |
 | --- | --- | --- | --- | --- |
 | Upper, TRIG 1–8 | A | B | C | D |
 | Lower, TRIG 9–16 | E | F | G | H |
@@ -307,7 +316,7 @@ pads). OCT shifts the track’s keyboard octave by up to three octaves.
 | MEM | Track memories 1–4 on the tonic, then the same four an octave up |
 | DRUM | Eight adjacent pitches starting at MIDI 36 before the octave shift |
 
-Press **RIGHT** or **LEFT** for page 2.
+Press **RIGHT** from ROWS for **MIDI**, or **LEFT** to return to ROWS.
 
 - **A, MIDI** sets the first note of the upper part. Press A and play a key
   to learn it silently. OFF leaves external MIDI on its ordinary routes.

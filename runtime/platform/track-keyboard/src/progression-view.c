@@ -609,7 +609,7 @@ bool tk_prog_view_pad_key(uint8_t index, bool func)
         return true;
     uint8_t track = tk_prog_view_track();
     if (track >= TK_TRACKS)
-        return false;
+        return index == 17 && tk_split_keyboard();
     if (index <= 17) {
         reveal_editor();
         stop_preview();

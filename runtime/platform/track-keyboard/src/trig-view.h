@@ -35,6 +35,7 @@ enum {
     KEY_LEFT = 13,
     KEY_DOWN = 14,
     KEY_RIGHT = 15,
+    LED_KEYBOARD = 2,
     LED_TRIG = 26,
     LED_PAGE = 42,
     FIRST_ENCODER_KEY = 41,

@@ -318,19 +318,40 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       // T02 is a MIDI chord track. Put T01, a stock sample track, on the
       // upper row. The shortcut leaves the stock keyboard and track alone.
       const rows = Buffer.concat([Buffer.alloc(8, 0x71), Buffer.alloc(8, 0x31)]);
+      const panelLeds = async () => Buffer.from((await session.leds()).leds, 'hex');
       const splitLights = () =>
         pollEmulated(
           session,
-          async () => Buffer.from((await session.leds()).leds, 'hex').subarray(25, 41),
-          (pads) => pads.equals(rows),
-          { emulatedMs: 2000, message: 'Split has steady white upper pads and blue lower pads' },
+          panelLeds,
+          (leds) => leds[1] === 0x71 && leds.subarray(25, 41).equals(rows),
+          { emulatedMs: 2000, message: 'Split lights KEYBOARD, white upper pads and blue lower pads' },
+        );
+      const regularKeyboard = (on: boolean) =>
+        pollEmulated(
+          session,
+          async () => ({ active: await cf(keyboardMode), leds: await panelLeds(), views: await stack() }),
+          ({ active, leds, views }) =>
+            Boolean(active) === on && leds[1] === (on ? 0x71 : 0x01) && !leds.subarray(25, 41).equals(rows) &&
+            !views.some((v) => v.opaque),
+          { emulatedMs: 2000, message: on ? 'plain KB returns to the single-track keyboard' : 'stock KB switches off' },
         );
       await open('TRK');
       await splitLights();
       expect(await cf(keyboardMode), 'opening Split leaves native KEYBOARD off').toBe(0);
       await chord('TRIG 10', [62, 65, 69], 'Split plays D minor immediately without YES', async () => {
         await light(10, 0x11);
+        await tap('KEYBOARD');
+        await regularKeyboard(true);
       });
+      await chord('TRIG 10', [69, 72, 76], 'the same pad now plays A minor on the selected BUILD track');
+      await chord('TRIG 1', [60, 64, 67], 'the upper row plays the BUILD root even in a stock keyboard gap');
+      await open('TRK');
+      await splitLights();
+      await tap('KEYBOARD'); // Already in native KEYBOARD when Split opened.
+      await regularKeyboard(true);
+      await tap('KEYBOARD');
+      await regularKeyboard(false);
+      await open('TRK');
       await splitLights();
       await tap('PUSH A');
       await light(3, 0x71);
@@ -343,15 +364,37 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await tap('TRIG 2');
       await hold('TRK', 'TRIG 2');
       await splitLights();
-      await snapshot('split-rows');
+      const splitPage = (page: 0 | 1) =>
+        pollEmulated(
+          session,
+          panelLeds,
+          (leds) => leds[1] === 0x71 && leds[41 + page] === 0x21 && leds[42 - page] === 0x0a,
+          { emulatedMs: 2000, message: 'Split keeps KEYBOARD lit and indicates page ' + (page + 1) },
+        );
+      const caption = (frame: Buffer) => region(frame, 94, 0, 34, 10);
+      await splitPage(0);
+      const rowCaption = caption(await snapshot('split-rows'));
+      await tap('PAGE');
+      await splitPage(1);
+      const midiCaption = caption(await snapshot('split-midi-page'));
+      expect(midiCaption, 'PAGE changes the Split header').not.toBe(rowCaption);
+      await tap('LEFT');
+      await splitPage(0);
+      expect(caption(await snapshot('split-rows-left'))).toBe(rowCaption);
+      await tap('PAGE');
+      await splitPage(1);
+      await tap('PAGE');
+      await splitPage(0);
       await tap('RIGHT');
+      await splitPage(1);
       await tap('PUSH A');
       await outgoing();
       await root(70, true);
       await root(70, false);
-      await snapshot('split-midi');
+      expect(caption(await snapshot('split-midi'))).toBe(midiCaption);
       expect(await outgoing(), 'MIDI learn consumes the note').toEqual([]);
       await splitShortcut();
+      await regularKeyboard(false);
       expect(await cf(keyboardMode), 'toggling Split leaves native KEYBOARD off').toBe(0);
       const lead = async (down: boolean) =>
         pollEmulated(
@@ -391,9 +434,18 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       } finally {
         await tap('KEYBOARD');
       }
+      await regularKeyboard(true);
+      await tap('KEYBOARD');
+      await regularKeyboard(false);
       await open('TRK');
+      await splitLights();
+      await tap('PUSH A');
+      await light(2, 0x02);
+      await light(1, 0x71); // Upper row still assigned to T01.
+      await tap('NO');
       await tap('YES'); // Split off, preserving both row assignments.
       await tap('NO');
+      await regularKeyboard(false);
       const settings = async () => {
         const pattern = await cf(sym('pattern_slots'));
         expect(pattern, 'A01 has a saved track keyboard attachment').toBeGreaterThan(0);

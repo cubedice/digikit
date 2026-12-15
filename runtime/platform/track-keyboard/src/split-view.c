@@ -1,6 +1,7 @@
 #include "split-view.h"
 #include "pattern-page.h"
 #include "performance-view.h"
+#include "track-capture.h"
 #include "track-memory.h"
 #include "track-service.h"
 #include "trig-view.h"
@@ -70,10 +71,37 @@ void tk_split_notice(const char *message)
     dk_fw_window_toast(dk_fw_window_ui_states(), "%s", message);
 }
 
-static void save(TkSplitConfig *c)
+static bool save(TkSplitConfig *c)
 {
-    if (!tk_split_settings(c, true))
-        tk_split_notice("SPLIT UNAVAILABLE");
+    if (tk_split_settings(c, true))
+        return true;
+    tk_split_notice("SPLIT UNAVAILABLE");
+    return false;
+}
+
+/* Plain KEYBOARD hands Split back to the selected track. Only consume the
+ * gesture when stock would toggle an already active keyboard off. */
+bool tk_split_keyboard(void)
+{
+    bool editor = tk_split_visible();
+    TkSplitConfig c;
+    if (!tk_split_settings(&c, false) || (!editor && !c.enabled))
+        return false;
+    bool native = tk_pattern_page_keyboard();
+    if (!editor &&
+        (!native || tk_chord_view_track() < TK_TRACKS || tk_pattern_page_track() >= TK_TRACKS))
+        return false;
+    uint32_t mode = tk_capture_midi_mode();
+    if (mode == TK_CAPTURE_STEP || mode == TK_CAPTURE_HELD)
+        return false;
+    if (c.enabled) {
+        c.enabled = 0;
+        if (!save(&c))
+            return true;
+    }
+    /* Held notes still own their releases, including recorded lengths. */
+    tk_split_view_close();
+    return native;
 }
 
 bool tk_split_learning(void)
@@ -111,8 +139,21 @@ static void assign(TkSplitConfig *c, unsigned row, uint8_t track)
     c->row[row].track = track;
 }
 
+static void change_page(uint8_t *view)
+{
+    cancel();
+    split.midi = !split.midi;
+    dk_fw_view_invalidate(view);
+}
+
 bool tk_split_view_pad(uint8_t index)
 {
+    /* PAGE arrives with the TRIG events, before the stock sequencer. */
+    if (index == 16 && tk_split_visible() && !tk_pattern_page_selecting()) {
+        if (!split.exiting)
+            change_page(tk_pattern_page_visible());
+        return true;
+    }
     if (!split.assign || index >= TK_TRACKS || !tk_split_visible() || tk_pattern_page_selecting())
         return false;
     TkSplitConfig c;
@@ -127,6 +168,15 @@ bool tk_split_view_pad(uint8_t index)
 
 int tk_split_view_led(uint32_t logical)
 {
+    if (logical == LED_KEYBOARD) {
+        TkSplitConfig c;
+        return tk_split_visible() && tk_split_settings(&c, false) && c.enabled ? 0x71 : -1;
+    }
+    if (logical >= LED_PAGE && logical < LED_PAGE + TK_STEPS / 16u && tk_split_visible() &&
+        !tk_pattern_page_selecting()) {
+        unsigned page = logical - LED_PAGE;
+        return page == (unsigned)split.midi ? 0x21 : page < 2 ? 0x0a : 0x02;
+    }
     unsigned index = logical - LED_TRIG;
     if (!split.assign || index >= TK_TRACKS || !tk_split_visible() || tk_pattern_page_selecting())
         return -1;
@@ -145,14 +195,16 @@ bool tk_split_view_key(uint8_t *view, uint32_t key, uint32_t flags)
     }
     if (!(flags & 1u) || (flags & (2u | 8u)) || split.exiting)
         return true;
+    if (key == KEY_LEFT || key == KEY_RIGHT) {
+        change_page(view);
+        return true;
+    }
     uint8_t picking = split.assign;
     bool learning = split.learn != 0;
     cancel();
     TkSplitConfig c;
     if (key == KEY_NO)
         split.exiting = !picking && !learning;
-    else if (key == KEY_LEFT || key == KEY_RIGHT)
-        split.midi = !split.midi;
     else if (key == KEY_YES && tk_split_settings(&c, false)) {
         c.enabled ^= 1u;
         save(&c);
@@ -237,7 +289,7 @@ void tk_split_view_draw(uint8_t *b, uint8_t *font)
         return;
     }
     dk_fw_text_draw_box(b, font, 64, 57, 1, 0, 0, "SPLIT %s", c.enabled ? "ON" : "OFF");
-    dk_fw_text_draw_box(b, font, 126, 57, 2, 0, 0, "%d/2", split.midi ? 2 : 1);
+    dk_fw_text_draw_box(b, font, 126, 57, 2, 0, 0, "%s", split.midi ? "< MIDI" : "ROWS >");
     if (split.midi) {
         char note[5];
         *tk_trig_pitch_name(note, c.point) = 0;

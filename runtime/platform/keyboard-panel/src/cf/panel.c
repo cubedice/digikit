@@ -336,14 +336,15 @@ uint32_t ip_panel_key_event(uint8_t *view, uint8_t *event)
             uint32_t track = ip_panel_selected_track(manager);
             /* Native TRK and PTN chords use physical holds rather than the
              * FUNC modifier bit. Leave those gestures to KeyboardView. */
-            uint32_t folded = !(flags & 2u) && !ip_panel_key_down(0x10) &&
-                                      !ip_panel_key_down(0x17) && IP_HAVE(tk_panel_fold_key)
-                                  ? tk_panel_fold_key(key, track)
-                                  : 0;
+            int plain = !(flags & 2u) && !ip_panel_key_down(0x10) && !ip_panel_key_down(0x17);
+            uint32_t folded =
+                plain && IP_HAVE(tk_panel_fold_key) ? tk_panel_fold_key(key, track) : 0;
             if (folded == 1)
                 return 1;
             uint32_t mapped = folded;
-            if (!mapped && step_entry && key < 12u && !(flags & 2u) && IP_HAVE(tk_panel_build_key))
+            /* Resolve BUILD roots before stock skips gaps in the chromatic
+             * layout, both during step entry and on return from Split. */
+            if (!mapped && plain && key < 12u && IP_HAVE(tk_panel_build_key))
                 mapped = tk_panel_build_key(key, track);
             if (mapped > 1)
                 root = (PanelRoot){1, (uint8_t)key, (uint8_t)track, (uint8_t)((mapped & 0xffu) - 2),

@@ -13,6 +13,7 @@ void tk_split_view_open(uint8_t *view);
 void tk_split_view_close(void);
 bool tk_split_visible(void);
 void tk_split_view_poll(void);
+bool tk_split_keyboard(void);
 bool tk_split_view_pad(uint8_t index);
 int tk_split_view_led(uint32_t logical);
 bool tk_split_view_key(uint8_t *view, uint32_t key, uint32_t flags);

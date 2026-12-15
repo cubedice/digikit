@@ -18,7 +18,7 @@ static inline bool tk_prog_view_pad(uint8_t index)
 {
     return tk_prog_view_pad_key(index, false);
 }
-/* The light of a TRIG or PAGE key, or -1 where the page gives none. */
+/* The light of a TRIG, PAGE or KEYBOARD key, or -1 where the page gives none. */
 int tk_prog_view_led(uint32_t logical);
 /* LEARN, REC or NET takes the notes played to this track. Only ordinary REC
  * needs the caller to sound each note. NET auditions the whole chord itself. */

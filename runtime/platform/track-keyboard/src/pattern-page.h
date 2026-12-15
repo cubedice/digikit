@@ -14,6 +14,7 @@ void tk_pattern_page_open(void);
 uint8_t *tk_pattern_page_visible(void);
 void tk_pattern_page_close(void);
 uint8_t tk_pattern_page_track(void);
+bool tk_pattern_page_keyboard(void);
 bool tk_pattern_page_selecting(void);
 
 #endif
