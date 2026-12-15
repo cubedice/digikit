@@ -56,6 +56,7 @@ uint8_t tk_trig_focus_active(uint8_t *tracker, uint32_t encoder);
 
 /* The shown view of this track's TRIG page, or NULL. */
 uint8_t *tk_trig_visible(uint8_t track, uint32_t page);
+int tk_trig_step_context(const uint8_t *view);
 
 extern const char *const tk_trig_orders[];           /* By TK_ORDER_PLAY to TK_ORDER_PATTERN. */
 extern const char *const tk_trig_chord_types[];      /* By TK_BUILD_AUTO to TK_BUILD_SUS. */
@@ -64,6 +65,7 @@ extern const char *const tk_trig_chord_extensions[]; /* By TK_BUILD_TRI to TK_BU
 char *tk_trig_pitch_class_name(char *out, unsigned pc);
 char *tk_trig_pitch_name(char *out, uint8_t pitch);
 char *tk_trig_chord_name(char name[12], TkBuild build, uint8_t root, const TkRecipe *voiced);
+void tk_trig_compact_name(char out[5], uint8_t root, const TkChordMemory *m);
 
 /* One octave of keys from `left` with its lowest row at `bottom`, the stock switch of
  * the cell at `x`, `y` (false when the view cannot draw one), and a builder chord's
@@ -71,6 +73,7 @@ char *tk_trig_chord_name(char name[12], TkBuild build, uint8_t root, const TkRec
 void tk_trig_draw_octave(uint8_t *bitmap, int left, int bottom, bool narrow, uint16_t sounding,
                          uint16_t held);
 bool tk_trig_draw_switch(uint8_t *view, uint8_t *bitmap, unsigned encoder, int x, int y, bool on);
+bool tk_trig_draw_dial(uint8_t *view, uint8_t *bitmap, unsigned encoder, int value, int high);
 void tk_trig_draw_inversion(uint8_t *bitmap, uint8_t *font, int x, int y, int inversion);
 
 /* One step of a stepped setting for four counts of its encoder. A turn of another

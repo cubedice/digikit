@@ -513,6 +513,14 @@ static uint8_t input(const TkState *s, const TkKey *root, bool live, bool direct
     return 0;
 }
 
+/* Resolve the same unexpanded voicing for the rhythm editor and its player.
+ * The traversal candidates may already include several extra octaves. */
+uint8_t tk_pattern_pitches(const TkState *s, TkPitch notes[TK_NOTES])
+{
+    bool live = live_input(s);
+    return input(s, chord_root(s, live), live, false, notes);
+}
+
 static uint8_t duration_count(const TkState *s)
 {
     if (s->performance.pattern) {
@@ -1292,9 +1300,8 @@ static void pattern_onset(TkState *s, bool skipped)
             tk_retire_arp(s);
             return;
         }
-        bool live = live_input(s);
         TkPitch notes[TK_NOTES];
-        uint8_t n = input(s, chord_root(s, live), live, false, notes);
+        uint8_t n = tk_pattern_pitches(s, notes);
         int offset = (step / 16) * (s->params.octaves < 0 ? -12 : 12);
         uint8_t limit = s->params.voices;
         if (bloom) {

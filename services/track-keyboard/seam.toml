@@ -8,7 +8,7 @@
 # firmware runs stock: no ARP or KEYS page, no track keyboard, the stock step edits, MIDI routes and sequencer records.
 # Changing the order or the count changes the layout: bump `version`.
 # Match the shared CpPreset Sound and track-keyboard layout.
-version = 27
+version = 28
 
 [output]
 service_file = "services/track-keyboard.dks"
@@ -81,7 +81,7 @@ entries = [
     ["tk_trig_pitch_display", "zero"],
     ["tk_trig_voice_group", "zero"],
     ["tk_trig_open_notes", "zero"],
-    ["tk_trig_open_pool", "zero"],
+    ["tk_trig_pool", "zero"],
     ["tk_trig_progression_read", "zero"],
     ["tk_trig_progression_write", "zero"],
     ["tk_trig_progression_memory", "zero"],
@@ -121,6 +121,7 @@ entries = [
     ["tk_split_advance", "rts"],
     ["tk_trig_learn_read", "minus1"],
     ["tk_trig_learn_finish", "rts"],
+    ["tk_trig_pitches", "zero"],
 ]
 
 # The image table `tk_image` of core/track-keyboard (its [[info]]): what the service takes from the image. The service copies it at
@@ -162,7 +163,7 @@ functions = [
     "tk_set_build", "tk_set_memory", "tk_revoice_build", "tk_revoice_progression", "tk_window_memory", "tk_revoice_window", "tk_init", "tk_set_backend", "tk_set_copies", "tk_configure",
     "tk_arp_traversal", "tk_press", "tk_press_gesture", "tk_release", "tk_pedal", "tk_clear_source", "tk_panic",
     "tk_mute_output", "tk_retire_arp", "tk_manual_retrig_voice", "tk_retrig_live", "tk_seed", "tk_stop_seed",
-    "tk_stop_transport", "tk_pattern_boundary", "tk_valid_tempo", "tk_tick", "tk_press_tone",
+    "tk_stop_transport", "tk_pattern_boundary", "tk_valid_tempo", "tk_tick", "tk_press_tone", "tk_pattern_pitches",
     "tk_perform_pad", "tk_perform_led", "tk_perform_close",
     "tk_follow_chord", "tk_variant", "tk_split_note",
 ]

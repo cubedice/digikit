@@ -1976,6 +1976,22 @@ static uint16_t sounding_classes(const TkNoteEvent *note)
     return classes;
 }
 
+static const TkState *sounding_state(uint8_t track)
+{
+    if (!tk_trig_ready(track))
+        return NULL;
+    const TkTrack *t = &tracks[track];
+    return t->live_has_priority ? &t->live : &t->sequence;
+}
+
+/* Expose notes, not pointers into the running player's state. An absent
+ * service and an empty chord both have the same result at the seam. */
+uint8_t tk_trig_pitches(uint8_t track, TkPitch notes[TK_NOTES])
+{
+    const TkState *s = sounding_state(track);
+    return s && s->key_count ? tk_pattern_pitches(s, notes) : 0;
+}
+
 uint16_t tk_trig_pitch_display(uint8_t track, uint16_t *held)
 {
     *held = 0;
@@ -1999,14 +2015,11 @@ uint16_t tk_trig_pitch_display(uint8_t track, uint16_t *held)
 
 int tk_trig_arp_pitch(uint8_t track, uint32_t *token)
 {
-    if (!tk_trig_ready(track))
-        return -1;
-    const TkTrack *t = &tracks[track];
-    const TkState *state = t->live_has_priority ? &t->live : &t->sequence;
-    if (!state->arp_voice.sent)
+    const TkState *state = sounding_state(track);
+    if (!state || !state->arp_voice.sent)
         return -1;
     *token = state->arp_voice.note.token;
-    if (state == &t->sequence)
+    if (state == &tracks[track].sequence)
         *token ^= sequence_token_bit;
     return state->arp_voice.note.pitch;
 }
@@ -2424,6 +2437,10 @@ bool tk_trig_build_write(uint8_t track, const TkBuild *build)
     if (!pattern)
         return false;
     bool live = plays_edit();
+    /* TYPE under a key shares the panel latch. Keep the underlying AUTO
+     * rule in the saved shape, including when a MIDI override is held. */
+    if (live && !config.selected_memory && config.build.key && build->key == config.build.key)
+        tracks[track].latched_type = build->type;
     if (live && (!config.build.key != !build->key))
         tracks[track].modifier_count = 0;
     /* KEY belongs to the track. Changing it under a recalled slot must

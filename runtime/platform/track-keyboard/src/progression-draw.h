@@ -12,12 +12,12 @@ enum { TK_FOLD_FRAMES = 8 };
 /* The page. progression-view.c holds the one there is, and it alone changes it. */
 typedef struct {
     uint8_t track, page, step, memory, fill;
-    uint8_t held; /* Keys down while LEARN or REC takes notes. */
+    uint8_t held; /* Keys down while KEYS or REC takes notes. */
     bool learning, dirty, saved, recording, gesture, list;
     uint32_t gesture_time;
     int16_t playhead;
     TkChordEdit chord;
-    /* NET takes over the pads only after E is pressed. HOME stays put across moves. */
+    /* MAP takes over the pads only after E is pressed. HOME stays put across moves. */
     uint8_t input, move, focus, fold; /* Fold is 1..TK_FOLD_FRAMES, zero at rest. */
     bool alternate;
     TkNetConfig net;
@@ -58,7 +58,7 @@ static inline TkPatternChord tk_prog_target(const TkProgPage *page, unsigned ind
                             .voicing = page->pads.other};
 }
 
-/* The page owns the note keys in these modes. NET takes each note as a root. */
+/* The page owns the note keys in these modes. MAP takes each note as a root. */
 static inline bool tk_prog_input(const TkProgPage *page)
 {
     return page->learning || page->recording || page->input == PROG_NET;

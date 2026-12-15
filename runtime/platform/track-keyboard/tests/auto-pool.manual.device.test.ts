@@ -71,7 +71,7 @@ describeOn('dt2', 'automatic stock audio helper pool', () => {
     await tap('SRC');
     for (let page = 0; page < 4; page++) await tap('PAGE TRIG');
     await turn(1, 12); // POLY
-    await turn(2, 4); // MAJ, generated from one pressed key.
+    await turn(8, 4); // CHRD MAJ, generated from one pressed key.
     await tap('KEYBOARD');
 
     const state = async () => ({

@@ -5,6 +5,21 @@ static TkSplitConfig saved_split;
 static unsigned split_writes;
 static bool split_refuse, native_keyboard;
 static uint32_t split_capture;
+static TkSplitPreview panel_pads;
+static bool split_redraw;
+
+bool tk_split_preview_changed(void)
+{
+    bool changed = split_redraw;
+    split_redraw = false;
+    return changed;
+}
+
+void tk_split_preview(const TkSplitConfig *config, TkSplitPreview *preview)
+{
+    assert(tk_split_valid(config));
+    *preview = panel_pads;
+}
 
 bool tk_pattern_page_keyboard(void)
 {
@@ -61,13 +76,42 @@ static void test_split_view(void)
     assert(tk_prog_view_led(LED_KEYBOARD) == 0x71);
     assert(!tk_split_view_key(view, 16, 1) && !tk_split_view_turn(view, 0, 4));
     tk_split_view_draw(bitmap, NULL);
-    assert(!strcmp(split_title, "SPLIT ON") && !strcmp(split_page, "ROWS >"));
+    assert(!strcmp(split_title, "SPLIT") && !strcmp(split_page, "MIDI >"));
     assert(tk_prog_view_led(LED_PAGE) == 0x21 && tk_prog_view_led(LED_PAGE + 1) == 0x0a);
     assert(split_writes == 1 && saved_split.enabled);
-    assert(!strcmp(labels[0][0], "UPPER") && !strcmp(labels[1][0], "T01"));
-    assert(!strcmp(labels[0][4], "LOWER") && !strcmp(labels[1][4], "T16"));
-    assert(!strcmp(labels[1][1], "CHRD") && !strcmp(labels[1][5], "BUILD"));
+    assert(!strcmp(labels[1][0], "T01") && !strcmp(labels[1][4], "T16"));
+    assert(!strcmp(labels[1][1], "TONES") && !strcmp(labels[1][5], "BUILD"));
     assert(!strcmp(labels[1][3], "INH") && !strcmp(labels[1][7], "INH"));
+    assert(!strcmp(labels[1][2], "+1") && !strcmp(labels[1][6], "0"));
+    /* Both rows are physical, not chromatic. Dm7 followed on T01 plays
+     * individual notes an octave higher, with a new register at TRIG 5. */
+    const uint8_t notes[] = {74, 77, 81, 84, 86, 89, 93, 96};
+    for (unsigned i = 0; i < 8; ++i)
+        panel_pads.key[i].pitch = notes[i];
+    panel_pads.key[8] = (TkSplitKey){60, {3, {0, 4, 7}}};
+    panel_pads.key[9] = (TkSplitKey){62, {4, {0, 3, 7, 10}}};
+    panel_pads.key[10] = (TkSplitKey){63, {4, {0, 4, 7, 11}}};
+    panel_pads.key[11] = (TkSplitKey){60, {2, {0, 7}}};
+    panel_pads.key[12] = (TkSplitKey){71, {4, {0, 3, 6, 10}}};
+    panel_pads.key[15].pitch = TK_SPLIT_EMPTY;
+    panel_pads.chord = panel_pads.key[9];
+    panel_pads.held = (1u << 9) | (1u << 1);
+    panel_pads.linked = (1u << 9);
+    split_redraw = true;
+    unsigned refresh = invalidations;
+    tk_trig_refresh_keys();
+    tk_trig_refresh_keys();
+    assert(invalidations == refresh + 1);
+    tk_split_view_draw(bitmap, NULL);
+    assert(!strcmp(split_title, "SPLIT  Dm7"));
+    assert(!strcmp(split_keys[1], "F") && !strcmp(split_keys[9], "Dm7"));
+    assert(!strcmp(split_keys[10], "D#") && !strcmp(split_suffix[10], "M7"));
+    assert(!strcmp(split_keys[11], "C*") && !split_suffix[11][0]);
+    assert(!strcmp(split_keys[12], "Bh7") && !split_suffix[12][0]);
+    assert(!strcmp(split_keys[15], "-"));
+    assert(split_held == panel_pads.held && split_linked == panel_pads.linked);
+    assert(split_octaves == (1u << 4));
+    panel_pads = (TkSplitPreview){0};
     assert(tk_split_view_key(view, KEY_YES, 3) && tk_split_view_key(view, KEY_YES, 9));
     assert(split_writes == 1 && saved_split.enabled);
     selected_track = 6;
@@ -102,13 +146,19 @@ static void test_split_view(void)
     assert(saved_split.row[0].mode == TK_ROW_CHRM && saved_split.row[1].mode == TK_ROW_DRUM);
     assert(saved_split.row[0].octave == 3 && saved_split.row[1].octave == -3);
     assert(saved_split.row[0].velocity == 57 && saved_split.row[1].velocity == 127);
+    tk_split_view_draw(bitmap, NULL);
+    assert(!strcmp(split_title, "LOWER VELOCITY"));
+    blocks += 1200;
+    tk_trig_refresh_keys();
+    tk_split_view_draw(bitmap, NULL);
+    assert(!strcmp(split_title, "SPLIT"));
 
     split_key(KEY_RIGHT);
     tk_split_view_draw(bitmap, NULL);
-    assert(!strcmp(split_title, "SPLIT ON") && !strcmp(split_page, "< MIDI"));
+    assert(!strcmp(split_title, "SPLIT ON") && !strcmp(split_page, "< ROWS"));
     assert(tk_prog_view_led(LED_PAGE) == 0x0a && tk_prog_view_led(LED_PAGE + 1) == 0x21);
     assert(tk_prog_view_led(LED_PAGE + 2) == 0x02);
-    assert(!strcmp(labels[1][0], "C4") && !strcmp(labels[1][1], "ON"));
+    assert(saved_split.point == 60 && !strcmp(labels[1][0], "C5") && !strcmp(labels[1][1], "ON"));
     assert(!strcmp(labels[1][4], "BOTH"));
     split_turn(1, -64);
     assert(!saved_split.point && !tk_split_learn(65));

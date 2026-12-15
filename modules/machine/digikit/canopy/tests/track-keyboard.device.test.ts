@@ -697,8 +697,8 @@ describeOn('dt2', 'CANOPY shared track keyboard', () => {
     await turn(5, 4);
     await tap(1); // TRIG 4, KEYS
     await turn(1, -12);
-    await turn(2, 20);
-    await turn(2, 20);
+    await turn(8, 20);
+    await turn(8, 24); // CHRD from PLAY to MIN7, eleven choices.
     await turn(3, 8);
     await tap('SRC');
     for (let page = 0; page < 3; ++page) await tap(1);

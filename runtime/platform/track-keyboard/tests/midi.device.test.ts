@@ -165,11 +165,11 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
 
       for (let page = 0; page < 4; ++page) await tap('PAGE TRIG');
       await turn(1, 12); // POLY on.
-      for (let move = 0; move < 3; ++move) await turn(2, 30); // CHRD to its last value, SCALE.
-      await turn(2, -16); // SCALE → TONE → ROOT → PROG → BUILD.
-      await tap('PUSH B');
-      await turn(4, 4); // KEY OFF → C major.
-      await turn(2, 8); // EXT triad → 6 → 7.
+      for (let move = 0; move < 3; ++move) await turn(8, 30); // CHRD to its last value, SCALE.
+      await turn(8, -20); // SCALE → TONE → ROOT → PROG → USER → BUILD.
+      await tap('PUSH H');
+      await turn(1, 4); // KEY OFF → C major.
+      await turn(3, 8); // EXT triad → 6 → 7.
 
       const outgoing = async () => {
         const { hex } = await session.client.call<{ hex: string }>('midi.out', {});
@@ -298,7 +298,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       }
       await expectDelta(() => tap('TRIG 3'), [], [], 'with KEYBOARD off TRIG 3 no longer plays the MIDI track BUILD root');
       await selectTrack(2); // TRIG 3 selected its own track outside KEYBOARD.
-      await tap('PUSH B'); // Return to CHORD for the recording and editing checks below.
+      await tap('PUSH H'); // Return to the Builder for the recording and editing checks below.
       await expectChord((down) => edge('TRIG 3', down), [74, 77, 81, 84], 'CHORD inherits the KEYBOARD octave');
       await expectUsbChord(62, [62, 65, 69, 72], 'USB Dm7 retains its absolute pitch');
       await tap('DOWN'); // Restore this track's original keyboard octave.
@@ -306,14 +306,14 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       await expectDelta(() => rootEdge(62, true), [62, 65, 69, 72], [], 'begin held Dm7');
       await expectDelta(() => tap('TRIG 15'), [66], [65], 'MAJ replaces the third of the held chord');
       await expectDelta(() => tap('TRIG 15'), [65], [66], 'pressing MAJ again restores the minor third');
-      await expectDelta(() => turn(3, 4), [74], [62], 'inversion moves the held root up an octave');
-      await expectDelta(() => turn(2, -4), [71], [72], 'sixth replaces the seventh in the held inversion');
+      await expectDelta(() => turn(4, 4), [74], [62], 'inversion moves the held root up an octave');
+      await expectDelta(() => turn(3, -4), [71], [72], 'sixth replaces the seventh in the held inversion');
       await expectDelta(() => rootEdge(62, false), [], [65, 69, 71, 74], 'root release ends the current voicing');
 
-      await turn(2, 4); // EXT 6 → 7.
-      await turn(3, -4); // VOIC +1 → 0.
+      await turn(3, 4); // EXT 6 → 7.
+      await turn(4, -4); // INV +1 → 0.
       await expectUsbChord(62, [62, 65, 69, 72], 'Dm7 establishes the register');
-      await turn(3, 16); // VOIC 0 → AUTO.
+      await turn(4, 16); // INV 0 → AUTO.
       await expectUsbChord(62, [62, 65, 69, 72], 'AUTO retains the Dm7 register');
       await expectDelta(
         () => rootEdge(67, true),
@@ -335,7 +335,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       );
       await expectDelta(() => rootEdge(67, false), [], [62, 65, 67, 71], 'G release ends the AUTO voicing');
 
-      await turn(3, -16); // VOIC AUTO → 0.
+      await turn(4, -16); // INV AUTO → 0.
       const recordedBefore = (await commits()) ?? 0;
       const position = sym('pp_position');
       const recordAt = (step: number) =>
@@ -436,7 +436,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         owner,
         tap,
       );
-      await tap('PUSH B'); // CHORD
+      await tap('PUSH H'); // Builder
       await tap('RIGHT'); // NOTES
       await selectNotes('notes_menu', 0);
       await tap('RIGHT'); // INSERT, SELECTOR, EDIT STEP.
@@ -464,6 +464,20 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         return linkPixels(frame);
       };
       const keysLinkPixels = await captureChordLinks('keys');
+      await tap('PUSH C'); // The full note grid keeps this step and its links.
+      await pollEmulated(
+        session,
+        () => session.frameBytes(),
+        (pixels) =>
+          litPixels(pixels, 8, 119, 38, 39) < 75 &&
+          litPixels(pixels, 60, 125, 49, 56) === keysLinkPixels &&
+          litPixels(pixels, 8, 119, 18, 24) > 20,
+        { emulatedMs: 1500, message: 'C shows the ordered pitches without changing the step links' },
+      );
+      await tap('PUSH C');
+      await pollEmulated(session, () => session.frameBytes(), (pixels) => litPixels(pixels, 8, 119, 38, 39) > 75, {
+        emulatedMs: 1500, message: 'C returns to the two-octave keyboard',
+      });
       await tap('PUSH B'); // MORE within the same draft.
       expect(await captureChordLinks('more')).toBe(keysLinkPixels);
       await tap('DOWN');
@@ -484,7 +498,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       await views.next('VIEW_CLOSED');
       await expectRecordedChange(67);
 
-      await tap('PUSH B'); // CHORD
+      await tap('PUSH H'); // Builder
       await tap('LEFT'); // Memory bank.
       await expectDelta(() => rootEdge(62, true), [62, 65, 69, 72], [], 'hold Dm7 to store memory 1');
       try {
@@ -535,7 +549,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         await tap('KEYBOARD');
       }
 
-      await tap('PUSH B'); // CHORD.
+      await tap('PUSH H'); // Builder.
       await tap('LEFT'); // Memory bank.
       await tap('TRIG 13');
       await expectUsbChord(60, [60, 63, 67, 70], 'MIDI plays the recalled minor seventh shape at C');
@@ -567,8 +581,8 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       expect(await nativeNote(openingAnchor)).toBeNull();
       expect(await nativeNote(lastAnchor)).toBeNull();
 
-      await turn(2, 4); // BUILD → PROG on the KEYS page.
-      await tap('PUSH B'); // Open CHORDS.
+      await turn(8, 8); // BUILD → USER → PROG on the KEYS page.
+      await tap('PUSH H'); // Open CHORDS.
       await tap('TRIG ' + (changedStep + 1));
       await tap('YES'); // The existing recorded trig protects this anchor from Fill.
       await tap('TRIG ' + (openingAnchor + 1));
@@ -606,7 +620,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
 
       // Same A major anchor, same C major BUILD key. SCALE starts on the
       // chord root and includes the degrees between its chord tones.
-      await turn(2, 12); // PROG → ROOT → TONE → SCALE.
+      await turn(8, 12); // PROG → ROOT → TONE → SCALE.
       await tap('KEYBOARD');
       try {
         await folded(9, 69, 'SCALE starts on A');
@@ -617,7 +631,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         await tap('KEYBOARD');
       }
       const previewAnchor = async (step: number) => {
-        await tap('PUSH B');
+        await tap('PUSH H');
         await tap('TRIG ' + (step + 1));
         await tap('NO');
       };
@@ -639,7 +653,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       } finally {
         await tap('KEYBOARD');
       }
-      await turn(2, -12); // Restore PROG before playing the filled pattern.
+      await turn(8, -12); // Restore PROG before playing the filled pattern.
       await outgoing();
       await tap('PLAY');
       try {
@@ -665,7 +679,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         stockPages[0] === 0x0a && [...stockPages].every((led) => led === 0x0a || led === 0x02),
         'the stopped sequencer lights the pages of the pattern',
       ).toBe(true);
-      await tap('PUSH B');
+      await tap('PUSH H');
       await tap('TRIG 1');
       // CHORDS lights them as GRID RECORDING does: the page shown, then the pattern's other pages.
       const shownPages = Buffer.from(stockPages);
@@ -701,7 +715,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         (leds) => !leds.subarray(25, 41).includes(0x11) && leds[25] === 0x71 && leds.subarray(41, 49).equals(shownPages),
         { emulatedMs: 3000, message: 'stopped, the selected step is white and the pages are steady' },
       );
-      await tap('KEYBOARD'); // As E (LEARN): TRIG 1–12 are note keys, TRIG 13–16 chord types.
+      await tap('KEYBOARD'); // KEYS: TRIG 1–12 are note keys, TRIG 13–16 chord types.
       await buildLeds('CHORDS', 2); // The same lights as the chord builder; MAJ for the C major in hand.
       await tap('TRIG 3'); // D minor, the chord of its degree.
       await buildLeds('CHORDS after D', 1); // MIN lights for D minor.
@@ -742,10 +756,10 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       }
 
       // ROOT plays the root of each pattern chord in the track's own octave, OCT, whatever
-      // note the trig has. KEYS shows such a track CHRD and OCT alone.
-      await turn(2, 4); // CHRD: PROG → ROOT.
-      await turn(5, 12); // OCT: NOTE → octave 2, from C2 (36).
-      await tap('PUSH B');
+      // note the trig has. KEYS exposes OCT on tracks following the root.
+      await turn(8, 4); // CHRD: PROG → ROOT.
+      await turn(5, 12); // OCT: NOTE → octave 3, from C3 (36).
+      await tap('PUSH H');
       await tap('TRIG 5');
       await turn(1, 8); // The chord on step 5: C → D, up to the next chord on step 11.
       await tap('YES');
@@ -820,8 +834,8 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       const otherHits = await hitsTo(15, 'the pattern plays up to the sixteenth step');
       await selectTrack(3);
       for (let page = 0; page < 4; ++page) await tap('PAGE TRIG'); // KEYS.
-      for (let move = 0; move < 3; ++move) await turn(2, 30);
-      await turn(2, -8); // CHRD: SCALE → TONE → ROOT.
+      for (let move = 0; move < 3; ++move) await turn(8, 30);
+      await turn(8, -8); // CHRD: SCALE → TONE → ROOT.
       await turn(5, 8); // OCT: an octave of its own.
       await euclidean();
       await poke(trackData(3) + 0x481, '4e'); // The track's note length: 16 steps.
@@ -840,7 +854,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       };
       const unfilled = await stepWords(3);
       for (let page = 0; page < 4; ++page) await tap('PAGE TRIG'); // KEYS.
-      await tap('PUSH B'); // CHORDS.
+      await tap('PUSH H'); // CHORDS.
       await tap('PUSH H'); // FILL.
       await sessionRt(session).clock.pause(1800);
       expect(await stepWords(3), 'FILL writes no trig on a Euclidean track').toEqual(unfilled);

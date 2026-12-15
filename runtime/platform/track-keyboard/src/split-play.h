@@ -3,6 +3,19 @@
 
 #include "split.h"
 
+/* A press would play this note, or the voice originally struck for a held pad. */
+enum { TK_SPLIT_EMPTY = 255 };
+typedef struct {
+    uint8_t pitch;
+    TkChordMemory voice;
+} TkSplitKey;
+typedef struct {
+    TkSplitKey key[16], chord;
+    uint16_t held, linked;
+} TkSplitPreview;
+
+bool tk_split_preview_changed(void);
+void tk_split_preview(const TkSplitConfig *config, TkSplitPreview *preview);
 bool tk_split_settings(TkSplitConfig *config, bool write);
 bool tk_split_sound(uint8_t track, uint32_t id, uint8_t pitch, uint8_t velocity,
                     const TkChordMemory *chord);

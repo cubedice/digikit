@@ -30,7 +30,7 @@ static struct {
     uint8_t root, root_velocity, octave, section, selection;
     uint8_t link_from, link_to;
     enum Field field;
-    bool play, recorded, timeline, dirty, closing, details;
+    bool play, recorded, timeline, dirty, closing, details, grid;
 } editor;
 
 void tk_step_keys_init(dk_module_ctx *ctx)
@@ -309,6 +309,30 @@ static void draw_details(const dk_canvas *canvas)
         canvas->text(75, 41, "D DELETE");
 }
 
+/* The same row-major order as LEARN NOTES. The piano shows two octaves;
+ * this view also shows repeats and notes outside those octaves. */
+static void draw_note_grid(const dk_canvas *canvas)
+{
+    unsigned count = pitch_count();
+    char summary[16];
+    char *end = tk_trig_decimal(summary, count);
+    memcpy(end, "/16   OCT ", 10);
+    *tk_trig_decimal(end + 10, editor.octave) = 0;
+    canvas->text(4, 11, summary);
+    canvas->text(124 - canvas->text_width("C KEYS"), 11, "C KEYS");
+    for (unsigned i = 0; i < TK_NOTES; ++i) {
+        int x = 19 + 30 * (int)(i % 4u), y = 18 + 8 * (int)(i / 4u);
+        char note[5] = "-";
+        if (i < count) {
+            unsigned pitch = (unsigned)pitch_at(i);
+            *tk_trig_pitch_name(note, (uint8_t)pitch) = 0;
+            if (pitch / OCTAVE == editor.octave)
+                canvas->fill_rect(x - 7, y + 6, x + 7, y + 6, 1);
+        }
+        canvas->text(x - canvas->text_width(note) / 2, y, note);
+    }
+}
+
 static void draw(void *arg, const dk_canvas *canvas)
 {
     (void)arg;
@@ -316,6 +340,8 @@ static void draw(void *arg, const dk_canvas *canvas)
     canvas->fill_rect(0, 0, right + 3, (int)canvas->height - 1, 0);
     char scope[16], *end = scope;
     *end++ = 'T';
+    if (editor.draft.track < 9)
+        *end++ = '0';
     end = tk_trig_decimal(end, editor.draft.track + 1u);
     *end++ = ' ';
     *end++ = 'S';
@@ -347,12 +373,26 @@ static void draw(void *arg, const dk_canvas *canvas)
         draw_details(canvas);
         if (pitch_count())
             draw_links(canvas, right, 12);
+    } else if (editor.grid) {
+        draw_note_grid(canvas);
     } else {
-        char count[12];
-        end = tk_trig_decimal(count, pitch_count());
-        memcpy(end, " NOTES", 7);
-        canvas->text(4, 12, count);
-        const char *navigation = has_changes ? "U/D OCT L/R" : "U/D OCT";
+        char names[22];
+        unsigned count = pitch_count();
+        end = names;
+        for (unsigned i = 0; i < count && i < 4; ++i) {
+            if (i)
+                *end++ = ' ';
+            end = tk_trig_pitch_name(end, (uint8_t)pitch_at(i));
+        }
+        if (count > 4)
+            *end++ = '+';
+        *end = 0;
+        const char *navigation = "C GRID";
+        if (canvas->text_width(names) + canvas->text_width(navigation) > right - 8) {
+            end = tk_trig_decimal(names, count);
+            memcpy(end, " NOTES", 7);
+        }
+        canvas->text(4, 12, count ? names : "PLAY KEYS");
         canvas->text(right - canvas->text_width(navigation), 12, navigation);
 
         unsigned first = (editor.octave == LAST_OCTAVE ? LAST_OCTAVE - 1u : editor.octave) * OCTAVE;
@@ -362,8 +402,8 @@ static void draw(void *arg, const dk_canvas *canvas)
                     (uint16_t)(marks >> OCTAVE));
     }
 
-    canvas->text(4, 56, editor.dirty ? "YES SAVE  NO CANCEL" : "NO BACK");
-    const char *tools = editor.details ? "B KEYS" : "B MORE";
+    canvas->text(4, 56, editor.dirty ? "YES SAVE NO CANCEL" : "NO BACK");
+    const char *tools = editor.details ? (editor.grid ? "B GRID" : "B KEYS") : "B MORE";
     canvas->text(right - canvas->text_width(tools), 56, tools);
     if (editor.details) {
         canvas->text(4, 48, "A HEAR");
@@ -580,6 +620,8 @@ static int32_t key(void *arg, dk_key key, uint32_t flags)
         editor.details = !editor.details;
     } else if (editor.details) {
         detail_key(key);
+    } else if (key == DK_KEY_ENC3) {
+        editor.grid = !editor.grid;
     } else if (key == DK_KEY_UP && editor.octave < LAST_OCTAVE) {
         ++editor.octave;
     } else if (key == DK_KEY_DOWN && editor.octave) {
@@ -638,6 +680,7 @@ bool tk_step_keys_open(const TkNotesDraft *notes, const TkSeedNote *root, const 
     editor.section = editor.selection = 0;
     editor.field = FIELD_PITCH;
     focus_voicing();
+    editor.grid = pitch_count() > 4;
     editor.dirty = editor.closing = editor.details = false;
     const dk_ui_view_desc desc = {.draw = draw, .key = key, .closed = closed};
     editor.view = dk_ui_view_open(ui, &desc);

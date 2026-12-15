@@ -1,6 +1,7 @@
 /* A local Tonnetz. Horizontal neighbours are a fifth apart. The upper
  * and lower tips exchange places when the central triad changes quality. */
 #include "progression-draw.h"
+#include "pattern-page.h"
 #include "trig-view.h"
 
 #include "dk_fw_draw.h"
@@ -61,13 +62,14 @@ typedef struct {
 
 /* Integer lines in the small moving diamond. Draw the labels last so the
  * shared notes remain clear as the two sides pass over their common edge. */
-static void stroke(uint8_t *bitmap, Corner a, Corner b, bool dotted)
+static void stroke(uint8_t *bitmap, Corner a, Corner b, bool dotted, bool clip)
 {
     int sx = a.x < b.x ? 1 : -1, sy = a.y < b.y ? 1 : -1;
     int dx = (b.x - a.x) * sx, dy = (b.y - a.y) * sy;
     int error = dx - dy;
     for (int i = 0;; ++i) {
-        if ((!dotted || !(i % 3)) && a.x >= LEFT && a.x <= RIGHT && a.y >= BOTTOM && a.y <= TOP)
+        if ((!dotted || !(i % 3)) &&
+            (!clip || (a.x >= LEFT && a.x <= RIGHT && a.y >= BOTTOM && a.y <= TOP)))
             dk_fw_draw_fill_rect(bitmap, a.x, a.y, a.x, a.y, 1);
         if (a.x == b.x && a.y == b.y)
             return;
@@ -98,26 +100,27 @@ static int between(int from, int to, int t)
  * old tip is just across the edge named by the pressed pad. Slide the
  * two common notes together while the tip pivots from old to new. */
 static void fold(uint8_t *bitmap, uint8_t *font, unsigned root, int dir, int side, int x, int y,
-                 int rise, int t)
+                 int half, int rise, int t)
 {
     unsigned third = root + (dir < 0 ? 3 : 4);
-    Corner left = {x - HALF, y, root}, right = {x + HALF, y, root + 7};
+    Corner left = {x - half, y, root}, right = {x + half, y, root + 7};
     Corner a = left, b = right, to = {x, y + dir * rise, third};
     Corner from = {x, y - dir * rise, root + (dir < 0 ? 4 : 3)};
     if (side) {
         a = side < 0 ? left : right;
         b = to;
         to = side < 0 ? right : left;
-        from = (Corner){x + side * 2 * HALF, b.y, third + (side < 0 ? 5 : 7)};
+        from = (Corner){x + side * 2 * half, b.y, third + (side < 0 ? 5 : 7)};
     }
     Corner tip = {between(from.x, to.x, t), between(from.y, to.y, t), 0};
-    stroke(bitmap, a, from, true);
-    stroke(bitmap, b, from, true);
-    stroke(bitmap, a, to, true);
-    stroke(bitmap, b, to, true);
-    stroke(bitmap, a, b, false);
-    stroke(bitmap, a, tip, false);
-    stroke(bitmap, b, tip, false);
+    /* In a fold the two faces fit in the panel, including both end points. */
+    stroke(bitmap, a, from, true, false);
+    stroke(bitmap, b, from, true, false);
+    stroke(bitmap, a, to, true, false);
+    stroke(bitmap, b, to, true, false);
+    stroke(bitmap, a, b, false, false);
+    stroke(bitmap, a, tip, false, false);
+    stroke(bitmap, b, tip, false, false);
     dk_fw_draw_fill_rect(bitmap, tip.x - 1, tip.y - 1, tip.x + 1, tip.y + 1, 1);
     corner(bitmap, font, a, true);
     corner(bitmap, font, b, true);
@@ -127,41 +130,47 @@ static void fold(uint8_t *bitmap, uint8_t *font, unsigned root, int dir, int sid
 
 void tk_prog_triangle(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
 {
+    /* PTN has the full left panel. Keep the same selected nodes, faces and
+     * easing when moving between the small TRIG pane and this larger map. */
+    bool full = page->page == TK_PATTERN_PAGE;
+    int cx = full ? 34 : CX, cy = full ? 22 : CY;
+    int half = full ? 14 : HALF, rise = full ? 16 : RISE;
     if (page->fold) {
         static const uint8_t ease[TK_FOLD_FRAMES] = {0, 1, 3, 6, 10, 13, 15, 16};
         int t = ease[page->fold - 1];
         int dir = page->pads.minor ? -1 : 1;
         int move = page->move - 1;
         int side = move == TK_NET_P ? 0 : move == TK_NET_L ? dir : -dir;
-        int x = between(CX - side * HALF, CX, t);
-        int y = between(side ? CY - dir * RISE : CY, CY, t);
-        fold(bitmap, font, page->chord.root, dir, side, x, y, RISE, t);
+        int x = between(cx - side * half, cx, t);
+        int y = between(side ? cy - dir * rise : cy, cy, t);
+        fold(bitmap, font, page->chord.root, dir, side, x, y, half, rise, t);
         return;
     }
     bool minor = page->pads.minor;
     int dir = minor ? -1 : 1;
-    int row = CY + dir * RISE;
+    int row = cy + dir * rise;
     unsigned root = page->chord.root, third = root + (minor ? 3 : 4);
     for (int side = -1; side <= 1; side += 2) {
-        int x = CX + side * HALF;
-        dk_fw_draw_fill_rect(bitmap, x - 6, row, x + 6, row, 1);
+        int x = cx + side * half;
+        dk_fw_draw_fill_rect(bitmap, x - half + 6, row, x + half - 6, row, 1);
         /* The two strokes around the selected triangle are heavier than
          * the lattice outside it. End them at the inverted note boxes. */
-        for (int d = 4; d <= 9; ++d) {
-            int y = CY + dir * d;
-            int inner = x - side * d;
+        for (int d = 4; d <= rise - 4; ++d) {
+            int y = cy + dir * d;
+            int dx = full ? (d * 14 + 8) / 16 : d;
+            int inner = x - side * dx;
             dk_fw_draw_fill_rect(bitmap, inner, y, inner + side, y, 1);
-            dk_fw_draw_fill_rect(bitmap, inner, CY - dir * d, inner, CY - dir * d, 1);
-            dk_fw_draw_fill_rect(bitmap, x + side * d, y, x + side * d, y, 1);
+            dk_fw_draw_fill_rect(bitmap, inner, cy - dir * d, inner, cy - dir * d, 1);
+            dk_fw_draw_fill_rect(bitmap, x + side * dx, y, x + side * dx, y, 1);
         }
-        vertex(bitmap, font, x, CY, root + (side < 0 ? 0 : 7), true);
-        vertex(bitmap, font, CX + side * 2 * HALF, row, third + (side < 0 ? 5 : 7), false);
-        face(bitmap, x, CY + dir * 7, side == dir ? TK_NET_L : TK_NET_R);
+        vertex(bitmap, font, x, cy, root + (side < 0 ? 0 : 7), true);
+        vertex(bitmap, font, cx + side * 2 * half, row, third + (side < 0 ? 5 : 7), false);
+        face(bitmap, x, cy + dir * ((rise + 1) / 2), side == dir ? TK_NET_L : TK_NET_R);
     }
-    dk_fw_draw_fill_rect(bitmap, CX - 6, CY, CX + 6, CY + dir, 1);
-    vertex(bitmap, font, CX, row, third, true);
-    vertex(bitmap, font, CX, CY - dir * RISE, root + (minor ? 4 : 3), false);
-    face(bitmap, CX, CY - dir * 6, TK_NET_P);
+    dk_fw_draw_fill_rect(bitmap, cx - half + 6, cy, cx + half - 6, cy + dir, 1);
+    vertex(bitmap, font, cx, row, third, true);
+    vertex(bitmap, font, cx, cy - dir * rise, root + (minor ? 4 : 3), false);
+    face(bitmap, cx, cy - dir * (rise / 2), TK_NET_P);
 }
 
 /* Pan the whole lattice as one object. Each point is a fifth from its
@@ -225,9 +234,9 @@ static void lattice(uint8_t *bitmap, uint8_t *font, Grid grid, unsigned root)
                 continue;
             }
             Corner a = {x, y, 0};
-            stroke(bitmap, a, (Corner){x + 2 * half, y, 0}, true);
-            stroke(bitmap, a, (Corner){x + half, y + rise, 0}, true);
-            stroke(bitmap, a, (Corner){x - half, y + rise, 0}, true);
+            stroke(bitmap, a, (Corner){x + 2 * half, y, 0}, true, true);
+            stroke(bitmap, a, (Corner){x + half, y + rise, 0}, true, true);
+            stroke(bitmap, a, (Corner){x - half, y + rise, 0}, true, true);
         }
     }
     if (half != HALF)
@@ -270,7 +279,7 @@ static void highlight(uint8_t *bitmap, uint8_t *font, Grid grid, TkNetTriangle c
         {grid.x, grid.y + grid.rise * chord.dir, chord.root + (chord.dir > 0 ? 4 : 3)}};
     if (!distant || !active)
         for (int i = 0; i < 3; ++i)
-            stroke(bitmap, points[i], points[(i + 1) % 3], false);
+            stroke(bitmap, points[i], points[(i + 1) % 3], false, true);
     for (int i = 0; i < 3; ++i) {
         Corner p = points[i];
         if (distant) {
@@ -296,7 +305,7 @@ void tk_prog_camera_draw(const TkNetCamera *camera, uint8_t *bitmap, uint8_t *fo
     Grid to = {from.x + dx, from.y + dy, half, rise};
     lattice(bitmap, font, from, camera->from.root);
     if (frame && camera->motion == TK_NET_FOLD) {
-        fold(bitmap, font, camera->to.root, camera->to.dir, -camera->dx, to.x, to.y, rise, t);
+        fold(bitmap, font, camera->to.root, camera->to.dir, -camera->dx, to.x, to.y, half, rise, t);
     } else {
         if (frame)
             highlight(bitmap, font, to, camera->to, false);

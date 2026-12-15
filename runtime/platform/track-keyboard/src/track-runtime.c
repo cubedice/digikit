@@ -63,6 +63,7 @@ static dk_ui_menu *notes_menu, *note_menu, *selector_menu, *pool_menu;
 static bool notes_dirty, notes_choosing_step, notes_existing_step;
 static uint8_t note_bank;
 static uint16_t note_steps, pool_eligible;
+static bool pool_active;
 static uint32_t notes_title_at, notes_title_key;
 static void picker_enter(void);
 static bool open_step_keys(void);
@@ -94,6 +95,7 @@ static void close_notes(void)
 {
     tk_step_keys_close();
     tk_timeline_close();
+    pool_active = false;
     if (pool_menu && dk_ui_menu_is_open(pool_menu))
         dk_ui_menu_close(pool_menu);
     if (selector_menu && dk_ui_menu_is_open(selector_menu))
@@ -839,7 +841,7 @@ static void selector_save(void *unused, int32_t mode)
     (void)unused;
     if (!draft.open || draft.step_scope)
         return;
-    int8_t octave = mode == 1 ? (int8_t)(selector_octave + 1) : -1;
+    int8_t octave = mode == 1 ? (int8_t)selector_octave : -1;
     int8_t channel = mode == 2 ? (int8_t)(selector_channel - 1) : -1;
     if (tk_service_write_selector(draft.track, octave, channel)) {
         tk_midi_poll();
@@ -851,7 +853,7 @@ static void selector_fill(dk_ui_menu *m, void *unused)
 {
     (void)unused;
     dk_ui_menu_add_action(m, "OFF", selector_save, NULL, 0);
-    dk_ui_menu_add_value(m, "OCTAVE", &selector_octave, -1, 9, NULL, NULL);
+    dk_ui_menu_add_value(m, "OCTAVE", &selector_octave, 0, 10, NULL, NULL);
     dk_ui_menu_add_action(m, "USE OCTAVE", selector_save, NULL, 1);
     dk_ui_menu_add_value(m, "MIDI CH", &selector_channel, 1, 16, NULL, NULL);
     dk_ui_menu_add_action(m, "USE MIDI CH", selector_save, NULL, 2);
@@ -871,7 +873,7 @@ static void selector_open(void *unused, int32_t value)
         selector_menu = dk_ui_menu_new(dk_ui_core_handle(), &desc);
     if (!selector_menu)
         return;
-    selector_octave = octave >= 0 ? octave - 1 : 2;
+    selector_octave = octave >= 0 ? octave : 3;
     selector_channel = channel >= 0 ? channel + 1 : 16;
     dk_ui_menu_select(selector_menu, octave >= 0 ? 2 : (channel >= 0 ? 4 : 0));
     dk_ui_menu_open(selector_menu);
@@ -1019,7 +1021,7 @@ static void notes_fill(dk_ui_menu *m, void *unused)
         apply = scope;
     }
     dk_ui_menu_add_action(m, apply, notes_apply, NULL, 0);
-    dk_ui_menu_add_action(m, "LEARN", notes_learn, NULL, 0);
+    dk_ui_menu_add_action(m, "LEARN NOTES", notes_learn, NULL, 0);
     for (uint8_t i = 0; i < draft.recipe.count; ++i) {
         char text[DK_UI_ROW];
         char *w = tk_trig_decimal(text, i + 1u);
@@ -1137,25 +1139,28 @@ static bool pool_has_helpers(void)
            (kind[pool_owner] == TK_NATIVE_RELAY && tk_pool_fw_relay_ready());
 }
 
-static bool pool_editable(void)
+static bool pool_current(void)
 {
-    if (pp_transport_running()) {
-        dk_ui_toast(dk_ui_core_handle(), "STOP TO EDIT VOICE GROUP");
-        return false;
-    }
     if (editing_pattern == pool_pattern && tk_pattern_fw_revision() == pool_revision &&
         tk_trig_ready(pool_owner) && pool_has_helpers() &&
         tk_service_helpers(pool_owner) == pool_original)
         return true;
-    dk_ui_menu_close(pool_menu);
+    pool_active = false;
     dk_ui_toast(dk_ui_core_handle(), "VOICE GROUP CHANGED");
     return false;
 }
 
-static void pool_toggle(void *unused, int32_t track)
+static bool pool_stopped(void)
 {
-    (void)unused;
-    if (track < 0 || track >= TK_TRACKS || track == pool_owner || !pool_editable())
+    if (!pp_transport_running())
+        return true;
+    dk_ui_toast(dk_ui_core_handle(), "STOP TO EDIT VOICE GROUP");
+    return false;
+}
+
+static void pool_toggle(uint8_t track)
+{
+    if (track >= TK_TRACKS || track == pool_owner || !pool_current() || !pool_stopped())
         return;
     uint16_t bit = (uint16_t)(1u << track);
     uint16_t request = pool_request ^ bit;
@@ -1163,7 +1168,11 @@ static void pool_toggle(void *unused, int32_t track)
     /* An unavailable draft member can always be removed. Apply checks the
      * complete set against current eligibility before it changes the pattern. */
     if ((request & bit) && !(selectable & bit)) {
-        dk_ui_toast(dk_ui_core_handle(), "TRACK UNAVAILABLE");
+        const char *reason = kind[track] == TK_NATIVE_MIDI     ? "MIDI TRACK"
+                             : kind[track] == TK_NATIVE_CANOPY ? "CANOPY TRACK"
+                             : kind[track] == TK_NATIVE_RELAY  ? "RELAY TRACK"
+                                                               : "TRACK IN USE";
+        dk_ui_toast(dk_ui_core_handle(), reason);
         return;
     }
     if ((request & bit) && kind[pool_owner] == TK_NATIVE_RELAY && (request & (request - 1u))) {
@@ -1176,22 +1185,6 @@ static void pool_toggle(void *unused, int32_t track)
         return;
     }
     pool_request = preview.helpers;
-    dk_ui_menu_refresh(pool_menu);
-}
-
-static void pool_apply(void *unused, int32_t value)
-{
-    (void)unused;
-    (void)value;
-    if (!pool_editable())
-        return;
-    if ((kind[pool_owner] == TK_NATIVE_RELAY && (pool_request & (pool_request - 1u))) ||
-        !tk_service_assign_helpers(pool_owner, pool_request, tk_pool_fw_eligible(pool_owner))) {
-        dk_ui_toast(dk_ui_core_handle(), "TRACK UNAVAILABLE");
-        return;
-    }
-    dk_ui_menu_close(pool_menu);
-    poll();
 }
 
 static void pool_midi_rate(dk_ui_menu *m, const char *port, unsigned pairs_per_second)
@@ -1241,74 +1234,67 @@ static void pool_fill(dk_ui_menu *m, void *unused)
         dk_ui_menu_add_text(m, "4 PAD VOICES");
         dk_ui_menu_add_text(m, "1 ARP VOICE");
         dk_ui_menu_add_text(m, "2 RELEASE TAILS");
-        return;
-    }
-    char summary[DK_UI_ROW];
-    if (pool_original) {
-        char *end = tk_trig_decimal(summary, tk_pool_fw_voices(pool_owner));
-        memcpy(end, " VOICES", 8);
-    } else {
-        memcpy(summary, "AUTO ", 5);
-        char *end = tk_trig_decimal(summary + 5, tk_pool_fw_voices(pool_owner));
-        *end++ = '/';
-        *tk_trig_decimal(end, tk_pool_fw_limit(pool_owner)) = 0;
-    }
-    dk_ui_menu_add_text(m, summary);
-    dk_ui_menu_add_action(m, "APPLY GROUP", pool_apply, NULL, 0);
-    pool_eligible = tk_pool_fw_eligible(pool_owner);
-    int32_t row = 2;
-    for (uint8_t track = 0; track < TK_TRACKS; ++track) {
-        if (track == pool_owner)
-            continue;
-        char label[DK_UI_ROW] = {'T'};
-        char *w = tk_trig_decimal(label + 1, track + 1);
-        *w++ = ' ';
-        uint16_t bit = (uint16_t)(1u << track);
-        int owner = tk_pool_fw_owner(track);
-        /* A track that cannot lend its voice says why when its machine is the reason: a MIDI track has no audio voice, CANOPY
-         * and RELAY play their own. Any other audio track has trigs or locks in the pattern, or another claim. */
-        const char *unavailable = kind[track] == TK_NATIVE_MIDI     ? "MIDI"
-                                  : kind[track] == TK_NATIVE_CANOPY ? "Canopy"
-                                  : kind[track] == TK_NATIVE_RELAY  ? "RELAY"
-                                                                    : "IN USE";
-        const char *state = pool_request & bit    ? owner == pool_owner ? "RESERVED" : "SELECTED"
-                            : pool_original & bit ? "REMOVE"
-                            : owner == pool_owner ? "BORROWED"
-                            : pool_eligible & bit ? "AVAILABLE"
-                                                  : unavailable;
-        while (*state)
-            *w++ = *state++;
-        *w = 0;
-        dk_ui_menu_add_action(m, label, pool_toggle, NULL, track);
-        dk_ui_menu_check(m, row++, (pool_request & bit) != 0);
     }
 }
 
-bool tk_trig_open_pool(uint8_t track)
+/* Return true only while the TRIG grid owns the numbered keys. CANOPY and MIDI
+ * keep their own read-only information menus and never claim these keys. */
+bool tk_trig_pool(uint8_t track, enum TkPoolAction action, TkPoolGrid *grid)
 {
     static const dk_ui_menu_desc desc = {.name = "track-keyboard/pool",
-                                         .title = "VOICE GROUP",
+                                         .title = "VOICE POOL",
                                          .flags = DK_UI_LIST,
                                          .fill = pool_fill};
-    if (!tk_trig_ready(track))
-        return false;
-    bool editable = kind[track] != TK_NATIVE_MIDI && kind[track] != TK_NATIVE_CANOPY;
-    if (kind[track] == TK_NATIVE_RELAY && !tk_pool_fw_relay_ready())
-        return dk_ui_toast(dk_ui_core_handle(), "RELAY: ONE TAPE VOICE") == 0;
-    if (editable && tk_service_helpers(track) && pp_transport_running())
-        return dk_ui_toast(dk_ui_core_handle(), "STOP TO EDIT VOICE GROUP") == 0;
-    if (!pool_menu)
-        pool_menu = dk_ui_menu_new(dk_ui_core_handle(), &desc);
-    if (!pool_menu)
-        return false;
-    pool_owner = track;
-    pool_original = pool_request = tk_service_helpers(track);
-    pool_pattern = editing_pattern;
-    pool_revision = tk_pattern_fw_revision();
-    if (editable)
+    if (action == TK_POOL_OPEN) {
+        pool_active = false;
+        if (!tk_trig_ready(track))
+            return false;
+        pool_owner = track;
+        if (kind[track] == TK_NATIVE_MIDI || kind[track] == TK_NATIVE_CANOPY) {
+            if (!pool_menu)
+                pool_menu = dk_ui_menu_new(dk_ui_core_handle(), &desc);
+            if (pool_menu) {
+                dk_ui_menu_select(pool_menu, 0);
+                dk_ui_menu_open(pool_menu);
+            }
+            return false;
+        }
+        if (!pool_has_helpers()) {
+            dk_ui_toast(dk_ui_core_handle(), "RELAY: ONE TAPE VOICE");
+            return false;
+        }
+        pool_original = pool_request = tk_service_helpers(track);
+        if (pool_original && !pool_stopped())
+            return false;
+        pool_pattern = editing_pattern;
+        pool_revision = tk_pattern_fw_revision();
         picker_enter();
-    dk_ui_menu_select(pool_menu, editable ? 2 : 0);
-    return dk_ui_menu_open(pool_menu) >= 0;
+        pool_active = true;
+    } else if (!pool_active || track != pool_owner) {
+        return false;
+    } else if (action == TK_POOL_CANCEL) {
+        pool_active = false;
+        return false;
+    } else if (!pool_current())
+        return false;
+    pool_eligible = tk_pool_fw_eligible(track);
+    if (action == TK_POOL_APPLY && pool_stopped()) {
+        if ((kind[track] == TK_NATIVE_RELAY && (pool_request & (pool_request - 1u))) ||
+            !tk_service_assign_helpers(track, pool_request, pool_eligible))
+            dk_ui_toast(dk_ui_core_handle(), "TRACK UNAVAILABLE");
+        else {
+            pool_active = false;
+            poll();
+            return false;
+        }
+    }
+    *grid = (TkPoolGrid){pool_original,
+                         pool_request,
+                         pool_eligible,
+                         tk_pool_fw_helpers(track),
+                         tk_pool_fw_voices(track),
+                         tk_pool_fw_limit(track)};
+    return true;
 }
 
 enum {
@@ -1339,7 +1325,7 @@ static unsigned picker_front(void)
 {
     if (notes_choosing_step && draft.open && dk_ui_core_menu_front(notes_menu))
         return PICKER_STEP;
-    if (dk_ui_core_menu_front(pool_menu) && pool_has_helpers())
+    if (pool_active)
         return PICKER_POOL;
     return PICKER_OFF;
 }
@@ -1418,6 +1404,9 @@ int tk_picker_key(uint32_t key, uint32_t flags)
     if (tk_step_keys_active(draft.track))
         return 0; /* The editor owns the keys through its screen callback. */
     unsigned mode = picker_front();
+    if (mode == PICKER_POOL &&
+        (dk_fw_input_key_down(KEY_TRACK) || dk_fw_input_key_down(KEY_PATTERN)))
+        return 0;
     if (mode == PICKER_OFF && index < 16 && !dk_fw_input_key_down(KEY_TRACK) &&
         !dk_fw_input_key_down(KEY_PATTERN)) {
         bool keyboard = recording == TK_CAPTURE_STEP ? dk_fw_input_key_down(KEY_KEYBOARD)
@@ -1466,11 +1455,9 @@ int tk_picker_key(uint32_t key, uint32_t flags)
     if (!mode || (index == 16 && mode != PICKER_STEP))
         return 0;
     picker_held |= bit;
-    if (mode == PICKER_POOL) {
-        pool_toggle(NULL, (int32_t)index);
-        if (dk_ui_core_menu_front(pool_menu))
-            dk_ui_menu_select(pool_menu, 1); /* YES applies the whole draft. */
-    } else if (index == 16) {
+    if (mode == PICKER_POOL)
+        pool_toggle((uint8_t)index);
+    else if (index == 16) {
         note_bank = (uint8_t)((note_bank + 1u) % (TK_STEPS / 16u));
         dk_ui_menu_select(notes_menu, 0);
     } else {

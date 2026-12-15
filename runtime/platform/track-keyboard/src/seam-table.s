@@ -6,8 +6,8 @@
     .globl tk_image
 tk_image:
     .long 0x544b5331
-    .long 27
-    .long 146
+    .long 28
+    .long 147
     .long tk_midi_init
     .long tk_midi_poll
     .long tk_midi_reset
@@ -132,6 +132,7 @@ tk_image:
     .long tk_valid_tempo
     .long tk_tick
     .long tk_press_tone
+    .long tk_pattern_pitches
     .long tk_perform_pad
     .long tk_perform_led
     .long tk_perform_close

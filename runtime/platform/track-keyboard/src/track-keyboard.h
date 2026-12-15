@@ -113,7 +113,7 @@ typedef struct {
     uint16_t strum_ms;
     uint8_t voices;
     /* A track that follows the pattern's chords (PROG, ROOT, TONE): zero takes the octave
-     * of each trig or key, 1 to TK_FOLLOW_OCTAVES play in the octave from C0 on up. */
+     * of each trig or key, 1 to TK_FOLLOW_OCTAVES play in the octave from C1 on up. */
     uint8_t follow_octave;
 } TkParams;
 enum { TK_FOLLOW_OCTAVES = 8 };
@@ -281,6 +281,7 @@ TkBuild tk_resolve_build(TkBuild build, uint8_t root, uint8_t limit,
 /* Pitch-class bits for the key; with KEY off, every pitch class is available. */
 uint16_t tk_build_scale(uint8_t key);
 uint8_t tk_build_limit(const TkState *state);
+uint8_t tk_pattern_pitches(const TkState *s, TkPitch notes[TK_NOTES]);
 TkRecipe tk_held_build(const TkState *state, uint8_t root);
 
 /* The pitch classes of a chord's notes, bit 0 for its root. */

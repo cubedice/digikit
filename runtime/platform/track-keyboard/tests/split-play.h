@@ -5,6 +5,7 @@
 static TkPattern rows;
 static uint8_t focus, cursor, grid[TK_TRACKS];
 static unsigned warnings, advances;
+static unsigned row_reads, preview_checks;
 static struct {
     uint8_t note, velocity;
     int8_t micro;
@@ -14,6 +15,12 @@ static struct {
 uint32_t tk_pattern_fw_selected(void)
 {
     return 1;
+}
+uint32_t tk_pattern_fw_generation(uint32_t address)
+{
+    assert(address == 1);
+    ++preview_checks;
+    return 0;
 }
 const TkPattern *tk_pattern_fw_read(uint32_t address)
 {
@@ -42,6 +49,7 @@ uint32_t pp_selected_tempo(void)
 uint8_t tk_chord_view_root_base(uint8_t track)
 {
     assert(track < TK_TRACKS);
+    ++row_reads;
     return 60;
 }
 bool tk_split_visible(void)
@@ -104,6 +112,20 @@ static void test_pattern_split(void)
     c.enabled = 1;
     assert(tk_split_settings(&c, true));
     assert(!tk_split_pad(0, true, false));
+    TkSplitPreview preview;
+    row_reads = 0;
+    tk_split_preview(&c, &preview);
+    assert(row_reads == 2); /* Read the root once per row, not once per pad. */
+    preview_checks = 0;
+    for (unsigned block = 0; block < 160; ++block) {
+        tk_test_capture_blocks(block);
+        assert(!tk_split_preview_changed());
+    }
+    assert(preview_checks == 3 && row_reads == 2); /* 40-block cadence, no redraw. */
+    assert(!preview.held && !preview.linked && !preview.chord.voice.count);
+    assert(preview.key[9].pitch == 62 && preview.key[9].voice.count == 3 &&
+           preview.key[9].voice.intervals[1] == 3 && preview.key[0].pitch == 72);
+    assert(!events[0].count && !events[1].count && !warnings);
     assert(tk_split_led(0, false) == -1);
     for (unsigned pad = 0; pad < 16; ++pad)
         assert(tk_split_led(pad, true) == (pad < 8 ? 0x71 : 0x31));
@@ -122,6 +144,11 @@ static void test_pattern_split(void)
     assert(tk_split_pad(1, true, true)); /* linked F */
     assert(tk_split_led(1, true) == 0x11 && tk_split_led(9, true) == 0x11);
     expect(events + 1, 0, true, 77, TK_DIRECT);
+    assert(tk_split_preview_changed() && !tk_split_preview_changed());
+    tk_split_preview(&c, &preview);
+    assert(preview.held == ((1u << 9) | (1u << 1)) && preview.linked == (1u << 9));
+    assert(preview.chord.pitch == 2 && preview.chord.voice.count == 3);
+    assert(preview.key[1].pitch == 77 && preview.key[5].pitch == 93);
     assert(events[1].events[0].velocity == 81);
     tk_test_capture_blocks(300);
     assert(tk_split_pad(1, false, false));
@@ -205,6 +232,25 @@ static void test_pattern_split(void)
     assert(!tk_pattern_has_track(&restored, focus));
     capture_mode = TK_CAPTURE_OFF;
     tk_split_cancel();
+    /* A held F stays an F after Dm changes to Em, then resolves to G
+     * when released. Only the last chord stays marked after release. */
+    c.row[0].mode = TK_ROW_CHRD;
+    assert(tk_split_settings(&c, true));
+    assert(tk_split_pad(9, true, true) && tk_split_pad(9, false, true));
+    assert(tk_split_pad(1, true, true));
+    assert(tk_split_pad(10, true, true) && tk_split_pad(10, false, true));
+    tk_split_preview(&c, &preview);
+    assert(preview.key[0].pitch == 76 && preview.key[1].pitch == 77);
+    assert(preview.linked == 1u << 10 && preview.held == 2);
+    assert(tk_split_pad(1, false, true));
+    tk_split_preview(&c, &preview);
+    assert(preview.key[1].pitch == 79 && !preview.held && preview.linked == 1u << 10);
+    tk_split_cancel();
+    c.row[0].mode = TK_ROW_MEM;
+    c.row[1].mode = TK_ROW_PROG;
+    tk_split_preview(&c, &preview);
+    assert(preview.key[0].pitch == TK_SPLIT_EMPTY && preview.key[15].pitch == TK_SPLIT_EMPTY);
+    assert(warnings == 1); /* No EMPTY MEMORY / NO PROGRESSION from a redraw. */
 
     /* A progression is pattern-wide, but a recalled memory and the KEY
      * scale belong to the destination, even with another track in focus. */
@@ -225,6 +271,8 @@ static void test_pattern_split(void)
     for (unsigned i = 0; i < sizeof layouts / sizeof layouts[0]; ++i) {
         c.row[0].mode = layouts[i].mode;
         assert(tk_split_settings(&c, true));
+        tk_split_preview(&c, &preview);
+        assert(preview.key[layouts[i].pad].pitch == layouts[i].first);
         events[1].count = 0;
         assert(tk_split_pad(layouts[i].pad, true, true));
         assert(events[1].count == layouts[i].count);

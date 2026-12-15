@@ -389,17 +389,18 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
       expect(await drawnText(), 'KEYS control labels render below the header').toBeGreaterThan(135);
 
       const checkPage = async (stem: string, isArp: boolean, nativeColumn: Buffer, valueColumn: Buffer) => {
-        const controls = isArp ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 1, 2, 3, 6];
-        const lockable = isArp ? controls : controls.slice(0, 4);
+        const controls = isArp ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 1, 2, 3, 6, 7];
+        // On KEYS, MAX (B) and INPT (G) are track controls. H locks CHRD on either page.
+        const lockable = isArp ? controls : [0, 2, 3, 7];
         // the knobs (GATE and SWNG; STRM), whose captions show their values with TRIG held, as the stock VFAD and PTIM
         const knobs = isArp ? [2, 5] : [3];
         // Approach the endpoints from both directions. The step writes then
         // keep the same displayed values, isolating inversion from the value change.
         // Keep KEYS on PLAY: BUILD shows chord inversion on track VOIC instead of the step's voicing.
-        const directions = isArp ? [1, 1, 1, 1, -1, 1, 1, 1] : [1, -1, -1, 1];
-        const turns = isArp ? [2, 2, 2, 2, 2, 2, 2, 3] : [2, 3, 2, 6];
-        // KEYS takes CHRD first: the ARP page left the track on SCALE, which hides POLY, VOIC and STRM.
-        for (const encoder of isArp ? lockable : [1, 0, 2, 3]) {
+        const directions = isArp ? [1, 1, 1, 1, -1, 1, 1, 1] : [1, 0, -1, 1, 0, 0, 0, -1];
+        const turns = isArp ? [2, 2, 2, 2, 2, 2, 2, 3] : [2, 0, 2, 6, 0, 0, 0, 3];
+        // Set CHRD first because SCALE hides the whole upper row of KEYS.
+        for (const encoder of isArp ? lockable : [7, 0, 2, 3]) {
           for (let i = 0; i < turns[encoder]!; ++i) {
             const edit = () => turn(encoder + 1, 30 * directions[encoder]!);
             if ((isArp && encoder === 2) || (!isArp && encoder === 3)) {
@@ -464,8 +465,9 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
         );
         await capture(`${stem}-released`);
         if (isArp) {
-          // Move from SCALE, the last value, to the four-glyph MAJ7, exercising the rightmost cell.
+          // SCALE (18) to MAJ7 (10) in the menu. A panel turn accepts at most 30 ticks.
           await turn(8, -24);
+          await turn(8, -8);
           await hold('PAGE TRIG', async () => {
             await pollEmulated(
               session,
@@ -482,6 +484,7 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
             expect(width, `${stem} renders a four-glyph chord at the right edge`).toBeGreaterThan(13);
             expect(crop(reading, 123, 46, 125, 50).includes(1), `${stem} preserves the right margin`).toBe(false);
           });
+          await turn(8, 8);
           await turn(8, 24);
         }
 

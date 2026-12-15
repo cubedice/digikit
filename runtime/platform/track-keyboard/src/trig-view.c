@@ -1,6 +1,7 @@
 #include "track-service.h"
 #include "track-memory.h"
 #include "track-native.h"
+#include "track-pool.h"
 #include "progression-view.h"
 #include "pattern-page.h"
 #include "split-view.h"
@@ -39,7 +40,8 @@ extern bool tk_trig_lock_batch(uint8_t track, const uint32_t steps[4], enum TkCo
                                int value, bool clear) __attribute__((weak));
 extern uint16_t tk_trig_pitch_display(uint8_t track, uint16_t *held) __attribute__((weak));
 extern bool tk_trig_open_notes(uint8_t track, int step) __attribute__((weak));
-extern bool tk_trig_open_pool(uint8_t track) __attribute__((weak));
+extern bool tk_trig_pool(uint8_t track, enum TkPoolAction action, TkPoolGrid *grid)
+    __attribute__((weak));
 extern uint16_t tk_trig_voice_group(uint8_t track) __attribute__((weak));
 void tk_trig_draw(uint8_t *view, uint8_t *bitmap);
 
@@ -67,11 +69,8 @@ char *tk_trig_pitch_class_name(char *out, unsigned pc)
 char *tk_trig_pitch_name(char *out, uint8_t pitch)
 {
     out = tk_trig_pitch_class_name(out, pitch % 12u);
-    unsigned octave = pitch / 12u;
-    if (octave == 0)
-        *out++ = '-';
-    *out++ = (char)('0' + (octave ? octave - 1 : 1));
-    return out;
+    /* Stock NOTE and KB OCT label MIDI 60 as C5. Keep stored pitches intact. */
+    return tk_trig_decimal(out, pitch / 12u);
 }
 
 static char *track_label(char *out, uint8_t track)
@@ -139,14 +138,42 @@ static const TrigCell arp[] = {
 };
 static const TrigCell keys[] = {
     {"POLY", TK_CTL_POLY, 0, 1, true},
-    {"CHRD", TK_CTL_CHORD, 0, TK_CHORD_COUNT - 1, true},
+    {"MAX", TK_CTL_VOICES, 1, TK_NOTES, true},
     {"VOIC", TK_CTL_VOICING, 0, TK_VOICE_LEAD, true},
     {"STRM", TK_CTL_STRUM, 0, 500, false},
     {"OCT", TK_CTL_FOLLOW_OCTAVE, 0, TK_FOLLOW_OCTAVES, true},
     {0, TK_CONTROL_COUNT, 0, 0, false},
-    {"VCES", TK_CTL_VOICES, 1, TK_NOTES, true},
-    {"POOL", TK_CONTROL_COUNT, 0, 0, false},
+    {"INPT", TK_CONTROL_COUNT, 0, 0, false},
+    {"CHRD", TK_CTL_CHORD, 0, TK_CHORD_COUNT - 1, true},
 };
+
+/* The wire and lock order predates the chord families. Map only gestures,
+ * never the stored enum, including when clearing or writing a step lock. */
+static const uint8_t chord_menu[] = {
+    TK_CHORD_PLAY, TK_CHORD_MAJ,       TK_CHORD_MIN,       TK_CHORD_DIM,        TK_CHORD_AUG,
+    TK_CHORD_SUS2, TK_CHORD_SUS4,      TK_CHORD_MAJ6,      TK_CHORD_MIN6,       TK_CHORD_DOM7,
+    TK_CHORD_MAJ7, TK_CHORD_MIN7,      TK_CHORD_ADD9,      TK_CHORD_BUILD,      TK_CHORD_USER,
+    TK_CHORD_PROG, TK_CHORD_PROG_ROOT, TK_CHORD_PROG_TONE, TK_CHORD_PROG_SCALE,
+};
+_Static_assert(sizeof chord_menu == TK_CHORD_COUNT, "CHRD must expose every stored choice");
+
+static int chord_select(int current, int delta, bool pushed)
+{
+    static const uint8_t starts[] = {TK_CHORD_PLAY, TK_CHORD_MAJ, TK_CHORD_BUILD, TK_CHORD_USER,
+                                     TK_CHORD_PROG};
+    unsigned pos = 0, family = 0;
+    while (pos < sizeof chord_menu && chord_menu[pos] != current) {
+        ++pos;
+        if (pos < sizeof chord_menu && family + 1 < sizeof starts &&
+            chord_menu[pos] == starts[family + 1])
+            ++family;
+    }
+    if (pushed) {
+        int dest = tk_clamp((int)family + delta, 0, (int)sizeof starts - 1);
+        return dest == (int)family ? current : starts[dest];
+    }
+    return chord_menu[tk_clamp((int)pos + delta, 0, TK_CHORD_COUNT - 1)];
+}
 
 typedef struct {
     uint8_t track, page, encoder, step;
@@ -167,7 +194,7 @@ static uint8_t chord_cached_type = TK_BUILD_MAJ, chord_cached_key = UINT8_MAX;
 static uint16_t chord_scale;
 static uint8_t chord_slots, chord_selected_slot;
 static bool chord_memory_bank;
-const char *const tk_trig_orders[] = {"PLAY", "UP", "DOWN", "UPDN", "RAND", "PATT"};
+const char *const tk_trig_orders[] = {"ASPL", "UP", "DOWN", "UPDN", "RAND", "PATT"};
 const char *const tk_trig_chord_types[] = {"AUTO", "DIM", "MIN", "MAJ", "SUS"};
 const char *const tk_trig_chord_extensions[] = {"TRI", "6", "7", "M7", "ADD9", "9"};
 static const uint8_t quick_ext[] = {TK_BUILD_6, TK_BUILD_7, TK_BUILD_M7, TK_BUILD_9};
@@ -274,7 +301,7 @@ static bool update_pages(uint8_t *view, uint8_t track)
 /* -1 is a track edit. TK_STEPS is a refused step context. The native held
  * bitset is read only while its owner says this is a held-grid gesture.
  * Refuse multiple held trigs until the service offers one atomic edit. */
-static int step_context(const uint8_t *view)
+int tk_trig_step_context(const uint8_t *view)
 {
     uint32_t editor = word(view, EDITOR);
     if (!editor)
@@ -337,8 +364,11 @@ static const TrigCell *page_cell(uint32_t page, unsigned i, const TkParams *para
     bool follows = tk_chord_follows(params->chord);
     if (cell->control == TK_CTL_FOLLOW_OCTAVE)
         return follows && params->chord != TK_CHORD_PROG_SCALE ? cell : &none;
-    return follows && params->chord != TK_CHORD_PROG && cell->control != TK_CTL_CHORD ? &none
-                                                                                      : cell;
+    if (tk_chord_single(params->chord) && i < 4)
+        return &none;
+    if (cell->control == TK_CTL_VOICING && params->chord == TK_CHORD_USER)
+        return &none;
+    return cell;
 }
 
 /* The same for a key or encoder event, which has to read the settings first. */
@@ -380,7 +410,7 @@ static void draw_value(uint8_t *bitmap, uint8_t *font, int x, int y, const TrigC
         if (!value)
             text = "OFF";
         else
-            dk_fw_text_draw_box(bitmap, font, x, y, 1, 0, 0, "%dMS", value);
+            dk_fw_text_draw_box(bitmap, font, x, y, 1, 0, 0, "%d", value);
         break;
     case TK_CTL_GATE:
     case TK_CTL_SWING:
@@ -403,7 +433,7 @@ static void draw_value(uint8_t *bitmap, uint8_t *font, int x, int y, const TrigC
         if (!value)
             text = "NOTE";
         else
-            dk_fw_text_draw_box(bitmap, font, x, y, 1, 0, 0, "%d", value - 1);
+            dk_fw_text_draw_box(bitmap, font, x, y, 1, 0, 0, "%d", value);
         break;
     default:
         text = ">";
@@ -424,16 +454,11 @@ static const char *focus_description(enum TkControl control, int value)
         "Continue across trigs",
     };
     static const char *const chord[] = {
-        "Play held notes",     "Major",
-        "Major sixth",         "Suspended second",
-        "Minor sixth",         "Minor",
-        "Suspended fourth",    "Added ninth",
-        "Dominant seventh",    "Diminished",
-        "Minor seventh",       "User chord",
-        "Major seventh",       "Augmented",
-        "Build a chord",       "Pattern chords",
-        "Pattern chord roots", "Pattern chord tones",
-        "Fold to chord scale",
+        "Live  Played notes", "Fixed  Major",      "Fixed  Major 6",      "Fixed  Sus 2",
+        "Fixed  Minor 6",     "Fixed  Minor",      "Fixed  Sus 4",        "Fixed  Add 9",
+        "Fixed  Dominant 7",  "Fixed  Diminished", "Fixed  Minor 7",      "Track  Learned notes",
+        "Fixed  Major 7",     "Fixed  Augmented",  "Track  Builder",      "Pattern  Chord",
+        "Pattern  Root",      "Pattern  Tone",     "Pattern  Fold scale",
     };
     switch (control) {
     case TK_CTL_ORDER:
@@ -519,6 +544,27 @@ bool tk_trig_draw_switch(uint8_t *view, uint8_t *bitmap, unsigned encoder, int x
 {
     static const TrigCell toggle = {.control = TK_CTL_POLY};
     return draw_widget(view, bitmap, encoder, x, y, &toggle, on);
+}
+
+bool tk_trig_draw_dial(uint8_t *view, uint8_t *bitmap, unsigned encoder, int value, int high)
+{
+    const TrigCell dial = {.control = TK_CTL_STRUM, .high = (int16_t)high};
+    return draw_widget(view, bitmap, encoder, 24 + 26 * (int)(encoder % 4u), encoder < 4 ? 27 : 0,
+                       &dial, value);
+}
+
+static void strum_focus(uint8_t track, const TkParams *p)
+{
+    const char *cue = "Strum";
+    if (p->arp && (!p->poly || tk_native_kind(track) != TK_NATIVE_CANOPY))
+        cue = "Arp only";
+    else if (tk_chord_literal(p->chord))
+        cue = "Played timing";
+    else if (!p->poly || tk_chord_single(p->chord))
+        cue = "Single note";
+    else if (p->arp)
+        cue = "Pad only";
+    dk_fw_window_toast(dk_fw_window_ui_states(), "%s  %d ms", cue, (int)p->strum_ms);
 }
 
 static uint32_t keyboard_pitches(uint8_t track)
@@ -745,6 +791,11 @@ static void memory_caption(char out[5], uint8_t track, unsigned slot, unsigned r
         memcpy(out, "--", 3);
         return;
     }
+    tk_trig_compact_name(out, (uint8_t)root, &m);
+}
+
+void tk_trig_compact_name(char out[5], uint8_t root, const TkChordMemory *m)
+{
     enum {
         R = 1,
         N = 1 << 2,
@@ -770,6 +821,7 @@ static void memory_caption(char out[5], uint8_t track, unsigned slot, unsigned r
                  {MAJ | SIX, "6"},
                  {MIN | SIX, "m6"},
                  {DIM | SIX, "o7"},
+                 {DIM | SEV, "h7"},
                  {MAJ | SEV, "7"},
                  {MIN | SEV, "m7"},
                  {SUS | SEV, "s7"},
@@ -781,7 +833,7 @@ static void memory_caption(char out[5], uint8_t track, unsigned slot, unsigned r
                  {R | MIN3 | SEV | N, "m9"},
                  {R | MAJ3 | MAJ7 | N, "M9"},
                  {R | MIN3 | MAJ7 | N, "mM9"}};
-    TkRecipe r = tk_memory_recipe(&m);
+    TkRecipe r = tk_memory_recipe(m);
     uint16_t pc = tk_recipe_classes(&r);
     for (unsigned i = 0; i < sizeof names / sizeof *names; ++i) {
         if (pc != names[i].classes)
@@ -808,42 +860,33 @@ static void draw_chord(uint8_t *bitmap, uint8_t *font, uint8_t track)
     if (!read_chord(track, &build, &root, &voiced, &playing))
         return;
     unsigned preview = root >= 0 ? (unsigned)root % 12u : build.key ? (build.key - 1u) % 12u : 0u;
-    static const char *const labels[] = {"TYPE", "EXT", "VOIC", "KEY"};
-    // The key name can include an accidental and needs more room.
-    static const uint8_t control_x[] = {34, 57, 80, 106};
-    char track_name[4];
-    *track_label(track_name, track) = 0;
-    dk_fw_text_draw_box(bitmap, font, 25, 45, 0, 0, 0, chord_memory_bank ? "MEMORY %s" : "CHORD %s",
-                        track_name);
-    if (chord_selected_slot && root < 0)
-        dk_fw_text_draw_box(bitmap, font, 121, 45, 2, 0, 0, "M%d", (int)chord_selected_slot);
+    static const char *const labels[] = {"KEY", "TYPE", "EXT", "INV"};
     if (root >= 0) {
         char name[12], pitches[24], *out = pitches;
         if (voiced.count) {
             tk_trig_chord_name(name, playing ? (TkBuild){.type = TK_BUILD_MAJ} : build,
                                (uint8_t)root, &voiced);
-            dk_fw_text_draw_box(bitmap, font, 121, 45, 2, 0, 0, "%s", name);
+            dk_fw_text_draw_box(bitmap, font, 24, 19, 0, 0, 0, "%s", name);
         }
         for (uint8_t i = 0; i < voiced.count && i < TK_BUILD_NOTES; ++i) {
             if (i)
                 *out++ = ' ';
             int pitch = root + voiced.notes[i].interval;
-            out = playing ? tk_trig_pitch_class_name(out, (pitch + 132) % 12)
-                          : tk_trig_pitch_name(out, (uint8_t)pitch);
+            out = tk_trig_pitch_class_name(out, (pitch + 132) % 12);
         }
         *out = 0;
-        dk_fw_text_draw_box(bitmap, font, 73, 34, 1, 0, 0, "%s", pitches);
+        dk_fw_text_draw_box(bitmap, font, 121, 19, 2, 0, 0, "%s", pitches);
     } else if (chord_memory_bank) {
         char note[3];
         *tk_trig_pitch_class_name(note, preview) = 0;
-        dk_fw_text_draw_box(bitmap, font, 73, 34, 1, 0, 0, "PREVIEW %s", note);
+        dk_fw_text_draw_box(bitmap, font, 73, 19, 1, 0, 0, "MEMORY  %s", note);
     } else {
         char octave[5];
         *tk_trig_pitch_name(octave, tk_chord_view_root_base(track)) = 0;
-        dk_fw_text_draw_box(bitmap, font, 73, 34, 1, 0, 0, "ROOT %s OR MIDI", octave);
+        dk_fw_text_draw_box(bitmap, font, 73, 19, 1, 0, 0, "ROOT %s OR MIDI", octave);
     }
     for (unsigned i = 0; i < 4; ++i)
-        dk_fw_text_draw_box(bitmap, font, control_x[i], 24, 1, 0, 0, "%s", labels[i]);
+        dk_fw_text_draw_box(bitmap, font, 33 + 26 * (int)i, 27, 1, 0, 0, "%s", labels[i]);
     /* A recalled slot keeps its original quality and extension until edited. */
     const char *type = chord_selected_slot && build.type == TK_BUILD_AUTO
                            ? "ORIG"
@@ -851,16 +894,19 @@ static void draw_chord(uint8_t *bitmap, uint8_t *font, uint8_t track)
     const char *extension = chord_selected_slot && build.extension == TK_BUILD_TRI
                                 ? "ORIG"
                                 : tk_trig_chord_extensions[build.extension];
-    dk_fw_text_draw_box(bitmap, font, control_x[0], 17, 1, 0, 0, "%s", type);
-    dk_fw_text_draw_box(bitmap, font, control_x[1], 17, 1, 0, 0, "%s", extension);
-    tk_trig_draw_inversion(bitmap, font, control_x[2], 17, build.inversion);
+    dk_fw_text_draw_box(bitmap, font, 59, 40, 1, 0, 0, "%s", type);
+    dk_fw_text_draw_box(bitmap, font, 85, 40, 1, 0, 0, "%s", extension);
+    tk_trig_draw_inversion(bitmap, font, 111, 40, build.inversion);
     char key[8] = "OFF";
     if (build.key) {
         unsigned pc = (build.key - 1) % 12u;
         char *out = tk_trig_pitch_class_name(key, pc);
-        memcpy(out, build.key >= TK_BUILD_MINOR_C ? " MIN" : " MAJ", 5);
+        /* Leave room for the sharp in the stock 23-pixel text cell. */
+        if (build.key >= TK_BUILD_MINOR_C)
+            *out++ = 'm';
+        *out = 0;
     }
-    dk_fw_text_draw_box(bitmap, font, control_x[3], 17, 1, 0, 0, "%s", key);
+    dk_fw_text_draw_box(bitmap, font, 33, 40, 1, 0, 0, "%s", key);
     /* The upper line shows E–H clicks. The lower one labels TRIG 13–16. */
     for (unsigned i = 0; i < 4; ++i) {
         int x = 36 + 24 * (int)i;
@@ -888,7 +934,7 @@ static void draw_chord(uint8_t *bitmap, uint8_t *font, uint8_t track)
 }
 
 /* Keep the stock track, level and page frame. The four rows follow admission
- * order, including repeated pitches. Each cell fits the longest name (C#-1). */
+ * order, including repeated pitches. Each cell fits the longest name (C#10). */
 static void draw_learn(uint8_t *bitmap, uint8_t *font, const TkNotesDraft *draft)
 {
     unsigned count = draft->recipe.count;
@@ -900,7 +946,8 @@ static void draw_learn(uint8_t *bitmap, uint8_t *font, const TkNotesDraft *draft
         end = tk_trig_decimal(end, (unsigned)draft->step + 1u);
     }
     *end = 0;
-    dk_fw_text_draw_box(bitmap, font, 24, 46, 0, 0, 0, "LEARN %s", scope);
+    dk_fw_text_draw_box(bitmap, font, 24, 46, 0, 0, 0,
+                        draft->step_scope ? "NOTES %s" : "LEARN NOTES %s", scope);
     dk_fw_text_draw_box(bitmap, font, 121, 46, 2, 0, 0, "%d/16", (int)count);
     if (!count)
         dk_fw_text_draw_box(bitmap, font, 73, 23, 1, 0, 0, "PLAY KEYS OR MIDI");
@@ -921,6 +968,70 @@ static void draw_learn(uint8_t *bitmap, uint8_t *font, const TkNotesDraft *draft
     dk_fw_text_draw_box(bitmap, font, 73, 0, 1, 0, 0, count ? "YES SAVE  NO CANCEL" : "NO CANCEL");
 }
 
+/* Audio and RELAY use the numbered TRIGs as a 2 x 8 voice picker. The service
+ * owns the draft, including any changes to availability while AUTO is playing. */
+static uint8_t pool_track = TK_TRACKS, pool_key;
+static TkPoolGrid pool_grid;
+
+static bool pool_action(uint8_t track, enum TkPoolAction action)
+{
+    TkPoolGrid next;
+    if (action != TK_POOL_READ)
+        pool_key = 0;
+    if (!tk_trig_pool(track, action, &next)) {
+        bool closed = pool_track < TK_TRACKS;
+        pool_track = TK_TRACKS;
+        return closed;
+    }
+    bool changed = track != pool_track || !tk_bytes_equal(&pool_grid, &next, sizeof next);
+    pool_grid = next;
+    pool_track = track;
+    return changed;
+}
+
+static bool pool_shown(uint8_t track, uint32_t page, bool active)
+{
+    if (pool_track >= TK_TRACKS)
+        return false;
+    if (active && track == pool_track && page == KEYS_PAGE)
+        return true;
+    pool_action(pool_track, TK_POOL_CANCEL);
+    return false;
+}
+
+static void draw_pool(uint8_t *b, uint8_t *font)
+{
+    const TkPoolGrid *p = &pool_grid;
+    bool draft = p->selected != p->original;
+    uint16_t selected = draft || p->selected ? p->selected : p->borrowed;
+    unsigned voices = 1;
+    for (unsigned i = 0; i < TK_TRACKS; ++i) {
+        uint16_t bit = (uint16_t)(1u << i);
+        int x = 29 + 12 * (int)(i % 8u), y = i < 8 ? 32 : 21;
+        dk_fw_text_draw_box(b, font, x, y, 1, 0, 0, "%d", (int)i + 1);
+        if (i == pool_track || (selected & bit)) {
+            dk_fw_draw_fill_rect(b, x - 5, y - 2, x + 5, y + 6, -1);
+            if (i == pool_track)
+                dk_fw_draw_fill_rect(b, x - 3, y - 4, x + 3, y - 4, 1);
+            else
+                ++voices;
+        } else if (!((p->eligible | p->original) & bit))
+            dk_fw_draw_fill_rect(b, x - 5, y + 2, x + 5, y + 2, 1);
+    }
+    const char *mode = !p->selected ? "AUTO" : draft ? "SELECT" : "PINNED";
+    dk_fw_text_draw_box(b, font, 24, 45, 0, 0, 0, "%s", mode);
+    if (draft && !p->selected)
+        dk_fw_text_draw_box(b, font, 120, 45, 2, 0, 0, "ON DEMAND");
+    else if (!p->selected && p->voices < p->limit)
+        dk_fw_text_draw_box(b, font, 120, 45, 2, 0, 0, "%d/%d VOICES", p->voices, p->limit);
+    else {
+        int n = draft ? (int)voices : p->voices;
+        dk_fw_text_draw_box(b, font, 120, 45, 2, 0, 0, n == 1 ? "%d VOICE" : "%d VOICES", n);
+    }
+    dk_fw_text_draw_box(b, font, 73, 3, 1, 0, 0, "%s",
+                        p->selected ? "YES PIN   NO BACK" : "YES AUTO  NO BACK");
+}
+
 void tk_trig_draw(uint8_t *view, uint8_t *bitmap)
 {
     uint8_t track = current_track(view);
@@ -933,10 +1044,15 @@ void tk_trig_draw(uint8_t *view, uint8_t *bitmap)
         tk_chord_view_close();
     bool chords = tk_prog_view_shown(track, page, active);
     bool performance = tk_perform_shown(track, page, active && !chords);
+    bool pool = pool_shown(track, page, active && !chords && !performance);
     if (!active || (page != ARP_PAGE && page != KEYS_PAGE))
         return;
     uint8_t *font = (uint8_t *)(uintptr_t)tk_trig_label_font;
     dk_fw_draw_fill_rect(bitmap, 23, 0, 122, 52, 0);
+    if (pool) {
+        draw_pool(bitmap, font);
+        return;
+    }
     TkNotesDraft learning;
     if (tk_trig_learn_read(track, &learning) >= 0) {
         learn_track = track;
@@ -946,7 +1062,7 @@ void tk_trig_draw(uint8_t *view, uint8_t *bitmap)
         return;
     }
     if (performance) {
-        tk_perform_draw(bitmap, font);
+        tk_perform_draw(view, bitmap, font);
         return;
     }
     if (chords) {
@@ -958,7 +1074,7 @@ void tk_trig_draw(uint8_t *view, uint8_t *bitmap)
         return;
     }
     bool held = view[SHOW_VALUES] != 0;
-    int step = step_context(view);
+    int step = tk_trig_step_context(view);
     TkParams params;
     uint16_t locks;
     if (!read_controls(track, step, &params, &locks) || !tk_valid(&params))
@@ -966,6 +1082,7 @@ void tk_trig_draw(uint8_t *view, uint8_t *bitmap)
     int inversion = 0;
     bool show_build_inversion = false;
     if (page == KEYS_PAGE) {
+        char name[12] = {0};
         if (step == -1 && params.chord == TK_CHORD_BUILD) {
             TkBuild build;
             TkRecipe voiced;
@@ -973,6 +1090,8 @@ void tk_trig_draw(uint8_t *view, uint8_t *bitmap)
             if (read_build(track, &build, &root, &voiced)) {
                 show_build_inversion = true;
                 inversion = build.inversion;
+                if (root >= 0 && voiced.count)
+                    tk_trig_chord_name(name, build, (uint8_t)root, &voiced);
             }
         }
         bool follows = tk_chord_follows(params.chord);
@@ -980,17 +1099,24 @@ void tk_trig_draw(uint8_t *view, uint8_t *bitmap)
         keys_playing = 0;
         keys_chord = step == -1 && (follows || params.chord == TK_CHORD_BUILD);
         if (keys_chord) {
-            char name[12];
-            keys_chord_tag = tk_prog_view_chord_name(name, &keys_playing);
-            if (follows)
-                dk_fw_text_draw_box(bitmap, font, 59, 0, 1, 0, 0, "%s", name);
+            char playing[12] = {0};
+            keys_chord_tag = tk_prog_view_chord_name(playing, &keys_playing);
+            if (follows || (keys_playing && !(uint16_t)keyboard_pitches(track)))
+                memcpy(name, playing, sizeof name);
         }
         keys_pitches = keys_display_pitches();
         draw_keyboard(bitmap, keys_pitches, follows);
+        if (name[0])
+            dk_fw_text_draw_box(bitmap, font, follows ? 59 : 46, 0, 1, 0, 0, "%s", name);
+        TkPerformance input;
+        if (tk_trig_performance(track, &input, false) && input.source)
+            dk_fw_text_draw_box(bitmap, font, 85, 13, 1, 0, 0, "T%02d", (int)input.source);
+        else
+            dk_fw_text_draw_box(bitmap, font, 85, 13, 1, 0, 0, "LOCAL");
         if (params.chord == TK_CHORD_PROG_SCALE && step == -1) {
-            dk_fw_text_draw_box(bitmap, font, 98, 13, 1, 0, 0, "FOLD %s",
+            dk_fw_text_draw_box(bitmap, font, 85, 40, 1, 0, 0, "FOLD %s",
                                 tk_chord_keyboard_fold(track) ? "ON" : "OFF");
-            dk_fw_text_draw_box(bitmap, font, 98, 0, 1, 0, 0, "FUNC+KB");
+            dk_fw_text_draw_box(bitmap, font, 85, 27, 1, 0, 0, "FUNC+KB");
         }
     }
     for (unsigned i = 0; i < 8; ++i) {
@@ -1014,12 +1140,13 @@ void tk_trig_draw(uint8_t *view, uint8_t *bitmap)
         if (values)
             draw_value(bitmap, font, x + 9, y, cell, value);
         else
-            dk_fw_text_draw_box(bitmap, font, x + 9, y, 1, 0, 0, "%s", cell->label);
+            dk_fw_text_draw_box(
+                bitmap, font, x + 9, y, 1, 0, 0, "%s",
+                show_build_inversion && cell->control == TK_CTL_VOICING ? "INV" : cell->label);
         /* a text value on the stock text graphic's rows: 19 to 23 at the top, 46 to 50 at the bottom */
         if (show_build_inversion && cell->control == TK_CTL_VOICING)
             tk_trig_draw_inversion(bitmap, font, x + 9, y + 13, inversion);
-        else if ((parameter && !draw_widget(view, bitmap, i, x, y, cell, value)) ||
-                 (!parameter && tk_trig_open_pool))
+        else if (parameter && !draw_widget(view, bitmap, i, x, y, cell, value))
             draw_value(bitmap, font, x + 9, y + 13, cell, value);
         if (locked)
             dk_fw_draw_fill_rect(bitmap, x, y + 6, i % 4u == 3 ? 122 : x + 22, y + 24, -1);
@@ -1042,6 +1169,16 @@ void tk_trig_refresh_keys(void)
 {
     if (tk_pattern_page_pending)
         tk_pattern_page_open();
+    if (pool_track < TK_TRACKS) {
+        if (!chord_refresh_due())
+            return;
+        uint8_t *view = tk_trig_visible(pool_track, KEYS_PAGE);
+        if (!view)
+            pool_action(pool_track, TK_POOL_CANCEL);
+        else if (pool_action(pool_track, TK_POOL_READ))
+            dk_fw_view_invalidate(view);
+        return;
+    }
     if (tk_split_visible()) {
         tk_split_view_poll();
         return;
@@ -1081,6 +1218,11 @@ void tk_trig_refresh_keys(void)
                 dk_fw_view_invalidate(view);
         } else if (chord_frame != chord_display_key(build, root, &voiced, playing))
             dk_fw_view_invalidate(view);
+        return;
+    }
+    if (tk_perform_active()) {
+        if (chord_refresh_due())
+            tk_perform_refresh();
         return;
     }
     if (keys_track >= TK_TRACKS)
@@ -1144,26 +1286,24 @@ static uint8_t chord_turn(uint8_t *view, uint8_t track, uint8_t *event, uint8_t 
     int current, low, high;
     switch (knob) {
     case 1:
-        if (build.key && !chord_selected_slot)
-            return 1;
-        current = !chord_selected_slot && !build.type ? TK_BUILD_MAJ : build.type;
-        low = chord_selected_slot ? TK_BUILD_AUTO : TK_BUILD_DIM;
-        high = TK_BUILD_SUS;
+        current = build.key;
+        low = 0;
+        high = TK_BUILD_LAST_KEY;
         break;
     case 2:
+        low = chord_selected_slot || build.key ? TK_BUILD_AUTO : TK_BUILD_DIM;
+        current = low && !build.type ? TK_BUILD_MAJ : build.type;
+        high = TK_BUILD_SUS;
+        break;
+    case 3:
         current = build.extension;
         low = TK_BUILD_TRI;
         high = TK_BUILD_9;
         break;
-    case 3:
+    default:
         current = build.inversion;
         low = -TK_BUILD_MAX_INV;
         high = chord_selected_slot ? TK_BUILD_MAX_INV : TK_BUILD_AUTO_INV;
-        break;
-    default:
-        current = build.key;
-        low = 0;
-        high = TK_BUILD_LAST_KEY;
         break;
     }
     int32_t delta = (int32_t)word(event, EVENT_VALUE);
@@ -1182,16 +1322,16 @@ static uint8_t chord_turn(uint8_t *view, uint8_t track, uint8_t *event, uint8_t 
         return 1;
     switch (knob) {
     case 1:
-        build.type = (uint8_t)value;
+        build.key = (uint8_t)value;
         break;
     case 2:
-        build.extension = (uint8_t)value;
+        build.type = (uint8_t)value;
         break;
     case 3:
-        build.inversion = (int8_t)value;
+        build.extension = (uint8_t)value;
         break;
     default:
-        build.key = (uint8_t)value;
+        build.inversion = (int8_t)value;
         break;
     }
     if (tk_trig_build_write(track, &build)) {
@@ -1201,14 +1341,36 @@ static uint8_t chord_turn(uint8_t *view, uint8_t track, uint8_t *event, uint8_t 
     return 1;
 }
 
+static void audition_builder(uint8_t track)
+{
+    TkBuild build;
+    TkRecipe voiced;
+    int root;
+    if (tk_trig_progression_now() >= 0 || !read_build(track, &build, &root, &voiced))
+        return;
+    TkPatternChord chord = {0};
+    if (root < 0) {
+        root = tk_chord_view_root_base(track) + (build.key ? (build.key - 1u) % 12u : 0);
+        if (chord_selected_slot)
+            tk_trig_progression_memory(track, chord_selected_slot - 1, &chord.voicing);
+        else
+            voiced = tk_build_chord(build, (uint8_t)root, TK_BUILD_NOTES);
+    }
+    chord.root = (uint8_t)(root % 12);
+    if (!chord.voicing.count && voiced.count <= TK_BUILD_NOTES) {
+        chord.voicing.count = voiced.count;
+        for (uint8_t i = 0; i < voiced.count; ++i)
+            chord.voicing.intervals[i] = voiced.notes[i].interval;
+    }
+    if (!chord.voicing.count || !tk_trig_progression_audition(track, (uint8_t)root, &chord))
+        dk_fw_window_toast(dk_fw_window_ui_states(), "%s", "AUDITION UNAVAILABLE");
+}
+
 static bool action_for(uint32_t page, uint8_t key)
 {
-    if ((page == KEYS_PAGE && key == FIRST_ENCODER_KEY + 3) ||
-        (page == ARP_PAGE && key == FIRST_ENCODER_KEY + 1))
-        return true;
-    return (page == ARP_PAGE && key == FIRST_ENCODER_KEY + 7 && tk_trig_open_notes) ||
-           (page == KEYS_PAGE && ((key == FIRST_ENCODER_KEY + 1 && tk_trig_open_notes) ||
-                                  (key == FIRST_ENCODER_KEY + 7 && tk_trig_open_pool)));
+    unsigned i = key - FIRST_ENCODER_KEY;
+    return (i == 7 && tk_trig_open_notes) || (i == 1 && (page == ARP_PAGE || tk_trig_pool)) ||
+           (page == KEYS_PAGE && (i == 3 || i == 6));
 }
 
 uint8_t tk_trig_key(uint8_t *view, uint8_t *event)
@@ -1217,6 +1379,21 @@ uint8_t tk_trig_key(uint8_t *view, uint8_t *event)
     bool active = update_pages(view, track);
     uint32_t page = word(view, PAGE_INDEX), key = word(event, EVENT_NUMBER);
     uint32_t flags = word(event, EVENT_VALUE);
+    if (pool_shown(track, page, active)) {
+        if (key == KEY_YES || key == KEY_NO) {
+            if (flags & 1u) {
+                if (!(flags & 8u))
+                    pool_key = flags & 2u ? 0 : (uint8_t)key;
+            } else if (pool_key == key) {
+                pool_action(track, key == KEY_YES ? TK_POOL_APPLY : TK_POOL_CANCEL);
+                dk_fw_view_invalidate(view);
+            }
+            return 1;
+        }
+        if (key >= FIRST_ENCODER_KEY && key < FIRST_ENCODER_KEY + 8)
+            return 1;
+        return tk_trig_stock_key(view, event);
+    }
     if (active && (page == ARP_PAGE || page == KEYS_PAGE) && tk_trig_learn_read(track, NULL) >= 0) {
         bool encoder = key >= FIRST_ENCODER_KEY && key < FIRST_ENCODER_KEY + 8;
         if (key == KEY_YES || key == KEY_NO || encoder) {
@@ -1228,8 +1405,7 @@ uint8_t tk_trig_key(uint8_t *view, uint8_t *event)
                 learn_key = 0;
                 if (!encoder)
                     tk_trig_learn_finish(track, key == KEY_YES);
-                else if (key == FIRST_ENCODER_KEY + (page == ARP_PAGE ? 7 : 1) &&
-                         tk_trig_open_notes)
+                else if (key == FIRST_ENCODER_KEY + 7 && tk_trig_open_notes)
                     tk_trig_open_notes(track, -1);
                 dk_fw_view_invalidate(view);
             }
@@ -1296,9 +1472,15 @@ uint8_t tk_trig_key(uint8_t *view, uint8_t *event)
                 }
             }
         }
-        if ((page == KEYS_PAGE ? i == 1 : i == 7) && (flags & 3u) == 3u && !(flags & 8u)) {
+        if (i == 7 && (flags & 3u) == 3u && !(flags & 8u)) {
             tk_prog_view_open(view, track, page, true);
             return 1;
+        }
+        if (!i && (flags & 11u) == 1u)
+            click_key = (uint8_t)key;
+        if (!i && !(flags & 1u) && click_key == key) {
+            click_key = 0;
+            audition_builder(track);
         }
         if (flags & 1u)
             owned_clicks |= bit;
@@ -1309,7 +1491,7 @@ uint8_t tk_trig_key(uint8_t *view, uint8_t *event)
     if (!(flags & 1u) && (owned_clicks & bit)) {
         owned_clicks &= (uint8_t)~bit;
         if (active && page == click_page && track == click_track && key == click_key &&
-            step_context(view) == click_step) {
+            tk_trig_step_context(view) == click_step) {
             const TrigCell *cell = event_cell(track, page, i, click_step);
             if (click_step >= 0) {
                 if (click_modified && cell->control == TK_CTL_CHORD && tk_trig_open_notes) {
@@ -1328,10 +1510,16 @@ uint8_t tk_trig_key(uint8_t *view, uint8_t *event)
                 }
             } else if (!cell->label) {
                 /* A cell that the track's mode hides does nothing. */
-            } else if ((page == KEYS_PAGE && i == 3) || (page == ARP_PAGE && i == 1)) {
-                tk_perform_open(view, track, page, page == ARP_PAGE);
-            } else if (page == KEYS_PAGE && i == 7 && tk_trig_open_pool) {
-                tk_trig_open_pool(track);
+            } else if (page == KEYS_PAGE && i == 1 && tk_trig_pool) {
+                if (pool_action(track, TK_POOL_OPEN)) {
+                    dk_fw_window_toast(dk_fw_window_ui_states(), "Voice pool  T%02d", track + 1);
+                    dk_fw_view_invalidate(view);
+                }
+            } else if (i != 7) {
+                tk_perform_open(view, track, page,
+                                page == ARP_PAGE ? TK_TAB_PATTERN
+                                : i == 3         ? TK_TAB_STYLE
+                                                 : TK_TAB_INPUT);
             } else if (tk_trig_open_notes) {
                 TkParams params;
                 bool have_params = tk_trig_display(track, &params);
@@ -1346,6 +1534,9 @@ uint8_t tk_trig_key(uint8_t *view, uint8_t *event)
                     int root;
                     if (!read_build(track, &build, &root, &voiced))
                         tk_chord_view_close();
+                    else
+                        dk_fw_window_toast(dk_fw_window_ui_states(), "Chord Builder  T%02d",
+                                           track + 1);
                     dk_fw_view_invalidate(view);
                 } else {
                     tk_trig_open_notes(track, -1);
@@ -1361,7 +1552,7 @@ uint8_t tk_trig_key(uint8_t *view, uint8_t *event)
         owned_clicks |= bit;
         if (flags & 8u) /* Key repeats do not create or clear another lock. */
             return 1;
-        int step = step_context(view);
+        int step = tk_trig_step_context(view);
         const TrigCell *cell = event_cell(track, page, i, step);
         bool modified = (flags & 2u) != 0;
         uint32_t steps[4];
@@ -1388,6 +1579,8 @@ uint8_t tk_trig_turn(uint8_t *view, uint8_t *event)
     uint8_t track = current_track(view);
     bool active = update_pages(view, track);
     uint32_t page = word(view, PAGE_INDEX), knob = word(event, EVENT_NUMBER);
+    if (pool_shown(track, page, active) && knob >= 1 && knob <= 8)
+        return 1;
     if (active && (page == ARP_PAGE || page == KEYS_PAGE) && knob >= 1 && knob <= 8 &&
         tk_trig_learn_read(track, NULL) >= 0)
         return 1;
@@ -1396,12 +1589,14 @@ uint8_t tk_trig_turn(uint8_t *view, uint8_t *event)
     if (tk_perform_shown(track, page, active) && knob >= 1 && knob <= 8 &&
         tk_perform_turn(view, (uint8_t)knob, (int32_t)word(event, EVENT_VALUE)))
         return 1;
-    if (chord_view_matches(view, track, page, active) && knob >= 1 && knob <= 8)
+    if (chord_view_matches(view, track, page, active) && knob >= 1 && knob <= 8) {
+        click_key = 0;
         return chord_turn(view, track, event, (uint8_t)knob);
+    }
     if (knob == 0 || knob > 8 || !active || (page != ARP_PAGE && page != KEYS_PAGE)) {
         bool retrig =
             active && page == 1 && knob == 1 && tk_trig_stock_parameter(view, 0) == PARAMETER_RTRG;
-        int step = retrig ? step_context(view) : TK_STEPS;
+        int step = retrig ? tk_trig_step_context(view) : TK_STEPS;
         int32_t delta = (int32_t)word(event, EVENT_VALUE);
         bool changed = retrig && step == -1 && delta && tk_native_kind(track) == TK_NATIVE_CANOPY &&
                        write_track_retrig(view, track, delta > 0);
@@ -1416,7 +1611,7 @@ uint8_t tk_trig_turn(uint8_t *view, uint8_t *event)
     }
     click_key = 0;
     uint8_t i = (uint8_t)(knob - 1u);
-    int step = step_context(view);
+    int step = tk_trig_step_context(view);
     const TrigCell *cell = event_cell(track, page, i, step);
     uint32_t steps[4];
     bool group = group_context(view, step, steps);
@@ -1430,7 +1625,7 @@ uint8_t tk_trig_turn(uint8_t *view, uint8_t *event)
         !tk_get_control(&params, cell->control, &current))
         return 1;
     if (step == -1 && cell->control == TK_CTL_VOICING && params.chord == TK_CHORD_BUILD)
-        return chord_turn(view, track, event, 3);
+        return chord_turn(view, track, event, 4);
     int high = cell->control == TK_CTL_VOICES ? tk_trig_voice_capacity(track) : cell->high;
     if (high < cell->low)
         return 1;
@@ -1454,7 +1649,8 @@ uint8_t tk_trig_turn(uint8_t *view, uint8_t *event)
     }
     if (!delta)
         return 1;
-    int value = current + delta;
+    int value = cell->control == TK_CTL_CHORD ? chord_select(current, delta, event[EVENT_PUSHED])
+                                              : current + delta;
     if (value < cell->low)
         value = cell->low;
     if (value > high)
@@ -1471,6 +1667,9 @@ uint8_t tk_trig_turn(uint8_t *view, uint8_t *event)
     }
     if (written && cell->control == TK_CTL_VOICES) {
         voice_focus(track, value);
+    } else if (written && cell->control == TK_CTL_STRUM) {
+        params.strum_ms = (uint16_t)value;
+        strum_focus(track, &params);
     } else if (written && value != current) {
         const char *description = focus_description(cell->control, value);
         if (description)

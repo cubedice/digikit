@@ -4,6 +4,7 @@
 #include "../src/split-view.h"
 #include "../src/tonnetz.h"
 #include "../src/track-native.h"
+#include "../src/track-pool.h"
 #include "../src/track-service.h"
 #include "../src/trig-view.h"
 #include "dk_fw_draw.h"
@@ -44,7 +45,7 @@ static char chord_type[12], chord_extension[12], builder_name[12];
 /* CHORDS: the chord's name and step beside the keys, the captions of the eight cells, the
  * text graphics of the bottom row, and the line of note names over the list or the map. */
 static char chords_name[16], chords_step[12], chords_caption[8][8], chords_value[4][8],
-    chords_notes[24], chords_place[24];
+    chords_notes[24], chords_place[24], chords_mode[8], chords_pads[16][5];
 static char neighbours[4][12], pad_labels[4][4];
 static char vertices[3][3][4]; /* Tonnetz pitch names, bottom row first. */
 static uint16_t chords_keys;   /* The notes marked on the octave of keys. */
@@ -54,12 +55,22 @@ static unsigned camera_labels;
 static uint8_t camera_pixels[64][128];
 static unsigned focus, focus_touches, locks_drawn;
 static uint16_t voice_group;
+static TkPoolGrid pool_draft;
+static bool pool_open, pool_editable, pool_busy;
+static unsigned pool_applied, pool_cancelled;
+static struct {
+    uint16_t numbers, inverted, unavailable, owner;
+    char mode[12], voices[16], prompt[24];
+} pool_pixels;
 static uint16_t held_pitches, sounding_pitches;
 static bool keyboard_drawn, narrow_keyboard_drawn, audio_retrig;
 static char last_toast[32];
+static char attack_legend[TK_BUILD_NOTES][3];
 static uint8_t selected_track;
 static bool panel_open, pattern_down, track_down, split_requested;
 static char split_title[24], split_page[8];
+static char split_keys[16][6], split_suffix[16][6];
+static uint16_t split_held, split_linked, split_octaves;
 static TkNotesDraft learning;
 static bool learn_saved;
 static struct {
@@ -117,6 +128,7 @@ static uint8_t stock_octaves[TK_TRACKS] = {5, 3};
 static bool stock_fold;
 static unsigned allocations, stock_keys, stock_turns, drawn, invalidations, edited, notes;
 static unsigned lock_writes, track_writes, pools;
+static int strum_lock = -1;
 static bool active, held, record;
 static TkParams config;
 static TkBuild build = {.type = TK_BUILD_MAJ};
@@ -311,6 +323,8 @@ void tk_trig_stock_draw(uint8_t *p, uint8_t *b)
     builder_name[0] = 0;
     locks_drawn = 0;
     chords_name[0] = chords_step[0] = chords_notes[0] = chords_place[0] = 0;
+    chords_mode[0] = 0;
+    memset(chords_pads, 0, sizeof chords_pads);
     memset(chords_caption, 0, sizeof chords_caption);
     memset(chords_value, 0, sizeof chords_value);
     memset(neighbours, 0, sizeof neighbours);
@@ -366,7 +380,37 @@ static unsigned learn_cell(int x, int y)
 
 void dk_fw_draw_fill_rect(uint8_t *b, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t color)
 {
-    assert(b == bitmap && x0 >= 23 && y0 >= 0 && x1 <= 122 && y1 <= 52);
+    assert(b == bitmap && x0 >= (panel_open ? 0 : 23) && y0 >= 0 &&
+           x1 <= (panel_open ? 127 : 122) && y1 <= 52);
+    if (pool_open) {
+        if (!color) {
+            memset(&pool_pixels, 0, sizeof pool_pixels);
+            return;
+        }
+        int x = (x0 + x1) / 2;
+        assert(x >= 29 && x <= 113 && (x - 29) % 12 == 0);
+        uint16_t bit = (uint16_t)(1u << ((x - 29) / 12 + (y0 < 27 ? 8 : 0)));
+        if (color == -1) {
+            assert(x1 - x0 == 10 && y1 - y0 == 8);
+            pool_pixels.inverted |= bit;
+        } else if (x1 - x0 == 6)
+            pool_pixels.owner |= bit;
+        else
+            pool_pixels.unavailable |= bit;
+        return;
+    }
+    if (tk_split_visible()) {
+        assert(x0 <= x1 && y0 <= y1);
+        unsigned pad = (unsigned)(x0 + x1) / 32 + (y0 < 26 ? 8 : 0);
+        assert(pad < 16);
+        if (color == -1)
+            split_held |= (uint16_t)(1u << pad);
+        else if ((y0 == 0 || y0 == 27) && x1 - x0 == 8)
+            split_linked |= (uint16_t)(1u << pad);
+        else if ((y0 == 15 || y0 == 42) && x1 - x0 == 2)
+            split_octaves |= (uint16_t)(1u << pad);
+        return;
+    }
     if (learning.open && color) {
         if (color == -1)
             learn_screen.latest |= 1u << learn_cell((x0 + x1) / 2, y0 + 1);
@@ -383,7 +427,8 @@ void dk_fw_draw_fill_rect(uint8_t *b, int32_t x0, int32_t y0, int32_t x1, int32_
         return;
     }
     if (color == -1 && tk_chord_view_track() != selected_track && tk_prog_view_step() == TK_STEPS) {
-        assert(x0 == 102 && y0 == 6 && x1 == 122 && y1 == 24);
+        int bottom = strum_lock >= 0 ? 33 : 6;
+        assert(x0 == 102 && y0 == bottom && x1 == 122 && y1 == bottom + 18);
         ++locks_drawn;
     }
     if (color == 1 && x0 == 25 && y0 == 7 && x1 == 67 && y1 == 21)
@@ -421,17 +466,47 @@ void dk_fw_draw_invert_rect(uint8_t *b, int32_t x0, int32_t y0, int32_t x1, int3
 int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_t align,
                             int32_t flags, const char *prefix, const char *fmt, ...)
 {
+    if (pool_open) {
+        va_list args;
+        va_start(args, fmt);
+        if (x == 24 && y == 45)
+            vsnprintf(pool_pixels.mode, sizeof pool_pixels.mode, fmt, args);
+        else if (x == 120 && y == 45)
+            vsnprintf(pool_pixels.voices, sizeof pool_pixels.voices, fmt, args);
+        else if (x == 73 && y == 3)
+            vsnprintf(pool_pixels.prompt, sizeof pool_pixels.prompt, fmt, args);
+        else {
+            assert(align == 1 && (y == 32 || y == 21));
+            assert(x >= 29 && x <= 113 && (x - 29) % 12 == 0);
+            int pad = (x - 29) / 12 + (y == 21 ? 8 : 0);
+            assert(!strcmp(fmt, "%d") && va_arg(args, int) == pad + 1);
+            pool_pixels.numbers |= (uint16_t)(1u << pad);
+        }
+        va_end(args);
+        return 0;
+    }
     if (tk_split_visible()) {
         assert(b == bitmap && x >= 0 && x <= 127 && y >= 0 && y <= 57);
         if (x == 80 && y == 7)
             return 0;
         va_list args;
         va_start(args, fmt);
-        if (y == 57 && x == 64)
+        if (y == 57 && x == 57)
             vsnprintf(split_title, sizeof split_title, fmt, args);
         else if (y == 57 && x == 126)
             vsnprintf(split_page, sizeof split_page, fmt, args);
-        else {
+        else if (x % 16 == 8) {
+            unsigned i = (unsigned)x / 16 + (y < 27 ? 8 : 0);
+            bool suffix = y == 3 || y == 30;
+            assert(align == 1 && (suffix || y == 6 || y == 33 || y == 9 || y == 36));
+            int length = vsnprintf(suffix ? split_suffix[i] : split_keys[i], sizeof split_keys[0],
+                                   fmt, args);
+            assert(length > 0 && length <= 3);
+        } else if (y == 19 || y == 46) {
+            assert(align == 1 && x % 32 == 16);
+            unsigned i = (unsigned)x / 32 + (y == 19 ? 4 : 0);
+            vsnprintf(labels[1][i], sizeof labels[0][0], fmt, args);
+        } else {
             assert(align == 1 && x % 32 == 16 && (y == 0 || y == 13 || y == 27 || y == 40));
             unsigned i = (unsigned)x / 32 + (y < 27 ? 4 : 0);
             vsnprintf(labels[y == 13 || y == 40][i], sizeof labels[0][0], fmt, args);
@@ -439,8 +514,9 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
         va_end(args);
         return 0;
     }
-    bool pattern_step = panel_open && x == 10 && y == 47 && align == 1;
-    assert(b == bitmap && (x >= 23 || pattern_step) && y >= 0 && x < 122 && y <= 52);
+    bool pattern_step = panel_open && x == 85 && y == 57 && align == 1;
+    assert(b == bitmap && x >= (panel_open ? 0 : 23) && y >= 0 && x <= (panel_open ? 127 : 121) &&
+           y <= (panel_open ? 57 : 52));
     if (learning.open) {
         va_list args;
         va_start(args, fmt);
@@ -468,15 +544,15 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
     if (tk_chord_view_track() == selected_track) {
         char *text = NULL;
         size_t size = 0;
-        if (x == 80 && y == 17)
+        if (x == 111 && y == 40)
             text = chord_voicing, size = sizeof chord_voicing;
-        else if (x == 34 && y == 17)
+        else if (x == 59 && y == 40)
             text = chord_type, size = sizeof chord_type;
-        else if (x == 57 && y == 17)
+        else if (x == 85 && y == 40)
             text = chord_extension, size = sizeof chord_extension;
-        else if (x == 73 && y == 34)
+        else if ((x == 73 || x == 121) && y == 19)
             text = preview_name, size = sizeof preview_name;
-        else if (x == 121 && y == 45)
+        else if (x == 24 && y == 19)
             text = builder_name, size = sizeof builder_name;
         else if (y == 1 && x >= 36 && !((x - 36) % 24))
             text = memory_names[(x - 36) / 24], size = sizeof memory_names[0];
@@ -494,19 +570,30 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
         unsigned column = (unsigned)(x - 33) / 26u;
         char *text = NULL;
         size_t size = 0;
-        if (((x == 97 || x == 121) && y == 43) || (x == 69 && y == 46))
+        if (panel_open && x == 112 && y == 47)
+            text = chords_mode, size = sizeof chords_mode;
+        else if (panel_open && x % 16 == 8 && (y == 30 || y == 10)) {
+            text = chords_pads[(y == 10 ? 8 : 0) + x / 16];
+            size = sizeof chords_pads[0];
+        } else if (((x == 97 || x == 121) && y == 43) || (x == 69 && y == 46))
             text = chords_name, size = sizeof chords_name;
         else if (x == 97 && y == 35)
             text = chords_step, size = sizeof chords_step;
+        else if (y == 47 && align == 1 && chords_notes[0])
+            text = chords_place, size = sizeof chords_place;
         else if (cell && (y == 27 || y == 37 || y == 47 || y == 0))
             text = chords_caption[column + (y ? 0u : 4u)], size = sizeof chords_caption[0];
-        else if (cell && (y == 13 || y == 10 || y == 7 || (x == 111 && y == 5)))
+        else if (cell && (y == 13 || y == 10 || y == 9 || y == 7 || (x == 111 && y == 5)))
             text = chords_value[column], size = sizeof chords_value[0];
         else if (pattern_step || (!panel_open && x == 23 && y == 47 && !align))
             text = chords_step, size = sizeof chords_step;
-        else if (y == 47 && x >= 52 && x <= 71 && align == 1)
+        else if (y == 47 && (x == 1 || x == 41 || x == 46) && !align)
             text = chords_notes, size = sizeof chords_notes;
-        else if ((x == 103 || x == 99 || x == 92) && y >= 15 && y <= 39 && (39 - y) % 8 == 0) {
+        else if (panel_open && (x == 81 || x == 126) && y >= 5 && y <= 35 && (35 - y) % 10 == 0) {
+            unsigned row = (35 - y) / 10;
+            text = x == 81 ? pad_labels[row] : neighbours[row];
+            size = x == 81 ? sizeof pad_labels[0] : sizeof neighbours[0];
+        } else if ((x == 103 || x == 99 || x == 92) && y >= 15 && y <= 39 && (39 - y) % 8 == 0) {
             unsigned row = (39 - y) / 8;
             text = x == 92 ? pad_labels[row] : neighbours[row];
             size = x == 92 ? sizeof pad_labels[0] : sizeof neighbours[0];
@@ -528,11 +615,14 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
             va_start(args, fmt);
             vsnprintf(text, size, fmt, args);
             va_end(args);
-            if (x == 99 || x == 103)
+            if ((x == 99 || x == 103) && !align)
                 assert(x + 5 * (int)strlen(text) - 2 <= 122);
-            if (text == chords_notes && y == 47) {
-                int left = x - 5 * (int)strlen(text) / 2;
-                assert(panel_open ? x == 52 : left >= 23 + 5 * (int)strlen(chords_step) + 3);
+            if (text == chords_notes && y == 47)
+                assert(panel_open ? x == 1 : x >= 23 + 5 * (int)strlen(chords_step) + 3);
+            if (text == chords_place && y == 47 && align == 1) {
+                int half = 5 * (int)strlen(text) / 2;
+                assert(x + half <= (panel_open ? 95 : 121));
+                assert(x - half >= (panel_open ? 1 : 41) + 5 * (int)strlen(chords_notes));
             }
         }
         return 0;
@@ -540,6 +630,16 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
     if (x == 72 && (y == 32 || y == 18))
         return 0;
     assert(align == 1 && flags == 0 && !prefix);
+    if (x == 46 && y == 0)
+        return 0;
+    if (x == 30) {
+        assert(y >= 1 && y <= 19 && (y - 1) % 6 == 0);
+        va_list args;
+        va_start(args, fmt);
+        vsnprintf(attack_legend[(y - 1) / 6], sizeof attack_legend[0], fmt, args);
+        va_end(args);
+        return 0;
+    }
     (void)f;
     /* the stock cell centres; a text value on the stock text graphic's rows (19 to 23, 46 to 50) */
     assert(x == 33 || x == 59 || x == 85 || x == 111 || (x == 98 && (y == 0 || y == 13)));
@@ -589,11 +689,21 @@ bool tk_trig_display(uint8_t track, TkParams *out)
     return true;
 }
 
-bool tk_trig_open_pool(uint8_t track)
+bool tk_trig_pool(uint8_t track, enum TkPoolAction action, TkPoolGrid *grid)
 {
     assert(track == 0);
-    ++pools;
-    return true;
+    if (action == TK_POOL_OPEN) {
+        ++pools;
+        pool_open = pool_editable;
+    } else if (action == TK_POOL_CANCEL) {
+        ++pool_cancelled;
+        pool_open = false;
+    } else if (action == TK_POOL_APPLY && !pool_busy) {
+        ++pool_applied;
+        pool_open = false;
+    }
+    *grid = pool_draft;
+    return pool_open;
 }
 
 uint8_t tk_trig_memories(uint8_t track, uint8_t *selected)
@@ -634,8 +744,9 @@ bool tk_trig_build_display(uint8_t track, TkBuild *out, int *root, TkRecipe *voi
 bool tk_trig_build_write(uint8_t track, const TkBuild *value)
 {
     assert(track == 0 && tk_valid_build(*value));
+    bool changed = build.key != value->key;
     build = *value;
-    if (build.key && !selected_memory)
+    if (changed && build.key && !selected_memory)
         build.type = TK_BUILD_AUTO;
     return true;
 }
@@ -653,13 +764,22 @@ bool tk_trig_lock_display(uint8_t track, uint8_t step, TkParams *out, uint16_t *
     *out = config;
     out->chord = TK_CHORD_MIN;
     *mask = 1u << TK_CTL_CHORD;
+    if (strum_lock >= 0) {
+        out->strum_ms = (uint16_t)strum_lock;
+        *mask |= 1u << TK_CTL_STRUM;
+    }
     return true;
 }
 
 bool tk_trig_lock_write(uint8_t track, uint8_t step, enum TkControl control, int value, bool clear)
 {
-    assert(track == 0 && step == 17 && held && control == TK_CTL_CHORD);
-    assert(clear ? value == 0 : value == TK_CHORD_SUS4);
+    assert(track == 0 && step == 17 && held);
+    if (control == TK_CTL_STRUM) {
+        strum_lock = clear ? -1 : value;
+        return true;
+    }
+    assert(control == TK_CTL_CHORD);
+    assert(clear ? value == 0 : value == TK_CHORD_DIM);
     ++lock_writes;
     return true;
 }
@@ -891,13 +1011,56 @@ static void note_driven_keyboard_redraw(void)
     assert(invalidations == before + 4);
 }
 
+static void voice_pool_shows_the_live_draft(void)
+{
+    TkParams saved = config;
+    config.chord = TK_CHORD_PLAY;
+    pool_editable = true;
+    pool_draft = (TkPoolGrid){.eligible = 0x7ffe, .borrowed = 2, .voices = 2, .limit = 4};
+    assert(key(42, 1) && key(42, 16) && pool_open);
+    tk_trig_draw(view, bitmap);
+    assert(pool_pixels.numbers == UINT16_MAX && pool_pixels.inverted == 3);
+    assert(pool_pixels.owner == 1 && pool_pixels.unavailable == 0x8000);
+    assert(!strcmp(pool_pixels.mode, "AUTO") && !strcmp(pool_pixels.voices, "2/4 VOICES"));
+    assert(!strcmp(pool_pixels.prompt, "YES AUTO  NO BACK"));
+    unsigned before = invalidations, writes = track_writes;
+    blocks += 40;
+    tk_trig_refresh_keys();
+    assert(invalidations == before && turn(8, 4) && track_writes == writes);
+    pool_draft.selected = 0x4100;
+    blocks += 40;
+    tk_trig_refresh_keys();
+    assert(invalidations == before + 1);
+    tk_trig_draw(view, bitmap);
+    assert(pool_pixels.inverted == 0x4101 && !strcmp(pool_pixels.voices, "3 VOICES"));
+    assert(!strcmp(pool_pixels.mode, "SELECT") && !strcmp(pool_pixels.prompt, "YES PIN   NO BACK"));
+    assert(key(KEY_NO, 1) && key(KEY_NO, 16) && !pool_open && pool_cancelled == 1);
+    assert(key(42, 1) && key(42, 16) && pool_open);
+    pool_busy = true;
+    assert(key(KEY_YES, 1) && key(KEY_YES, 16) && pool_open && !pool_applied);
+    pool_busy = false;
+    assert(key(KEY_YES, 1));
+    blocks += 40;
+    tk_trig_refresh_keys();
+    assert(key(KEY_YES, 16) && !pool_open && pool_applied == 1);
+    /* Covering the native KEYS page immediately returns ownership to stock. */
+    assert(key(42, 1) && key(42, 16) && pool_open);
+    write(manager, 0x1c, (uint32_t)(uintptr_t)(manager + 0x14));
+    blocks += 40;
+    tk_trig_refresh_keys();
+    assert(!pool_open && pool_cancelled == 2 && pool_applied == 1);
+    write(manager, 0x1c, (uint32_t)(uintptr_t)node);
+    pool_editable = false;
+    config = saved;
+}
+
 static void learn_previews_each_note_until_confirmed(void)
 {
     write(view, PAGE_INDEX, ARP_PAGE);
     learning = (TkNotesDraft){.open = true, .learn = true, .first_pitch = 60};
     assert(key(KEY_YES, 16) && learning.open); /* Release from choosing LEARN. */
     tk_trig_draw(view, bitmap);
-    assert(!strcmp(learn_screen.header, "LEARN T01") && !strcmp(learn_screen.count, "0/16"));
+    assert(!strcmp(learn_screen.header, "LEARN NOTES T01") && !strcmp(learn_screen.count, "0/16"));
     assert(!strcmp(learn_screen.prompt, "PLAY KEYS OR MIDI"));
     assert(!strcmp(learn_screen.footer, "NO CANCEL"));
     /* The idle preview may not starve a pending PTN+KB shortcut. */
@@ -915,8 +1078,8 @@ static void learn_previews_each_note_until_confirmed(void)
     assert(!key(25, 1) && !key(25, 16) && stock_keys == keys + 4);
 
     static const int8_t intervals[] = {0, 0, -59, 67, -12, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
-    static const char *const names[] = {"C4",  "C4", "C#-1", "G9",  "C3", "B3",  "C#4", "D4",
-                                        "D#4", "E4", "F4",   "F#4", "G4", "G#4", "A4",  "A#4"};
+    static const char *const names[] = {"C5",  "C5", "C#0", "G10", "C4", "B4",  "C#5", "D5",
+                                        "D#5", "E5", "F5",  "F#5", "G5", "G#5", "A5",  "A#5"};
     for (unsigned i = 0; i < TK_NOTES; ++i) {
         unsigned before = invalidations;
         learning.recipe.notes[i] = (TkRecipeNote){intervals[i], 100};
@@ -941,34 +1104,70 @@ static void learn_previews_each_note_until_confirmed(void)
     learning.open = learning.step_scope = true;
     learning.step = 127;
     tk_trig_draw(view, bitmap);
-    assert(!strcmp(learn_screen.header, "LEARN T01 S128"));
+    assert(!strcmp(learn_screen.header, "NOTES T01 S128"));
     assert(key(KEY_NO, 1) && learning.open);
     assert(key(KEY_NO, 16) && !learning.open && !learn_saved);
     tk_trig_draw(view, bitmap);
     assert(keyboard_drawn);
 }
 
+static void chord_menu_keeps_stored_values(void)
+{
+    const uint8_t menu[] = {
+        TK_CHORD_PLAY, TK_CHORD_MAJ,       TK_CHORD_MIN,       TK_CHORD_DIM,       TK_CHORD_AUG,
+        TK_CHORD_SUS2, TK_CHORD_SUS4,      TK_CHORD_MAJ6,      TK_CHORD_MIN6,      TK_CHORD_DOM7,
+        TK_CHORD_MAJ7, TK_CHORD_MIN7,      TK_CHORD_ADD9,      TK_CHORD_BUILD,     TK_CHORD_USER,
+        TK_CHORD_PROG, TK_CHORD_PROG_ROOT, TK_CHORD_PROG_TONE, TK_CHORD_PROG_SCALE};
+    const TkParams before = config;
+    unsigned original = read(view, PAGE_INDEX), opened = notes;
+    for (unsigned page = ARP_PAGE; page <= KEYS_PAGE; ++page) {
+        write(view, PAGE_INDEX, page);
+        config.chord = TK_CHORD_PLAY;
+        for (unsigned i = 1; i < sizeof menu; ++i)
+            assert(turn(8, 4) && config.chord == menu[i]);
+        assert(key(48, 1));
+        ((uint8_t *)event)[EVENT_PUSHED] = 1;
+        assert(turn(8, 4) && config.chord == TK_CHORD_PROG_SCALE);
+        assert(turn(8, -4) && config.chord == TK_CHORD_USER);
+        assert(turn(8, -4) && config.chord == TK_CHORD_BUILD);
+        assert(turn(8, -4) && config.chord == TK_CHORD_MAJ);
+        assert(turn(8, -4) && config.chord == TK_CHORD_PLAY);
+        assert(turn(8, 8) && config.chord == TK_CHORD_BUILD);
+        ((uint8_t *)event)[EVENT_PUSHED] = 0;
+        assert(key(48, 16) && notes == opened && tk_chord_view_track() == TK_TRACKS);
+        tk_trig_draw(view, bitmap);
+        assert(!strcmp(labels[0][7], "CHRD") && !strcmp(labels[1][7], "BUILD"));
+    }
+    config = before;
+    write(view, PAGE_INDEX, original);
+}
+
 static void build_controls_follow_the_trig_view(void)
 {
     config.chord = TK_CHORD_BUILD;
     unsigned old_notes = notes, old_writes = track_writes;
-    assert(key(42, 1) && key(42, 16));
+    assert(key(48, 1) && key(48, 16));
     assert(tk_chord_view_track() == 0 && notes == old_notes);
-    assert(turn(2, 2) && build.extension == TK_BUILD_TRI);
-    assert(turn(2, 6) && build.extension == TK_BUILD_7);
+    audition = (TkPatternChord){0};
+    assert(key(41, 1) && key(41, 16) && audition.voicing.count == 3);
+    audition = (TkPatternChord){0};
+    assert(turn(3, 2) && build.extension == TK_BUILD_TRI);
+    assert(turn(3, 6) && build.extension == TK_BUILD_7);
     for (unsigned i = 0; i < 4; ++i) {
         const uint8_t ext[] = {TK_BUILD_6, TK_BUILD_7, TK_BUILD_M7, TK_BUILD_9};
         assert(key(45 + i, 1) && key(45 + i, 16) && build.extension == ext[i]);
         assert(key(45 + i, 1) && key(45 + i, 16) && build.extension == TK_BUILD_TRI);
     }
     assert(key(46, 1) && key(46, 16) && build.extension == TK_BUILD_7);
-    assert(turn(4, 4) && build.key == 1);
-    assert(turn(1, 4) && build.type == TK_BUILD_AUTO);
+    assert(key(41, 1) && turn(1, 4) && key(41, 16) && build.key == 1);
+    assert(!audition.voicing.count);
+    assert(turn(2, 4) && build.type == TK_BUILD_DIM);
+    assert(turn(2, -4) && build.type == TK_BUILD_AUTO);
     assert(tk_chord_view_scale(0) == 0xab5);
-    assert(turn(3, -4) && build.inversion == -1);
+    assert(turn(4, -4) && build.inversion == -1);
     tk_trig_draw(view, bitmap);
     assert(!strcmp(chord_voicing, "-1"));
-    assert(turn(3, 20) && build.inversion == TK_BUILD_AUTO_INV);
+    assert(turn(4, 20) && build.inversion == TK_BUILD_AUTO_INV);
     assert(!tk_chord_keyboard_fold(0));
     stock_fold = true;
     assert(tk_chord_keyboard_fold(0) && !tk_chord_keyboard_fold(TK_TRACKS));
@@ -999,7 +1198,7 @@ static void build_controls_follow_the_trig_view(void)
     assert(invalidations == refreshed + 1);
     assert(key(15, 1) && key(15, 16));
     assert(tk_chord_view_track() == TK_TRACKS && notes == old_notes + 1);
-    assert(key(42, 1) && key(42, 16) && tk_chord_view_track() == 0);
+    assert(key(48, 1) && key(48, 16) && tk_chord_view_track() == 0);
     assert(key(12, 1) && key(12, 16) && tk_chord_view_track() == TK_TRACKS);
     tk_trig_draw(view, bitmap);
     assert(!strcmp(labels[1][2], "AUTO"));
@@ -1008,11 +1207,11 @@ static void build_controls_follow_the_trig_view(void)
     assert(!strcmp(labels[1][2], "+3"));
     assert(turn(3, 4) && build.inversion == TK_BUILD_AUTO_INV);
 
-    assert(key(42, 1) && key(42, 16) && tk_chord_view_track() == 0);
+    assert(key(48, 1) && key(48, 16) && tk_chord_view_track() == 0);
     held = true;
     write(editor, 0x258, 1u << 17);
     unsigned old_locks = lock_writes;
-    assert(turn(2, 4) && lock_writes == old_locks + 1);
+    assert(turn(8, 4) && lock_writes == old_locks + 1);
     assert(tk_chord_view_track() == TK_TRACKS);
     held = false;
 }
@@ -1025,10 +1224,10 @@ static void memory_captions_and_edits(void)
     build_root = -1;
     filled_slots = 15;
     selected_memory = 1;
-    assert(key(42, 1) && key(42, 16) && tk_chord_view_track() == 0);
+    assert(key(48, 1) && key(48, 16) && tk_chord_view_track() == 0);
     assert(key(13, 1) && key(13, 16));
     tk_trig_draw(view, bitmap);
-    assert(!strcmp(preview_name, "PREVIEW C"));
+    assert(!strcmp(preview_name, "MEMORY  C"));
     assert(!strcmp(chord_type, "ORIG") && !strcmp(chord_extension, "ORIG"));
     assert(!strcmp(memory_names[0], "Cm7") && !strcmp(memory_names[1], "C+9"));
     assert(!strcmp(memory_names[2], "C9") && !strcmp(memory_names[3], "Cm+9"));
@@ -1037,9 +1236,9 @@ static void memory_captions_and_edits(void)
     assert(invalidations == before_store + 1);
     build.key = TK_BUILD_MINOR_C + 2;
     tk_trig_draw(view, bitmap);
-    assert(!strcmp(preview_name, "PREVIEW D") && !strcmp(memory_names[0], "Dm7"));
-    assert(turn(1, 4) && build.type == TK_BUILD_DIM);
-    assert(turn(1, -4) && build.type == TK_BUILD_AUTO);
+    assert(!strcmp(preview_name, "MEMORY  D") && !strcmp(memory_names[0], "Dm7"));
+    assert(turn(2, 4) && build.type == TK_BUILD_DIM);
+    assert(turn(2, -4) && build.type == TK_BUILD_AUTO);
     build_root = 61;
     build.key = 0;
     tk_trig_draw(view, bitmap);
@@ -1048,12 +1247,12 @@ static void memory_captions_and_edits(void)
     filled_slots = 7;
     tk_trig_draw(view, bitmap);
     assert(!strcmp(memory_names[3], "--"));
-    assert(turn(3, 4) && build.inversion == 1 && build.type == TK_BUILD_AUTO);
-    assert(turn(3, 64) && build.inversion == TK_BUILD_MAX_INV);
+    assert(turn(4, 4) && build.inversion == 1 && build.type == TK_BUILD_AUTO);
+    assert(turn(4, 64) && build.inversion == TK_BUILD_MAX_INV);
     held_selector = (TkBuild){.type = TK_BUILD_MAJ, .extension = TK_BUILD_9};
     tk_trig_draw(view, bitmap);
     assert(!strcmp(chord_type, "MAJ") && !strcmp(chord_extension, "9"));
-    assert(turn(3, -4) && build.inversion == 2);
+    assert(turn(4, -4) && build.inversion == 2);
     assert(build.type == TK_BUILD_AUTO && build.extension == TK_BUILD_TRI);
     assert(key(48, 1) && key(48, 16) && build.extension == TK_BUILD_9);
     assert(build.type == TK_BUILD_AUTO);
@@ -1071,7 +1270,7 @@ static void memory_captions_and_edits(void)
 static void progression_controls_use_the_pattern_grid(void)
 {
     config.chord = TK_CHORD_PROG;
-    assert(key(42, 1) && key(42, 16) && tk_prog_view_step() == 0);
+    assert(key(48, 1) && key(48, 16) && tk_prog_view_step() == 0);
     assert(key(46, 1) && key(46, 16));
     assert(!anchors[0].voicing.count);
     assert(key(10, 1) && key(10, 16) && anchors[0].voicing.intervals[3] == 10);
@@ -1116,9 +1315,9 @@ static void progression_controls_use_the_pattern_grid(void)
     assert(!anchors[18].voicing.count && tk_prog_view_step() == 18);
     assert(key(12, 1) && key(12, 16) && tk_prog_view_step() == TK_STEPS);
     assert(tk_prog_view_led(26) == -1 && !tk_prog_view_pad(0));
-    assert(key(42, 1) && key(42, 16) && tk_prog_view_step() == 18);
+    assert(key(48, 1) && key(48, 16) && tk_prog_view_step() == 18);
     tk_prog_view_reset();
-    assert(key(42, 1) && key(42, 16) && tk_prog_view_step() == 0);
+    assert(key(48, 1) && key(48, 16) && tk_prog_view_step() == 0);
     tk_prog_view_reset();
 }
 
@@ -1169,7 +1368,7 @@ static void keyboard_and_builder_show_the_playing_chord(void)
     assert(chords_keys == d7);
 
     /* The builder names the inversion without inventing an octave or changing its controls. */
-    assert(key(42, 1) && key(42, 16) && tk_chord_view_track() == 0);
+    assert(key(48, 1) && key(48, 16) && tk_chord_view_track() == 0);
     tk_trig_draw(view, bitmap);
     assert(!strcmp(builder_name, "D7") && !strcmp(preview_name, "A D F# C"));
     assert(!strcmp(chord_type, "MAJ") && !strcmp(chord_extension, "TRI"));
@@ -1183,7 +1382,7 @@ static void keyboard_and_builder_show_the_playing_chord(void)
     build_root = 60;
     held_pitches = 1;
     tk_trig_draw(view, bitmap);
-    assert(!strcmp(builder_name, "C") && !strcmp(preview_name, "C4 E4 G4"));
+    assert(!strcmp(builder_name, "C") && !strcmp(preview_name, "C E G"));
     held_pitches = 0;
     tk_trig_draw(view, bitmap);
     assert(!strcmp(builder_name, "Dm"));
@@ -1192,7 +1391,7 @@ static void keyboard_and_builder_show_the_playing_chord(void)
     tk_trig_refresh_keys();
     assert(invalidations == redraws + 2);
     tk_trig_draw(view, bitmap);
-    assert(!strcmp(builder_name, "C") && !strcmp(preview_name, "C4 E4 G4"));
+    assert(!strcmp(builder_name, "C") && !strcmp(preview_name, "C E G"));
     assert(key(12, 1) && key(12, 16) && tk_chord_view_track() == TK_TRACKS);
     assert(track_writes == writes && changes == edits);
     build_root = -1;
@@ -1236,7 +1435,7 @@ static void progression_edits_are_kept_and_saved_chords_reopen_as_built(void)
 {
     clear_anchors();
     anchors[4] = (TkPatternChord){.step = 4, .root = 2, .voicing = {4, {0, 3, 7, 10}}};
-    assert(key(42, 1) && key(42, 16) && tk_prog_view_pad(4) && tk_prog_view_step() == 4);
+    assert(key(48, 1) && key(48, 16) && tk_prog_view_pad(4) && tk_prog_view_step() == 4);
     /* Dm7 reopens as MIN with a seventh: EXT goes on to the major seventh */
     assert(turn(3, 4));
     assert(anchors[4].voicing.intervals[3] == 10);
@@ -1259,7 +1458,7 @@ static void progression_roots_walk_the_track_key(void)
 {
     clear_anchors();
     track_key = 1; /* C major */
-    assert(key(42, 1) && key(42, 16) && tk_prog_view_step() == 0);
+    assert(key(48, 1) && key(48, 16) && tk_prog_view_step() == 0);
     /* the first chord starts on the tonic; ROOT walks the scale with each degree's quality */
     assert(turn(1, 4) && tk_prog_view_pad(4));
     assert(anchors[0].root == 2 && !memcmp(anchors[0].voicing.intervals, (int8_t[]){0, 3, 7}, 3));
@@ -1291,7 +1490,7 @@ static void progression_roots_walk_the_track_key(void)
 static void progression_records_played_chords_on_the_grid(void)
 {
     clear_anchors();
-    assert(key(42, 1) && key(42, 16));
+    assert(key(48, 1) && key(48, 16));
     assert(key(47, 1) && key(47, 16) && tk_prog_view_recording(0) && tk_prog_view_learning(0));
     /* a chord played a step early lands on the beat */
     playing_now = 16 << 8 | 3;
@@ -1347,7 +1546,7 @@ static void progression_keys_choose_chords_of_the_key(void)
 {
     clear_anchors();
     track_key = 1; /* C major. */
-    assert(key(42, 1) && key(42, 16) && tk_prog_view_pad(0));
+    assert(key(48, 1) && key(48, 16) && tk_prog_view_pad(0));
     assert(key(45, 1) && key(45, 16) && tk_prog_view_learning(0));
     /* one key gives the chord of its degree: D in C major is D minor */
     assert(tk_prog_view_note(0, 62) && tk_prog_view_note(0, 62 | 0x80));
@@ -1397,7 +1596,7 @@ static void progression_list_and_whole_edits(void)
     anchors[0] = (TkPatternChord){.step = 0, .root = 0, .voicing = {3, {0, 4, 7}}};
     anchors[8] = (TkPatternChord){.step = 8, .root = 5, .voicing = {3, {0, 4, 7}}};
     anchors[24] = (TkPatternChord){.step = 24, .root = 7, .voicing = {3, {0, 4, 7}}};
-    assert(key(42, 1) && key(42, 16) && tk_prog_view_step() == 0);
+    assert(key(48, 1) && key(48, 16) && tk_prog_view_step() == 0);
     /* B shows every change; LEFT and RIGHT then step from change to change */
     assert(key(42, 1) && key(42, 16));
     tk_trig_draw(view, bitmap);
@@ -1431,17 +1630,17 @@ static void progression_page_has_the_stock_cells(void)
 {
     clear_anchors();
     anchors[0] = (TkPatternChord){.step = 0, .root = 2, .voicing = {3, {0, 3, 7}}};
-    assert(key(42, 1) && key(42, 16) && tk_prog_view_step() == 0);
+    assert(key(48, 1) && key(48, 16) && tk_prog_view_step() == 0);
     tk_trig_draw(view, bitmap);
     /* the top row is the chord: its notes on the keys, its name and its step, over the captions */
     assert(chords_octave && chords_keys == (1u << 2 | 1u << 5 | 1u << 9));
     assert(!strcmp(chords_name, "Dm") && !strcmp(chords_step, "STEP 1"));
     assert(!strcmp(chords_caption[0], "ROOT") && !strcmp(chords_caption[1], "TYPE"));
-    assert(!strcmp(chords_caption[2], "EXT") && !strcmp(chords_caption[3], "VOIC"));
+    assert(!strcmp(chords_caption[2], "EXT") && !strcmp(chords_caption[3], "INV"));
     /* E names the pad mode. Only REC is a switch. */
     assert(!strcmp(chords_caption[4], "MODE") && !strcmp(chords_caption[5], "MEM"));
     assert(!strcmp(chords_caption[6], "REC") && !strcmp(chords_caption[7], "FILL"));
-    assert(!widget_draw[4].code && !strcmp(chords_value[0], "LEARN"));
+    assert(!widget_draw[4].code && !strcmp(chords_value[0], "KEYS"));
     assert(widget_draw[6].code == 0x104 && !widget_draw[6].raw);
     assert(!strcmp(chords_value[1], "M1") && !strcmp(chords_value[3], "CHNG"));
     /* a turned encoder shows its value in its caption, as a stock knob's does */
@@ -1466,24 +1665,25 @@ static void progression_page_has_the_stock_cells(void)
     tk_trig_draw(view, bitmap);
     assert(widget_draw[6].raw == 0x100 && !widget_draw[4].raw);
     assert(!chords_octave && !chords_caption[0][0] && !strcmp(chords_caption[6], "REC"));
-    assert(!strcmp(chords_notes, "D F A B") && !strcmp(chords_place, "S1 Dm6"));
+    assert(!strcmp(chords_step, "S01") && !strcmp(chords_notes, "Dm6"));
+    assert(!strcmp(chords_place, "D F A B"));
     assert(key(47, 1) && key(47, 16) && !tk_prog_view_recording(0));
     assert(key(12, 1) && key(12, 16));
-    /* a long chord name leaves no room on that line for the notes */
+    /* Keep the same step and chord positions, even for a long chord name. */
     clear_anchors();
     anchors[0] = (TkPatternChord){.step = 0, .root = 1, .voicing = {4, {0, 5, 7, 11}}};
-    assert(key(42, 1) && key(42, 16) && key(47, 1) && key(47, 16));
+    assert(key(48, 1) && key(48, 16) && key(47, 1) && key(47, 16));
     tk_trig_draw(view, bitmap);
-    assert(!chords_notes[0] && !strcmp(chords_place, "S1 C#susmaj7"));
+    assert(!strcmp(chords_step, "S01") && !strcmp(chords_notes, "C#susmaj7"));
     assert(key(47, 1) && key(47, 16) && key(12, 1) && key(12, 16));
     clear_anchors();
 }
 
 static void open_net(void)
 {
-    assert(key(42, 1) && key(42, 16) && turn(5, 4));
+    assert(key(48, 1) && key(48, 16) && turn(5, 4));
     tk_trig_draw(view, bitmap);
-    assert(!strcmp(chords_caption[4], "MODE") && !strcmp(chords_value[0], "NET"));
+    assert(!strcmp(chords_caption[4], "MODE") && !strcmp(chords_value[0], "MAP"));
     assert(!widget_draw[4].code && !tk_prog_view_learning(0));
     assert(key(45, 1) && key(45, 16) && tk_prog_view_learning(0));
 }
@@ -1492,7 +1692,7 @@ static void progression_audition_keeps_the_editor_in_place(void)
 {
     clear_anchors();
     unsigned before = changes;
-    assert(key(42, 1) && key(42, 16) && key(45, 1) && key(45, 16));
+    assert(key(48, 1) && key(48, 16) && key(45, 1) && key(45, 16));
     assert(key(41, 3) && key(41, 16) && !strcmp(last_toast, "NO CHORDS"));
     anchors[4] = (TkPatternChord){.step = 4, .root = 7, .voicing = {3, {0, 4, 7}}};
     assert(key(41, 3) && key(41, 16) && preview_step == 0);
@@ -1639,8 +1839,8 @@ static void transport_follows_without_moving_the_editor(void)
     tk_trig_draw(view, bitmap);
     assert(!strcmp(chords_notes, "C6*") && changes == before && preview_step == -1);
     assert(key(12, 1) && key(12, 16));
-    /* LEARN uses the piano and the same pitch classes as the pad lights. */
-    assert(key(42, 1) && key(42, 16));
+    /* KEYS uses the piano and the same pitch classes as the pad lights. */
+    assert(key(48, 1) && key(48, 16));
     playing_now = (16 << 8) | 4;
     tk_prog_view_poll();
     tk_trig_draw(view, bitmap);
@@ -1656,6 +1856,15 @@ static void transport_follows_without_moving_the_editor(void)
     tk_prog_view_poll();
     tk_trig_draw(view, bitmap);
     assert(!strcmp(chords_step, "STEP 4") && changes == before);
+    assert(tk_prog_view_pad(17));
+    playing_now = (16 << 8) | 4;
+    tk_prog_view_poll();
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(chords_notes, "F#m") && !strcmp(chords_place, "F# A C#"));
+    assert(tk_prog_view_led(39) == 0x71 && tk_prog_view_led(40) == 0x72);
+    playing_now = -1;
+    tk_prog_view_poll();
+    assert(tk_prog_view_led(39) == 0x72 && tk_prog_view_led(40) == 0x71);
     clear_anchors();
 }
 
@@ -1664,7 +1873,7 @@ static void net_moves_preview_and_record_whole_chords(void)
     clear_anchors();
     track_key = 1;
     open_net();
-    focus = 2u; /* CHRD was just turned on KEYS. */
+    focus = 1u << 7; /* CHRD was just turned on KEYS. */
     tk_trig_draw(view, bitmap);
     focus = 0;
     assert(!strcmp(neighbours[0], "Cm") && !strcmp(neighbours[1], "Em"));
@@ -1675,7 +1884,7 @@ static void net_moves_preview_and_record_whole_chords(void)
     assert(!strcmp(vertices[0][1], "D#"));
     assert(!strcmp(pad_labels[0], "13") && !strcmp(pad_labels[3], "16"));
     assert(!strcmp(chords_caption[4], "MODE") && !strcmp(chords_caption[6], "SNAP"));
-    assert(!strcmp(chords_value[0], "NET") && !strcmp(chords_value[1], "M1"));
+    assert(!strcmp(chords_value[0], "MAP") && !strcmp(chords_value[1], "M1"));
     assert(!strcmp(chords_value[2], "4 ST") && !strcmp(chords_value[3], "NEXT"));
     /* Cm is out of key. Keep it available, and light it when played. */
     assert(tk_prog_view_led(38) == 0x61 && tk_prog_view_led(39) == 0x71);
@@ -1693,7 +1902,8 @@ static void net_moves_preview_and_record_whole_chords(void)
     assert(tk_prog_view_pad(12) && audition.voicing.intervals[1] == 4);
     assert(tk_prog_view_pad(14) && audition.root == 9);
     tk_trig_draw(view, bitmap);
-    assert(!strcmp(chords_step, "S01") && !strcmp(chords_notes, "Am*") && !chords_place[0]);
+    assert(!strcmp(chords_step, "S01") && !strcmp(chords_notes, "Am*"));
+    assert(!strcmp(chords_place, "A C E"));
     assert(tk_prog_view_pad(13) && audition.root == 5);
     assert(tk_prog_view_pad(14) && audition.root == 2);
     assert(tk_prog_view_pad(15) && audition.root == 0 && changes == before);
@@ -1728,7 +1938,7 @@ static void net_moves_preview_and_record_whole_chords(void)
     assert(tk_prog_view_pad(4) && tk_prog_view_step() == 4);
     assert(turn(5, -4) && key(45, 1) && key(45, 16));
     tk_trig_draw(view, bitmap);
-    assert(!strcmp(chords_caption[4], "MODE") && !strcmp(chords_value[0], "LEARN"));
+    assert(!strcmp(chords_caption[4], "MODE") && !strcmp(chords_value[0], "KEYS"));
     playing_now = -1;
     track_key = 0;
     clear_anchors();
@@ -1800,8 +2010,68 @@ static void net_folds_follow_the_last_pad(void)
     clear_anchors();
 }
 
+static void pattern_keys_and_map_share_one_draft(void)
+{
+    clear_anchors();
+    unsigned before = changes;
+    track_key = 1; /* C major */
+    tk_pattern_page_open();
+    assert(panel_open && tk_prog_view_pad(12) && tk_prog_view_pad(17));
+    assert(tk_prog_view_turn(view, 0, TK_PATTERN_PAGE, true, 3, 8));
+    assert(tk_prog_view_learning(0) && tk_prog_view_pad(2));
+    assert(tk_prog_view_note(0, 62 | 0x80));
+    tk_trig_stock_draw(view, bitmap);
+    tk_prog_view_draw(view, bitmap, NULL);
+    assert(!strcmp(chords_step, "STEP 13") && !strcmp(chords_mode, "KEYS"));
+    assert(!strcmp(chords_notes, "Dm7*") && !strcmp(chords_place, "D F A C"));
+    assert(!strcmp(chords_pads[2], "D") && !strcmp(chords_pads[13], "MIN"));
+    assert(!strcmp(chords_pads[0], "C") && !strcmp(chords_pads[15], "SUS"));
+    assert(tk_prog_view_turn(view, 0, TK_PATTERN_PAGE, true, 5, 4));
+    tk_trig_stock_draw(view, bitmap);
+    tk_prog_view_draw(view, bitmap, NULL);
+    assert(!strcmp(chords_step, "STEP 13") && !strcmp(chords_mode, "MAP"));
+    assert(!strcmp(chords_notes, "Dm7*") && !strcmp(chords_place, "D F A C"));
+    assert(!strcmp(neighbours[2], "FM7") && !strcmp(neighbours[3], "HOME"));
+    /* FUNC replaces the triangle with the sounding keys. The pad legend
+     * stays in place, and 16 now transposes instead of restoring HOME. */
+    func_down = true;
+    tk_prog_view_poll();
+    tk_trig_stock_draw(view, bitmap);
+    tk_prog_view_draw(view, bitmap, NULL);
+    assert(!strcmp(pad_labels[3], "16") && !strcmp(neighbours[3], "Cm7"));
+    assert(!strcmp(chords_place, "D F A C"));
+    func_down = false;
+    tk_prog_view_poll();
+    assert(tk_prog_view_pad(14) && audition.root == 5);
+    assert(tk_prog_view_turn(view, 0, TK_PATTERN_PAGE, true, 5, -4));
+    tk_trig_stock_draw(view, bitmap);
+    tk_prog_view_draw(view, bitmap, NULL);
+    assert(!strcmp(chords_step, "STEP 13") && !strcmp(chords_mode, "KEYS"));
+    assert(!strcmp(chords_notes, "Fmaj7*") && !strcmp(chords_place, "F A C E"));
+    assert(changes == before && !anchors[12].voicing.count);
+    assert(tk_prog_view_key(view, 0, TK_PATTERN_PAGE, true, 10, 1));
+    assert(changes == before + 1 && anchors[12].root == 5 && anchors[12].voicing.count == 4);
+    assert(panel_open && !tk_prog_view_learning(0));
+    /* Discarding a MAP move restores the saved voicing and the step cursor. */
+    assert(tk_prog_view_turn(view, 0, TK_PATTERN_PAGE, true, 5, 4));
+    assert(tk_prog_view_pad(17) && tk_prog_view_pad(12));
+    assert(tk_prog_view_key(view, 0, TK_PATTERN_PAGE, true, 12, 1));
+    assert(tk_prog_view_key(view, 0, TK_PATTERN_PAGE, true, 12, 16));
+    assert(panel_open && !tk_prog_view_learning(0) && tk_prog_view_step() == 12);
+    assert(tk_prog_view_pad(17) && tk_prog_view_learning(0));
+    tk_trig_stock_draw(view, bitmap);
+    tk_prog_view_draw(view, bitmap, NULL);
+    assert(!strcmp(chords_mode, "MAP") && !strcmp(chords_notes, "Fmaj7"));
+    assert(tk_prog_view_pad(12) && tk_prog_view_key(view, 0, TK_PATTERN_PAGE, true, 10, 1));
+    assert(panel_open && !tk_prog_view_learning(0));
+    assert(changes == before + 2 && anchors[12].voicing.intervals[1] == 3);
+    track_key = 0;
+    clear_anchors();
+}
+
 static void net_step_and_legend_fit_both_views(void)
 {
+    pattern_keys_and_map_share_one_draft();
     for (unsigned pattern = 0; pattern < 2; ++pattern) {
         clear_anchors();
         pattern_length = TK_STEPS;
@@ -1810,7 +2080,7 @@ static void net_step_and_legend_fit_both_views(void)
             tk_pattern_page_open();
             assert(panel_open);
         } else {
-            assert(key(42, 1) && key(42, 16));
+            assert(key(48, 1) && key(48, 16));
         }
         for (unsigned i = 0; i < 7; ++i)
             assert(tk_prog_view_pad(16));
@@ -1824,7 +2094,9 @@ static void net_step_and_legend_fit_both_views(void)
             assert(turn(5, 4) && key(45, 1) && key(45, 16));
             tk_trig_draw(view, bitmap);
         }
-        assert(!strcmp(chords_step, "S128") && !strcmp(chords_notes, "C#add9"));
+        assert(!strcmp(chords_step, pattern ? "STEP 128" : "S128"));
+        assert(!strcmp(chords_notes, "C#add9"));
+        assert(!strcmp(chords_place, pattern ? "C# F G# D#" : "C#FG#D#"));
         assert(!strcmp(pad_labels[0], "13") && !strcmp(neighbours[0], "C#m+9"));
     }
     clear_anchors();
@@ -1846,7 +2118,7 @@ static void net_manual_moves_restore_the_original_shape(void)
         /* Do not imply a perfect fifth in the shell ninth, or a third in a suspension. */
         bool mapped = i < 2 || i == 3;
         assert((vertices[1][0][0] != 0) == mapped);
-        assert((chords_place[0] != 0) == !mapped);
+        assert(chords_place[0] != 0); /* The pitches also stay visible on the map. */
         for (uint8_t pad = 12; pad < 15; ++pad) {
             assert(tk_prog_view_led(26 + pad) != 0x01);
             assert(tk_prog_view_pad(pad) && audition.voicing.count);
@@ -1887,7 +2159,7 @@ static void net_recall_and_advance(void)
     assert(!strcmp(neighbours[0], "C#M7") && !strcmp(neighbours[3], "C#7"));
     assert(turn(4, 4));
     tk_trig_draw(view, bitmap);
-    assert(strcmp(chords_caption[3], "VOIC") != 0);
+    assert(!strcmp(chords_caption[3], "+1"));
     assert(turn(7, 4) && snap == 8 && turn(7, -4) && snap == 4);
     assert(key(47, 1) && key(47, 16));
     playing_now = (16 << 8) | 7;
@@ -1931,7 +2203,7 @@ static void net_recall_and_advance(void)
     blocks += 751;
     tk_prog_view_poll();
     tk_trig_draw(view, bitmap);
-    assert(!chords_caption[3][0] && !chords_place[0]);
+    assert(!chords_caption[3][0] && !strcmp(chords_place, "E G C"));
     refuse_write = true;
     assert(key(48, 1) && key(48, 16) && !strcmp(last_toast, "CHORDS FULL"));
     assert(!tk_prog_view_step() && !anchors[0].voicing.count);
@@ -1955,7 +2227,7 @@ static void net_func_preserves_voicing(void)
     tk_trig_draw(view, bitmap);
     assert(!strcmp(chords_value[0], "FUNC") && !strcmp(neighbours[0], "G+9"));
     assert(!strcmp(chords_place, "G C E D"));
-    assert(!vertices[1][0][0] && !strcmp(chords_caption[3], "VOIC"));
+    assert(!vertices[1][0][0] && !strcmp(chords_caption[3], "INV"));
     assert(!strcmp(neighbours[3], "A#+9") && tk_prog_view_led(41) != 0x21);
     const uint8_t expected[] = {7, 0, 2, 0};
     for (uint8_t i = 0; i < 4; ++i) {
@@ -1985,44 +2257,45 @@ static void following_tracks_have_their_octave(void)
     assert(!strcmp(labels[0][4], "OCT") && !strcmp(labels[1][4], "NOTE"));
     assert(narrow_keyboard_drawn && !keyboard_drawn);
     assert(!strcmp(labels[0][0], "POLY") && !strcmp(labels[0][2], "VOIC"));
-    assert(!strcmp(labels[0][3], "STRM") && !strcmp(labels[0][6], "VCES"));
-    assert(!strcmp(labels[0][7], "POOL"));
+    assert(!strcmp(labels[0][1], "MAX") && !strcmp(labels[0][3], "STRM") &&
+           !strcmp(labels[0][6], "INPT"));
+    assert(!strcmp(labels[0][7], "CHRD"));
     /* E sets the octave: NOTE takes each trig's or key's, a number is the octave itself */
     assert(turn(5, 4) && config.follow_octave == 1 && track_writes == writes + 1);
     assert(turn(5, 16) && config.follow_octave == 5);
     tk_trig_draw(view, bitmap);
-    assert(!strcmp(labels[1][4], "4"));
+    assert(!strcmp(labels[1][4], "5"));
     assert(turn(5, 64) && config.follow_octave == TK_FOLLOW_OCTAVES);
-    /* ROOT and TONE sound one note: CHRD and OCT are all KEYS shows them */
+    /* ROOT and TONE sound one note: keep CHRD, INPT and OCT */
     for (uint8_t mode = TK_CHORD_PROG_ROOT; mode <= TK_CHORD_PROG_TONE; ++mode) {
         config.chord = mode;
         tk_trig_draw(view, bitmap);
-        assert(!strcmp(labels[0][1], "CHRD") && !strcmp(labels[0][4], "OCT"));
-        assert(!strcmp(labels[1][4], "7") && narrow_keyboard_drawn);
+        assert(!strcmp(labels[0][7], "CHRD") && !strcmp(labels[0][4], "OCT"));
+        assert(!strcmp(labels[1][4], "8") && narrow_keyboard_drawn);
         assert(!labels[0][0][0] && !labels[0][2][0] && !labels[0][3][0]);
-        assert(!labels[0][6][0] && !labels[0][7][0]);
+        assert(!labels[0][1][0] && !strcmp(labels[0][6], "INPT"));
         /* and their encoders change nothing */
         const TkParams shown = config;
         const unsigned written = track_writes;
-        assert(turn(1, 4) && turn(3, 4) && turn(4, 4) && turn(7, 4) && turn(8, 4));
+        assert(turn(1, 4) && turn(3, 4) && turn(4, 4) && turn(2, 4));
         assert(track_writes == written && !memcmp(&shown, &config, sizeof config));
         assert(turn(5, -4) && config.follow_octave == TK_FOLLOW_OCTAVES - 1);
         assert(turn(5, 4));
-        /* nor does the press of H, where POOL was */
-        assert(key(48, 1) && key(48, 16) && !pools && tk_prog_view_track() == TK_TRACKS);
+        /* nor does the press of B, where MAX was */
+        assert(key(42, 1) && key(42, 16) && !pools && tk_prog_view_track() == TK_TRACKS);
     }
-    assert(turn(2, 4) && config.chord == TK_CHORD_PROG_SCALE);
+    assert(turn(8, 4) && config.chord == TK_CHORD_PROG_SCALE);
     stock_fold = false;
     tk_trig_draw(view, bitmap);
-    assert(!strcmp(labels[1][1], "SCALE") && !labels[0][4][0]);
-    assert(!strcmp(labels[0][6], "FUNC+KB") && !strcmp(labels[1][6], "FOLD OFF"));
+    assert(!strcmp(labels[1][7], "SCALE") && !labels[0][4][0]);
+    assert(!strcmp(labels[0][2], "FUNC+KB") && !strcmp(labels[1][2], "FOLD OFF"));
     assert(turn(5, -4) && config.follow_octave == TK_FOLLOW_OCTAVES);
     stock_fold = true;
     tk_trig_draw(view, bitmap);
-    assert(!strcmp(labels[1][6], "FOLD ON"));
+    assert(!strcmp(labels[1][2], "FOLD ON"));
     stock_fold = false;
     config.chord = TK_CHORD_PROG;
-    assert(key(48, 1) && key(48, 16) && pools == 1 && tk_prog_view_track() == TK_TRACKS);
+    assert(key(42, 1) && key(42, 16) && pools == 1 && tk_prog_view_track() == TK_TRACKS);
     pools = 0;
     /* any other track has no OCT, and E does nothing there */
     config.chord = TK_CHORD_MAJ;
@@ -2071,7 +2344,7 @@ int main(void)
      * stock LFO.T, NOTE and PROB */
     assert(!strcmp(labels[0][0], "ARP") && !strcmp(labels[0][2], "50%"));
     assert(!strcmp(labels[0][3], "RATE") && widget_draw[3].code == 0x107);
-    assert(!strcmp(labels[0][1], "ORDR") && !strcmp(labels[1][1], "PLAY"));
+    assert(!strcmp(labels[0][1], "ORDR") && !strcmp(labels[1][1], "ASPL"));
     config.order = TK_ORDER_PATTERN;
     tk_trig_draw(view, bitmap);
     assert(!strcmp(labels[0][1], "ORDR") && !strcmp(labels[1][1], "PATT"));
@@ -2094,7 +2367,7 @@ int main(void)
     turn(8, 4);
     key(48, 16);
     assert(!notes && config.chord == TK_CHORD_MAJ);
-    assert(!strcmp(last_toast, "Major"));
+    assert(!strcmp(last_toast, "Fixed  Major"));
     key(48, 1);
     key(48, 16);
     assert(notes == 1);
@@ -2126,11 +2399,11 @@ int main(void)
     tk_trig_draw(view, bitmap);
     assert(widget_draw[0].code == 0x104 && widget_draw[3].code == 0xcc);
     voice_group = (1u << 0) | (1u << 8) | (1u << 9) | (1u << 15);
-    assert(turn(7, 4) && track_writes == 2);
+    assert(turn(2, 4) && track_writes == 2);
     assert(!strcmp(last_toast, "1V T01+T09+T10+T16"));
-    key(42, 1);
+    key(48, 1);
     selected_track = 5;
-    key(42, 16);
+    key(48, 16);
     assert(!read(view, 0x90) && read(view, 0x80) - read(view, 0x7c) == 8);
     assert(notes == 2);
     selected_track = 0;
@@ -2175,14 +2448,16 @@ int main(void)
     assert(pages[0] == 23 && pages[1] == 24 && tk_trig_parameter(view, 0) == 100);
     char title[24];
     tk_trig_notes_title(title, 15, 127, 1);
-    assert(!strcmp(title, "T16 S128 NOTES C#-1"));
+    assert(!strcmp(title, "T16 S128 NOTES C#0"));
     tk_trig_notes_title(title, 1, -1, 127);
-    assert(!strcmp(title, "T02 NOTES G9"));
+    assert(!strcmp(title, "T02 NOTES G10"));
     tk_trig_notes_title(title, 0, 0, -1);
     assert(!strcmp(title, "T01 S1 NOTES --"));
     note_driven_keyboard_redraw();
+    voice_pool_shows_the_live_draft();
     learn_previews_each_note_until_confirmed();
     keyboard_and_builder_show_the_playing_chord();
+    chord_menu_keeps_stored_values();
     build_controls_follow_the_trig_view();
     memory_captions_and_edits();
     progression_controls_use_the_pattern_grid();

@@ -6,6 +6,7 @@
 #include "track-service.h"
 #include "trig-view.h"
 
+#include "dk_fw_draw.h"
 #include "dk_fw_text.h"
 #include "dk_fw_view.h"
 #include "dk_fw_window.h"
@@ -14,16 +15,20 @@
 #pragma GCC optimize("no-jump-tables")
 #endif
 
-enum { LEARN_NEXT = 255 };
+extern uint32_t dkrt_blocks(void);
+
+enum { LEARN_NEXT = 255, FOCUS_BLOCKS = 1200 };
 static struct {
     bool open, midi, exiting;
     uint8_t assign, selected; /* Row + 1 while picking, and its highlighted destination. */
-    volatile uint8_t learn;   /* 0, LEARN_NEXT or the first received MIDI note. */
+    uint8_t focus;
+    uint32_t turned;
+    volatile uint8_t learn; /* 0, LEARN_NEXT or the first received MIDI note. */
 } split;
 
 static void cancel(void)
 {
-    split.assign = split.learn = 0;
+    split.assign = split.learn = split.focus = 0;
     tk_trig_encoder_reset();
 }
 
@@ -119,6 +124,14 @@ bool tk_split_learn(uint8_t pitch)
 
 void tk_split_view_poll(void)
 {
+    if (!split.midi) {
+        bool expired = split.focus && dkrt_blocks() - split.turned >= FOCUS_BLOCKS;
+        if (expired)
+            split.focus = 0;
+        if (tk_split_preview_changed() || expired)
+            dk_fw_view_invalidate(tk_pattern_page_visible());
+        return;
+    }
     uint8_t pitch = split.learn;
     if (!pitch || pitch == LEARN_NEXT)
         return;
@@ -262,6 +275,10 @@ bool tk_split_view_turn(uint8_t *view, uint32_t knob, int32_t delta)
         else
             r->velocity = (uint8_t)tk_clamp(r->velocity + delta, 0, 127);
     }
+    if (!split.midi) {
+        split.focus = (uint8_t)knob;
+        split.turned = dkrt_blocks();
+    }
     if (!tk_bytes_equal(&c, &before, sizeof c))
         save(&c);
     dk_fw_view_invalidate(view);
@@ -278,37 +295,107 @@ static void cell(uint8_t *b, uint8_t *font, unsigned i, const char *label, const
         dk_fw_text_draw_box(b, font, x, y + 13, 1, 0, 0, "%d", n);
 }
 
+/* A natural root and two quality characters fit a 16 px key. Keep the
+ * full quality on a second line for a sharp root instead of clipping it. */
+static void key_name(char name[5], const TkSplitKey *key)
+{
+    if (key->pitch == TK_SPLIT_EMPTY) {
+        memcpy(name, "-", 2);
+        return;
+    }
+    uint8_t root = key->pitch % 12u;
+    if (key->voice.count < 2) {
+        *tk_trig_pitch_class_name(name, root) = 0;
+        return;
+    }
+    tk_trig_compact_name(name, root, &key->voice);
+    /* For a custom voicing, preserve the playable root on each key. */
+    if (name[0] == 'U') {
+        char *end = tk_trig_pitch_class_name(name, root);
+        memcpy(end, "*", 2);
+    }
+}
+
+static void draw_row(uint8_t *b, uint8_t *font, const TkSplitPreview *preview,
+                     const TkSplitRow *row, unsigned side)
+{
+    static const char *const modes[] = {"CHRM", "KEY",  "TONES", "BUILD",
+                                        "PROG", "ROOT", "MEM",   "DRUM"};
+    int y = side ? 19 : 46;
+    if (split.assign == side + 1)
+        dk_fw_text_draw_box(b, font, 16, y, 1, 0, 0, "TRIG?");
+    else
+        dk_fw_text_draw_box(b, font, 16, y, 1, 0, 0, "T%02d", row->track + 1);
+    dk_fw_text_draw_box(b, font, 48, y, 1, 0, 0, "%s", modes[row->mode]);
+    dk_fw_text_draw_box(b, font, 80, y, 1, 0, 0, row->octave > 0 ? "+%d" : "%d", row->octave);
+    dk_fw_text_draw_box(b, font, 112, y, 1, 0, 0, row->velocity ? "%d" : "INH", row->velocity);
+    y -= 17;
+    uint8_t base = preview->key[side * 8u].pitch;
+    for (unsigned j = 0; j < 8; ++j) {
+        unsigned i = side * 8u + j;
+        int x = 8 + (int)j * 16;
+        const TkSplitKey *key = &preview->key[i];
+        bool chord = key->voice.count > 1;
+        char name[5] = {0};
+        key_name(name, key);
+        dk_fw_draw_fill_rect(b, x - 6, y, x + 6, y, 1);
+        dk_fw_draw_fill_rect(b, x - 6, y + 13, x + 6, y + 13, 1);
+        if (!chord) {
+            dk_fw_draw_fill_rect(b, x - 7, y + 1, x - 7, y + 12, 1);
+            dk_fw_draw_fill_rect(b, x + 7, y + 1, x + 7, y + 12, 1);
+        }
+        if (name[2] && (name[3] || name[1] == '#')) {
+            dk_fw_text_draw_box(b, font, x, y + 1, 1, 0, 0, "%s", name + 2);
+            name[2] = 0;
+            dk_fw_text_draw_box(b, font, x, y + 7, 1, 0, 0, "%s", name);
+        } else
+            dk_fw_text_draw_box(b, font, x, y + 4, 1, 0, 0, "%s", name);
+        if (preview->held & (1u << i))
+            dk_fw_draw_fill_rect(b, x - 7, y + 1, x + 7, y + 12, -1);
+        if (preview->linked & (1u << i))
+            dk_fw_draw_fill_rect(b, x - 4, y - 2, x + 4, y - 2, 1);
+        if (key->pitch < 128 && key->pitch > base && (key->pitch - base) % 12 == 0 &&
+            (row->mode == TK_ROW_CHRD || row->mode == TK_ROW_KEY || row->mode == TK_ROW_BUILD ||
+             row->mode == TK_ROW_MEM))
+            dk_fw_draw_fill_rect(b, x - 1, y + 13, x + 1, y + 14, 1);
+    }
+}
+
 void tk_split_view_draw(uint8_t *b, uint8_t *font)
 {
-    static const char *const modes[] = {"CHRM", "KEY",  "CHRD", "BUILD",
-                                        "PROG", "ROOT", "MEM",  "DRUM"};
     static const char *const recording[] = {"BOTH", "UP", "LOW"};
     TkSplitConfig c;
     if (!tk_split_settings(&c, false)) {
         dk_fw_text_draw_box(b, font, 64, 27, 1, 0, 0, "SPLIT UNAVAILABLE");
         return;
     }
-    dk_fw_text_draw_box(b, font, 64, 57, 1, 0, 0, "SPLIT %s", c.enabled ? "ON" : "OFF");
-    dk_fw_text_draw_box(b, font, 126, 57, 2, 0, 0, "%s", split.midi ? "< MIDI" : "ROWS >");
+    dk_fw_text_draw_box(b, font, 126, 57, 2, 0, 0, "%s", split.midi ? "< ROWS" : "MIDI >");
     if (split.midi) {
+        dk_fw_text_draw_box(b, font, 57, 57, 1, 0, 0, "SPLIT %s", c.enabled ? "ON" : "OFF");
         char note[5];
         *tk_trig_pitch_name(note, c.point) = 0;
-        cell(b, font, 0, "MIDI", split.learn ? "LEARN" : c.point ? note : "OFF", 0);
+        cell(b, font, 0, "MIDI", split.learn ? "KEY?" : c.point ? note : "OFF", 0);
         cell(b, font, 1, "LINK", c.link ? "ON" : "OFF", 0);
         cell(b, font, 2, "UP", NULL, c.transpose[0]);
         cell(b, font, 3, "LO", NULL, c.transpose[1]);
         cell(b, font, 4, "REC", recording[c.record], 0);
         dk_fw_text_draw_box(b, font, 80, 7, 1, 0, 0, "%s",
-                            split.learn ? "PLAY MIDI NOTE" : "PUSH A TO LEARN");
+                            split.learn ? "PLAY A MIDI KEY" : "A SET SPLIT KEY");
     } else {
-        for (unsigned i = 0; i < 2; ++i) {
-            TkSplitRow *r = &c.row[i];
-            unsigned t = r->track + 1u;
-            char name[] = {'T', (char)('0' + t / 10), (char)('0' + t % 10), 0};
-            cell(b, font, 4 * i, i ? "LOWER" : "UPPER", split.assign == i + 1 ? "TRIG?" : name, 0);
-            cell(b, font, 4 * i + 1, "MODE", modes[r->mode], 0);
-            cell(b, font, 4 * i + 2, "OCT", NULL, r->octave);
-            cell(b, font, 4 * i + 3, "VEL", r->velocity ? NULL : "INH", r->velocity);
-        }
+        TkSplitPreview preview;
+        tk_split_preview(&c, &preview);
+        char chord[5];
+        const char *title = c.enabled ? "SPLIT" : "SPLIT OFF";
+        if (split.focus) {
+            static const char *const names[] = {"TRACK", "MODE", "OCTAVE", "VELOCITY"};
+            dk_fw_text_draw_box(b, font, 57, 57, 1, 0, 0, "%s %s",
+                                split.focus > 4 ? "LOWER" : "UPPER", names[(split.focus - 1) % 4]);
+        } else if (c.enabled && preview.chord.voice.count) {
+            key_name(chord, &preview.chord);
+            dk_fw_text_draw_box(b, font, 57, 57, 1, 0, 0, "SPLIT  %s", chord);
+        } else
+            dk_fw_text_draw_box(b, font, 57, 57, 1, 0, 0, "%s", title);
+        for (unsigned side = 0; side < 2; ++side)
+            draw_row(b, font, &preview, &c.row[side], side);
     }
 }

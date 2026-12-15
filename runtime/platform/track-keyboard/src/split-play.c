@@ -24,12 +24,14 @@ typedef struct {
     bool active;
 } Strike;
 typedef struct {
-    uint8_t root, track;
+    uint8_t root, track, pad;
     TkChordMemory voice;
 } Harmony;
 static Strike held[OWNERS];
 static Harmony last[2];
 static uint16_t pads;
+static TkSplitKey pressed[16];
+static bool pad_change;
 
 static int degree(uint16_t mask, int pitch, unsigned n)
 {
@@ -48,61 +50,97 @@ static TkChordMemory build_voice(TkBuild build, uint8_t pitch)
     return memory;
 }
 
-static bool resolve(const TkSplitConfig *c, unsigned side, Strike *s, TkChordMemory *voice)
+/* Resolve shared state once for a whole preview row. Both real presses
+ * and the mapped pad labels below use this same pitch and voice resolver. */
+typedef struct {
+    const TkPattern *pattern;
+    const TkPatternChord *change;
+    const Harmony *link;
+    TkBuild build;
+    uint16_t mask;
+    uint8_t root;
+    int floor;
+} Row;
+
+static bool prepare(Row *row, const TkSplitConfig *c, unsigned side, const Strike *s)
 {
     const TkSplitRow *r = &c->row[side];
+    bool panel = s->route == PANEL;
+    row->floor = panel ? tk_chord_view_root_base(r->track) + 12 * r->octave
+                       : s->key + 12 * c->transpose[side];
+    const TkPattern *p = tk_pattern_fw_read(s->address);
+    if (!p || row->floor < 0 || row->floor > 127)
+        return false;
+    row->pattern = p;
+    row->build = p->tracks[r->track].build;
+    if (r->mode == TK_ROW_BUILD)
+        tk_trig_build_edit(r->track, &row->build);
+    if (!row->build.key)
+        row->build.key = 1;
+    const Harmony *linked = &last[1u - side];
+    row->link = NULL;
+    if (c->link && linked->voice.count && linked->track == c->row[1u - side].track &&
+        (r->mode == TK_ROW_CHRD || r->mode == TK_ROW_ROOT))
+        row->link = linked;
+    row->change = NULL;
+    if (p->chord_count && !row->link &&
+        (r->mode == TK_ROW_CHRD ||
+         (!panel && (r->mode == TK_ROW_ROOT || r->mode == TK_ROW_PROG)))) {
+        int now = tk_trig_progression_now();
+        if (now >= 0)
+            row->change = tk_pattern_chord_at(p, (uint8_t)now);
+        if (!row->change)
+            row->change = p->chords;
+    }
+    if (r->mode == TK_ROW_CHRD) {
+        const TkPatternChord *change = row->change;
+        uint8_t root = row->link ? row->link->root
+                       : change  ? change->root
+                                 : (row->build.key - 1u) % 12u;
+        TkChordMemory chord = row->link ? row->link->voice
+                              : change  ? change->voicing
+                                        : build_voice(row->build, 60 + root);
+        TkRecipe recipe = tk_memory_recipe(&chord);
+        uint16_t mask = tk_recipe_classes(&recipe);
+        row->mask = ((mask << root) | (mask >> (12 - root))) & 0xfff;
+        row->root = root;
+    }
+    return true;
+}
+
+static bool resolve(const Row *row, const TkSplitRow *r, Strike *s, TkChordMemory *voice,
+                    bool preview)
+{
     unsigned pad = s->key % 8u;
     bool panel = s->route == PANEL;
-    int floor = panel ? tk_chord_view_root_base(r->track) + 12 * r->octave
-                      : s->key + 12 * c->transpose[side];
+    int floor = row->floor;
     int pitch = floor + (panel ? (int)pad : 0);
-    const TkPattern *p = tk_pattern_fw_read(s->address);
-    if (!p || floor < 0 || floor > 127)
-        return false;
+    const TkPattern *p = row->pattern;
     s->track = r->track;
     if (r->velocity)
         s->velocity = r->velocity;
-    TkBuild build = p->tracks[r->track].build;
-    if (r->mode == TK_ROW_BUILD)
-        tk_trig_build_edit(r->track, &build);
-    if (!build.key)
-        build.key = 1;
+    TkBuild build = row->build;
     int tonic = (build.key - 1u) % 12u;
-    const Harmony *linked = &last[1u - side];
-    bool link = c->link && linked->voice.count && linked->track == c->row[1u - side].track;
-    const TkPatternChord *change = NULL;
-    if (p->chord_count &&
-        (r->mode == TK_ROW_CHRD || r->mode == TK_ROW_PROG || r->mode == TK_ROW_ROOT)) {
-        int now = tk_trig_progression_now();
-        if (panel && r->mode != TK_ROW_CHRD)
-            change = &p->chords[pad % p->chord_count];
-        else if (now >= 0)
-            change = tk_pattern_chord_at(p, (uint8_t)now);
-        if (!change)
-            change = p->chords;
-    }
+    const Harmony *linked = row->link;
+    const TkPatternChord *change = row->change;
     if (r->mode == TK_ROW_KEY || r->mode == TK_ROW_BUILD) {
         if (panel || r->mode == TK_ROW_KEY)
             pitch = degree(tk_build_scale(build.key), floor + (panel ? tonic : 0), panel ? pad : 0);
         if (r->mode == TK_ROW_BUILD && pitch >= 0)
             *voice = build_voice(build, (uint8_t)pitch);
     } else if (r->mode == TK_ROW_CHRD) {
-        int root = link ? linked->root : change ? change->root : tonic;
-        TkChordMemory chord = link     ? linked->voice
-                              : change ? change->voicing
-                                       : build_voice(build, 60 + root);
-        TkRecipe recipe = tk_memory_recipe(&chord);
-        uint16_t mask = tk_recipe_classes(&recipe);
-        mask = ((mask << root) | (mask >> (12 - root))) & 0xfff;
-        pitch = degree(mask, floor + (panel ? root : 0), panel ? pad : 0);
+        pitch = degree(row->mask, floor + (panel ? row->root : 0), panel ? pad : 0);
     } else if (r->mode == TK_ROW_MEM) {
         if (!tk_trig_progression_memory(r->track, pad % TK_CHORD_MEMORIES, voice)) {
-            tk_split_notice("EMPTY MEMORY");
+            if (!preview)
+                tk_split_notice("EMPTY MEMORY");
             return false;
         }
         pitch = floor + (panel ? tonic + 12 * (int)(pad / TK_CHORD_MEMORIES) : 0);
     } else if (r->mode == TK_ROW_ROOT || r->mode == TK_ROW_PROG) {
-        if (r->mode == TK_ROW_ROOT && link)
+        if (panel && p->chord_count)
+            change = &p->chords[pad % p->chord_count];
+        if (r->mode == TK_ROW_ROOT && linked)
             pitch = floor / 12 * 12 + linked->root + (panel && pad >= 4 ? 12 : 0);
         else if (change) {
             pitch = floor / 12 * 12 + change->root;
@@ -111,7 +149,8 @@ static bool resolve(const TkSplitConfig *c, unsigned side, Strike *s, TkChordMem
         } else if (r->mode == TK_ROW_ROOT) {
             pitch = degree(tk_build_scale(build.key), floor + (panel ? tonic : 0), panel ? pad : 0);
         } else {
-            tk_split_notice("NO PROGRESSION");
+            if (!preview)
+                tk_split_notice("NO PROGRESSION");
             return false;
         }
     } else if (r->mode == TK_ROW_DRUM && panel)
@@ -120,6 +159,71 @@ static bool resolve(const TkSplitConfig *c, unsigned side, Strike *s, TkChordMem
         return false;
     s->pitch = (uint8_t)pitch;
     return true;
+}
+
+/* Press/release feedback goes straight to the next UI pass. Only a TONES
+ * row following the pattern needs transport checks, and only a change
+ * of chord (not every step) needs another frame. */
+static struct {
+    uint32_t address, generation, sampled;
+    uint8_t step;
+} preview_watch;
+
+bool tk_split_preview_changed(void)
+{
+    if (pad_change) {
+        pad_change = false;
+        return true;
+    }
+    uint32_t now = dkrt_blocks();
+    if (now - preview_watch.sampled < 40u)
+        return false;
+    preview_watch.sampled = now;
+    uint32_t address = tk_pattern_fw_selected();
+    if (address != preview_watch.address ||
+        tk_pattern_fw_generation(address) != preview_watch.generation)
+        return true;
+    if (preview_watch.step == TK_SPLIT_EMPTY)
+        return false;
+    const TkPattern *p = tk_pattern_fw_read(address);
+    if (!p || !p->chord_count)
+        return true;
+    int position = tk_trig_progression_now();
+    const TkPatternChord *change = position < 0 ? NULL : tk_pattern_chord_at(p, (uint8_t)position);
+    return (change ? change : p->chords)->step != preview_watch.step;
+}
+
+void tk_split_preview(const TkSplitConfig *config, TkSplitPreview *preview)
+{
+    Strike s = {.address = tk_pattern_fw_selected(), .route = PANEL};
+    preview_watch.address = s.address;
+    preview_watch.generation = tk_pattern_fw_generation(s.address);
+    preview_watch.step = TK_SPLIT_EMPTY;
+    pad_change = false;
+    *preview = (TkSplitPreview){.held = pads};
+    for (unsigned side = 0; side < 2; ++side) {
+        Row row;
+        bool ready = prepare(&row, config, side, &s);
+        if (ready && row.link) {
+            preview->chord = (TkSplitKey){row.link->root, row.link->voice};
+            if (row.link->pad < 16)
+                preview->linked |= (uint16_t)(1u << row.link->pad);
+        } else if (ready && row.change) {
+            preview_watch.step = row.change->step;
+            if (!preview->chord.voice.count)
+                preview->chord = (TkSplitKey){row.change->root, row.change->voicing};
+        }
+        for (unsigned i = side * 8; i < (side + 1) * 8; ++i) {
+            TkSplitKey *key = &preview->key[i];
+            s.key = (uint8_t)i;
+            if (pads & (1u << i))
+                *key = pressed[i]; /* held through later changes of harmony */
+            else if (ready && resolve(&row, &config->row[side], &s, &key->voice, true))
+                key->pitch = s.pitch;
+            else
+                key->pitch = TK_SPLIT_EMPTY;
+        }
+    }
 }
 
 /* A single note or a voiced root needs no extra note-list slot. Only a
@@ -243,12 +347,18 @@ static void play(const TkSplitConfig *c, unsigned side, uint8_t route, uint8_t k
                   .start = dkrt_blocks(),
                   .address = tk_pattern_fw_selected()};
     TkChordMemory chord = {0};
-    if (!resolve(c, side, s, &chord) ||
+    Row row;
+    if (!prepare(&row, c, side, s) || !resolve(&row, &c->row[side], s, &chord, false) ||
         !tk_split_sound(s->track, (uint32_t)(s - held), s->pitch, s->velocity, &chord))
         return;
     s->active = true;
-    if (chord.count)
-        last[side] = (Harmony){s->pitch % 12u, s->track, chord};
+    if (route == PANEL)
+        pressed[key] = (TkSplitKey){s->pitch, chord};
+    if (chord.count) {
+        last[side] =
+            (Harmony){s->pitch % 12u, s->track, route == PANEL ? key : TK_SPLIT_EMPTY, chord};
+        pad_change = true;
+    }
     uint32_t mode = tk_capture_midi_mode();
     if ((!c->record || c->record == side + 1u) &&
         (mode == TK_CAPTURE_LIVE || mode == TK_CAPTURE_STEP) &&
@@ -265,6 +375,7 @@ bool tk_split_pad(uint8_t pad, bool down, bool keyboard)
         if (!(pads & bit))
             return false;
         pads &= (uint16_t)~bit;
+        pad_change = true;
         play(NULL, 0, PANEL, pad, 0);
         return true;
     }
@@ -274,6 +385,8 @@ bool tk_split_pad(uint8_t pad, bool down, bool keyboard)
     if ((!keyboard && !tk_split_visible()) || !tk_split_settings(&c, false) || !c.enabled)
         return false;
     pads |= bit;
+    pressed[pad] = (TkSplitKey){.pitch = TK_SPLIT_EMPTY};
+    pad_change = true;
     play(&c, pad / 8u, PANEL, pad, 100);
     return true;
 }
@@ -313,4 +426,5 @@ void tk_split_cancel(void)
             release(&held[i]);
     memset(last, 0, sizeof last);
     pads = 0;
+    pad_change = true;
 }

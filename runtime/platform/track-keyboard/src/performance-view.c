@@ -1,4 +1,5 @@
 #include "performance-view.h"
+#include "performance-engine.h"
 #include "track-service.h"
 #include "trig-view.h"
 
@@ -16,6 +17,7 @@ static struct {
     uint8_t track, page, tab, step;
     bool exiting, confirming, rhythm;
     uint16_t attacks, ties;
+    uint8_t count, pitch[TK_NOTES];
     TkPerformance pending;
 } editor = {.track = TK_TRACKS};
 
@@ -67,11 +69,11 @@ static TkHit visible_hit(const TkPerformance *p, unsigned step)
 
 /* The strip and the sixteen TRIG lights show the same rotated sequence. Cache
  * the masks here rather than reading the service sixteen times per LED frame. */
-static void pattern_masks(const TkPerformance *p)
+static void pattern_masks(const TkPerformance *p, bool active)
 {
-    editor.rhythm = p->pattern != TK_PATTERN_OFF;
+    editor.rhythm = active;
     editor.attacks = editor.ties = 0;
-    if (!editor.rhythm)
+    if (!p->pattern)
         return;
     uint16_t ties = 0;
     for (unsigned i = 0; i < 16; ++i) {
@@ -89,32 +91,32 @@ static void pattern_masks(const TkPerformance *p)
     }
 }
 
-static void select_tab(uint8_t tab, const TkPerformance *p)
-{
-    static const char *const titles[] = {"Strum style (1/3)", "Arp pattern (2/3)", "Input (3/3)"};
-    tk_trig_encoder_reset();
-    editor.tab = tab;
-    dk_fw_window_toast(dk_fw_window_ui_states(), "%s", titles[tab]);
-    if (tab == TK_TAB_PATTERN)
-        pattern_masks(p);
-}
-
 void tk_perform_close(void)
 {
     editor.track = TK_TRACKS;
     editor.confirming = editor.exiting = false;
 }
 
+bool tk_perform_active(void)
+{
+    return editor.track < TK_TRACKS;
+}
+
 void tk_perform_open(uint8_t *view, uint8_t track, uint8_t page, uint8_t tab)
 {
+    static const char *const titles[] = {"Strum", "Rhythm", "Live input"};
     tk_perform_close();
     TkPerformance p;
     if (track >= TK_TRACKS || tab > TK_TAB_INPUT || !tk_trig_performance(track, &p, false))
         return;
     editor.track = track;
     editor.page = page;
-    editor.step = 0;
-    select_tab(tab, &p);
+    editor.step = editor.count = 0;
+    editor.tab = tab;
+    tk_trig_encoder_reset();
+    dk_fw_window_toast(dk_fw_window_ui_states(), "%s", titles[tab]);
+    if (tab == TK_TAB_PATTERN)
+        pattern_masks(&p, p.pattern != TK_PATTERN_OFF);
     dk_fw_view_invalidate(view);
 }
 
@@ -133,6 +135,76 @@ static uint8_t *step_view(void)
     return editor.track < TK_TRACKS && editor.tab == TK_TAB_PATTERN && editor.rhythm
                ? tk_trig_visible(editor.track, editor.page)
                : NULL;
+}
+
+/* The engine resolves the held or sequenced voicing before OCTS and ORDR.
+ * Do not infer note numbers from lit keys: they lose register and repeats. */
+static uint8_t read_pitches(TkPitch pitches[TK_NOTES])
+{
+    return tk_trig_pitches(editor.track, pitches);
+}
+
+/* Called on the same bounded cadence as the Builder. There is no need to
+ * invalidate on every ARP gate when the underlying chord has not changed. */
+void tk_perform_refresh(void)
+{
+    if (!tk_perform_active() || editor.tab == TK_TAB_INPUT || editor.confirming ||
+        (editor.tab == TK_TAB_PATTERN && !editor.rhythm))
+        return;
+    TkPitch pitches[TK_NOTES];
+    unsigned n = read_pitches(pitches);
+    if (n == editor.count) {
+        unsigned i = 0;
+        while (i < n && pitches[i].pitch == editor.pitch[i])
+            ++i;
+        if (i == n)
+            return;
+    }
+    uint8_t *view = tk_trig_visible(editor.track, editor.page);
+    if (view)
+        dk_fw_view_invalidate(view);
+    else
+        tk_perform_close();
+}
+
+static uint8_t display_pitches(TkPitch pitches[TK_NOTES], uint8_t chord)
+{
+    editor.count = read_pitches(pitches);
+    for (unsigned i = 0; i < editor.count; ++i)
+        editor.pitch[i] = pitches[i].pitch;
+    if (editor.count || chord != TK_CHORD_BUILD)
+        return editor.count;
+
+    /* Between gestures, use the last known BUILD root and voicing. */
+    TkBuild build;
+    TkRecipe voiced;
+    int root;
+    if (!tk_trig_build_display(editor.track, &build, &root, &voiced) || root < 0)
+        return 0;
+    for (unsigned i = 0; i < voiced.count; ++i)
+        pitches[i] =
+            (TkPitch){.pitch = (uint8_t)(root + voiced.notes[i].interval), .velocity = 100};
+    return voiced.count;
+}
+
+static bool resolve_note(TkHit hit, TkPitch pitch[TK_NOTES], uint8_t count, char name[3])
+{
+    if (hit.action == TK_HIT_ALL || !tk_performance_pitches(pitch, count, hit, 0))
+        return false;
+    *tk_trig_pitch_class_name(name, pitch[0].pitch % 12u) = 0;
+    return true;
+}
+
+/* Only an intentional edit earns a toast. Chord changes during playback
+ * update the pitch in the corner without taking over the title bar. */
+static void note_focus(const TkPerformance *p)
+{
+    TkHit hit = visible_hit(p, editor.step);
+    TkPitch pitch[TK_NOTES];
+    char name[3];
+    if (resolve_note(hit, pitch, read_pitches(pitch), name))
+        dk_fw_window_toast(dk_fw_window_ui_states(), "Rhythm %s > %s",
+                           notes[note_index(hit.action)].label, name);
 }
 
 bool tk_perform_pad(uint8_t index)
@@ -177,7 +249,7 @@ static bool store(TkPerformance *p)
         return false;
     }
     if (editor.tab == TK_TAB_PATTERN)
-        pattern_masks(p);
+        pattern_masks(p, p->pattern != TK_PATTERN_OFF);
     return true;
 }
 
@@ -264,24 +336,15 @@ static void style_turn(TkPerformance *p, uint8_t knob, int delta)
             p->jitter = 65;
             p->velocity = 11;
         }
-    } else if (knob == 2) {
-        TkParams params;
-        if (tk_trig_display(editor.track, &params))
-            tk_trig_write(editor.track, TK_CTL_STRUM, tk_clamp(params.strum_ms + delta, 0, 500));
-        return;
-    } else if (knob == 3 && p->style == TK_STYLE_SLOP)
+    } else if (knob == 2 && p->style == TK_STYLE_SLOP)
         p->jitter = (uint8_t)tk_clamp(p->jitter + delta, 0, 100);
-    else if (knob == 4 && p->style == TK_STYLE_SLOP)
+    else if (knob == 3 && p->style == TK_STYLE_SLOP)
         p->velocity = (uint8_t)tk_clamp(p->velocity + delta, 0, 127);
-    else if (knob == 5 && p->style == TK_STYLE_HARP)
+    else if (knob == 2 && p->style == TK_STYLE_HARP)
         p->span = (uint8_t)tk_clamp(p->span + delta, 0, 3);
     else
         return;
-    /* A new sweep needs time to sound. Respect an existing STRM amount. */
-    TkParams params;
-    if (store(p) && knob == 1 && p->style != TK_STYLE_UP &&
-        tk_trig_display(editor.track, &params) && !params.strum_ms)
-        tk_trig_write(editor.track, TK_CTL_STRUM, 45);
+    store(p);
 }
 
 static void input_turn(TkPerformance *p, uint8_t knob, int delta)
@@ -324,23 +387,31 @@ bool tk_perform_turn(uint8_t *view, uint8_t knob, int32_t delta)
 {
     if (editor.track >= TK_TRACKS || knob < 1 || knob > 8)
         return false;
-    if (editor.confirming || editor.exiting || (editor.tab == TK_TAB_PATTERN && knob == 1))
+    if (editor.confirming || editor.exiting || knob == 8 ||
+        (editor.tab == TK_TAB_PATTERN && knob == 1))
         return true;
-    delta = tk_clamp(delta, -64, 64);
-    bool continuous = editor.tab == TK_TAB_STYLE     ? knob >= 2 && knob <= 4
-                      : editor.tab == TK_TAB_PATTERN ? knob == 6 || knob == 7
-                                                     : knob == 6;
-    if (continuous)
-        tk_trig_encoder_reset();
-    else
-        delta = tk_trig_discrete_delta(delta, editor.track, ALL_PAGES + 2 + editor.tab, knob,
-                                       editor.step);
+    /* D is the same control as KEYS D. Keep its accelerated turn, held
+     * step locks, multi-step edits and live record guard in one place. */
+    if (editor.tab == TK_TAB_STYLE && knob == 4)
+        return false;
     TkPerformance p;
     if (!delta || !read_editor(&p))
         return true;
-    if (knob == 8)
-        select_tab((uint8_t)tk_clamp(editor.tab + delta, TK_TAB_STYLE, TK_TAB_INPUT), &p);
-    else if (editor.tab == TK_TAB_STYLE)
+    delta = tk_clamp(delta, -64, 64);
+    bool slop = p.style == TK_STYLE_SLOP && (knob == 2 || knob == 3);
+    bool continuous = editor.tab == TK_TAB_STYLE     ? slop
+                      : editor.tab == TK_TAB_PATTERN ? knob == 6 || knob == 7
+                                                     : knob == 6;
+    if (continuous) {
+        tk_trig_encoder_reset();
+        if (editor.tab == TK_TAB_STYLE)
+            tk_trig_focus_touch(view + FOCUS_TRACKER, knob - 1u);
+    } else
+        delta = tk_trig_discrete_delta(delta, editor.track, ALL_PAGES + 2 + editor.tab, knob,
+                                       editor.step);
+    if (!delta)
+        return true;
+    if (editor.tab == TK_TAB_STYLE)
         style_turn(&p, knob, delta);
     else if (editor.tab == TK_TAB_INPUT)
         input_turn(&p, knob, delta);
@@ -355,6 +426,8 @@ bool tk_perform_turn(uint8_t *view, uint8_t knob, int32_t delta)
         editor.step = (uint8_t)tk_clamp(editor.step + delta, 0, 15);
     else
         change_hit(&p, knob, delta);
+    if (editor.tab == TK_TAB_PATTERN && !editor.confirming && (knob == 4 || knob == 5))
+        note_focus(&p);
     dk_fw_view_invalidate(view);
     return true;
 }
@@ -365,6 +438,9 @@ bool tk_perform_key(uint8_t *view, uint32_t key, uint32_t flags)
         return false;
     if (key != KEY_NO && key != KEY_YES && key != KEY_LEFT && key != KEY_RIGHT &&
         (key < FIRST_ENCODER_KEY || key >= FIRST_ENCODER_KEY + 8))
+        return false;
+    if (editor.tab == TK_TAB_STYLE && key == FIRST_ENCODER_KEY + 3 &&
+        (!(flags & 1u) || tk_trig_step_context(view) >= 0))
         return false;
     if (key == KEY_NO && editor.exiting && !(flags & 1u)) {
         tk_perform_close();
@@ -386,10 +462,6 @@ bool tk_perform_key(uint8_t *view, uint32_t key, uint32_t flags)
             tk_trig_encoder_reset();
             select_rhythm(&p, p.pattern ? TK_PATTERN_OFF : tk_pattern_choice(&p));
         }
-    } else if (key == KEY_LEFT || key == KEY_RIGHT || key == FIRST_ENCODER_KEY + 7) {
-        TkPerformance p;
-        if (read_editor(&p))
-            select_tab((uint8_t)((editor.tab + (key == KEY_LEFT ? 2 : 1)) % 3), &p);
     }
     dk_fw_view_invalidate(view);
     return true;
@@ -405,61 +477,87 @@ static void cell(uint8_t *b, uint8_t *font, unsigned i, const char *label, const
         dk_fw_text_draw_box(b, font, x, y + 13, 1, 0, 0, "%d", n);
 }
 
-static void track_cell(uint8_t *b, uint8_t *font, unsigned i, const char *label, uint8_t track,
-                       const char *zero)
+static void dial(uint8_t *view, uint8_t *b, uint8_t *font, unsigned i, const char *label, int value,
+                 int high, bool locked)
 {
-    char text[4] = {'T', (char)('0' + track / 10), (char)('0' + track % 10), 0};
-    cell(b, font, i, label, track ? text : zero, 0);
-}
-
-/* The same width as the main TRIG controls. The step cursor is an underline,
- * attacks are bars, ties run horizontally and beat markers remain visible. */
-static void draw_strip(uint8_t *b)
-{
-    for (unsigned i = 0; i < 16; ++i) {
-        int x = 25 + 6 * (int)i;
-        if (editor.attacks & (1u << i))
-            dk_fw_draw_fill_rect(b, x, 23, x + 3, 25, 1);
-        else if (editor.ties & (1u << i))
-            dk_fw_draw_fill_rect(b, x - 2, 24, x + 3, 24, 1);
-        else if (!(i % 4))
-            dk_fw_draw_fill_rect(b, x, 23, x, 23, 1);
-        if (editor.step == i)
-            dk_fw_draw_fill_rect(b, x, 21, x + 3, 21, 1);
-    }
-}
-
-/* Four rows of a roll, or a rising sweep through the additional octaves.
- * Compress longer durations so small changes near zero remain legible. */
-static void draw_attack(uint8_t *b, const TkPerformance *p, int ms)
-{
-    int spread = 34 * ms / (ms + 60);
-    if (p->style == TK_STYLE_HARP) {
-        int n = 4 * (1 + p->span);
-        for (int i = 0; i < n; ++i) {
-            int x = 50 + spread * i / (n - 1);
-            int y = 2 + 18 * i / (n - 1);
-            dk_fw_draw_fill_rect(b, x, y, x + 6, y, 1);
-        }
+    if (!tk_trig_draw_dial(view, b, i, value, high)) {
+        cell(b, font, i, label, NULL, value);
         return;
     }
-    for (int i = 0; i < 4; ++i) {
-        static const uint8_t roll[] = {2, 0, 3, 1};
-        int position = p->style == TK_STYLE_DOWN ? 3 - i : p->style == TK_STYLE_ROLL ? roll[i] : i;
-        int offset = position * spread / 3;
-        if (p->style == TK_STYLE_SLOP && (i == 1 || i == 2))
-            offset += (i == 1 ? 1 : -1) * spread * p->jitter / 750;
-        int y = 2 + 5 * i;
-        if (p->style == TK_STYLE_ALT) {
-            int x = 49 + offset / 2, second = 72 + (spread - offset) / 2;
-            dk_fw_draw_fill_rect(b, x, y, x + 5, y + 2, 1);
-            dk_fw_draw_fill_rect(b, second, y, second + 5, y + 2, 1);
+    int x = 33 + 26 * (int)i;
+    if (locked || view[SHOW_VALUES] || tk_trig_focus_active(view + FOCUS_TRACKER, i)) {
+        if (i == 3 && !value)
+            dk_fw_text_draw_box(b, font, x, 27, 1, 0, 0, "OFF");
+        else
+            dk_fw_text_draw_box(b, font, x, 27, 1, 0, 0, "%d", value);
+    } else
+        dk_fw_text_draw_box(b, font, x, 27, 1, 0, 0, "%s", label);
+    if (locked)
+        dk_fw_draw_fill_rect(b, x - 9, 33, 122, 51, -1);
+}
+
+/* Each group of four gets an extra pixel of space. The cursor underlines
+ * a step, height represents note rank, dots are rests and ties join bars. */
+static void draw_strip(uint8_t *b, const TkPerformance *p)
+{
+    for (unsigned i = 0; i < 16; ++i) {
+        int x = 24 + 6 * (int)i + (int)(i >> 2);
+        if (editor.attacks & (1u << i)) {
+            int height = tk_clamp(tk_performance_hit(p, i).action, 1, 4);
+            dk_fw_draw_fill_rect(b, x, 22, x + 3, 21 + height, 1);
+        } else if (editor.ties & (1u << i)) {
+            int left = i ? x - (i % 4 ? 2 : 3) : 23;
+            dk_fw_draw_fill_rect(b, left, 22, x + 3, 22, 1);
         } else
-            dk_fw_draw_fill_rect(b, 49 + offset, y, 92, y + 2, 1);
+            dk_fw_draw_fill_rect(b, x + 1, 22, x + 1, 22, 1);
+        if (editor.rhythm && editor.step == i)
+            dk_fw_draw_fill_rect(b, x - 1, 20, x + 4, 20, 1);
     }
 }
 
-void tk_perform_draw(uint8_t *b, uint8_t *font)
+/* A row per pitch, lowest at the bottom. The same seeded roll and octave
+ * expansion as the player; an unlabelled gesture if there is no root yet. */
+static void draw_attack(uint8_t *b, uint8_t *font, const TkPerformance *p, const TkParams *params)
+{
+    TkPitch pitch[TK_NOTES];
+    uint8_t count = display_pitches(pitch, params->chord);
+    bool preview = !count;
+    if (preview) {
+        count = 4;
+        for (unsigned i = 0; i < count; ++i)
+            pitch[i] = (TkPitch){.pitch = (uint8_t)(48 + i * 3), .velocity = 100};
+    }
+    int n = tk_prepare_sweep(p, pitch, count, TK_NOTES);
+    int ms = params->strum_ms;
+    int spread = 60 * ms / (ms + 120);
+    int gap = n > 1 ? n - 1 : 1;
+    for (int i = 0; i < n; ++i) {
+        int row = i;
+        if (p->style == TK_STYLE_ROLL) {
+            row = 0;
+            for (int j = 0; j < n; ++j)
+                row += pitch[j].pitch < pitch[i].pitch;
+        }
+        int y = n > 4 ? 2 + row * 19 / gap : 2 + 6 * row;
+        if (n <= 4 && !preview) {
+            char note[3];
+            *tk_trig_pitch_class_name(note, pitch[i].pitch % 12u) = 0;
+            dk_fw_text_draw_box(b, font, 30, y - 1, 1, 0, 0, "%s", note);
+        }
+        int position = p->style == TK_STYLE_DOWN ? n - 1 - i : i;
+        int offset = position * spread / gap;
+        if (p->style == TK_STYLE_SLOP && i && i < n - 1)
+            offset += (i % 2 ? 1 : -1) * spread * p->jitter / (gap * 240);
+        int top = y + (n > 4 ? 0 : 2);
+        if (p->style == TK_STYLE_ALT && n > 1) {
+            dk_fw_draw_fill_rect(b, 40 + offset / 2, y, 77, top, 1);
+            dk_fw_draw_fill_rect(b, 83 + (spread - offset) / 2, y, 120, top, 1);
+        } else
+            dk_fw_draw_fill_rect(b, (n > 4 ? 25 : 40) + offset, y, 120, top, 1);
+    }
+}
+
+void tk_perform_draw(uint8_t *view, uint8_t *b, uint8_t *font)
 {
     static const char *const styles[] = {"UP", "DOWN", "ALT", "SLOP", "HARP", "ROLL"};
     static const char *const patterns[] = {NULL,   "BRKN", "PCKT", "PULS", "PICK",
@@ -472,28 +570,32 @@ void tk_perform_draw(uint8_t *b, uint8_t *font)
     }
     TkPerformance p;
     TkParams params;
-    if (!read_editor(&p) || !tk_trig_display(editor.track, &params))
+    int step = editor.tab == TK_TAB_STYLE ? tk_trig_step_context(view) : -1;
+    uint16_t locks = 0;
+    if (!read_editor(&p) ||
+        !(step >= 0 && step < TK_STEPS
+              ? tk_trig_lock_display(editor.track, (uint8_t)step, &params, &locks)
+              : tk_trig_display(editor.track, &params)))
         return;
-    static const char *const pages[] = {"1/3", "2/3", "3/3"};
-    cell(b, font, 7, "PAGE", pages[editor.tab], 0);
     if (editor.tab == TK_TAB_STYLE) {
-        draw_attack(b, &p, params.strum_ms);
+        draw_attack(b, font, &p, &params);
         cell(b, font, 0, "STYL", styles[p.style], 0);
-        cell(b, font, 1, "TIME", NULL, params.strum_ms);
+        dial(view, b, font, 3, "TIME", params.strum_ms, 500, locks & (1u << TK_CTL_STRUM));
         if (p.style == TK_STYLE_SLOP) {
-            cell(b, font, 2, "JITR", NULL, p.jitter);
-            cell(b, font, 3, "VEL", NULL, p.velocity);
+            dial(view, b, font, 1, "JITR", p.jitter, 100, false);
+            dial(view, b, font, 2, "VEL", p.velocity, 127, false);
         } else if (p.style == TK_STYLE_HARP)
-            cell(b, font, 4, "SPAN", NULL, p.span);
+            cell(b, font, 1, "SPAN", NULL, p.span);
     } else if (editor.tab == TK_TAB_PATTERN) {
-        pattern_masks(&p);
-        if (!p.pattern) {
+        bool active = p.pattern != TK_PATTERN_OFF;
+        p.pattern = tk_pattern_choice(&p);
+        pattern_masks(&p, active);
+        draw_strip(b, &p);
+        if (!active) {
             cell(b, font, 1, "ORDR", tk_trig_orders[params.order], 0);
-            dk_fw_text_draw_box(b, font, 59, 13, 1, 0, 0, "PUSH B FOR %s",
-                                patterns[tk_pattern_choice(&p)]);
+            dk_fw_text_draw_box(b, font, 59, 13, 1, 0, 0, "PUSH B FOR %s", patterns[p.pattern]);
             return;
         }
-        draw_strip(b);
         TkHit hit = visible_hit(&p, editor.step);
         cell(b, font, 1, "PATT", patterns[p.pattern], 0);
         cell(b, font, 2, "ROT", NULL, p.rotation);
@@ -504,15 +606,26 @@ void tk_perform_draw(uint8_t *b, uint8_t *font)
                 cell(b, font, 5, "VEL", hit.velocity ? NULL : "INH", hit.velocity);
             cell(b, font, 6, "PROB", NULL, hit.chance ? hit.chance : 100);
         }
+        /* Show the result of the ordinal (including TOP and short-chord
+         * fallback) in the spare corner. No caption or H parameter. */
+        TkPitch pitch[TK_NOTES];
+        uint8_t count = display_pitches(pitch, params.chord);
+        char result[3];
+        if (resolve_note(hit, pitch, count, result))
+            dk_fw_text_draw_box(b, font, 111, 13, 1, 0, 0, "> %s", result);
     } else {
         char zone[5];
         if (p.zone)
             *tk_trig_pitch_name(zone, (uint8_t)((p.zone - 1) * 12)) = 0;
         cell(b, font, 0, "ZONE", p.zone ? zone : "OFF", 0);
-        track_cell(b, font, 2, "FROM", p.source, "OFF");
+        char source[4] = {'T', (char)('0' + p.source / 10), (char)('0' + p.source % 10), 0};
+        cell(b, font, 2, "FROM", p.source ? source : "OFF", 0);
         cell(b, font, 3, "ROLE", roles[p.role], 0);
         cell(b, font, 4, "OCT", NULL, p.transpose);
         cell(b, font, 5, "VEL", p.gain ? NULL : "INH", p.gain);
-        cell(b, font, 6, "LGTO", p.legato ? "ON" : "OFF", 0);
+        if (tk_trig_draw_switch(view, b, 6, 76, 0, p.legato))
+            dk_fw_text_draw_box(b, font, 85, 0, 1, 0, 0, "LGTO");
+        else
+            cell(b, font, 6, "LGTO", p.legato ? "ON" : "OFF", 0);
     }
 }

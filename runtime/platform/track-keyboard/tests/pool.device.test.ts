@@ -89,7 +89,7 @@ describeOn('dt2', 'stock audio helper group', () => {
       return parseInt(leds.slice(2 * (25 + track), 2 * (26 + track)), 16);
     };
     const selectHelper = async () => {
-      await tap('PUSH H');
+      await tap('PUSH B'); // KEYS MAX opens the voice group picker.
       await pollEmulated(session, () => led(0), (value) => value === 0x41, {
         emulatedMs: 2000, message: 'the owner is blue in the native group picker',
       }).catch(async (error) => {

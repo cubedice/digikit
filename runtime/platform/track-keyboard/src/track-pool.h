@@ -6,6 +6,16 @@ bool tk_pool_link_init(void);
 
 enum { TK_POOL_WORDS = 4, TK_POOL_UNBOUND = TK_TRACKS };
 
+/* Transient TRIG-page draft. The service owns admission, TRIG keys and LEDs.
+ * The image takes a copy only while KEYS is showing the voice pool. */
+enum TkPoolAction { TK_POOL_OPEN, TK_POOL_READ, TK_POOL_APPLY, TK_POOL_CANCEL };
+typedef struct {
+    uint16_t original, selected, eligible, borrowed;
+    uint8_t voices, limit;
+} TkPoolGrid;
+
+bool tk_trig_pool(uint8_t owner, enum TkPoolAction action, TkPoolGrid *grid);
+
 typedef struct {
     uint16_t assigned[TK_TRACKS];
     uint16_t draining[TK_TRACKS];

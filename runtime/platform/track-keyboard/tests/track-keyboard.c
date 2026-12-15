@@ -1433,6 +1433,15 @@ static void recorded_build_survives_track_edits(void)
     assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_BUILD));
     TkBuild build = {.key = 1, .extension = TK_BUILD_7, .inversion = 1};
     assert(tk_trig_build_write(0, &build));
+    /* TYPE on a keyed track changes the latch, never the diatonic default. */
+    TkBuild edit;
+    assert(tk_trig_build_edit(0, &edit) && edit.type == TK_BUILD_AUTO);
+    edit.type = TK_BUILD_MAJ;
+    assert(tk_trig_build_write(0, &edit));
+    assert(tk_trig_build_edit(0, &edit) && edit.type == TK_BUILD_MAJ);
+    assert(pattern.tracks[0].build.type == TK_BUILD_AUTO);
+    assert(tk_trig_build_write(0, &build));
+    assert(tk_trig_build_edit(0, &edit) && edit.type == TK_BUILD_AUTO);
     tk_capture_poll(native_pattern, 14400);
 
     /* MIDI records the root before the performance note-on. A held MAJ modifier plays

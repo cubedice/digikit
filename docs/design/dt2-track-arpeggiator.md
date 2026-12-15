@@ -13,28 +13,28 @@ Give each audio and MIDI track **Arpeggiator on TRIG 3** and **Keyboard on TRIG 
 
 From TRIG 2, tap **[TRIG PARAMETERS]** once. The next tap opens Keyboard, and one more returns to TRIG 1. UP/DOWN follows the user’s U/D KEY MODE setting, including octave changes while KEYBOARD is active. Hold **[TRIG PARAMETERS]** to see values. The sixteen numbered **[TRIG]** keys keep their keyboard, recording and performance roles. **[FUNC] + [TRIG PARAMETERS]** still opens Quantize. These gestures and the two stock page families are documented in the [OS 1.17 manual, §§6, 10.5–10.6, 11.1–11.3, 14.7.4 and A.2.7](https://www.elektron.se/wp-content/uploads/2026/10/Digitakt-2-User-Manual_ENG_OS1.17_260930.pdf).
 
-On the ARP page, enable **ARP**, choose **PLAY** with **H CHRD**, and press E, C and G. **AS PLAYED** repeats E–C–G. **UP** repeats C–E–G. Set **OCTS +1** to include the next octave. A single held key gives a pitched roll, including on MIDI. Keyboard playing follows the selected tempo with the sequencer stopped.
+On the ARP page, enable **ARP**, choose **PLAY** with **H CHRD**, and press E, C and G. **ORDR = PLAY** repeats E–C–G. **UP** repeats C–E–G. Set **OCTS +1** to include the next octave. A single held key gives a pitched roll, including on MIDI. Keyboard playing follows the selected tempo with the sequencer stopped.
 
 ## ARP parameter page
 
 ![TRIG keyboard and arp, NOTES editor, and the three proposed CANOPY wavetable SRC pages](assets/dt2-track-arpeggiator.svg)
 
-Proposed screens at a logical 128 × 64. The drawings use original graphics for review. The product uses the stock parameter and menu renderers.
+These 128 × 64 drawings show the original proposal. The tables below and the [Track Keyboard guide](../../runtime/platform/track-keyboard/README.md#choose-the-notes-and-motion) reflect the unified controls.
 
 The panel uses the stock TRIG parameter view. At page entry, ask the native title routine to show **Arpeggiator (3/4)** in the same temporary field as **Trig parameters (2/2)**. At rest the pattern name, mode and tempo return, with the third page mark lit at the right. On audio tracks the left column carries **SMP**, the track number and the **LEV** fader. On MIDI it carries **MID** and the track number, with empty space below as on MIDI TRIG 2. Native controls occupy all eight cells. Live notes and the current generated pitch appear in the NOTES editor. [Audio TRIG reference, p. 54](https://www.elektron.se/wp-content/uploads/2026/10/Digitakt-2-User-Manual_ENG_OS1.17_260930.pdf#page=54) · [MIDI TRIG reference, p. 102](https://www.elektron.se/wp-content/uploads/2026/10/Digitakt-2-User-Manual_ENG_OS1.17_260930.pdf#page=102)
 
 | Encoder | Caption | Turn | Default |
 | --- | --- | --- | --- |
 | A | ARP | Enable arpeggiation for this track or held trig, in the same position as RTRG. | OFF |
-| B | ORDR | Press order, ascending, descending, up/down or random. | AS PLAYED |
+| B | ORDR | Choose PLAY, UP, DOWN, UPDN, RAND or PATT. Press B for the 16-step Rhythm editor. | PLAY |
 | C | GATE | Sound each note for 1–100% of its interval. C is also the duration position on the adjacent retrig page. | 50% |
 | D | RATE | Choose a division of the selected tempo with the same encoder used for retrig RATE. | 1/16 |
 | E | OCTS | Add one to three octaves above or below the played register. | 0 |
 | F | SWNG | Swing alternate arp intervals, 50–75%. | 50% |
 | G | RST | Restart the order on a new phrase (TRIG), on a pattern boundary (PAT), or continue (CONT). | TRIG |
-| H | CHRD | Choose PLAY, a named chord or USER. Click to edit the note set. | PLAY |
+| H | CHRD | Choose PLAY, a fixed shape, BUILD, USER or a pattern source. Press H to edit the selection. | PLAY |
 
-ARP uses the switch graphic used for RTRG. RATE uses the retrig division display and formatter with its value supplied by the arp. GATE and SWNG use native continuous controls. OCTS uses signed integer formatting. ORDR, RST and CHRD use compact choices with full descriptions on focus. Use CANOPY’s four raw ticks per choice for ordinary turns on short lists, and announce each choice through native focus. Let native press-and-turn handle coarse adjustment where the parameter supports it. An ordinary H click opens **NOTES** on release. Turning, using a modifier or clearing a lock consumes that press.
+ARP uses the switch graphic used for RTRG. RATE uses the retrig division display and formatter with its value supplied by the arp. GATE and SWNG use native continuous controls. OCTS uses signed integer formatting. ORDR, RST and CHRD use compact choices with full descriptions on focus. CHRD takes four raw ticks per choice. Press and turn H to jump between groups. A click opens the selected editor on release. Turning, using a modifier or clearing a lock consumes that press.
 
 **Normal and held views.** Match the neighboring TRIG screen at 128 × 64. Keep each graphic visible while the parameter key is held and let the firmware switch the captions to their formatted values and render the track column for that track type. Release returns to labels. There is one physical LEVEL/DATA control and it follows the stock view for the selected track. The firmware owns the right edge even when a value reaches four characters. CANOPY measured native cell origins at x = 24 + 26 × column on SRC. Use that as a starting point and measure the TRIG view itself before assigning any drawing rectangles. [Native drawing and show-values evidence](../findings/339-canopy-native-ui.md)
 
@@ -42,19 +42,22 @@ ARP uses the switch graphic used for RTRG. RATE uses the retrig division display
 
 ## TRIG 4 · Keyboard
 
-For a pitched sample, choose the track, tap [TRIG PARAMETERS] to **Keyboard (4/4)**, turn **A POLY** on and choose **B CHRD = PLAY**. Hold C–E–G on the panel keyboard or via USB/DIN. AUTO borrows two eligible audio tracks when available. Press H to inspect the group. The three pitches have independent starts and releases. Lift E and the other two continue. Turn B to MIN and one root plays a minor triad. Turn ARP on at TRIG 3 to hear the same chord one note at a time. On a MIDI track the same example uses its configured output channel. CANOPY uses its own foreground voices.
+For a pitched sample, choose the track, tap [TRIG PARAMETERS] to **Keyboard (4/4)**, turn **A POLY** on and choose **H CHRD = PLAY**. Hold C–E–G on the panel keyboard or via USB/DIN. Press B to inspect the voice pool. The three pitches have independent starts and releases. Lift E and the other two continue. Turn H to MIN and one root plays a minor triad. Turn ARP on at TRIG 3 to hear the same chord one note at a time. On a MIDI track the same example uses its configured output channel. CANOPY uses its own foreground voices.
 
 | Encoder | Caption | Action |
 | --- | --- | --- |
 | A | POLY | OFF / ON. Enables simultaneous track-keyboard playback. ARP can operate with POLY off. |
-| B | CHRD | Same pattern value, lock and NOTES editor as ARP H. PLAY, named shapes and USER use the same ordered pitch set on both pages. |
-| C | VOIC | CLOSE, OPEN, INV1, INV2 for named shapes. PLAY preserves the played register and USER preserves learned intervals. |
-| D | STRM | OFF or 1–500 ms across the complete generated chord. PLAY keeps key timing. ARP keeps its RATE grid. Releasing the root cancels pending strum notes. |
-| E/F | Keyboard display | A small keyboard marks sounding and sustained notes. When a played note exceeds the voice limit the display distinguishes held input from sounding pitches. No parameter under these two cells. |
-| G | VCES | Maximum simultaneous notes, bounded by the backend and group. Focus shows the effective limit, e.g. **3 voices · T01 + T09 + T10**. |
-| H | POOL | Press for voice allocation and capacity. On MIDI it shows channel, port and transmit limit. On CANOPY it shows its internal allocation. |
+| B | MAX | Set the maximum simultaneous voices. Press to inspect the voice pool and the track’s capacity. |
+| C | VOIC / INV | Choose CLOSE, OPEN, INV1, INV2 or LEAD. In BUILD, turn C for inversion. |
+| D | STRM | Set the time across the chord from OFF to 500 ms. Press for Strum. D still controls time in the editor. |
+| E | OCT | Set the octave on PROG, ROOT or TONE. Otherwise the keyboard display uses this space. |
+| F | Keyboard display | Sounding notes are marked and held keys have dots. |
+| G | INPT | Press for Live input. The cell shows LOCAL or the source track. |
+| H | CHRD | Change the same chord source and trig lock as ARP H. Press to open its editor. |
 
-Use the same stock header, track column, native widgets, page marks and momentary show-values gesture as TRIG 3. Held-step turn/press sets or clears musical locks on A–D. G and H are track setup. Pool membership is a pattern-level assignment and cannot change under a held trig. The keyboard display is read-only. A naked B click opens NOTES and a held-step B click clears CHRD, exactly as for ARP H.
+Use the same stock header, track column, native widgets, page marks and momentary show-values gesture as TRIG 3. With a step held, turn a visible musical control on A, C, D, E or H to lock it. Press to clear its lock. B and G are track settings. **FUNC + H** edits the chord of a held step. With no step held it opens Pattern Chords from either TRIG page.
+
+**One track, two tracks or the pattern.** Press H in BUILD to open Chord Builder on the selected track. A sets KEY, B TYPE, C EXT and D INV. **TRK + KEYBOARD** opens Split with a row for each track. **PTN + KEYBOARD** opens Pattern Chords. A sets ROOT here and B–D keep their Builder positions. Select a step, then press E or KEYBOARD to enter notes. Turn E between **KEYS** and **MAP** to keep the same draft while playing a voicing or moving across the Tonnetz. The title shows the step and an asterisk marks an edit. In this pattern shortcut, YES saves the draft and NO discards it. Both return to step selection. Press E or KEYBOARD to return with the draft intact.
 
 **Root plus a selector key.** Under NOTES → RIGHT → SELECTOR choose OFF (default), a selector octave, or a dedicated external selector channel. Use CANOPY’s mapping: the white keys C through B select MAJ, SUS2, MIN, SUS4, DOM7, MIN7 and MAJ7. The five black keys in ascending order select MAJ6, MIN6, ADD9, DIM and USER. A held root immediately adopts the selected shape, keeping common pitches sounding. Selector notes are silent and recorded as a chord choice. In PLAY all keys are pitches. Keep the source and channel scoped to the addressed track. [CANOPY keyboard mapping](../../runtime/platform/instrument-play/README.md)
 
@@ -77,7 +80,7 @@ Each additional pitch uses an empty, quiet sample track while it sounds and
 through its native release tail. The allocator checks the current pattern,
 the selected pattern and already queued destinations. The focused track and
 tracks that already have notes, stored sequence data or another claim are
-excluded from new automatic loans. H POOL reports the owner and its current
+excluded from new automatic loans. Press B (MAX) to see the owner and its current
 loans against the voice limit. The overlay follows the owner’s Sound and
 resolved locks and feeds the owner’s mixer, sends and mute once. Owner
 LEVEL/DATA adjusts the whole chord.
@@ -87,7 +90,7 @@ empty audio tracks to the pattern. Numbered TRIGs choose helpers, YES applies,
 and NO cancels. Saved groups keep their choices. Apply an empty selection
 to return the group to AUTO.
 
-**Allocation and cleanup.** Give each pressed key an ownership token. Prefer a free voice, then a releasing voice, then the oldest sounding voice. A stale note-off for a stolen token cannot stop the replacement. Keep held notes in the input ledger for arp traversal even if their direct voices were stolen. Preserve normal per-key velocity and pedal ownership. When a generated chord exceeds capacity, admit the first pitch and as many additional pitches as are available, up to VCES. A note waiting for routing has a bounded wait and its release can cancel the start. The complete recipe remains editable. Release reservations and pending notes on disable, reassignment or project change. At a playing-pattern switch, validate the destination group before admitting any notes. Pattern/track copies retain the requested configuration but may claim only eligible helpers. Conflicts show the effective capacity for the destination.
+**Allocation and cleanup.** Give each pressed key an ownership token. Prefer a free voice, then a releasing voice, then the oldest sounding voice. A stale note-off for a stolen token cannot stop the replacement. Keep held notes in the input ledger for arp traversal even if their direct voices were stolen. Preserve normal per-key velocity and pedal ownership. When a generated chord exceeds capacity, admit the first pitch and as many additional pitches as are available, up to the limit set by MAX. A note waiting for routing has a bounded wait and its release can cancel the start. The complete recipe remains editable. Release reservations and pending notes on disable, reassignment or project change. At a playing-pattern switch, validate the destination group before admitting any notes. Pattern/track copies retain the requested configuration but may claim only eligible helpers. Conflicts show the effective capacity for the destination.
 
 **Recording.** A chord trig holds a pattern-owned recipe. For a named shape, store root, shape, voicing and strum once. For PLAY, store the ordered notes, velocities and individual onset/release offsets when the player rolls a chord or lifts one finger early. Preserve the stock recorder’s placement and quantize policy. Notes placed on different steps keep their own step identity. Pair note-offs across step boundaries, including repeated pitches, and apply TRIG LEN as the phrase limit for an explicitly length-edited seed. Held-step NOTES edits an isolated draft. Save/load, copy, undo and ARP on/off must reproduce the same input performance. A four-note MIDI root/offset seed is the interoperable subset. Extra pitches and independent gates require the versioned pattern extension.
 
@@ -115,7 +118,7 @@ For Velvet, Reed and hard sync, FM ENV points to AMP. The wavetable attack and r
 
 ## NOTES editor
 
-Turn H on the main page for immediate choice of **PLAY**, a chord shape or **USER**. Press H with the step keys released for detailed editing. This follows the turn-to-select, click-to-browse behavior already used for sample slots. [DigiKit chooser and UI conventions](ui-rules.md)
+Choose **PLAY**, a fixed chord or **USER** with H on ARP or KEYS. Press H with the step keys released to open NOTES. This follows the turn-to-select, click-to-browse behavior already used for sample slots. [DigiKit chooser and UI conventions](ui-rules.md)
 
 - **PLAY** takes the input pitches, press order, inversions and velocities as played. On a MIDI trig the native root and enabled NOT2–NOT4 supply its chord. The editor shows absolute note names.
 - **Chord shapes** include major, minor, sus2, sus4, diminished, augmented, dominant 7, major 7 and minor 7. The newest held key is the root. Releasing it returns to the previous held root.

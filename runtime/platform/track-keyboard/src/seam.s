@@ -470,8 +470,8 @@ tk_trig_open_notes:
 1:
     moveq #0,%d0
     rts
-    .globl tk_trig_open_pool
-tk_trig_open_pool:
+    .globl tk_trig_pool
+tk_trig_pool:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
@@ -852,4 +852,14 @@ tk_trig_learn_finish:
     movea.l 344(%a1),%a1
     jmp (%a1)
 1:
+    rts
+    .globl tk_trig_pitches
+tk_trig_pitches:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 348(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
     rts

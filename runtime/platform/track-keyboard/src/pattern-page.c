@@ -160,11 +160,7 @@ static void draw(uint8_t *view, uint8_t *bitmap)
     uint8_t track = tk_prog_view_track();
     if (track >= TK_TRACKS)
         return;
-    dk_fw_text_draw_box(bitmap, font, 64, 57, 1, 0, 0, "PATTERN CHORDS");
     dk_fw_text_draw_box(bitmap, font, 126, 57, 2, 0, 0, "T%02d", track + 1);
-    dk_fw_text_draw_box(bitmap, font, 10, 31, 1, 0, 0, "PAGE");
-    dk_fw_text_draw_box(bitmap, font, 10, 21, 1, 0, 0, "%d/%d",
-                        1 + tk_prog_view_display_step() / 16, tk_prog_view_pages());
     tk_prog_view_draw(view, bitmap, font);
 }
 

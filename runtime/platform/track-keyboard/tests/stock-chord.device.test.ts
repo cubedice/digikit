@@ -118,7 +118,7 @@ describeOn('dt2', 'stock chords on one track', () => {
       ) as Record<'root' | 'second' | 'third' | 'fifth', [number, number]>;
     const reference = levels(single);
 
-    await turn(2, 4); // KEYS CHRD MAJ
+    await turn(8, 4); // KEYS CHRD MAJ
     let held = { active: 0, vmask: 0, copies: 0, shape: 0, faults: 0 };
     const triad = levels(
       await render('triad', async () => {
@@ -159,7 +159,7 @@ describeOn('dt2', 'stock chords on one track', () => {
 
     // Hidden voices: CHRD PLAY again, two keys on track 1 with no helper. The second key plays on a hidden voice; the first key up fades its own
     // note while the second plays on, and its stock note-off waits for the second.
-    await turn(2, -4); // KEYS CHRD PLAY
+    await turn(8, -4); // KEYS CHRD PLAY
     const single13 = await render('single-13', undefined, 'TRIG 13');
     const f1 = fundamental(single13);
     await waitEmulated(session, 1300);
@@ -227,7 +227,7 @@ describeOn('dt2', 'stock chords on one track', () => {
     };
     const limit = (await dspWords(session, dsp('_cs_limit'), 1))[0]!;
     const skipsBefore = (await dspWords(session, dsp('_cs_skips'), 1))[0]!;
-    await turn(2, 4); // KEYS CHRD MAJ
+    await turn(8, 4); // KEYS CHRD MAJ
     await pokeWord(dsp('_cs_limit'), 1);
     const starved = levels(await render('starved'));
     const skips = (await dspWords(session, dsp('_cs_skips'), 1))[0]! - skipsBefore;
@@ -242,7 +242,7 @@ describeOn('dt2', 'stock chords on one track', () => {
     // Velocity: MIDI notes on track 1 (USB, Auto Channel 1), CHRD PLAY. The second key plays on hidden voice 1 at the level the stock voice gives its
     // velocity: its factor (`_hv_state` word 7) is the track's velocity curve at its velocity over the curve at the owner's (word 4 holds both
     // velocities and the curve), and its level follows the factor.
-    await turn(2, -4); // KEYS CHRD PLAY
+    await turn(8, -4); // KEYS CHRD PLAY
     const setWord = (addr: number, value: number) => {
       const data = Buffer.alloc(4);
       data.writeUInt32BE(value);
