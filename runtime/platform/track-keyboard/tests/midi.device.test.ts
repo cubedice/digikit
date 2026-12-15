@@ -447,15 +447,24 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       const captures = join(repoRoot(), 'dist', 'track-keyboard');
       mkdirSync(captures, { recursive: true });
       const linkCaptures = mkdtempSync(join(captures, 'chord-links-'));
-      const captureChordLinks = async (view: 'keys' | 'more') => {
-        const linkRow = view === 'keys' ? 49 : 12;
+      const gridSelection = (frame: Uint8Array, column: number) => {
+        const x = 19 + column * 30;
+        // The stock invert primitive rounds both ends of the 23-pixel highlight.
+        return [18, 24].every(
+          (y) => litPixels(frame, x - 10, x + 11, y, y + 1) === 21 && litPixels(frame, x - 11, x + 12, y, y + 1) === 21,
+        );
+      };
+      const nextEntry = (frame: Uint8Array) => litPixels(frame, 11, 28, 32, 33) === 17;
+      const piano = (frame: Uint8Array) => litPixels(frame, 8, 119, 38, 39) > 75;
+      const captureChordLinks = async (view: 'grid' | 'keys' | 'more') => {
+        const linkRow = view === 'more' ? 12 : 49;
         const linkPixels = (frame: Uint8Array) => litPixels(frame, 60, 125, linkRow, linkRow + 7);
         const frame = await pollEmulated(
           session,
           () => session.frameBytes(),
           (pixels) => {
-            const piano = litPixels(pixels, 8, 119, 38, 39) > 75;
-            return piano === (view === 'keys') && linkPixels(pixels) > 0;
+            const grid = gridSelection(pixels, 0) && nextEntry(pixels);
+            return grid === (view === 'grid') && piano(pixels) === (view === 'keys') && linkPixels(pixels) > 0;
           },
           { emulatedMs: 1500, intervalMs: 20, message: `the recorded D7 shows chord links in ${view}` },
         );
@@ -463,26 +472,25 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         copyFileSync(await captureRemoteOled(session, name), join(linkCaptures, name + '.png'));
         return linkPixels(frame);
       };
-      const keysLinkPixels = await captureChordLinks('keys');
-      await tap('PUSH C'); // The full note grid keeps this step and its links.
+      const gridLinkPixels = await captureChordLinks('grid'); // Four notes still open the full grid.
+      await tap('PUSH C');
+      expect(await captureChordLinks('keys')).toBe(gridLinkPixels);
+      await tap('PUSH C');
       await pollEmulated(
         session,
         () => session.frameBytes(),
         (pixels) =>
-          litPixels(pixels, 8, 119, 38, 39) < 75 &&
-          litPixels(pixels, 60, 125, 49, 56) === keysLinkPixels &&
-          litPixels(pixels, 8, 119, 18, 24) > 20,
-        { emulatedMs: 1500, message: 'C shows the ordered pitches without changing the step links' },
+          gridSelection(pixels, 0) && nextEntry(pixels) && litPixels(pixels, 60, 125, 49, 56) === gridLinkPixels,
+        { emulatedMs: 1500, message: 'C returns to the same grid selection and step links' },
       );
-      await tap('PUSH C');
-      await pollEmulated(session, () => session.frameBytes(), (pixels) => litPixels(pixels, 8, 119, 38, 39) > 75, {
-        emulatedMs: 1500, message: 'C returns to the two-octave keyboard',
-      });
       await tap('PUSH B'); // MORE within the same draft.
-      expect(await captureChordLinks('more')).toBe(keysLinkPixels);
+      expect(await captureChordLinks('more')).toBe(gridLinkPixels);
       await tap('DOWN');
       await tap('RIGHT'); // F-sharp → G.
-      await tap('PUSH B'); // Return to the keys without saving.
+      await tap('PUSH B'); // Return to the grid without saving.
+      await pollEmulated(session, () => session.frameBytes(), (pixels) => gridSelection(pixels, 1) && nextEntry(pixels), {
+        emulatedMs: 1500, message: 'the edited pitch is selected on return from MORE',
+      });
       await tap('PLAY');
       await tap('STOP'); // The draft survives transport changes.
       await expectChord(

@@ -51,7 +51,11 @@ Note names use the stock NOTE octave numbering, so MIDI note 60 is C5.
 
 H moves from PLAY through the fixed shapes, BUILD, USER, then PROG,
 ROOT, TONE and SCALE. Press H for the editor associated with that
-choice. **FUNC + H** opens Pattern Chords from either page when no
+choice. For a fixed shape, hold a root and press H to inspect its notes
+in the selected voicing. With no held note, **REF** uses C in the current
+keyboard octave. The preview leaves the saved USER recipe alone. Choose
+**LEARN NOTES** to record a new one or press NO to return.
+**FUNC + H** opens Pattern Chords from either page when no
 trig is held. Hold the TRIG page key to see dial values. The keyboard
 on KEYS marks sounding notes and dots the held keys.
 
@@ -236,10 +240,10 @@ contain timed changes and link to another trig.
 Open the keyboard from a held step or from the NOTES step picker. TRIG 1–12
 edit pitches in the active octave, starting at C. Play a routed MIDI note
 to edit the same draft.
-The piano shows the pitches above it. Press **C (GRID)** to see all
-16 positions in the same order as LEARN NOTES. Underlines show the
-active octave. Longer phrases open in GRID. Press **C (KEYS)** to see
-the piano again. Both views edit the same draft.
+Every step opens in GRID, with 16 positions in the same order as LEARN
+NOTES. The selected note is inverted and the next free slot is underlined.
+Press **C (KEYS)** for the piano and **C (GRID)** to return.
+Both views edit the same draft.
 UP and DOWN change the octave. LEFT and RIGHT select the opening chord or a
 timed change. Press B for MORE, then use UP/DOWN to select a note and
 LEFT/RIGHT to edit it. The panel or MIDI keyboard replaces the selected
@@ -392,10 +396,11 @@ The KEYBOARD button lights up and both rows are ready to play.
 The upper row (TRIG 1–8) lights white and the lower row (TRIG 9–16)
 lights blue. Held pads turn red in both the editor and KEYBOARD view.
 The **ROWS** page mirrors the two banks of eight pads. Above each row
-are its destination track, mode, octave shift and velocity. Turn a knob
-to see its name and row in the title.
+are its destination track, mode, octave shift and velocity. Hold **FUNC**
+to see the labels for both rows at once. Release it to see the values.
+Turning a knob also shows its name and row in the title.
 
-- A box shows a note. Open sides mark a chord. A root with `*` has a
+- Each pad has its own box. Longer chords wrap onto two lines. A root with `*` has a
   custom voicing, and a dash means the pad has no playable assignment.
 - A held key is inverted. An underline marks the pad supplying the
   linked harmony. A short tab at the top marks a repeat of the row's

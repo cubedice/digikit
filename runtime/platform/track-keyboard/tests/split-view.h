@@ -93,6 +93,8 @@ static void test_split_view(void)
     panel_pads.key[10] = (TkSplitKey){63, {4, {0, 4, 7, 11}}};
     panel_pads.key[11] = (TkSplitKey){60, {2, {0, 7}}};
     panel_pads.key[12] = (TkSplitKey){71, {4, {0, 3, 6, 10}}};
+    panel_pads.key[13] = (TkSplitKey){61, {2, {0, 7}}};
+    panel_pads.key[14] = (TkSplitKey){62, {4, {0, 3, 7, 11}}};
     panel_pads.key[15].pitch = TK_SPLIT_EMPTY;
     panel_pads.chord = panel_pads.key[9];
     panel_pads.held = (1u << 9) | (1u << 1);
@@ -102,15 +104,41 @@ static void test_split_view(void)
     tk_trig_refresh_keys();
     tk_trig_refresh_keys();
     assert(invalidations == refresh + 1);
+    split_left = split_right = 0;
     tk_split_view_draw(bitmap, NULL);
+    assert(split_left == 0xffff && split_right == 0xffff);
     assert(!strcmp(split_title, "SPLIT  Dm7"));
-    assert(!strcmp(split_keys[1], "F") && !strcmp(split_keys[9], "Dm7"));
+    assert(!strcmp(split_keys[1], "F"));
+    assert(!strcmp(split_keys[9], "D") && !strcmp(split_suffix[9], "m7"));
     assert(!strcmp(split_keys[10], "D#") && !strcmp(split_suffix[10], "M7"));
     assert(!strcmp(split_keys[11], "C*") && !split_suffix[11][0]);
-    assert(!strcmp(split_keys[12], "Bh7") && !split_suffix[12][0]);
+    assert(!strcmp(split_keys[12], "B") && !strcmp(split_suffix[12], "h7"));
+    assert(!strcmp(split_keys[13], "C#") && !strcmp(split_suffix[13], "*"));
+    assert(!strcmp(split_keys[14], "Dm") && !strcmp(split_suffix[14], "M7"));
     assert(!strcmp(split_keys[15], "-"));
     assert(split_held == panel_pads.held && split_linked == panel_pads.linked);
     assert(split_octaves == (1u << 4));
+    /* Holding FUNC identifies both rows without hiding the sounding keys,
+     * writing settings or continually redrawing the overlay. */
+    func_down = true;
+    tk_trig_refresh_keys();
+    tk_trig_refresh_keys();
+    assert(invalidations == refresh + 2);
+    split_held = split_linked = split_octaves = 0;
+    tk_split_view_draw(bitmap, NULL);
+    assert(!strcmp(labels[1][0], "UPPER") && !strcmp(labels[1][4], "LOWER"));
+    for (unsigned i = 0; i < 8; i += 4) {
+        assert(!strcmp(labels[1][i + 1], "MODE"));
+        assert(!strcmp(labels[1][i + 2], "OCT"));
+        assert(!strcmp(labels[1][i + 3], "VEL"));
+    }
+    assert(split_held == panel_pads.held && split_linked == panel_pads.linked);
+    assert(split_octaves == (1u << 4));
+    func_down = false;
+    tk_trig_refresh_keys();
+    assert(invalidations == refresh + 3 && split_writes == 1);
+    tk_split_view_draw(bitmap, NULL);
+    assert(!strcmp(labels[1][0], "T01") && !strcmp(labels[1][4], "T16"));
     panel_pads = (TkSplitPreview){0};
     assert(tk_split_view_key(view, KEY_YES, 3) && tk_split_view_key(view, KEY_YES, 9));
     assert(split_writes == 1 && saved_split.enabled);
@@ -156,6 +184,7 @@ static void test_split_view(void)
     split_key(KEY_RIGHT);
     tk_split_view_draw(bitmap, NULL);
     assert(!strcmp(split_title, "SPLIT ON") && !strcmp(split_page, "< ROWS"));
+    assert(!strcmp(split_hint[0], "SET SPLIT KEY") && !strcmp(split_hint[1], "PUSH A THEN PLAY"));
     assert(tk_prog_view_led(LED_PAGE) == 0x0a && tk_prog_view_led(LED_PAGE + 1) == 0x21);
     assert(tk_prog_view_led(LED_PAGE + 2) == 0x02);
     assert(saved_split.point == 60 && !strcmp(labels[1][0], "C5") && !strcmp(labels[1][1], "ON"));
@@ -164,6 +193,8 @@ static void test_split_view(void)
     assert(!saved_split.point && !tk_split_learn(65));
     split_key(FIRST_ENCODER_KEY);
     assert(tk_split_learning() && !tk_split_learn(0) && !tk_split_learn(128));
+    tk_split_view_draw(bitmap, NULL);
+    assert(!strcmp(split_hint[1], "PLAY A MIDI KEY"));
     assert(tk_prog_view_pad(16) && !tk_split_learning() && tk_prog_view_led(LED_PAGE) == 0x21);
     assert(tk_prog_view_pad(16) && tk_prog_view_led(LED_PAGE + 1) == 0x21);
     split_key(FIRST_ENCODER_KEY);

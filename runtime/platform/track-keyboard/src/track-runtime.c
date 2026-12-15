@@ -65,6 +65,7 @@ static uint8_t note_bank;
 static uint16_t note_steps, pool_eligible;
 static bool pool_active;
 static uint32_t notes_title_at, notes_title_key;
+static bool notes_fixed;
 static void picker_enter(void);
 static bool open_step_keys(void);
 static uint8_t pool_owner;
@@ -918,6 +919,11 @@ static void notes_panel(dk_ui_menu *m, int32_t row, void *unused)
     (void)unused;
     if (notes_choosing_step)
         return;
+    if (notes_fixed) {
+        dk_ui_menu_add_action(m, "SELECTOR", selector_open, NULL, 0);
+        dk_ui_menu_add_action(m, "EDIT STEP", notes_edit_step, NULL, 0);
+        return;
+    }
     int32_t n = row - 2;
     if (n < 0 || n >= draft.recipe.count) {
         dk_ui_menu_add_action(m, "INSERT", note_insert, NULL, draft.recipe.count);
@@ -989,6 +995,7 @@ static void notes_chord_changes(void *unused, int32_t value)
 static void notes_fill(dk_ui_menu *m, void *unused)
 {
     (void)unused;
+    notes_fixed = false;
     if (notes_choosing_step) {
         char title[DK_UI_ROW] = "STEPS ";
         unsigned first = 16u * note_bank;
@@ -1008,6 +1015,24 @@ static void notes_fill(dk_ui_menu *m, void *unused)
         }
         if (!note_steps)
             dk_ui_menu_add_text(m, "NO NOTE TRIGS");
+        return;
+    }
+    /* A fixed shape has no editable USER intervals. Keep the saved USER
+     * recipe completely out of the list until the player chooses LEARN. */
+    TkParams params;
+    if (!draft.step_scope && !notes_dirty && tk_trig_display(draft.track, &params) &&
+        params.chord > TK_CHORD_PLAY && params.chord < TK_CHORD_BUILD &&
+        params.chord != TK_CHORD_USER) {
+        uint8_t held[TK_NOTES];
+        uint8_t n = tk_trig_held_pitches(draft.track, held);
+        char heading[DK_UI_ROW], pitches[DK_UI_ROW];
+        notes_fixed = true;
+        if (tk_trig_fixed_notes(&params, draft.track, n ? held[n - 1] : -1, heading, pitches)) {
+            dk_ui_menu_add_text(m, heading);
+            dk_ui_menu_add_text(m, pitches);
+        } else
+            dk_ui_menu_add_text(m, "OUT OF RANGE");
+        dk_ui_menu_add_action(m, "LEARN NOTES", notes_learn, NULL, 0);
         return;
     }
     const char *apply = draft.clear ? "APPLY PLAY" : "APPLY USER";

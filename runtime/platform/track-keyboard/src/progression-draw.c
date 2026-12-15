@@ -93,6 +93,32 @@ uint16_t tk_prog_chord_name(char name[12], const TkPatternChord *chord)
     return (uint16_t)((tk_recipe_classes(&notes) << 4) | chord->root);
 }
 
+/* At 14 pixels the stock three-letter labels would touch the key edges.
+ * These four 11-pixel masks leave a clear column on each side. Emit one
+ * span per run of ink, with the top scanline first. */
+static void modifier_label(uint8_t *bitmap, unsigned index, int x, int y)
+{
+    static const uint16_t rows[4][5] = {
+        {0x649, 0x54f, 0x54f, 0x549, 0x649}, /* DIM */
+        {0x4a9, 0x7ad, 0x7ab, 0x4a9, 0x4a9}, /* MIN */
+        {0x527, 0x751, 0x771, 0x555, 0x552}, /* MAJ */
+        {0x757, 0x454, 0x757, 0x151, 0x777}, /* SUS */
+    };
+    for (int row = 0; row < 5; ++row) {
+        unsigned bits = rows[index][row];
+        for (int right = x + 5; bits; --right, bits >>= 1) {
+            if (!(bits & 1u))
+                continue;
+            int end = right;
+            while (bits & 2u) {
+                bits >>= 1;
+                --right;
+            }
+            dk_fw_draw_fill_rect(bitmap, right, y + 2 - row, end, y + 2 - row, 1);
+        }
+    }
+}
+
 /* The physical pad layout. The stock TRIG page keeps its left rail and
  * lower parameter row, while PTN + KEYBOARD can use all eight columns. */
 static void draw_keys(const TkProgPage *page, uint8_t *bitmap, uint8_t *font, uint8_t root,
@@ -111,7 +137,7 @@ static void draw_keys(const TkProgPage *page, uint8_t *bitmap, uint8_t *font, ui
         const char *label;
         bool selected, underline;
         if (modifier) {
-            label = full ? tk_trig_chord_types[TK_BUILD_DIM + i - 12] : short_types[i - 12];
+            label = short_types[i - 12];
             selected = !page->live.keys && page->chord.type == TK_BUILD_DIM + i - 12;
             underline = type == TK_BUILD_DIM + i - 12;
         } else {
@@ -120,19 +146,17 @@ static void draw_keys(const TkProgPage *page, uint8_t *bitmap, uint8_t *font, ui
             selected = notes && note == root;
             underline = notes & (1u << note);
         }
-        dk_fw_text_draw_box(bitmap, font, x, y - 2, 1, 0, 0, "%s", label);
+        if (full && modifier)
+            modifier_label(bitmap, i - 12u, x, y);
+        else
+            dk_fw_text_draw_box(bitmap, font, x, y - 2, 1, 0, 0, "%s", label);
         if (full) {
+            dk_fw_draw_fill_rect(bitmap, x - 6, y + 7, x + 6, y + 7, 1);
+            dk_fw_draw_fill_rect(bitmap, x - 6, y - 7, x + 6, y - 7, 1);
+            dk_fw_draw_fill_rect(bitmap, x - 7, y - 6, x - 7, y + 6, 1);
+            dk_fw_draw_fill_rect(bitmap, x + 7, y - 6, x + 7, y + 6, 1);
             if (selected)
-                dk_fw_draw_fill_rect(bitmap, x - 7, y - 7, x + 7, y + 7, -1);
-            else {
-                dk_fw_draw_fill_rect(bitmap, x - 6, y + 7, x + 6, y + 7, 1);
-                dk_fw_draw_fill_rect(bitmap, x - 6, y - 7, x + 6, y - 7, 1);
-                /* Wide names on 13–16 get open sides, as on Split. */
-                if (!modifier) {
-                    dk_fw_draw_fill_rect(bitmap, x - 7, y - 6, x - 7, y + 6, 1);
-                    dk_fw_draw_fill_rect(bitmap, x + 7, y - 6, x + 7, y + 6, 1);
-                }
-            }
+                dk_fw_draw_fill_rect(bitmap, x - 6, y - 6, x + 6, y + 6, -1);
         } else if (selected)
             dk_fw_draw_fill_rect(bitmap, x - 5, y - 3, x + 5, y + 3, -1);
         if (underline) {

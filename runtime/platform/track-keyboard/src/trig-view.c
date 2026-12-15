@@ -379,15 +379,41 @@ static const TrigCell *event_cell(uint8_t track, uint32_t page, unsigned i, int 
     return page_cell(page, i, read_controls(track, step, &params, &locks) ? &params : NULL);
 }
 
+static const char *const chord_label[] = {
+    "PLAY", "MAJ",  "MAJ6", "SUS2", "MIN6",  "MIN",  "SUS4", "ADD9", "DOM7",  "DIM",
+    "MIN7", "USER", "MAJ7", "AUG",  "BUILD", "PROG", "ROOT", "TONE", "SCALE",
+};
+
+/* The NOTES list uses the same shape, inversion and MIDI range as playback.
+ * At most four pitches of four characters each, separated by spaces. */
+bool tk_trig_fixed_notes(const TkParams *params, uint8_t track, int held, char *heading,
+                         char *notes)
+{
+    uint8_t root = held < 0 ? tk_chord_view_root_base(track) : (uint8_t)held;
+    TkRecipe recipe;
+    if (!tk_fixed_chord_recipe(params, root, &recipe))
+        return false;
+    const char *name = chord_label[params->chord];
+    while (*name)
+        *heading++ = *name++;
+    const char *prefix = held < 0 ? "  REF " : "  ROOT ";
+    while (*prefix)
+        *heading++ = *prefix++;
+    *tk_trig_pitch_name(heading, root) = 0;
+    for (uint8_t i = 0; i < recipe.count; ++i) {
+        if (i)
+            *notes++ = ' ';
+        notes = tk_trig_pitch_name(notes, (uint8_t)(root + recipe.notes[i].interval));
+    }
+    *notes = 0;
+    return true;
+}
+
 static void draw_value(uint8_t *bitmap, uint8_t *font, int x, int y, const TrigCell *cell,
                        int value)
 {
     static const char *const reset[] = {"TRIG", "PATT", "CONT"};
     static const char *const voicing[] = {"CLOSE", "OPEN", "INV1", "INV2", "LEAD"};
-    static const char *const chord[] = {
-        "PLAY", "MAJ",  "MAJ6", "SUS2", "MIN6",  "MIN",  "SUS4", "ADD9", "DOM7",  "DIM",
-        "MIN7", "USER", "MAJ7", "AUG",  "BUILD", "PROG", "ROOT", "TONE", "SCALE",
-    };
     const char *text = 0;
     switch (cell->control) {
     case TK_CTL_ARP:
@@ -401,7 +427,7 @@ static void draw_value(uint8_t *bitmap, uint8_t *font, int x, int y, const TrigC
         text = reset[value];
         break;
     case TK_CTL_CHORD:
-        text = chord[value];
+        text = chord_label[value];
         break;
     case TK_CTL_VOICING:
         text = voicing[value];
@@ -901,12 +927,12 @@ static void draw_chord(uint8_t *bitmap, uint8_t *font, uint8_t track)
     if (build.key) {
         unsigned pc = (build.key - 1) % 12u;
         char *out = tk_trig_pitch_class_name(key, pc);
-        /* Leave room for the sharp in the stock 23-pixel text cell. */
-        if (build.key >= TK_BUILD_MINOR_C)
-            *out++ = 'm';
-        *out = 0;
+        /* A sharp occupies the gap in the five-character natural key label. */
+        if (out == key + 1)
+            *out++ = ' ';
+        memcpy(out, build.key >= TK_BUILD_MINOR_C ? "MIN" : "MAJ", 4);
     }
-    dk_fw_text_draw_box(bitmap, font, 33, 40, 1, 0, 0, "%s", key);
+    dk_fw_text_draw_box(bitmap, font, build.key ? 35 : 33, 40, 1, 0, 0, "%s", key);
     /* The upper line shows E–H clicks. The lower one labels TRIG 13–16. */
     for (unsigned i = 0; i < 4; ++i) {
         int x = 36 + 24 * (int)i;

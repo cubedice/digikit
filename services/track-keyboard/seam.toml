@@ -165,7 +165,7 @@ functions = [
     "tk_mute_output", "tk_retire_arp", "tk_manual_retrig_voice", "tk_retrig_live", "tk_seed", "tk_stop_seed",
     "tk_stop_transport", "tk_pattern_boundary", "tk_valid_tempo", "tk_tick", "tk_press_tone", "tk_pattern_pitches",
     "tk_perform_pad", "tk_perform_led", "tk_perform_close",
-    "tk_follow_chord", "tk_variant", "tk_split_note",
+    "tk_follow_chord", "tk_variant", "tk_split_note", "tk_trig_fixed_notes",
 ]
 # functions of other adapters that may be missing from the image (0 then): the moved code tests TK_HAVE(name) before a call.
 # CANOPY's host (core/instrument-play, its forwarders into services/instrument.dks) and RELAY's type check (core/relay-track).

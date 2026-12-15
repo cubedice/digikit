@@ -7,7 +7,7 @@
 tk_image:
     .long 0x544b5331
     .long 28
-    .long 147
+    .long 148
     .long tk_midi_init
     .long tk_midi_poll
     .long tk_midi_reset
@@ -139,6 +139,7 @@ tk_image:
     .long tk_follow_chord
     .long tk_variant
     .long tk_split_note
+    .long tk_trig_fixed_notes
     .long cp_valid
     .long ilp_event_pair
     .long instrument_lock_source
