@@ -50,6 +50,7 @@ static uint16_t chords_keys;   /* The notes marked on the octave of keys. */
 static bool chords_octave;
 static bool camera_only;
 static unsigned camera_labels;
+static uint8_t camera_pixels[64][128];
 static unsigned focus, focus_touches, locks_drawn;
 static uint16_t voice_group;
 static uint16_t held_pitches, sounding_pitches;
@@ -352,6 +353,8 @@ void dk_fw_draw_fill_rect(uint8_t *b, int32_t x0, int32_t y0, int32_t x1, int32_
     assert(b == bitmap && x0 >= 23 && y0 >= 0 && x1 <= 122 && y1 <= 52);
     if (camera_only) {
         assert(x0 <= x1 && y0 <= y1 && y0 >= 14 && y1 <= 43);
+        for (int y = y0; y <= y1; ++y)
+            memset(&camera_pixels[y][x0], color != 0, x1 - x0 + 1);
         return;
     }
     if (color == -1 && tk_chord_view_track() != selected_track && tk_prog_view_step() == TK_STEPS) {
@@ -1288,10 +1291,30 @@ static void progression_audition_keeps_the_editor_in_place(void)
     assert(preview_step == -1 && changes == before);
 }
 
+/* Before and after the pan the root lies near x=61, on the y=29 edge.
+ * Count only the part of its marker outside the triangle, so neither
+ * the solid face nor the changing length of its edges can pass this test. */
+static int root_marker_pixels(TkNetCamera camera, unsigned frame, int dir)
+{
+    camera.frame = frame;
+    memset(camera_pixels, 0, sizeof camera_pixels);
+    tk_prog_camera_draw(&camera, bitmap, NULL);
+    int lit = 0;
+    for (int d = 1; d <= 3; ++d)
+        for (int x = 58; x <= 67; ++x)
+            lit += camera_pixels[29 - dir * d][x];
+    return lit;
+}
+
 static void net_camera_tracks_the_audition(void)
 {
     clear_anchors();
     camera_only = true;
+    TkNetCamera jump = tk_net_camera((TkNetTriangle){0, 1}, (TkNetTriangle){6, -1});
+    int leaving = root_marker_pixels(jump, 3, jump.from.dir);
+    int arriving = root_marker_pixels(jump, 13, jump.to.dir);
+    assert(leaving > 0 && leaving < root_marker_pixels(jump, 1, jump.from.dir));
+    assert(arriving > 0 && arriving < root_marker_pixels(jump, 15, jump.to.dir));
     /* Every inversion of the camera direction must stay inside its pane.
      * Include sharp note labels and both orientations of all three folds. */
     for (int a = -1; a <= 1; a += 2)

@@ -170,6 +170,43 @@ typedef struct {
     int x, y, half, rise;
 } Grid;
 
+/* Centres are inside the map. Clip each part of a marker separately so
+ * a ring sliding out of view keeps its shape right up to the edge. */
+static void node_rect(uint8_t *bitmap, int x, int y, int w, int h, int color)
+{
+    dk_fw_draw_fill_rect(bitmap, tk_clamp(x - w, LEFT, RIGHT), tk_clamp(y - h, BOTTOM, TOP),
+                         tk_clamp(x + w, LEFT, RIGHT), tk_clamp(y + h, BOTTOM, TOP), color);
+}
+
+/* The seven-pixel note boxes shrink to five and then three pixels.
+ * The destination stays hollow until the chord sounds. */
+static void chord_node(uint8_t *bitmap, Corner p, int half, bool active)
+{
+    int r = 3 - (HALF - half) / 2;
+    if (r > 1) {
+        node_rect(bitmap, p.x, p.y, r, r - 1, 1);
+        node_rect(bitmap, p.x, p.y, r - 1, r, 1);
+    } else {
+        node_rect(bitmap, p.x, p.y, r, r, 1);
+    }
+    /* A heavier rim for the sounding notes becomes solid at the widest view. */
+    int inner = r - (active ? 2 : 1);
+    if (inner >= 0)
+        node_rect(bitmap, p.x, p.y, inner, inner, 0);
+}
+
+static void background_node(uint8_t *bitmap, int x, int y, int half)
+{
+    if (half == HALF - 1) {
+        node_rect(bitmap, x, y, 1, 1, 1);
+    } else if (half >= HALF - 3) {
+        node_rect(bitmap, x, y, 1, 0, 1);
+        node_rect(bitmap, x, y, 0, 1, 1);
+    } else {
+        dk_fw_draw_fill_rect(bitmap, x, y, x, y, 1);
+    }
+}
+
 static void lattice(uint8_t *bitmap, uint8_t *font, Grid grid, unsigned root)
 {
     int half = grid.half, rise = grid.rise;
@@ -184,7 +221,7 @@ static void lattice(uint8_t *bitmap, uint8_t *font, Grid grid, unsigned root)
              * dotted edges at every point would drown out the two faces. */
             if (half != HALF) {
                 if (x >= LEFT && x <= RIGHT && y >= BOTTOM)
-                    dk_fw_draw_fill_rect(bitmap, x, y, x, y, 1);
+                    background_node(bitmap, x, y, half);
                 continue;
             }
             Corner a = {x, y, 0};
@@ -212,7 +249,8 @@ static void lattice(uint8_t *bitmap, uint8_t *font, Grid grid, unsigned root)
 
 static void highlight(uint8_t *bitmap, uint8_t *font, Grid grid, TkNetTriangle chord, bool active)
 {
-    if (grid.half != HALF) {
+    bool distant = grid.half != HALF;
+    if (distant) {
         int tip = grid.y + grid.rise * chord.dir;
         if (grid.y < BOTTOM || grid.y > TOP || tip < BOTTOM || tip > TOP ||
             grid.x - grid.half < LEFT || grid.x + grid.half > RIGHT)
@@ -224,19 +262,20 @@ static void highlight(uint8_t *bitmap, uint8_t *font, Grid grid, TkNetTriangle c
                 int y = grid.y + i * chord.dir;
                 dk_fw_draw_fill_rect(bitmap, grid.x - width, y, grid.x + width, y, 1);
             }
-            return;
         }
     }
     Corner points[] = {
         {grid.x - grid.half, grid.y, chord.root},
         {grid.x + grid.half, grid.y, chord.root + 7},
         {grid.x, grid.y + grid.rise * chord.dir, chord.root + (chord.dir > 0 ? 4 : 3)}};
-    for (int i = 0; i < 3; ++i)
-        stroke(bitmap, points[i], points[(i + 1) % 3], false);
+    if (!distant || !active)
+        for (int i = 0; i < 3; ++i)
+            stroke(bitmap, points[i], points[(i + 1) % 3], false);
     for (int i = 0; i < 3; ++i) {
         Corner p = points[i];
-        if (grid.half == HALF && p.x >= LEFT + 5 && p.x <= RIGHT - 5 && p.y >= BOTTOM + 3 &&
-            p.y <= TOP - 3) {
+        if (distant) {
+            chord_node(bitmap, p, grid.half, active);
+        } else if (p.x >= LEFT + 5 && p.x <= RIGHT - 5 && p.y >= BOTTOM + 3 && p.y <= TOP - 3) {
             corner(bitmap, font, p, active);
         }
     }

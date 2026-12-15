@@ -22565,6 +22565,13 @@
   },
   {
    "addend": 0,
+   "offset": 106,
+   "section": ".text.node_rect",
+   "symbol": "cf.draw.fn.fill_rect",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
    "offset": 40,
    "section": ".text.vertex",
    "symbol": "tk_trig_pitch_class_name",
@@ -22614,28 +22621,35 @@
   },
   {
    "addend": 0,
-   "offset": 114,
+   "offset": 126,
    "section": ".text.highlight",
    "symbol": "cf.draw.fn.fill_rect",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 296,
+   "offset": 226,
    "section": ".text.highlight",
    "symbol": ".sec..text.stroke.isra.0",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 384,
+   "offset": 298,
+   "section": ".text.highlight",
+   "symbol": ".sec..text.node_rect",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 556,
    "section": ".text.highlight",
    "symbol": "memcpy",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 400,
+   "offset": 570,
    "section": ".text.highlight",
    "symbol": ".sec..text.corner",
    "type": "cf.32"
@@ -22747,77 +22761,98 @@
   },
   {
    "addend": 0,
-   "offset": 38,
+   "offset": 34,
    "section": ".text.tk_prog_camera_draw",
    "symbol": ".sec..rodata.travel.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 48,
+   "offset": 44,
    "section": ".text.tk_prog_camera_draw",
    "symbol": ".sec..rodata.zoom.0",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 260,
+   "offset": 248,
    "section": ".text.tk_prog_camera_draw",
    "symbol": ".sec..text.stroke.isra.0",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 378,
+   "offset": 442,
+   "section": ".text.tk_prog_camera_draw",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 458,
    "section": ".text.tk_prog_camera_draw",
    "symbol": ".sec..text.corner",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 456,
-   "section": ".text.tk_prog_camera_draw",
-   "symbol": "memcpy",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 588,
+   "offset": 576,
    "section": ".text.tk_prog_camera_draw",
    "symbol": ".sec..text.fold",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 660,
+   "offset": 658,
+   "section": ".text.tk_prog_camera_draw",
+   "symbol": ".sec..text.node_rect",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 694,
+   "section": ".text.tk_prog_camera_draw",
+   "symbol": ".sec..text.node_rect",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 718,
+   "section": ".text.tk_prog_camera_draw",
+   "symbol": ".sec..text.node_rect",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 752,
    "section": ".text.tk_prog_camera_draw",
    "symbol": "cf.draw.fn.fill_rect",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 780,
+   "offset": 858,
    "section": ".text.tk_prog_camera_draw",
    "symbol": "memcpy",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 794,
+   "offset": 874,
    "section": ".text.tk_prog_camera_draw",
    "symbol": ".sec..text.highlight",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 830,
+   "offset": 906,
    "section": ".text.tk_prog_camera_draw",
    "symbol": "memcpy",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 844,
+   "offset": 922,
    "section": ".text.tk_prog_camera_draw",
    "symbol": ".sec..text.highlight",
    "type": "cf.32"
@@ -28376,6 +28411,13 @@
    "size": 184
   },
   {
+   "align": 2,
+   "hex": "598f2f03762b2f02222f00182041242f0020d1c2202f0014226f001c2f6f00100008b6886c48307c002b2f480020767a41f10800b6886c42307c007a92822f48001c742bb4816c3e722b2f410018727a9089b2806c3a707a2f4000142f6f00080010241f261f588f4ef900000000760eb6886fb6307c000e60b07617b6886fbc307c001760b6760eb6816fbe720e60ba7417b4806fc2701760be",
+   "kind": "text",
+   "name": ".text.node_rect",
+   "size": 154
+  },
+  {
    "align": 1,
    "hex": "257300",
    "kind": "data",
@@ -28405,10 +28447,10 @@
   },
   {
    "align": 2,
-   "hex": "4e56ffbc222e001448d70c7c342e00227c0c282e001c262e0018246e00102d43ffd87b0220054c0408002040d1c1bc8367000082200126010680fffffff27c1dbc80653620080680fffffff2bc80652a200a7c1690aeffd8bc806c1e202effd87c7ad08abc806d124a2e00276746428247f900000000b8826c0a4cee0c7cffbc4e5e4e75b8826728206effd891c2487800012f034870a800200a90882f032f0052822f2e00084e93d6854fef001860c691c860da2002e088260a96aeffd82c2effd8dc8a71802d41ffe02d43ffdc2d46ffe822405e892d40ffe42d41ffec2d49fff02d4afff42d48fff84a026f0000ba7204d08145eeffdc42822d40fffc264a5282220276034c43180042a747eb000cc0fc000c41f208002f2800042f102f2bfff82f2bfff441f9000000002f2e00084e904fef0018b68266c64282700cb0aeffd86654201272590680ffffffe4b2806546202a000476170680ffffffefb680653671ae00272f00700c4c0208004feffff4220f4878000c487608dc2f014eb900000000508f2eae000c2f2e00084eb9000000004fef0018528245ea000c7c03bc8266986000fed472036000ff46",
+   "hex": "4e56ffac2d6e0018ffd448d73cfc362e0022286e001c220c2a2e0014242e0008246e001079032003e0884c0418002d40ffd82641720cd7c5b2aeffd4674a20452e0541e8fff2701db0886500015641ebfff2b0886500014c204a721691eeffd4b2886c00013e206effd4707ad1cab0886d0001304a2e0027670e42864bf900000000b9c66c000126200a90aeffd479aeffdb222effd4d28a2d45ffe02d40ffdc20045e802d44ffe42d41ffe82d45ffec2d40fff02d4afff42d4bfff84a036f00011c7204d8812d44fffc720cb2aeffd467064a2e0027664045eeffdc42842a0a47f9000000005284220476034c43180042a7204545ea000cc0fc000cd1c02f2800042f102f2afff82f2afff42f024e934fef0018b68466ce700c780390aeffd47c02428545eeffe047f90000000020006a025280e2809c80988071ae00272e0628409e80262afffc720cb2aeffd4670000a82a527001b0846c000088487800012f062f042f0d2f032f024e93487800012f042f062f0d2f032f024e934fef00304a876d1242a72f072f072f0d2f032f024e934fef0018528545ea000c7003b08566a24cee3cfcffac4e5e4e75b9c66728206effd491c6487800012f0748728800220a92882f072f012f024e955286de844fef00186000feac91c860da72036000fee4487800012f042f042f0d2f032f024e934fef001860880683ffffffe47259b2836592201276170680ffffffefb6806584700c4c0508002f0c4feffff4220f4878000c487608dc2f014eb900000000508f2eae000c2f024eb9000000006000ff52",
    "kind": "text",
    "name": ".text.highlight",
-   "size": 430
+   "size": 578
   },
   {
    "align": 2,
@@ -28433,10 +28475,10 @@
   },
   {
    "align": 2,
-   "hex": "4e56ff78226e000848d73cfc242e000c73a9000771a900062d41ffae57804a806600023c41f9000000007bb0180041f9000000007db0180028463a7c000c71290004780b7649988c9bcc220d4c001800712900054c0408002d41ffbe721092854c0138002d40ffc2704990aeffbe4c050800d083260050834a836c0606830000000fe883701d90aeffc22d43ffb6761d4c0318004c050800d081220050814a816c0606810000000f76fbe8814c043800200d2e0dd0802d41ffb22d41ffe41d51ffcb2c2effb6d68172fa4c0178002d46ffe041ec00032d40ffba203c00000086908c2d4dffe82d44ffecde867c0b2d4dfff82d44fffc2d48ffcc2d46ffa02d40ffd047f900000000b6aeffcc6d36722bb2836d30307c0017202effba91c72c0820474c40680620062c0d53804c0608002c0306860000000b45f00a00b5eeffd06f00012653aeffa0d684de8d4aaeffa066b64a8c660000ae77aeffcb266effb6347cfffd2c2effb20686ffffffce06830000005347ebff5449f9000000007217b286656a2a462e034bed00110687ffffffc1220b7059b081654842a74feffff4200f20414878000c486effd42f0041e8001c2d41ffaa2d49ffa42d48ffd42d4dffd82d47ffdc4eb900000000508f2eae00102f024e944fef0018226effa4222effaa0681000000185e87be8366a6528a06860000000b588347eb000c7004b08a6600ff7c4aaeffae6700011c77a90006222effbe202effc2d2aeffb6d0aeffb253834a83660000c22f052f042f002f017129000444802f00712900032f0071a900022f002f2e00102f024eb9000000004fef00244cee3cfcff784e5e4e752a2effae99cc6000fdd44a8c673c200a72630680ffffffe9b2806526700db0836c20487800012f032f0a2f032f0a2f022d49ffa44eb9000000004fef0018226effa4d5eeffba6000fe96487800012f03486a00182f032f0a2f022d49ffa44e93487800012f06486a000c2f032f0a2f024e934fef0030487800012f06486afff42f032f0a2f024e9360b042a73f2900022d40fff42d41fff04fefffee200f48780010486efff02f002d49ffa44eb900000000508f2eae00102f024eb9000000004fef0020226effa4487800013f114fefffee200f48780010486effe02f004eb900000000508f2eae00102f024eb9000000004fef00206000fefe",
+   "hex": "4e56ff7c48d73cfc246e000873aa000771aa00062d41ffa657804a806600023441f90000000079b0180041f9000000007bb01800712a00047c0c760b9c8596854c0608007210744992844c0128002d40ffbe712a00054c0308002d40ffc2704990aeffbe4c040800d082240050824a826c0606820000000f701d7e1d90aeffc24c071800e8824c0408002d42ffb2d081220050814a816c0606810000000f200674fbd0804c032800e8811d52ffcb2e0556872d47ffcc2e3c000000862d41ffae222effb29e85d4aeffae28412d40ffb670fa4c0608002d41ffe0720b2d46ffe82d43ffec2d46fff82d43fffc2d41ffbad9c02d47ffd04bf9000000002d6effaeffe4b4aeffcc6d32702bb0826d2c307c00172e2effb691cc22084c4718012e0206870000000b200153804c06080047f40a00b7eeffd06f00012453aeffbad483d9c64aaeffba66ba4a85660000aa75aeffcb286effb22e0e367cfffd2a2effae0687ffffffd40685ffffffce06820000005349ecff547217b28565662a452c024bed00110686ffffffc1220c7059b081654442a74feffff4200f20414878000c2f0741e8001c2f002d41ffaa2d48ffd42d4dffd82d46ffdc4eb900000000508f2eae00102f2e000c4eb9000000004fef0018222effaa0681000000185e86bc8266aa528b06850000000b588249ec000c7004b08b66804aaeffa66700017675aa0006222effbe202effc2d2aeffb2d0aeffae53824a82660001222f042f032f002f01712a000444802f007f2a00032f0771aa00022f002f2e00102f2e000c4eb9000000004fef00244cee3cfcff7c4e5e4e75282effa642856000fdda4a8567000096200b72630680ffffffe9b2806566700db0826c607201b28566204878000148780001487800012f022f0b2f2e000c4eb9000000004fef0018603a7003b0856d3c4878000142a7487800012f022f0b2f2e000c4eb900000000487800014878000142a72f022f0b2f2e000c4eb9000000004fef0030d7eeffb66000fe56487800012f022f0b2f022f0b2f2e000c4eb90000000060a0487800012f02486b00182f022f0b2f2e000c4e95487800012f07486b000c2f022f0b2f2e000c4e954fef0030487800012f07486bfff42f022f0b2f2e000c4e956000ff5e42a73f2a00022d40fff42d41fff04fefffee200f48780010486efff02f004eb900000000508f2eae00102f2e000c4eb9000000004fef0020487800013f124fefffee200f48780010486effe02f004eb900000000508f2eae00102f2e000c4eb9000000004fef00206000fea4",
    "kind": "text",
    "name": ".text.tk_prog_camera_draw",
-   "size": 856
+   "size": 934
   },
   {
    "align": 1,
@@ -28712,7 +28754,7 @@
    "size": 1280
   }
  ],
- "source_sha256": "abd888df7340af58b45cc9969735ccd53b71a2b4d0a6ee1f21be8a9eaee7bfad",
+ "source_sha256": "d809b1e54d5e7538541ee1a4ecbeaea7dff0381b68ccf3eb302a23a97032a455",
  "symbols": [
   {
    "global": false,
@@ -30410,6 +30452,12 @@
    "global": false,
    "name": ".sec..text.net_press",
    "section": ".text.net_press",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.node_rect",
+   "section": ".text.node_rect",
    "value": 0
   },
   {
@@ -32648,6 +32696,12 @@
    "global": false,
    "name": "net_press",
    "section": ".text.net_press",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "node_rect",
+   "section": ".text.node_rect",
    "value": 0
   },
   {
@@ -36387,8 +36441,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "34286",
-  "isa_check": "7c4658e4fda32bc06cfc6faa9bb6a650c3ee51b143ef90cb1410230dfcf2bbe6",
+  "instructions_redecoded": "34422",
+  "isa_check": "d76eea1580178bcc0d77d4d377f8a7dfa135c4d8fc352528fcd35bd3f3a548ab",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }
