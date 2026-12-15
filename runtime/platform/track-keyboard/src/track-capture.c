@@ -117,7 +117,8 @@ static uint8_t group_placement(const CaptureTrack *t, uint8_t index)
 static uint8_t placement(const CaptureTrack *t, uint8_t index)
 {
     const Input *note = &t->inputs[index];
-    if (note->step < TK_STEPS || note->pitch == UNKNOWN_PITCH || note->shape.chord != TK_CHORD_PLAY)
+    if (note->step < TK_STEPS || note->pitch == UNKNOWN_PITCH ||
+        !tk_chord_literal(note->shape.chord))
         return note->step;
     return group_placement(t, index);
 }
@@ -403,8 +404,13 @@ static bool capture_input(uint8_t track, uint8_t source, uint8_t channel, uint32
     if ((!unset_pitch && pitch > 127) || velocity > 127 || !tk_trig_display(track, &params) ||
         !tk_keyed(&params) || !tk_service_edit_shape(track, &shape))
         return false;
+    /* Keep SCALE on the trig: it enables literal playback even with POLY
+     * and ARP off. Panel and external notes can share the same take. */
+    if (params.chord == TK_CHORD_PROG_SCALE)
+        tone = true;
     if (tone)
-        shape = (TkRecordedShape){.chord = TK_CHORD_PLAY};
+        shape = (TkRecordedShape){.chord = params.chord == TK_CHORD_PROG_SCALE ? TK_CHORD_PROG_SCALE
+                                                                               : TK_CHORD_PLAY};
     CaptureTrack *t = tracks[track];
     if (!t) {
         t = capture_allocate(sizeof *t);
@@ -629,7 +635,7 @@ static void consume(const Commit *commit)
             (note->released && (int32_t)(commit->arrived - note->released_at) > MATCH_BLOCKS))
             continue;
         uint8_t previous_step =
-            note->shape.chord == TK_CHORD_PLAY ? group_placement(t, i) : UNKNOWN_STEP;
+            tk_chord_literal(note->shape.chord) ? group_placement(t, i) : UNKNOWN_STEP;
         if (note->pitch == UNKNOWN_PITCH) {
             note->pitch = commit->pitch;
             note->velocity = commit->velocity;

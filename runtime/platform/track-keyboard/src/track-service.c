@@ -94,7 +94,8 @@ bool tk_service_follows_progression(uint8_t track)
 
 uint8_t tk_service_progression_mode(uint8_t track)
 {
-    return tk_service_follows_progression(track) ? tracks[track].progression_mode : TK_CHORD_PLAY;
+    return track < TK_TRACKS && (playing || editing) ? tracks[track].progression_mode
+                                                     : TK_CHORD_PLAY;
 }
 
 /* The progression stores the original voicing. Each track can open or
@@ -701,12 +702,14 @@ static bool apply_track_settings(uint8_t track, const TkTrackConfig *config)
     return true;
 }
 
-/* One note of the pattern's chord is not a POLY setting: without ARP it plays on the
- * track's direct lane whether POLY is on or off. */
+/* Single-note modes work with POLY off. SCALE maps pitches at the panel
+ * only, so held notes, MIDI and the sequence use the ordinary PLAY engine. */
 static void single_note_lane(TkParams *params)
 {
     if (tk_chord_single(params->chord) && !params->arp)
         params->poly = 1;
+    if (params->chord == TK_CHORD_PROG_SCALE)
+        params->chord = TK_CHORD_PLAY;
 }
 
 static bool resolve_mode(const TkTrack *t, const TkTrackConfig *c, TkParams *params)
@@ -784,6 +787,7 @@ static void configure_live(TkTrack *t)
     const TkPattern *p = playing ? playing : editing;
     uint16_t bit = (uint16_t)(1u << t->number);
     progression_tracks &= (uint16_t)~bit;
+    t->progression_mode = TK_CHORD_PLAY;
     if (p) {
         bool inherited;
         const TkTrackConfig config = settings_of(p, t->number, &inherited);
@@ -792,12 +796,13 @@ static void configure_live(TkTrack *t)
         t->live.performance.pattern = mod_pattern(t, config.performance.pattern);
         if (config.performance.source)
             followers[config.performance.source - 1] |= bit;
+        if (tk_chord_follows(params.chord))
+            t->progression_mode = params.chord;
         bool enabled = resolve_mode(t, &config, &params);
         bool progression = tk_chord_follows(params.chord);
         if (progression) {
             t->live.performance.zone = t->live.performance.split = 0;
             progression_tracks |= bit;
-            t->progression_mode = params.chord;
             params.chord = TK_CHORD_BUILD;
         }
         if (progression || params.chord != TK_CHORD_BUILD)
@@ -1100,50 +1105,78 @@ uint16_t tk_service_build_keys(uint8_t track, uint8_t *type)
     return t->memory_slot ? 0xfffu : tk_build_scale(build.key);
 }
 
-uint16_t tk_service_fold_chord(uint8_t track, uint8_t step, uint8_t *root)
+/* Match pitch classes, so inversions and octave doublings give the same
+ * scale. Prefer a familiar scale when the voicing leaves degrees open. */
+static uint16_t chord_scale(uint16_t chord, uint8_t root)
 {
-    if (!tk_service_enabled(track) || !tk_service_follows_progression(track))
-        return 0;
-    const TkPatternChord *chord =
-        step < TK_STEPS ? tk_pattern_chord_at(editing, step) : current_chord(TK_STEPS);
-    if (chord)
-        *root = chord->root;
-    return tk_pattern_chord_classes(chord);
+    static const uint16_t scales[] = {
+        0xab5, /* major */
+        0x5ad, /* natural minor */
+        0x6b5, /* Mixolydian (dominant seventh) */
+        0x6ad, /* Dorian (minor sixth) */
+        0x9ad, /* harmonic minor (minor major seventh) */
+        0x56b, /* Locrian (diminished, half diminished) */
+        0x66b, /* Locrian natural six (diminished seventh) */
+        0xb35, /* major with raised fifth (augmented) */
+        0xad5, /* Lydian */
+        0x5ab, /* Phrygian */
+    };
+    uint16_t relative = ((chord >> root) | (chord << (12 - root))) & 0xfffu;
+    for (unsigned i = 0; i < sizeof scales / sizeof scales[0]; ++i)
+        if ((relative & scales[i]) == relative)
+            return ((scales[i] << root) | (scales[i] >> (12 - root))) & 0xfffu;
+
+    /* A custom cluster can fit none of the above. Keep every chord tone,
+     * then fill from the major scale until the octave still spans seven pads. */
+    uint16_t notes = relative | 1u;
+    unsigned count = 0;
+    for (uint16_t bits = notes; bits; bits &= bits - 1u)
+        ++count;
+    uint16_t candidates = scales[0] & ~notes;
+    for (; count < 7u; ++count) {
+        notes |= candidates & -candidates;
+        candidates &= candidates - 1u;
+    }
+    return ((notes << root) | (notes >> (12 - root))) & 0xfffu;
 }
 
-uint16_t tk_service_fold_notes(uint8_t track, uint8_t step, uint8_t *tonic)
+uint16_t tk_service_fold_notes(uint8_t track, uint8_t step, TkFold *fold)
 {
-    if (!tk_service_enabled(track) || tracks[track].live.params.chord != TK_CHORD_BUILD)
+    *fold = (TkFold){0};
+    if (!tk_service_enabled(track))
         return 0;
-    if (tk_service_follows_progression(track)) {
+    const TkTrack *t = &tracks[track];
+    if (tk_chord_follows(t->progression_mode)) {
         const TkPatternChord *chord =
             step < TK_STEPS ? tk_pattern_chord_at(editing, step) : current_chord(TK_STEPS);
-        if (!chord) {
-            *tonic = 0;
+        if (!chord)
             return 0xfffu;
-        }
+        fold->chord = tk_pattern_chord_classes(chord);
+        fold->tonic = fold->root = chord->root;
+        if (t->progression_mode == TK_CHORD_PROG_SCALE)
+            return chord_scale(fold->chord, fold->root);
         uint8_t key = tk_service_active_config(track)->build.key;
         if (key && key <= TK_BUILD_LAST_KEY) {
-            *tonic = (uint8_t)((key - 1u) % 12u);
-            return tk_build_scale(key) | tk_pattern_chord_classes(chord);
+            fold->tonic = (uint8_t)((key - 1u) % 12u);
+            return tk_build_scale(key) | fold->chord;
         }
-        *tonic = chord->root;
-        return tk_pattern_chord_classes(chord);
+        return fold->chord;
     }
-    const TkTrack *t = &tracks[track];
+    if (t->live.params.chord != TK_CHORD_BUILD)
+        return 0;
     TkBuild build = t->live.build;
     uint8_t key_tonic = build.key ? (uint8_t)((build.key - 1u) % 12u) : 0;
     const TkChordMemory *memory = &t->live.memory;
     if (memory && !memory->count)
         memory = NULL;
     if (!memory && build.key && build.type == TK_BUILD_AUTO) {
-        *tonic = key_tonic;
+        fold->tonic = key_tonic;
         return tk_build_scale(build.key);
     }
     /* A played BUILD root sets the chord's tonic. Folding a pad to a single
      * note leaves that root alone, so its neighbours keep their pitches. */
-    *tonic = t->played_build ? (uint8_t)(t->last_root % 12u) : key_tonic;
-    uint8_t root = (uint8_t)(60u + *tonic);
+    fold->tonic = t->played_build ? (uint8_t)(t->last_root % 12u) : key_tonic;
+    uint8_t root = (uint8_t)(60u + fold->tonic);
     TkRecipe recipe = memory ? tk_memory_chord(memory, root, TK_BUILD_NOTES)
                              : tk_build_chord(build, root, TK_BUILD_NOTES);
     uint16_t notes = 0;
@@ -1600,8 +1633,8 @@ static bool seed_for(const TkPattern *p, uint32_t address, uint8_t track, uint8_
     if (!tk_seed_valid(seed))
         return false;
     TkSeed effective = *seed;
-    const uint8_t progression = tk_chord_follows(params.chord) ? params.chord : 0;
     single_note_lane(&params); /* before the mode is replaced by the chord it resolves to */
+    const uint8_t progression = tk_chord_follows(params.chord) ? params.chord : 0;
     const TkSeed *recorded = tk_pattern_seed(p, track, step);
     bool revoice = recorded && recorded->change_count && locked &&
                    (locked->mask & TK_RECIPE_OVERRIDE) && params.chord == TK_CHORD_USER;
@@ -2787,7 +2820,7 @@ static bool sound_chord(uint8_t track, uint8_t pitch, const TkPatternChord *chor
     if (!tk_trig_ready(track))
         return false;
     TkTrackConfig config = track_settings(track);
-    if (tk_chord_follows(config.params.chord))
+    if (tk_chord_follows(config.params.chord) && config.params.chord != TK_CHORD_PROG_SCALE)
         pitch = follow_pitch(&config.params, pitch);
     TkRecipe recipe = progression_recipe(chord, config.params.voicing, &pitch);
     if (playing) {

@@ -38,21 +38,28 @@ enum TkChord {
     TK_CHORD_MAJ7,
     TK_CHORD_AUG,
     TK_CHORD_BUILD,
-    TK_CHORD_PROG,      /* The pattern's chord, voiced in full. */
-    TK_CHORD_PROG_ROOT, /* Its root alone: a bass line under the chords. */
-    TK_CHORD_PROG_TONE, /* One of its notes, chosen by the trig's pitch. */
+    TK_CHORD_PROG,       /* The pattern's chord, voiced in full. */
+    TK_CHORD_PROG_ROOT,  /* Its root alone: a bass line under the chords. */
+    TK_CHORD_PROG_TONE,  /* One of its notes, chosen by the trig's pitch. */
+    TK_CHORD_PROG_SCALE, /* Fold the keyboard to its scale. Played pitches stay literal. */
     TK_CHORD_COUNT
 };
 
-/* PROG, ROOT and TONE take their harmony from the pattern's chord progression. */
+/* The progression supplies the voicing or keyboard layout. */
 static inline bool tk_chord_follows(uint8_t chord)
 {
     return chord >= TK_CHORD_PROG && chord < TK_CHORD_COUNT;
 }
-/* ROOT and TONE sound one note of the pattern's chord. */
+/* These modes sound one note per key without requiring POLY. */
 static inline bool tk_chord_single(uint8_t chord)
 {
-    return chord == TK_CHORD_PROG_ROOT || chord == TK_CHORD_PROG_TONE;
+    return chord == TK_CHORD_PROG_ROOT || chord == TK_CHORD_PROG_TONE ||
+           chord == TK_CHORD_PROG_SCALE;
+}
+/* The recorder can group these pitches directly into a multi-note trig. */
+static inline bool tk_chord_literal(uint8_t chord)
+{
+    return chord == TK_CHORD_PLAY || chord == TK_CHORD_PROG_SCALE;
 }
 /* LEAD keeps a pattern chord within the octave above the played pitch, so chord
  * changes move each voice as little as possible. Other chords voice it as CLOSE. */
@@ -103,8 +110,7 @@ typedef struct {
     uint8_t follow_octave;
 } TkParams;
 enum { TK_FOLLOW_OCTAVES = 8 };
-/* Whether the keyboard plays the track: with ARP or POLY on, or on a ROOT or TONE track,
- * which needs neither. */
+/* Whether the keyboard plays the track, including the single-note modes. */
 static inline bool tk_keyed(const TkParams *p)
 {
     return p->arp || p->poly || tk_chord_single(p->chord);

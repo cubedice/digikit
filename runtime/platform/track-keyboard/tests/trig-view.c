@@ -499,7 +499,7 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
     assert(align == 1 && flags == 0 && !prefix);
     (void)f;
     /* the stock cell centres; a text value on the stock text graphic's rows (19 to 23, 46 to 50) */
-    assert(x == 33 || x == 59 || x == 85 || x == 111);
+    assert(x == 33 || x == 59 || x == 85 || x == 111 || (x == 98 && (y == 0 || y == 13)));
     unsigned encoder = (unsigned)(x - 33) / 26u + (y < 27 ? 4u : 0u);
     unsigned line = y == 13 || y == 40;
     assert(line || y == 0 || y == 27);
@@ -1895,6 +1895,16 @@ static void following_tracks_have_their_octave(void)
         /* nor does the press of H, where POOL was */
         assert(key(48, 1) && key(48, 16) && !pools && tk_prog_view_track() == TK_TRACKS);
     }
+    assert(turn(2, 4) && config.chord == TK_CHORD_PROG_SCALE);
+    stock_fold = false;
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(labels[1][1], "SCALE") && !labels[0][4][0]);
+    assert(!strcmp(labels[0][6], "FUNC+KB") && !strcmp(labels[1][6], "FOLD OFF"));
+    assert(turn(5, -4) && config.follow_octave == TK_FOLLOW_OCTAVES);
+    stock_fold = true;
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(labels[1][6], "FOLD ON"));
+    stock_fold = false;
     config.chord = TK_CHORD_PROG;
     assert(key(48, 1) && key(48, 16) && pools == 1 && tk_prog_view_track() == TK_TRACKS);
     pools = 0;

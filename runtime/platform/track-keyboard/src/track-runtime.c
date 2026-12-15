@@ -224,12 +224,8 @@ void tk_panel_focus(uint32_t track)
     keyboard_track = track < TK_TRACKS ? (uint8_t)track : TK_TRACKS;
 }
 
-static uint16_t fold_chord; /* The chord of the last layout, and its root. */
-static uint8_t fold_root;
-
-static uint16_t fold_layout(uint32_t track, uint8_t *base)
+static uint16_t fold_layout(uint32_t track, uint8_t *base, TkFold *fold)
 {
-    fold_chord = 0;
     if (track >= TK_TRACKS || track == tk_chord_view_track() ||
         (tk_runtime_learn_mask() & (1u << track)) ||
         (!tk_chord_keyboard_fold((uint8_t)track) &&
@@ -238,14 +234,10 @@ static uint16_t fold_layout(uint32_t track, uint8_t *base)
         return 0; /* A TONE track's keys are chord degrees: the service maps them. */
     int step =
         tk_capture_midi_mode() == TK_CAPTURE_STEP ? tk_progression_step_cursor((uint8_t)track) : -1;
-    uint8_t tonic = 0;
     uint16_t notes =
-        tk_service_fold_notes((uint8_t)track, step < 0 ? TK_STEPS : (uint8_t)step, &tonic);
-    if (notes) {
-        *base = (uint8_t)(tk_chord_view_root_base((uint8_t)track) + tonic);
-        fold_chord =
-            tk_service_fold_chord((uint8_t)track, step < 0 ? TK_STEPS : (uint8_t)step, &fold_root);
-    }
+        tk_service_fold_notes((uint8_t)track, step < 0 ? TK_STEPS : (uint8_t)step, fold);
+    if (notes)
+        *base = (uint8_t)(tk_chord_view_root_base((uint8_t)track) + fold->tonic);
     return notes;
 }
 
@@ -278,7 +270,8 @@ uint32_t tk_panel_fold_key(uint32_t key, uint32_t track)
             return pitch < 0 ? 1u : ((uint32_t)pitch + 2u) | (key >= 8u ? 0x100u : 0);
     }
     uint8_t base = 0;
-    uint16_t notes = fold_layout(track, &base);
+    TkFold fold;
+    uint16_t notes = fold_layout(track, &base, &fold);
     if (!notes)
         return 0;
     int pitch = progression_key((uint8_t)track, notes, base, (uint8_t)key);
@@ -1043,8 +1036,8 @@ static bool open_step_keys(void)
         return false;
     const TkSeed *notes = saved ? saved : &native;
     bool opened = false;
-    if (params.chord == TK_CHORD_PLAY && !notes->change_count) {
-        if (saved || notes->count > 1 || params.arp || params.poly) {
+    if (tk_chord_literal(params.chord) && !notes->change_count) {
+        if (saved || notes->count > 1 || tk_keyed(&params)) {
             opened = tk_step_keys_open(&draft, &notes->notes[0], &draft.recipe, notes,
                                        saved != NULL, NULL);
         } else if (notes->count == 1) {
@@ -1522,18 +1515,19 @@ int tk_picker_led(uint32_t logical)
                        : track == 8 || track == 15      ? 0x21
                                                         : 0x41;
             uint8_t base = 0;
-            uint16_t notes = fold_layout(owner, &base);
+            TkFold fold;
+            uint16_t notes = fold_layout(owner, &base, &fold);
             if (notes) {
                 int pitch = progression_key(owner, notes, base, (uint8_t)track);
                 if (pitch < 0 || !(notes & (1u << (pitch % 12))))
                     return 0x01;
                 /* Blue: the chord's root, or the tonic without a chord. White: the
                  * other chord notes. Dim blue: the rest of the key's scale. */
-                if (pitch % 12 == (fold_chord ? fold_root : base % 12))
+                if (pitch % 12 == (fold.chord ? fold.root : base % 12))
                     return 0x41;
                 if (panel_claims & (1u << track))
                     return 0x71;
-                return !fold_chord || (fold_chord & (1u << (pitch % 12))) ? 0x72 : 0x42;
+                return !fold.chord || (fold.chord & (1u << (pitch % 12))) ? 0x72 : 0x42;
             }
             scale = tk_service_build_keys(owner, &type);
         }

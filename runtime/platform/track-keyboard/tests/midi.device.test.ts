@@ -165,8 +165,8 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
 
       for (let page = 0; page < 4; ++page) await tap('PAGE TRIG');
       await turn(1, 12); // POLY on.
-      for (let move = 0; move < 3; ++move) await turn(2, 30); // CHRD to its last value, TONE.
-      await turn(2, -12); // TONE → ROOT → PROG → BUILD.
+      for (let move = 0; move < 3; ++move) await turn(2, 30); // CHRD to its last value, SCALE.
+      await turn(2, -16); // SCALE → TONE → ROOT → PROG → BUILD.
       await tap('PUSH B');
       await turn(4, 4); // KEY OFF → C major.
       await turn(2, 8); // EXT triad → 6 → 7.
@@ -600,10 +600,46 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         await setFold(true);
         await folded(9, 60, 'the folded progression keeps the tonic of the track key');
         await folded(10, 61, 'the chord adds its C-sharp to the scale of C major');
-        await setFold(false);
       } finally {
         await tap('KEYBOARD');
       }
+
+      // Same A major anchor, same C major BUILD key. SCALE starts on the
+      // chord root and includes the degrees between its chord tones.
+      await turn(2, 12); // PROG → ROOT → TONE → SCALE.
+      await tap('KEYBOARD');
+      try {
+        await folded(9, 69, 'SCALE starts on A');
+        await folded(10, 71, 'SCALE includes B between A and C-sharp');
+        await folded(11, 73, 'SCALE uses the major third of A');
+        await folded(1, 81, 'the upper row starts one octave above A');
+      } finally {
+        await tap('KEYBOARD');
+      }
+      const previewAnchor = async (step: number) => {
+        await tap('PUSH B');
+        await tap('TRIG ' + (step + 1));
+        await tap('NO');
+      };
+      await previewAnchor(openingAnchor);
+      await tap('KEYBOARD');
+      try {
+        await folded(9, 60, 'selecting the C major anchor moves the same pad back to C');
+        await folded(10, 62, 'SCALE follows the new anchor to D on the next pad');
+      } finally {
+        await tap('KEYBOARD');
+      }
+      await previewAnchor(lastAnchor);
+      await tap('KEYBOARD');
+      try {
+        await folded(9, 69, 'returning to A restores its scale');
+        await setFold(false);
+        // Fold off returns the stock piano layout. C is on 9 and 1 is a gap.
+        await expectDelta(() => tap('TRIG 9'), [60], [60], 'unfolded SCALE plays a single C over A major');
+      } finally {
+        await tap('KEYBOARD');
+      }
+      await turn(2, -12); // Restore PROG before playing the filled pattern.
       await outgoing();
       await tap('PLAY');
       try {
@@ -785,7 +821,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       await selectTrack(3);
       for (let page = 0; page < 4; ++page) await tap('PAGE TRIG'); // KEYS.
       for (let move = 0; move < 3; ++move) await turn(2, 30);
-      await turn(2, -4); // CHRD: ROOT.
+      await turn(2, -8); // CHRD: SCALE → TONE → ROOT.
       await turn(5, 8); // OCT: an octave of its own.
       await euclidean();
       await poke(trackData(3) + 0x481, '4e'); // The track's note length: 16 steps.

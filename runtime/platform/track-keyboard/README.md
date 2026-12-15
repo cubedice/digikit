@@ -111,6 +111,8 @@ automatic chord quality, the selected **KEY** supplies the scale. A recalled
 memory or a fixed chord quality supplies the chord tones around the last
 BUILD root. Playing those tones keeps that root in place. Record the folded
 notes from the regular keyboard in live or step recording.
+To follow the scale of each chord in the pattern, choose **SCALE** on
+**TRIG → KEYS → B (CHRD)** instead of BUILD. See [Fold to the current chord](#fold-to-the-current-chord).
 Use **CHORD** to play full chords or reach the four quality pads while Fold
 is on.
 The track's existing MIDI input also plays roots. In BUILD, the first four
@@ -363,7 +365,7 @@ with **YES** first if you want to keep it.
 
 On TRIG **KEYS**, hold FUNC and press **B (CHRD)** to open **CHORDS** in place.
 On **ARP**, use **FUNC + H (CHRD)**. A track with CHRD set to **PROG**,
-**ROOT** or **TONE** opens the same editor with a plain encoder press.
+**ROOT**, **TONE** or **SCALE** opens the same editor with a plain encoder press.
 CHORDS stores up to 16 changes within the first 128 steps. Each chord
 applies from its saved step up to the next change or the end of the
 pattern. Steps before the first saved chord use their played or sequenced
@@ -494,13 +496,14 @@ how it follows with **CHRD** on KEYS:
   notes up from C: C is the root, C# the next chord note, and so on into
   the next octave. A line recorded this way follows later chord changes
   and edits of the progression.
+- **SCALE** lets you play a melody on the regular folded keyboard. Each
+  chord supplies its own seven-note scale. Recorded notes keep their pitch.
 
-ROOT and TONE sound one note, so they are not POLY settings: they play
-with POLY on or off, and KEYS shows such a track **CHRD** and **OCT**
-alone. VOIC, STRM, VCES and POOL shape a chord's voices and return with
-any other CHRD.
+ROOT, TONE and SCALE play with POLY on or off. On KEYS, ROOT and TONE
+show **CHRD** and **OCT**. SCALE shows **CHRD**, the current chord and
+the **KB FOLD** setting. It uses the regular keyboard octave.
 
-A pattern chord has no octave, so each following track has its own:
+For PROG, ROOT and TONE, set the octave with
 **OCT**, encoder E on KEYS. At **NOTE** the key or trig gives the octave,
 as before. A number puts the track in that octave whatever note its keys
 and trigs have: 4 starts at MIDI note 60, which this module names C4 and
@@ -526,16 +529,34 @@ octave above the played key or trig pitch: trigs of one pitch then change
 chords with the smallest movement of each voice, and a higher key gives
 another inversion.
 
-On the regular keyboard, **KB FOLD** maps the pads of a PROG or ROOT
-track to single notes. Without a KEY these are the notes of the active
-chord. With a KEY they are the key's scale, from its tonic, so the pads
-stay in place while the chords change: the chord's root is blue, its
-other notes are white and the remaining scale notes are dim blue. Notes
-recorded from the folded keyboard keep their pitch. With Fold off, play
-the full voicing, or use ARP to play its notes in order. The KEYS page of
-a following track names the chord that sounds. When stopped, the keyboard
-previews the last step selected in CHORDS. During step recording, it
-follows the stock step cursor.
+#### Fold to the current chord
+
+1. Enter a progression in **PTN + KEYBOARD**. On the melody track, open
+   **TRIG → KEYS** and turn **B (CHRD)** past TONE to **SCALE**.
+2. Open **FUNC + KEYBOARD**, turn **H (KB FOLD)** on, then press **NO**.
+   Play the regular keyboard with Split off.
+3. **TRIG 9** starts on the current chord root. **TRIG 10** plays the
+   second degree, **TRIG 11** the third, and **TRIG 1** starts the next
+   octave. The root is blue, other chord tones are white and the remaining
+   scale notes are dim blue.
+
+For example, Dm7 gives D E F G A B♭ C. When D7 arrives, TRIG 11 changes
+from F to F♯ and TRIG 14 changes from B♭ to B. C stays natural. A major
+chord selects major, a minor chord natural minor, and a dominant seventh
+Mixolydian. For other voicings SCALE chooses a compatible scale, keeping
+all chord tones even for custom shapes. It ignores the track's BUILD key.
+With no saved chords the pads are chromatic.
+
+During playback the pads follow the pattern. When stopped they preview
+the last step selected in CHORDS. Step recording follows the stock step
+cursor. Held notes keep sounding at the original pitch. Live and step
+recording save the pitches you played. With Fold off the regular keyboard
+plays normally. External MIDI notes and sequenced notes keep their pitches.
+
+For just the chord tones, choose **PROG** or **ROOT** with **KB FOLD**
+on and BUILD's **KEY** off. If KEY is set, those modes start at its tonic
+and add any out-of-key chord notes to that scale, which can shift the pads.
+Turning Fold off restores the full chord on PROG and the root on ROOT.
 
 During ordinary **PLAY**, the KEYS keyboard and Chord Builder show the
 current pattern chord, even between trigs. On the unfolded BUILD pads the
@@ -546,7 +567,7 @@ their usual notes, and the modifier keys keep their assignments.
 With the sequencer stopped, press **H (FILL)** in CHORDS to place regular
 note trigs on the selected track. Turn **H** to choose where: at the
 saved changes, or also on every bar or every beat. A track that does not
-follow yet is set to PROG; a ROOT or TONE track keeps its mode. Each new
+follow yet is set to PROG. ROOT, TONE and SCALE keep their modes. Each new
 trig lasts to the next trig, change or pattern end. On a LEAD track every
 trig gets the first chord's root as its pitch. Existing trigs and step
 recipes are preserved. Fill needs the track's grid to align with the

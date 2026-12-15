@@ -165,13 +165,16 @@ bool tk_service_enabled(uint8_t track);
 /* Resolve a physical pad in the native folded layout from absolute pitch classes. */
 int tk_fold_pitch(uint16_t pitch_classes, uint8_t base, uint8_t key);
 uint16_t tk_service_build_keys(uint8_t track, uint8_t *type);
-/* A following track with a KEY folds to the key's scale and the chord's notes, from the
- * key's tonic, so the pads stay in place while the chords change. */
-uint16_t tk_service_fold_notes(uint8_t track, uint8_t step, uint8_t *tonic);
-/* The pitch classes of the pattern chord a following track has at this step, and its root. */
-uint16_t tk_service_fold_chord(uint8_t track, uint8_t step, uint8_t *root);
+/* Resolve pitches and LED accents together from the same step. A PROG or ROOT
+ * track can have a different keyboard tonic and chord root. */
+typedef struct {
+    uint16_t chord;
+    uint8_t root, tonic;
+} TkFold;
+uint16_t tk_service_fold_notes(uint8_t track, uint8_t step, TkFold *fold);
+/* Only tracks whose sounding pitches follow the progression need revoicing. */
 bool tk_service_follows_progression(uint8_t track);
-/* TK_CHORD_PROG, _ROOT or _TONE for a following track, otherwise TK_CHORD_PLAY. */
+/* Includes SCALE, which follows only on the keyboard. Otherwise TK_CHORD_PLAY. */
 uint8_t tk_service_progression_mode(uint8_t track);
 void tk_service_progression_position(uint8_t step);
 bool tk_service_press(uint8_t track, uint8_t source, uint8_t channel, uint32_t id, uint8_t pitch,

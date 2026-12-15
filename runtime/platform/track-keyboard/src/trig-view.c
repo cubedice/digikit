@@ -324,9 +324,8 @@ static bool read_controls(uint8_t track, int step, TkParams *out, uint16_t *mask
     return tk_trig_display(track, out);
 }
 
-/* The cell an encoder has with these settings. OCT belongs to a track that follows the
- * pattern's chords. ROOT and TONE sound one note, so KEYS shows them CHRD and OCT alone:
- * POLY, VOIC, STRM, VCES and POOL shape a chord's voices. */
+/* OCT applies to a generated chord, root or chord tone. SCALE uses the
+ * regular keyboard octave and keeps each note at the pitch played. */
 static const TrigCell *page_cell(uint32_t page, unsigned i, const TkParams *params)
 {
     static const TrigCell none = {0, TK_CONTROL_COUNT, 0, 0, false};
@@ -335,7 +334,7 @@ static const TrigCell *page_cell(uint32_t page, unsigned i, const TkParams *para
         return cell;
     bool follows = tk_chord_follows(params->chord);
     if (cell->control == TK_CTL_FOLLOW_OCTAVE)
-        return follows ? cell : &none;
+        return follows && params->chord != TK_CHORD_PROG_SCALE ? cell : &none;
     return follows && params->chord != TK_CHORD_PROG && cell->control != TK_CTL_CHORD ? &none
                                                                                       : cell;
 }
@@ -355,8 +354,8 @@ static void draw_value(uint8_t *bitmap, uint8_t *font, int x, int y, const TrigC
     static const char *const reset[] = {"TRIG", "PATT", "CONT"};
     static const char *const voicing[] = {"CLOSE", "OPEN", "INV1", "INV2", "LEAD"};
     static const char *const chord[] = {
-        "PLAY", "MAJ",  "MAJ6", "SUS2", "MIN6", "MIN",   "SUS4", "ADD9", "DOM7",
-        "DIM",  "MIN7", "USER", "MAJ7", "AUG",  "BUILD", "PROG", "ROOT", "TONE",
+        "PLAY", "MAJ",  "MAJ6", "SUS2", "MIN6",  "MIN",  "SUS4", "ADD9", "DOM7",  "DIM",
+        "MIN7", "USER", "MAJ7", "AUG",  "BUILD", "PROG", "ROOT", "TONE", "SCALE",
     };
     const char *text = 0;
     switch (cell->control) {
@@ -433,6 +432,7 @@ static const char *focus_description(enum TkControl control, int value)
         "Major seventh",       "Augmented",
         "Build a chord",       "Pattern chords",
         "Pattern chord roots", "Pattern chord tones",
+        "Fold to chord scale",
     };
     switch (control) {
     case TK_CTL_ORDER:
@@ -943,6 +943,11 @@ void tk_trig_draw(uint8_t *view, uint8_t *bitmap)
         }
         keys_pitches = keys_display_pitches();
         draw_keyboard(bitmap, keys_pitches, follows);
+        if (params.chord == TK_CHORD_PROG_SCALE && step == -1) {
+            dk_fw_text_draw_box(bitmap, font, 98, 13, 1, 0, 0, "FOLD %s",
+                                tk_chord_keyboard_fold(track) ? "ON" : "OFF");
+            dk_fw_text_draw_box(bitmap, font, 98, 0, 1, 0, 0, "FUNC+KB");
+        }
     }
     for (unsigned i = 0; i < 8; ++i) {
         const TrigCell *cell = page_cell(page, i, &params);
