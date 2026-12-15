@@ -105,9 +105,34 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       const keyboardMode = (await cf(project + 0x40)) + 0x38;
       const selectedPattern = await cf(0x4316501c);
       const tune = await soundParam(0, 25);
+      const splitShortcut = async () => {
+        await edge('TRK', true);
+        try {
+          // The decoder acknowledges TRK before the stock selector is necessarily
+          // on the stack. The shortcut only takes KEYBOARD while that view exists.
+          const selector = 'TrackSelectionView';
+          await pollEmulated(
+            session,
+            async () => {
+              for (const { view } of await stack()) {
+                const name = await cf(view + 0x28);
+                if (name && Buffer.from(await viewMemory(name, selector.length)).toString('ascii') === selector)
+                  return true;
+              }
+              return false;
+            },
+            (ready) => ready,
+            { emulatedMs: 2000, message: 'TRK brings up the track selector before KEYBOARD' },
+          );
+          await tap('KEYBOARD');
+        } finally {
+          await edge('TRK', false);
+        }
+      };
       const open = async (modifier: 'PTN' | 'TRK' = 'PTN') => {
         const expected = modifier === 'PTN' ? 'PatternChords' : 'KeyboardSplit';
-        await hold(modifier, 'KEYBOARD');
+        if (modifier === 'TRK') await splitShortcut();
+        else await hold(modifier, 'KEYBOARD');
         await pollEmulated(
           session,
           async () => {
@@ -312,7 +337,7 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await root(70, false);
       await snapshot('split-midi');
       expect(await outgoing(), 'MIDI learn consumes the note').toEqual([]);
-      await hold('TRK', 'KEYBOARD');
+      await splitShortcut();
       expect(await cf(keyboardMode), 'toggling Split leaves native KEYBOARD off').toBe(0);
       const lead = async (down: boolean) =>
         pollEmulated(
