@@ -12,6 +12,36 @@ static void ticks(int n)
         instrument_play_tick();
 }
 
+static void config_follows_revision(void)
+{
+    IpInst *in = &inst[0];
+    healthy = 1;
+    mi_transport.faults = 0;
+    in->phase = 1;
+    config_count = 0;
+    tick_instance(0, in);
+    assert(config_count == 32 && config_revision == src_state.revision);
+
+    /* The modeled adapter rejects submissions. Simulate a committed bank,
+     * then a Sound edit with no SRC view open and a busy submit retry. */
+    in->phase = 3;
+    mi_transport.applied[0] = config_revision;
+    config_count = 0;
+    tick_instance(0, in);
+    assert(!config_count);
+    pad_color = 87;
+    tick_instance(0, in);
+    assert(config_count == 32 && config_words[2] == 87);
+    assert(config_revision > mi_transport.applied[0]);
+    config_count = 0;
+    tick_instance(0, in);
+    assert(config_count == 32 && config_revision == src_state.revision);
+    mi_transport.applied[0] = config_revision;
+    config_count = 0;
+    tick_instance(0, in);
+    assert(!config_count);
+}
+
 static void src_fallback_reports_admission_state(void)
 {
     admitted = listed_type = 16;
@@ -81,6 +111,7 @@ int main(void)
         ticks(RECOVER_TICKS);
     }
     assert(ip_recoveries == RECOVER_LIMIT && mi_transport.faults);
+    config_follows_revision();
     src_fallback_reports_admission_state();
     return 0;
 }

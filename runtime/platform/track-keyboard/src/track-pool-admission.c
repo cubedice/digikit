@@ -9,10 +9,6 @@
 #include "track-pattern-fw.h"
 #include "dkrt.h"
 
-extern uintptr_t tk_fw_project(void);
-extern uintptr_t tk_fw_active_kit(uintptr_t project);
-extern int32_t tk_fw_track_type(uintptr_t kit, uint32_t track);
-extern uint32_t tk_fw_midi_mode(uint32_t track);
 extern uintptr_t tk_pool_fw_audio_queue(void);
 extern uint32_t dkrt_irq_mask(void);
 extern void dkrt_irq_restore(uint32_t sr);
@@ -24,10 +20,11 @@ static TkPool pool;
 static uint32_t last_pattern, last_revision, generation;
 static uintptr_t last_kit;
 static uint32_t guard_at[TK_TRACKS];
-static uint32_t rescanned, scan_patterns[4], scan_kits[2];
+static uint32_t scan_checked, scan_patterns[4], scan_kits[2];
+static bool scan_due;
 static uint16_t relay_owners, automatic_owners;
 static uint16_t planned_chords, wanted[TK_TRACKS];
-static uint16_t eligible, owners, empty_tracks;
+static uint16_t helper_candidates, owners, empty_tracks;
 static uint8_t machine[TK_TRACKS];
 static bool relay_head_package;
 static volatile uint16_t preparing, reserved;
@@ -128,6 +125,8 @@ static bool empty_track(uint32_t pattern, uint8_t track)
                             base + LOCK_COUNTS + TK_STEPS * track);
 }
 
+static uint16_t eligible_helpers(void);
+
 uint16_t tk_pool_fw_eligible(uint8_t owner)
 {
     if (owner >= TK_TRACKS || !(owners & (1u << owner)) || tk_pool_fw_owner(owner) >= 0)
@@ -136,7 +135,7 @@ uint16_t tk_pool_fw_eligible(uint8_t owner)
     for (uint8_t track = 0; track < TK_TRACKS; ++track)
         if (track != owner && (pool.assigned[track] || pool.draining[track]))
             excluded |= (uint16_t)((1u << track) | pool.assigned[track] | pool.draining[track]);
-    return eligible & ~excluded;
+    return eligible_helpers() & ~excluded;
 }
 
 int tk_pool_fw_owner(uint8_t track)
@@ -251,15 +250,14 @@ static unsigned additional_patterns(uint32_t pattern, uint32_t current[4])
     return count;
 }
 
-static void scan_empty(uint32_t pattern, uint32_t selected, bool watch_targets, bool force,
-                       uint32_t now)
+static void check_scan_context(uint32_t selected, bool watch_targets, bool force, uint32_t now)
 {
     TkSequenceNativeTarget targets[TK_SEQUENCE_TARGETS] = {{0}};
     if (watch_targets)
         tk_sequence_native_targets(targets);
     uint32_t current[] = {selected, pp_current_pattern(), targets[1].address, targets[2].address};
     uint32_t kits[] = {targets[1].kit, targets[2].kit};
-    bool changed = force || now - rescanned >= 120u;
+    bool changed = force || now - scan_checked >= 120u;
     for (unsigned i = 0; i < 4; ++i) {
         changed |= scan_patterns[i] != current[i];
         scan_patterns[i] = current[i];
@@ -271,20 +269,35 @@ static void scan_empty(uint32_t pattern, uint32_t selected, bool watch_targets, 
     if (!changed)
         return;
 
+    /* Relay can use its own head even when no helper track is needed. */
     relay_head_package = relay_head_module();
-    unsigned count = additional_patterns(pattern, current);
+    scan_checked = now;
+    scan_due = true;
+}
+
+/* A VOICE GROUP query can be the first consumer after idle playback.
+ * Apply the latest machine and split exclusions even on a cache hit. */
+static uint16_t eligible_helpers(void)
+{
+    if (!scan_due)
+        return helper_candidates & empty_tracks;
+
+    uint32_t current[4];
+    memcpy(current, scan_patterns, sizeof current);
+    unsigned count = additional_patterns(last_pattern, current);
     empty_tracks = 0;
     for (uint8_t track = 0; track < TK_TRACKS; ++track) {
-        bool empty = empty_track(pattern, track);
+        bool empty = empty_track(last_pattern, track);
         for (unsigned i = 0; empty && i < count; ++i)
             empty = empty_track(current[i], track);
         for (unsigned i = 0; empty && i < 2; ++i)
-            if (targets[i + 1].address && targets[i + 1].address != pattern)
-                empty = tk_sequence_target_kind(kits[i], track) == TK_NATIVE_AUDIO;
+            if (scan_patterns[i + 2] && scan_patterns[i + 2] != last_pattern)
+                empty = tk_sequence_target_kind(scan_kits[i], track) == TK_NATIVE_AUDIO;
         if (empty)
             empty_tracks |= (uint16_t)(1u << track);
     }
-    rescanned = now;
+    scan_due = false;
+    return helper_candidates & empty_tracks;
 }
 
 /* A Split destination can play its first note before the track has any
@@ -297,13 +310,15 @@ static uint16_t split_destinations(uint32_t address)
     return (uint16_t)((1u << p->split.row[0].track) | (1u << p->split.row[1].track));
 }
 
-static uint16_t plan_automatic(uint16_t waiting, uint16_t candidates, uint16_t quiet,
-                               uint16_t reusable_helpers)
+static uint16_t plan_automatic(uint16_t waiting, uint16_t eligible, uint16_t candidates,
+                               uint16_t quiet, uint16_t reusable_helpers)
 {
     const uint16_t active = (uint16_t)tk_native_audio_active;
     uint16_t requested = 0;
     planned_chords = 0;
     memset(wanted, 0, sizeof wanted);
+    if (!waiting && !reserved)
+        return 0;
     for (uint8_t owner = 0; owner < TK_TRACKS; ++owner) {
         uint16_t bit = (uint16_t)(1u << owner);
         if (!(automatic_owners & bit) || (reserved & bit))
@@ -352,10 +367,13 @@ static uint16_t plan_automatic(uint16_t waiting, uint16_t candidates, uint16_t q
 }
 
 void tk_pool_fw_update(uint32_t pattern, uint32_t selected, const TkTrackConfig config[TK_TRACKS],
-                       bool stopped)
+                       bool stopped, const TkNativeKit *kit_snapshot)
 {
-    uintptr_t project = tk_fw_project();
-    uintptr_t kit = project ? tk_fw_active_kit(project) : 0;
+    /* A pattern switch can replace the kit between binding and admission.
+     * Panel attacks outside the regular pass always read their own kit. */
+    uintptr_t kit = tk_active_kit();
+    if (kit_snapshot && kit_snapshot->kit != kit)
+        kit_snapshot = NULL;
     uint32_t revision = tk_pattern_fw_revision();
     bool context_changed = pattern != last_pattern || revision != last_revision || kit != last_kit;
     if (context_changed) {
@@ -370,17 +388,19 @@ void tk_pool_fw_update(uint32_t pattern, uint32_t selected, const TkTrackConfig 
     uint16_t waiting = tk_native_audio_waiting();
     uint16_t active = (uint16_t)tk_native_audio_active;
     uint16_t dsp_quiet = tk_pool_link_quiet(&observed, &now) & ~active;
-    owners = eligible = relay_owners = automatic_owners = 0;
+    owners = helper_candidates = relay_owners = automatic_owners = 0;
     uint32_t capture = tk_capture_midi_mode();
     bool may_save_group = stopped && capture == TK_CAPTURE_OFF;
     if (pattern && kit) {
-        scan_empty(pattern, selected, !stopped && (waiting || reserved), context_changed, now);
+        check_scan_context(selected, !stopped && (waiting || reserved), context_changed, now);
         uint16_t sample_tracks = 0;
         for (uint8_t track = 0; track < TK_TRACKS; ++track) {
-            int type = tk_fw_track_type(kit, track);
+            TkNativeTrack native =
+                kit_snapshot ? kit_snapshot->tracks[track] : tk_read_track(kit, track);
+            int type = native.type;
             bool changed = machine[track] != (uint8_t)type;
             machine[track] = (uint8_t)type;
-            if (type < 0 || changed || tk_fw_midi_mode(track) || tk_canopy_is_owner(track, type))
+            if (type < 0 || changed || native.midi || native.canopy)
                 continue;
             if (type <= 6 && type != 5)
                 sample_tracks |= (uint16_t)(1u << track);
@@ -388,10 +408,9 @@ void tk_pool_fw_update(uint32_t pattern, uint32_t selected, const TkTrackConfig 
                 relay_owners |= (uint16_t)(1u << track);
         }
         owners = sample_tracks | relay_owners;
-        eligible = sample_tracks & empty_tracks;
-        eligible &= (uint16_t)~split_destinations(pattern);
+        helper_candidates = sample_tracks & (uint16_t)~split_destinations(pattern);
         if (selected && selected != pattern)
-            eligible &= (uint16_t)~split_destinations(selected);
+            helper_candidates &= (uint16_t)~split_destinations(selected);
     }
 
     uint16_t requested = 0, musical = 0;
@@ -401,7 +420,7 @@ void tk_pool_fw_update(uint32_t pattern, uint32_t selected, const TkTrackConfig 
         for (unsigned i = 0; i < TK_TRACKS; ++i) {
             const TkPerformance *p = &config[i].performance;
             if (p->lead && p->lead <= TK_TRACKS && (p->split || p->zone))
-                eligible &= (uint16_t)~(1u << (p->lead - 1u));
+                helper_candidates &= (uint16_t)~(1u << (p->lead - 1u));
         }
     if (config)
         for (uint8_t owner = 0; owner < TK_TRACKS; ++owner) {
@@ -419,6 +438,11 @@ void tk_pool_fw_update(uint32_t pattern, uint32_t selected, const TkTrackConfig 
                      (!(relay_owners & bit) || !(helpers & (helpers - 1u))))
                 requested |= helpers;
         }
+    /* Saved groups may acquire at rest. During playback only an AUTO
+     * onset or an existing preparation, assignment or tail needs a scan. */
+    uint16_t eligible = 0;
+    if (pattern && kit && (stopped || (waiting & automatic_owners) || preparing || reserved))
+        eligible = eligible_helpers();
     for (uint8_t track = 0; track < TK_TRACKS; ++track)
         if ((reserved & (1u << track)) && (int32_t)(observed - guard_at[track]) < 0)
             dsp_quiet &= (uint16_t)~(1u << track);
@@ -439,7 +463,7 @@ void tk_pool_fw_update(uint32_t pattern, uint32_t selected, const TkTrackConfig 
         candidates = 0;
     uint16_t reusable_helpers =
         capture == TK_CAPTURE_OFF || capture == TK_CAPTURE_LIVE ? eligible & ~focus_mask : 0;
-    requested |= plan_automatic(waiting, candidates, dsp_quiet, reusable_helpers);
+    requested |= plan_automatic(waiting, eligible, candidates, dsp_quiet, reusable_helpers);
 
     uint16_t changed = requested & ~preparing;
     preparing = requested | reserved;

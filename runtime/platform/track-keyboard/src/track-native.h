@@ -2,6 +2,7 @@
 #define DK_TRACK_NATIVE_H
 
 #include "track-sequence.h"
+#include "track-kit.h"
 
 enum TkNativeKind {
     TK_NATIVE_UNSUPPORTED = -1,
@@ -24,9 +25,10 @@ bool tk_native_init(void);
 /* The caller owns one UI task. Release and drain the old binding before changing
  * the track's type. Audio helper onsets wait for route admission. */
 int tk_native_kind(uint8_t track);
+int tk_native_track_kind(TkNativeTrack track);
 /* The chord notes a TK_NATIVE_AUDIO track (the caller checks the kind) plays as copies of one voice (finding 375): TK_COPIES for a stock
  * sample machine whose voice the DSP's chord path renders, 0 for STRETCH (its renderer is not hooked). */
-uint8_t tk_native_copies(uint8_t track);
+uint8_t tk_native_copies(TkNativeTrack track);
 /* How many hidden voices a TK_NATIVE_AUDIO track has (finding 375): a pitch no track of its group can take plays on one of them. */
 void tk_native_set_hidden(uint8_t track, uint8_t voices);
 /* The voices the engine may give `track` out of `limit` (its group and its hidden voices): one fewer while the owner's released note is held

@@ -27,8 +27,6 @@ extern volatile uint32_t pp_position[16];
 #endif
 extern uint32_t dkrt_irq_mask(void);
 extern void dkrt_irq_restore(uint32_t);
-extern uintptr_t tk_fw_project(void);
-extern uintptr_t tk_fw_active_kit(uintptr_t project);
 extern char *tk_trig_decimal(char *out, unsigned value);
 extern char *tk_trig_pitch_name(char *out, uint8_t pitch);
 extern void tk_trig_notes_title(char *title, uint8_t track, int step, int pitch);
@@ -391,8 +389,7 @@ static void prepare_sequence_targets(void)
     TkSequenceTarget targets[TK_SEQUENCE_TARGETS];
     unsigned count = 0;
     tk_sequence_native_targets(native);
-    uintptr_t project = tk_fw_project();
-    uintptr_t active_kit = project ? tk_fw_active_kit(project) : 0;
+    uintptr_t active_kit = tk_active_kit();
     for (unsigned i = 0; i < TK_SEQUENCE_TARGETS; ++i) {
         uint32_t address = native[i].address;
         if (!address || address == pattern)
@@ -415,10 +412,10 @@ static void prepare_sequence_targets(void)
     tk_sequence_prepare(targets, count);
 }
 
-static void update_pool(void)
+static void update_pool(const TkNativeKit *snapshot)
 {
     tk_pool_fw_update(pattern ? pattern : editing_pattern, editing_pattern,
-                      tk_service_active_config(0), !was_running);
+                      tk_service_active_config(0), !was_running, snapshot);
 }
 
 static void poll(void)
@@ -426,9 +423,13 @@ static void poll(void)
     if (!refresh_pattern())
         return;
     const bool update_mod = dkrt_blocks() != block;
+    TkNativeKit snapshot;
+    tk_read_kit(&snapshot);
     for (uint8_t track = 0; track < TK_TRACKS; ++track) {
         uint16_t mask = (uint16_t)(1u << track);
-        int type = tk_pool_fw_reserved(track) ? TK_NATIVE_UNSUPPORTED : tk_native_kind(track);
+        TkNativeTrack native = snapshot.tracks[track];
+        int type =
+            tk_pool_fw_reserved(track) ? TK_NATIVE_UNSUPPORTED : tk_native_track_kind(native);
         if ((registered & mask) && type != kind[track]) {
             tk_midi_cancel_track(track);
             tk_service_set_backend(track, NULL);
@@ -455,7 +456,7 @@ static void poll(void)
             tk_canopy_sync(track, true);
         /* A stock sample track's chord copies and hidden voices (finding 375) */
         uint8_t extra =
-            (registered & mask) && type == TK_NATIVE_AUDIO ? tk_native_copies(track) : 0;
+            (registered & mask) && type == TK_NATIVE_AUDIO ? tk_native_copies(native) : 0;
         if (type != TK_NATIVE_CANOPY && (type == TK_NATIVE_AUDIO || type == TK_NATIVE_RELAY) &&
             (registered & mask))
             tk_service_set_voice_capacity(
@@ -512,7 +513,7 @@ static void poll(void)
     tk_sequence_poll(pattern ? pattern : editing_pattern, was_running);
     prepare_sequence_targets();
     tk_capture_poll(editing_pattern, (uint16_t)pp_selected_tempo());
-    update_pool();
+    update_pool(&snapshot);
     static uint32_t capture_drops, capture_notice;
     if (capture_drops != tk_capture_dropped) {
         capture_drops = tk_capture_dropped;
@@ -617,7 +618,7 @@ static int panel_press(uint32_t key, uint32_t track, uint32_t pitch, uint32_t ve
     tk_service_tick(0, (uint16_t)pp_selected_tempo());
     /* A split tone may queue its attack on a different track. */
     if (tk_native_audio_waiting() & (tone ? UINT16_MAX : 1u << track))
-        update_pool();
+        update_pool(NULL);
     tk_native_drain();
     return 1;
 }
