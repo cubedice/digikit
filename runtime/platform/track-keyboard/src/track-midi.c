@@ -30,9 +30,9 @@ typedef struct {
 } MidiEvent;
 
 typedef struct {
-    uint16_t tracks, claimed, recorded, selectors;
+    uint16_t tracks, claimed, recorded, selectors, edited;
     uint8_t route, note;
-    bool used, stock, disconnected, split;
+    bool used : 1, stock : 1, disconnected : 1, split : 1;
 } MidiKey;
 
 /* Only MIDI's native per-destination calls consume this handoff. Each
@@ -80,7 +80,7 @@ static uint16_t track_bit(uint8_t track)
 }
 
 static bool enqueue_capture(uint8_t kind, uint16_t tracks, uint8_t route, uint8_t note,
-                            uint8_t value, uint16_t record, bool step)
+                            uint8_t value, uint16_t record, bool step, uint16_t edited)
 {
     if (!tracks)
         return true;
@@ -100,7 +100,7 @@ static bool enqueue_capture(uint8_t kind, uint16_t tracks, uint8_t route, uint8_
     queue[write_at] = (MidiEvent){.time = record ? dkrt_blocks() : 0,
                                   .tracks = tracks,
                                   .record = record,
-                                  .edited = kind == MIDI_PRESS ? tracks & edit_tracks : 0,
+                                  .edited = edited & tracks,
                                   .kind = kind,
                                   .route = route,
                                   .note = note,
@@ -112,7 +112,7 @@ static bool enqueue_capture(uint8_t kind, uint16_t tracks, uint8_t route, uint8_
 
 static bool enqueue(uint8_t kind, uint16_t tracks, uint8_t route, uint8_t note, uint8_t value)
 {
-    return enqueue_capture(kind, tracks, route, note, value, 0, false);
+    return enqueue_capture(kind, tracks, route, note, value, 0, false, 0);
 }
 
 /* Called with IRQs masked. Keep physical identities until their releases. */
@@ -194,9 +194,11 @@ static void dispatch(const MidiEvent *event)
     for (uint8_t track = 0; track < TK_TRACKS; ++track) {
         if (!(event->tracks & track_bit(track)))
             continue;
-        /* A note intended for an editor that has since closed must
-         * never fall through to the keyboard or recorder. */
-        if (event->edited & track_bit(track)) {
+        /* A queued editor press must never reach the native recorder. Pair
+         * its release with the same editor while it is open. A key played
+         * before editing still belongs to the regular keyboard. */
+        if ((event->edited & track_bit(track)) &&
+            (event->kind == MIDI_PRESS || (edit_tracks & track_bit(track)))) {
             tk_runtime_edit_note(track, event->note, event->value);
             continue;
         }
@@ -420,7 +422,8 @@ static int note_message(uint8_t route, bool on, uint8_t note, uint8_t value, uin
                 if (key->split)
                     enqueue(MIDI_ROW, 1, route, note, 0);
                 else
-                    enqueue_capture(MIDI_RELEASE, key->tracks, route, note, 0, recording, false);
+                    enqueue_capture(MIDI_RELEASE, key->tracks, route, note, 0, recording, false,
+                                    key->edited);
                 enqueue(MIDI_SELECT, key->selectors, route, note, 0);
                 key->used = false;
                 while (key_slots && !keys[key_slots - 1].used)
@@ -489,13 +492,14 @@ static int note_message(uint8_t route, bool on, uint8_t note, uint8_t value, uin
     bool step_entry = mode == TK_CAPTURE_STEP || mode == TK_CAPTURE_HELD;
     if (!enqueue(MIDI_SELECT, select, route, note, value))
         select = 0;
-    if (!enqueue_capture(MIDI_PRESS, tracks, route, note, value, record, step_entry))
+    if (!enqueue_capture(MIDI_PRESS, tracks, route, note, value, record, step_entry, edit_tracks))
         tracks = record = 0;
     assigned[route] |= tracks | select;
     *free_key = (MidiKey){.tracks = tracks,
                           .claimed = owned,
                           .selectors = select,
                           .recorded = record,
+                          .edited = tracks & edit_tracks,
                           .route = route,
                           .note = note,
                           .used = true,

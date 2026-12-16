@@ -100,6 +100,60 @@ static void stopped_sequence_audition(void)
     assert(tk_service_set_backend(0, NULL));
 }
 
+static void looping_progression(void)
+{
+    static TkPattern pattern;
+    Events events[2] = {0};
+    TkTrackBackend backend = {.output = progression_sink, .context = events, .voices = 4};
+    uint8_t notes[TK_NOTES];
+    const uint8_t loop = TK_AUDITION_SEQUENCE | TK_AUDITION_LOOP | 1;
+    TkPatternChord chord = {.root = 9, .voicing = net_major};
+    Events *selected = events + 1;
+    tk_pattern_init(&pattern);
+    tk_service_edit_pattern(&pattern);
+    assert(tk_service_set_backend(0, &backend) && tk_service_set_backend(1, &backend));
+    /* REC can start before the first change. Only FUNC+A previews a draft. */
+    assert(tk_trig_progression_audition(loop, 60, &chord));
+    tk_service_tick(225000, 120 * 120);
+    assert(!selected->count && tk_trig_progression_now() == -1);
+    assert(tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) == 1);
+    assert(tk_trig_progression_write(1, chord.root, &chord.voicing));
+    assert(tk_trig_progression_audition(1, 60, &chord));
+    assert(selected->count == 3 && sounding(selected, notes) == 3 && notes[0] == 69);
+    assert(tk_trig_progression_edit(TK_PROG_PREVIEW_TIME, 0, 0) == (125 << 16 | 25));
+    assert(tk_trig_progression_write(2, 5, &net_major));
+    tk_service_tick(50000, 60 * 120);
+    assert(tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) == 2);
+    assert(sounding(selected, notes) == 3 && notes[0] == 65);
+    /* Erasing the current chord restores the one it replaced, then silence. */
+    assert(tk_trig_progression_write(2, 0, NULL));
+    assert(sounding(selected, notes) == 3 && notes[0] == 69);
+    assert(tk_trig_progression_write(1, 0, NULL));
+    assert(!sounding(selected, notes));
+    assert(tk_trig_progression_write(2, 7, &net_major));
+    /* An unsaved strike replaces the current sound only until the next change. */
+    assert(tk_trig_progression_audition(1, 48, &chord));
+    assert(sounding(selected, notes) == 3 && notes[0] == 57);
+    tk_service_tick(15750000, 120 * 120);
+    assert(tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) == 0);
+    assert(!sounding(selected, notes));
+    tk_service_tick(250000, 120 * 120);
+    assert(sounding(selected, notes) == 3 && notes[0] == 67);
+    /* A late tick crossing a wrap dispatches only the last change it crossed. */
+    assert(tk_trig_progression_write(0, 0, &net_major));
+    unsigned before = selected->count;
+    tk_service_tick(16010000, 120 * 120);
+    assert(selected->count == before + 6 && sounding(selected, notes) == 3 && notes[0] == 67);
+    assert(tk_trig_progression_edit(TK_PROG_PREVIEW_TIME, 0, 0) == (125 << 16 | 115));
+    assert(!events->count && tk_trig_progression_now() == -1);
+    tk_service_play_pattern(&pattern);
+    assert(!sounding(selected, notes) && tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) < 0);
+    assert(!tk_trig_progression_audition(loop, 60, NULL));
+    tk_service_stop();
+    tk_service_edit_pattern(NULL);
+    assert(tk_service_set_backend(0, NULL) && tk_service_set_backend(1, NULL));
+}
+
 static void transport_chord_reads(void)
 {
     static TkPattern editor, transport;

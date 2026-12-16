@@ -3,6 +3,7 @@
 #include "pattern-page.h"
 #include "split-view.h"
 #include "tonnetz.h"
+#include "track-memory.h"
 #include "track-service.h"
 #include "trig-view.h"
 
@@ -21,11 +22,37 @@ enum {
     FOLD_FRAME_BLOCKS = 40, /* 26.7 ms per frame on the existing 1500 Hz clock. */
     PROG_GESTURE_BLOCKS = 450
 }; /* 0.3 s: a later note starts another recorded chord. */
-static TkProgPage progression = {.track = TK_TRACKS, .playhead = -1};
+static TkProgPage progression = {.track = TK_TRACKS, .playhead = -1, .jump_length = 4};
 static uint8_t progression_exit;
 static uint32_t focus_time;
 static bool show_edit;
 static bool keys_preview;
+static bool rec_down, rec_combo, step_played, marks_dirty;
+static uint8_t step_mode = PROG_STEP;
+static const char *panel_notice;
+static uint32_t notice_since;
+enum { NOTICE_BLOCKS = 3000 }; /* Two seconds on the 1500 Hz clock. */
+static uint8_t grid_press = TK_STEPS;
+static uint32_t grid_since;
+enum { GRID_HOLD_BLOCKS = 375 }; /* 250 ms at 1500 Hz */
+
+static void local_record(bool on)
+{
+    progression.recording = on;
+    progression.live.keys = 0;
+    step_played = false;
+    if (on) {
+        progression.step_keyboard = false;
+        progression.step_record = PROG_STEP_OFF;
+        progression.grid_recording = false;
+        progression.list = false;
+    }
+}
+/* The panel and MIDI can hold the same pitch independently. A release
+ * from before a transport or input change must not end a newer chord. */
+static struct {
+    uint8_t presses[128], distinct, pad_pitch[12];
+} held;
 
 static uint8_t *editor_view(void)
 {
@@ -49,7 +76,7 @@ uint8_t tk_prog_view_step(void)
 uint8_t tk_prog_view_display_step(void)
 {
     /* PAGE identifies the bank under the pads. Only audition takes them over. */
-    return progression.preview.length ? progression.preview.step : progression.step;
+    return tk_prog_preview(&progression) ? progression.preview.step : progression.step;
 }
 
 bool tk_prog_view_is_open(void)
@@ -66,12 +93,20 @@ static void stop_keys_preview(void)
     }
 }
 
-static void progression_record(bool on)
+static void clear_held(void)
+{
+    if (held.distinct)
+        memset(&held, 0, sizeof held);
+    progression.gesture = false;
+    step_played = false;
+    grid_press = TK_STEPS;
+}
+
+static void reset_input(void)
 {
     stop_keys_preview();
-    progression.recording = on;
-    progression.learning = progression.gesture = false;
-    progression.held = 0;
+    progression.learning = false;
+    clear_held();
     tk_chord_edit_listen(&progression.chord);
 }
 
@@ -82,6 +117,11 @@ static void clear_move(void)
 
 static void stop_preview(void)
 {
+    if (progression.playing) {
+        local_record(false);
+        progression.playing = false;
+        clear_held();
+    }
     if (progression.preview.length) {
         progression.preview.length = 0;
         tk_notes_stop_audition();
@@ -90,15 +130,20 @@ static void stop_preview(void)
 
 static void progression_close(void)
 {
+    panel_notice = NULL;
     progression.live.keys = 0;
     show_edit = false;
     stop_preview();
     if (progression.track < TK_TRACKS && progression.page == TK_PATTERN_PAGE)
         tk_pattern_page_close();
-    if (progression.input == PROG_NET ||
+    if (tk_prog_map_input(&progression) ||
         (progression.track < TK_TRACKS && progression.page == TK_PATTERN_PAGE))
         tk_notes_stop_audition();
-    progression_record(false);
+    reset_input();
+    progression.recording = progression.grid_recording = false;
+    progression.step_record = PROG_STEP_OFF;
+    progression.step_keyboard = false;
+    rec_down = rec_combo = false;
     progression.track = TK_TRACKS;
     progression.alternate = false;
     clear_move();
@@ -113,18 +158,6 @@ void tk_prog_view_reset(void)
     tk_split_view_close();
     progression_close();
     progression.step = 0;
-}
-
-bool tk_prog_view_learning(uint8_t track)
-{
-    return tk_prog_input(&progression) && track < TK_TRACKS && tk_prog_view_track() == track;
-}
-
-/* REC notes also sound on the editor's track, as single tones. */
-bool tk_prog_view_recording(uint8_t track)
-{
-    return progression.recording && progression.input != PROG_NET && track < TK_TRACKS &&
-           tk_prog_view_track() == track;
 }
 
 static void progression_redraw(void)
@@ -156,27 +189,48 @@ static void select_track(uint8_t track)
 {
     if (track >= TK_TRACKS || track == progression.track)
         return;
-    progression.preview.length = 0;
+    stop_preview();
     keys_preview = false;
     tk_notes_stop_audition();
     tk_trig_encoder_reset();
-    progression.held = 0;
-    progression.gesture = false;
+    clear_held();
     progression.track = track;
     tk_chord_edit_key(&progression.chord, tk_trig_progression_key(track));
     progression_redraw();
 }
 
+const char *tk_prog_view_notice(void)
+{
+    return panel_notice;
+}
+
+/* The opaque pattern view covers the stock help bubble. Keep the literal
+ * here only for that view, so it cannot surface on a later parameter page. */
 static void notice(const char *text)
 {
-    dk_fw_window_toast(dk_fw_window_ui_states(), "%s", text);
+    if (progression.page == TK_PATTERN_PAGE) {
+        panel_notice = text;
+        notice_since = dkrt_blocks();
+        progression_redraw();
+    } else
+        dk_fw_window_toast(dk_fw_window_ui_states(), "%s", text);
+}
+
+/* Only the local recorder owns writes. A running pattern, a draft, or
+ * holding RECORD as a modifier must never arm the progression by itself. */
+static bool record_step(uint8_t step, const TkChordEdit *chord)
+{
+    if (!tk_prog_armed(&progression) ||
+        !tk_trig_progression_write(step, chord ? chord->root : 0, chord ? &chord->voicing : NULL))
+        return false;
+    marks_dirty = true;
+    return true;
 }
 
 static bool progression_commit(void)
 {
     TkChordEdit *chord = &progression.chord;
-    if (!chord->voicing.count ||
-        !tk_trig_progression_write(progression.step, chord->root, &chord->voicing))
+    if (!chord->voicing.count || !record_step(progression.step, chord))
         return false;
     progression.dirty = false;
     progression.saved = true;
@@ -201,8 +255,35 @@ static TkPatternChord draft(void)
 static void set_home(void)
 {
     progression.home = draft();
-    if (progression.input == PROG_NET)
+    /* GRID and STEP temporarily lend MAP's pads to the cursor. The first
+     * move after KEYBOARD must already match the chord selected there. */
+    if (progression.input != PROG_LEARN)
         progression.pads = tk_net_pads(&progression.home.voicing);
+}
+
+/* The service advances the progression even between UI frames. Capture
+ * directly at that cursor, never at the selected track's sequencer step. */
+static int record_position(void)
+{
+    if (!progression.recording)
+        return -1;
+    int step = tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0);
+    if (step >= 0 && step < progression.preview.length)
+        return step;
+    stop_preview();
+    return -1;
+}
+
+bool tk_prog_view_learning(uint8_t track)
+{
+    /* MIDI remains available while the panel is selecting steps. */
+    return track < TK_TRACKS && tk_prog_view_track() == track &&
+           (progression.step_record || tk_prog_input(&progression));
+}
+
+bool tk_prog_view_recording(uint8_t track)
+{
+    return track < TK_TRACKS && tk_prog_view_track() == track && progression.recording;
 }
 
 static void progression_select(uint8_t step)
@@ -211,9 +292,11 @@ static void progression_select(uint8_t step)
     uint8_t root;
     TkChordMemory voicing;
     stop_keys_preview();
-    progression.held = 0;
+    clear_held();
     progression.step = step;
-    progression.learning = progression.dirty = progression.gesture = false;
+    if (!progression.grid_recording)
+        progression.learning = false;
+    progression.dirty = false;
     tk_chord_edit_key(chord, tk_trig_progression_key(progression.track));
     progression.saved = tk_trig_progression_read(step, true, &root, &voicing);
     if (progression.saved || tk_trig_progression_read(step, false, &root, &voicing))
@@ -225,12 +308,32 @@ static void progression_select(uint8_t step)
     progression.focus = 0;
 }
 
-/* Leaving a step keeps its edited chord. NO closes the editor without saving. */
+/* Outside recording, moving the cursor discards the unrecorded draft. */
 static bool progression_move(uint8_t step)
 {
-    if (progression.dirty && progression.chord.voicing.count && !progression_commit()) {
-        notice("CHORDS FULL");
-        return false;
+    /* In GRID, PAGE and the arrows move the destination, never the stamp. */
+    if (progression.step_record) {
+        int length = tk_trig_progression_edit(TK_PROG_LENGTH, 0, 0);
+        if (step >= length)
+            return false;
+        stop_keys_preview();
+        clear_held();
+        if (step != progression.step)
+            progression.dirty = false;
+        progression.step = step;
+        uint8_t root;
+        TkChordMemory voicing;
+        progression.saved = tk_trig_progression_read(step, true, &root, &voicing);
+        if (progression.saved)
+            progression_select(step);
+        return true;
+    }
+    if (progression.grid_recording) {
+        /* Moving the stamp is never an edit of the destination. */
+        if (step != progression.step)
+            progression.dirty = false;
+        progression.step = step;
+        return true;
     }
     progression_select(step);
     return true;
@@ -238,19 +341,15 @@ static bool progression_move(uint8_t step)
 
 void tk_prog_view_open(uint8_t *view, uint8_t track, uint32_t page, bool from_builder)
 {
-    TkBuild shape = {.type = TK_BUILD_MAJ};
     TkRecipe voiced = {0};
     int root = -1;
-    bool capture = from_builder && tk_trig_build_display(track, &shape, &root, &voiced) &&
-                   root >= 0 && voiced.count;
+    bool capture =
+        from_builder && tk_trig_chord_capture(track, &root, &voiced) && root >= 0 && voiced.count;
     tk_chord_view_close();
     tk_trig_encoder_reset();
     progression_close();
     progression.track = track;
     progression.page = (uint8_t)page;
-    progression.net.grid = tk_trig_snap(0);
-    if (!progression.net.grid)
-        progression.net.grid = 4;
     progression.playhead = -1;
     tk_chord_edit_open(&progression.chord);
     progression_select(progression.step);
@@ -279,8 +378,9 @@ static int progression_now(void)
  * part of a step, so a late poll, seek or tempo change can't advance a chord. */
 static bool follow_transport(bool refresh, int before)
 {
-    if (progression.playhead < 0 || progression.recording || progression.held || progression.list ||
-        progression.move || progression.focus || progression.alternate || show_edit) {
+    if (progression.playhead < 0 || progression.playing || progression.step_record ||
+        progression.grid_recording || held.distinct || progression.list || progression.move ||
+        progression.focus || progression.alternate || show_edit) {
         progression.live.keys = 0;
         return refresh;
     }
@@ -355,12 +455,14 @@ static bool preview_camera(void)
     const TkNetTriangle *triangles = progression.preview.triangles;
     while (started < count && marks[started] <= progression.preview.step)
         ++started;
+    if (!started)
+        return false;
     if (started != progression.preview.started) {
         progression.preview.started = (uint8_t)started;
         TkNetTriangle to = started < count ? triangles[started] : (TkNetTriangle){0};
         *camera = tk_net_camera(triangles[started - 1], to);
     }
-    if (!camera->motion)
+    if (!camera->motion || started >= count)
         return false;
     int timing = tk_trig_progression_edit(TK_PROG_PREVIEW_TIME, 0, 0);
     if (timing <= 0)
@@ -372,20 +474,25 @@ static bool preview_camera(void)
     return tk_net_camera_advance(camera, duration, remaining);
 }
 
+static void preview_marks(const TkPatternChord *edit);
+
 /* The service drives the notes. A skipped OLED frame cannot delay a change. */
 static bool preview_frame(void)
 {
     if (!progression.preview.length)
         return false;
     int step = tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0);
-    if (!editor_view())
+    if (!editor_view() || step < 0 || step >= progression.preview.length)
         stop_preview();
-    else if (step < 0 || step >= progression.preview.length)
-        progression.preview.length = 0;
     else {
         bool moved = step != progression.preview.step;
+        if (!progression.recording && (marks_dirty || step < progression.preview.step)) {
+            preview_marks(NULL);
+            moved = true;
+        }
         progression.preview.step = (uint8_t)step;
-        if (!preview_camera() && !moved)
+        bool animated = progression.recording ? update_move() : preview_camera();
+        if (!animated && !moved)
             return true;
     }
     progression_redraw();
@@ -400,11 +507,22 @@ void tk_prog_view_animate(void)
 
 void tk_prog_view_poll(void)
 {
+    if (panel_notice && dkrt_blocks() - notice_since >= NOTICE_BLOCKS) {
+        panel_notice = NULL;
+        progression_redraw();
+    }
     if (progression.page == TK_PATTERN_PAGE && progression.track < TK_TRACKS)
         select_track(tk_pattern_page_track());
-    if (preview_frame())
+    if (grid_press < TK_STEPS && dkrt_blocks() - grid_since >= GRID_HOLD_BLOCKS) {
+        progression_select(grid_press);
+        progression_redraw();
+    }
+    uint8_t track = tk_prog_view_track();
+    if (track >= TK_TRACKS)
+        stop_keys_preview();
+    if (preview_frame() && !progression.playing)
         return;
-    bool alternate = progression.input == PROG_NET && dk_fw_input_key_down(PROG_FUNC);
+    bool alternate = tk_prog_map_input(&progression) && dk_fw_input_key_down(PROG_FUNC);
     bool changed = alternate != progression.alternate;
     if (changed) {
         progression.alternate = alternate;
@@ -416,72 +534,41 @@ void tk_prog_view_poll(void)
         changed = true;
     }
     int16_t before = progression.playhead;
-    if ((progression.recording || keys_preview) && tk_prog_view_track() >= TK_TRACKS)
-        progression_record(false);
     progression_now();
     changed |= update_move();
     if (follow_transport(changed || before != progression.playhead, before))
         progression_redraw();
 }
 
-/* A recorded chord lands on the nearest grid line, so a chord played a little
- * early still changes on the beat. Past the end it belongs to the first step. */
-static uint8_t progression_record_step(void)
-{
-    int now = progression_now();
-    if (now < 0)
-        return progression.step;
-    unsigned length = (unsigned)now >> 8, step = (unsigned)now & 0xffu, grid = progression.net.grid;
-    if (!length || length > TK_STEPS)
-        length = TK_STEPS;
-    unsigned target = (step + grid / 2u) / grid * grid;
-    return (uint8_t)(target < length ? target : 0);
-}
-
 static bool audition(void)
 {
-    /* Single chords can use the live preview channel during playback.
-     * KEYS REC already monitors each note through the runtime. */
-    if (progression.input == PROG_LEARN && progression.recording)
-        return false;
     TkPatternChord sounds = draft();
     uint8_t pitch = tk_chord_view_root_base(progression.track);
     return sounds.voicing.count && tk_trig_progression_audition(progression.track, pitch, &sounds);
 }
 
-/* With REC off, sound the chord in hand: the first pad's generated chord,
- * then the literal notes when another key joins it. REC monitors individual
- * notes through the runtime and must not also start a chord here. */
+/* A live take uses the same sequence voice as playback. A released
+ * key must never tear down the local clock or cut off the recorded chord. */
 static void keys_changed(void)
 {
     progression_changed();
-    if (!progression.recording)
-        keys_preview = audition();
+    keys_preview = audition() && !progression.playing;
 }
 
-static void preview_sequence(void)
+static void preview_marks(const TkPatternChord *edit)
 {
-    if (progression.recording || tk_trig_progression_now() >= 0) {
-        notice(progression.recording ? "STOP REC FIRST" : "STOP FIRST");
-        return;
-    }
-    int length = tk_trig_progression_edit(TK_PROG_LENGTH, 0, 0);
-    if (length <= 0 || length > TK_STEPS) {
-        notice("AUDITION UNAVAILABLE");
-        return;
-    }
-    TkPatternChord edit = draft();
-    edit.step = progression.step;
-    bool use_edit = progression.dirty && edit.voicing.count && edit.step < length;
-    progression.preview.count = 0;
+    marks_dirty = false;
+    progression.preview.count = progression.preview.started = 0;
+    progression.preview.camera = (TkNetCamera){0};
+    int length = progression.preview.length;
     for (int step = 0; step < length; ++step) {
         if (progression.preview.count == sizeof progression.preview.marks)
             break;
         uint8_t root;
         TkChordMemory voicing;
-        if (use_edit && step == edit.step) {
-            root = edit.root;
-            voicing = edit.voicing;
+        if (edit && step == edit->step) {
+            root = edit->root;
+            voicing = edit->voicing;
         } else if (!tk_trig_progression_read((uint8_t)step, true, &root, &voicing))
             continue;
         unsigned i = progression.preview.count++;
@@ -489,44 +576,91 @@ static void preview_sequence(void)
         if (progression.input != PROG_LEARN)
             progression.preview.triangles[i] = tk_net_triangle(root, &voicing);
     }
-    if (!progression.preview.count) {
-        notice("NO CHORDS");
-        return;
-    }
-    uint8_t pitch = tk_chord_view_root_base(progression.track);
-    if (!tk_trig_progression_audition(progression.track | TK_AUDITION_SEQUENCE, pitch,
-                                      use_edit ? &edit : NULL)) {
-        notice("AUDITION UNAVAILABLE");
-        return;
-    }
-    clear_move();
-    progression.focus = 0;
-    keys_preview = false;
-    progression.preview.length = (uint8_t)length;
-    progression.preview.step = 0;
-    progression.preview.started = 0;
-    progression.preview.camera = (TkNetCamera){0};
-    preview_camera();
 }
 
-/* A recalled memory and a played pad each give one complete chord. */
-static void net_play(uint8_t move)
+/* FUNC+A previews the draft once. PLAY loops the saved progression and
+ * can start from silence to record the first change. Neither starts a pattern. */
+static bool preview_sequence(bool loop)
 {
-    if (progression.recording)
-        progression.step = progression_record_step();
+    if (tk_trig_progression_now() >= 0) {
+        notice("STOP FIRST");
+        return false;
+    }
+    int length = tk_trig_progression_edit(TK_PROG_LENGTH, 0, 0);
+    if (length <= 0 || length > TK_STEPS) {
+        notice("AUDITION UNAVAILABLE");
+        return false;
+    }
+    TkPatternChord edit = draft();
+    edit.step = progression.step;
+    const TkPatternChord *extra =
+        !loop && progression.dirty && edit.voicing.count && edit.step < length ? &edit : NULL;
+    progression.preview.length = (uint8_t)length;
+    preview_marks(extra);
+    if (!loop && !progression.preview.count) {
+        progression.preview.length = 0;
+        notice("NO CHORDS");
+        return false;
+    }
+    uint8_t pitch = tk_chord_view_root_base(progression.track);
+    uint8_t flags = TK_AUDITION_SEQUENCE | (loop ? TK_AUDITION_LOOP : 0);
+    if (!tk_trig_progression_audition(progression.track | flags, pitch, extra)) {
+        progression.preview.length = 0;
+        notice("AUDITION UNAVAILABLE");
+        return false;
+    }
+    clear_move();
+    clear_held();
+    progression.focus = 0;
+    keys_preview = false;
+    progression.preview.step = 0;
+    progression.playing = loop;
+    preview_camera();
+    return true;
+}
+
+/* STEP stores one complete gesture. Keep the voicing in hand for the
+ * next MAP move, and only advance after a successful write. */
+static void step_enter(void)
+{
+    if (!progression.step_record)
+        return;
+    int length = tk_trig_progression_edit(TK_PROG_LENGTH, 0, 0);
+    if (length <= 0 || length > TK_STEPS || progression.step >= length) {
+        notice("OUTSIDE PATTERN");
+        return;
+    }
+    if (!progression_commit()) {
+        notice("CHORDS FULL");
+        return;
+    }
+    unsigned stride = progression.step_record == PROG_JUMP ? progression.jump_length : 1u;
+    progression.step = (uint8_t)((progression.step + stride) % (unsigned)length);
+    uint8_t root;
+    TkChordMemory voicing;
+    progression.saved = tk_trig_progression_read(progression.step, true, &root, &voicing);
+    progression_redraw();
+}
+
+/* Each MAP pad gives one complete chord. */
+static void net_play(uint8_t move, int target)
+{
+    if (target >= 0)
+        progression.step = (uint8_t)target;
     progression.list = false;
     progression.move = move;
     progression.fold = 0;
     progression.focus = 0;
     progression.gesture_time = dkrt_blocks();
     progression_changed();
+    step_enter();
     audition();
     if (move && move <= 3 && tk_prog_has_triangle(&progression))
         progression.fold = 1;
     progression_redraw();
 }
 
-static void net_press(uint8_t index)
+static void net_press(uint8_t index, int target)
 {
     TkChordEdit *chord = &progression.chord;
     if (index < 12) {
@@ -544,39 +678,51 @@ static void net_press(uint8_t index)
         }
         tk_chord_edit_take(chord, next.root, &next.voicing);
     }
-    net_play(index < 12 ? 0 : (uint8_t)(index - 11u));
+    net_play(index < 12 ? 0 : (uint8_t)(index - 11u), target);
 }
 
-bool tk_prog_view_note(uint8_t track, uint8_t pitch)
+static bool play_note(uint8_t pitch, int target)
 {
-    if (!tk_prog_view_learning(track))
+    if (!progression.step_record && !tk_prog_input(&progression))
         return false;
+    if (pitch & 0x80u) {
+        uint8_t *presses = &held.presses[pitch & 0x7fu];
+        if (!*presses)
+            return true;
+        --*presses;
+        if (!*presses && !--held.distinct) {
+            stop_keys_preview();
+            if (step_played) {
+                step_played = false;
+                step_enter();
+            }
+        }
+        return true;
+    }
     reveal_editor();
-    if (pitch < 128 && progression.preview.length) {
+    if (progression.preview.length && !progression.playing) {
         stop_preview();
         progression_redraw();
     }
-    if (progression.input == PROG_NET) {
-        if (pitch < 128)
-            net_press((uint8_t)(pitch % 12u));
-        return true;
-    }
-    if (pitch & 0x80u) { /* A key was released. */
-        if (progression.held && !--progression.held)
-            stop_keys_preview();
+    if (tk_prog_map_input(&progression) ||
+        (progression.step_record && progression.input != PROG_LEARN)) {
+        net_press((uint8_t)(pitch % 12u), target);
         return true;
     }
     /* A key played after all were released starts another chord. */
     progression.focus = 0;
-    bool first = !progression.held;
-    if (progression.held < 255)
-        ++progression.held;
-    if (progression.recording) {
-        uint8_t target = progression_record_step();
+    bool first = !held.distinct;
+    if (progression.step_record)
+        step_played = true;
+    if (!held.presses[pitch])
+        ++held.distinct;
+    if (held.presses[pitch] < UINT8_MAX)
+        ++held.presses[pitch];
+    if (target >= 0) {
         uint32_t now = dkrt_blocks();
         if (first || !progression.gesture || target != progression.step ||
             now - progression.gesture_time >= PROG_GESTURE_BLOCKS) {
-            progression.step = target;
+            progression.step = (uint8_t)target;
             first = true;
         }
         progression.gesture = true;
@@ -596,12 +742,29 @@ bool tk_prog_view_note(uint8_t track, uint8_t pitch)
     return true;
 }
 
+bool tk_prog_view_note(uint8_t track, uint8_t pitch)
+{
+    return track < TK_TRACKS && tk_prog_view_track() == track &&
+           play_note(pitch, pitch < 128 ? record_position() : -1);
+}
+
 /* KEYS: the pads and the routed keyboard give notes. The chord in hand stays
  * until the first note replaces it. */
 static void progression_learn(void)
 {
+    if (progression.step_record)
+        return;
+    if (progression.grid_recording) {
+        progression.grid_recording = false;
+        if (tk_prog_input(&progression))
+            return;
+    }
+    if (progression.recording) {
+        notice("STOP REC FIRST");
+        return;
+    }
     bool learn = !progression.learning;
-    progression_record(false);
+    reset_input();
     progression.list = false;
     progression.alternate = false;
     clear_move();
@@ -609,7 +772,8 @@ static void progression_learn(void)
     if (progression.input == PROG_LEARN)
         progression.learning = learn;
     else if (progression.input == PROG_NET) {
-        tk_notes_stop_audition();
+        if (!progression.playing)
+            tk_notes_stop_audition();
         progression.input = PROG_NET_READY;
     } else {
         progression.input = PROG_NET;
@@ -624,12 +788,75 @@ unsigned tk_prog_view_pages(void)
     return length > 0 && length <= TK_STEPS ? ((unsigned)length + 15u) / 16u : TK_STEPS / 16u;
 }
 
+/* In grid mode the current voicing is the stamp. Do not load the
+ * destination or auto-save a dirty source before deciding which edge to write. */
+static void step_pad(uint8_t step)
+{
+    if (progression.grid_recording) {
+        int length = tk_trig_progression_edit(TK_PROG_LENGTH, 0, 0);
+        if (step >= length) {
+            notice("OUTSIDE PATTERN");
+            return;
+        }
+        uint8_t root;
+        TkChordMemory voicing;
+        if (tk_trig_progression_read(step, true, &root, &voicing)) {
+            /* Wait for key-up before deleting. Holding a red trig selects it. */
+            grid_press = step;
+            grid_since = dkrt_blocks();
+            return;
+        }
+        TkChordEdit *chord = &progression.chord;
+        if (!chord->voicing.count || !record_step(step, chord)) {
+            notice(chord->voicing.count ? "CHORDS FULL" : "PLAY NOTES");
+            return;
+        }
+        progression.step = step;
+        progression.saved = true;
+        progression.dirty = false;
+    } else if (!progression_move(step) || progression.step_record)
+        return;
+    if (!progression.playing && progression.input == PROG_LEARN)
+        keys_preview = audition();
+}
+
 /* KEYBOARD opens the note keys as E does. */
 bool tk_prog_view_pad_key(uint8_t index, bool func)
 {
+    if (index & TK_PROG_PAD_UP) {
+        index &= ~TK_PROG_PAD_UP;
+        if (progression.track >= TK_TRACKS)
+            return false;
+        if (index == 17 && progression.step_keyboard) {
+            progression.step_keyboard = false;
+            progression_redraw();
+        } else if (index < 12 && held.pad_pitch[index]) {
+            uint8_t pitch = held.pad_pitch[index] - 1u;
+            held.pad_pitch[index] = 0;
+            play_note(pitch | 0x80u, -1);
+        } else if (progression.grid_recording && grid_press < TK_STEPS &&
+                   index == (grid_press & 15u)) {
+            uint8_t step = grid_press;
+            grid_press = TK_STEPS;
+            if (dkrt_blocks() - grid_since >= GRID_HOLD_BLOCKS)
+                progression_select(step);
+            else if (record_step(step, NULL)) {
+                progression.step = step;
+                progression.saved = progression.dirty = false;
+            } else
+                notice("CHORDS FULL");
+            progression_redraw();
+        }
+        return true;
+    }
+    if (func && index < 16 && progression.step_record && !progression.step_keyboard &&
+        tk_prog_view_track() < TK_TRACKS && !tk_pattern_page_selecting()) {
+        step_enter();
+        return true;
+    }
     /* FUNC remains stock outside the four active MAP pads. The press can
      * precede the next display poll, so route it from its own flags. */
-    if (func && (progression.input != PROG_NET || index < 12 || index > 15))
+    if (func && (progression.input == PROG_LEARN || index < 12 || index > 15))
         return false;
     if ((index == 17 || progression.track < TK_TRACKS) && tk_pattern_page_selecting())
         return index == 17 && tk_pattern_page_shortcut();
@@ -638,37 +865,50 @@ bool tk_prog_view_pad_key(uint8_t index, bool func)
     uint8_t track = tk_prog_view_track();
     if (track >= TK_TRACKS)
         return index == 17 && tk_split_keyboard();
+    int target = index < 16 ? record_position() : -1;
+    if (func && !tk_prog_map_input(&progression))
+        return false;
     if (index <= 17) {
         reveal_editor();
-        stop_preview();
+        if (!progression.playing)
+            stop_preview();
     }
     if (index == 17) {
-        progression_learn();
+        if (progression.step_record) {
+            progression.step_keyboard = true;
+            progression.list = false;
+        } else
+            progression_learn();
         progression_redraw();
         return true;
     }
     if (index > 16)
         return false;
-    if (progression.input == PROG_NET && index < 16) {
+    if (tk_prog_map_input(&progression) && index < 16) {
         progression.alternate = func;
-        net_press(index);
+        net_press(index, target);
     } else if (tk_prog_input(&progression) && index < 16) {
         if (index < 12) {
-            tk_prog_view_note(track, (uint8_t)(tk_chord_view_root_base(track) + index));
+            uint8_t pitch = tk_chord_view_root_base(track) + index;
+            held.pad_pitch[index] = pitch + 1u;
+            play_note(pitch, target);
         } else {
             /* A type key latches as in the chord builder: it also changes the
              * chord a single key gave, and the same key again clears it. */
             progression.focus = 0;
-            if (tk_chord_edit_latch(&progression.chord, (uint8_t)(TK_BUILD_DIM + index - 12u)))
+            if (tk_chord_edit_latch(&progression.chord, (uint8_t)(TK_BUILD_DIM + index - 12u))) {
+                if (target >= 0)
+                    progression.step = (uint8_t)target;
                 keys_changed();
+            }
             progression_redraw();
         }
     } else {
-        uint8_t bank = progression.step / 16u;
+        uint8_t bank = tk_prog_view_display_step() / 16u;
         if (index == 16) /* PAGE goes round the pages of the pattern, as in GRID RECORDING. */
             progression_move((uint8_t)(16u * ((bank + 1u) % tk_prog_view_pages())));
-        else if (progression_move((uint8_t)(16u * bank + index)) && progression.input == PROG_LEARN)
-            keys_preview = audition();
+        else
+            step_pad((uint8_t)(16u * bank + index));
         progression_redraw();
     }
     return true;
@@ -676,6 +916,19 @@ bool tk_prog_view_pad_key(uint8_t index, bool func)
 
 int tk_prog_view_led(uint32_t logical)
 {
+    if (logical >= LED_RECORD && logical <= LED_STOP && tk_prog_view_track() < TK_TRACKS &&
+        progression.playhead < 0) {
+        if (logical == LED_RECORD) {
+            if (progression.step_record)
+                return tk_prog_step_blink() ? 0x11 : 0x01;
+            return rec_down || progression.grid_recording || progression.recording ? 0x11 : 0x01;
+        }
+        if (logical == LED_PLAY)
+            return progression.preview.length ? 0x21 : 0x01;
+        return progression.preview.length ? 0x01 : 0x71;
+    }
+    if (logical == LED_KEYBOARD && tk_prog_view_track() < TK_TRACKS && !tk_pattern_page_selecting())
+        return tk_prog_input(&progression) ? 0x71 : 0x01;
     int split = tk_split_view_led(logical);
     if (split >= 0)
         return split;
@@ -727,27 +980,8 @@ bool tk_prog_view_shown(uint8_t track, uint32_t page, bool active)
 
 void tk_prog_view_draw(uint8_t *view, uint8_t *bitmap, uint8_t *font)
 {
-    tk_prog_draw(&progression, progression.page == TK_PATTERN_PAGE ? NULL : view, bitmap, font);
-}
-
-static void progression_memory(void)
-{
-    TkChordMemory notes;
-    if (!tk_trig_progression_memory(progression.track, progression.memory, &notes)) {
-        notice("EMPTY MEMORY");
-        return;
-    }
-    if (progression.input == PROG_NET) {
-        tk_chord_edit_take(&progression.chord, progression.chord.root, &notes);
-        progression.pads = tk_net_pads(&notes);
-        net_play(0);
-    } else {
-        tk_chord_edit_voicing(&progression.chord, &notes);
-        progression.dirty = true;
-        progression.focus = 0;
-    }
-    if (progression.page == TK_PATTERN_PAGE && tk_prog_input(&progression))
-        dk_fw_window_toast(dk_fw_window_ui_states(), "MEM M%d", progression.memory + 1);
+    (void)view;
+    tk_prog_draw(&progression, bitmap, font);
 }
 
 static void progression_turn(uint8_t *view, uint8_t knob, int32_t delta)
@@ -757,6 +991,8 @@ static void progression_turn(uint8_t *view, uint8_t knob, int32_t delta)
     if (!delta)
         return;
     reveal_editor();
+    if (grid_press < TK_STEPS)
+        progression_select(grid_press);
     switch (knob) {
     case 1:
     case 2:
@@ -768,7 +1004,7 @@ static void progression_turn(uint8_t *view, uint8_t knob, int32_t delta)
             return;
         if (knob == 1)
             set_home();
-        else if (progression.input == PROG_NET)
+        else if (progression.input != PROG_LEARN)
             progression.pads = tk_net_pads(&progression.chord.voicing);
         clear_move();
         progression.dirty = true;
@@ -787,19 +1023,21 @@ static void progression_turn(uint8_t *view, uint8_t knob, int32_t delta)
         }
         if ((delta < 0) == (progression.input == PROG_LEARN))
             return;
-        bool active = tk_prog_input(&progression);
+        bool active = progression.learning || progression.input == PROG_NET;
         /* A KEYS modifier must not change roots in MAP. Reset the gesture
          * without selecting a step or touching the voicing in hand. */
-        progression_record(false);
+        reset_input();
         if (delta < 0) {
-            tk_notes_stop_audition();
+            if (!progression.playing)
+                tk_notes_stop_audition();
             progression.input = PROG_LEARN;
             progression.learning = active;
             progression.alternate = false;
         } else {
             progression.input = active ? PROG_NET : PROG_NET_READY;
-            if (active)
-                set_home();
+            if (progression.playing)
+                marks_dirty = true;
+            set_home();
         }
         progression.list = false;
         clear_move();
@@ -807,36 +1045,8 @@ static void progression_turn(uint8_t *view, uint8_t knob, int32_t delta)
         break;
     }
     case 6:
-        progression.memory =
-            (uint8_t)tk_clamp(progression.memory + delta, 0, TK_CHORD_MEMORIES - 1);
-        progression_memory();
+        progression.jump_length = (uint8_t)tk_clamp(progression.jump_length + delta, 1, TK_STEPS);
         break;
-    case 8: {
-        if (progression.input == PROG_NET)
-            return;
-        /* FILL writes a trig at each change, or also on every bar or beat. */
-        static const uint8_t every[] = {0, 16, 4};
-        static const char *const names[] = {"FILL AT CHANGES", "FILL EVERY BAR", "FILL EVERY BEAT"};
-        unsigned choice = progression.fill == 16 ? 1u : progression.fill == 4 ? 2u : 0u;
-        choice = (unsigned)tk_clamp((int)choice + (delta < 0 ? -1 : 1), 0, 2);
-        progression.fill = every[choice];
-        notice(names[choice]);
-        return;
-    }
-    case 7: {
-        /* The record grid in steps: a played chord moves to the nearest multiple. */
-        int grid = progression.net.grid;
-        for (int32_t n = delta < 0 ? -delta : delta; n; --n)
-            grid = delta < 0 ? (grid > 1 ? grid / 2 : 1) : (grid < 16 ? grid * 2 : 16);
-        if (!tk_trig_snap((uint8_t)grid)) {
-            notice("SNAP UNAVAILABLE");
-            break;
-        }
-        progression.net.grid = (uint8_t)grid;
-        if (progression.input != PROG_NET || progression.page == TK_PATTERN_PAGE)
-            dk_fw_window_toast(dk_fw_window_ui_states(), "REC GRID %d", progression.net.grid);
-        break;
-    }
     default:
         return;
     }
@@ -848,7 +1058,9 @@ bool tk_prog_view_turn(uint8_t *view, uint8_t track, uint32_t page, bool active,
 {
     if (!progression_matches(view, track, page, active) || knob < 1 || knob > 8)
         return false;
-    if (delta && progression.preview.length) {
+    if (knob > 6 || (knob == 6 && !progression.step_record))
+        return true;
+    if (delta && progression.preview.length && !progression.playing) {
         stop_preview();
         progression_redraw();
     }
@@ -868,15 +1080,31 @@ static uint8_t progression_neighbour(int direction)
     return progression.step;
 }
 
-/* An edit of every chord. The edited step is saved first, so nothing shown is left out. */
+static bool require_record(void)
+{
+    if (tk_prog_armed(&progression))
+        return true;
+    notice("RECORD FIRST");
+    return false;
+}
+
+/* Copy reads the saved progression without committing a draft. */
 static void progression_edit_all(uint8_t edit, int amount, const char *done)
 {
-    if (progression.dirty && progression.chord.voicing.count)
-        progression_commit();
+    if (edit != TK_PROG_COPY) {
+        if (!require_record())
+            return;
+        if (progression.dirty && progression.chord.voicing.count && !progression_commit()) {
+            notice("CHORDS FULL");
+            return;
+        }
+    }
     int result = tk_trig_progression_edit(edit, progression.step, amount);
     uint8_t step = edit == TK_PROG_NUDGE && result >= 0 ? (uint8_t)result : progression.step;
-    if (edit != TK_PROG_COPY && (result > 0 || (edit == TK_PROG_NUDGE && !result)))
+    if (edit != TK_PROG_COPY && (result > 0 || (edit == TK_PROG_NUDGE && !result))) {
+        marks_dirty = true;
         progression_select(step);
+    }
     notice(result > 0 || (edit == TK_PROG_NUDGE && !result) ? done
            : result == 0                                    ? "NO CHORDS"
                                                             : "NO ROOM");
@@ -886,6 +1114,8 @@ static void progression_edit_all(uint8_t edit, int amount, const char *done)
  * advance past a failed write. */
 static void progression_next(void)
 {
+    if (!require_record())
+        return;
     if (progression.recording) {
         notice("STOP REC FIRST");
         return;
@@ -902,11 +1132,101 @@ static void progression_next(void)
         return;
     }
     progression.list = false;
-    unsigned next = progression.step + progression.net.grid;
+    unsigned next = progression.step + 1u;
     if (next < (unsigned)length)
         progression_select((uint8_t)next);
     else
         notice("END OF PATTERN");
+}
+
+/* RECORD is a modifier until released. Its release may enter GRID only
+ * when neither a STOP nor a PLAY was pressed with it. All these gestures
+ * stay within the editor, leaving native track trigs and transport alone. */
+bool tk_prog_transport_key(uint32_t key, uint32_t flags)
+{
+    if (key != KEY_RECORD && key != KEY_PLAY && key != KEY_STOP)
+        return false;
+    if (progression.track >= TK_TRACKS || !editor_view()) {
+        if (key == KEY_RECORD && !(flags & 1u))
+            rec_down = rec_combo = false;
+        return false;
+    }
+    if (flags & 8u)
+        return true;
+    bool pressed = flags & 1u;
+    if (key == KEY_STOP && !rec_down && !progression.preview.length && !(flags & 2u) &&
+        tk_trig_progression_now() >= 0)
+        return false;
+    if (pressed && (flags & 2u))
+        return true;
+    if (pressed && key != KEY_RECORD)
+        panel_notice = NULL;
+    if (key == KEY_RECORD && pressed) {
+        rec_down = true;
+        rec_combo = false;
+        return true;
+    }
+    if (key == KEY_RECORD) {
+        bool tap = rec_down && !rec_combo;
+        rec_down = rec_combo = false;
+        if (!tap)
+            return true;
+        panel_notice = NULL;
+        if (!progression.playing)
+            stop_preview();
+        stop_keys_preview();
+        clear_held();
+        if (progression.step_record) {
+            progression.step_record = PROG_STEP_OFF;
+            progression.step_keyboard = false;
+        } else {
+            local_record(false);
+            progression.grid_recording = !progression.grid_recording;
+        }
+    } else if (!pressed)
+        return true;
+    else if (key == KEY_STOP) {
+        stop_preview();
+        stop_keys_preview();
+        clear_held();
+        tk_notes_stop_audition();
+        if (rec_down) {
+            progression.grid_recording = progression.list = false;
+            if (progression.step_record)
+                step_mode = step_mode == PROG_STEP ? PROG_JUMP : PROG_STEP;
+            progression.step_record = step_mode;
+            progression.step_keyboard = false;
+            progression.learning = false;
+            if (progression.input == PROG_NET)
+                progression.input = PROG_NET_READY;
+            rec_combo = true;
+            set_home();
+            notice(step_mode == PROG_JUMP ? "Step Rec: Jump" : "Step Rec: Standard");
+        }
+    } else if (rec_down) {
+        rec_combo = true;
+        if (!progression.playing) {
+            stop_preview();
+            if (!preview_sequence(true))
+                return true;
+        }
+        clear_held();
+        local_record(true);
+        if (tk_prog_map_input(&progression))
+            set_home();
+    } else if (progression.recording) {
+        clear_held();
+        local_record(false);
+    } else if (progression.playing) {
+        stop_preview();
+    } else {
+        stop_preview();
+        preview_sequence(true);
+    }
+    progression.live.keys = 0;
+    progression.focus = 0;
+    progression_redraw();
+    return true;
 }
 
 static bool progression_key(uint8_t *view, uint32_t key, uint32_t flags)
@@ -917,8 +1237,20 @@ static bool progression_key(uint8_t *view, uint32_t key, uint32_t flags)
         return false;
     if (!(flags & 1u) || (flags & 8u))
         return true;
+    if (key >= FIRST_ENCODER_KEY + 5) {
+        /* GRID takes the TRIGs from MAP, but H still places the draft. */
+        bool map = progression.input != PROG_LEARN &&
+                   (progression.grid_recording || tk_prog_input(&progression));
+        if (key != FIRST_ENCODER_KEY + 7 || !map)
+            return true;
+    }
     reveal_editor();
-    if (progression.preview.length) {
+    if (key == FIRST_ENCODER_KEY && progression.recording && (flags & 2u)) {
+        notice("STOP REC FIRST");
+        return true;
+    }
+    if (progression.preview.length &&
+        (!progression.playing || key == KEY_NO || (key == FIRST_ENCODER_KEY && (flags & 2u)))) {
         stop_preview();
         dk_fw_view_invalidate(view);
         if (key == FIRST_ENCODER_KEY || key == KEY_NO)
@@ -927,7 +1259,7 @@ static bool progression_key(uint8_t *view, uint32_t key, uint32_t flags)
     if (key == KEY_UP || key == KEY_DOWN) {
         int direction = key == KEY_UP ? 1 : -1;
         if (flags & 2u)
-            progression_edit_all(TK_PROG_ROTATE, direction * progression.net.grid, "CHORDS MOVED");
+            progression_edit_all(TK_PROG_ROTATE, direction, "CHORDS MOVED");
         else
             progression_edit_all(TK_PROG_TRANSPOSE, direction, "CHORDS TRANSPOSED");
         dk_fw_view_invalidate(view);
@@ -943,13 +1275,21 @@ static bool progression_key(uint8_t *view, uint32_t key, uint32_t flags)
         dk_fw_view_invalidate(view);
         return true;
     }
-    /* In the pattern editor, finish the step before leaving the page.
-     * REC has already written its notes, so it has no draft to discard. */
+    /* Outside REC, YES keeps the draft in hand and NO restores the saved chord. */
     bool entry = progression.page == TK_PATTERN_PAGE && tk_prog_input(&progression) &&
-                 !progression.recording && !progression.list;
+                 !tk_prog_armed(&progression) && !progression.list;
     if (key == KEY_NO) {
-        if (flags & 2u) {
-            if (tk_trig_progression_write(progression.step, 0, NULL))
+        if (progression.step_record) {
+            int length = tk_trig_progression_edit(TK_PROG_LENGTH, 0, 0);
+            uint8_t root;
+            TkChordMemory voicing;
+            if (progression.step < length && length <= TK_STEPS &&
+                (!tk_trig_progression_read(progression.step, true, &root, &voicing) ||
+                 record_step(progression.step, NULL))) {
+                progression_move((uint8_t)((progression.step + 1u) % (unsigned)length));
+            }
+        } else if (flags & 2u) {
+            if (require_record() && record_step(progression.step, NULL))
                 progression_select(progression.step);
         } else if (entry) {
             progression_learn();
@@ -958,27 +1298,29 @@ static bool progression_key(uint8_t *view, uint32_t key, uint32_t flags)
             progression_exit = (uint8_t)key;
         }
     } else if (key == KEY_YES) {
-        if (!progression_commit())
-            notice(chord->voicing.count ? "CHORDS FULL" : "PLAY NOTES");
-        else if (entry)
+        if (progression.step_record) {
+            step_played = false;
+            step_enter();
+        } else if (tk_prog_armed(&progression)) {
+            if (!progression_commit())
+                notice(chord->voicing.count ? "CHORDS FULL" : "PLAY NOTES");
+        } else if (entry)
             progression_learn();
         else if (progression.learning)
-            progression_record(false);
+            reset_input();
     } else if (key == KEY_LEFT && progression.step) {
         progression_move((uint8_t)(progression.step - 1u));
     } else if (key == KEY_RIGHT && progression.step + 1u < TK_STEPS) {
         progression_move((uint8_t)(progression.step + 1u));
     } else if (key == FIRST_ENCODER_KEY) {
         if (flags & 2u)
-            preview_sequence();
+            preview_sequence(false);
         else if (!audition())
             notice("AUDITION UNAVAILABLE");
         else
             keys_preview = false;
     } else if (key == FIRST_ENCODER_KEY + 4) {
         progression_learn();
-    } else if (key == FIRST_ENCODER_KEY + 5) {
-        progression_memory();
     } else if (key == FIRST_ENCODER_KEY + 1) {
         progression.fold = 0;
         progression.list = !progression.list;
@@ -986,19 +1328,8 @@ static bool progression_key(uint8_t *view, uint32_t key, uint32_t flags)
         progression_edit_all(TK_PROG_COPY, 0, "CHORDS COPIED");
     } else if (key == FIRST_ENCODER_KEY + 3) {
         progression_edit_all(TK_PROG_PASTE, 0, "CHORDS PASTED");
-    } else if (key == FIRST_ENCODER_KEY + 6) {
-        /* REC: a chord played while the pattern runs is saved where it was played. */
-        if (!progression.recording && progression.dirty && !progression_commit())
-            notice("CHORDS FULL");
-        else
-            progression_record(!progression.recording);
-    } else if (key == FIRST_ENCODER_KEY + 7 && progression.input == PROG_NET) {
-        progression_next();
     } else if (key == FIRST_ENCODER_KEY + 7) {
-        notice(progression.dirty && chord->voicing.count && !progression_commit() ? "CHORDS FULL"
-               : tk_trig_progression_fill(progression.track, progression.fill)
-                   ? "FILLED EMPTY STEPS"
-                   : "FILL UNAVAILABLE");
+        progression_next();
     }
     dk_fw_view_invalidate(view);
     return true;

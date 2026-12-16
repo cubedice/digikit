@@ -2812,6 +2812,7 @@ int main(void)
     transport_chord_reads();
     net_live_ownership();
     stopped_sequence_audition();
+    looping_progression();
     notes_timeline_edits_and_audition();
     edit_play_preserves_recorded_notes();
     named_step_recipe_matches_fixed_voicing();

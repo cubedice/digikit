@@ -95,12 +95,6 @@ void tk_sequence_set_relay(uint8_t track, bool relay);
 uint8_t tk_sequence_native_pitches(uint32_t pattern, uint8_t track, uint8_t step, bool midi,
                                    uint8_t pitches[4]);
 
-enum { TK_PROG_FILL_UNAVAILABLE = -1, TK_PROG_FILL_TIMING = -2 };
-/* Write native note trigs linked to the pattern anchors and return the count. */
-/* `every`: also a trig on each multiple of that many pattern steps, zero for the changes alone.
- * `level`: every trig has the first chord's root pitch, the floor a LEAD track voices from. */
-int tk_progression_fill_track(uint32_t pattern, uint8_t track, const TkPattern *progression,
-                              unsigned every, bool level);
 /* Map a native track step to the pattern's master grid, or -1 if unsupported.
  * A longer position holds the last progression step. */
 int tk_progression_master_step(uint32_t pattern, uint8_t track, uint8_t step);

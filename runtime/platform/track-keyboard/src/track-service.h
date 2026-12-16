@@ -235,12 +235,13 @@ bool tk_trig_progression_read(uint8_t step, bool exact, uint8_t *root, TkChordMe
 TkRecipe tk_trig_progression_recipe(uint8_t position, uint8_t voicing, uint8_t *pitch);
 bool tk_trig_progression_write(uint8_t step, uint8_t root, const TkChordMemory *voicing);
 bool tk_trig_progression_memory(uint8_t track, uint8_t slot, TkChordMemory *out);
-/* Sound one chord at pitch, ignoring step. OR TK_AUDITION_SEQUENCE into track
- * for a stopped, one-pass preview with an optional draft at chord->step.
- * Older services reject the flagged track as out of range. */
-enum { TK_AUDITION_SEQUENCE = 0x80 };
+/* OR TK_AUDITION_SEQUENCE into track for a stopped, one-pass preview with an
+ * optional draft at chord->step. Add TK_AUDITION_LOOP to repeat saved changes
+ * only, even on an empty pattern. An unflagged call sounds one chord at pitch
+ * without moving the loop on that track. */
+enum { TK_AUDITION_SEQUENCE = 0x80, TK_AUDITION_LOOP = 0x40 };
 bool tk_trig_progression_audition(uint8_t track, uint8_t pitch, const TkPatternChord *chord);
-/* `every`: zero for a trig at each change, or also one on every multiple of that many steps. */
+/* Kept for firmware images using the original service vector. */
 bool tk_trig_progression_fill(uint8_t track, uint8_t every);
 /* Edits of the whole progression. Each returns a count or a step, or -1 when it does not fit. */
 enum TkProgressionEdit {

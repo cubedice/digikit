@@ -38,7 +38,6 @@ static uint32_t stopped_boundary;
 static bool was_running;
 static uint8_t progression_preview_step;
 static uint16_t progression_pads;
-static uint8_t progression_pad_pitch[12];
 static uint16_t build_led_notes;
 static uint8_t build_led_root;
 static uint16_t registered;
@@ -149,30 +148,13 @@ uint16_t tk_runtime_edit_mask(void)
     return tk_step_keys_active(draft.track) ? (uint16_t)(1u << draft.track) : 0;
 }
 
-/* A chord recorded into the progression is heard as it is played: each note
- * sounds alone on the editor's track, under an ID no panel key uses. */
-enum { PROGRESSION_TONE = 0x100 };
-static uint8_t progression_tone_track = TK_TRACKS;
-
-static void progression_tone(uint8_t track, uint8_t pitch, uint8_t velocity)
-{
-    if (!velocity) {
-        tk_service_release(track, TK_PANEL, 0, PROGRESSION_TONE | pitch);
-    } else if (tk_service_panel_tone(track, PROGRESSION_TONE | pitch, pitch, velocity, false, -1)) {
-        progression_tone_track = track;
-    }
-}
-
 bool tk_runtime_edit_note(uint8_t track, uint8_t pitch, uint8_t velocity)
 {
     if (tk_prog_view_learning(track)) {
-        bool recording = tk_prog_view_recording(track);
-        bool taken = velocity && tk_prog_view_note(track, pitch);
-        if (!velocity)
-            tk_prog_view_note(track, pitch | 0x80u); /* The editor counts held keys. */
-        if (recording && (taken || !velocity))
-            progression_tone(track, pitch, velocity);
-        return taken;
+        if (velocity)
+            return tk_prog_view_note(track, pitch);
+        tk_prog_view_note(track, pitch | 0x80u); /* The editor counts held keys. */
+        return false;
     }
     return tk_step_keys_note(track, pitch, velocity);
 }
@@ -496,12 +478,6 @@ static void poll(void)
     uint8_t cursor = tk_prog_view_step();
     if (cursor < TK_STEPS)
         progression_preview_step = cursor;
-    /* Leaving REC returns the keyboard to its track: drop any tone still held. */
-    if (progression_tone_track < TK_TRACKS && !tk_prog_view_recording(progression_tone_track)) {
-        tk_service_clear_source(progression_tone_track, TK_PANEL, 0);
-        progression_tone_track = TK_TRACKS;
-        progression_pads = 0;
-    }
     if (was_running) {
         uint32_t sr = dkrt_irq_mask();
         uint32_t serial = pp_position[3];
@@ -1370,6 +1346,8 @@ int tk_picker_key(uint32_t key, uint32_t flags)
         if ((flags & 16u) || !(flags & 11u)) {
             bool was = owned;
             owned = false;
+            if (was)
+                tk_prog_view_pad_key(TK_PROG_PAD_UP | 17u, false);
             return was;
         }
         if (!(flags & 1u) || (flags & 8u))
@@ -1392,9 +1370,7 @@ int tk_picker_key(uint32_t key, uint32_t flags)
         bool owned = (picker_held & bit) != 0;
         if (progression_pads & bit) {
             progression_pads &= (uint16_t)~bit;
-            tk_prog_view_note(tk_prog_view_track(), progression_pad_pitch[index] | 0x80u);
-            if (progression_tone_track < TK_TRACKS)
-                progression_tone(progression_tone_track, progression_pad_pitch[index], 0);
+            tk_prog_view_pad_key(TK_PROG_PAD_UP | (uint8_t)index, false);
         }
         picker_held &= ~bit;
         picker_foreign &= ~bit;
@@ -1412,17 +1388,10 @@ int tk_picker_key(uint32_t key, uint32_t flags)
             picker_held |= bit;
             return 1;
         }
-        uint8_t editor = tk_prog_view_track();
-        bool note = index < 12 && tk_prog_view_learning(editor);
-        bool tone = note && tk_prog_view_recording(editor);
         if (tk_prog_view_pad_key((uint8_t)index, func)) {
             picker_held |= bit;
-            if (note) {
+            if (index < 16)
                 progression_pads |= (uint16_t)bit;
-                progression_pad_pitch[index] = (uint8_t)(tk_chord_view_root_base(editor) + index);
-            }
-            if (tone)
-                progression_tone(editor, progression_pad_pitch[index], 100);
             return 1;
         }
     }

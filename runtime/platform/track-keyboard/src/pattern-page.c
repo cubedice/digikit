@@ -1,5 +1,5 @@
 /* A plain opaque View above the parameter page lets the firmware
- * keep the exact page, its subpage and the regular track and transport handlers. */
+ * keep the exact page, its subpage and the regular track handlers. */
 #include "pattern-page.h"
 #include "progression-view.h"
 #include "split-view.h"
@@ -10,6 +10,7 @@
 #include "../../ui/src/std_fn.h"
 #include "dk_fw_draw.h"
 #include "dk_fw_input.h"
+#include "dk_fw_page.h"
 #include "dk_fw_project.h"
 #include "dk_fw_text.h"
 #include "dk_fw_window.h"
@@ -20,6 +21,8 @@ extern const uint32_t tk_trig_label_font;
 enum { TRACK = 16, PATTERN = 23 };
 bool tk_pattern_page_pending;
 static bool request_split, showing_split;
+static bool request_builder;
+static uint8_t request_track = TK_TRACKS, request_page;
 static uint8_t *panel; /* Owned by the stack until the detach callback. */
 
 static bool named(const View *view, const char *name)
@@ -118,8 +121,21 @@ bool tk_pattern_page_shortcut(void)
     if (!split)
         close_view(selector);
     request_split = split;
+    request_builder = false;
+    request_track = TK_TRACKS;
     tk_pattern_page_pending = true;
     return true;
+}
+
+void tk_pattern_page_chords(uint8_t track, uint8_t page, bool from_builder)
+{
+    if (panel)
+        return;
+    request_split = false;
+    request_track = track;
+    request_page = page;
+    request_builder = from_builder;
+    tk_pattern_page_pending = true;
 }
 
 uint8_t *tk_pattern_page_visible(void)
@@ -144,6 +160,14 @@ static void detached(const uint32_t *data)
     }
 }
 
+/* The two inverted, one-pixel rounded boxes of the stock help bar. */
+static void invert_bar(uint8_t *bitmap, int left, int right)
+{
+    dk_fw_draw_fill_rect(bitmap, left + 1, 54, right - 1, 63, -1);
+    dk_fw_draw_fill_rect(bitmap, left, 55, left, 62, -1);
+    dk_fw_draw_fill_rect(bitmap, right, 55, right, 62, -1);
+}
+
 static void draw(uint8_t *view, uint8_t *bitmap)
 {
     uint32_t pattern = tk_pattern_fw_selected_index();
@@ -162,13 +186,28 @@ static void draw(uint8_t *view, uint8_t *bitmap)
         return;
     dk_fw_text_draw_box(bitmap, font, 126, 57, 2, 0, 0, "T%02d", track + 1);
     tk_prog_view_draw(view, bitmap, font);
+    const char *message = tk_prog_view_notice();
+    if (message) {
+        /* DTII 1.17 keeps 8-byte font objects together. Relative to the
+         * anchored parameter font, the pattern number is eight slots back
+         * and the help text two. draw_fmt takes the live object. */
+        const uint8_t *operand = &dk_fw_page_native_font_operand;
+        __asm__("" : "+r"(operand));
+        uint8_t *fonts = (uint8_t *)(uintptr_t)read_u32(operand);
+        dk_fw_draw_fill_rect(bitmap, 0, 53, 127, 63, 0);
+        dk_fw_text_draw_fmt(bitmap, fonts - 8 * 8, 2, 56, 0, "%c%02d", 'A' + pattern / 16,
+                            1 + pattern % 16);
+        dk_fw_text_draw_fmt(bitmap, fonts - 2 * 8, 19, 56, 0, "%s", message);
+        invert_bar(bitmap, 0, 14);
+        invert_bar(bitmap, 17, 127);
+    }
 }
 
 static uint32_t key(uint8_t *view, uint8_t *event)
 {
     uint32_t code = read_u32(event + EVENT_NUMBER);
-    /* A normal page key returns to stock navigation. TRK, PTN, transport and
-     * the selection gestures they start pass through to the firmware. */
+    /* A normal page key returns to stock navigation. TRK, PTN and their
+     * selection gestures pass through. CHORDS transport runs before the walk. */
     if (code >= 1 && code <= 9 && (read_u32(event + EVENT_VALUE) & 1u)) {
         if (showing_split)
             tk_split_view_close();
@@ -199,9 +238,27 @@ void tk_pattern_page_open(void)
 {
     /* Keep the stock selector on top until it sees TRK up. Never push a new
      * editor over one which has closed but is still on the stack. */
-    if ((request_split && dk_fw_input_key_down(TRACK)) || (panel && panel[0x30]))
+    if (!tk_pattern_page_pending || (request_split && dk_fw_input_key_down(TRACK)) ||
+        (panel && panel[0x30]))
         return;
+    /* The decoder can publish TRK up before TrackSelectionView receives
+     * the release. Consuming the request in that gap loses the shortcut:
+     * the selector still hides the parameter page. */
+    if (request_split) {
+        uint8_t *selector = NULL;
+        parameter_track(&selector, true);
+        if (selector)
+            return;
+    }
+    uint8_t origin = request_track;
+    bool capture = request_builder;
+    request_track = TK_TRACKS;
+    request_builder = false;
     tk_pattern_page_pending = false;
+    /* Discard an encoder shortcut if its page or track went away before
+     * this UI pass. A selector shortcut intentionally follows the selection. */
+    if (origin < TK_TRACKS && !tk_trig_visible(origin, request_page))
+        return;
     if (panel || tk_prog_view_track() < TK_TRACKS) {
         tk_pattern_page_pending = request_split != (panel && showing_split);
         if (panel && showing_split)
@@ -210,7 +267,7 @@ void tk_pattern_page_open(void)
             tk_prog_view_dismiss();
         return;
     }
-    uint8_t track = tk_pattern_page_track();
+    uint8_t track = origin < TK_TRACKS ? origin : tk_pattern_page_track();
     if (track >= TK_TRACKS)
         return;
     /* As for core/ui's module views, retain both stock destructors and the
@@ -240,7 +297,7 @@ void tk_pattern_page_open(void)
             if (showing_split)
                 tk_split_view_open(v);
             else
-                tk_prog_view_open(v, track, TK_PATTERN_PAGE, false);
+                tk_prog_view_open(v, track, TK_PATTERN_PAGE, capture);
             return;
         }
     }

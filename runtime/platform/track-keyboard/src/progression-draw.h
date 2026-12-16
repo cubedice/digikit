@@ -7,20 +7,21 @@
 #include "track-service.h"
 
 enum TkProgInput { PROG_LEARN, PROG_NET_READY, PROG_NET };
+enum TkProgStepRecord { PROG_STEP_OFF, PROG_STEP, PROG_JUMP };
 enum { TK_FOLD_FRAMES = 8 };
 
 /* The page. progression-view.c holds the one there is, and it alone changes it. */
 typedef struct {
-    uint8_t track, page, step, memory, fill;
-    uint8_t held; /* Keys down while KEYS or REC takes notes. */
-    bool learning, dirty, saved, recording, gesture, list;
+    uint8_t track, page, step;
+    bool learning, dirty, saved, playing, recording, grid_recording, gesture, list;
+    uint8_t step_record, jump_length;
+    bool step_keyboard;
     uint32_t gesture_time;
     int16_t playhead;
     TkChordEdit chord;
-    /* MAP takes over the pads only after E is pressed. HOME stays put across moves. */
+    /* E or recording gives MAP the pads. HOME stays put across moves. */
     uint8_t input, move, focus, fold; /* Fold is 1..TK_FOLD_FRAMES, zero at rest. */
     bool alternate;
-    TkNetConfig net;
     TkPatternChord home;
     TkNetPads pads;
     /* Read-only display of the sequencer. Never replaces the edit cursor,
@@ -42,6 +43,18 @@ typedef struct {
     } preview;
 } TkProgPage;
 
+/* The same local recording modes enable writes and light stored steps red. */
+static inline bool tk_prog_armed(const TkProgPage *page)
+{
+    return page->grid_recording || page->step_record || page->recording;
+}
+
+/* Keep the pad layout under the fingers when punching into a running loop. */
+static inline bool tk_prog_preview(const TkProgPage *page)
+{
+    return page->preview.length && !page->recording && !page->grid_recording;
+}
+
 /* The same targets drive the preview names, the pad lights and the notes. */
 static inline TkPatternChord tk_prog_target(const TkProgPage *page, unsigned index)
 {
@@ -61,16 +74,26 @@ static inline TkPatternChord tk_prog_target(const TkProgPage *page, unsigned ind
 /* The page owns the note keys in these modes. MAP takes each note as a root. */
 static inline bool tk_prog_input(const TkProgPage *page)
 {
-    return page->learning || page->recording || page->input == PROG_NET;
+    if (page->step_record)
+        return page->step_keyboard;
+    return !page->grid_recording && (page->learning || page->recording || page->input == PROG_NET);
 }
 
-void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_t *font);
+/* Recording plays the selected layout without changing pad ownership
+ * after the transport leaves record. */
+static inline bool tk_prog_map_input(const TkProgPage *page)
+{
+    return page->input != PROG_LEARN && tk_prog_input(page);
+}
+
+void tk_prog_draw(const TkProgPage *page, uint8_t *bitmap, uint8_t *font);
 /* Only neighbouring triads with a shared edge can animate. */
 bool tk_prog_has_triangle(const TkProgPage *page);
 void tk_prog_map(const TkProgPage *page, uint8_t *bitmap, uint8_t *font, uint16_t pitches);
 void tk_prog_camera_draw(const TkNetCamera *camera, uint8_t *bitmap, uint8_t *font,
                          uint16_t pitches);
 /* The light of a TRIG or PAGE key of the shown page. */
+bool tk_prog_step_blink(void);
 int tk_prog_led(const TkProgPage *page, uint32_t logical);
 /* The name of a chord and a tag that changes with it. */
 uint16_t tk_prog_chord_name(char name[12], const TkPatternChord *chord);
