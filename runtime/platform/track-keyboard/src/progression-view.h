@@ -15,7 +15,8 @@ uint8_t tk_prog_view_step(void);
 bool tk_prog_view_pad(uint8_t index);
 /* The light of a TRIG or PAGE key, or -1 where the page gives none. */
 int tk_prog_view_led(uint32_t logical);
-/* LEARN or REC takes the notes played to this track. REC also sounds them on it. */
+/* LEARN, REC or NET takes the notes played to this track. Only ordinary REC
+ * needs the caller to sound each note. NET auditions the whole chord itself. */
 bool tk_prog_view_learning(uint8_t track);
 bool tk_prog_view_recording(uint8_t track);
 /* A note played to this track, or with 0x80 its release: true when the page took it. */

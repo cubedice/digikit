@@ -24,6 +24,8 @@ test('native due trigs feed bounded phrases and recorder commits retain input ti
           'track-valid',
           'track-config',
           'track-service',
+          'track-net',
+          'tonnetz',
           'track-sequence',
           'track-capture',
           'track-pattern',

@@ -7,6 +7,7 @@
 
 #include <assert.h>
 #include <string.h>
+#include "tonnetz.h"
 
 static uint32_t capture_mode;
 extern void tk_test_capture_blocks(uint32_t now);
@@ -2678,8 +2679,15 @@ static void roots_and_tones_follow_shared_harmony(void)
     assert(tk_service_set_backend(0, NULL) && tk_service_set_backend(1, NULL));
 }
 
+#include "track-net.h"
+
 int main(void)
 {
+    test_tonnetz();
+    net_pattern_roundtrip();
+    net_shared_clock();
+    net_take_guards();
+    net_live_ownership();
     notes_timeline_edits_and_audition();
     edit_play_preserves_recorded_notes();
     named_step_recipe_matches_fixed_voicing();

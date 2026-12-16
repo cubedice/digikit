@@ -185,8 +185,9 @@ playing from external MIDI. Recall while holding a root to revoice it
 and capture the change during live recording. Tap the active pad again
 to return to BUILD. The slots are saved with the track's pattern settings.
 
-On the stock **MOD** page, assign an LFO's **DEST** to **Chord Memory**
-or **Key**. Chord Memory steps through BUILD and M1–M4 relative to the
+On the stock **MOD** page, **Chord Memory** and **Key** are LFO destinations
+for BUILD. **Tonnetz** controls the shared pattern progression (see below).
+Chord Memory steps through BUILD and M1–M4 relative to the
 selected slot. An empty slot falls back to the saved selection. Key moves
 the BUILD tonic in semitones and preserves major or minor. KEY OFF and
 recalled chord intervals are unaffected by Key modulation. Use **DEPTH**
@@ -220,8 +221,12 @@ its notes on the keys, then its name (with `*` while it is edited) and
 its step, over the captions **ROOT**, **TYPE**, **EXT** and **VOIC**. As
 on a stock page, a caption shows its value while its encoder turns, and
 all four do while the TRIG page key is held. The bottom row, E–H, has
-**LEARN** and **REC** as switches, **MEM** with the memory slot and
-**FILL** with where it places trigs (`CHNG`, `BAR` or `BEAT`).
+**PADS**, **MEM**, **REC** and **FILL**. Turn E to choose **LEARN** or
+**NET**. Press E or **KEYBOARD** to play the selected layout. Press again
+to return to the step pads. **PADS** is highlighted while learning. NET shows
+the four chord destinations over its controls. **MEM** shows the memory
+slot, **REC** is a switch and **FILL** shows where it places trigs
+(`CHNG`, `BAR` or `BEAT`).
 
 Edit a chord:
 
@@ -240,7 +245,8 @@ Edit a chord:
    notes. On a track with a KEY, ROOT on a new step goes round the scale
    and TYPE **AUTO** gives each root the chord of its degree; on a saved
    chord ROOT transposes it.
-3. To capture your own voicing, press **E (LEARN)** or **KEYBOARD** and play up to four
+3. To capture your own voicing, select **LEARN** on **E (PADS)**,
+   press E or **KEYBOARD** and play up to four
    notes together on TRIG 1–12 or a routed MIDI keyboard. The chord keeps
    the pitches you played and is named from its root. A single key
    builds a chord on that root instead, as in the chord builder: the
@@ -357,6 +363,57 @@ trig gets the first chord's root as its pitch. Existing trigs and step
 recipes are preserved. Fill needs the track's grid to align with the
 progression and its cycle to match the pattern's.
 
+### Play and record Tonnetz changes
+
+In **CHORDS**, select a step, turn **E (PADS)** right from **LEARN** to **NET**
+and press E. The display shows the chord each of the last four pads will
+play. Try a C major triad and tap **14**, **15**, **16** to hear Em, G
+and C. Press E again for step selection, then turn it left for LEARN.
+
+- **TRIG 1–12** or a routed MIDI key plays a new root chord and makes it
+  home. Entering NET or selecting a step also sets home.
+- **13 P** switches parallel major and minor (C ↔ Cm). **14 L** connects
+  C and Em. **15 R** switches relative major and minor (C ↔ Am). Tap
+  the same pad again to undo a move. **16 H** returns home.
+- Pads 13–15 light white for chords in the track key and use a different
+  colour for chords outside it. HOME is green. The pad and its label on
+  the screen flash together when you make a move.
+- Major and minor triads, maj7/m7 and add9/madd9 keep their inversions.
+  For a sixth, dominant seventh or ninth the pads move the third and
+  keep the extension. From C7 the four choices are Cm7, Em7, Am7 and C7.
+  With a suspended, diminished or ambiguous voicing, the other side is
+  a triad. Repeating a move or pressing HOME brings back the original
+  notes, including a custom voicing.
+
+Press **YES** to save the chord at the selected step. To record a series,
+press **G** and play along with the pattern. Each press records a whole
+chord on the nearest grid line. The last press on a line wins. Press G
+again to stop recording. CHORDS suspends Tonnetz modulation during REC.
+
+To generate changes between saved chords, set an audio or MIDI track's
+**MOD → DEST** to **Tonnetz** and raise **DEPTH**. In NET, turn **F (SRC)**
+to that track, or press F to toggle the editor's track on and off. Only
+the selected track's Tonnetz LFOs contribute. Their sum gives one signed
+position shared by every PROG, ROOT and TONE track.
+
+Turn **E (PATH)** to choose **5TH**, **MAJ3** or **MIN3**. Two moves along
+a path span the named interval. For example, on 5TH from C, +1 gives Em
+and +2 gives G. The range is ±4 moves (±3 on MAJ3). Turn **G (GRID)** to
+sample the position every 1, 2, 4, 8 or 16 steps from step 1. Each saved
+change plays exactly as written and becomes the starting chord for later
+positions. Zero returns to that chord. SRC, PATH and the shared recording
+grid stay with the pattern. Automatic modulation only transforms major
+and minor triads, maj7/m7 and add9/madd9. Other voicings play as written
+with a displayed offset of zero.
+
+Press **H (KEEP)** to review the last complete pass. **PAGE** or **LEFT**
+and **RIGHT** switch between groups of eight changes. **NO** cancels.
+Stop the sequencer and press **YES** to replace the progression with the
+reviewed chords and switch SRC off. If the pass exceeds 16 changes, choose
+a larger GRID and let another full cycle play.
+
+### Pattern storage and playback
+
 Copy an entire pattern to copy its progression. Copy a track to carry
 its trigs, memories, locks and following mode. A pasted following track
 follows the progression in the destination pattern.
@@ -431,7 +488,8 @@ measurements are recorded in the [native output findings](../../../docs/findings
 ## Verification
 
 - The host keyboard and sequencer tests cover MIDI ownership, sustain,
-  ordered notes, strum, timing, pattern records and pool assignment.
+  ordered notes, strum, timing, pattern records, Tonnetz moves and pool
+  assignment.
 - The manual DTII device tests exercise panel controls and capture native
   firmware frames, test simultaneous USB/DIN routing and USB live
   recording, verify that stock audio locks reach generated notes, and

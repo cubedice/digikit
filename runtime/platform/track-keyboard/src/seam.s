@@ -606,3 +606,13 @@ tk_trig_progression_edit:
 1:
     moveq #-1,%d0
     rts
+    .globl tk_trig_net
+tk_trig_net:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 248(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts

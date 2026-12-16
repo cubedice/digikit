@@ -1,4 +1,5 @@
 #include "../src/progression-view.h"
+#include "../src/tonnetz.h"
 #include "../src/track-native.h"
 #include "../src/track-service.h"
 #include "dk_fw_draw.h"
@@ -36,6 +37,7 @@ static char labels[2][8][12], chord_voicing[12];
  * text graphics of the bottom row, and the line of note names over the list or the map. */
 static char chords_name[16], chords_step[12], chords_caption[8][8], chords_value[4][8],
     chords_notes[24], chords_place[24];
+static char neighbours[4][12], last_review_row[12];
 static uint16_t chords_keys; /* The notes marked on the octave of keys. */
 static bool chords_octave;
 static unsigned focus, focus_touches, locks_drawn;
@@ -53,6 +55,11 @@ static TkParams config;
 static TkBuild build = {.type = TK_BUILD_MAJ};
 static int build_root = -1;
 static TkPatternChord anchors[TK_STEPS], audition;
+static TkNetConfig net_config = {.grid = 4};
+static TkPatternChord net_live;
+static bool net_suspended, net_review;
+static int net_count;
+static unsigned changes;
 static uint8_t audition_pitch;
 static unsigned fills;
 static uint8_t track_key;
@@ -232,6 +239,8 @@ void tk_trig_stock_draw(uint8_t *p, uint8_t *b)
     chords_name[0] = chords_step[0] = chords_notes[0] = chords_place[0] = 0;
     memset(chords_caption, 0, sizeof chords_caption);
     memset(chords_value, 0, sizeof chords_value);
+    memset(neighbours, 0, sizeof neighbours);
+    last_review_row[0] = 0;
     chords_keys = 0;
     chords_octave = false;
 }
@@ -328,6 +337,10 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
             text = chords_caption[column + (y ? 0u : 4u)], size = sizeof chords_caption[0];
         else if (cell && y == 13)
             text = chords_value[column], size = sizeof chords_value[0];
+        else if ((x == 35 || x == 60 || x == 85 || x == 110) && y == 36)
+            text = neighbours[(x - 35) / 25], size = sizeof neighbours[0];
+        else if ((x == 25 || x == 75) && y < 36)
+            text = last_review_row, size = sizeof last_review_row;
         else if (x == 25 && y == 46)
             text = chords_notes, size = sizeof chords_notes;
         else if (x == 121 && y == 46)
@@ -473,6 +486,7 @@ bool tk_trig_progression_write(uint8_t step, uint8_t root, const TkChordMemory *
 {
     /* a chord's root is a note, with no octave */
     assert(step < TK_STEPS && (!voicing || root < 12));
+    ++changes;
     anchors[step] = (TkPatternChord){.step = step, .root = root};
     if (voicing)
         anchors[step].voicing = *voicing;
@@ -486,6 +500,11 @@ bool tk_trig_progression_memory(uint8_t track, uint8_t slot, TkChordMemory *out)
         return false;
     *out = (TkChordMemory){.count = 4, .intervals = {0, 3, 7, 10}};
     return true;
+}
+
+void tk_notes_stop_audition(void)
+{
+    audition = (TkPatternChord){0};
 }
 
 bool tk_trig_progression_audition(uint8_t track, uint8_t pitch, const TkPatternChord *chord)
@@ -505,6 +524,53 @@ uint8_t tk_trig_progression_key(uint8_t track)
 int tk_trig_progression_now(void)
 {
     return playing_now;
+}
+
+/* What the page can ask the service. The service tests cover generation and
+ * capture. Here the last change in a take deliberately needs all 9 characters. */
+int tk_trig_net(uint8_t action, void *data)
+{
+    switch (action) {
+    case TK_NET_GET:
+        *(TkNetConfig *)data = net_config;
+        return 1;
+    case TK_NET_SET:
+        net_config = *(TkNetConfig *)data;
+        assert(tk_net_config_valid(net_config));
+        return 1;
+    case TK_NET_REC_ON:
+    case TK_NET_REC_OFF:
+        net_suspended = action == TK_NET_REC_ON;
+        return 1;
+    case TK_NET_CURRENT:
+        if (!net_live.voicing.count || net_suspended)
+            return 99;
+        *(TkPatternChord *)data = net_live;
+        return -1;
+    case TK_NET_REVIEW:
+        net_review = net_count > 0;
+        return net_count;
+    case TK_NET_ROW: {
+        TkPatternChord *row = data;
+        assert(net_review && row->step < net_count);
+        row->step = (uint8_t)(row->step * 8 + 7);
+        row->root = 1;
+        row->voicing = (TkChordMemory){4, {0, 3, 7, 14}};
+        return 1;
+    }
+    case TK_NET_KEEP:
+        assert(net_review);
+        if (playing_now >= 0)
+            return -1;
+        net_config.source = 0;
+        net_review = false;
+        return 1;
+    case TK_NET_CANCEL:
+        net_review = false;
+        return 1;
+    }
+    assert(false);
+    return 0;
 }
 
 uint32_t dkrt_blocks(void)
@@ -920,10 +986,10 @@ static void progression_page_has_the_stock_cells(void)
     assert(!strcmp(chords_name, "Dm") && !strcmp(chords_step, "STEP 1"));
     assert(!strcmp(chords_caption[0], "ROOT") && !strcmp(chords_caption[1], "TYPE"));
     assert(!strcmp(chords_caption[2], "EXT") && !strcmp(chords_caption[3], "VOIC"));
-    /* the bottom row: LEARN and REC are stock switches, the memory and FILL's grid are text */
-    assert(!strcmp(chords_caption[4], "LEARN") && !strcmp(chords_caption[5], "MEM"));
+    /* E names the pad mode. Only REC is a switch. */
+    assert(!strcmp(chords_caption[4], "PADS") && !strcmp(chords_caption[5], "MEM"));
     assert(!strcmp(chords_caption[6], "REC") && !strcmp(chords_caption[7], "FILL"));
-    assert(widget_draw[4].code == 0x104 && !widget_draw[4].raw);
+    assert(!widget_draw[4].code && !strcmp(chords_value[0], "LEARN"));
     assert(widget_draw[6].code == 0x104 && !widget_draw[6].raw);
     assert(!strcmp(chords_value[1], "M1") && !strcmp(chords_value[3], "CHNG"));
     /* a turned encoder shows its value in its caption, as a stock knob's does */
@@ -959,6 +1025,164 @@ static void progression_page_has_the_stock_cells(void)
     assert(!chords_notes[0] && !strcmp(chords_place, "S1 C#susmaj7"));
     assert(key(47, 1) && key(47, 16) && key(12, 1) && key(12, 16));
     clear_anchors();
+}
+
+static void open_net(void)
+{
+    assert(key(42, 1) && key(42, 16) && turn(5, 4));
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(chords_caption[4], "PADS") && !strcmp(chords_value[0], "NET"));
+    assert(!widget_draw[4].code && !tk_prog_view_learning(0));
+    assert(key(45, 1) && key(45, 16) && tk_prog_view_learning(0));
+}
+
+static void net_moves_preview_and_record_whole_chords(void)
+{
+    clear_anchors();
+    track_key = 1;
+    open_net();
+    focus = 2u; /* CHRD was just turned on KEYS. */
+    tk_trig_draw(view, bitmap);
+    focus = 0;
+    assert(!strcmp(neighbours[0], "Cm") && !strcmp(neighbours[1], "Em"));
+    assert(!strcmp(neighbours[2], "Am") && !strcmp(neighbours[3], "C"));
+    assert(!strcmp(chords_caption[0], "13 P") && !strcmp(chords_caption[3], "16 H"));
+    assert(!strcmp(chords_caption[4], "PATH") && !strcmp(chords_caption[7], "KEEP"));
+    assert(!strcmp(chords_value[0], "5TH") && !strcmp(chords_value[1], "OFF"));
+    assert(!strcmp(chords_value[2], "4"));
+    /* Cm is out of key. Keep it available, and light it when played. */
+    assert(tk_prog_view_led(38) == 0x61 && tk_prog_view_led(39) == 0x71);
+    assert(tk_prog_view_led(40) == 0x71 && tk_prog_view_led(41) == 0x21);
+    unsigned before = changes;
+    assert(tk_prog_view_pad(12) && tk_prog_view_led(38) == 0x41);
+    assert(audition.root == 0 && audition.voicing.intervals[1] == 3);
+    assert(tk_prog_view_pad(12) && audition.voicing.intervals[1] == 4);
+    assert(tk_prog_view_pad(14) && audition.root == 9);
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(chords_notes, "R Am") && !strcmp(chords_place, "A C E"));
+    assert(tk_prog_view_pad(13) && audition.root == 5);
+    assert(tk_prog_view_pad(14) && audition.root == 2);
+    assert(tk_prog_view_pad(15) && audition.root == 0 && changes == before);
+    /* Hold TRIG for the usual values, even in NET. */
+    view[0x190] = 1;
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(chords_caption[0], "C") && !strcmp(chords_caption[1], "MAJ"));
+    view[0x190] = 0;
+    assert(key(12, 1) && key(12, 16) && !anchors[0].voicing.count);
+
+    /* A root key gives the diatonic type. R, L and HOME are separate
+     * changes even inside the normal note-grouping window. */
+    open_net();
+    assert(key(47, 1) && key(47, 16) && net_suspended && !tk_prog_view_recording(0));
+    playing_now = 32 << 8;
+    assert(tk_prog_view_note(0, 62) && anchors[0].root == 2 &&
+           anchors[0].voicing.intervals[1] == 3);
+    playing_now = (32 << 8) | 3;
+    assert(tk_prog_view_pad(14) && anchors[4].root == 5 && anchors[4].voicing.intervals[1] == 4);
+    assert(tk_prog_view_note(0, 62 | 0x80) && changes == before + 2);
+    playing_now = (32 << 8) | 8;
+    assert(tk_prog_view_pad(13) && anchors[8].root == 9);
+    assert(tk_prog_view_pad(15) && anchors[8].root == 2 && changes == before + 4);
+    assert(key(45, 1) && key(45, 16) && !tk_prog_view_learning(0) && !net_suspended);
+    assert(!audition.voicing.count);
+    assert(tk_prog_view_pad(4) && tk_prog_view_step() == 4);
+    assert(turn(5, -4) && key(45, 1) && key(45, 16));
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(chords_caption[4], "PADS") && !strcmp(chords_value[0], "LEARN"));
+    playing_now = -1;
+    track_key = 0;
+    clear_anchors();
+    /* Five-character sharp add9 names in each outside column. */
+    anchors[0] = (TkPatternChord){.root = 1, .voicing = {4, {0, 4, 7, 14}}};
+    open_net();
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(neighbours[0], "C#m+9") && !strcmp(neighbours[3], "C#+9"));
+    assert(tk_prog_view_pad(12) && key(10, 1) && key(10, 16));
+    assert(anchors[0].voicing.count == 4 && anchors[0].voicing.intervals[3] == 14);
+    assert(key(45, 1) && key(45, 16) && key(45, 1) && key(45, 16));
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(neighbours[3], "C#m+9"));
+    clear_anchors();
+}
+
+static void net_manual_moves_restore_the_original_shape(void)
+{
+    static const TkChordMemory originals[] = {
+        {4, {-5, -2, 0, 4}}, /* inverted dominant seventh */
+        {4, {0, 3, 7, 9}},   {4, {0, 4, 10, 14}}, {4, {0, 3, 7, 11}},  {3, {0, 3, 6}},
+        {3, {0, 5, 7}},      {2, {0, 7}},         {4, {-5, 0, 1, 13}},
+    };
+    unsigned before = changes;
+    for (unsigned i = 0; i < sizeof originals / sizeof originals[0]; ++i) {
+        clear_anchors();
+        anchors[0] = (TkPatternChord){.root = 0, .voicing = originals[i]};
+        open_net();
+        for (uint8_t pad = 12; pad < 15; ++pad) {
+            assert(tk_prog_view_led(26 + pad) != 0x01);
+            assert(tk_prog_view_pad(pad) && audition.voicing.count);
+            assert(tk_valid_memory(&audition.voicing));
+            if (!i)
+                assert(!memcmp(audition.voicing.intervals, (int8_t[]){-5, -2, 0, 3}, 4));
+            assert(tk_prog_view_pad(pad) && audition.root == 0);
+            assert(!memcmp(&audition.voicing, &originals[i], sizeof originals[i]));
+        }
+        assert(tk_prog_view_pad(13) && tk_prog_view_pad(15) && audition.root == 0);
+        assert(!memcmp(&audition.voicing, &originals[i], sizeof originals[i]));
+        assert(!memcmp(&anchors[0].voicing, &originals[i], sizeof originals[i]));
+    }
+    assert(changes == before);
+    clear_anchors();
+}
+
+static void net_settings_and_keep_review(void)
+{
+    clear_anchors();
+    anchors[0] = (TkPatternChord){.root = 1, .voicing = {4, {0, 4, 7, 10}}};
+    open_net();
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(neighbours[0], "C#m7") && !strcmp(neighbours[3], "C#7"));
+    assert(!strcmp(neighbours[1], "Fm7") && !strcmp(neighbours[2], "A#m7"));
+    assert(tk_prog_view_pad(14) && audition.root == 10 && audition.voicing.intervals[1] == 3);
+    assert(tk_prog_view_pad(15) && audition.root == 1 && audition.voicing.intervals[1] == 4);
+    assert(turn(5, 4) && turn(6, 44) && turn(7, 4));
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(chords_value[0], "MAJ3") && !strcmp(chords_value[1], "T11"));
+    assert(!strcmp(chords_value[2], "8"));
+    assert(key(46, 1) && key(46, 16) && net_config.source == 1);
+    assert(key(46, 1) && key(46, 16) && !net_config.source);
+    assert(key(46, 1) && key(46, 16) && net_config.source == 1);
+    assert(key(12, 1) && key(12, 16));
+    net_live = (TkPatternChord){.root = 9, .voicing = {3, {0, 3, 7}}};
+    playing_now = (128 << 8) | 127;
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(labels[0][5], "Am"));
+    open_net();
+    tk_prog_view_poll();
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(chords_notes, "S128 Am") && !strcmp(chords_place, "-1"));
+    assert(!strcmp(chords_value[1], "T01") && !strcmp(chords_value[2], "8"));
+    /* The LFO can change the name displayed, never the draft move targets. */
+    assert(!strcmp(neighbours[1], "Fm7"));
+    net_count = -1;
+    assert(key(48, 1) && key(48, 16) && !strcmp(last_toast, "USE LARGER GRID"));
+    net_count = 16;
+    assert(key(48, 1) && key(48, 16) && net_review);
+    unsigned before = changes;
+    assert(turn(6, 4) && tk_prog_view_pad(2) && key(15, 1) && key(15, 16));
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(chords_notes, "KEEP 16  2/2") && !strcmp(last_review_row, "128 C#m+9"));
+    assert(key(10, 1) && key(10, 16) && net_review && !strcmp(last_toast, "STOP FIRST"));
+    assert(key(12, 1) && key(12, 16) && !net_review && tk_prog_view_learning(0));
+    assert(net_config.source == 1 && changes == before);
+    playing_now = -1;
+    assert(key(48, 1) && key(48, 16) && net_review);
+    assert(key(10, 1) && key(10, 16) && !net_review && !net_config.source);
+    assert(!strcmp(last_toast, "CHORDS KEPT"));
+    assert(key(47, 1) && key(47, 16) && net_suspended);
+    clear_anchors();
+    assert(!net_suspended);
+    net_live = (TkPatternChord){0};
+    net_config = (TkNetConfig){.grid = 4};
 }
 
 /* KEYS on a track that follows the pattern's chords. The caller's counters are kept. */
@@ -1159,5 +1383,8 @@ int main(void)
     progression_keys_choose_chords_of_the_key();
     progression_list_and_whole_edits();
     progression_page_has_the_stock_cells();
+    net_moves_preview_and_record_whole_chords();
+    net_manual_moves_restore_the_original_shape();
+    net_settings_and_keep_review();
     return 0;
 }

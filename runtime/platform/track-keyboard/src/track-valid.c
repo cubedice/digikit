@@ -77,6 +77,7 @@ bool tk_seed_valid(const TkSeed *seed)
 void tk_pattern_init(TkPattern *p)
 {
     memset(p, 0, sizeof *p);
+    p->net.grid = 4;
     for (uint8_t track = 0; track < TK_TRACKS; ++track)
         p->tracks[track] = tk_track_defaults();
 }
