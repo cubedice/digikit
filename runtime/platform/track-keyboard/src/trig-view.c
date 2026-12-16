@@ -371,7 +371,7 @@ static const TrigCell *page_cell(uint32_t page, unsigned i, const TkParams *para
     return cell;
 }
 
-/* The same for a key or encoder event, which has to read the settings first. */
+/* A key event only needs to know which control is showing. */
 static const TrigCell *event_cell(uint8_t track, uint32_t page, unsigned i, int step)
 {
     TkParams params;
@@ -1676,16 +1676,15 @@ uint8_t tk_trig_turn(uint8_t *view, uint8_t *event)
     click_key = 0;
     uint8_t i = (uint8_t)(knob - 1u);
     int step = tk_trig_step_context(view);
-    const TrigCell *cell = event_cell(track, page, i, step);
     uint32_t steps[4];
     bool group = group_context(view, step, steps);
-    if ((step == TK_STEPS && !group) || cell->control >= TK_CONTROL_COUNT ||
-        (step >= 0 && cell->control == TK_CTL_VOICES))
-        return 1;
     TkParams params;
     uint16_t locks;
+    if ((step == TK_STEPS && !group) || !read_controls(track, step, &params, &locks))
+        return 1;
+    const TrigCell *cell = page_cell(page, i, &params);
     int current;
-    if (!read_controls(track, step, &params, &locks) ||
+    if (cell->control >= TK_CONTROL_COUNT || (step >= 0 && cell->control == TK_CTL_VOICES) ||
         !tk_get_control(&params, cell->control, &current))
         return 1;
     if (step == -1 && cell->control == TK_CTL_VOICING && params.chord == TK_CHORD_BUILD)
@@ -1699,7 +1698,6 @@ uint8_t tk_trig_turn(uint8_t *view, uint8_t *event)
     if (!delta)
         return 1;
     tk_trig_focus_touch(view + FOCUS_TRACKER, i);
-    dk_fw_view_invalidate(view);
     if (delta > 64)
         delta = 64;
     if (delta < -64)
@@ -1724,11 +1722,18 @@ uint8_t tk_trig_turn(uint8_t *view, uint8_t *event)
         written = value == current || tk_trig_write(track, cell->control, value);
     else {
         tk_trig_stock_mark_edited(word(view, EDITOR), 1);
+        /* A first lock inverts the cell even at the limit. A group can
+         * contain both locked and unlocked steps, so always apply it. */
+        if (!group && cell->discrete && value == current && (locks & (1u << cell->control)))
+            return 1;
         if (group)
             written = tk_trig_lock_batch(track, steps, cell->control, value, false);
         else
             written = tk_trig_lock_write(track, (uint8_t)step, cell->control, value, false);
     }
+    /* Only continuous knobs swap their caption for a value on focus. */
+    if (!cell->discrete || (written && (step >= 0 || value != current)))
+        dk_fw_view_invalidate(view);
     if (written && cell->control == TK_CTL_VOICES) {
         voice_focus(track, value);
     } else if (written && cell->control == TK_CTL_STRUM) {

@@ -44,3 +44,35 @@ test('TRIG views keep stock controls separate from custom edits and held-step lo
     rmSync(temp, { recursive: true, force: true });
   }
 }, 30_000);
+
+test('TRIG repaint reuses a current runtime poll and responds to same-block changes', () => {
+  const temp = mkdtempSync(join(tmpdir(), 'digikit-track-keyboard-runtime-'));
+  try {
+    const binary = join(temp, 'runtime');
+    execFileSync(
+      'cc',
+      [
+        '-std=c11',
+        '-O2',
+        '-Wall',
+        '-Wextra',
+        '-Werror',
+        '-fsanitize=undefined',
+        '-ffunction-sections',
+        '-fdata-sections',
+        '-Wl,--gc-sections',
+        '-Iruntime/core/include',
+        '-Iruntime/platform/ui/include',
+        '-Iports/bindings/include',
+        '-Isdk/include',
+        'runtime/platform/track-keyboard/tests/track-runtime.c',
+        '-o',
+        binary,
+      ],
+      { timeout: 20_000 },
+    );
+    execFileSync(binary, { timeout: 10_000 });
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}, 30_000);

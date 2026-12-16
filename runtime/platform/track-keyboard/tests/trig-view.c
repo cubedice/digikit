@@ -157,7 +157,7 @@ static uint8_t stock_octaves[TK_TRACKS] = {5, 3};
 static bool stock_fold;
 static unsigned allocations, stock_keys, stock_turns, drawn, invalidations, edited, notes;
 static unsigned lock_writes, track_writes, pools;
-static int strum_lock = -1;
+static int strum_lock = -1, arp_lock = -1;
 static bool active, held, record;
 static TkParams config;
 static TkBuild build = {.type = TK_BUILD_MAJ};
@@ -870,6 +870,10 @@ bool tk_trig_lock_display(uint8_t track, uint8_t step, TkParams *out, uint16_t *
     *out = config;
     out->chord = TK_CHORD_MIN;
     *mask = 1u << TK_CTL_CHORD;
+    if (arp_lock >= 0) {
+        out->arp = (uint8_t)arp_lock;
+        *mask |= 1u << TK_CTL_ARP;
+    }
     if (strum_lock >= 0) {
         out->strum_ms = (uint16_t)strum_lock;
         *mask |= 1u << TK_CTL_STRUM;
@@ -880,6 +884,11 @@ bool tk_trig_lock_display(uint8_t track, uint8_t step, TkParams *out, uint16_t *
 bool tk_trig_lock_write(uint8_t track, uint8_t step, enum TkControl control, int value, bool clear)
 {
     assert(track == 0 && step == 17 && held);
+    if (control == TK_CTL_ARP) {
+        arp_lock = clear ? -1 : value;
+        ++lock_writes;
+        return true;
+    }
     if (control == TK_CTL_STRUM) {
         strum_lock = clear ? -1 : value;
         return true;
@@ -2808,6 +2817,29 @@ static void net_func_preserves_voicing(void)
     clear_anchors();
 }
 
+static void redraw_at_limits(void)
+{
+    unsigned before = invalidations, writes = lock_writes;
+    write(view, 0x90, 2);
+    assert(config.arp == 1);
+    assert(turn(1, 4) && invalidations == before);
+    /* Holding a step can still create a lock at the same displayed value. */
+    held = true;
+    write(editor, 0x258, 1u << 17);
+    assert(turn(1, 4) && arp_lock == 1 && invalidations == before + 1);
+    assert(turn(1, 4) && lock_writes == writes + 1 && invalidations == before + 1);
+    arp_lock = -1;
+    held = false;
+    /* Continuous controls show their value on the very first count. */
+    focus = 0;
+    config.gate = 100;
+    assert(turn(3, 1) && invalidations == before + 2);
+    draw_page();
+    assert(!strcmp(labels[0][2], "100%"));
+    config.gate = tk_defaults().gate;
+    focus = 0;
+}
+
 /* KEYS on a track that follows the pattern's chords. The caller's counters are kept. */
 static void following_tracks_have_their_octave(void)
 {
@@ -2915,8 +2947,12 @@ int main(void)
     draw_page();
     assert(!widget_draw[3].code && !strcmp(labels[1][3], "7/Q"));
     config.rate = tk_defaults().rate;
-    assert(turn(1, 2) && !track_writes && focus_touches == 1);
-    assert(turn(1, 2) && track_writes == 1 && config.arp == 1);
+    unsigned before = invalidations;
+    for (unsigned i = 1; i < 4; ++i) {
+        assert(turn(1, 1) && !track_writes && focus_touches == i);
+        assert(invalidations == before);
+    }
+    assert(turn(1, 1) && track_writes == 1 && config.arp == 1 && invalidations == before + 1);
     draw_page();
     assert(!strcmp(labels[0][0], "ARP") && widget_draw[0].raw == 0x100);
     focus = 0;
@@ -2960,7 +2996,8 @@ int main(void)
     draw_page();
     assert(widget_draw[0].code == 0x104 && widget_draw[3].code == 0xcc);
     voice_group = (1u << 0) | (1u << 8) | (1u << 9) | (1u << 15);
-    assert(turn(2, 4) && track_writes == 2);
+    before = invalidations;
+    assert(turn(2, 4) && track_writes == 2 && invalidations == before);
     assert(!strcmp(last_toast, "1V T01+T09+T10+T16"));
     key(48, 1);
     selected_track = 5;
@@ -2970,7 +3007,8 @@ int main(void)
     selected_track = 0;
     draw_page();
     assert(allocations == 1 && read(view, 0x80) - read(view, 0x7c) == 16);
-    assert(stock_keys == 3 && invalidations == 6 && focus_touches == 5);
+    assert(stock_keys == 3 && invalidations == 4 && focus_touches == 7);
+    redraw_at_limits();
 
     write(view, 0x90, 1);
     audio_retrig = true;

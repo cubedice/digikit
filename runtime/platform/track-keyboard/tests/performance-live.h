@@ -20,6 +20,8 @@ static uint8_t sound_mix;
 static bool inherit_mix(uint8_t track, TkTrackConfig *config)
 {
     ++mix_reads;
+    if (sound_mix == UINT8_MAX)
+        return false;
     inherit_live(track, config);
     config->canopy_mix = sound_mix;
     config->params.poly = sound_mix < 127;
@@ -29,8 +31,9 @@ static bool inherit_mix(uint8_t track, TkTrackConfig *config)
 
 static void test_inherited_lanes(void)
 {
-    static TkPattern p;
+    static TkPattern p, prepared;
     tk_pattern_init(&p);
+    tk_pattern_init(&prepared);
     p.tracks[0].performance = (TkPerformance){.source = 2, .role = TK_FOLLOW_FULL};
     p.tracks[1].params.poly = 1;
     p.tracks[1].params.chord = TK_CHORD_MAJ;
@@ -41,7 +44,23 @@ static void test_inherited_lanes(void)
     TkTrackBackend keys = {.output = live_sink, .context = &source, .voices = 4};
     sound_mix = 0;
     assert(tk_service_set_backend(1, &keys) && tk_service_set_backend(0, &sound));
+    /* Track 1 occupies the high nibble: present, inherits, ARP, PAD. */
+    mix_reads = 0;
+    tk_service_lane_hints(true);
     assert(tk_service_sync_lanes(0) == 1);
+    assert((tk_service_sequence_backends(NULL) >> 60) == 11);
+    assert((tk_service_sequence_backends(&prepared) >> 60) == 11 && mix_reads == 1);
+    prepared.tracks[0].override = 1;
+    assert((tk_service_sequence_backends(&prepared) >> 60) == 3 && mix_reads == 1);
+    prepared.tracks[0].override = 0;
+    /* If the Sound disappears during a poll, retry rather than keeping PAD. */
+    sound_mix = UINT8_MAX;
+    assert(!tk_service_sync_lanes(0));
+    sound_mix = 127;
+    assert((tk_service_sequence_backends(NULL) >> 60) == 7 && mix_reads == 3);
+    sound_mix = 0;
+    assert(tk_service_sync_lanes(0) == 1);
+    tk_service_lane_hints(false);
     assert(tk_service_press(1, TK_USB, 0, 60, 60, 100));
     assert(pad.count == 3);
     expect(&pad, 1, true, 64, TK_DIRECT);
@@ -50,7 +69,13 @@ static void test_inherited_lanes(void)
      * Moving within the blend leaves its notes and clock alone. */
     mix_reads = 0;
     sound_mix = 40;
+    assert((tk_service_sequence_backends(NULL) >> 60) == 15 && mix_reads == 1);
+    tk_service_lane_hints(true);
+    assert((tk_service_sequence_backends(NULL) >> 60) == 15 && mix_reads == 2);
+    mix_reads = 0;
     assert(tk_service_sync_lanes(0) == 3 && mix_reads == 1);
+    assert((tk_service_sequence_backends(NULL) >> 60) == 15 && mix_reads == 1);
+    tk_service_lane_hints(false);
     tk_service_tick(0, 14400);
     expect(&pad, 3, true, 60, TK_ARP);
     sound_mix = 80;
@@ -76,7 +101,11 @@ static void test_inherited_lanes(void)
     assert(tk_trig_write(0, TK_CTL_GATE, 65) && p.tracks[0].override);
     sound_mix = 127;
     mix_reads = 0;
+    tk_service_lane_hints(true);
     assert(tk_service_sync_lanes(0) == 1 && !mix_reads);
+    assert((tk_service_sequence_backends(NULL) >> 60) == 3 && !mix_reads);
+    assert((tk_service_sequence_backends(&prepared) >> 60) == 7 && mix_reads == 1);
+    tk_service_lane_hints(false);
     /* An explicit edit consults today's Sound MIX, not yesterday's override. */
     assert(tk_trig_write(0, TK_CTL_ARP, 1) && tk_service_sync_lanes(0) == 3);
     assert(tk_trig_write(0, TK_CTL_ARP, 0));

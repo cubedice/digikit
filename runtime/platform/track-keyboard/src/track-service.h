@@ -156,6 +156,8 @@ uint16_t tk_service_helpers(uint8_t track);
 bool tk_service_assign_helpers(uint8_t track, uint16_t request, uint16_t selectable);
 bool tk_service_set_backend(uint8_t track, const TkTrackBackend *backend);
 const TkTrackConfig *tk_service_active_config(uint8_t track);
+/* Reuse inherited lanes for sequence signatures within one runtime poll. */
+void tk_service_lane_hints(bool active);
 /* Sync live scheduling to the inherited Sound and return the DSP lane mask
  * (PAD 1, ARP 2, zero while the Sound is unavailable). */
 unsigned tk_service_sync_lanes(uint8_t track);
