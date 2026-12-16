@@ -436,7 +436,23 @@ mod tests {
         assert_eq!(plain.identity, with.identity);
         assert_eq!(plain.samples, with.samples);
         assert_eq!(plain.image_bytes_written, with.image_bytes_written);
-        assert!(fs::read(dir.join("a.img")).unwrap() == fs::read(dir.join("b.img")).unwrap());
+        // Sparse images can be tens of GiB. Compare every byte without
+        // materializing both whole cards in memory.
+        use std::io::Read;
+        let mut a = fs::File::open(dir.join("a.img")).unwrap();
+        let mut b = fs::File::open(dir.join("b.img")).unwrap();
+        let len = a.metadata().unwrap().len();
+        assert_eq!(len, b.metadata().unwrap().len());
+        let mut left = vec![0; 256 * 1024];
+        let mut right = vec![0; left.len()];
+        let mut offset = 0;
+        while offset < len {
+            let n = (len - offset).min(left.len() as u64) as usize;
+            a.read_exact(&mut left[..n]).unwrap();
+            b.read_exact(&mut right[..n]).unwrap();
+            assert!(left[..n] == right[..n], "card block differs at {offset}");
+            offset += n as u64;
+        }
     }
 
     /// With the DT2 1.17 .syx (`DT2_SYX`, or the one in `firmware/`): a plus_drive-style folder (three WAVs, a
