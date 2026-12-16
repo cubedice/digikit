@@ -1409,6 +1409,36 @@ static bool action_for(uint32_t page, uint8_t key)
            (page == KEYS_PAGE && i == 3);
 }
 
+/* The builder's held voicing can change between the shortcut and the UI pass
+ * that pushes CHORDS. Keep the notes, never a pointer to the underlying view. */
+static struct {
+    TkRecipe voiced;
+    int root;
+    uint8_t track;
+} captured;
+
+static void open_chords(uint8_t track, uint32_t page, bool from_builder)
+{
+    if (tk_pattern_page_pending)
+        return;
+    TkBuild build;
+    captured.track = track;
+    bool take = from_builder &&
+                tk_trig_build_display(track, &build, &captured.root, &captured.voiced) &&
+                captured.root >= 0 && captured.voiced.count;
+    tk_pattern_page_chords(track, (uint8_t)page, take);
+}
+
+bool tk_trig_chord_capture(uint8_t track, int *root, TkRecipe *voiced)
+{
+    if (track != captured.track || !captured.voiced.count)
+        return false;
+    *root = captured.root;
+    *voiced = captured.voiced;
+    captured.voiced.count = 0;
+    return true;
+}
+
 uint8_t tk_trig_key(uint8_t *view, uint8_t *event)
 {
     uint8_t track = current_track(view);
@@ -1509,7 +1539,7 @@ uint8_t tk_trig_key(uint8_t *view, uint8_t *event)
             }
         }
         if (i == 7 && (flags & 3u) == 3u && !(flags & 8u)) {
-            tk_prog_view_open(view, track, page, true);
+            open_chords(track, page, true);
             return 1;
         }
         if (!i && (flags & 11u) == 1u)
@@ -1558,7 +1588,7 @@ uint8_t tk_trig_key(uint8_t *view, uint8_t *event)
                 TkParams params;
                 bool have_params = tk_trig_display(track, &params);
                 if (click_modified || (have_params && tk_chord_follows(params.chord))) {
-                    tk_prog_view_open(view, track, page, click_modified);
+                    open_chords(track, page, click_modified);
                 } else if (have_params && params.chord == TK_CHORD_BUILD) {
                     chord_track = track;
                     chord_page = (uint8_t)page;

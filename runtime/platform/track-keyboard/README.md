@@ -501,31 +501,36 @@ progression below.
 
 From a parameter page, hold **PTN** and press **KEYBOARD** to open
 **Pattern Chords**. This works with POLY off and with any CHRD setting.
-The header shows the pattern, step and audition track. Use **TRK + TRIG
+The header shows the pattern, step and selected track. Use **TRK + TRIG
 1–16** to change sounds without moving the cursor or saving the chord
-in hand. Press **A** to hear one chord while stopped. Hold **FUNC** and
-press **A** to hear the whole progression once.
+in hand.
 
-On either TRIG **KEYS** or **ARP**, press **FUNC + H (CHRD)** to open a
-compact view of the same progression. A track with CHRD set to **PROG**,
-**ROOT**, **TONE** or **SCALE** opens the same editor with a plain encoder press.
+From TRIG **KEYS** or **ARP**, press **FUNC + H (CHRD)** to open the
+same full-screen editor. With CHRD set to **PROG**, **ROOT**, **TONE**
+or **SCALE**, you can also press **H** alone. Closing CHORDS returns
+you to the page you came from.
+
+**PLAY** loops the saved chords on the selected track alone. If the
+pattern is already playing, press **STOP** first.
+Recording in CHORDS writes changes to the shared progression and leaves
+the track trigs untouched. Leave CHORDS to play the full pattern.
+
 CHORDS stores up to 16 changes within the first 128 steps. Each chord
 applies from its saved step up to the next change or the end of the
-pattern. Steps before the first saved chord use their played or sequenced
-pitch. A chord stores a root and a voicing. Each following track supplies
-its own octave.
+pattern. Each chord stores a root and a voicing. When the full pattern
+plays, following tracks supply their own octaves and use their original
+pitches before the first saved change.
 
 #### Choose a step and enter a chord
 
 The top row is **ROOT**, **TYPE**, **EXT** and **INV** on A–D. An asterisk
-marks an edited draft. In KEYS step selection the full page shows the
-chord and its notes in the middle. The compact TRIG view shows the notes
-on a piano. In MAP, both views keep the map visible as you select steps.
-Turn a knob to see its value or hold the
-TRIG page key in that view to see all four.
+marks an edited draft. In **KEYS**, the values sit above their labels.
+The piano in the lower right shows the selected chord while stopped
+and the sounding notes during playback. Press E to play the pads and
+the piano stays in place. **MAP** keeps the map visible as you select steps.
 
 Turn **E (MODE)** to choose **KEYS** or **MAP**. Press E or **KEYBOARD**
-to give the TRIG pads to the chosen layout. Press again to select steps.
+to switch the TRIG pads between step selection and chord entry.
 Switching layouts keeps the step, chord and unsaved edits. Choose the
 layout before you start live recording.
 
@@ -537,14 +542,14 @@ layout before you start live recording.
 Both layouts edit the same pattern chord. To enter a longer ordered
 set for just one track, use [LEARN NOTES](#learn-notes-for-one-track-or-trig).
 
-1. With recording off, tap a TRIG to select a step. PAGE cycles through
-   pages of 16 steps. LEFT and RIGHT move one step at a time. Yellow pads mark
-   saved changes and the white pad marks the selected step. While the
-   sequencer runs, its red step light passes over them. The page LEDs
+1. In step selection, tap a TRIG to select a step. PAGE cycles through
+   pages of 16 steps. LEFT and RIGHT move one step at a time. Red pads mark
+   saved changes, including the selected one. The selected empty step
+   lights white. During playback, white follows the playhead. The page LEDs
    work as in GRID RECORDING, marking the page shown and the pattern's
    other pages. The playing page blinks.
-   With KEYS selected, tapping a step also
-   previews its chord. An empty step starts with the chord in effect there.
+   While stopped in KEYS, tapping a step also previews its chord.
+   An empty step starts with the chord in effect there.
    Before the first change it starts with a major triad, or with the
    tonic chord when the track has a **KEY** (set in BUILD).
 2. Turn A–D to set ROOT, TYPE, EXT and INV. A saved chord opens with the
@@ -559,23 +564,14 @@ set for just one track, use [LEARN NOTES](#learn-notes-for-one-track-or-trig).
    the pitches you played and is named from its root. A single key
    builds a chord on that root, as in Chord Builder. With a KEY it uses
    the scale degree (D in C major gives D minor). With no KEY it starts
-   from major. The displayed EXT and INV apply. Outside live recording,
-   you hear the generated chord on the first key. Add another key to hear the
-   exact notes you played. Releasing the last key ends the preview early.
-   During playback, KEYS uses the same short live preview as MAP.
-4. Press **A** to audition the chord. **YES** saves the chord.
-   In the full Pattern Chords editor, YES returns from KEYS or MAP to
-   step selection. **NO** cancels that draft and returns to step
-   selection. Press NO again to leave. In the compact TRIG editor,
-   NO closes the editor. Moving to another step saves an edited chord.
-   **FUNC + NO** removes the selected step's change.
-
-To clear a saved change directly, return to step selection and press
-**RECORD** to enter **GRID RECORDING**. When the display shows **GRID**
-and **TAP CLEAR**, tap the saved step's TRIG. Tapping an empty step
-selects it and leaves the earlier chord in effect. Press RECORD again
-to go back to selecting saved steps. With the KEYS or MAP pads active,
-TRIGs still play chords.
+   from major. The displayed EXT and INV apply. You hear the generated
+   chord on the first key. Add another key to hear the exact notes you
+   played. While stopped, releasing the last key ends the preview early.
+4. Press **A** to audition the chord. **YES** saves it. During chord
+   entry, YES also returns to step selection. **NO** discards the draft
+   and returns to step selection. Press NO from step selection to leave.
+   Moving to another step saves an edited chord. **FUNC + NO** removes
+   the selected step's change.
 
 The KEYS display mirrors TRIG 1–8 above 9–16. The root is inverted.
 Underlines mark the chord tones and current type. Tapping a type pad
@@ -587,17 +583,37 @@ on TRIG 13–16. In C major an A root lights MIN.
 With BUILD selected, play a chord and open CHORDS with **FUNC + H**
 to bring in the held or last played voicing.
 
-#### Audition and record
+#### Set or clear changes on the grid
 
-To audition the sequence in **KEYS** or **MAP**, stop the transport,
-hold **FUNC** and press **A**. The selected track plays from step 1 to the
-end of the pattern at its current tempo and scale.
-Steps before the first chord are silent. Each change holds until the next
-one, including a draft (`*`) at its edited step. Auditioning writes
-no chords or trigs.
+Bring up the chord you want to place and tap **RECORD**. While **GRID**
+is visible, the TRIG pads select steps even if you were playing KEYS or
+MAP. Tap a step with no saved change to stamp the displayed chord there.
+Tap a red step to clear just that change. Hold it to select its chord
+without clearing it. The pad turns red when set and goes dim when cleared. The underline on the screen marks
+the cursor. PAGE changes the bank of steps and keeps the chord in hand.
+Press **RECORD** again to restore the pads to their previous use.
 
-In **KEYS** the piano shows the sounding notes. In **MAP** the map follows
-the progression. A shared edge folds, a nearby chord slides into view, and
+For example, if C starts on step 1 and G starts on step 9, clearing step 9
+lets C continue. To put F there instead, bring up F and tap step 9 in GRID.
+
+#### Play the loop or audition a draft
+
+| While stopped | What you hear on the selected track |
+| --- | --- |
+| **A** | The chord on screen |
+| **FUNC + A** | One pass through the progression, including your unsaved draft (`*`) at its edited step |
+| **PLAY** | The saved changes on a loop, starting at step 1 |
+
+Both the loop and the one-pass audition use the pattern's length, tempo
+and scale. Steps before the first change are silent. Each chord holds
+until the next change or the end of the pattern. Press **STOP** to end
+playback. During a one-pass audition, **A** or **NO** also stops it early.
+Auditioning leaves the selected step and draft intact.
+
+In **KEYS**, the piano and step strip stay visible as the loop plays.
+The piano shows the sounding notes and **REST** marks the silence before
+the first chord. In **MAP**, the map follows the progression.
+A shared edge folds, a nearby chord slides into view, and
 a distant jump zooms out and back in. In the wide view the filled triangle
 is sounding and the outline marks the destination. From C major the map
 folds to Am, pans to G major, or zooms to F# minor. The map starts moving
@@ -609,25 +625,50 @@ without a clear major or minor triad, MAP highlights its notes on a
 twelve-note lattice. Shorter chords get shorter moves, with an immediate
 cut for very fast changes.
 
-Marks under the timeline show the changes, and the red TRIG light follows
-the playing step. Press **A** or **NO** to stop early. Playback returns
-to the same layout, step and draft. Press **B** to see the change list
-and the **FUNC+A PLAY** shortcut.
+During a one-pass audition, marks under the timeline show the changes
+and the white TRIG light follows the playing step. Press **B** while stopped
+to see the change list and the **FUNC+A PLAY** shortcut.
 
-To record a progression, choose **KEYS** or **MAP** and press
-**RECORD + PLAY** for **LIVE RECORDING**. While **REC** is visible,
-the TRIGs play the selected layout, even if you started in step selection.
-Play the pads or a routed MIDI keyboard. CHORDS maps the track's recording
-position to the corresponding pattern step. On Euclidean tracks or tracks
-whose steps don't line up with the pattern, it uses the playing pattern
-step. A later chord on the same step replaces the earlier one.
-Press **STOP** or punch out of live recording to return the pads to
-their previous use.
+#### Record live
+
+Turn **E** to choose **KEYS** or **MAP**. Hold **RECORD** and press **PLAY**
+to start recording, even with an empty progression. While **REC** is
+visible, the pads play the chosen layout. Play the pads or a routed MIDI
+keyboard. Each chord lands on the current step of the CHORDS loop.
+A later chord on the same step replaces the earlier one.
 
 In **KEYS**, one key records the chord it builds. Hold the first note
 and add notes within 0.3 s on the same step to record a voicing.
-In **MAP**, each move records the whole chord. Following tracks use
-each change as soon as it is saved.
+In **MAP**, each move records the whole chord.
+
+- Press **PLAY** to end recording and keep listening to the loop.
+- Press **RECORD** to switch straight to **GRID** while the loop plays.
+- Press **STOP** to end both recording and playback.
+
+#### Enter chords with STEP or JUMP
+
+1. Choose **KEYS** or **MAP** with E. Press **RECORD + STOP** to enter
+   STEP recording. The first time you see *Step Rec: Standard*. Press
+   **RECORD + STOP** again for *Step Rec: Jump*. You can also keep
+   RECORD held and tap STOP a second time. CHORDS remembers the last
+   selection when you leave STEP recording.
+2. Tap a TRIG or use LEFT and RIGHT to select the starting step. The
+   empty cursor double-blinks with RECORD. A saved chord under the cursor
+   lights green. The other saved chords stay red.
+3. Hold **KEYBOARD** to play the pads. In **KEYS**, releasing the last
+   note saves the chord and advances the cursor. In **MAP**, each move
+   saves a chord. Release KEYBOARD to select steps again. A routed MIDI
+   keyboard can also play chords directly.
+4. **NO** clears the selected change and advances one step. At an empty
+   step it skips forward. **YES** places the current chord. Press
+   **RECORD** to leave STEP recording.
+
+**Standard** advances one step per chord. **Jump** advances by **F (LEN)**,
+from 1 to 128 steps. The default is 4. Both wrap at the pattern length.
+On a 16-step pattern, starting at step 1 with LEN 4 places four chords on
+steps 1, 5, 9 and 13, then returns to step 1. The progression keeps each
+chord until the next change. Recording here leaves the track's LEN and
+trigs untouched.
 
 #### Edit the whole progression
 
@@ -729,11 +770,9 @@ press E. If the KEYS pads are already active, turn E to move straight
 to the map. This is the Tonnetz view of the chord you are editing.
 The heading shows the step, chord name, notes and an asterisk for a draft.
 
-Press **PLAY** with MAP selected to follow the saved progression. This
-works with either step selection or the MAP pads active. The map folds,
-pans or zooms toward the next chord, including the return to step 1.
-Editing briefly brings back your draft. **STOP** restores the selected
-step and draft. Watching the map plays no extra notes.
+Press **PLAY** with MAP selected to loop the saved progression on the
+selected track. The map folds, pans or zooms toward the next chord.
+Press **STOP** to return to the selected step and draft.
 
 For a major or minor triad, the three highlighted notes on the left
 form a triangle. It points up for major and down for minor.
@@ -747,15 +786,14 @@ across the two highlighted notes the chords share. The fold takes about
 a fifth of a second. Press another pad at any point to start the next
 move. **16** jumps straight home.
 
-The full page keeps STEP in the header. On the compact TRIG page the
-step appears beside the track badge. The chord name includes extensions.
+The header shows the step. The chord name includes extensions.
 The map shows the basic triad when there is one. Otherwise it shows all
 twelve note names and highlights the chord tones. While editing with the
-MAP pads, both editors keep the map on the left and the four destinations
+MAP pads, the editor keeps the map on the left and the four destinations
 on the right, even while you hold **FUNC**.
 
-Try this on a fresh 16-step pattern with C major at step 1. In the full
-editor, press **YES** after each chord to save it and return to step
+Try this on a fresh 16-step pattern with C major at step 1.
+Press **YES** after each chord to save it and return to step
 selection. Tap the next step's TRIG, then press **E** to play MAP again.
 
 | Step | Play | Hear |
@@ -765,13 +803,13 @@ selection. Tap the next step's TRIG, then press **E** to play MAP again.
 | 9 | TRIG 14 | F |
 | 13 | TRIG 13 | Fm |
 
-For consecutive steps, press **H (NEXT)** while the MAP pads are active.
-H saves even an unchanged chord. It advances one step, loads the chord
-in effect there and makes it home. It never wraps over
-step 1. If all 16 changes are in use and the write fails, the cursor and
+For consecutive steps outside recording, press **H (NEXT)** while the MAP
+pads are active. H saves even an unchanged chord. It advances one step,
+loads the chord in effect there and makes it home. It stops at the end of
+the pattern. If all 16 changes are in use and the write fails, the cursor and
 draft stay put. **YES** saves without advancing. Moving the cursor with
-the arrows also saves an edit. In the full editor, YES and NO return to
-step selection. NO discards the current draft.
+the arrows also saves an edit. YES and NO return to step selection.
+NO discards the current draft.
 
 | TRIG | Tap from C | Hold FUNC and tap from C |
 | --- | --- | --- |
@@ -795,8 +833,8 @@ to a triad. White indicates chords in the track key, green marks home.
   C to copy or D to paste.
 - Turn **E** to switch between KEYS and MAP. Press E or **KEYBOARD** to
   return to step selection.
-- Press **RECORD + PLAY** to record moves as you play them. Leave live
-  recording before using **H (NEXT)**.
+- Press **RECORD + PLAY** to [record moves live](#record-live). To space
+  them evenly, use [STEP or JUMP](#enter-chords-with-step-or-jump).
 
 Existing patterns retain their written chords and spacing. Older Tonnetz
 LFO settings are ignored during playback. The former MOD destination

@@ -95,7 +95,6 @@ void tk_sequence_set_relay(uint8_t track, bool relay);
 uint8_t tk_sequence_native_pitches(uint32_t pattern, uint8_t track, uint8_t step, bool midi,
                                    uint8_t pitches[4]);
 
-int tk_progression_record_position(uint32_t pattern, uint8_t track, int playing_step, bool sample);
 /* Map a native track step to the pattern's master grid, or -1 if unsupported.
  * A longer position holds the last progression step. */
 int tk_progression_master_step(uint32_t pattern, uint8_t track, uint8_t step);

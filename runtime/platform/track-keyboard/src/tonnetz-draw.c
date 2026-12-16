@@ -1,15 +1,13 @@
 /* A local Tonnetz. Horizontal neighbours are a fifth apart. The upper
  * and lower tips exchange places when the central triad changes quality. */
 #include "progression-draw.h"
-#include "pattern-page.h"
 #include "trig-view.h"
 
 #include "dk_fw_draw.h"
 #include "dk_fw_text.h"
 
-enum { CX = 52, CY = 29, HALF = 12, RISE = 13 };
 /* The wider audition pane leaves the title and ruler in fixed rows. */
-enum { LEFT = 23, RIGHT = 122, BOTTOM = 14, TOP = 43, MID = 73, ROW = 11 };
+enum { LEFT = 23, RIGHT = 122, BOTTOM = 14, TOP = 43, MID = 73, CY = 29, HALF = 12, ROW = 11 };
 
 static void vertex(uint8_t *bitmap, uint8_t *font, int x, int y, unsigned note, bool selected)
 {
@@ -158,16 +156,13 @@ static void pitch_map(uint8_t *bitmap, uint8_t *font, unsigned root, uint16_t pi
 
 void tk_prog_map(const TkProgPage *page, uint8_t *bitmap, uint8_t *font, uint16_t pitches)
 {
-    /* PTN has the full left panel. Keep the same selected nodes, faces and
-     * easing when moving between the small TRIG pane and this larger map. */
-    bool full = page->page == TK_PATTERN_PAGE;
-    int cx = full ? 34 : CX, cy = full ? 22 : CY;
+    /* Keep the editing lattice to the left of the four pad destinations. */
+    const int cx = 34, cy = 22, half = 14, rise = 16;
     bool faces = tk_prog_has_triangle(page);
     if (!faces && !tk_net_triangle(0, &page->chord.voicing).dir) {
-        pitch_map(bitmap, font, page->chord.root, pitches, cx, cy, full ? 7 : 6, full ? 14 : 10);
+        pitch_map(bitmap, font, page->chord.root, pitches, cx, cy, 7, 14);
         return;
     }
-    int half = full ? 14 : HALF, rise = full ? 16 : RISE;
     if (faces && page->fold) {
         static const uint8_t ease[TK_FOLD_FRAMES] = {0, 1, 3, 6, 10, 13, 15, 16};
         int t = ease[page->fold - 1];
@@ -190,7 +185,7 @@ void tk_prog_map(const TkProgPage *page, uint8_t *bitmap, uint8_t *font, uint16_
          * the lattice outside it. End them at the inverted note boxes. */
         for (int d = 4; d <= rise - 4; ++d) {
             int y = cy + dir * d;
-            int dx = full ? (d * 14 + 8) / 16 : d;
+            int dx = (d * half + rise / 2) / rise;
             int inner = x - side * dx;
             dk_fw_draw_fill_rect(bitmap, inner, y, inner + side, y, 1);
             dk_fw_draw_fill_rect(bitmap, inner, cy - dir * d, inner, cy - dir * d, 1);

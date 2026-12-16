@@ -7,6 +7,7 @@
  * The Track FX key's view is not an FxPageView: it is a plain ParameterPageView (pages 12 and 36: the Track FX page and its
  * extension page). Its draw, key, turn and encoder slots are this module's too (fxv_param_*) and go to the adapters of that view:
  * core/rattle's (RAT on cell H of the extension page and the RATTLE detail view). */
+#include <stdbool.h>
 #include <stdint.h>
 #include <dk/fxview.h>
 #include "dk_fw_draw.h"
@@ -34,6 +35,7 @@ void fxv_view_draw(uint8_t *, uint8_t *);
 void fxv_param_draw(uint8_t *, uint8_t *);
 extern int phrase_dispatch_trig(uint8_t *) OPTIONAL;
 extern int relay_trig(uint8_t *) OPTIONAL;
+extern bool tk_prog_transport_key(uint32_t, uint32_t) OPTIONAL;
 extern int tk_picker_key(uint32_t, uint32_t) OPTIONAL;
 extern int tk_picker_led(uint32_t) OPTIONAL;
 extern int phrase_led_claim(uint32_t) OPTIONAL;
@@ -43,6 +45,26 @@ extern void rtm_help_draw(uint8_t *, uint8_t *) OPTIONAL;
 extern void ip_help_draw(uint8_t *, uint8_t *) OPTIONAL;
 extern void rattle_help_draw(uint8_t *, uint8_t *) OPTIONAL;
 
+/* Pair a release with the owner of the press, even when the editor opens
+ * or closes while the key is down. The stock walker keeps release callbacks. */
+static bool transport_key(uint32_t key, uint32_t flags)
+{
+    static uint8_t held;
+    uint8_t bit = (uint8_t)(1u << (key - 19u));
+    uint32_t edge = fxv_key_flags(flags);
+    if (held & bit) {
+        if (edge == FXV_RELEASE) {
+            held &= (uint8_t)~bit;
+            tk_prog_transport_key(key, flags);
+        }
+        return true;
+    }
+    if (edge != FXV_PRESS || !tk_prog_transport_key(key, flags))
+        return false;
+    held |= bit;
+    return true;
+}
+
 /* TRIG keys reach the stock sequencer before they reach the FX view; the track keyboard also takes KEYBOARD (18) in its chord editor. Called by fxv_walk_hook (walk.s) for every key event the key walker
  * gets (cf.page.hook.phrase_key_walk): 1 consumes the event (the walker returns true at once), 0 lets the walker go on. */
 uint32_t fxv_key_filter(uint8_t *manager, uint8_t *event)
@@ -50,6 +72,10 @@ uint32_t fxv_key_filter(uint8_t *manager, uint8_t *event)
     (void)manager;
     uint32_t key = *(uint32_t *)(event + 12);
     const uint32_t flags = *(uint32_t *)(event + 16);
+    /* CHORDS owns local transport before the stock grid and transport views.
+     * Its STOP must also leave a pending RELAY write alone. */
+    if (key >= 19 && key <= 21 && tk_prog_transport_key && transport_key(key, flags))
+        return 1;
     if (key == 21 && rtm_stop_key)
         rtm_stop_key(flags);
     if (((key >= 25 && key < 41) || key == 22 || key == 18) && tk_picker_key &&
@@ -64,8 +90,9 @@ uint32_t fxv_key_filter(uint8_t *manager, uint8_t *event)
 
 void fxv_panel_led(uint8_t *manager, uint32_t logical, uint32_t layer, uint32_t value)
 {
-    /* KEYBOARD (2) belongs to the Split editor too. Phrase only uses TRIG and PAGE. */
-    if (logical == 2 || (logical >= 26 && logical < 50)) {
+    /* KEYBOARD (2) belongs to Split, RECORD through STOP (10–12) to CHORDS.
+     * Phrase only uses TRIG and PAGE. */
+    if (logical == 2 || (logical >= 10 && logical <= 12) || (logical >= 26 && logical < 50)) {
         int claim = tk_picker_led ? tk_picker_led(logical) : -1;
         if (claim < 0 && logical >= 26 && phrase_led_claim)
             claim = phrase_led_claim(logical);

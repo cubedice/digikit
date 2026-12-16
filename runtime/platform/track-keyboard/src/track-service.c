@@ -77,8 +77,10 @@ static struct {
     uint32_t ticks;
     TkPatternChord draft;
     uint8_t track, pitch, step, length; /* Zero length when inactive. */
+    bool loop;
 } listen;
 static void listen_tick(TkTrack *t, uint32_t elapsed_us);
+static void listen_restore(void);
 enum { PREVIEW_CHANNEL = 15 }; /* Ordinary panel presses use channel zero. */
 
 static const TkPatternChord *current_chord(uint8_t step)
@@ -2180,9 +2182,16 @@ TkRecipe tk_trig_progression_recipe(uint8_t position, uint8_t voicing, uint8_t *
 bool tk_trig_progression_write(uint8_t step, uint8_t root, const TkChordMemory *voicing)
 {
     TkPattern *p = edit_for_write();
+    const TkPatternChord *current =
+        p && !voicing && listen.length && listen.loop ? tk_pattern_chord_at(p, listen.step) : NULL;
+    bool erase_current = current && current->step == step;
     if (!p || !tk_pattern_set_chord(p, step, root, voicing))
         return false;
     progression_changed();
+    /* Strikes audition their own voicing. Erasing the change under the
+     * playhead restores the previous chord or the opening rest. */
+    if (erase_current)
+        listen_restore();
     return true;
 }
 
@@ -2229,16 +2238,6 @@ static uint8_t progression_clip_count;
 
 int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount)
 {
-    if (edit == TK_PROG_RECORD_POSITION) {
-        if (step >= TK_TRACKS || !editing)
-            return -1;
-        int position = playing && plays_edit() ? (int)progression_step : -1;
-#ifdef __m68k__
-        return tk_progression_record_position(editing_address, step, position, amount != 0);
-#else
-        return tk_capture_midi_mode() == TK_CAPTURE_LIVE ? position : -1;
-#endif
-    }
     if (edit == TK_PROG_PLAY_SPAN) {
         const TkPatternChord *chord = playing ? current_chord(TK_STEPS) : NULL;
         if (!chord || !tempo)
@@ -2921,17 +2920,24 @@ static const TkPatternChord *listen_change(uint8_t first)
     return chord && chord->step >= first ? chord : NULL;
 }
 
-static bool listen_sound(TkTrack *t, const TkPatternChord *chord)
+static bool listen_sound(uint8_t pitch, const TkPatternChord *chord)
 {
     if (!chord)
         return true;
-    if (!sound_chord(listen.track, listen.pitch, chord)) {
+    if (!sound_chord(listen.track, pitch, chord)) {
         tk_notes_stop_audition();
         return false;
     }
+    TkTrack *t = &tracks[listen.track];
     if (t->sequence.params.arp)
         tk_tick(&t->sequence, 0, tempo);
     return true;
+}
+
+static void listen_restore(void)
+{
+    release_audition();
+    listen_sound(listen.pitch, listen_change(0));
 }
 
 static void listen_tick(TkTrack *t, uint32_t elapsed_us)
@@ -2943,27 +2949,36 @@ static void listen_tick(TkTrack *t, uint32_t elapsed_us)
         uint8_t first = listen.step + 1u;
         do {
             if (++listen.step == listen.length) {
-                tk_notes_stop_audition();
-                break;
+                if (!listen.loop) {
+                    tk_notes_stop_audition();
+                    break;
+                }
+                first = listen.step = 0;
             }
             listen.next += listen.ticks;
         } while (t->live.clock >= listen.next);
-        if (listen.length && (change = listen_change(first)))
-            release_audition();
+        if (listen.length) {
+            change = listen_change(first);
+            if (change || !first) /* A leading rest must silence the previous pass. */
+                release_audition();
+        }
     }
     tk_tick(&t->sequence, elapsed_us, tempo);
     if (change)
-        listen_sound(t, change);
+        listen_sound(listen.pitch, change);
 }
 
 bool tk_trig_progression_audition(uint8_t track, uint8_t pitch, const TkPatternChord *chord)
 {
     if (!(track & TK_AUDITION_SEQUENCE)) {
+        if (listen.length && listen.loop && track == listen.track)
+            return chord && listen_sound(pitch, chord);
         if (listen.length)
             tk_notes_stop_audition();
         return chord && sound_chord(track, pitch, chord);
     }
-    track &= ~TK_AUDITION_SEQUENCE;
+    bool loop = (track & TK_AUDITION_LOOP) != 0;
+    track &= ~(TK_AUDITION_SEQUENCE | TK_AUDITION_LOOP);
     if (playing || !tk_trig_ready(track) || !available(track) || tracks[track].live.key_count ||
         tracks[track].sequence_pattern)
         return false;
@@ -2974,17 +2989,18 @@ bool tk_trig_progression_audition(uint8_t track, uint8_t pitch, const TkPatternC
 #endif
     if (!ticks || length <= 0 || length > TK_STEPS)
         return false;
-    if (chord && (chord->step >= length || !chord->voicing.count))
+    if (loop || (chord && (chord->step >= length || !chord->voicing.count)))
         chord = NULL;
-    if (!chord && !tk_pattern_chord_at(editing, (uint8_t)(length - 1)))
+    if (!loop && !chord && !tk_pattern_chord_at(editing, (uint8_t)(length - 1)))
         return false;
     tk_notes_stop_audition();
     listen.track = track;
     listen.pitch = pitch;
+    listen.loop = loop;
     listen.length = (uint8_t)length;
     listen.step = 0;
     listen.draft = chord ? *chord : (TkPatternChord){0};
     listen.ticks = ticks;
     listen.next = tracks[track].live.clock + ticks;
-    return listen_sound(&tracks[track], listen_change(0));
+    return listen_sound(listen.pitch, listen_change(0));
 }

@@ -235,10 +235,11 @@ bool tk_trig_progression_read(uint8_t step, bool exact, uint8_t *root, TkChordMe
 TkRecipe tk_trig_progression_recipe(uint8_t position, uint8_t voicing, uint8_t *pitch);
 bool tk_trig_progression_write(uint8_t step, uint8_t root, const TkChordMemory *voicing);
 bool tk_trig_progression_memory(uint8_t track, uint8_t slot, TkChordMemory *out);
-/* Sound one chord at pitch, ignoring step. OR TK_AUDITION_SEQUENCE into track
- * for a stopped, one-pass preview with an optional draft at chord->step.
- * Older services reject the flagged track as out of range. */
-enum { TK_AUDITION_SEQUENCE = 0x80 };
+/* OR TK_AUDITION_SEQUENCE into track for a stopped, one-pass preview with an
+ * optional draft at chord->step. Add TK_AUDITION_LOOP to repeat saved changes
+ * only, even on an empty pattern. An unflagged call sounds one chord at pitch
+ * without moving the loop on that track. */
+enum { TK_AUDITION_SEQUENCE = 0x80, TK_AUDITION_LOOP = 0x40 };
 bool tk_trig_progression_audition(uint8_t track, uint8_t pitch, const TkPatternChord *chord);
 /* Kept for firmware images using the original service vector. */
 bool tk_trig_progression_fill(uint8_t track, uint8_t every);
@@ -256,11 +257,7 @@ enum TkProgressionEdit {
     /* High half: step duration in ms. Low bytes: exclusive end and start
      * of the playing chord, or -1 if there is no chord to follow. */
     TK_PROG_PLAY_SPAN,
-    /* Pass the audition track in step. Read the live master step, -1 for ordinary
-     * editing or TK_PROG_GRID_RECORDING. Nonzero amount samples native note timing. */
-    TK_PROG_RECORD_POSITION,
 };
-enum { TK_PROG_GRID_RECORDING = -2 };
 int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount);
 /* The KEY of the track's chord builder, zero when off. */
 uint8_t tk_trig_progression_key(uint8_t track);

@@ -57,7 +57,6 @@ enum {
     PATTERN_SLOT = 0x1db88,
     RECORD_HELD_STEPS = 0x258,
     RECORD_ACTIVE = 0x269,
-    RECORD_GRID = 0x270,
     RECORD_LIVE = 0x271,
     RECORD_STEP = 0x272,
     RECORD_STEP_CURSOR = 0x274,
@@ -594,45 +593,6 @@ unsigned tk_progression_length(uint32_t pattern)
         return TK_STEPS;
     int length = signed16((const uint8_t *)(uintptr_t)pattern + PATTERN_LENGTH);
     return length > 0 && length < TK_STEPS ? (unsigned)length : TK_STEPS;
-}
-
-/* The shared progression follows the native recorder without writing note trigs.
- * Only a strike needs the firmware placement call. Polls just read the mode. */
-int tk_progression_record_position(uint32_t pattern, uint8_t track, int playing_step, bool sample)
-{
-    uintptr_t ui = read32(tk_seq_record_ui_lit);
-    if (track >= TK_TRACKS || !editor_ram(ui, RECORD_STEP + 1))
-        return -1;
-    const volatile uint8_t *state = (const volatile uint8_t *)ui;
-    /* DTII 1.17 0x4005ac1e tests both flags. The enable byte alone stays
-     * set after the user leaves GRID and must never authorize erasure. */
-    bool active = state[RECORD_ACTIVE] != 0;
-    if (active && state[RECORD_STEP])
-        return -1;
-    if (!state[RECORD_LIVE] || !pp_transport_running())
-        return active && state[RECORD_GRID] ? TK_PROG_GRID_RECORDING : -1;
-    if (playing_step < 0)
-        return -1;
-    if (!sample)
-        return playing_step;
-
-    /* A shorter track can loop within a bar. Its cursor, a step map or a
-     * Euclidean hit number would put a change in the wrong part of the pattern. */
-    if (!editor_ram(pattern, PATTERN_SLOT + 4))
-        return -1;
-    const uint8_t *base = (const uint8_t *)(uintptr_t)pattern;
-    unsigned master, local;
-    if (!progression_step_pulses(base, track, &master, &local))
-        return playing_step;
-    if (base[PATTERN_MODE] == 1 && signed16(base + track * TRACK_BYTES + TRACK_LENGTH) * local !=
-                                       signed16(base + PATTERN_LENGTH) * master)
-        return playing_step;
-    TkCaptureGrid grid;
-    if (!tk_capture_grid_position(pattern, track, &grid))
-        return playing_step;
-    int position = tk_progression_master_step(pattern, track, grid.step);
-    return position >= 0 && (unsigned)position < tk_progression_length(pattern) ? position
-                                                                                : playing_step;
 }
 
 static bool decode(TkSequenceHit *hit, const uint8_t *table, const uint8_t *track, int head,
