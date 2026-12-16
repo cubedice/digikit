@@ -513,6 +513,7 @@ static void poll(void)
     if (work_notice != TK_WORK_NONE) {
         const char *notice = work_notice == TK_WORK_PASTE_FULL     ? "CHORD STEPS FULL"
                              : work_notice == TK_WORK_PASTE_MEMORY ? "CHORD MEMORY FULL"
+                             : work_notice == TK_WORK_READ_ONLY    ? "KEYS READ ONLY"
                                                                    : "CHORD SAVE BLOCKED";
         dk_ui_toast(dk_ui_core_handle(), notice);
     }

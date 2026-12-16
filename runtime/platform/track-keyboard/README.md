@@ -873,6 +873,17 @@ uses the v4 record tail and data space in unused native lock records. The
 native writer refuses a save if the extension cannot fit alongside the
 current native lock count or if another format owns the record tail.
 
+**KEYS READ ONLY** means the firmware could not decode this pattern’s
+keyboard settings. This can happen after loading a project from a newer
+build. The pattern plays with keyboard defaults. Saving keeps the original
+keyboard data, including when copying or undoing a whole pattern. Load it
+with the matching build to edit it. Clearing or replacing the whole pattern
+also removes the protected settings.
+
+**CHORD SAVE BLOCKED** means the keyboard data could not be kept safely
+or no longer fits beside the pattern’s locks. Keep the original project
+and reload it with a compatible build. The firmware refuses the write.
+
 While switching patterns, the scheduler prepares compatible destination tracks
 before the first note is due. It uses that pattern's step settings and notes,
 including for early steps with negative microtiming. Held keyboard input

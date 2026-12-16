@@ -23,7 +23,19 @@ enum {
     WORK_LOOK_BLOCKS = 375u,
 };
 
+/* An unreadable TKPT is immutable, including across whole-pattern copy and undo.
+ * A non-null record of size zero means we couldn't keep the bytes. Never save
+ * defaults in its place. Only failed loads need this extra allocation. */
+typedef struct Preserved {
+    struct Preserved *next;
+    uint16_t refs, size;
+    uint8_t data[];
+} Preserved;
+static Preserved unavailable;
+static Preserved *volatile retired;
+
 typedef struct {
+    Preserved *preserved;
     uint32_t address, age, seal, bytes;
     TkPattern *pattern;
 } Temporary;
@@ -35,6 +47,7 @@ extern void tk_fw_free(void *memory);
 extern uintptr_t tk_fw_project(void);
 
 typedef struct {
+    Preserved *preserved;
     uint32_t generation, next_attempt;
     bool pending, attempted, warned;
 } PatternEdit;
@@ -51,7 +64,7 @@ static PatternEdit edits[PATTERNS];
 static uint16_t pending_count;
 static uint8_t work_cursor;
 static uint32_t work_checked, work_selected;
-static volatile enum TkWorkNotice paste_failure;
+static volatile enum TkWorkNotice pending_notice;
 
 static Temporary temporary[TEMPORARIES];
 static uint8_t *record_bytes;
@@ -72,6 +85,33 @@ static int slot(uint32_t address)
     if (offset >= PATTERNS * PATTERN_BYTES || offset % PATTERN_BYTES)
         return -1;
     return (int)(offset / PATTERN_BYTES);
+}
+
+/* Call with interrupts masked. A copy hook may run where freeing isn't safe.
+ * The UI poll reclaims released records outside the critical section. */
+static void retain(Preserved **owner, Preserved *value)
+{
+    Preserved *prev = *owner;
+    if (prev == value)
+        return;
+    if (value && value != &unavailable)
+        ++value->refs;
+    *owner = value;
+    if (prev && prev != &unavailable && !--prev->refs) {
+        prev->next = retired;
+        retired = prev;
+    }
+}
+
+static void reclaim(void)
+{
+    uint32_t sr = dkrt_irq_mask();
+    Preserved *p = (sr & 0x0700u) ? NULL : retired;
+    if (p)
+        retired = p->next;
+    dkrt_irq_restore(sr);
+    if (p)
+        tk_fw_free(p);
 }
 
 static uint32_t seal(uint32_t address, uint32_t bytes)
@@ -104,15 +144,22 @@ static size_t extra_entries(uint32_t address, unsigned writer, const uint8_t **b
 }
 
 /* The keyboard's record and the entries after it; the keyboard's alone when both do not fit. */
-static bool write_record(uint8_t *record, const uint8_t *data, size_t size, const uint8_t *extra,
-                         size_t extra_size)
+static bool write_record(uint8_t *record, const Preserved *saved, const uint8_t *data, size_t size,
+                         const uint8_t *extra, size_t extra_size)
 {
+    if (saved) {
+        if (!saved->size)
+            return false;
+        data = saved->data;
+        size = saved->size;
+    }
     if (tk_record_write_parts(record, data, size, extra, extra_size)) {
         if (extra_size)
             ++tk_entry_info[0];
         return true;
     }
-    if (!extra_size || !tk_record_write_parts(record, data, size, NULL, 0))
+    /* A downgrade must never displace current FX data for unreadable keys. */
+    if (saved || !extra_size || !tk_record_write_parts(record, data, size, NULL, 0))
         return false;
     ++tk_entry_info[1];
     return true;
@@ -132,13 +179,24 @@ static Temporary *find_temporary(uint32_t address)
     return NULL;
 }
 
+static Preserved *preserved_at(uint32_t address, uint32_t bytes)
+{
+    int index = bytes == PATTERN_BYTES ? slot(address) : -1;
+    if (index >= 0)
+        return edits[index].preserved;
+    Temporary *t = find_temporary(address);
+    return t && t->bytes == bytes && t->preserved && t->seal == seal(address, bytes) ? t->preserved
+                                                                                     : NULL;
+}
+
 static TkPattern *lookup(uint32_t address, uint32_t bytes)
 {
     int index = bytes == PATTERN_BYTES ? slot(address) : -1;
     if (index >= 0)
-        return pattern_slots[index];
+        return edits[index].preserved ? NULL : pattern_slots[index];
     Temporary *t = find_temporary(address);
-    return t && t->bytes == bytes && t->seal == seal(address, bytes) ? t->pattern : NULL;
+    return t && !t->preserved && t->bytes == bytes && t->seal == seal(address, bytes) ? t->pattern
+                                                                                      : NULL;
 }
 
 static void *allocate(uint32_t size)
@@ -153,9 +211,8 @@ static void *allocate(uint32_t size)
     return p;
 }
 
-TkPattern *tk_pattern_fw_get(uint32_t address)
+static TkPattern *storage(int index)
 {
-    int index = slot(address);
     if (index < 0)
         return NULL;
     if (pattern_slots[index])
@@ -176,10 +233,20 @@ TkPattern *tk_pattern_fw_get(uint32_t address)
     return result;
 }
 
+TkPattern *tk_pattern_fw_get(uint32_t address)
+{
+    int index = slot(address);
+    if (index >= 0 && edits[index].preserved) {
+        pending_notice = TK_WORK_READ_ONLY;
+        return NULL;
+    }
+    return storage(index);
+}
+
 const TkPattern *tk_pattern_fw_existing(uint32_t address)
 {
     int index = slot(address);
-    return index < 0 ? NULL : pattern_slots[index];
+    return index < 0 || edits[index].preserved ? NULL : pattern_slots[index];
 }
 
 /* A fall-through snapshot lets unedited patterns share defaults, including
@@ -189,7 +256,7 @@ const TkPattern *tk_pattern_fw_read(uint32_t address)
     int index = slot(address);
     if (index < 0)
         return NULL;
-    if (pattern_slots[index])
+    if (pattern_slots[index] && !edits[index].preserved)
         return pattern_slots[index];
     if (!pristine) {
         TkPattern *p = allocate(sizeof *p);
@@ -271,30 +338,63 @@ bool tk_pattern_fw_note_step(uint32_t address, uint8_t track, uint8_t step)
     return (note & 0x80u) != 0;
 }
 
+/* A cleared entry may have a more recent timestamp than a live clipboard. */
+static Temporary *temporary_slot(uint32_t address)
+{
+    Temporary *match = find_temporary(address);
+    if (match)
+        return match;
+    Temporary *oldest = &temporary[0];
+    for (unsigned i = 0; i < TEMPORARIES; ++i) {
+        Temporary *t = &temporary[i];
+        if (!t->address)
+            return t;
+        if (age - t->age > age - oldest->age)
+            oldest = t;
+    }
+    return oldest;
+}
+
+static void bind_temporary(Temporary *t, uint32_t address, uint32_t bytes, Preserved *saved)
+{
+    retain(&t->preserved, saved);
+    t->address = address;
+    t->age = ++age;
+    t->seal = seal(address, bytes);
+    t->bytes = bytes;
+}
+
 static TkPattern *destination(uint32_t address, uint32_t bytes)
 {
     if (bytes == PATTERN_BYTES && slot(address) >= 0)
         return tk_pattern_fw_get(address);
     if (!temporary_address(address, bytes))
         return NULL;
-    Temporary *t = find_temporary(address);
-    if (!t) {
-        t = &temporary[0];
-        for (unsigned i = 1; i < TEMPORARIES; ++i)
-            if (age - temporary[i].age >= age - t->age || !temporary[i].address)
-                t = &temporary[i];
-    }
+    Temporary *t = temporary_slot(address);
     if (!t->pattern)
         t->pattern = allocate(sizeof *t->pattern);
     if (!t->pattern)
         return NULL;
     if (bytes == TRACK_BYTES && (t->address != address || t->bytes != bytes))
         tk_pattern_init(t->pattern);
-    t->address = address;
-    t->age = ++age;
-    t->seal = seal(address, bytes);
-    t->bytes = bytes;
+    uint32_t sr = dkrt_irq_mask();
+    bind_temporary(t, address, bytes, NULL);
+    dkrt_irq_restore(sr);
     return t->pattern;
+}
+
+/* Publish a load, a clear or a copy under the same mask as the pattern bytes.
+ * A load supersedes queued working-copy writes. A local edit queues a new one. */
+static void replace_pattern(int index, Preserved *saved, bool changed)
+{
+    retain(&edits[index].preserved, saved);
+    ++revision;
+    if (changed)
+        mark_dirty(index);
+    else {
+        ++edits[index].generation;
+        mark_clean(index);
+    }
 }
 
 static void reset(uint32_t address, bool changed)
@@ -302,22 +402,34 @@ static void reset(uint32_t address, bool changed)
     uint32_t sr = dkrt_irq_mask();
     int index = slot(address);
     if (index >= 0) {
-        if (pattern_slots[index]) {
-            tk_pattern_init(pattern_slots[index]);
-            ++revision;
-            if (changed)
-                mark_dirty(index);
-            else
-                ++edits[index].generation;
+        if (pattern_slots[index] || edits[index].preserved || edits[index].pending) {
+            if (pattern_slots[index])
+                tk_pattern_init(pattern_slots[index]);
+            replace_pattern(index, NULL, changed);
         }
-        if (!changed)
-            mark_clean(index);
     } else {
         Temporary *t = find_temporary(address);
-        if (t)
+        if (t) {
+            retain(&t->preserved, NULL);
             t->address = 0;
+        }
     }
     dkrt_irq_restore(sr);
+}
+
+/* Keep existing slot allocations stable for readers until the next runtime poll. */
+static bool protect(uint32_t address, Preserved *saved, bool changed)
+{
+    int index = slot(address);
+    if (index >= 0) {
+        if (pattern_slots[index])
+            tk_pattern_init(pattern_slots[index]);
+        replace_pattern(index, saved, changed);
+    } else if (temporary_address(address, PATTERN_BYTES))
+        bind_temporary(temporary_slot(address), address, PATTERN_BYTES, saved);
+    else
+        return false;
+    return true;
 }
 
 void tk_pattern_fw_reset(uint32_t address)
@@ -377,15 +489,21 @@ bool tk_pattern_fw_paste_allowed(uint32_t to, uint32_t from)
     if (!target_base)
         return true;
     uint32_t source_base = tk_pattern_fw_track_base(from, &source_track);
+    if (preserved_at(target_base, PATTERN_BYTES) ||
+        (source_base ? preserved_at(source_base, PATTERN_BYTES)
+                     : preserved_at(from, TRACK_BYTES))) {
+        pending_notice = TK_WORK_READ_ONLY;
+        return false;
+    }
     const TkPattern *src =
         source_base ? lookup(source_base, PATTERN_BYTES) : lookup(from, TRACK_BYTES);
     if (!tk_pattern_has_track(src, source_track))
         return true;
     const TkPattern *dst = lookup(target_base, PATTERN_BYTES);
     if (!tk_pattern_can_copy_track(dst, target_track, src, source_track))
-        paste_failure = TK_WORK_PASTE_FULL;
+        pending_notice = TK_WORK_PASTE_FULL;
     else if (!dst && !tk_pattern_fw_get(target_base))
-        paste_failure = TK_WORK_PASTE_MEMORY;
+        pending_notice = TK_WORK_PASTE_MEMORY;
     else
         return true;
     ++tk_storage_info[3];
@@ -399,15 +517,24 @@ static void track_copied(uint32_t to, uint32_t from)
     uint32_t target_base = tk_pattern_fw_track_base(to, &target_track);
     if (!source_base && !target_base)
         return;
+    /* A single track cannot be extracted from an unknown record. Remember
+     * the refusal on the native clipboard so paste cannot clear a good track. */
+    if (source_base ? preserved_at(source_base, PATTERN_BYTES) : preserved_at(from, TRACK_BYTES)) {
+        if (!target_base && temporary_address(to, TRACK_BYTES)) {
+            uint32_t sr = dkrt_irq_mask();
+            bind_temporary(temporary_slot(to), to, TRACK_BYTES, &unavailable);
+            dkrt_irq_restore(sr);
+        }
+        pending_notice = TK_WORK_READ_ONLY;
+        return;
+    }
     const TkPattern *src =
         source_base ? lookup(source_base, PATTERN_BYTES) : lookup(from, TRACK_BYTES);
     if (!tk_pattern_has_track(src, source_track)) {
         if (target_base) {
             tk_pattern_fw_track_clear(target_track, to);
         } else {
-            Temporary *t = find_temporary(to);
-            if (t)
-                t->address = 0;
+            reset(to, false);
         }
         return;
     }
@@ -447,20 +574,28 @@ void tk_pattern_copied(uint32_t to, uint32_t from, uint32_t bytes)
     }
     if (bytes != PATTERN_BYTES)
         return;
+    int index = slot(to);
+    uint32_t sr = dkrt_irq_mask();
+    Preserved *saved = preserved_at(from, PATTERN_BYTES);
+    if (saved) {
+        if (protect(to, saved, true))
+            ++tk_storage_info[2];
+        dkrt_irq_restore(sr);
+        return;
+    }
+    dkrt_irq_restore(sr);
     TkPattern *src = lookup(from, PATTERN_BYTES);
     if (!src || tk_pattern_encoded_size(src) == TK_PATTERN_HEADER) {
         tk_pattern_fw_reset(to);
         return;
     }
-    TkPattern *dst = destination(to, PATTERN_BYTES);
+    TkPattern *dst = index >= 0 ? storage(index) : destination(to, PATTERN_BYTES);
     if (!dst || dst == src)
         return;
-    uint32_t sr = dkrt_irq_mask();
+    sr = dkrt_irq_mask();
     *dst = *src;
-    if (slot(to) >= 0) {
-        mark_dirty(slot(to));
-        ++revision;
-    }
+    if (index >= 0)
+        replace_pattern(index, NULL, true);
     ++tk_storage_info[2];
     dkrt_irq_restore(sr);
 }
@@ -493,20 +628,23 @@ uint32_t tk_pattern_fw_save(uint8_t *record, uint32_t address, uint32_t result)
 {
     if (!(result & 0xffu))
         return result;
-    const TkPattern *p = lookup(address, PATTERN_BYTES);
-    if (p && !ensure_record())
+    if (lookup(address, PATTERN_BYTES) && !ensure_record())
         return 0;
     const uint8_t *extra;
     size_t extra_size = extra_entries(address, EXTRA_SAVE, &extra);
     uint32_t sr = dkrt_irq_mask();
-    size_t size = p ? tk_pattern_encode_into(p, record_bytes, TK_PATTERN_BYTES) : 0;
+    const TkPattern *p = lookup(address, PATTERN_BYTES);
+    const Preserved *saved = preserved_at(address, PATTERN_BYTES);
+    size_t size = p && record_bytes ? tk_pattern_encode_into(p, record_bytes, TK_PATTERN_BYTES) : 0;
     bool valid = !p || size;
     if (size == TK_PATTERN_HEADER)
         size = 0;
-    valid = valid && write_record(record, record_bytes, size, extra, extra_size);
-    if (!valid)
+    valid = valid && write_record(record, saved, record_bytes, size, extra, extra_size);
+    if (!valid) {
         ++tk_storage_info[3];
-    else if (size)
+        if (saved)
+            pending_notice = TK_WORK_SAVE_BLOCKED;
+    } else if (size || saved)
         ++tk_storage_info[1];
     dkrt_irq_restore(sr);
     return valid ? result : 0;
@@ -519,21 +657,15 @@ uint32_t tk_pattern_fw_save(uint8_t *record, uint32_t address, uint32_t result)
  * hook, which writes the same settings). */
 enum WorkResult { WORK_RETRY, WORK_WRITTEN, WORK_BLOCKED };
 
-static enum WorkResult work_write(uint32_t address, unsigned index, uint32_t generation)
+static enum WorkResult write_work_record(uint8_t *record, uint32_t address, unsigned index,
+                                         uint32_t generation)
 {
-    uint32_t at = (uint32_t)WORK_ARENA + (uint32_t)WORK_RECORDS +
-                  (uint32_t)index * (uint32_t)WORK_RECORD_BYTES;
-    if (at + (uint32_t)WORK_RECORD_BYTES > (uint32_t)WORK_ARENA + (uint32_t)WORK_ARENA_BYTES ||
-        *(const volatile uint32_t *)(uintptr_t)at != WORK_RECORD_VERSION) {
-        ++tk_work_info[1];
-        return WORK_RETRY;
-    }
-    if (!work_bytes) {
+    const TkPattern *p = lookup(address, PATTERN_BYTES);
+    if (p && !work_bytes) {
         work_bytes = allocate(TK_PATTERN_BYTES);
         if (!work_bytes)
             return WORK_RETRY;
     }
-    const TkPattern *p = lookup(address, PATTERN_BYTES);
     size_t size = p ? tk_pattern_encode_into(p, work_bytes, TK_PATTERN_BYTES) : 0;
     bool valid = !p || size;
     if (size == TK_PATTERN_HEADER)
@@ -546,19 +678,33 @@ static enum WorkResult work_write(uint32_t address, unsigned index, uint32_t gen
             dkrt_irq_restore(sr);
             return WORK_RETRY;
         }
-        valid = write_record((uint8_t *)(uintptr_t)at, work_bytes, size, extra, extra_size);
+        valid = write_record(record, edits[index].preserved, work_bytes, size, extra, extra_size);
         dkrt_irq_restore(sr);
     }
     ++tk_work_info[valid ? 0 : 2];
     return valid ? WORK_WRITTEN : WORK_BLOCKED;
 }
 
+static enum WorkResult work_write(uint32_t address, unsigned index, uint32_t generation)
+{
+    uint32_t at = (uint32_t)WORK_ARENA + (uint32_t)WORK_RECORDS +
+                  (uint32_t)index * (uint32_t)WORK_RECORD_BYTES;
+    if (at + (uint32_t)WORK_RECORD_BYTES > (uint32_t)WORK_ARENA + (uint32_t)WORK_ARENA_BYTES ||
+        *(const volatile uint32_t *)(uintptr_t)at != WORK_RECORD_VERSION) {
+        ++tk_work_info[1];
+        return WORK_RETRY;
+    }
+    return write_work_record((uint8_t *)(uintptr_t)at, address, index, generation);
+}
+
 enum TkWorkNotice tk_pattern_fw_work_poll(uint32_t selected, uint32_t now)
 {
-    if (paste_failure) {
+    if (retired)
+        reclaim();
+    if (pending_notice) {
         uint32_t sr = dkrt_irq_mask();
-        enum TkWorkNotice failure = paste_failure;
-        paste_failure = TK_WORK_NONE;
+        enum TkWorkNotice failure = pending_notice;
+        pending_notice = TK_WORK_NONE;
         dkrt_irq_restore(sr);
         return failure;
     }
@@ -631,29 +777,55 @@ static void record_loaded(uint32_t address)
 {
     ++tk_storage_info[0];
     int index = slot(address);
-    if (index >= 0) {
-        ++edits[index].generation;
-        mark_clean(index);
-        ++revision;
-    }
+    if (index >= 0)
+        replace_pattern(index, NULL, false);
 }
 
+/* A native load already succeeded. A nonempty extension must either decode,
+ * survive byte for byte, or prevent the next save. A missing extension is
+ * different: RATTLE-only patterns do not need a keyboard slot or scratch. */
 static void load_in_place(uint32_t address, const uint8_t *record)
 {
-    if (!tk_bytes_equal(record + TK_NATIVE_TAIL_OFFSET, "TKR1", 4) || !ensure_record()) {
+    const uint8_t *tail = record + TK_NATIVE_TAIL_OFFSET;
+    size_t size = (size_t)tail[4] << 8 | tail[5];
+    if (!size || !tk_bytes_equal(tail, "TKR1", 4)) {
         reset(address, false);
         return;
     }
-    TkPattern *p = destination(address, PATTERN_BYTES);
-    if (!p)
-        return;
+    int index = slot(address);
+    bool bounded = size >= TK_PATTERN_HEADER && size <= TK_PATTERN_BYTES;
+    if (bounded && ensure_record()) {
+        TkPattern *p = index >= 0 ? storage(index) : destination(address, PATTERN_BYTES);
+        if (p) {
+            uint32_t sr = dkrt_irq_mask();
+            bool valid = tk_record_read(record, record_bytes, size) == size &&
+                         tk_pattern_decode(p, record_bytes, size);
+            if (valid)
+                record_loaded(address);
+            dkrt_irq_restore(sr);
+            if (valid)
+                return;
+        }
+    }
+
+    /* Do not hold the shared scratch buffer across an allocation. Snapshot
+     * again from the native stream, including any skipped lock payloads. */
+    Preserved *copy = bounded ? allocate(sizeof *copy + size) : NULL;
     uint32_t sr = dkrt_irq_mask();
-    size_t size = tk_record_read(record, record_bytes, TK_PATTERN_BYTES);
-    if (size && tk_pattern_decode(p, record_bytes, size))
-        record_loaded(address);
-    else
-        reset(address, false);
+    Preserved *saved = &unavailable;
+    if (copy && tk_record_read(record, copy->data, size) == size) {
+        copy->size = (uint16_t)size;
+        copy->refs = 0;
+        saved = copy;
+    }
+    if (protect(address, saved, false)) {
+        pending_notice = saved->size ? TK_WORK_READ_ONLY : TK_WORK_SAVE_BLOCKED;
+        if (saved == copy)
+            copy = NULL;
+    }
     dkrt_irq_restore(sr);
+    if (copy)
+        tk_fw_free(copy);
 }
 
 void tk_pattern_fw_load(uint32_t address, const uint8_t *record, uint32_t result,
@@ -665,7 +837,7 @@ void tk_pattern_fw_load(uint32_t address, const uint8_t *record, uint32_t result
         if (rattle_lock_load)
             rattle_lock_load(address, (uint32_t)(uintptr_t)record, result);
         if (load) {
-            TkPattern *p = destination(address, PATTERN_BYTES);
+            TkPattern *p = storage(slot(address));
             if (p) {
                 uint32_t sr = dkrt_irq_mask();
                 if (tk_record_matches(record, load->bytes, load->size)) {

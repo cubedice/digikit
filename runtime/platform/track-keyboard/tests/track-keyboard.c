@@ -811,6 +811,41 @@ static void pattern_rehash(uint8_t *bytes, size_t size)
         bytes[8 + i] = (uint8_t)(hash >> (24 - 8 * i));
 }
 
+static void pattern_record_versions(void)
+{
+    /* V1 has a 12-byte header and all 16 TKEY rows, without the selector trailer. */
+    uint8_t bytes[12 + TK_TRACKS * TK_CONFIG_V1_BYTES] = "TKPT\1";
+    for (unsigned i = 0; i < TK_TRACKS; ++i) {
+        uint8_t *row = bytes + 12 + i * TK_CONFIG_V1_BYTES;
+        memcpy(row, "TKEY\1", 5);
+        row[15] = 50 + i; /* gate */
+        row[17] = 9;      /* rate */
+        row[19] = 3;      /* played octave */
+        row[21] = 50;     /* swing */
+        row[31] = 4;      /* voices */
+    }
+    pattern_rehash(bytes, sizeof bytes);
+    static TkPattern live, before, other;
+    assert(tk_pattern_decode(&live, bytes, sizeof bytes));
+    for (unsigned i = 0; i < TK_TRACKS; ++i) {
+        assert(live.tracks[i].params.gate == 50 + i);
+        assert(live.tracks[i].selector_octave == -1 && live.tracks[i].selector_channel == -1);
+    }
+
+    /* Change only the version of otherwise valid sparse and performance records. */
+    memcpy(&before, &live, sizeof live);
+    tk_pattern_init(&other);
+    const uint8_t unsupported[] = {0, 9};
+    for (unsigned i = 0; i < sizeof unsupported; ++i) {
+        other.tracks[0].performance.lead = i ? 2 : 0;
+        size_t size = tk_pattern_encode_into(&other, bytes, sizeof bytes);
+        assert(size);
+        bytes[4] = unsupported[i];
+        assert(!tk_pattern_decode(&live, bytes, size));
+        assert(!memcmp(&before, &live, sizeof live));
+    }
+}
+
 static void pattern_progression_roundtrip(void)
 {
     static TkPattern source, destination;
@@ -2882,6 +2917,7 @@ int main(void)
     panel_build_types_latch_while_midi_types_stay_momentary();
     harmony_mod_offsets_leave_saved_chords_intact();
     copy_track_attachment();
+    pattern_record_versions();
     pattern_progression_roundtrip();
     pattern_chord_root_octave();
     follows_shared_harmony();
