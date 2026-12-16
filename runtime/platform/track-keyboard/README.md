@@ -156,6 +156,9 @@ encoder without turning clears its lock. For example, hold a step and
 press **H** alone to clear its chord lock. The stock recorder chooses the
 step for played notes. The extension keeps up to 16 ordered pitches and
 their individual timing within each of 32 captured steps per pattern.
+In live recording you can hold a bass note and play a longer line over it.
+The 16-note limit applies to each step, so you can keep playing across
+steps without lifting the bass note.
 A track allocates its temporary recording history on its first recorded
 note and reuses that memory across patterns.
 
@@ -495,6 +498,8 @@ T01 to hear a low D on T02 and F, A, C on T03.
 Each destination uses its own sound, voice limit, strum and arpeggiator.
 Assigning a source turns on POLY if both POLY and ARP were off. Playing
 the destination directly takes priority until you release its keys.
+If the source is still held, the destination also rejoins it when a
+CHORDS preview ends or a MIDI reset clears the last local note.
 FROM follows live playing only. For sequenced parts use the shared
 progression below.
 
