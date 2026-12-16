@@ -287,3 +287,49 @@ static void test_pattern_split(void)
     for (unsigned i = 0; i < 2; ++i)
         assert(tk_service_set_backend(i, NULL));
 }
+
+/* The row voices its own chord with CHRD at PLAY, and a linked track plays that chord. */
+static void test_split_row_leads_links(void)
+{
+    tk_pattern_init(&rows);
+    tk_service_edit_pattern(&rows);
+    Events events[3] = {0};
+    for (unsigned i = 0; i < 3; ++i) {
+        TkTrackBackend b = {.output = live_sink, .context = events + i, .voices = 4};
+        assert(tk_service_set_backend(i, &b));
+    }
+    TkSplitConfig c = tk_split_defaults(0);
+    c.enabled = 1;
+    assert(tk_split_settings(&c, true));
+    TkPerformance full = {.source = 1, .role = TK_FOLLOW_FULL};
+    assert(tk_trig_performance(2, &full, true));
+    assert(rows.tracks[0].params.chord == TK_CHORD_PLAY);
+
+    uint8_t pitches[TK_NOTES];
+    assert(tk_split_pad(9, true, true)); /* Dm */
+    assert(sounding(&events[0], pitches) == 3 && !memcmp(pitches, (uint8_t[]){62, 65, 69}, 3));
+    assert(sounding(&events[2], pitches) == 3 && !memcmp(pitches, (uint8_t[]){62, 65, 69}, 3));
+    assert(tk_split_pad(10, true, true)); /* Em */
+    assert(sounding(&events[2], pitches) == 3 && !memcmp(pitches, (uint8_t[]){64, 67, 71}, 3));
+    assert(tk_split_pad(10, false, false));
+    assert(sounding(&events[2], pitches) == 3 && !memcmp(pitches, (uint8_t[]){62, 65, 69}, 3));
+    assert(tk_split_pad(9, false, false));
+    assert(!sounding(&events[0], pitches) && !sounding(&events[2], pitches));
+
+    /* A fixed chord on the row's track is for its own keys, not for the row. */
+    assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_MAJ));
+    assert(tk_split_pad(9, true, true));
+    assert(sounding(&events[2], pitches) == 3 && !memcmp(pitches, (uint8_t[]){62, 65, 69}, 3));
+    assert(tk_split_pad(9, false, false));
+
+    /* Two voices on the row's track: the linked track gets the two that sound. */
+    assert(tk_trig_write(0, TK_CTL_VOICES, 2));
+    assert(tk_split_pad(9, true, true));
+    assert(sounding(&events[0], pitches) == 2);
+    assert(sounding(&events[2], pitches) == 2 && !memcmp(pitches, (uint8_t[]){62, 65}, 2));
+    assert(tk_split_pad(9, false, false));
+    tk_split_cancel();
+    tk_service_edit_pattern(NULL);
+    for (unsigned i = 0; i < 3; ++i)
+        assert(tk_service_set_backend(i, NULL));
+}

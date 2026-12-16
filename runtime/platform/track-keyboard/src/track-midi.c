@@ -72,7 +72,7 @@ static uint16_t active, learning, edit_tracks, panic, key_slots;
  * into the keyboard image from outside its monitored code range. */
 static volatile int8_t selector_octave[TK_TRACKS], selector_channel[TK_TRACKS];
 static uint8_t write_at, read_at, rx_ports;
-static bool busy, split_active;
+static bool busy, split_active, split_learning;
 
 static uint16_t track_bit(uint8_t track)
 {
@@ -278,8 +278,9 @@ void tk_midi_poll(void)
     uint16_t edited = tk_runtime_edit_mask();
     uint16_t learned = tk_runtime_learn_mask() | edited;
     TkSplitConfig split;
+    bool learn_split = tk_split_learning();
     bool use_rows =
-        tk_split_learning() || (tk_split_settings(&split, false) && split.enabled && split.point);
+        learn_split || (tk_split_settings(&split, false) && split.enabled && split.point);
     int8_t octaves[TK_TRACKS], channels[TK_TRACKS];
     for (uint8_t track = 0; track < TK_TRACKS; ++track) {
         octaves[track] = -1;
@@ -293,6 +294,7 @@ void tk_midi_poll(void)
     sr = dkrt_irq_mask();
     uint16_t disabled = active & (uint16_t)~enabled;
     split_active = use_rows;
+    split_learning = learn_split;
     bool overflow = panic != 0;
     uint16_t stopped_learn = learning & (uint16_t)~(learned | enabled);
     uint16_t cleanup = (uint16_t)((disabled | stopped_learn | panic) & (active | learning));
@@ -442,8 +444,10 @@ static int note_message(uint8_t route, bool on, uint8_t note, uint8_t value, uin
     uint16_t selected = track_bit(tk_midi_selected_track());
     /* The Auto Channel (or the focused track's unshared dedicated channel)
      * addresses the keyboard. Dedicated channels of other tracks are untouched.
-     * Suppress the native writer here so it cannot also record on the focus. */
-    if (split_active && selected && native == selected && !(learning & selected)) {
+     * Suppress the native writer here so it cannot also record on the focus.
+     * Notes 0 to 15 stay track trigs, except for the key that sets the split. */
+    if (split_active && (note >= 16u || split_learning) && selected && native == selected &&
+        !(learning & selected)) {
         if (!free_key && key_slots != MIDI_KEYS)
             free_key = &keys[key_slots++];
         if (!free_key || !enqueue(MIDI_ROW, 1, route, note, value)) {

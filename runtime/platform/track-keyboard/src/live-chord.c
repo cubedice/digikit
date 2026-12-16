@@ -11,14 +11,16 @@ static const TkKey *root_key(const TkState *s)
     return NULL;
 }
 
-static TkRecipe voiced(const TkState *s, uint8_t pitch)
+static TkRecipe voiced(const TkState *s, const TkKey *root)
 {
+    TkRecipe r = tk_row_chord(s, root);
+    if (r.count)
+        return r;
     if (s->params.chord == TK_CHORD_BUILD)
-        return tk_held_build(s, pitch);
+        return tk_held_build(s, root->pitch);
     if (s->params.chord == TK_CHORD_USER)
         return s->user;
-    TkRecipe r;
-    if (tk_fixed_chord_recipe(&s->params, pitch, &r))
+    if (tk_fixed_chord_recipe(&s->params, root->pitch, &r))
         return r;
     return (TkRecipe){.count = 1};
 }
@@ -31,7 +33,7 @@ bool tk_follow_chord(TkState *dst, const TkState *src, bool held)
     if (!root || (!held && dst->key_count))
         return false;
     const TkPerformance *p = &dst->performance;
-    TkRecipe r = voiced(src, root->pitch);
+    TkRecipe r = voiced(src, root);
     if (!r.count)
         return false;
     unsigned start = 0, count = 1;

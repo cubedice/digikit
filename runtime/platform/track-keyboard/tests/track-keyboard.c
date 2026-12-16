@@ -19,6 +19,14 @@ uint32_t tk_capture_midi_mode(void)
     return capture_mode;
 }
 
+static unsigned pattern_length = TK_STEPS;
+
+unsigned tk_progression_length(uint32_t pattern)
+{
+    (void)pattern;
+    return pattern_length;
+}
+
 typedef struct {
     TkNoteEvent events[256];
     unsigned count;
@@ -2580,6 +2588,29 @@ static void whole_progression_edits(void)
     assert(other.chords[1].step == 124 && other.chords[1].root == 10);
     static uint8_t bytes[TK_PATTERN_BYTES];
     assert(tk_pattern_encode_into(&other, bytes, sizeof bytes));
+
+    /* A shorter pattern ends at its own last step for every edit. */
+    static TkPattern shorter;
+    tk_pattern_init(&shorter);
+    tk_service_edit_pattern(&shorter);
+    pattern_length = 16;
+    assert(tk_trig_progression_edit(TK_PROG_LENGTH, 0, 0) == 16);
+    assert(tk_trig_progression_write(0, 0, &major));
+    assert(tk_trig_progression_write(14, 5, &major));
+    assert(tk_trig_progression_edit(TK_PROG_NUDGE, 14, 1) == 15);
+    assert(tk_trig_progression_edit(TK_PROG_NUDGE, 15, 1) == -1);
+    assert(shorter.chord_count == 2 && shorter.chords[1].step == 15);
+    /* The copy has changes on steps 0 and 8: the second has no room here. */
+    assert(tk_trig_progression_edit(TK_PROG_PASTE, 10, 0) == 1 && shorter.chord_count == 3);
+    assert(shorter.chords[1].step == 10 && shorter.chords[2].step == 15);
+    assert(tk_trig_progression_edit(TK_PROG_PASTE, 16, 0) == -1 && shorter.chord_count == 3);
+    /* so the changes can still rotate */
+    assert(tk_trig_progression_edit(TK_PROG_ROTATE, 0, 1) == 3 && shorter.chords[0].step == 0);
+    /* A change that a new length left past the end can come back, not go further. */
+    pattern_length = 8;
+    assert(tk_trig_progression_edit(TK_PROG_NUDGE, 11, 1) == -1);
+    assert(tk_trig_progression_edit(TK_PROG_NUDGE, 11, -1) == 10);
+    pattern_length = TK_STEPS;
     tk_service_edit_pattern(NULL);
 }
 
@@ -2725,6 +2756,20 @@ static void roots_and_tones_follow_shared_harmony(void)
     /* past the chord's four notes the degrees go on an octave higher */
     assert(tk_service_seed_at_position(&pattern, 0, 1, 9, 9, &above, false));
     expect(line, line->count - 1, true, 65, TK_DIRECT);
+    /* VOIC is hidden in ROOT and TONE but keeps the value PROG had: LEAD there
+     * still leaves a trig and a key on the root, and a TONE trig on its degree. */
+    assert(tk_trig_write(0, TK_CTL_VOICING, TK_VOICE_LEAD));
+    assert(tk_trig_write(1, TK_CTL_VOICING, TK_VOICE_LEAD));
+    assert(tk_service_seed_at_position(&pattern, 0, 0, 8, 8, &low, false));
+    assert(tk_service_seed_at_position(&pattern, 0, 1, 8, 8, &third, false));
+    expect(bass, bass->count - 1, true, 50, TK_DIRECT);
+    expect(line, line->count - 1, true, 53, TK_DIRECT);
+    tk_service_stop();
+    assert(tk_service_press(0, TK_USB, 0, 48, 48, 100));
+    expect(bass, bass->count - 1, true, 50, TK_DIRECT);
+    tk_service_release(0, TK_USB, 0, 48);
+    assert(tk_trig_write(0, TK_CTL_VOICING, TK_VOICE_CLOSE));
+    assert(tk_trig_write(1, TK_CTL_VOICING, TK_VOICE_CLOSE));
 
     /* The sequencer hands every step of such a track to the keyboard, and on a plain
      * track the one step that is locked to ROOT. */
@@ -2868,4 +2913,5 @@ int main(void)
     test_live_performance();
     test_split_tracks();
     test_pattern_split();
+    test_split_row_leads_links();
 }

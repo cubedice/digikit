@@ -11,6 +11,13 @@ uint32_t tk_pattern_fw_generation(uint32_t address)
     (void)address;
     return policy_edit;
 }
+
+unsigned tk_progression_length(uint32_t pattern)
+{
+    (void)pattern;
+    return TK_STEPS;
+}
+
 static TkPattern bank_a, bank_b;
 static TkNoteEvent events[64];
 static unsigned count;
