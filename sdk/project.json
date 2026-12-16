@@ -39,6 +39,7 @@
         "{workspaceRoot}/tests/fixtures/modules/**/tests/*-rig.ts",
         "{workspaceRoot}/modules/**/tests/shot-peer-voice.hostc.test.ts",
         "{workspaceRoot}/runtime/platform/fx/tests/fx-send-model.ts",
+        "{workspaceRoot}/runtime/platform/rattle/tests/rig.ts",
         "{workspaceRoot}/runtime/platform/dsp-voice/tests/stereo-stages.ts",
         "{workspaceRoot}/tsconfig*.json",
         { "input": "production", "projects": ["@digi/sharc-rig-kit", "@digi/signal"] }

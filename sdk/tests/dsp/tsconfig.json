@@ -35,6 +35,7 @@
     "../../../services/**/tests/**/*.rig.test.ts",
     "../../../modules/**/tests/shot-peer-voice.hostc.test.ts",
     "../../../runtime/platform/fx/tests/fx-send-model.ts",
+    "../../../runtime/platform/rattle/tests/rig.ts",
     "../../../runtime/platform/dsp-voice/tests/stereo-stages.ts"
   ]
 }
