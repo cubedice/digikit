@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from tools.emulator import native_target
 from tools.patchkit import patchkit, port_resolve
 
 pytestmark = pytest.mark.integration
@@ -51,7 +52,7 @@ def test_two_phase_commit_interval_on_coldfire(tmp_path):
     runner = Path(
         os.environ.get(
             "DIGIKIT_PANEL_DRIVE",
-            ROOT / "out/native/target/nogen/release/examples/panel_drive",
+            native_target.target_dir("") / "release/examples/panel_drive",
         )
     )
     if not runner.exists():

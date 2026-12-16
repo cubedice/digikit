@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from tools.emulator import native_target
 from tools.patchkit import patchkit, port_resolve
 
 pytestmark = pytest.mark.integration
@@ -26,7 +27,7 @@ def test_actual_load_bracket_captures_and_rolls_back(tmp_path):
     runner = Path(
         os.environ.get(
             "DIGIKIT_CF_SCRIPT",
-            ROOT / "out/native/target/nogen/release/examples/cf_script",
+            native_target.target_dir("") / "release/examples/cf_script",
         )
     )
     if not runner.exists():

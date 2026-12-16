@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from tools.emulator import native_target
 from tools.patchkit import patchkit, port_resolve
 
 pytestmark = pytest.mark.integration
@@ -25,7 +26,7 @@ def test_copy_guard_uses_pinned_stock_memcpy_with_bounded_guest_instructions(tmp
     runner = Path(
         os.environ.get(
             "DIGIKIT_CF_SCRIPT",
-            ROOT / "out/native/target/nogen/release/examples/cf_script",
+            native_target.target_dir("") / "release/examples/cf_script",
         )
     )
     if not runner.exists():
