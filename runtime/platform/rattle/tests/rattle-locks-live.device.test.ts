@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { DEVICE, bootLocks, liveRecord, locksCard, results, rig } from './locks-rig.ts';
 
 // Live recording of RATTLE's locks (docs/plans/rattle-track-fx.md step 4f, finding 389): on track 3 (trigs on the odd steps), stock

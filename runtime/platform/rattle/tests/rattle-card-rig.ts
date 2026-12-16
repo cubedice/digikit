@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { oledPng, repoRoot, type Session, type StackView } from '@digi/test-support';
+import { oledPng, repoRoot, type StackView } from "@digi/test-support";
+import { type Session } from "@digi/test-support/device";
 import { afterAll, beforeAll, expect } from 'vitest';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { liveSampleFolder, seededCard } from '@digi/regression/runtime/live-card.ts';

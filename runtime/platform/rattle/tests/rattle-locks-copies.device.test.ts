@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { DEVICE, bootLocks, lockStep5, locksCard, OVER, PATTERNS, results, rig } from './locks-rig.ts';
 
 // The stock trig copy, paste and undo carries RATTLE's lane as it carries a stock OVER lock (docs/plans/rattle-track-fx.md step 4f,

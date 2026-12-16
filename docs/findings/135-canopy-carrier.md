@@ -670,7 +670,7 @@ supersedes the untested UI-triggered reload limitation for this specific command
 It does not cover browser selection, kit reload, paste, running-pattern commits,
 sample-card operation or hardware.
 
-The scenario is `tests/regression/runtime/canopy-reload.test.ts`, included in the
+The scenario is `tests/regression/runtime/canopy-reload.manual.device.test.ts`, included in the
 `canopy-carrier` Vitest project and excluded from the general runtime sweep.
 State, screenshots and PCM statistics are stored under `out/canopy-reload-*`.
 The temporary save/reload key combination is documented in Elektron's
@@ -707,7 +707,7 @@ plus four preparation cases covering retained source, already-invalidated source
 invalid running position, and resolution after commitment. The first two prove
 that preparation does not even consult the early project/Sound accessor.
 
-The booted `canopy-pattern.test.ts` passed in 137.81 seconds with fixture SHA-256
+The booted `canopy-pattern.manual.device.test.ts` passed in 137.81 seconds with fixture SHA-256
 `af6bb0f505ec3ed0a989a4de582ab7a8b78c4233bfdbca9916e4c45e761b9cbd`.
 It prepares WERP on two patterns, starts internal-clock playback, holds USB C,
 and queues a switch. The trace contains 144 coherent source samples, one
@@ -812,7 +812,7 @@ allocation started at slot zero; assertions now locate voices by token, matching
 the kernel's free-slot selection policy. All 62 carrier component checks also
 pass with the expanded callback state.
 
-The booted `canopy-reload.test.ts` now follows its reload proof with a physically
+The booted `canopy-reload.manual.device.test.ts` now follows its reload proof with a physically
 released USB C under sustain. A DIN G releases normally while USB C remains held.
 After another 120,000 scalar samples (1.25 seconds), a fresh 4,480-sample window
 contains only sustained C: RMS 0.0295749351, peak 0.0419591852, no non-finite samples.
@@ -854,7 +854,7 @@ fresh release after pedal clearing, and rejected-batch rollback of panic and
 owner insertion. Existing eight-onset burst and reset tests still pass. All 62 carrier component
 checks also pass with the expanded controller state.
 
-The new booted `canopy-panic.test.ts` passes in 97.82 seconds (93.89-second body).
+The new booted `canopy-panic.manual.device.test.ts` passes in 97.82 seconds (93.89-second body).
 USB CC123 under sustain preserves C; USB CC120 removes USB C/E while DIN G stays
 held. A fresh same-pitch C survives the old physical C/E releases, with an A
 onset as an ordered USB barrier. A second USB CC123 releases fresh C/A normally,
@@ -905,7 +905,7 @@ ten sounding/pending token slots occupied. This stress case uses a 30,000-step
 instruction-harness ceiling; it is not a real-time CPU-budget acceptance result.
 All eight standalone voice tests and 62 carrier component tests also pass.
 
-The new booted `canopy-bend.test.ts` passed in 156.99 seconds (153.05-second body).
+The new booted `canopy-bend.manual.device.test.ts` passed in 156.99 seconds (153.05-second body).
 Positive left-channel zero crossings, linearly interpolated in raw stereo f32le,
 measure held USB A4 at 440.000015 Hz, maximum bend at 493.876333 Hz (target
 493.876337), and 493.876334 Hz after an unrelated DIN downward bend. USB CC121

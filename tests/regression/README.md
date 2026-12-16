@@ -12,27 +12,30 @@ commands within a shared session remain ordered. See [test concurrency and contr
 | Directory | Project | Content |
 | --- | --- | --- |
 | `dt2/` | `stock` | Stock DT2 1.17 UI and transport goldens, zero DSP |
-| `dt2/midi-ingress.test.ts` | `midi-ingress` | Experimental DT2 USB/DIN parser-to-task observation, zero DSP |
+| `dt2/midi-ingress.manual.device.test.ts` | `midi-ingress` | Experimental DT2 USB/DIN parser-to-task observation, zero DSP |
 | `scenarios/` | `fx-dn2`, `fx-dt2` | Stock FX oracles (see [scenarios/README.md](scenarios/README.md)) |
-| `../emulator-contract/` | `emulator-contract-tests` | The controller contract suite with `emulator/checkpoint-resume`: boot and restore, input injection, events, the card mirror (one file per guarantee; [TESTING.md](../../docs/TESTING.md), "contract") |
-| `emulator/` | `emulator-checkpoint-tests`, `emulator-reply-tests`, `emulator-sharc-tests` | Emulator checks that belong to no module: checkpoint resume, stock-firmware reply record, SHARC instruction semantics (one folder and `project.json` each) |
-| `runtime/` | none | Helpers only (daemon, card, UI and module-install kits) |
-| `runtime/canopy-bend.test.ts` | `canopy-carrier` | Final-audio bend frequency, MIDI route isolation and CC121 centering |
-| `runtime/canopy-panic.test.ts` | `canopy-carrier` | Route-scoped channel-mode controls, sustain, panic and stale physical releases |
-| `runtime/canopy-pattern.test.ts` | `canopy-carrier` | Running pattern lookahead, committed-boundary admission and stale-release ownership |
-| `runtime/canopy-reload.test.ts` | `canopy-carrier` | Panel-driven temporary reload, same-pointer invalidation and fresh MIDI audio |
-| `runtime/canopy-carrier.test.ts` | `canopy-carrier` | Emulator-only initialization, machine/pattern re-admission and final PCM without audition |
-| `runtime/canopy-transport.test.ts` | `canopy-transport` | Emulator-only CANOPY MIDI/reset/configuration/event ACKs with real DSP |
+| `../../packages/emulator/tests/` | `emulator-daemon-tests`, `emulator-checkpoint-tests`, `emulator-reply-tests`, `emulator-sharc-tests` | The emulator's device tests, one folder and `project.json` each, owned by the emulator crates: the daemon (boot and restore, input injection, events, the card mirror), checkpoint resume, the stock-firmware reply record, SHARC instruction semantics ([TESTING.md](../../docs/TESTING.md), "Test files") |
+| `runtime/*.contract.test.ts` | `regression-host` | Contracts beside the daemon, card, UI and module-install helpers |
+| `runtime/{canopy-lock,canopy-plock,canopy-record,init-failure}.manual.device.test.ts` | `proofs` | On-demand keyboard recording, lock and initialization checks |
+| `runtime/{instrument-file,instrument-load,instrument-session}.manual.device.test.ts` | `instrument-file`, `instrument-load`, `instrument-session` | Each suite runs in its matching project |
+| `runtime/{canopy-clock,dsp-reset}.manual.device.test.ts` | `canopy-clock`, `dsp-reset` | Clock tracking and DSP reset checks |
+| `runtime/canopy-chord.manual.device.test.ts` | `canopy-carrier` | Chord playback |
+| `runtime/canopy-bend.manual.device.test.ts` | `canopy-carrier` | Final-audio bend frequency, MIDI route isolation and CC121 centering |
+| `runtime/canopy-panic.manual.device.test.ts` | `canopy-carrier` | Route-scoped channel-mode controls, sustain, panic and stale physical releases |
+| `runtime/canopy-pattern.manual.device.test.ts` | `canopy-carrier` | Running pattern lookahead, committed-boundary admission and stale-release ownership |
+| `runtime/canopy-reload.manual.device.test.ts` | `canopy-carrier` | Panel-driven temporary reload, same-pointer invalidation and fresh MIDI audio |
+| `runtime/canopy-carrier.manual.device.test.ts` | `canopy-carrier` | Emulator-only initialization, machine/pattern re-admission and final PCM without audition |
+| `runtime/canopy-transport.manual.device.test.ts` | `canopy-transport` | Emulator-only CANOPY MIDI/reset/configuration/event ACKs with real DSP |
 | `host/` | none (root `regression-host`) | Mocked helper tests, no daemon or firmware |
 
 Device tests for a module live in its `tests/` directory as `*.device.test.ts` (patched runtime on DT2 1.17
 and DN2 1.12). The owner's `project.json` lists them in `metadata.runtimeAcceptance`, with paths relative
 to that project. A record with `dksampleWasm: true` makes the target depend on `dksample:wasm`, which builds
-`apps/web/public/dksample.wasm`; `dkprofWasm: true` does the same with `dkprof:wasm` and `apps/web/public/dkprof.wasm`. A test whose imports reach `runtime/transfer-cli.ts` (it runs `wb transfer`) or `tests/regression/runtime/module-install.ts`, or whose record declares a pack and whose imports reach `packages/test-support/src/module-path.ts` (`moduleStorePathOf`, which decodes the header with the wasm), depends on `patchkit:wasm` and keys on `apps/web/public/patchkit.wasm` without a flag (`PATCHKIT_WASM_USERS` and `PATCHKIT_WASM_DECODER` in `tools/nx/device-test-keys.mjs`). Python tools a record lists in `sources` are hashed with the `tools.*` files they import (`tools/nx/py-imports.mjs`); a test that runs a new Python tool must list it there. Runtime acceptance belongs to `runtime/core/tests/project.json`
+`apps/web/public/dksample.wasm`; `dkprofWasm: true` does the same with `dkprof:wasm` and `apps/web/public/dkprof.wasm`. A test whose imports reach `runtime/transfer-cli.ts` (it runs `wb transfer`) or `tests/regression/runtime/module-install.ts`, or whose record declares a pack and whose imports reach `packages/test-support/src/module-path.ts` (`moduleStorePathOf`, which decodes the header with the wasm), depends on `patchkit:wasm` and keys on `apps/web/public/patchkit.wasm` without a flag; a record that declares no pack but packs synthesised modules (`packSynth`) sets `patchkitWasm: true` (`PATCHKIT_WASM_USERS` and `PATCHKIT_WASM_DECODER` in `tools/nx/device-test-keys.mjs`). Python tools a record lists in `sources` are hashed with the `tools.*` files they import (`tools/nx/py-imports.mjs`); a test that runs a new Python tool must list it there. Runtime acceptance belongs to `runtime/core/tests/project.json`
 (`core/runtime-reload-tests`) except CF-only service commands and settings, owned by nested `service-commands/project.json`
 and `settings/project.json` (`core/runtime-service-tests` and `core/runtime-settings-tests`). Run an owner's
 `test-device` directly; `module:check core/runtime` discovers all owners. Checks that run over
-every shipped module live in `tests/conformance/`; its load cells (`load-dt2.device.test.ts`, `load-dn2.device.test.ts`) upload each run-time
+every shipped module live in `tests/conformance/`; its load cells (`load.device.test.ts`) upload each run-time
 module and checks persistence, contract, registration and faults. `DIGI_CONFORMANCE_MODULES` (comma-separated
 module ids) limits it; unset runs all.
 
@@ -110,11 +113,11 @@ starts. The device profile (`fxProfile`), the settings seed of a card (`seedSett
 The gate prepares the complete card inventories, including renamed effect packs; manual runs need those
 prepared artifacts, the plusdrive builder and the native patchkit CLI used by store dump.
 
-`emulator/reply-inflight/reply-inflight.device.test.ts` runs stock firmware with the reply-record check. `emulator/sharc-semantics/sharc-semantics.device.test.ts`
+`packages/emulator/tests/reply-inflight/reply-inflight.device.test.ts` runs stock firmware with the reply-record check. `packages/emulator/tests/sharc-semantics/sharc-semantics.device.test.ts`
 runs the SHARC probe modules and compares RECIPS, RSQRTS and the dsp-facts values with the device measurements
 in `tests/fixtures/sharc/`.
 
-The rig, the daemon start, the card builders, the write safety and the guest readers live in `packages/test-support/src/{emulator,rig,card,safety,guest}/` (import `@digi/test-support/<folder>/<file>`); the old paths under `tests/regression` are one-line re-exports of them, and `runtime/rig/runtime-rig.ts` is the wrapper that gives the rig the trace replay (`RigHost`), which stays here. `cards.cardImage` is a fresh rig's own first card.
+The rig, the daemon start, the card builders, the write safety and the guest readers live in `packages/test-support/src/{emulator,rig,device,card,safety,guest}/` (import `@digi/test-support/<folder>/<file>`; everything that can start a daemon or boot firmware is in `device/`, the one entry `@digi/test-support/device`, which unit and contract tests never import); the old paths under `tests/regression` are one-line re-exports of them, and `device/runtime-rig.ts` here is the wrapper that gives the rig the trace replay (`RigHost`), which stays here. `cards.cardImage` is a fresh rig's own first card.
 
 Helpers in `runtime/devices.ts`, `runtime/rig/`, `ready.ts`, `waits.ts`, `module-artifact.ts`, `module-install.ts`, `artifacts.ts`, `protocol.ts`:
 
@@ -253,7 +256,7 @@ soft first key; they do not prove phase continuity or all velocity curves.
 The extended carrier test has an eight-minute body ceiling.
 Reset quietness checks allow 24,000 scalar stereo samples (0.25 seconds) to settle
 before measuring a separate window against the unchanged -120 dBFS threshold.
-The companion `runtime/canopy-reload.test.ts` uses FUNC+YES then FUNC+NO while
+The companion `runtime/canopy-reload.manual.device.test.ts` uses FUNC+YES then FUNC+NO while
 holding a MIDI C. It checks that the load hook fires, the same Sound pointer
 survives, the generation advances, the old voice retires, and preparation completes
 again. A new C survives the old C release; C/G then produce finite PCM above -80
@@ -263,9 +266,9 @@ normally, measures C alone after 1.25 seconds (longer than its local release),
 and verifies pedal-up releases C while a fresh physically held G stays active.
 Final G release must restore output below -120 dBFS RMS and peak. This test has a
 five-minute body ceiling and can run alone by appending
-`runtime/canopy-reload.test.ts` to the command above.
+`runtime/canopy-reload.manual.device.test.ts` to the command above.
 
-The `runtime/canopy-pattern.test.ts` companion prepares WERP on two patterns,
+The `runtime/canopy-pattern.manual.device.test.ts` companion prepares WERP on two patterns,
 starts playback, holds C and queues a compatible switch. It requires observed
 scheduling lookahead, unchanged ownership through destination commitment, release
 by the original key-up, and fresh C/G playback afterwards. Its body ceiling is
@@ -291,7 +294,7 @@ deserializer with synthetic records, including unrelated and rejected loads.
 This remains emulator acceptance; the carrier fixture is not a hardware release.
 See the [carrier findings](../../docs/findings/135-canopy-carrier.md).
 
-The `canopy-carrier` project's `runtime/canopy-panic.test.ts` has a four-minute
+The `canopy-carrier` project's `runtime/canopy-panic.manual.device.test.ts` has a four-minute
 body ceiling. It sends USB CC123 under sustain, then USB CC120 while DIN holds a
 note, and verifies that fresh same-pitch USB notes survive old physical releases.
 After panic clears sustain, CC123 must release the fresh USB notes normally.
@@ -300,7 +303,7 @@ then requires final RMS and peak below -120 dBFS after the usual 0.25-second dra
 The instance generation must remain unchanged: this tests route-owned controls,
 not a whole-track reset. Artifacts use the `out/canopy-panic-*` prefix.
 
-The `canopy-carrier` project's `runtime/canopy-bend.test.ts` measures final pitch
+The `canopy-carrier` project's `runtime/canopy-bend.manual.device.test.ts` measures final pitch
 from raw 48 kHz stereo captures of held USB A4. It checks center, maximum upward
 bend, an unrelated DIN downward bend, and USB CC121 centering. Each capture
 follows a quarter-second settle and covers at least a quarter-second of audio.

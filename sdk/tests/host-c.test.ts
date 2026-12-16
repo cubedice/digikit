@@ -21,6 +21,10 @@ it('draws the page widgets inside their bounds', () => {
   runHostC('sdk/tests/page/widgets.c');
 }, 40_000);
 
+it('draws the parameter row cell by cell, with the selection and the range of each draw', () => {
+  runHostC('sdk/tests/page/param_row.c');
+}, 40_000);
+
 it('draws and clips the sample view', () => {
   runHostC('sdk/tests/sample/view.c');
 }, 40_000);
@@ -43,4 +47,11 @@ it('the native page callback reports H and level independently and rejects short
     sources: ['sdk/tests/page/native-frame.c'],
     includes: ['.', 'sdk/include', 'tests/fixtures/modules/native-page/build/gen'],
   }).run({ timeoutMs: 10_000 });
+}, 40_000);
+
+it('picks the glyph frame for a value as the golden table says', () => {
+  buildCHarness({ sources: ['sdk/tests/glyph/frame_at.c'], includes: ['sdk/include'] }).run({
+    args: ['sdk/tests/glyph/frame-at.golden'],
+    timeoutMs: 10_000,
+  });
 }, 40_000);

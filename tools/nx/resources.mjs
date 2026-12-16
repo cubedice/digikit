@@ -76,7 +76,7 @@ export async function idleCores(ms = SAMPLE_MS) {
   return idle;
 }
 
-// Device halves (Nx tasks of one emulator each) the gate's device selection starts at once, as one `nx run-many --parallel`
+// Device runs (Nx tasks of one emulator each) the gate's device selection starts at once, as one `nx run-many --parallel`
 // (test-subset.mjs): the emulator ceiling of the budget. emu-slot.mjs still admits each emulator by slots, cores and idle CPU,
 // so this is the ceiling, not a promise. A fixed 4 (the start of the serial-gate fix, docs/TESTING.md "Gate device
 // parallelism") left most of the slots idle: a fork gate ran 180 tests at 4 in 85 minutes, and about 170 in 31 at the ceiling.
@@ -153,7 +153,8 @@ export function benchHolders(
   }
   return names.filter((name) => {
     try {
-      return alive(JSON.parse(readFileSync(`${dir}/${name}`, 'utf8')).pid);
+      const holder = JSON.parse(readFileSync(`${dir}/${name}`, 'utf8'));
+      return holder.mode !== 'heavy' && alive(holder.pid); // a heavy-run holder is the run itself, not a build slot
     } catch {
       return false;
     }
@@ -169,3 +170,17 @@ export function jobShare(work, holders, nested = false) {
   const runs = Math.max(1, holders + (nested ? 0 : 1));
   return clamp(Math.floor(work / runs), Math.min(JOB_FLOOR, work), work);
 }
+
+// Compile jobs of one cargo build: the cores divided by the benchlock slots, because a build holds one slot and up to that many
+// builds run at once (tools/devtools/benchlock.py `slots()` reads the same DIGI_BENCH_SLOTS, default 4). Without a cap each build
+// started one rustc per core and a cold lane thrashed. The owner of the cap: rust-env.mjs sets it, and cargo.mjs asks `cargo-jobs.mjs`.
+export const DEFAULT_BENCH_SLOTS = 4;
+export const benchSlots = (env = process.env) => {
+  const n = Number.parseInt(env.DIGI_BENCH_SLOTS ?? '', 10);
+  return Number.isFinite(n) ? Math.max(1, n) : DEFAULT_BENCH_SLOTS;
+};
+// `DIGI_JOBS` (the launcher sets it from its budget, or the user) wins; without it a build takes its slot's share of the cores.
+export const compileJobs = (cores = availableParallelism(), env = process.env) => {
+  const set = Number.parseInt(env.DIGI_JOBS ?? '', 10);
+  return Number.isFinite(set) && set >= 1 ? set : Math.max(1, Math.floor(cores / benchSlots(env)));
+};

@@ -1,9 +1,9 @@
 // The files that no build reads: unit-test sources, Markdown, Nx project files and service surface baselines (surface.toml). One list of negated globs, appended to the inputs
 // of the targets that build (CLIs, the daemons, the core objects and packs) and of the suites downstream of them, so an edit of such a
 // file re-keys no build and selects no device or emulator suite. Proof of what a build reads: the cargo dep-info check
-// (`node tools/nx/cargo-depfiles.mjs`), packages/patchkit/build.rs (its source hash skips `tests`), and the patchkit build,
+// (`node tools/nx/cargo-depfiles.mjs`), packages/patchkit-firmware/build.rs (its source hash skips `tests`), and the patchkit build,
 // which takes its sources from `module.toml` and `#include` (tools/nx/pack-inputs.mjs).
-// tools/devtools/emud_key.py (`is_not_build_input`) leaves out the same files from the daemon content key.
+// tools/nx/emud-key.mjs (`isNotBuildInput`) leaves out the same files from the daemon content key.
 import { testSourceGlobs } from './test-source.mjs';
 
 // Where a test directory is a unit-test source. The top-level `tests/` holds fixtures that builds do read (path dependencies of
@@ -11,7 +11,8 @@ import { testSourceGlobs } from './test-source.mjs';
 export const TEST_ROOTS = '{workspaceRoot}/{packages,modules,runtime,services,ports/bindings}';
 
 /** Basename patterns of the files no build reads: Markdown and service surface baselines. `*.x` is a suffix, any other name is exact. */
-const NOT_BUILD_NAMES = ['*.md', 'surface.toml'];
+// The provenance sidecar of an object (`x.dko.prov.json`: the hash of its sources and the compiler flags) is no input of a key; the object holds only content.
+const NOT_BUILD_NAMES = ['*.md', 'surface.toml', '*.dko.prov.json'];
 
 /** Markdown and service surface baselines (surface.toml): no build reads them. */
 export const notBuildFiles = (prefix) => NOT_BUILD_NAMES.map((name) => `!${prefix}/**/${name}`);

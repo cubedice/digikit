@@ -2,20 +2,21 @@
 // a changed port declaration and the rule for a hand-edited device file.
 import { describe, expect, it } from 'vitest';
 import { deviceShorts } from '../device-files.mjs';
-import { ownershipSelection } from '../device-owners.mjs';
-import { gateContext, selectableChanges } from '../gate-context.mjs';
+import { groupImporters, harnessGroupOf, ownedConformance, ownershipSelection } from '../device-owners.mjs';
+import { gateContext } from '../gate-context.mjs';
 import { changedObjects, objectChangeMessage } from '../object-state.mjs';
 import { portEntryUsers } from '../port-entries.mjs';
 import { checkComplete, classify, loadAreas, portAreaSelection } from '../runtime-areas.mjs';
 import {
   changedFiles,
+  DEVICE_CHECK_BASIC,
   excludingDependencies,
-  FAN_OUT_LIMIT,
+  groupDeviceCheck,
   invocations,
   taskListProblems,
   prebuildPairs,
-  withSmokeHalves,
-  reachedSmokeHalves,
+  withBasicDeviceRuns,
+  reachedBasicDeviceRuns,
   reachedTests,
   selectedPairs,
 } from '../test-subset.mjs';
@@ -109,7 +110,7 @@ describe('users of a changed generated port file', () => {
 const project = (name, root, files) => ({
   name,
   root,
-  subjects: [],
+  modulesUnderTest: [],
   targets: files.map((f) => `test-device--${f}--${DEV}`),
   metadata: { runtimeAcceptance: [{ files: files.map((f) => `${f}.device.test.ts`) }] },
 });
@@ -131,13 +132,13 @@ describe('port bindings and device files', () => {
     expect(got.devices).toEqual([]);
   });
 
-  it('keeps every half of the device for a wide change of a port file', () => {
+  it('keeps every device run of the device for a wide change of a port file', () => {
     const got = select([`ports/${DEV}-1.0.toml`], { users: [], wide: true });
     expect(got.tests).toEqual([]);
     expect(got.devices).toEqual([DEV]);
   });
 
-  it('keeps every half of the device for a hand-edited device file', () => {
+  it('keeps every device run of the device for a hand-edited device file', () => {
     const got = select([`devices/${DEV}.toml`], undefined);
     expect(got.devices).toEqual([DEV]);
   });
@@ -153,11 +154,11 @@ describe('a record reached by a change', () => {
     );
   });
 
-  it('selects the full-tier halves of an edited full-tier-only record, and skips it for a change of its subject', () => {
+  it('selects the full-tier device runs of an edited full-tier-only record, and skips it for a change of its module under test', () => {
     const full = {
       ...project('full', 'tests/full', ['full']),
       targets: ['test-device-full', `test-device-full--${DEV}`],
-      subjects: ['tests/other'],
+      modulesUnderTest: ['tests/other'],
     };
     const file = 'tests/full/full.device.test.ts';
     const got = ownershipSelection([full], { changed: [file] });
@@ -169,7 +170,7 @@ describe('a record reached by a change', () => {
     const two = {
       name: 'two',
       root: 'tests/two',
-      subjects: [],
+      modulesUnderTest: [],
       targets: [`test-device--a--${DEV}`, `test-device-full--b--${DEV}`],
       metadata: { runtimeAcceptance: [{ files: ['a.device.test.ts', 'b.device.test.ts'] }] },
     };
@@ -179,9 +180,9 @@ describe('a record reached by a change', () => {
     const b = ['b.device.test.ts', [`test-device-full--b--${DEV}`]];
     expect(only(['tests/two/a.device.test.ts'])).toEqual([a]);
     expect(only(['tests/two/b.device.test.ts'])).toEqual([a, b]);
-    // a helper only a imports selects the record, but not b's halves
-    const closureOf = (_root, f) => (f === 'a.device.test.ts' ? ['tests/two/helper.ts'] : []);
-    expect(only(['tests/two/helper.ts'], { closureOf })).toEqual([a]);
+    // a helper only a imports selects the record, but not b's device runs
+    const importsOf = (ids) => new Set(ids.some((id) => id.includes('--a--')) ? ['tests/two/helper.ts'] : []);
+    expect(only(['tests/two/helper.ts'], { importsOf })).toEqual([a]);
   });
 
   it('selects the record with leaves and counts the change covered', () => {
@@ -313,7 +314,7 @@ describe('gate context against the base', () => {
     expect(got.wide).toBe(true);
   });
 
-  it('is wide when the changed entry is named by nothing at either ref', () => {
+  it('selects nothing when the changed entry is named by nothing at either ref', () => {
     const file = `ports/${DEV}-1.0.toml`;
     const sources = { head: { hits: [] } };
     const got = ctx({
@@ -321,7 +322,7 @@ describe('gate context against the base', () => {
       before: { [file]: GENERATED('replace') },
       sources,
     }).portEntries(file);
-    expect(got.wide).toBe(true);
+    expect(got).toEqual({ users: [], wide: false });
   });
 
   it('reads a generated port file against the base text', () => {
@@ -371,59 +372,23 @@ describe('changedFiles', () => {
   });
 });
 
-describe('provenance-only built objects', () => {
-  const O = 'runtime/core/build/package.dko.json';
-  const object = (extra) =>
-    JSON.stringify({ source_sha256: 'a', toolchain: { cflags: ['-O1'], name: 'cc' }, sections: [1, 2], ...extra });
-  const ctx = (now, before) =>
+describe('a changed object sidecar', () => {
+  const F = 'runtime/core/build/runtime.dko.prov.json';
+  const side = (hash) => JSON.stringify({ source_sha256: hash });
+  const ctx = (blobs) =>
     gateContext('/x', 'main', {
-      read: (f) => ({ [O]: now })[f],
-      show: (f) => ({ [O]: before })[f],
-      deviceGlobs: () => [],
+      read: () => side('new'),
+      show: () => side('old'),
+      objectBlob: (_root, text) => blobs[JSON.parse(text).source_sha256],
     });
-  const selectable = (c, files) => selectableChanges(files, c).files;
 
-  it('selects nothing when only source_sha256 and toolchain.cflags differ', () => {
-    const c = ctx(object({ source_sha256: 'b', toolchain: { cflags: ['-O2'], name: 'cc' } }), object());
-    expect(c.provenanceOnly(O)).toBe(true);
-    expect(selectableChanges([O], c)).toEqual({ files: [], provenanceOnly: [O] });
+  it('selects nothing when the store holds the same bytes for the old and the new hash', () => {
+    expect(ctx({ old: 'b1', new: 'b1' }).provenanceOnly(F)).toBe(true);
   });
 
-  it('selects a file deleted in head', () => {
-    expect(selectable(ctx(undefined, object()), [O])).toEqual([O]);
-  });
-
-  it('selects a field-order change', () => {
-    const swapped = JSON.stringify({
-      sections: [1, 2],
-      toolchain: { cflags: ['-O1'], name: 'cc' },
-      source_sha256: 'a',
-    });
-    expect(selectable(ctx(swapped, object()), [O])).toEqual([O]);
-  });
-
-  it('selects an array element order change', () => {
-    expect(selectable(ctx(object({ sections: [2, 1] }), object()), [O])).toEqual([O]);
-  });
-
-  it('selects a file that is not an object', () => {
-    expect(selectable(ctx('not json', object()), [O])).toEqual([O]);
-  });
-
-  it('selects normally when a section or the ABI differs', () => {
-    expect(ctx(object({ sections: [1, 3] }), object()).provenanceOnly(O)).toBe(false);
-    expect(ctx(object({ abi: 2 }), object()).provenanceOnly(O)).toBe(false);
-  });
-
-  it('keeps the area of a real source file next to a provenance-only object', () => {
-    const c = ctx(object({ source_sha256: 'b' }), object());
-    const src = 'runtime/core/src/rs/src/admin_cmds.rs';
-    expect(selectable(c, [O, src])).toEqual([src]);
-  });
-
-  it('does not treat a new object or another file as provenance-only', () => {
-    expect(ctx(object(), undefined).provenanceOnly(O)).toBe(false);
-    expect(ctx(object(), object()).provenanceOnly('runtime/core/src/x.rs')).toBe(false);
+  it('selects when the bytes differ or the new object is not published', () => {
+    expect(ctx({ old: 'b1', new: 'b2' }).provenanceOnly(F)).toBe(false);
+    expect(ctx({ old: 'b1' }).provenanceOnly(F)).toBe(false);
   });
 });
 
@@ -441,90 +406,28 @@ describe('committed objects during a gate run', () => {
     expect(objectChangeMessage([])).toBe('');
     const message = objectChangeMessage(['runtime/core/build/runtime.dko.json']);
     expect(message).toContain('runtime/core/build/runtime.dko.json');
-    expect(message).toContain('rebuild and commit');
+    expect(message).toContain('patchkit objects publish');
   });
 });
 
-describe('hub files (imported by more than FAN_OUT_LIMIT device test files)', () => {
-  const many = (n) => Array.from({ length: n }, (_, i) => `t${i}`);
-  const hubProjects = [
-    { ...project('suite', 'tests/suite', many(FAN_OUT_LIMIT + 1)), subjects: [] },
-    { ...project('named', 'tests/named', ['named']), subjects: ['pkg/driver'] },
-    { name: 'pkg/driver', root: 'packages/driver', subjects: [], targets: [], metadata: {} },
-  ];
-  // Every test of `suite` imports packages/driver/src/a.ts; only `named` and the first suite test import b.ts.
-  const closureOf = (root, file) => [
-    'packages/driver/src/a.ts',
-    ...(root === 'tests/named' || file === 't0.device.test.ts' ? ['packages/driver/src/b.ts'] : []),
-  ];
-  const sel = (changed) => ownershipSelection(hubProjects, { changed, closureOf });
-
-  it('selects the tests naming the owner, not the importers, and reports the hub', () => {
-    const got = sel(['packages/driver/src/a.ts']);
-    expect(got.tests.map((t) => t.project)).toEqual(['named']);
-    expect(got.hubs.map((h) => [h.file, h.count, h.project])).toEqual([
-      ['packages/driver/src/a.ts', FAN_OUT_LIMIT + 2, 'pkg/driver'],
-    ]);
-    expect(got.hubNotes[0]).toMatch(
-      /a\.ts: imported by 27 device test files \(limit 25\), a hub: selects the smoke set/,
-    );
-  });
-
-  it('keeps the importers of a file below the limit', () => {
-    const got = sel(['packages/driver/src/b.ts']);
-    expect([...new Set(got.tests.map((t) => t.project))].sort()).toEqual(['named', 'suite']);
-    expect(got.hubs).toEqual([]);
-  });
-
-  it('treats a file imported by exactly the limit as no hub', () => {
-    const edge = [
-      { ...project('suite', 'tests/suite', many(FAN_OUT_LIMIT)), subjects: [] },
-      { name: 'pkg/driver', root: 'packages/driver', subjects: [], targets: [], metadata: {} },
-    ];
-    const got = ownershipSelection(edge, {
-      changed: ['packages/driver/src/a.ts'],
-      closureOf: () => ['packages/driver/src/a.ts'],
-    });
-    expect(got.hubs).toEqual([]);
-    expect(got.tests).toHaveLength(FAN_OUT_LIMIT);
-  });
-
-  it('makes a test-support or dk-session file a hub', () => {
-    const support = [
-      ...hubProjects,
-      { name: 'test-support', root: 'packages/test-support', subjects: [], targets: [], metadata: {} },
-    ];
-    for (const file of ['packages/test-support/src/session.ts', 'packages/dk-session/src/waits.ts']) {
-      const got = ownershipSelection(support, { changed: [file], closureOf: () => [file] });
-      expect(got.hubs.map((h) => h.file)).toEqual([file]);
-    }
-  });
-});
-
-describe('driver subjects of a record', () => {
+describe('driver modules under test of a record', () => {
   const BULK = 'packages/dk-session/src/bulk.ts';
   const SELECT = 'packages/dk-session/src/bulk-select.ts';
-  const many = (n) => Array.from({ length: n }, (_, i) => `t${i}`);
   const declarer = project('declarer', 'tests/declarer', ['usb']);
   declarer.metadata.runtimeAcceptance[0].driverSubjects = [BULK];
   const hubProjects = [
-    { ...project('suite', 'tests/suite', many(FAN_OUT_LIMIT + 1)), subjects: [] },
     declarer,
-    { name: 'dk-session', root: 'packages/dk-session', subjects: [], targets: [], metadata: {} },
+    { name: 'dk-session', root: 'packages/dk-session', modulesUnderTest: [], targets: [], metadata: {} },
   ];
-  // every test reaches both files through a barrel: both are hubs
-  const sel = (changed) => ownershipSelection(hubProjects, { changed, closureOf: () => [BULK, SELECT] });
+  // no device run holds a driver file in its key (they are foundations): the record that declares one is selected by its own rule
+  const sel = (changed) => ownershipSelection(hubProjects, { changed });
 
-  it('selects the record of a declared subject although the file is a hub', () => {
-    const got = sel([BULK]);
-    expect(got.hubs.map((h) => h.file)).toEqual([BULK]);
-    expect(got.tests.map((t) => t.project)).toEqual(['declarer']);
+  it('selects the record of a declared module under test', () => {
+    expect(sel([BULK]).tests.map((t) => t.project)).toEqual(['declarer']);
   });
 
-  it('selects nothing for an undeclared hub', () => {
-    const got = sel([SELECT]);
-    expect(got.hubs.map((h) => h.file)).toEqual([SELECT]);
-    expect(got.tests).toEqual([]);
+  it('selects nothing for an undeclared driver file', () => {
+    expect(sel([SELECT]).tests).toEqual([]);
   });
 });
 
@@ -555,13 +458,13 @@ describe('prebuildPairs', () => {
   });
 });
 
-describe('withSmokeHalves', () => {
-  it('replaces the smoke aggregate by its halves, once each', () => {
+describe('withBasicDeviceRuns', () => {
+  it('replaces the basic device check aggregate by its device runs, once each', () => {
     const pairs = [
       { project: 'a', target: 'test-device--x--d1' },
-      { project: 'gate-device-smoke', target: 'device' },
+      { project: 'gate-device-check-basic', target: 'device' },
     ];
-    expect(withSmokeHalves(pairs, ['a:test-device--x--d1', 'b:test-device--x--d1'])).toEqual([
+    expect(withBasicDeviceRuns(pairs, ['a:test-device--x--d1', 'b:test-device--x--d1'])).toEqual([
       { project: 'a', target: 'test-device--x--d1' },
       { project: 'b', target: 'test-device--x--d1' },
     ]);
@@ -569,7 +472,7 @@ describe('withSmokeHalves', () => {
 });
 
 describe('what affected reaches', () => {
-  it('counts the selected files that have a half affected reaches, not the ones Nx finds unchanged', () => {
+  it('counts the selected files that have a device run affected reaches, not the ones Nx finds unchanged', () => {
     const tests = [
       { project: 'a', targets: ['test-device--x--d1'] },
       { project: 'b', targets: ['test-device--y--d1'] },
@@ -577,15 +480,15 @@ describe('what affected reaches', () => {
     expect(reachedTests(tests, new Set(['a:test-device--x--d1']))).toEqual([tests[0]]);
   });
 
-  it('keeps the smoke halves affected reaches, in the order of the set', () => {
+  it('keeps the basic device check device runs affected reaches, in the order of the set', () => {
     const projects = [
       {
-        name: 'gate-device-smoke',
+        name: 'gate-device-check-basic',
         targets: ['device'],
         targetDeps: { device: [{ projects: ['a', 'b'], target: 'test-device--x--d1' }] },
       },
     ];
-    expect(reachedSmokeHalves(projects, new Set(['b:test-device--x--d1']))).toEqual(['b:test-device--x--d1']);
+    expect(reachedBasicDeviceRuns(projects, new Set(['b:test-device--x--d1']))).toEqual(['b:test-device--x--d1']);
   });
 });
 
@@ -600,7 +503,7 @@ describe('invocations of a device selection', () => {
   ];
   const pair = (project, target) => ({ project, target });
 
-  it('puts per-file halves of several projects in one call', () => {
+  it('puts per-file device runs of several projects in one call', () => {
     const pairs = [
       pair('core/runtime-machines-tests', 'test-device--equiv--dn2'),
       pair('core/services/fx-tests', 'test-device--fx-pages--dn2'),
@@ -672,11 +575,11 @@ describe('taskListProblems on the real graph shape', () => {
   });
 });
 
-describe('smoke for an edit of device patch sets', () => {
-  const half = 'a:test-device--x--d1';
+describe('basic device check for an edit of device patch sets', () => {
+  const deviceRun = 'a:test-device--x--d1';
   const projects = [
     {
-      name: 'gate-device-smoke',
+      name: 'gate-device-check-basic',
       targets: ['device'],
       targetDeps: { device: [{ projects: ['a'], target: 'test-device--x--d1' }] },
     },
@@ -687,21 +590,248 @@ describe('smoke for an edit of device patch sets', () => {
       {
         tests: [],
         deviceFiles: [],
-        reached: new Set([half]),
+        reached: new Set([deviceRun]),
         changed: ['devices/d1.toml', ...reasonFiles(new Map(Object.entries(reasons)))],
         inputs: reasonFiles(new Map(Object.entries(reasons))),
         deviceSetFiles: ['devices/d1.toml'],
         deviceSets: {},
       },
       { base: 'origin/main', gate: true },
-    ).smoke.length;
+    ).basicCheck.length;
 
   it('decides by the sets alone when nothing else changed', () => {
-    expect(decide({ [half]: [{ kind: 'input-file', file: 'devices/d1.toml', pattern: 'devices/**' }] })).toBe(0);
+    expect(decide({ [deviceRun]: [{ kind: 'input-file', file: 'devices/d1.toml', pattern: 'devices/**' }] })).toBe(0);
   });
 
   it('lets Nx decide when a lockfile or a project.json changed with it', () => {
-    expect(decide({ [half]: [{ kind: 'moved-ecosystem', file: 'pnpm-lock.yaml' }] })).toBe(1);
-    expect(decide({ [half]: [{ kind: 'project-configuration', file: 'tests/t/project.json' }] })).toBe(1);
+    expect(decide({ [deviceRun]: [{ kind: 'moved-ecosystem', file: 'pnpm-lock.yaml' }] })).toBe(1);
+    expect(decide({ [deviceRun]: [{ kind: 'project-configuration', file: 'tests/t/project.json' }] })).toBe(1);
+  });
+});
+
+describe('device check for a change confined to harness groups (config/gate.json)', () => {
+  const session = 'packages/test-support/src/device/session.ts';
+  const waits = 'packages/test-support/src/rig/waits.ts';
+  const pages = 'tests/regression/runtime/fx-pages-ui.ts';
+  const full = 'a:test-device--x--d1';
+  const harness = 'a:test-device--y--d1';
+  const pageRun = 'a:test-device--z--d1';
+  const projects = [
+    {
+      name: 'gate-device-check-basic',
+      targets: ['device', 'harness-device-check', 'fx-pages-ui-device-check'],
+      targetDeps: {
+        device: [
+          { projects: ['a'], target: 'test-device--x--d1' },
+          { projects: ['a'], target: 'test-device--y--d1' },
+          { projects: ['a'], target: 'test-device--z--d1' },
+        ],
+        'harness-device-check': [{ projects: ['a'], target: 'test-device--y--d1' }],
+        'fx-pages-ui-device-check': [
+          { projects: ['a'], target: 'test-device--y--d1' },
+          { projects: ['a'], target: 'test-device--z--d1' },
+        ],
+      },
+    },
+  ];
+  // `read`: the changed files some task has as an input (a document is read by none)
+  const choose = ({ changed, read = changed, mapped = [], areaGoverned = [] }) => {
+    const reasons = new Map([
+      [full, read.map((file) => ({ kind: 'input-file', file }))],
+      [harness, []],
+      [pageRun, []],
+    ]);
+    // the one predicate of the ownership selection, as baseSelection feeds it: the files an area governs are left out of `changed`, not of `allChanged`
+    const owned = ownershipSelection([], {
+      changed: changed.filter((f) => !areaGoverned.includes(f)),
+      allChanged: changed,
+    });
+    return selectedPairs(
+      projects,
+      {
+        tests: [],
+        deviceFiles: [],
+        reached: new Set([full, harness, pageRun]),
+        changed,
+        inputs: reasonFiles(reasons),
+        harnessFiles: owned.harnessFiles,
+        groupOnly: owned.groupOnly,
+        groupNames: owned.groupNames,
+        mapped,
+        areaGoverned,
+      },
+      { base: 'origin/main', gate: true },
+    );
+  };
+
+  it('runs the device check of the group when every changed input is a file of it', () => {
+    const got = choose({ changed: [session, waits] });
+    expect(got.basicCheck).toEqual([groupDeviceCheck('harness')]);
+    expect(got.basicDeviceRuns).toEqual([harness]);
+  });
+
+  it('runs the union of the device checks when the change spans two groups, each run once', () => {
+    const got = choose({ changed: [session, pages] });
+    expect(got.basicCheck).toEqual([groupDeviceCheck('harness'), groupDeviceCheck('fx-pages-ui')]);
+    expect(got.basicDeviceRuns).toEqual([harness, pageRun]);
+  });
+
+  it('keeps the full basic device check when one changed input is no group file, and when no group file changed', () => {
+    expect(choose({ changed: [session, 'r/x.rs'] }).basicCheck).toEqual([DEVICE_CHECK_BASIC]);
+    expect(choose({ changed: ['r/x.rs'] }).basicCheck).toEqual([DEVICE_CHECK_BASIC]);
+  });
+
+  it('keeps the full basic device check when a rule-governed file rides with a group file, though no task reads it', () => {
+    const changed = [session, 'ports/fw/x.toml'];
+    const ported = choose({ changed, read: [session], mapped: [{ file: changed[1], project: 'p' }] });
+    expect(ported.basicCheck).toEqual([DEVICE_CHECK_BASIC]);
+    const area = choose({ changed, read: [session], areaGoverned: [changed[1]] });
+    expect(area.basicCheck).toEqual([DEVICE_CHECK_BASIC]);
+  });
+
+  it('adds the harness canary, not the full check, for a change to test code alone', () => {
+    const rig = 'packages/test-support/src/safety/write-safety.ts';
+    expect(choose({ changed: [rig] }).basicCheck).toEqual([groupDeviceCheck('harness')]);
+    expect(choose({ changed: [rig, 'docs/x.md'], read: [rig] }).basicCheck).toEqual([groupDeviceCheck('harness')]);
+    expect(choose({ changed: [rig, 'r/x.rs'] }).basicCheck).toEqual([DEVICE_CHECK_BASIC]);
+  });
+
+  it('lets a changed file that no task reads (a document) ride with the group files', () => {
+    const got = choose({ changed: [pages, 'docs/x.md'], read: [pages] });
+    expect(got.basicCheck).toEqual([groupDeviceCheck('fx-pages-ui')]);
+  });
+
+  it('keeps the full basic device check for a group file with a file no rule reads (one predicate, not a looser one in the hub)', () => {
+    const got = choose({ changed: [pages, 'tools/x/unread.txt'], read: [pages] });
+    expect(got.basicCheck).toEqual([DEVICE_CHECK_BASIC]);
+    expect(got.basicDeviceRuns).toEqual([full, harness, pageRun]);
+  });
+});
+
+describe('harness groups', () => {
+  const projects = [
+    { name: '@digi/test-support', root: 'packages/test-support', modulesUnderTest: [], targets: [], metadata: {} },
+    { name: 'other', root: 'packages/other', modulesUnderTest: [], targets: [], metadata: {} },
+    project('suite', 'tests/suite', ['t']),
+  ];
+  const sel = (changed) =>
+    ownershipSelection(projects, {
+      changed,
+      importsOf: () =>
+        new Set(['packages/test-support/src/device/session.ts', 'packages/test-support/src/card/system-package.ts']),
+    });
+  it('names the changed files of the groups: the session, not the card builder', () => {
+    const got = sel([
+      'packages/test-support/src/device/session.ts',
+      'packages/test-support/src/card/system-package.ts',
+      'packages/other/src/b.ts',
+      'tests/regression/runtime/fx-track-ui.ts',
+    ]);
+    expect(got.harnessFiles).toEqual([
+      'packages/test-support/src/device/session.ts',
+      'tests/regression/runtime/fx-track-ui.ts',
+    ]);
+    expect(harnessGroupOf('tests/regression/runtime/fx-track-ui.ts')).toBe('fx-track-ui');
+    expect(harnessGroupOf('packages/test-support/src/card/system-package.ts')).toBeUndefined();
+  });
+  it('selects no importer for a group file of a group-only change and keeps the importers of any other file', () => {
+    expect(sel(['packages/test-support/src/device/session.ts']).tests).toEqual([]);
+    expect(sel(['packages/test-support/src/device/session.ts', 'docs/x.md']).tests).toEqual([]);
+    // with another changed file today's rules apply to the group file too
+    expect(
+      sel(['packages/test-support/src/device/session.ts', 'packages/other/src/b.ts']).tests.map((t) => t.project),
+    ).toEqual(['suite']);
+    expect(sel(['packages/test-support/src/card/system-package.ts']).tests.map((t) => t.project)).toEqual(['suite']);
+  });
+});
+
+describe('harness group importers', () => {
+  const groups = [
+    { name: 'ops', files: ['u/ops.ts'], contract: 'u/ops.test.ts', deviceCheck: 'ops-check', dependents: ['menus'] },
+    { name: 'menus', files: ['u/menus.ts'], contract: 'u/menus.test.ts', deviceCheck: 'menus-check' },
+    {
+      name: 'pages',
+      files: ['u/pages.ts'],
+      contract: 'u/pages.test.ts',
+      deviceCheck: 'pages-check',
+      consumers: ['u/suite.ts'],
+    },
+    { name: 'api', api: true, files: ['u/session.ts'], contract: 'u/api.test.ts', deviceCheck: 'api-check' },
+  ];
+  const projects = [project('suite', 'tests/suite', ['t'])];
+  const importers = {
+    'u/ops.ts': ['u/menus.ts', 'u/ops.test.ts', 'tests/suite/t.device.test.ts'],
+    'u/pages.ts': ['u/suite.ts'],
+    'u/session.ts': ['u/anything.ts', 'u/menus.ts'],
+  };
+  const sel = (changed, table = importers) =>
+    ownershipSelection(projects, {
+      changed,
+      groups,
+      importersOf: (f) => table[f] ?? [],
+      importsOf: () => new Set(['u/ops.ts', 'u/pages.ts', 'u/session.ts']),
+    });
+
+  it('keeps a change to a group file group-only when its importers are its group, a declared dependent group, a declared consumer or a test', () => {
+    expect(sel(['u/pages.ts'])).toMatchObject({ groupOnly: true, groupNames: ['pages'], groupLeaks: [] });
+    expect(sel(['u/pages.ts']).tests).toEqual([]);
+  });
+
+  it('joins the group of an importer: a panel-ops edit selects its own group and the dependent group, and no importer test', () => {
+    const got = sel(['u/ops.ts']);
+    expect(got).toMatchObject({ groupOnly: true, groupNames: ['ops', 'menus'] });
+    expect(got.tests).toEqual([]);
+  });
+
+  it("falls back to today's rules for a group file imported outside every group: the importers' tests, no group check", () => {
+    const got = sel(['u/ops.ts'], { 'u/ops.ts': ['u/menus.ts', 'u/kit.ts'] });
+    expect(got.groupOnly).toBe(false);
+    expect(got.groupNames).toEqual([]);
+    expect(got.groupLeaks).toEqual([{ file: 'u/ops.ts', leaks: ['u/kit.ts'] }]);
+    expect(got.tests.map((t) => t.project)).toEqual(['suite']);
+  });
+
+  it('falls back for the whole change when one of its group files leaks', () => {
+    const got = sel(['u/pages.ts', 'u/ops.ts'], { 'u/ops.ts': ['u/kit.ts'] });
+    expect(got.groupOnly).toBe(false);
+  });
+
+  it('does not look at the importers of an api group', () => {
+    expect(sel(['u/session.ts'])).toMatchObject({ groupOnly: true, groupNames: ['api'] });
+  });
+
+  it('lists no leak for an api group file whose direct importer is a device test or a kit outside every group', () => {
+    const table = { 'u/session.ts': ['u/kit.ts', 'u/x.device.test.ts'] };
+    expect(groupImporters('u/session.ts', (f) => table[f] ?? [], groups)).toEqual({
+      group: 'api',
+      joins: [],
+      leaks: [],
+      undeclared: [],
+    });
+  });
+
+  it('reports an importer in another group the config does not name as undeclared, and joins it', () => {
+    const table = { 'u/menus.ts': ['u/ops.ts'] };
+    expect(groupImporters('u/menus.ts', (f) => table[f] ?? [], groups)).toMatchObject({
+      joins: ['ops'],
+      undeclared: ['u/ops.ts'],
+      leaks: [],
+    });
+    expect(groupImporters('u/ops.ts', (f) => importers[f] ?? [], groups).undeclared).toEqual([]);
+  });
+});
+
+describe('conformance cells', () => {
+  const cells = ['cell/one:test-conformance', 'cell/two:test-conformance', 'core/ui:test-device'];
+  const owners = [
+    { name: 'conformance', root: 'tests/conformance' },
+    { name: 'cell/one', root: 'cells/one' },
+    { name: 'cell/two', root: 'cells/two' },
+  ];
+  it('runs every cell when a file they all load changes', () => {
+    expect(ownedConformance(cells, owners, ['tests/conformance/load.ts'])).toEqual(cells.slice(0, 2));
+  });
+  it('runs only the cell of the module whose source changed', () => {
+    expect(ownedConformance(cells, owners, ['cells/two/src/lib.rs'])).toEqual([cells[1]]);
   });
 });

@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { repoRoot, Session } from '@digi/test-support';
+import { repoRoot } from "@digi/test-support";
+import { Session } from "@digi/test-support/device";
 import { afterAll, beforeAll, expect, onTestFinished, test, vi } from 'vitest';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { liveSampleFolder, seededCard } from '@digi/regression/runtime/live-card.ts';
@@ -83,7 +84,7 @@ describeOn('dt2', 'CANOPY Sound transfer on the DT2', () => {
     await boot(session.cardPath!);
     await expectRuntimeUi(session, plan, artifacts, { afterEpoch: firstEpoch, emulatedMs: 180_000 });
     let p = canopyPanel(session, plan, await instrumentSymbols(session, plan));
-    await waitInstrumentReady(p.cf);
+    await waitInstrumentReady(session, p.cf);
     expect(await liveProtocol(session).verifyFile('modules/canopy.dkm', fs.readFileSync(moduleFile))).toBe(true);
 
     // Two CANOPY tracks with different settings.
@@ -189,7 +190,7 @@ describeOn('dt2', 'CANOPY Sound transfer on the DT2', () => {
     const coldEpoch = Number((await session.status()).epoch);
     await boot(savedCard);
     p = canopyPanel(session, plan, await instrumentSymbols(session, plan));
-    await waitInstrumentReady(p.cf);
+    await waitInstrumentReady(session, p.cf);
     await expectRuntimeUi(session, plan, artifacts, { afterEpoch: coldEpoch, emulatedMs: 180_000 });
     expect((await liveProtocol(session).modules()).map((m) => m.name)).toContain('digikit/canopy');
     await p.chooseCanopy(3);

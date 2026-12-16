@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { encoder } from '@digi/test-support';
 import { expect, test } from 'vitest';
-import { bounded, rpc, word } from '@digi/regression/runtime/guest-access.ts';
+import { rpc, word } from "@digi/regression/runtime/guest-access.ts";
 import { dspWords } from '@digi/regression/runtime/dsp-state.ts';
 import { SINE } from '@digi/regression/runtime/fixtures.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
@@ -95,7 +95,7 @@ describeOn('dt2', "DTII PRISM's page: the loop cells while PRISM's status does n
     const turn = async (knob: string, target: number, current: () => Promise<number>) => {
       for (let attempt = 0; attempt < 40 && (await current()) !== target; attempt++) {
         const delta = Math.max(-8, Math.min(8, target - (await current())));
-        await bounded(() => session.client.inputTurn(encoder(knob), delta));
+        await session.client.inputTurn(encoder(knob), delta);
         await advance(session, 40);
       }
       expect(await current(), `${knob} reaches ${target}`).toBe(target);
@@ -231,6 +231,6 @@ describeOn('dt2', "DTII PRISM's page: the loop cells while PRISM's status does n
     await advance(session, 600);
     expect(await fresh()).toBe(1);
     expect((await icons()).linkError).toBe(0);
-    await bounded(() => session.expectNoFault("PRISM's page without its status"));
+    await session.expectNoFault("PRISM's page without its status");
   }, 900_000);
 });

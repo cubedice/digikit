@@ -15,7 +15,7 @@ import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { w2f } from './record.ts';
 
 // RATTLE's values with every Sound in RAM (docs/plans/rattle-track-fx.md step 4c) on the emulated DTII: the views edit the live kit's

@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { repoRoot, Session } from '@digi/test-support';
+import { repoRoot } from "@digi/test-support";
+import { Session } from "@digi/test-support/device";
 import { afterAll, beforeAll, expect, onTestFinished, test, vi } from 'vitest';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { liveSampleFolder, seededCard } from '@digi/regression/runtime/live-card.ts';
@@ -88,7 +89,7 @@ describeOn('dt2', 'CANOPY persistence on the DT2', () => {
       if (value === null) throw new Error(`Unreadable ${name}[${index}]`);
       return value >>> 0;
     };
-    await waitInstrumentReady(cf);
+    await waitInstrumentReady(session, cf);
     const dk = liveProtocol(session);
     expect(await dk.verifyFile('modules/canopy.dkm', fs.readFileSync(moduleFile))).toBe(true);
     // Production persistence counters (sound-persist.c): store state and copies seen.
@@ -163,7 +164,7 @@ describeOn('dt2', 'CANOPY persistence on the DT2', () => {
       await dk.restart();
       await dk.waitForBoot();
       sym = await instrumentSymbols(session, plan);
-      await waitInstrumentReady(cf);
+      await waitInstrumentReady(session, cf);
       await expectRuntimeUi(session, plan, artifacts, { afterEpoch: epoch, emulatedMs: 180_000 });
       await expect.poll(async () => {
         const tracks = await Promise.all(Array.from({ length: 4 }, (_, i) => cf('ip_tracks', i)));
@@ -204,7 +205,7 @@ describeOn('dt2', 'CANOPY persistence on the DT2', () => {
     });
     await session.client.call('run.mode', { mode: 'free' });
     sym = await instrumentSymbols(session, plan);
-    await waitInstrumentReady(cf);
+    await waitInstrumentReady(session, cf);
     await expectRuntimeUi(session, plan, artifacts, { afterEpoch: savedEpoch, emulatedMs: 180_000 });
     await expect.poll(async () => {
       log.coldBoot = await bootInfo(session, plan);

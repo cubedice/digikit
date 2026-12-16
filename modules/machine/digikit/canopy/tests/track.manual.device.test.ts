@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { repoRoot, withinRuntimeDeadline } from '@digi/test-support';
+import { repoRoot } from '@digi/test-support';
 import { afterAll, beforeAll, expect, onTestFinished, test, vi } from 'vitest';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { liveSampleFolder, seededCard } from '@digi/regression/runtime/live-card.ts';
 import { liveProtocol } from '@digi/regression/runtime/protocol.ts';
@@ -72,7 +72,7 @@ test('CANOPY runs on any track, and up to four instances play at once', async ()
     return value;
   };
   const cf = (name: string, i = 0) => word(planSymbol(plan, name) + 4 * i);
-  await waitInstrumentReady(cf);
+  await waitInstrumentReady(session, cf);
   expect((await dk.modules()).map((m) => m.name)).toContain('digikit/canopy');
   const peek = async (addr: number, len: number) => {
     const r = await session.client.call<{ hex: string; unknown: number }>('dsp.peek', { addr, len });
@@ -133,9 +133,9 @@ test('CANOPY runs on any track, and up to four instances play at once', async ()
       ['mt_guard_fault', 5],
       ['frame_block', 1],
     ] as const)
-      values[name] = await withinRuntimeDeadline(Date.now() + 20_000, () =>
-        Promise.all(Array.from({ length: n }, (_, i) => cf(name, i))),
-      ).catch((error: unknown) => ({ error: String(error) }));
+      values[name] = await Promise.all(Array.from({ length: n }, (_, i) => cf(name, i))).catch(
+        (error: unknown) => ({ error: String(error) }),
+      );
     for (const [name, len] of [
       ['_ir_rows', 64],
       ['_mi_instances', 128],

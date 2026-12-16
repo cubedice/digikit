@@ -60,10 +60,10 @@ describe('use index', () => {
     expect([...got.get('cf.q.site.s.ref.1').users]).toEqual(['p']);
   });
 
-  it('is wide for an entry nothing names, one a file no project owns names, or one no project is left to select', () => {
+  it('is wide for an entry a file no project owns names, not for one nothing names', () => {
     const d = declarations([{ file: 'f', text: '[[data]]\nname = "cf.q.data.z"\n' }]);
     const wide = (hits, ownerOf) => isWide(buildIndex({ decls: d, hits, ownerOf }).get('cf.q.data.z'));
-    expect(wide([], owner)).toBe(true);
+    expect(wide([], owner)).toBe(false);
     expect(wide([{ file: 'x/y', token: 'cf.q.data.z' }], () => undefined)).toBe(true);
     expect(
       wide(
@@ -103,10 +103,10 @@ describe('use index', () => {
 
 describe('a service reached through a port entry', () => {
   const rec = (modules) => ({ files: ['t.device.test.ts'], modules });
-  const proj = (name, root, subjects, modules) => ({
+  const proj = (name, root, modulesUnderTest, modules) => ({
     name,
     root,
-    subjects,
+    modulesUnderTest,
     targets: [`test-device--${DEVICES[0]}`],
     metadata: { runtimeAcceptance: [rec(modules)] },
   });
@@ -131,7 +131,7 @@ describe('a service reached through a port entry', () => {
     expect(select().sort()).toEqual(['core/services/m', 'loads', 'unknown']);
   });
 
-  it('selects every half of every device for a deleted declaration file', () => {
+  it('selects every device run of every device for a deleted declaration file', () => {
     const got = ownershipSelection(projects, { changed: ['ports/fw/input.toml'], portWide: () => true });
     expect(got.devices.sort()).toEqual([...DEVICES].sort());
   });

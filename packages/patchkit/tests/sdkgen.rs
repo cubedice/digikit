@@ -132,10 +132,8 @@ fn service_imports_have_a_service_a_context_a_since_and_a_missing_stub() {
     assert!(h.contains("typedef struct dk_settings dk_settings;"));
     assert!(h.contains("int32_t dk_settings_open(dk_module_ctx *ctx, dk_settings **out);"));
     assert!(h.contains("typedef int32_t dk_io_step_fn(void *arg);"));
-    assert!(h.contains("typedef struct dk_page_frame dk_page_frame;"));
-    assert!(h.contains("typedef void dk_page_draw_fn(void *arg, const dk_page_frame *frame);"));
-    assert!(h.contains("Context: init. Since runtime 0.7.0."));
-    assert!(h.contains("Context: io-step. Since runtime 0.7.0."));
+    assert!(h.contains("typedef struct dk_page_state dk_page_state;"));
+    assert!(h.contains("typedef void dk_page_draw_fn(void *arg, const dk_canvas *canvas, const dk_page_state *state);"));
     assert!(h.contains(
         "Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING."
     ));
@@ -189,10 +187,11 @@ fn service_imports_have_a_service_a_context_a_since_and_a_missing_stub() {
         assert!(render(&broken).is_err(), "{from}");
     }
     // a void call has no `missing` stub
-    let broken = text.replacen(
-        "doc = \"Close a menu.\"\nrequires = \"core/ui\"\nabsent = \"void\"",
-        "doc = \"Close a menu.\"\nrequires = \"core/ui\"\nabsent = \"missing\"",
-        1,
+    let at = text.find("name = \"dk_ui_menu_close\"").unwrap();
+    let broken = format!(
+        "{}{}",
+        &text[..at],
+        text[at..].replacen("absent = \"void\"", "absent = \"missing\"", 1)
     );
     assert_ne!(broken, text);
     assert!(
@@ -370,20 +369,20 @@ fn the_array_sizes_of_the_services_and_hosts_come_from_the_limits() {
     assert!(ts.1.contains(&format!("REC_CEIL = {};", max.modules - 1)));
 }
 
-/// The first import of a new service is written before its generated `[[service]]` row exists: with the rows between the markers empty, the file still renders, and the row of the
-/// service of an import (the sequencer's `dk_sequencer_open`, whose service has a manifest) comes back.
+/// The first import of a new service is written before its generated `[[service]]` row exists: with no row of a service that has a manifest, the contract still renders, and the
+/// row of the service of an import (the sequencer's `dk_sequencer_open`, whose service has a manifest) comes back.
 #[test]
 fn an_import_whose_service_row_is_generated_from_a_manifest_parses_before_the_row_exists() {
     let text = sdk_text();
-    let (begin, end) = (
-        text.find("# BEGIN GENERATED SERVICES").unwrap(),
-        text.find("# END GENERATED SERVICES").unwrap(),
-    );
-    let first_line_end = begin + text[begin..].find('\n').unwrap() + 1;
-    let bare = format!("{}{}", &text[..first_line_end], &text[end..]);
+    let mut bare = String::new();
+    for c in dkdecl::chunk::chunks(&text) {
+        if c.top() != "service" || c.name() == Some("svc-test") {
+            bare.push_str(&c.text);
+        }
+    }
     assert!(
-        text[..begin].contains("dk_sequencer_open") || text[end..].contains("dk_sequencer_open"),
-        "the import is written outside the generated rows"
+        bare.contains("dk_sequencer_open") && !bare.contains("name = \"sequencer\"\n"),
+        "the import is written, its row is not"
     );
     let out = render(&bare).expect("the file renders with no generated rows");
     assert_eq!(
@@ -413,4 +412,15 @@ fn a_generated_file_that_is_no_longer_emitted_is_an_orphan() {
             "sdk/include/dk/gen/imports/old.h"
         ]
     );
+}
+
+#[test]
+fn a_params_key_that_is_no_parameter_and_a_comment_end_in_a_text_are_refused() {
+    let text = sdk_text();
+    let stray = text.replacen(", text = \"the message", ", nope = \"the message", 1);
+    assert_ne!(stray, text);
+    assert!(render(&stray).unwrap_err().0.contains("not a parameter"));
+    let closing = text.replacen("doc = \"Close a menu.\"", "doc = \"Close a menu. */\"", 1);
+    assert_ne!(closing, text);
+    assert!(render(&closing).unwrap_err().0.contains("comment end"));
 }

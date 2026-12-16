@@ -73,7 +73,7 @@
       "executor": "nx:run-commands",
       "cache": false,
       "description": "Level integration: build cards with PlusDrive and the system package, or compile and exercise the linked CANOPY Sound transaction.",
-      "dependsOn": ["plusdrive-format:cli", "core/runtime:package"],
+      "dependsOn": ["plusdrive-format:cli", "core/runtime:package", "@digi/web:patchkit-wasm"],
       "inputs": [
         "hostTests",
         "^hostTests",

@@ -12,7 +12,7 @@ import { waitEmulated } from '@digi/regression/runtime/port-compat.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { recordWriter } from './dsp-record.ts';
 import { driveCurve, type Settings } from './record.ts';
 import { aliasing, blackmanHarris, power } from './spectrum.ts';

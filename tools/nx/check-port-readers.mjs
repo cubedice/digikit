@@ -1,7 +1,7 @@
 // Lint check (run by `pnpm lint`): the port folders `ports/<device>-<version>/` are read from exactly one place per language, and a missing file fails there:
 //   TypeScript/JS: packages/devices/src/ports*.ts (`@digi/devices/ports` in node, `@digi/devices/ports-vite` in a bundle)
 //   Python:        tools/patchkit/port_files.py
-//   Rust:          packages/dkports (re-exported by packages/patchkit/src/port.rs)
+//   Rust:          packages/dkports (re-exported by packages/patchkit-firmware/src/port.rs)
 // Any other file with a line that names a path into a port folder, or the bare `ports` root (not handed straight to an owner), is a problem: call the owner, or add a reasoned entry below.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -26,7 +26,7 @@ export const ALLOW = [
     why: 'Nx input globs and cache-key builders name port files as inputs of a task; they read none through the owners',
   },
   {
-    file: /^tools\/devtools\/emud_key\.py$/,
+    file: /^tools\/nx\/emud-key\.mjs$/,
     why: 'the daemon key names the port files as inputs; it reads none through the owners',
   },
   {
@@ -68,12 +68,12 @@ export const SITES = [
     why: 'finds the repository root by the presence of the folder; reads nothing',
   },
   {
-    file: /^packages\/patchkit\/src\/fixture_card\.rs$/,
+    file: /^packages\/patchkit-apply\/src\/fixture_card\.rs$/,
     line: /store\.join\("ports"\)/,
     why: 'the card store folder `ports/` the fixture card writes the packed port file into',
   },
   {
-    file: /^packages\/patchkit\/src\/(pack|port|svccheck)\.rs$/,
+    file: /^packages\/(patchkit-module\/src\/pack|patchkit-firmware\/src\/port|patchkit\/src\/svccheck)\.rs$/,
     line: /\.\.\/\.\.\/ports"\)/,
     why: 'a patchkit unit test hands the ports root to dkports Registry::from_dir (the owner, in another crate)',
   },
@@ -83,7 +83,7 @@ export const SITES = [
     why: 'the card path of a packed port file in a rig card, not a port folder',
   },
   {
-    file: /^(packages\/workbench-core\/tests\/target-store\.test\.ts|runtime\/core\/src\/rs\/src\/package\/loader\/discover\.rs)$/,
+    file: /^(packages\/workbench-core\/tests\/target-store\.test\.ts|runtime\/core\/src\/rs\/src\/package\/loader\/discover\/tests\.rs)$/,
     line: /ports\/notes\.txt/,
     why: 'a card file name in a fixture',
   },
@@ -91,11 +91,6 @@ export const SITES = [
     file: /^runtime\/core\/src\/rs\/src\/package\/loader\/tests\/assembly_tests\.rs$/,
     line: /std::format!\("ports\/\{\}", dev\.port\(\)\)/,
     why: 'hands the port folder to `patchkit port stock --port`, which reads it through patchkit::port',
-  },
-  {
-    file: /^tests\/devtools\/test_emud_key\.py$/,
-    line: /ports/,
-    why: 'builds a scratch tree of port folders to prove the daemon key moves with them; it reads none',
   },
   {
     file: /^tools\/patchkit\/pk_services\.py$/,

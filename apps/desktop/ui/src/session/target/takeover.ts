@@ -7,7 +7,7 @@ import type { WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
 import { isFirmwareBoot } from '@digi/workbench-core/jobs/jobs-core.ts';
 import type { ControllerStatus } from '@digi/workbench-core/runtime/runtime.ts';
 import type { LoadResult, LoadSpec } from '../../emulator/firmware';
-import { StartRefused } from '../../workspace-failure';
+import { StartRefused } from '../../workspace/workspace-failure';
 import type { StepResult } from '../executor';
 import type { NativeFacts, TargetRun } from './target';
 
@@ -76,7 +76,7 @@ export function createTakeover(deps: TakeoverDeps) {
     const result = await deps.takeOver(spec, 'Took over the boot of', { job: run.job!, signal });
     if (result.kind === 'cancelled') return { kind: 'cancelled' };
     if (result.kind === 'refused') throw new StartRefused(result.reason);
-    if (!result.resumed) deps.booted();
+    if (result.outcome.kind !== 'resumed') deps.booted();
   }
 
   return { facts, observe, settle, adopt };

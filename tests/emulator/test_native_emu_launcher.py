@@ -94,6 +94,14 @@ def test_fast_regions_follow_the_firmware_hash(monkeypatch, tmp_path):
 def _build_run_setup(monkeypatch):
     scope = launcher()
     monkeypatch.setenv("DIGI_EMU_PGO", "0")
+    from tools.devtools import wb_pgo
+
+    # the decision of `wb pgo resolve` is a node process: the test's subprocess stand-in must not see it
+    monkeypatch.setattr(
+        wb_pgo,
+        "resolve",
+        lambda *a, **k: {"state": "off", "detail": "DIGI_EMU_PGO=0", "error": ""},
+    )
     calls = []
 
     def run(command, **_kwargs):
@@ -448,7 +456,7 @@ def test_only_the_mismatch_exit_of_verify_is_a_pgo_mismatch(
         "run",
         lambda cmd, **kw: subprocess.CompletedProcess(
             cmd,
-            returncode if "verify" in cmd else 0,
+            returncode if "tools.emulator.native_pgo" in cmd else 0,
             "MISMATCH crate foo: x\n" if code == "mismatch" else "",
             "cargo update -w\n" if code == 1 else "",
         ),

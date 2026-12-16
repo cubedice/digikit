@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { peak } from '@digi/signal';
-import { encoder, type Session } from '@digi/test-support';
+import { encoder } from "@digi/test-support";
+import { type Session } from "@digi/test-support/device";
 import { expect, test } from 'vitest';
-import { bounded, rpc, word } from '@digi/regression/runtime/guest-access.ts';
+import { rpc, word } from "@digi/regression/runtime/guest-access.ts";
 import { dspWords, frames, rows } from '@digi/regression/runtime/dsp-state.ts';
 import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
@@ -125,7 +126,7 @@ describeOn('dt2', 'DTII Overloop: an armed pattern change', () => {
       for (let attempt = 0; attempt < 40; attempt++) {
         const error = target - (await xfad());
         if (!error) return;
-        await bounded(() => session.client.inputTurn(encoder('ENC H'), Math.max(-8, Math.min(8, error))));
+        await session.client.inputTurn(encoder('ENC H'), Math.max(-8, Math.min(8, error)));
         await advance(session, 40);
       }
       expect(await xfad(), `the crossfader reaches ${target}`).toBe(target);
@@ -279,7 +280,7 @@ describeOn('dt2', 'DTII Overloop: an armed pattern change', () => {
     // The crossfader and the armed state are not kit values: a pattern change leaves them as they are. First a change that
     // takes no loop because the transport is stopped (the arm stays), then one while it plays and nothing is armed.
     // E turned to the right arms, and turned further stays armed.
-    const turnE = (ticks: number) => bounded(() => session.client.inputTurn(encoder('ENC E'), ticks));
+    const turnE = (ticks: number) => session.client.inputTurn(encoder('ENC E'), ticks);
     await tap(session, 'STOP', 150);
     await setXfad(50);
     await turnE(1);
@@ -346,6 +347,6 @@ describeOn('dt2', 'DTII Overloop: an armed pattern change', () => {
     await tap(session, 'STOP', 150);
     const row = (await rows(session, plan, context.slots))[0]!;
     expect(row[12], 'the effect ran').toBe(1);
-    await bounded(() => session.expectNoFault('Overloop: an armed pattern change'));
+    await session.expectNoFault('Overloop: an armed pattern change');
   }, 900_000);
 });

@@ -1,5 +1,5 @@
 import { pollUntil } from '@digi/test-support';
-import type { TestRuntime } from '../test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import type { Until } from './ui.ts';
 
 /** What the panel helpers need of a runtime: the session, the wait API's `ui` and its clock. */
@@ -11,21 +11,36 @@ export const viewChange = (what: string): Until => ({ view: 'changed', what });
 /** The reason of a fixed wait for the firmware to act on its own (a timer, a retry, a save): nothing observable yet. */
 export const SETTLE = 'emulated time for the firmware to act (no observable state)';
 
-/** The frame hash once the screen holds still: two reads 100 ms of emulated time apart are equal (a redraw may follow the first tap after a boot). */
+/** The frame hash once the screen holds still: two reads at least 100 ms of emulated time apart are equal (a redraw may follow the first tap after a boot).
+ * The poll interval is wall time on a free-running emulator, so the emulated gap is read from the clock: a loaded host that ran the emulator less than 100 ms between two reads cannot make the screen look still. */
 export async function stableFrameHash(rt: Rt): Promise<string> {
-  let last: string | undefined;
+  const STILL_MS = 100;
+  let last: { hash: string; at: number } | undefined;
   const { hash } = await pollUntil(
     rt.clock,
     async () => {
       const hash = await rt.session.frameHash();
-      const stable = hash === last;
-      last = hash;
+      const at = await rt.clock.now();
+      const stable = last !== undefined && hash === last.hash && at - last.at >= STILL_MS;
+      // a changed hash restarts the still period; an equal one keeps the first read of it
+      if (last === undefined || hash !== last.hash) last = { hash, at };
       return { hash, stable };
     },
     (r) => r.stable,
     { withinMs: 5000, intervalMs: 100, message: 'the frame holds still for 100 ms of emulated time' },
   );
   return hash;
+}
+
+/** How long after a page key the title bar still shows its page popup, in emulated ms: measured with a frame read every 50 ms after the FLTR, SRC and AMP keys. The title bar slides to the
+ * page title in 350 ms, holds it, slides back to the sound name from 4000 ms and is back at 4350 ms; the same for each page. No view-stack or runtime event marks the end (the popup is no view of the
+ * stack), so the wait is this emulated time from the key. */
+export const PAGE_POPUP_CLOSED_MS = 4400;
+
+/** Waits until the title bar's page popup that the key pressed at emulated time `keyAt` opened has closed again, so a frame read after it shows the sound name and the same header in every boot. */
+export async function waitPagePopupClosed(rt: Rt, keyAt: number): Promise<void> {
+  const remaining = keyAt + PAGE_POPUP_CLOSED_MS - (await rt.clock.now());
+  if (remaining > 0) await rt.clock.pause(remaining);
 }
 
 /** Choose the original device list hint or a numeric override without asserting selected-track identity.

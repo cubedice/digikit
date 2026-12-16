@@ -57,12 +57,12 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 
 from tools.coldfire import arena_safety  # noqa: E402
+from tools.control import emu_session as H  # noqa: E402
 from tools.control.digi_client import Emu, EmuError  # noqa: E402
 from tools.device.dklog_kinds import RUNTIME_PACKED  # noqa: E402
 from tools.firmware import config  # noqa: E402
 from tools.patchkit import pk_device  # noqa: E402
 from tools.patchkit import pk_dkrt_machine as M  # noqa: E402
-from tools.patchkit import pk_harness as H  # noqa: E402
 from tools.patchkit.pk_dkrt import (  # noqa: E402
     DEVICE_SYX,
     Tools,
@@ -270,7 +270,7 @@ class Env:
         return out
 
     def synth(self, spec: str, file: str) -> Path:
-        """Pack the synthetic module SPEC (TOML text, keys in packages/patchkit/src/dkmsynth.rs) for this device into the store folder."""
+        """Pack the synthetic module SPEC (TOML text, keys in packages/patchkit-module/src/dkmsynth.rs) for this device into the store folder."""
         specs = self.work / "synth-specs"
         specs.mkdir(parents=True, exist_ok=True)
         src = specs / f"{file}.toml"

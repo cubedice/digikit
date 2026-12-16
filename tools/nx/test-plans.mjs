@@ -12,8 +12,8 @@
 // and listed in a `#` header line of the plan file. Nothing here runs a test: the gate runs with --explain, and `nx affected --explain=FILE`
 // gives the full task list that the gate prints only in part. A plan file `<sha>.txt` has one sorted line per selected unit:
 //   task PROJECT:TARGET                 Nx tasks the affected step selects (the tier targets)
-//   device PROJECT FILE: TARGET         a device test half the ownership selection selects
-//   gate-device-smoke: ...              the fixed smoke set line
+//   device PROJECT FILE: TARGET         a device test device run the ownership selection selects
+//   gate-device-check-basic: ...              the basic device check line
 //   test:subset: ...                    the selection and skipped lines of the ownership step
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -52,7 +52,7 @@ export const planLines = (gateOutput, affectedTasks) => {
         lines.add(`device ${device[1]} ${device[2]}: ${target}`);
       continue;
     }
-    if (/^ {2}gate-device-smoke: /.test(raw)) lines.add(raw.trim());
+    if (/^ {2}gate-device-check-basic: /.test(raw)) lines.add(raw.trim());
     else if (/^test:subset: (\d+ device test files selected|skipped|\d+ coupled)/.test(raw))
       lines.add(
         raw
@@ -154,12 +154,11 @@ const shAsync = (command, args, env) =>
     );
   });
 
-const planOf = async (base, head, short, seed, level) => {
+const planOf = async (base, head, short, level) => {
   // Samples run side by side: each has its own scratch files.
   const env = {
     DIGI_GATE_BASE: base,
     DIGI_GATE_HEAD: head,
-    DIGI_ROTATION_SEED: seed,
     DIGI_SUBSET_DIR: `dist/test-ledger/scratch/${short}`, // per worktree: out/ is shared by the lanes
   };
   const gate = await shAsync(
@@ -262,7 +261,7 @@ const main = async (argv) => {
       const { x, y, skipped } = syntheticCommits(base, sha);
       let lines;
       try {
-        lines = await planOf(x, y, short, sha, level);
+        lines = await planOf(x, y, short, level);
       } catch (error) {
         // no plan file: a later --diff shows the sample as missing rather than as a short plan
         failed.push(short);
@@ -273,7 +272,7 @@ const main = async (argv) => {
       writeFileSync(join(out, `${short}.txt`), `${[...header, ...lines].join('\n')}\n`);
       const tasks = lines.filter((l) => l.startsWith('task ')).length;
       const devices = lines.filter((l) => l.startsWith('device ')).length;
-      results[i] = `${short}: ${tasks} tasks, ${devices} device halves, ${Math.round((Date.now() - started) / 1000)}s`;
+      results[i] = `${short}: ${tasks} tasks, ${devices} device runs, ${Math.round((Date.now() - started) / 1000)}s`;
     }
   };
   await Promise.all(Array.from({ length: Math.min(jobs, list.length) }, worker));

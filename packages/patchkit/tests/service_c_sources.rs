@@ -1,4 +1,4 @@
-//! A Rust service object that also lists ColdFire C and assembler sources after its `Cargo.toml` (`packages/patchkit/src/build/rust.rs`): the
+//! A Rust service object that also lists ColdFire C and assembler sources after its `Cargo.toml` (`packages/patchkit-build/src/build/rust.rs`): the
 //! fixture `tests/data/services/svc-test` (its README) through build, pack for the DT2, service-check and the check against the port files (services go on
 //! the card packed with a port file; there is no bind), and the checks of the link. The tests skip without the m68k-elf toolchain or the Rust-for-ColdFire
 //! toolchain.
@@ -7,7 +7,7 @@ use dkheader::{PackageHeader, name_hash};
 use patchkit::build::toolchain::{Env, TempDir};
 use patchkit::build::{self, BuildOptions, rust};
 use patchkit::dkm::Dkm;
-use patchkit::dko::Dko;
+use patchkit::dko::{Dko, Provenance};
 use patchkit::svccheck::check_with_root;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -96,7 +96,8 @@ fn a_service_object_with_c_and_assembler_sources_builds_packs_and_checks_against
         "a C function no export reaches is dropped"
     );
     assert!(object.relocs.iter().all(|r| r.rtype == "cf.32"));
-    assert!(object.toolchain["cflags"].ends_with("-DDK_SERVICE=1"));
+    let provenance = Provenance::read(&r.objects[0].path).unwrap();
+    assert!(provenance.cflags.unwrap().ends_with("-DDK_SERVICE=1"));
     assert_eq!(
         object.toolchain["exports"],
         "DK_SVC_OWNER dk_module dk_svc_abi"

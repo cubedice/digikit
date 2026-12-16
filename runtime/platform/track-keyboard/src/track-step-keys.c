@@ -225,24 +225,25 @@ static void draw_octave(const dk_canvas *canvas, int x, unsigned first, uint16_t
         int left = x + KEY_WIDTH * (int)i;
         if (first + white[i] > 127u)
             break;
-        canvas->fill_rect(left, PIANO_TOP, left + KEY_WIDTH - 2, PIANO_BOTTOM, 1);
+        canvas->fill_rect(canvas, left, PIANO_TOP, left + KEY_WIDTH - 2, PIANO_BOTTOM, 1);
         if (notes & (1u << white[i]))
-            canvas->fill_rect(left + 2, PIANO_BOTTOM - 6, left + 4, PIANO_BOTTOM - 2, 0);
+            canvas->fill_rect(canvas, left + 2, PIANO_BOTTOM - 6, left + 4, PIANO_BOTTOM - 2, 0);
     }
     for (unsigned i = 0; i < sizeof black; ++i) {
         int left = x + KEY_WIDTH * (int)(gap[i] + 1u) - 3;
         if (first + black[i] > 127u)
             break;
-        canvas->fill_rect(left, PIANO_TOP, left + 4, PIANO_TOP + 12, 0);
+        canvas->fill_rect(canvas, left, PIANO_TOP, left + 4, PIANO_TOP + 12, 0);
         if (notes & (1u << black[i]))
-            canvas->fill_rect(left + 1, PIANO_TOP + 4, left + 3, PIANO_TOP + 9, 1);
+            canvas->fill_rect(canvas, left + 1, PIANO_TOP + 4, left + 3, PIANO_TOP + 9, 1);
     }
     char label[5];
     *tk_trig_pitch_name(label, (uint8_t)first) = 0;
-    int text_x = x + (WHITE_KEYS * KEY_WIDTH - canvas->text_width(label)) / 2;
-    canvas->text(text_x, PIANO_BOTTOM + 4, label);
+    int text_x = x + (WHITE_KEYS * KEY_WIDTH - canvas->text_width(canvas, label)) / 2;
+    canvas->text(canvas, text_x, PIANO_BOTTOM + 4, label);
     if (editor.octave * OCTAVE == first)
-        canvas->fill_rect(x, PIANO_BOTTOM + 2, x + WHITE_KEYS * KEY_WIDTH - 2, PIANO_BOTTOM + 2, 1);
+        canvas->fill_rect(canvas, x, PIANO_BOTTOM + 2, x + WHITE_KEYS * KEY_WIDTH - 2,
+                          PIANO_BOTTOM + 2, 1);
 }
 
 static void audition(void)
@@ -276,7 +277,7 @@ static void draw_links(const dk_canvas *canvas, int right, int y)
         out = tk_trig_decimal(out + 3, editor.link_to);
     }
     *out = 0;
-    canvas->text(right - canvas->text_width(text), y, text);
+    canvas->text(canvas, right - canvas->text_width(canvas, text), y, text);
 }
 
 static void draw_details(const dk_canvas *canvas)
@@ -284,37 +285,37 @@ static void draw_details(const dk_canvas *canvas)
     char line[22], *out;
     unsigned count = pitch_count(), i = editor.selection;
     if (!count) {
-        canvas->text(4, 16, "PLAY KEYS TO ADD NOTES");
+        canvas->text(canvas, 4, 16, "PLAY KEYS TO ADD NOTES");
         return;
     }
     memcpy(line, "NOTE ", 5);
     out = tk_trig_decimal(line + 5, i + 1);
     *out++ = '/';
     *tk_trig_decimal(out, count) = 0;
-    canvas->text(4, 12, line);
+    canvas->text(canvas, 4, 12, line);
 
     const char *pitch = editor.field == FIELD_PITCH ? "> PITCH " : "  PITCH ";
     memcpy(line, pitch, 8);
     *tk_trig_pitch_name(line + 8, (uint8_t)pitch_at(i)) = 0;
-    canvas->text(4, 22, line);
+    canvas->text(canvas, 4, 22, line);
     if (!editor.section) {
         const char *velocity = editor.field == FIELD_VELOCITY ? "> VEL " : "  VEL ";
         memcpy(line, velocity, 6);
         *tk_trig_decimal(line + 6, velocity_at(i)) = 0;
-        canvas->text(4, 31, line);
+        canvas->text(canvas, 4, 31, line);
     }
     if (editor.play) {
         memcpy(line, "  DELAY ", 8);
         out = tk_trig_decimal(line + 8, editor.edited.notes[i].delay_us / 1000u);
         memcpy(out, " MS", 4);
-        canvas->text(4, 41, line);
+        canvas->text(canvas, 4, 41, line);
     } else if (editor.section) {
-        canvas->text(4, 31, editor.field == FIELD_TIMING ? "> MOVE 1/64" : "  MOVE 1/64");
+        canvas->text(canvas, 4, 31, editor.field == FIELD_TIMING ? "> MOVE 1/64" : "  MOVE 1/64");
     }
-    canvas->text(75, 22, "U/D NOTE");
-    canvas->text(75, 31, "L/R EDIT");
+    canvas->text(canvas, 75, 22, "U/D NOTE");
+    canvas->text(canvas, 75, 31, "L/R EDIT");
     if (editor.section)
-        canvas->text(75, 41, "D DELETE");
+        canvas->text(canvas, 75, 41, "D DELETE");
 }
 
 /* The same row-major order as LEARN NOTES. The piano shows two octaves;
@@ -329,7 +330,7 @@ static void draw_note_grid(const dk_canvas *canvas)
     end = tk_trig_decimal(end, limit);
     memcpy(end, " OCT ", 5);
     *tk_trig_decimal(end + 5, editor.octave) = 0;
-    canvas->text(4, 11, summary);
+    canvas->text(canvas, 4, 11, summary);
     /* Name a chord against its recorded root, including inversions. PLAY
      * notes can be separate events and need not imply a chord. */
     if (!editor.play && count && count <= TK_BUILD_NOTES) {
@@ -338,21 +339,21 @@ static void draw_note_grid(const dk_canvas *canvas)
             chord.intervals[i] = (int8_t)(pitch_at(i) - editor.root);
         char name[5];
         tk_trig_compact_name(name, editor.root % OCTAVE, &chord);
-        canvas->text(69 - canvas->text_width(name) / 2, 11, name);
+        canvas->text(canvas, 69 - canvas->text_width(canvas, name) / 2, 11, name);
     }
-    canvas->text(124 - canvas->text_width("C KEYS"), 11, "C KEYS");
+    canvas->text(canvas, 124 - canvas->text_width(canvas, "C KEYS"), 11, "C KEYS");
     for (unsigned i = 0; i < TK_NOTES; ++i) {
         int x = 19 + 30 * (int)(i % 4u), y = 18 + 8 * (int)(i / 4u);
         if (i < count) {
             char note[5];
             *tk_trig_pitch_name(note, (uint8_t)pitch_at(i)) = 0;
-            canvas->text(x - canvas->text_width(note) / 2, y, note);
+            canvas->text(canvas, x - canvas->text_width(canvas, note) / 2, y, note);
             if (i == editor.selection)
-                canvas->invert_rect(x - 11, y, x + 11, y + 6);
+                canvas->invert_rect(canvas, x - 11, y, x + 11, y + 6);
         } else if (i == count && count < limit) {
-            canvas->fill_rect(x - 8, y + 6, x + 8, y + 6, 1);
+            canvas->fill_rect(canvas, x - 8, y + 6, x + 8, y + 6, 1);
         } else {
-            canvas->fill_rect(x - 1, y + 3, x + 1, y + 3, 1);
+            canvas->fill_rect(canvas, x - 1, y + 3, x + 1, y + 3, 1);
         }
     }
 }
@@ -361,7 +362,7 @@ static void draw(void *arg, const dk_canvas *canvas)
 {
     (void)arg;
     int right = (int)canvas->width - 4;
-    canvas->fill_rect(0, 0, right + 3, (int)canvas->height - 1, 0);
+    canvas->fill_rect(canvas, 0, 0, right + 3, (int)canvas->height - 1, 0);
     char scope[16] = "STEP ";
     char *end = tk_trig_decimal(scope + 5, editor.draft.step + 1u);
     *end++ = ' ';
@@ -369,7 +370,7 @@ static void draw(void *arg, const dk_canvas *canvas)
     if (editor.draft.track < 9)
         *end++ = '0';
     *tk_trig_decimal(end, editor.draft.track + 1u) = 0;
-    canvas->text(4, 1, scope);
+    canvas->text(canvas, 4, 1, scope);
 
     bool has_changes = editor.edited.change_count != 0;
     bool linked = editor.link_from || editor.link_to;
@@ -387,12 +388,12 @@ static void draw(void *arg, const dk_canvas *canvas)
         *end++ = (char)('0' + hundredths / 10u % 10u);
         *end++ = (char)('0' + hundredths % 10u);
         memcpy(end, " BEATS", 7);
-        if (canvas->text_width(scope) + canvas->text_width(time) > right - 8)
+        if (canvas->text_width(canvas, scope) + canvas->text_width(canvas, time) > right - 8)
             *end = 0;
         status = time;
     }
-    canvas->text(right - canvas->text_width(status), 1, status);
-    canvas->fill_rect(4, 9, right - 1, 9, 1);
+    canvas->text(canvas, right - canvas->text_width(canvas, status), 1, status);
+    canvas->fill_rect(canvas, 4, 9, right - 1, 9, 1);
 
     if (editor.details) {
         draw_details(canvas);
@@ -413,12 +414,13 @@ static void draw(void *arg, const dk_canvas *canvas)
             *end++ = '+';
         *end = 0;
         const char *navigation = "C GRID";
-        if (canvas->text_width(names) + canvas->text_width(navigation) > right - 8) {
+        if (canvas->text_width(canvas, names) + canvas->text_width(canvas, navigation) >
+            right - 8) {
             end = tk_trig_decimal(names, count);
             memcpy(end, " NOTES", 7);
         }
-        canvas->text(4, 12, count ? names : "PLAY KEYS");
-        canvas->text(right - canvas->text_width(navigation), 12, navigation);
+        canvas->text(canvas, 4, 12, count ? names : "PLAY KEYS");
+        canvas->text(canvas, right - canvas->text_width(canvas, navigation), 12, navigation);
 
         unsigned first = (editor.octave == LAST_OCTAVE ? LAST_OCTAVE - 1u : editor.octave) * OCTAVE;
         uint32_t marks = pitch_marks(first, 2 * OCTAVE);
@@ -427,14 +429,14 @@ static void draw(void *arg, const dk_canvas *canvas)
                     (uint16_t)(marks >> OCTAVE));
     }
 
-    canvas->text(4, 56, "YES SAVE  NO CANCEL");
+    canvas->text(canvas, 4, 56, "YES SAVE  NO CANCEL");
     const char *tools = editor.details ? (editor.grid ? "B GRID" : "B KEYS") : "B MORE";
-    canvas->text(right - canvas->text_width(tools), 56, tools);
+    canvas->text(canvas, right - canvas->text_width(canvas, tools), 56, tools);
     if (editor.details) {
-        canvas->text(4, 48, "A HEAR");
-        canvas->text(right - canvas->text_width("C FIELD"), 48, "C FIELD");
+        canvas->text(canvas, 4, 48, "A HEAR");
+        canvas->text(canvas, right - canvas->text_width(canvas, "C FIELD"), 48, "C FIELD");
     } else {
-        canvas->text(4, 49, "A HEAR");
+        canvas->text(canvas, 4, 49, "A HEAR");
         draw_links(canvas, right, 49);
     }
 }

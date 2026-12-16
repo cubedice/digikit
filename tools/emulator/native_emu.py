@@ -353,16 +353,13 @@ TRAIN_ESTIMATE = {
 
 
 def train_profile(device: str = "dn2") -> str:
-    """Run `native_pgo.py train`; returns "" on success, else why it failed."""
+    """Run `wb pgo train`; returns "" on success, else why it failed.
+
+    The trainer checks its inputs first (tools/devtools/pgo/training-preflight.mjs) and prints one message naming what is missing and the fix.
+    """
     try:
         done = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "tools.emulator.native_pgo",
-                "train",
-                *(["--device", device] if device != "dn2" else []),
-            ],
+            ["node", "tools/devtools/wb.mjs", "pgo", "train", "--device", device],
             env=python_env(),
             cwd=ROOT,
             check=False,
@@ -395,12 +392,12 @@ def note_pgo(status: str, detail: str) -> None:
 def pgo_plan(args: list[str]) -> object | None:
     """Profile-use plan for the coupled build, or None for the ordinary build.
 
-    Each single-core device has its own profile (`native_pgo.py train --device dt2`): a DN2
+    Each single-core device has its own profile (`wb pgo train --device dt2`): a DN2
     profile gives a DT2 build only the shared-engine 3%, a DT2 profile 19%. A launch with a second engine (`--also-coupled`,
     the desktop default) has the profile of device `both` (`train --device both`), built in a target dir of its
     own; `mise run perf:pgo` trains it after dn2 and dt2. The launcher never trains on its own. A stale profile (the key
     drifted) is used with one warning that names the change and the retrain command; no profile at all is an error
-    (native_pgo.missing_message). DIGI_EMU_PGO_TRAIN=1 trains a stale or missing profile here when the training inputs
+    (`wb pgo resolve`). DIGI_EMU_PGO_TRAIN=1 trains a stale or missing profile here when the training inputs
     exist (`mise run perf:pgo` is the usual way); DIGI_EMU_PGO=0 skips PGO. A target without PGO (Syntakt) and a
     host without it build plain.
     """
@@ -417,21 +414,17 @@ def pgo_plan(args: list[str]) -> object | None:
     if status == "off":
         return None
     if status in ("stale", "missing") and environ.get("DIGI_EMU_PGO_TRAIN") == "1":
-        blocker = native_pgo.training_blocker(environ, device)
-        if blocker:
-            status, detail = "failed", f"{detail}; cannot train: {blocker}"
+        print(
+            f"native PGO: profile {status} ({detail}); training ({TRAIN_ESTIMATE[device]}, "
+            "DIGI_EMU_PGO_TRAIN=1)",
+            file=sys.stderr,
+            flush=True,
+        )
+        failure = train_profile(device)
+        if failure:
+            status, detail = "failed", failure
         else:
-            print(
-                f"native PGO: profile {status} ({detail}); training ({TRAIN_ESTIMATE[device]}, "
-                "DIGI_EMU_PGO_TRAIN=1)",
-                file=sys.stderr,
-                flush=True,
-            )
-            failure = train_profile(device)
-            if failure:
-                status, detail = "failed", failure
-            else:
-                status, detail = native_pgo.pgo_state(environ, device)
+            status, detail = native_pgo.pgo_state(environ, device)
     note_pgo(status, detail)
     if status == "failed":
         print(native_pgo.fallback_notice(status, detail), file=sys.stderr)
@@ -444,7 +437,6 @@ def pgo_plan(args: list[str]) -> object | None:
 
 def mismatch_warning(device: str, lines: str) -> str:
     """The loud line for a profile that applies to nothing in this build: the crates and how to retrain."""
-    from tools.emulator import native_pgo
 
     crates = ", ".join(
         part.split()[2].rstrip(":")
@@ -454,7 +446,7 @@ def mismatch_warning(device: str, lines: str) -> str:
     return (
         f"WARNING: the {device} PGO profile does not match this build (crate hashes differ"
         f"{': ' + crates if crates else ''}); the profile applies to nothing and live DSP runs ~35% "
-        f"slower. Retrain with {native_pgo.RETRAIN}"
+        f"slower. Retrain with `mise run perf:pgo`"
     )
 
 
@@ -496,7 +488,6 @@ def verify_pgo(
                 sys.executable,
                 "-m",
                 "tools.emulator.native_pgo",
-                "verify",
                 "--device",
                 device,
                 *(

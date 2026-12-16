@@ -227,7 +227,7 @@ describeOn('dt2', 'test/frame-pad-probe: the pad before the frame tail, a CANOPY
     await dk.waitForBoot();
     const sym = await instrumentSymbols(session, image.plan);
     const cf = async (name: string, index = 0) => ((await session.client.memPeek(sym(name) + 4 * index)) ?? 0) >>> 0;
-    await waitInstrumentReady(cf);
+    await waitInstrumentReady(session, cf);
     await expectRuntimeUi(session, image.plan, session.runDir, { afterEpoch: epoch, emulatedMs: 180_000 });
     const r = rig(session, sym, 'canopy');
     const glide = async () => {

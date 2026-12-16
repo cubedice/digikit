@@ -17,7 +17,7 @@ import { trackType } from '@digi/regression/runtime/project-slot.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { LANE_INDEX, lockDecode, type Locks } from './lock-codes.ts';
 import { driveCurve, w2f } from './record.ts';
 

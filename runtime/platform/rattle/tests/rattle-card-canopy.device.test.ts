@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { Session } from '@digi/test-support';
+import { Session } from "@digi/test-support/device";
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { seedModules, seedServices } from '@digi/regression/runtime/card-seed.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
@@ -12,7 +12,7 @@ import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { overlayRecords } from '@digi/regression/runtime/write-safety.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { cardWith, out, rig, savedCard } from './rattle-card-rig.ts';
 
 // CANOPY occupies the Sound payload positions. RATTLE uses a kit entry (RTKT) and +Drive preset trailer (RTPR).
@@ -51,8 +51,8 @@ describeOn('dt2', 'core/rattle values on the card: CANOPY tracks', () => {
     await session.client.call('run.mode', { mode: 'free' });
     await expectRuntimeUi(session, image.plan, session.runDir, { afterEpoch: epoch, emulatedMs: 180_000 });
     let sym = await instrumentSymbols(session, image.plan);
-    let cf = async (name: string, index = 0) => (((await session.client.memPeek(sym(name) + 4 * index)) ?? 0) >>> 0);
-    await waitInstrumentReady(cf);
+    const cf = async (name: string, index: number) => (((await session.client.memPeek(sym(name) + 4 * index)) ?? 0) >>> 0);
+    await waitInstrumentReady(session, cf);
     let r = rig(session, sym, 'canopy');
     const admitted = async () => Promise.all(Array.from({ length: 4 }, (_, i) => cf('ip_tracks', i)));
     try {
@@ -132,8 +132,7 @@ describeOn('dt2', 'core/rattle values on the card: CANOPY tracks', () => {
       await session.client.firmwareLoad({ syx: image.syx, base_sha256: image.plan.base.syx_sha256, start: 'auto', force: true, auto_no: true, card: saved.card });
       await session.client.call('run.mode', { mode: 'free' });
       sym = await instrumentSymbols(session, image.plan);
-      cf = async (name: string, index = 0) => (((await session.client.memPeek(sym(name) + 4 * index)) ?? 0) >>> 0);
-      await waitInstrumentReady(cf);
+      await waitInstrumentReady(session, cf);
       await expectRuntimeUi(session, image.plan, session.runDir, { afterEpoch: coldEpoch, emulatedMs: 180_000 });
       r = rig(session, sym, 'canopy-cold');
       await r.projectLoad();

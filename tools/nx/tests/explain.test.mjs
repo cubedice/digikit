@@ -4,7 +4,15 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { fileFeeds, objectGated, reachedTasks, readExplain, reasonFiles } from '../explain.mjs';
+import {
+  closureInputs,
+  fileFeeds,
+  objectGateCandidates,
+  objectGated,
+  reachedTasks,
+  readExplain,
+  reasonFiles,
+} from '../explain.mjs';
 
 const OBJ = 'runtime/core/build/runtime.dko.json';
 const SRC = 'runtime/core/src/a.rs';
@@ -44,14 +52,21 @@ describe('object-gated selection', () => {
   });
 });
 
+describe('object-gate candidates', () => {
+  it('leaves a changed device test file out, so it always selects itself, and keeps the other sources', () => {
+    const files = ['services/x/tests/device/a.device.test.ts', 'services/x/src/lib.rs', 'm/o.dko.json', 'docs/a.md'];
+    expect(objectGateCandidates(files, (f) => f.startsWith('docs/'))).toEqual(['services/x/src/lib.rs']);
+  });
+});
+
 describe('the explain walk cut', () => {
-  it('reaches a half through an object only when the object differs from the base', () => {
+  it('reaches a device run through an object only when the object differs from the base', () => {
     const reasons = { 'core:build-objects': [file(SRC)], 'tests:test-device--a--d1': [dep('core:build-objects')] };
     expect(walk(reasons).has('tests:test-device--a--d1')).toBe(false);
     expect(walk(reasons, { differs: new Set([OBJ]) }).has('tests:test-device--a--d1')).toBe(true);
   });
 
-  it('reaches a half through a pack only by a live reason of the pack, not by an ignored file', () => {
+  it('reaches a device run through a pack only by a live reason of the pack, not by an ignored file', () => {
     const reasons = { 'mod:pack': [file('modules/m/x.c')], 'tests:test-device--a--d1': [dep('mod:pack')] };
     expect(walk(reasons).has('tests:test-device--a--d1')).toBe(true);
     expect(walk(reasons, { ignored: new Set(['modules/m/x.c']) }).has('tests:test-device--a--d1')).toBe(false);
@@ -65,7 +80,7 @@ describe('the explain walk cut', () => {
     expect(walk(reasons).has('tests:test-device--a--d1')).toBe(true);
   });
 
-  it('reaches the half itself by its own changed input', () => {
+  it('reaches the device run itself by its own changed input', () => {
     expect(walk({ 'tests:test-device--b--d1': [file('tests/t/b.device.test.ts')] }).size).toBe(1);
   });
 
@@ -101,12 +116,34 @@ describe('the explain file', () => {
     expect([...reasonFiles(reasons)].sort()).toEqual(['pnpm-lock.yaml', SRC, 'tests/t/project.json'].sort());
   });
 
-  it('keeps a changed input of a half that also feeds only unchanged objects, and ignores it for a producer', () => {
+  it('keeps a changed input of a device run that also feeds only unchanged objects, and ignores it for a producer', () => {
     const reasons = {
       'core:build-objects': [file('tests/t/fixture.bin')],
       'tests:test-device--a--d1': [file('tests/t/fixture.bin')],
     };
     const ignored = { ignored: new Set(['tests/t/fixture.bin']) };
     expect([...walk(reasons, ignored)]).toEqual(['tests:test-device--a--d1']);
+  });
+});
+
+describe('the import closure of a device run in the explain file', () => {
+  it('holds the changed test files of the run and the sources of its strip task, not the other files it reads or the files of other producers', () => {
+    const reasons = new Map([
+      [
+        'tests:test-device--a--d1',
+        [
+          file('tests/t/a.device.test.ts'),
+          file('tests/t/vitest.config.ts'),
+          dep('tests:device-js--a'),
+          dep('core:build-objects'),
+        ],
+      ],
+      ['tests:device-js--a', [file('tests/t/helper.ts')]],
+      ['core:build-objects', [file(SRC), file('runtime/core/other.ts')]],
+    ]);
+    expect([...closureInputs(reasons, 'tests:test-device--a--d1')].sort()).toEqual([
+      'tests/t/a.device.test.ts',
+      'tests/t/helper.ts',
+    ]);
   });
 });

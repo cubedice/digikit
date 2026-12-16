@@ -1,9 +1,9 @@
 use super::*;
-use dkrt_sdk::{E_DECL_FULL, E_RANGE};
-use dkrt_svc_rt::dkrt_abi::profiles::DT2;
+use crate::device_tracks::DeviceTracks;
+use dkrt_sdk::{E_CLAIMED, E_DECL_FULL, E_RANGE};
 use dkrt_svc_rt::dkrt_abi::provider::{ConsumerId, Provider};
-use dkrt_svc_sequencer::Silence;
 use dkrt_svc_sequencer::skip_claims::HOLDERS;
+use dkrt_svc_sequencer::{Silence, StepMasks, TracksFacet};
 use dkrt_test_support::FakeCore;
 use std::mem::MaybeUninit;
 use std::sync::Mutex;
@@ -43,7 +43,7 @@ fn silenced(core: &FakeCore) -> Vec<u32> {
 #[test]
 fn open_gives_the_running_module_its_handle_and_skip_sets_its_claim() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::on_device(DT2.id);
+    let core = FakeCore::on_device(DeviceTracks::device_id());
     let mut s = started(&core);
     let ctx = core::ptr::null();
     let mut seq: *mut u8 = core::ptr::null_mut();
@@ -79,7 +79,7 @@ fn open_gives_the_running_module_its_handle_and_skip_sets_its_claim() {
 #[test]
 fn another_modules_handle_is_refused_and_changes_nothing() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::on_device(DT2.id);
+    let core = FakeCore::on_device(DeviceTracks::device_id());
     let mut s = started(&core);
     let first = open_as(&mut s, &core, 1);
     let _second = open_as(&mut s, &core, 2);
@@ -98,7 +98,7 @@ fn another_modules_handle_is_refused_and_changes_nothing() {
 #[test]
 fn a_handle_that_was_never_given_out_or_was_closed_is_refused() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::on_device(DT2.id);
+    let core = FakeCore::on_device(DeviceTracks::device_id());
     let mut s = started(&core);
     run_as(&core, 5);
     assert_eq!(
@@ -125,7 +125,7 @@ fn a_handle_that_was_never_given_out_or_was_closed_is_refused() {
 #[test]
 fn a_module_that_opens_again_with_a_full_table_gets_its_row_and_a_new_one_is_refused() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::on_device(DT2.id);
+    let core = FakeCore::on_device(DeviceTracks::device_id());
     let mut s = started(&core);
     let handles: Vec<_> = (1..=HOLDERS as u8)
         .map(|r| open_as(&mut s, &core, r))
@@ -153,7 +153,7 @@ fn a_module_that_opens_again_with_a_full_table_gets_its_row_and_a_new_one_is_ref
 #[test]
 fn a_module_that_opens_after_its_detach_starts_with_no_tracks_skipped() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::on_device(DT2.id);
+    let core = FakeCore::on_device(DeviceTracks::device_id());
     let mut s = started(&core);
     let handle = open_as(&mut s, &core, 4);
     assert_eq!(skip_tracks_call(&mut s, &core, handle, 0b1001), 0);
@@ -164,4 +164,128 @@ fn a_module_that_opens_after_its_detach_starts_with_no_tracks_skipped() {
     assert_eq!(skip_tracks_call(&mut s, &core, again, 0b10), 0);
     assert_eq!(silenced(&core), [1]);
     Provider::<FakeCore>::stop(&mut s, &core);
+}
+
+unsafe extern "C" fn heard(_arg: *mut u8, _event: u32) {}
+
+#[test]
+fn the_shaping_calls_belong_to_the_module_of_the_handle() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let core = FakeCore::on_device(DeviceTracks::device_id());
+    let mut s = started(&core);
+    let first = open_as(&mut s, &core, 1);
+    let second = open_as(&mut s, &core, 2);
+    let mut mask = [0u8; 16];
+    mask[0] = 1;
+    run_as(&core, 1);
+    assert_eq!(shape_claim_call(&mut s, &core, first, 0b10), 0);
+    // SAFETY: `mask` is 16 bytes
+    unsafe {
+        assert_eq!(
+            shape_mask_call(&mut s, &core, first, 1, 5, mask.as_ptr()),
+            0
+        );
+        assert_eq!(
+            shape_mask_call(&mut s, &core, first, 1, 5, core::ptr::null()),
+            E_FORMAT
+        );
+        assert_eq!(
+            shape_mask_call(&mut s, &core, first, 16, 5, mask.as_ptr()),
+            E_RANGE
+        );
+    }
+    assert!(StepMasks::admits(&core, 1, 0, 5));
+    assert!(
+        !StepMasks::admits(&core, 1, 1, 5),
+        "the published mask is in force"
+    );
+    assert_eq!(
+        shape_claim_call(&mut s, &core, second, 0b10),
+        E_CONTEXT,
+        "module 2 does not run"
+    );
+    run_as(&core, 2);
+    assert_eq!(shape_claim_call(&mut s, &core, second, 0b10), E_CLAIMED);
+    // SAFETY: `mask` is 16 bytes
+    assert_eq!(
+        unsafe { shape_mask_call(&mut s, &core, second, 1, 6, mask.as_ptr()) },
+        E_CLAIMED
+    );
+    let mut owner = 99u32;
+    // SAFETY: `owner` is writable
+    unsafe {
+        assert_eq!(track_owner_call(&s, &core, second, 1, &mut owner), 0);
+        assert_eq!(owner, 1, "module 2 sees who owns the track");
+        assert_eq!(track_owner_call(&s, &core, second, 16, &mut owner), E_RANGE);
+        assert_eq!(
+            track_owner_call(&s, &core, second, 1, core::ptr::null_mut()),
+            E_CONTRACT
+        );
+    }
+    assert_eq!(
+        shape_release_call(&mut s, &core, second, 1),
+        0,
+        "not its track: left alone"
+    );
+    assert!(!StepMasks::admits(&core, 1, 1, 5));
+    run_as(&core, 1);
+    assert_eq!(shape_release_call(&mut s, &core, first, 1), 0);
+    assert!(
+        StepMasks::admits(&core, 1, 1, 5),
+        "released: every step plays"
+    );
+    Provider::<FakeCore>::stop(&mut s, &core);
+}
+
+#[test]
+fn the_pass_callback_is_the_running_modules_own() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let core = FakeCore::on_device(DeviceTracks::device_id());
+    let mut s = started(&core);
+    let handle = open_as(&mut s, &core, 3);
+    core.load_module(3, b"test/mantra");
+    assert_eq!(
+        on_pass_call(&mut s, &core, handle, None, core::ptr::null_mut()),
+        E_FORMAT
+    );
+    assert_eq!(
+        on_pass_call(&mut s, &core, handle, Some(heard), core::ptr::null_mut()),
+        0
+    );
+    assert_eq!(
+        on_pass_call(&mut s, &core, handle, Some(heard), core::ptr::null_mut()),
+        0,
+        "a second call replaces it"
+    );
+    run_as(&core, 4);
+    assert_eq!(
+        on_pass_call(&mut s, &core, handle, Some(heard), core::ptr::null_mut()),
+        E_CONTEXT
+    );
+    Provider::<FakeCore>::stop(&mut s, &core);
+}
+
+/// The C call refuses what it can see without the firmware: a null `len`, a handle nobody was given and a track the device lacks; a host build has no pattern fields, so a valid call is not found.
+#[test]
+fn track_length_call_checks_its_arguments_before_it_reads_the_firmware() {
+    use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND};
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let core = FakeCore::on_device(DeviceTracks::device_id());
+    let mut s = started(&core);
+    let handle = open_as(&mut s, &core, 3);
+    let mut len = 77u32;
+    // SAFETY: `len` is writable
+    unsafe {
+        assert_eq!(
+            track_length_call(&s, handle, 0, core::ptr::null_mut()),
+            E_CONTRACT
+        );
+        assert_eq!(
+            track_length_call(&s, core::ptr::null(), 0, &mut len),
+            E_CONTRACT
+        );
+        assert_eq!(track_length_call(&s, handle, 16, &mut len), E_RANGE);
+        assert_eq!(track_length_call(&s, handle, 0, &mut len), E_NOT_FOUND);
+    }
+    assert_eq!(len, 77, "untouched on an error");
 }

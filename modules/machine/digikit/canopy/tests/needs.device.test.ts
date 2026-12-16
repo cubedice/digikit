@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { repoRoot } from '@digi/test-support';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { liveSampleFolder, seededCard } from '@digi/regression/runtime/live-card.ts';
@@ -79,7 +79,7 @@ describeOn('dt2', 'CANOPY needs on the DT2', () => {
       if (value === null) throw new Error(`Unreadable firmware word at ${address.toString(16)}`);
       return value >>> 0;
     };
-    await waitInstrumentReady((name, i = 0) => word(sym(name) + 4 * i));
+    await waitInstrumentReady(session, (name, i) => word(sym(name) + 4 * i));
     await expectRuntimeUi(session, plan, artifacts, { afterEpoch: beforeRestart, emulatedMs: 180_000 });
 
     // CANOPY is the only module of this boot. After publication its transfer block has been released. The arena still holds its

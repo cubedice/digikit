@@ -3,29 +3,44 @@
 //! A module opens the service (`open`: its row) and asks for tracks to be skipped through `skip_tracks`; the owner records the claim and publishes the union (`Silence::publish`), a masked write the interrupt's
 //! `TrigPipeline` reads. The interrupt never enters the owner.
 //!
-//! Lifecycle: `start_in` and `stop` leave nothing silenced, `detach` of a module releases that module's claim. The claims are not carried across a reload of the service: the core takes the
+//! `track_length` answers how long a track's pass is, read from the firmware (a verb over `TrackLength`).
+//!
+//! The same owner runs trig shaping: `shape_claim` (`TrackOwners`), `shape_mask` (`StepMasks`), `shape_release`, `on_pass` (`PassClock`). Each is a verb over its own owner type; the owner checks the track against the
+//! device and that the caller owns it. The pass clock runs in `Ticker::pre_tick`, before the owner is entered, so a module's pass callback may call these verbs.
+//!
+//! Lifecycle: `start_in` refuses (`E_REG_DEVICE`) a core whose device is not the facet's. `start_in` and `stop` leave nothing silenced, owned or masked, `detach` of a module releases that module's claim, its tracks (their masks are cleared) and its pass callback. The claims are not carried across a reload of the service: the core takes the
 //! consumers down first (their `detach` runs before the state is exported) and they re-run `init`, which opens the service again. A reload while the transport plays is refused by the core for
 //! every service (`E_RELOAD_PLAYING`), so the service has no `can_stop`. The C calls are glue over these verbs (`dks/src/builder.rs`).
+use crate::pass_clock::PassClock;
+use crate::pass_counters::PassCounters;
+use crate::pattern_fields::PatternFields;
+use crate::shape_log::ShapeLog;
 use crate::silence::Silence;
 use crate::skip_claims::SkipClaims;
+use crate::step_masks::{StepMasks, MASK_BYTES};
+use crate::track_length::TrackLength;
+use crate::track_owners::TrackOwners;
+use crate::tracks_facet::TracksFacet;
+use core::marker::PhantomData;
 use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::platform::DeviceProfile;
-use dkrt_abi::provider::{ConsumerId, Provider, Status};
-use dkrt_sdk::E_RANGE;
+use dkrt_abi::module_callback::ModuleCallback;
+use dkrt_abi::provider::{ConsumerId, Provider, Status, Ticker};
+use dkrt_abi::service::tick_phase;
+use dkrt_sdk::{E_CLAIMED, E_RANGE, E_REG_DEVICE};
 
-pub struct Sequencer {
+/// `P` is where the firmware's pass counters are read (`PassCounters`): the service file's port values, a fake in the tests. `T` is the device's tracks (`TracksFacet`): the voice tracks a claim may name, as `dk_device_track_count` reports.
+pub struct Sequencer<P: PassCounters, T: TracksFacet> {
     claims: SkipClaims,
-    /// The voice tracks of the running device (`[digikit] tracks` of its profile, as `dk_device_track_count` reports): the tracks a claim may name. 0 for a device without a profile.
-    tracks: u32,
+    _device: PhantomData<(P, T)>,
 }
 
-impl Sequencer {
-    /// An owner for a device with `tracks` voice tracks, no claims.
-    pub const fn new(tracks: u32) -> Sequencer {
+impl<P: PassCounters, T: TracksFacet> Sequencer<P, T> {
+    /// An owner with no claims.
+    const fn new() -> Sequencer<P, T> {
         Sequencer {
             claims: SkipClaims::new(),
-            tracks,
+            _device: PhantomData,
         }
     }
 
@@ -42,7 +57,7 @@ impl Sequencer {
         consumer: u8,
         mask: u32,
     ) -> Result<(), Status> {
-        if mask & !((1 << self.tracks) - 1) != 0 {
+        if mask & !((1 << T::count()) - 1) != 0 {
             return Err(E_RANGE);
         }
         let mask = u16::try_from(mask).map_err(|_| E_RANGE)?;
@@ -51,28 +66,145 @@ impl Sequencer {
         Ok(())
     }
 
+    /// `consumer` owns the tracks of `tracks` (bit `t`: track `t`) for trig shaping. `E_RANGE` for a bit at or above the device's track count, `E_CLAIMED` when another module owns one of them (none is claimed).
+    pub fn shape_claim<C: CoreApi>(
+        &mut self,
+        core: &C,
+        consumer: u8,
+        tracks: u32,
+    ) -> Result<(), Status> {
+        if tracks & !((1 << T::count()) - 1) != 0 {
+            return Err(E_RANGE);
+        }
+        TrackOwners::claim(core, consumer, tracks as u16).map_err(|taken| {
+            ShapeLog::claim_refused(core, consumer, &taken);
+            E_CLAIMED
+        })
+    }
+
+    /// `consumer` publishes the step `mask` of `track` for pass `pass`. `E_RANGE` for a track the device lacks, `E_CLAIMED` when `consumer` does not own `track`.
+    pub fn shape_mask<C: CoreApi, F: PatternFields>(
+        &mut self,
+        core: &C,
+        consumer: u8,
+        track: u32,
+        pass: u32,
+        mask: [u8; MASK_BYTES],
+    ) -> Result<(), Status> {
+        self.check_track(track)?;
+        if TrackOwners::owner(core, track) != consumer || consumer == 0 {
+            return Err(E_CLAIMED);
+        }
+        // The list count is read here, in task context, and kept beside the mask: the interrupt reads no pattern. A port without the fields, no live pattern or an unusable count publishes the mask
+        // with no list, as before. A list that changes while the mask is in force is seen at the next publish (a module publishes each pass).
+        let list = TrackLength::<F>::list(track).ok().flatten().unwrap_or(0);
+        StepMasks::publish(core, track, pass, mask, list);
+        Ok(())
+    }
+
+    /// `consumer` gives `track` up when it owns it: its mask goes, all its programmed trigs play. `E_RANGE` for a track the device lacks.
+    pub fn shape_release<C: CoreApi>(
+        &mut self,
+        core: &C,
+        consumer: u8,
+        track: u32,
+    ) -> Result<(), Status> {
+        self.check_track(track)?;
+        if TrackOwners::release_track(core, consumer, track) {
+            self.drop_track(core, track);
+        }
+        Ok(())
+    }
+
+    /// The module that owns `track` (a record + 1), 0 for none. `E_RANGE` for a track the device lacks.
+    pub fn track_owner<C: CoreApi>(&self, core: &C, track: u32) -> Result<u8, Status> {
+        self.check_track(track)?;
+        Ok(TrackOwners::owner(core, track))
+    }
+
+    /// The steps `track` plays before it wraps (`TrackLength`), read from the firmware's pattern through `F`. `E_RANGE` for a track the device lacks, `E_NOT_FOUND` when the device's port has no such field, `E_BUSY` when no pattern is
+    /// live now (ask again).
+    pub fn track_length<F: PatternFields>(&self, track: u32) -> Result<u32, Status> {
+        self.check_track(track)?;
+        TrackLength::<F>::of(track)
+    }
+
+    /// `consumer`'s callback for the passes of its tracks (a module's `init` gives it).
+    pub fn on_pass<C: CoreApi>(
+        &mut self,
+        core: &C,
+        consumer: u8,
+        call: ModuleCallback,
+    ) -> Result<(), Status> {
+        PassClock::register(core, consumer, call)
+    }
+
+    fn check_track(&self, track: u32) -> Result<(), Status> {
+        if track < T::count() {
+            Ok(())
+        } else {
+            Err(E_RANGE)
+        }
+    }
+
+    /// A track nobody owns now: no mask, and the clock starts over for its next owner.
+    fn drop_track<C: CoreApi>(&self, core: &C, track: u32) {
+        StepMasks::clear(core, track);
+        PassClock::restart(core, track);
+    }
+
     /// Make the interrupt's mask the union of the claims.
     fn publish<C: CoreApi>(&self, core: &C) {
         Silence::publish(core, self.claims.combined());
     }
 }
 
-impl<C: CoreApi> Provider<C> for Sequencer {
-    fn start_in(core: &C, slot: &mut MaybeUninit<Sequencer>) -> Result<(), Status> {
-        let tracks = DeviceProfile::by_id(core.device_id()).map_or(0, |p| p.tracks);
-        slot.write(Sequencer::new(tracks)).publish(core);
+impl<C: CoreApi, P: PassCounters, T: TracksFacet> Provider<C> for Sequencer<P, T> {
+    fn start_in(core: &C, slot: &mut MaybeUninit<Sequencer<P, T>>) -> Result<(), Status> {
+        if core.device_id() != T::device_id() {
+            // a file built for another device, or a device the build does not know: no owner, no guess
+            return Err(E_REG_DEVICE);
+        }
+        slot.write(Sequencer::new()).reset(core);
         Ok(())
     }
 
-    /// A module that unloads (or never finished loading) gives its tracks back.
+    /// A module that unloads (or never finished loading) gives its tracks back: skipped, owned and masked.
     fn detach(&mut self, core: &C, consumer: ConsumerId) {
         self.claims.release(consumer.get());
         self.publish(core);
+        PassClock::forget(core, consumer.get());
+        let mut freed = TrackOwners::release(core, consumer.get());
+        while freed != 0 {
+            self.drop_track(core, freed.trailing_zeros());
+            freed &= freed - 1;
+        }
     }
 
     fn stop(&mut self, core: &C) {
         self.claims = SkipClaims::new();
+        self.reset(core);
+    }
+}
+
+impl<P: PassCounters, T: TracksFacet> Sequencer<P, T> {
+    /// Nothing silenced, owned, masked or watched.
+    fn reset<C: CoreApi>(&self, core: &C) {
         self.publish(core);
+        TrackOwners::clear(core);
+        StepMasks::clear_all(core);
+        PassClock::clear(core);
+    }
+}
+
+impl<C: CoreApi, P: PassCounters, T: TracksFacet> Ticker<C> for Sequencer<P, T> {
+    fn tick(&mut self, _core: &C, _phase: u32) {}
+
+    /// The pass callbacks run here, outside the owner, so a module's call into the service is not refused as nested.
+    fn pre_tick(core: &C, phase: u32) {
+        if phase == tick_phase::EARLY {
+            PassClock::poll::<C, P>(core);
+        }
     }
 }
 

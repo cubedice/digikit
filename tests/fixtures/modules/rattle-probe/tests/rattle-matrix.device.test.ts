@@ -810,7 +810,7 @@ describeOn('dt2', 'RATTLE insert sites: CANOPY', () => {
       if (value === null) throw new Error(`Unreadable ${name}[${index}]`);
       return value >>> 0;
     };
-    await waitInstrumentReady(cf);
+    await waitInstrumentReady(session, cf);
     await expectRuntimeUi(session, plan, session.runDir, { afterEpoch: epoch, emulatedMs: 180_000 });
     const r = rig(session, plan);
     // CANOPY on track 1 (canopy-panel.ts chooseCanopy): MACHINE SEL, the last entry of the list, YES twice.

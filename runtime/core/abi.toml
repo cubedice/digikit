@@ -106,8 +106,8 @@ doc = "The module arena: a block of the firmware's heap that the runtime claims 
 [[const]]
 name = "STAGE_BYTES"
 type = "usize"
-value = 109568
-doc = "The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml). 107 KiB on the fork: enough to stage the CANOPY instrument while keeping room for RELAY, Overloop, PRISM and the track keyboard."
+value = 131072
+doc = "The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml)."
 
 [[const]]
 name = "MACHINE_ROWS"

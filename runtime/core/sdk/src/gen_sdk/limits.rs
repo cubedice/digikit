@@ -10,5 +10,5 @@ pub const LFO_WAVES: usize = 32;
 pub const MACHINE_ROWS: usize = 8;
 pub const PARAM_ROWS: usize = 48;
 pub const PAGE_ROWS: usize = 16;
-pub const STAGE_BYTES: usize = 109568;
+pub const STAGE_BYTES: usize = 131072;
 pub const PAGE_KNOBS: usize = 8;

@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { waitEmulated } from '@digi/regression/runtime/port-compat.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { lockCode } from './lock-codes.ts';
 import { DEVICE, bootLocks, clear13, type Hit, lockStep5, locksCard, OVER, PATTERNS, results, rig, tone9and13, triglessStep3, TX_WORD, update } from './locks-rig.ts';
 

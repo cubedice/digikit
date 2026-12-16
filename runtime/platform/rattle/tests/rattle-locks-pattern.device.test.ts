@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { DEVICE, bootLocks, locksCard, PATTERN_BYTES, PATTERNS, results, rig, seedHeld } from './locks-rig.ts';
 
 // The stock track and pattern copy, paste and undo carry RATTLE's lanes (docs/plans/rattle-track-fx.md step 4f, finding 389). The

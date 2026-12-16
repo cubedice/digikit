@@ -1,4 +1,4 @@
-import type { Session } from '@digi/test-support';
+import type { Session } from '@digi/test-support/device';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
 import { serviceMapEntries, serviceSymbols } from './service-symbols.ts';
 import { sessionRt } from './session-rt.ts';

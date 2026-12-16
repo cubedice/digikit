@@ -101,7 +101,8 @@ export const buildObjectsTarget = (workspaceRoot, byId, m, root, objects, coreBu
   // ([package_part], the DIGIKIT menu): a task that reads one names it through this target.
   outputs: [...objects, ...[byId.get(m.id)?.doc.system_package, byId.get(m.id)?.doc.package_part].filter(Boolean)]
     .filter((o) => o.sources?.length)
-    .map((o) => `{workspaceRoot}/${root}/${o.path}`),
+    .flatMap((o) => [o.path, o.path.replace(/\.dko\.json$/, '.dko.prov.json')])
+    .map((path) => `{workspaceRoot}/${root}/${path}`),
   options: {
     commands: [
       `${PK} gen --modules ${m.id} ${manifestArgs(coreManifests)} --check --scope modules`,
@@ -111,6 +112,20 @@ export const buildObjectsTarget = (workspaceRoot, byId, m, root, objects, coreBu
     cwd: '.',
   },
 });
+
+// A test that reads a core module's object gets it from the objects store, never from a build (CI has no m68k toolchain):
+// `patchkit objects fetch` makes each object file equal to the store's build of its committed sidecar.
+export const fetchObjectsTarget = (root, objects) => {
+  const files = objects.filter((o) => o.sources?.length).map((o) => `${root}/${o.path}`);
+  return {
+    executor: 'nx:run-commands',
+    cache: false,
+    description: 'Materialise the module core objects from the objects store (patchkit objects fetch); never builds.',
+    dependsOn: ['patchkit:cli'],
+    outputs: files.map((f) => `{workspaceRoot}/${f}`),
+    options: { command: `${PK} objects fetch ${files.join(' ')}`, cwd: '.' },
+  };
+};
 
 // `patchkit services` maps the NEEDS of a packed file to the service modules of all manifests: their manifests are inputs of the pack target besides its closure.
 const serviceManifests = (byId) =>

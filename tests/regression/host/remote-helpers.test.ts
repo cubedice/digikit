@@ -2,9 +2,10 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { HOST_COUNT, HOST_DIR_MAGIC, HOST_DIR_READY, HOST_ID, type DkSession } from '@digi/dk-session';
-import { emulatorClock, type Session } from '@digi/test-support';
+import { emulatorClock } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 import { withWaitApi } from '../wait-api.ts';
-import { type PatchedSession } from '../test-runtime.ts';
+import { type PatchedSession } from '@digi/test-support/device/test-runtime';
 
 const fake = vi.hoisted(() => ({
   exec: vi.fn(),
@@ -306,7 +307,7 @@ test('pollEmulated counts boot progress as movement only while a job runs', asyn
   let reads = 0;
   const bootDone = async () => ++reads > 30;
   await expect(
-    pollEmulated(booting, bootDone, Boolean, { emulatedMs: 1000, intervalMs: 5, hangMs: 40, message: 'm' }),
+    pollEmulated(booting, bootDone, Boolean, { emulatedMs: 1000, intervalMs: 5, stalledPolls: 40, message: 'm' }),
   ).resolves.toBe(true);
   // Everything stands still and no job runs (paused or dead): trip.
   let cf = 0;
@@ -319,7 +320,12 @@ test('pollEmulated counts boot progress as movement only while a job runs', asyn
     })),
   });
   await expect(
-    pollEmulated(frozen, async () => false, Boolean, { emulatedMs: 1000, intervalMs: 5, hangMs: 40, message: 'm' }),
+    pollEmulated(frozen, async () => false, Boolean, {
+      emulatedMs: 1000,
+      intervalMs: 5,
+      stalledPolls: 40,
+      message: 'm',
+    }),
   ).rejects.toThrow('emulated clock stuck');
 });
 
@@ -333,7 +339,7 @@ test('a halted DSP does not stop the emulated clock: the ColdFire instruction co
   };
   const halted = make();
   await expect(
-    pollEmulated(halted, async () => false, Boolean, { emulatedMs: 50, intervalMs: 1, hangMs: 40, message: 'm' }),
+    pollEmulated(halted, async () => false, Boolean, { emulatedMs: 50, intervalMs: 1, stalledPolls: 40, message: 'm' }),
   ).rejects.toThrow('m: not seen within 50 ms of emulated time');
 });
 
@@ -450,7 +456,7 @@ test('UI readiness requires a valid normal boot and both daemon and actual runti
   }
   // A paused daemon's clock stands still: the stuck-clock guard fails the wait, naming the mode.
   status.mode = 'paused';
-  await expect(expectRuntimeUi(daemon, plan, '/artifacts', { emulatedMs: 20, hangMs: 50 })).rejects.toThrow(
+  await expect(expectRuntimeUi(daemon, plan, '/artifacts', { emulatedMs: 20, stalledPolls: 3 })).rejects.toThrow(
     /emulated clock stuck at .* \[mode paused/,
   );
   const stuck = fake.write.mock.calls.filter(([file]) => file.endsWith('readiness-post-install.json')).at(-1);

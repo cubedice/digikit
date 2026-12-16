@@ -2,17 +2,11 @@
 
 Status: implemented in Phase 8 (lane b). Rule: a fact about a device, its board or its firmware that the digikit runtime, the core
 modules, patchkit or `port_resolve` use comes from a data file, and code that needs a constant gets it generated
-(`patchkit gen`, kept current by `patchkit gen --check` and the Rust test `packages/patchkit/tests/devdata.rs`). Code must not list
-devices by name: `tools/nx/device-literals.mjs` (the Nx target `workspace:device-literals`; `lint` depends on it, and any change of
-a tracked file selects it in the affected gate) counts device ids and names outside the allowed places and fails when the count in
-any file differs from `tools/nx/device-literals.baseline.json`. The baseline holds the sites not yet moved to the registry; it
-only shrinks (`node tools/nx/device-literals.mjs --write` after a removal).
-
-What counts as a literal: a device name word (`digitakt`, `syntakt`, bounded by non-alphanumerics) and an id of three or more
-characters (`dt2`) anywhere. An id of two characters (`st`) is an ordinary word, so it counts only at the start of a string token:
-as the whole string (`"st"`) or followed by `-`, `_` or `${` (`"st-1.42"`, `` `st-${v}` ``). Not counted: `devices/` and `docs/`, the generated files under `ports/bindings/` (`patchkit gen` writes them from the port files), a
-path that has a token equal to an id or name word (`foo_dt2.py`, `dt2/`), a file with the comment line `device-literals: allow` in
-its first 5 lines, and in a `.toml` file the table headers and the values of `ports =` and `devices =`.
+(`patchkit gen`, kept current by `patchkit gen --check` and the Rust test `packages/patchkit/tests/devdata.rs`). Code must not branch on a
+device name: the ast-grep rule `tools/lint/rules/no-device-branch.yml` (run by `workspace:test-contract`, which `lint` depends on, and by the
+pre-commit hook) fails a comparison with a device id or name and a `case` or `match` arm on one, in the TypeScript, JavaScript and Rust of `apps/`,
+`packages/`, `runtime/`, `services/`, `sdk/` and `modules/`. Naming a device in prose, a table or a type passes. Tests, test kits and `tools/` are out
+of scope. The rule's `ignores` lists the files that branched before it existed; a file leaves the list when it is fixed.
 
 ## Device levels
 
@@ -28,7 +22,7 @@ What a device file contains decides what the tools do with the device:
 `[digikit]` without `[patch]` is an error: a runtime target must be patchable. `[panel]` is optional.
 
 `[capabilities]` says what the device has: `dsp` (`sharc` | `peer` | `none`: the backend that renders the audio; `peer` is the secondary ColdFire CPU and needs `[container] cf2`), `seal` (`hmac` | `none`), `sample_pool` (`stock` |
-`ddr` | `none`) and `card` (`path-fs` | `slots` | `none` | `unknown`) and the optional `stock_drive` (`stock` | `none`; absent = `none`: the stock drive stage colours every voice, as on the Syntakt peer, finding 197). Code branches on these values, not on device names.
+`ddr` | `none`) and `card` (`path-fs` | `slots` | `none` | `unknown`) and the optional `stock_drive` (`stock` | `none`; absent = `none`: the stock drive stage colours every voice, as on the Syntakt peer, finding 197). The optional `instrument_play` capability selects the persistent instrument adapter (`v2` or `none`, default `none`). A V2 module must also require `core/instrument-play`. Code branches on these capabilities.
 `[container]` names the role of each syx section (`main`, `dsp`, `cf2`, `fpga`) and lists the `readonly` sections that are never
 written; a section may have a role and be read-only, but `main` may not be read-only. `repack` lists roles of read-only sections that a module may store packed
 when it declares that it unpacks them (`[[repack]]` of its `module.toml`, [PATCHING.md](../PATCHING.md) "Repacking a read-only section"); each must be a role with a read-only section. `cf2_base` is the address the `cf2` program loads at on its own CPU (the container records 0): the peer program shares MAIN's address range, so a port anchor with `space = "peer"` is read from the `cf2` section at that base (`ports/fw/peer.toml`, rule kind `cf_peer_words`). `devdata.rs` `validate` checks that
@@ -63,6 +57,7 @@ readers that scan `devices/` skip them. The LED map's `[[key]] code, label` tabl
 
 | Fact | Source (data) | Used by | How it gets there |
 |---|---|---|---|
+| The signal chain: frames, buses, stages, the sites where digikit takes over (by ports anchor name) and the effect rows | `[chain]` (`[[chain.bus]]`, `[[chain.stage]]`, `[[chain.site]]`, `[chain.slots]`); only sites that work today are listed | `dkchain` (`ChainData` reads the table; `Chain::build` checks it) | `ports/bindings/chain/<stem>.rs` (constant tables, `no_std`), written by `patchkit gen`; `gen` also checks that `DK_ROUTE_*` of `sdk/sdk.toml` equal the bits of `dkchain::Route` |
 | Short name, long name, firmware list (sha256, version) | `devices/<dev>.toml` `[device]`, `[[firmware]]` | everything | read directly |
 | DMA timer counters that the emulator runs free at the bus clock (a firmware that polls one without starting it) | `[emulator] free_running_dtcn` (channels 0..3; absent = none) | emulator boot (`device-profile` `free_running_dtcn_mask`); `DIGI_DTCN0=bus\|off` overrides channel 0 | read directly |
 | SysEx device byte of the `.syx` framing | `[device] syx_id` | patchkit (`syx.rs`, `devdata.rs`) | embedded by `packages/patchkit/build.rs` |
@@ -84,6 +79,7 @@ readers that scan `devices/` skip them. The LED map's `[[key]] code, label` tabl
 | DSP clock and blocks per second (so cycles per block) | `[board] dsp_clock_hz`, `dsp_blocks_per_second`. The clock word in the start-up code decodes to 1 GHz **[D]** ([finding 100](../findings/100-module-limits.md); the control-register write is not traced). | runtime HEALTH figures | `dsp_block_cycles` of `dkrt_dev` (rounded; 0 without a DSP) |
 | Container and section limits of a port, DSP L2 range and its excluded ranges, MAIN OS load address | `[patch]` | `port_resolve.py` (written into `ports/<device>-<version>/port.toml` `[limits]`), patchkit `verify.rs` (an image with no port) | `port_resolve.load_profiles()`; `devdata.rs` |
 | Address windows that only the firmware and `core/*` drive (flash controller, FPGA and peer buses); `[lo, hi)`, hi exclusive; a window starting below 0x10000 is data only | `[protect] windows` | patchkit `protect.rs` (pack time) | `DeviceInfo::protect` ([finding 141](../findings/141-syntakt-analog-and-nor-paths.md)) |
+| The peer event record area of the peer-CPU device: its address in the link window (the peer's view and MAIN's view of the same bytes) and its size; 80 bytes in the gap 0x5b0..0x5ff ([finding 172](../findings/172-syntakt-peer-link-window.md)) | `[adapter.peer_audio]` `events_base`, `main_events`, `events_bytes` | `core/peer-audio` (`entry.s`, the receiver, the MAIN drain; [INSTRUMENTATION.md](../INSTRUMENTATION.md) "Peer events"); patchkit `devgen.rs` checks the alignment and that the area ends below the mailbox | `PA_EVENTS`, `PA_MAIN_EVENTS`, `PA_EVENTS_BYTES` in `build/gen/layout.h` and `layout.inc` |
 | User manual of the device (glob of its extracted pages under `out/refs/`; optional) | `[device] manual` | `tools/coldfire/atlas.py` | `Device.manual` in `tools/firmware/device.py` |
 | Board facts that only the emulator uses (below, "The `[emulator]` table") | `[emulator]` | emulator boot, launcher, panel | `device-profile` fields; `Device.emulator` in Python |
 | Which firmware has a port | `[[firmware]] port = true` | `port_resolve resolve-all` | read directly |

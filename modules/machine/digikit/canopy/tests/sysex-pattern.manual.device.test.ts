@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { repoRoot } from '@digi/test-support';
 import { afterAll, beforeAll, expect, onTestFinished, test, vi } from 'vitest';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { liveSampleFolder, seededCard } from '@digi/regression/runtime/live-card.ts';
@@ -87,7 +87,7 @@ describeOn('dt2', 'CANOPY pattern SysEx on the DT2', () => {
     await dk.restart();
     await dk.waitForBoot();
     const p = canopyPanel(session, plan);
-    await waitInstrumentReady(p.cf);
+    await waitInstrumentReady(session, p.cf);
     await expectRuntimeUi(session, plan, artifacts, { afterEpoch: firstEpoch, emulatedMs: 180_000 });
 
     await p.chooseCanopy(1);

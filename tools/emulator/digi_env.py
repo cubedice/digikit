@@ -55,7 +55,7 @@ SHARED_GENERATED = ROOT / "out" / "native" / "shared-core" / "gen"
 DEFAULT_SYX = config.stock("Digitone_II_OS1.12.syx")
 FAST_TABLE = ROOT / "config" / "emulator.json"
 TOOLCHAIN: str = tomllib.loads((ROOT / "mise.toml").read_text())["tools"]["rust"]
-TRIPLE = "aarch64-apple-darwin"
+TRIPLE: str = json.loads((ROOT / "config" / "rust-host.json").read_text())["triple"]
 
 Environ = dict[str, str] | os._Environ[str]
 
@@ -405,6 +405,15 @@ def toolchain_rustc() -> str:
     except OSError:
         return ""
     return done.stdout.strip() if done.returncode == 0 else ""
+
+
+def rustc_version() -> str:
+    """`rustc -vV` of the pinned toolchain: part of the build keys."""
+    done = subprocess.run(
+        ["rustup", "run", TOOLCHAIN, "rustc", "-vV"],
+        check=True, capture_output=True, text=True,
+    )  # fmt: skip
+    return done.stdout
 
 
 def rust_env(environ: Environ | None = None) -> dict[str, str]:

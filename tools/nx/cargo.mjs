@@ -19,21 +19,21 @@ const NEEDS_PACKS = JSON.parse(
 const KINDS = ['dependencies', 'dev-dependencies', 'build-dependencies'];
 
 // The host plumbing of the daemon is the digi-control crate: digi-engine (the guest) does not depend on it, and the guest key
-// (tools/devtools/emud_key.py `guest_key_of`) follows only what the engine reaches. The `daemons` target leaves the crate out of its inputs,
+// (tools/nx/emud-key.mjs `guestKeyOf`) follows only what the engine reaches. The `daemons` target leaves the crate out of its inputs,
 // so a control-only edit does not select the device tests that follow its key files. Its task never caches (every run takes the binary from
-// the store by content), so the omission cannot serve a stale binary. `emud_key.py` `engine_audit` fails a build in which the engine reads
+// the store by content), so the omission cannot serve a stale binary. `emud-key.mjs` `engineAudit` fails a build in which the engine reads
 // a file below it.
 export const DAEMON_PLUMBING = ['!{workspaceRoot}/packages/emulator/control/**/*'];
 
 // Files no build reads: test sources, Markdown and the Nx project files (tools/nx/not-build-inputs.mjs). A `project.json` edit changes
 // the task's own hash, never a binary. Without this exclusion an edit of a test file or a README selects every suite that consumes a build.
-// emud_key.py (`is_not_build_input`) leaves the same files out of the daemon key.
+// emud-key.mjs (`isNotBuildInput`) leaves the same files out of the daemon key.
 export const NOT_COMPILED = NOT_BUILD_INPUTS;
 
 // CLI builds into dist/ (gitignored). Copy then rename: a running process keeps the old file.
 const CLI = {
   patchkit: {
-    build: 'cargo build -p patchkit --features record-rules --release --offline --target-dir dist/cargo',
+    build: 'cargo build -p patchkit --release --offline --target-dir dist/cargo',
     bin: 'patchkit',
     dir: 'patchkit',
     key: 'node tools/nx/patchkit-key.mjs', // dist/bytes/patchkit-test-<device>.key, the key of live device tests
@@ -116,26 +116,6 @@ const CRATE_TARGETS = {
     },
   },
   patchkit: {
-    'device-bytes': {
-      executor: 'nx:run-commands',
-      cache: true, // a hit restores the file the device tasks hash; the committed objects arrive as outputs of build-objects
-      parallelism: true,
-      description:
-        'Writes dist/bytes/core-objects.sha256: the hash of each committed core object without its source hash.',
-      inputs: [
-        '{workspaceRoot}/tools/nx/device-bytes.mjs',
-        '{workspaceRoot}/tools/nx/tracked-objects.mjs',
-        '{workspaceRoot}/tools/nx/module-manifests.mjs',
-        '{workspaceRoot}/tools/nx/object-hash.mjs',
-        '{workspaceRoot}/{modules,runtime,services}/**/module.toml',
-        '{workspaceRoot}/tests/fixtures/modules/**/module.toml',
-        { dependentTasksOutputFiles: '**/*', transitive: true },
-        { externalDependencies: ['smol-toml'] },
-      ],
-      dependsOn: [{ target: 'build-objects', projects: ['tag:core-objects'] }],
-      outputs: ['{workspaceRoot}/dist/bytes/core-objects.sha256'],
-      options: { command: 'node tools/nx/device-bytes.mjs', cwd: '.' },
-    },
     'pack-verdicts': {
       executor: 'nx:run-commands',
       cache: false, // under a second: the file it writes is part of the key of the device tasks that read it
@@ -207,9 +187,9 @@ const CRATE_TARGETS = {
   },
 };
 
-// The sources the daemon is built from (SOURCE_GLOBS of tools/devtools/emud_key.py, without the Python tools that run the build).
+// The sources the daemon is built from (SOURCE_GLOBS of tools/nx/emud-key.mjs, without the Python tools that run the build).
 // The store keys the binary by content; these inputs make a source edit select the task, and so every task that consumes the binary.
-// This is the one hand list, for the `daemons` target, whose Python recipe (emud_key.py SOURCE_GLOBS) hashes the same files: change both
+// This is the one hand list, for the `daemons` target, whose key (emud-key.mjs SOURCE_GLOBS) hashes the same files: change both
 // together. `daemon-nodsp` uses it too, with DAEMON_NODSP_EXTRA for the files outside the crates (checked against the files cargo read,
 // `node tools/nx/cargo-depfiles.mjs`).
 const DAEMON_BUILD_SOURCES = [
@@ -222,13 +202,15 @@ const DAEMON_BUILD_SOURCES = [
   '!{workspaceRoot}/packages/emulator/README.md',
   '{workspaceRoot}/packages/dkaddrmap/**/*',
   '{workspaceRoot}/packages/dkports/**/*',
-  '{workspaceRoot}/packages/dkprof/**/*',
   '{workspaceRoot}/packages/dksharc/**/*',
+  '{workspaceRoot}/packages/chain/**/*',
   '{workspaceRoot}/packages/dkheader/**/*',
   '{workspaceRoot}/packages/dkdecl/**/*',
   '{workspaceRoot}/packages/dksample/**/*',
   '{workspaceRoot}/packages/dkupload/**/*',
-  '{workspaceRoot}/packages/patchkit/**/*',
+  ...['firmware', 'object', 'contract', 'build', 'module', 'apply'].map(
+    (c) => `{workspaceRoot}/packages/patchkit-${c}/**/*`,
+  ),
   ...NOT_COMPILED,
   '{workspaceRoot}/runtime/core/abi/{Cargo.toml,src/**/*}',
   '{workspaceRoot}/runtime/core/fit/{Cargo.toml,build.rs,src/**/*}',
@@ -277,25 +259,28 @@ const GATE = {
         '{workspaceRoot}/dist/bytes/daemon-test.key',
         '{workspaceRoot}/dist/bytes/daemon-test-*.key',
         '{workspaceRoot}/dist/bytes/daemon-guest-*.key',
+        '{workspaceRoot}/dist/bytes/daemon-build-*.key',
       ],
       inputs: [
         ...DAEMON_BUILD_SOURCES,
         ...DAEMON_PLUMBING,
+        '{workspaceRoot}/tools/nx/emud-key.mjs',
         '{workspaceRoot}/tools/devtools/emud_key.py',
         '{workspaceRoot}/tools/devtools/verify_build.py',
         '{workspaceRoot}/tools/devtools/stablebin.py',
         '{workspaceRoot}/tools/devtools/store.py',
+        '{workspaceRoot}/tools/nx/core-key.mjs',
         '{workspaceRoot}/tools/devtools/core_store.py',
         '{workspaceRoot}/tools/emulator/digi_env.py',
         '{workspaceRoot}/tools/emulator/native_pgo.py',
+        '{workspaceRoot}/tools/devtools/wb_pgo.py',
         '{workspaceRoot}/tools/emulator/native_target.py',
         '{workspaceRoot}/tools/emulator/native_emu.py',
-        '{workspaceRoot}/tools/patchkit/pk_emud_pgo.py',
       ],
       options: {
         commands: [
           'mkdir -p dist',
-          'CARGO_BUILD_JOBS=${DIGI_JOBS:-4} uv run python -m tools.devtools.verify_build daemons --env-out dist/daemons.json',
+          'CARGO_BUILD_JOBS=$(node tools/nx/cargo-jobs.mjs) uv run python -m tools.devtools.verify_build daemons --env-out dist/daemons.json',
         ],
         parallel: false,
         cwd: '.',
@@ -313,18 +298,18 @@ const GATE = {
         RUST_ENV_NPM,
         ...DAEMON_NODSP_EXTRA,
         RUST_PIN,
-        '{workspaceRoot}/tools/devtools/emud_key.py',
+        '{workspaceRoot}/tools/nx/emud-key.mjs',
       ],
-      // the binary and its keys. daemon-nodsp.sha256 is the key of the device tests of the no-DSP halves (device-test-keys.mjs, instead of
+      // the binary and its keys. daemon-nodsp.sha256 is the key of the device tests of the no-DSP device runs (device-test-keys.mjs, instead of
       // daemon-test-<device>.key): the guest key.
       outputs: ['{workspaceRoot}/dist/bin/digi-emud-nodsp', '{workspaceRoot}/dist/bytes/daemon-nodsp.sha256'],
       options: {
         commands: [
           // the no-core target dir and the cf-profile variant of the daemon (every workbench daemon has the run-time ColdFire profile)
-          'CARGO_BUILD_JOBS=${DIGI_JOBS:-4} node tools/nx/rust-env.mjs --variant cfprof -- cargo build --release --locked --manifest-path packages/emulator/control/Cargo.toml --bin digi-emud --features cf-profile',
+          'CARGO_BUILD_JOBS=$(node tools/nx/cargo-jobs.mjs) node tools/nx/rust-env.mjs --variant cfprof -- cargo build --release --locked --manifest-path packages/emulator/control/Cargo.toml --bin digi-emud --features cf-profile',
           `mkdir -p dist/bin && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'cp "$CARGO_TARGET_DIR/release/digi-emud" dist/bin/digi-emud-nodsp.tmp.$$ && mv -f dist/bin/digi-emud-nodsp.tmp.$$ dist/bin/digi-emud-nodsp'`,
-          // the key comes from the files the build read (its dep-info), see tools/devtools/emud_key.py `nodsp-key`
-          `mkdir -p dist/bytes && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'uv run python -m tools.devtools.emud_key nodsp-key --depfile "$CARGO_TARGET_DIR/release/digi-emud.d" --target-dir "$CARGO_TARGET_DIR" --out dist/bytes/daemon-nodsp.sha256'`,
+          // the key comes from the files the build read (its dep-info), see tools/nx/emud-key.mjs `nodsp-key`
+          `mkdir -p dist/bytes && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'node tools/nx/emud-key.mjs nodsp-key --depfile "$CARGO_TARGET_DIR/release/digi-emud.d" --target-dir "$CARGO_TARGET_DIR" --out dist/bytes/daemon-nodsp.sha256'`,
         ],
         parallel: false,
         cwd: '.',
@@ -341,7 +326,7 @@ const GATE = {
       outputs: ['{workspaceRoot}/dist/coupled-dn2.json'],
       options: {
         command:
-          'CARGO_BUILD_JOBS=${DIGI_JOBS:-4} uv run python -m tools.emulator.coupled build --id-out dist/coupled-dn2.json',
+          'CARGO_BUILD_JOBS=$(node tools/nx/cargo-jobs.mjs) uv run python -m tools.emulator.coupled build --id-out dist/coupled-dn2.json',
         cwd: '.',
       },
     },
@@ -353,7 +338,7 @@ const GATE = {
       outputs: ['{workspaceRoot}/dist/coupled-dt2.json'],
       options: {
         command:
-          'CARGO_BUILD_JOBS=${DIGI_JOBS:-4} uv run python -m tools.emulator.coupled build --device dt2 --id-out dist/coupled-dt2.json',
+          'CARGO_BUILD_JOBS=$(node tools/nx/cargo-jobs.mjs) uv run python -m tools.emulator.coupled build --device dt2 --id-out dist/coupled-dt2.json',
         cwd: '.',
       },
     },
@@ -373,6 +358,8 @@ const NO_TESTS = new Set([
   'sharc-core-lib',
   'dk-service-rules',
   'dk-service-declarations',
+  'patchkit-src-id',
+  'patchkit-wasm',
 ]);
 
 // The shared fixtures (`tests/fixtures/modules`) whose `init` the contract suite of a service crate mirrors with a call list (`tests/contract.rs`): a change of a
@@ -403,6 +390,7 @@ export const HERMETIC = {
   dkprof: [],
   dkheader: [],
   dkdecl: ['{workspaceRoot}/sdk/decl/**/*.toml'],
+  dkchain: ['{workspaceRoot}/devices/*.toml'],
   dksharc: [],
   'dkrt-sdk': ['{workspaceRoot}/runtime/core/vectors/settings-vectors.json'],
   'dkrt-fit': [],
@@ -426,7 +414,11 @@ export const HERMETIC = {
   'dkrt-svc-fx': [...FIXTURE_SOURCE['dkrt-svc-fx'], '{workspaceRoot}/tests/fixtures/records/lowered.golden'],
   'dkrt-svc-lfo': FIXTURE_SOURCE['dkrt-svc-lfo'],
   'dkrt-svc-shortcuts': FIXTURE_SOURCE['dkrt-svc-shortcuts'],
-  'dkrt-svc-sequencer': [],
+  // the surface the host contract stands for: an edit to its declaration runs it
+  'dkrt-svc-sequencer': [
+    '{workspaceRoot}/sdk/decl/imports/sequencer.toml',
+    '{workspaceRoot}/sdk/decl/services/sequencer.toml',
+  ],
   'dkrt-svc-samples': [],
   'dkrt-svc-rows': [],
   'dkrt-svc-bitmap': [],
@@ -445,6 +437,12 @@ export const HERMETIC = {
   ],
   'sharc-fast-wasm': [],
   dkaudio: [],
+  // Pass with firmware/, out/ and dist/ absent (the ignored tests are the ones that read them).
+  'dkrt-table-fakes': [],
+  'dkrt-fixture-local-count': [],
+  'plusdrive-format': [],
+  'dsp-fixture': [],
+  'live-audio': [],
   // The HTML report embeds the theme, the style and the player.
   'dsp-quality': [
     '{workspaceRoot}/packages/workbench-core/ui/styles/themes/digikit.css',
@@ -480,45 +478,61 @@ const withFeatures = (name) => (TEST_FEATURES[name] ? ` --features ${TEST_FEATUR
 const EMBEDS_UI = new Set(['digiemu-desktop']);
 export const LINKS_GEN = new Set(['sharc-native', 'sharc-rig']);
 
+// The crates of the patchkit split (docs/plans/patchkit-split.md). Each reads the same files outside its folder, so they share one list.
+const PATCHKIT_CRATES = [
+  'patchkit-firmware',
+  'patchkit-object',
+  'patchkit-contract',
+  'patchkit-build',
+  'patchkit-module',
+  'patchkit-apply',
+  'patchkit-gen',
+  'patchkit-wasm',
+  'patchkit',
+];
+const patchkitCrates = (entry) => Object.fromEntries(PATCHKIT_CRATES.map((c) => [c, entry(c)]));
+
 // Files outside the crate embedded by patchkit's source, unit tests and build.rs.
-const COMPILE_SOURCE = {
-  patchkit: [
-    '{workspaceRoot}/sdk/decl/**/*.toml',
-    '{workspaceRoot}/sdk/proto/**/*', // wasm.rs `include_str!` of dk/options.proto; the build of a module with Workbench queries and generated.rs tests read it
-    '{workspaceRoot}/runtime/core/abi.toml',
-    '{workspaceRoot}/runtime/core/vectors/settings-vectors.json',
-    '{workspaceRoot}/tests/fixtures/ping-vectors.json', // flash_rpc.rs: `include_str!` in its unit test
-    '{workspaceRoot}/devices/*.toml',
-    '{workspaceRoot}/devices/*.json', // cycle-factors.json: `include_str!`
-    '{workspaceRoot}/tools/patchkit/toolchain/pins.toml',
-    '{workspaceRoot}/tools/patchkit/toolchain/m68k-cf-none-elf-a2.json',
-    '{workspaceRoot}/tools/patchkit/pk_toolchains.py',
-  ],
-};
+const PATCHKIT_COMPILE_SOURCE = [
+  '{workspaceRoot}/sdk/decl/**/*.toml',
+  '{workspaceRoot}/sdk/proto/**/*', // wasm.rs `include_str!` of dk/options.proto; the build of a module with Workbench queries and generated.rs tests read it
+  '{workspaceRoot}/runtime/core/abi.toml',
+  '{workspaceRoot}/runtime/core/vectors/settings-vectors.json',
+  '{workspaceRoot}/tests/fixtures/ping-vectors.json', // flash_rpc.rs: `include_str!` in its unit test
+  '{workspaceRoot}/devices/*.toml',
+  '{workspaceRoot}/devices/*.json', // cycle-factors.json: `include_str!`
+  '{workspaceRoot}/tools/patchkit/toolchain/pins.toml',
+  '{workspaceRoot}/tools/patchkit/toolchain/m68k-cf-none-elf-a2.json',
+  '{workspaceRoot}/tools/patchkit/pk_toolchains.py',
+];
+const COMPILE_SOURCE = patchkitCrates(() => PATCHKIT_COMPILE_SOURCE);
 
 // Crates whose library unit tests are cached while their integration tests (`tests/*.rs`, the binary's tests) stay uncached.
 // Unit tests of patchkit read the module library, ports, devices and the toolchain pins at run time; those files are inputs
 // besides what cargo compiles in (the list is also an input of the integration tests, which select on the same files). They read no firmware and no `out/` data
 // (checked with both absent); `DIGI_REQUIRE_TOOLCHAINS=1` makes a missing toolchain a failure, so no skip is ever cached.
-export const LIB_TESTS = {
-  patchkit: {
-    features: 'record-rules',
-    env: { DIGI_REQUIRE_TOOLCHAINS: '1' },
-    inputs: [
-      ...COMPILE_SOURCE.patchkit,
-      '{workspaceRoot}/{modules,runtime,services}/**/module.toml',
-      '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/build/**/*',
-      '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/src/**/*',
-      '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/include/**/*',
-      '{workspaceRoot}/tests/fixtures/{modules,runtime,services}/**/*',
-      '{workspaceRoot}/ports/*-*/**/*.toml',
-      '{workspaceRoot}/ports/fw/**/*',
-      '{workspaceRoot}/tools/patchkit/toolchain/**/*',
-      '{workspaceRoot}/config/test-source-patterns.json',
-      '{workspaceRoot}/runtime/core/vectors/workbench-vectors.json',
-    ],
-  },
-};
+const PATCHKIT_LIB_TESTS = (crate) => ({
+  env: { DIGI_REQUIRE_TOOLCHAINS: '1' },
+  // only the crate with tests/*.rs and the binary has an integration target
+  integration: crate === 'patchkit',
+  inputs: [
+    ...PATCHKIT_COMPILE_SOURCE,
+    '{workspaceRoot}/{modules,runtime,services}/**/module.toml',
+    '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/build/**/*',
+    '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/src/**/*',
+    '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/include/**/*',
+    '{workspaceRoot}/tests/fixtures/{modules,runtime,services}/**/*',
+    '{workspaceRoot}/ports/*-*/**/*.toml',
+    '{workspaceRoot}/ports/fw/**/*',
+    '{workspaceRoot}/tools/patchkit/toolchain/**/*',
+    '{workspaceRoot}/config/test-source-patterns.json',
+    '{workspaceRoot}/runtime/core/vectors/workbench-vectors.json',
+  ],
+});
+// patchkit-wasm has no Rust tests: apps/web/tests/*.wasm.test.ts run its binary.
+export const LIB_TESTS = Object.fromEntries(
+  Object.entries(patchkitCrates(PATCHKIT_LIB_TESTS)).filter(([c]) => c !== 'patchkit-wasm'),
+);
 
 // Normalized repo-relative roots of the path dependencies of a crate (all dependency tables).
 export const pathDeps = (workspaceRoot, crateRoot, kinds = KINDS) => {
@@ -546,17 +560,18 @@ const pathDepNames = (workspaceRoot, crateRoot, seen = new Set(), kinds = KINDS)
 // `rust-tests` of a standalone crate: a crate with its own `[workspace]` and Cargo.lock inside a module directory (the
 // service crates `services/*/dks`), so no member of the root workspace. modules.mjs gives it to every module
 // project whose root holds such a crate. A crate with tests is cached (modules.mjs tags it `rust-cached`, so level `test` runs it):
-// its tests read no firmware, out/ or dist/ data. A crate without tests stays uncached and untagged: nothing to build in CI.
+// its tests read no firmware, out/ or dist/ data. A crate without tests gets no target: `cargo nextest --no-tests=pass` would still
+// compile it and its dependencies in release (minutes cold, while it holds a benchlock slot) to run nothing, and `pack` builds it.
 // The inputs are the project's own files
 // (crate, Cargo.lock, tests), the production files of the projects it depends on by path (listed,
-// transitively, from the Cargo.toml path dependencies) and the toolchain. A crate without tests passes (`--no-tests=pass`).
+// transitively, from the Cargo.toml path dependencies) and the toolchain.
 export const standaloneRustTests = (workspaceRoot, root) => {
   const manifest = join(root, 'Cargo.toml');
   if (!existsSync(join(workspaceRoot, manifest)) || !read(workspaceRoot, manifest).workspace) return null;
-  const tested = hasRustTests(workspaceRoot, root);
+  if (!hasRustTests(workspaceRoot, root)) return null;
   return {
     executor: 'nx:run-commands',
-    cache: tested,
+    cache: true,
     outputs: [],
     inputs: [
       // No `^production`: a module project's Nx dependencies (the module graph) are no inputs of its crate's tests; the
@@ -567,7 +582,7 @@ export const standaloneRustTests = (workspaceRoot, root) => {
       ...rustEnvInputs(read(workspaceRoot, 'mise.toml').tools.rust),
     ],
     options: {
-      command: `node tools/nx/rust-env.mjs -- cargo nextest run --manifest-path ${manifest} --release --locked --offline --no-tests=pass`,
+      command: `node tools/nx/rust-env.mjs -- cargo nextest run --manifest-path ${manifest} --release --locked --offline`,
       cwd: '.',
     },
   };
@@ -624,7 +639,7 @@ export const createNodesV2 = [
         name in HERMETIC
           ? cachedTests(
               name,
-              `rustup run ${rust} cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline --target-dir dist/cargo-tests${
+              `node tools/nx/junit-archive.mjs ${name} target -- rustup run ${rust} cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline --target-dir dist/cargo-tests${
                 ARTIFACT_TESTS[name] ? ` -E 'not (${ARTIFACT_TESTS[name]})'` : ''
               }`,
               HERMETIC[name],
@@ -632,7 +647,7 @@ export const createNodesV2 = [
           : name in LIB_TESTS
             ? cachedTests(
                 name,
-                `rustup run ${rust} cargo nextest run -p ${name} --lib --features ${LIB_TESTS[name].features} --release --locked --offline --target-dir dist/cargo-tests`,
+                `node tools/nx/junit-archive.mjs ${name}-lib target -- rustup run ${rust} cargo nextest run -p ${name} --lib${LIB_TESTS[name].features ? ` --features ${LIB_TESTS[name].features}` : ''} --release --locked --offline --target-dir dist/cargo-tests`,
                 LIB_TESTS[name].inputs,
                 LIB_TESTS[name].env,
               )
@@ -665,7 +680,7 @@ export const createNodesV2 = [
           '{workspaceRoot}/devices/**/*',
         ],
         options: {
-          command: `node tools/nx/rust-env.mjs -- cargo nextest run -p ${name} --bins --test '*' --features ${LIB_TESTS[name].features} --release --locked --offline`,
+          command: `node tools/nx/rust-env.mjs -- cargo nextest run -p ${name} --bins --test '*'${LIB_TESTS[name].features ? ` --features ${LIB_TESTS[name].features}` : ''} --release --locked --offline`,
           cwd: '.',
           env: LIB_TESTS[name].env,
         },
@@ -708,7 +723,7 @@ export const createNodesV2 = [
           targets: {
             'rust-clippy': rustClippy(name),
             ...(!NO_TESTS.has(name) && { 'rust-tests': rustTests(name) }),
-            ...(name in LIB_TESTS && { 'rust-tests-integration': rustTestsIntegration(name) }),
+            ...(LIB_TESTS[name]?.integration && { 'rust-tests-integration': rustTestsIntegration(name) }),
             ...(name in ARTIFACT_TESTS && { 'rust-tests-integration': artifactTests(name) }),
             ...(CLI[name] && {
               cli: cliTarget({

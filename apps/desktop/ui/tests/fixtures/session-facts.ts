@@ -1,10 +1,14 @@
 // Facts and documents for the session planner tests, written by hand: the planner reads plain data, so a test needs no fakes.
 import type { SavedWorkspace, WorkspaceDocument } from '@digi/workbench-core/host/workspace.ts';
 import type { Outcome, Plan } from '../../src/session/plan';
+import { NO_STALE_MODULES, type StaleModules } from '@digi/workbench-core/modules/stale-modules.ts';
 import type { NativeFacts } from '../../src/session/target/target';
 import { deviceFacts } from '../../src/session/target/device';
+import { claimsOfCommand } from '../../src/session/planner';
+import { BOOTING } from '../../src/session/resources';
 import { emulatorFacts } from '../../src/session/target/emulator';
 import type { DocumentFacts, RunFacts, SessionFacts } from '../../src/session/session-state';
+import { LIBRARY_JOB } from '../../src/session/resources';
 
 export const emulator = {
   firmware: { path: '/fw/os.syx', sha256: 'a'.repeat(64), runtime: true, dsp: true, imageSha256: null },
@@ -45,19 +49,25 @@ export const documentFacts = (patch: Partial<DocumentFacts> = {}): DocumentFacts
   ...patch,
 });
 
-export const run = (patch: Partial<RunFacts> = {}): RunFacts => ({
-  command: 'save',
-  label: 'Saving workspace',
-  background: false,
-  asking: false,
-  booting: false,
-  leaves: false,
-  ...patch,
-});
+/** A run in flight: it holds what its command holds, and only the emulator's life while it boots. */
+export const run = (patch: Partial<RunFacts> = {}): RunFacts => {
+  const made = {
+    command: 'save' as const,
+    label: 'Saving workspace',
+    background: false,
+    asking: false,
+    booting: false,
+    leaves: false,
+    ...patch,
+  };
+  return { ...made, claims: patch.claims ?? (made.booting ? BOOTING : claimsOfCommand(made.command)) };
+};
 
 /** The facts of an open, idle session on a clean saved emulator workspace with no card. */
-export const facts = (patch: Partial<SessionFacts> & { native?: NativeFacts } = {}): SessionFacts => {
-  const { native, ...rest } = patch;
+export const facts = (
+  patch: Partial<SessionFacts> & { native?: NativeFacts; stale?: StaleModules } = {},
+): SessionFacts => {
+  const { native, stale, ...rest } = patch;
   const base = {
     state: { kind: 'open' },
     document: documentFacts(),
@@ -80,7 +90,10 @@ export const facts = (patch: Partial<SessionFacts> & { native?: NativeFacts } = 
       emulator: emulatorFacts(base.document?.doc, base.appTarget, {
         active: base.card !== 'off',
         booting: base.card === 'starting' || !!running?.booting,
+        mounted: base.card === 'mounted',
+        loaded: base.emulatorLoaded,
         native: native ?? { booting: false },
+        staleModules: stale ?? NO_STALE_MODULES,
       }),
       device: deviceFacts(base.document?.doc, base.appTarget),
     },
@@ -113,7 +126,7 @@ export const situations = {
   saved: () => facts(),
   savedEdited: () => facts({ document: documentFacts({ edited: true, newer: true }) }),
   savedRunning: () => facts({ card: 'mounted', firmware: started, emulatorLoaded: true }),
-  savedHeld: () => facts({ holds: [{ label: 'Uploading', cancellable: false, blocks: 'workspace' }] }),
+  savedHeld: () => facts({ holds: [{ label: 'Uploading', cancellable: false, claims: LIBRARY_JOB }] }),
   hardwareOnly: () =>
     facts({ document: documentFacts({ doc: hardwareDoc() }), appTarget: { kind: 'midi', port: 'USB' } }),
   /** A boot is running. */

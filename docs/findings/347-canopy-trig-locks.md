@@ -4,7 +4,7 @@ DT2 OS 1.17, 2026-11-12. Investigation for parameter locks (p-locks) on CANOPY
 tracks, "option A, packed form": CANOPY stores its own (knob, value) pairs in
 stock lock lanes of SRC slots its machine does not use. Static reading of the
 stock MAIN image (one reader, **[D]**) and emulator measurements
-(`tests/regression/runtime/canopy-plock.test.ts` on `canopy-multi-release` +
+(`tests/regression/runtime/canopy-plock.manual.device.test.ts` on `canopy-multi-release` +
 `canopy-fm-release`, **[D]**). Sequencer trigs (stage 1) and keyboard
 recording (stage 2) are implemented; the packed knob-lock implementation and
 its remaining qualification are described below.
@@ -110,7 +110,7 @@ While the sequencer live records (`0x4005ad40`: transport running and byte
 CANOPY hands KEYBOARD presses on its track to the stock note action instead of
 its panel path. Stock records the press as a trig (live) or note lock (held
 trig) and auditions it as a sequencer trig, which the frame path (stage 1)
-plays on CANOPY. Measured (`canopy-record.test.ts`, live recording
+plays on CANOPY. Measured (`canopy-record.manual.device.test.ts`, live recording
 unquantized): two presses (notes 60 and 65) sounded on CANOPY while recording
 and played back on CANOPY from the pattern; a press outside recording stays on
 the panel path. During recording a track plays one note at a time, as stock

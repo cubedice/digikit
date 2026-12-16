@@ -146,6 +146,7 @@ function nodeLibrary(root: string, libraryDir?: string): LibraryHost {
   return {
     readMaps: unsupported('library.readMaps'),
     storeMap: unsupported('library.storeMap'),
+    storeModule: unsupported('library.storeModule'),
     manifests: unsupported('library.manifests'),
     package: unsupported('library.package'),
     services: unsupported('library.services'),
@@ -273,6 +274,8 @@ function nodeBulk(bin: string | undefined): BulkHost {
         .filter(Boolean)
         .map((line) => {
           const [id, name, , flag] = line.split('\t');
+          if (id === undefined || name === undefined)
+            throw new Error(`dkbulk list: malformed line ${JSON.stringify(line)}`);
           return { id, name, out_only: flag === 'out-only' };
         });
     },

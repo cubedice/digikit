@@ -2,7 +2,7 @@
 // Nx has no per-kind limits, so the per-target counts (Vitest workers, emulators, cargo jobs)
 // come from this budget and reach the targets through environment variables.
 import { spawn } from 'node:child_process';
-import { createWriteStream, mkdirSync, realpathSync } from 'node:fs';
+import { createWriteStream, lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   MODE_CORES,
@@ -15,6 +15,7 @@ import {
   reserve,
   workCores,
 } from './resources.mjs';
+import { benchlockCommand, isHeavyRun } from './bench-lock.mjs';
 import { NxCompactor } from './failures.mjs';
 import { hintFor } from './rerun.mjs';
 
@@ -47,6 +48,39 @@ export function runSize(args) {
   if (!projects?.length || !targets.length) return Infinity;
   if (projects.some((p) => /[*!~]|^tag:/.test(p)) || flag(['--exclude'])) return Infinity;
   return projects.length * targets.length;
+}
+
+// The tags every project of a run shares that matter for its level: `rust-cached` when the run selects hermetic crates only
+// (a tag filter naming it, or explicit projects all of them), so their rust-tests count as unit level.
+async function runTags(args) {
+  if (args.some((arg) => arg.includes('rust-cached'))) return ['rust-cached'];
+  const spec = args[0] === 'run' ? args[1] : args[0];
+  const named =
+    args.find((arg, i) => ['-p', '--projects'].includes(args[i - 1])) ??
+    args.find((arg) => arg.startsWith('--projects='))?.slice(11);
+  const projects = named
+    ? named.split(',')
+    : spec?.includes(':') && !spec.startsWith('-')
+      ? [spec.slice(0, spec.lastIndexOf(':'))]
+      : [];
+  if (!projects.length || projects.some((p) => /[*!~]|^tag:/.test(p))) return [];
+  const { HERMETIC, LIB_TESTS } = await import('./cargo.mjs');
+  return projects.every((p) => p in HERMETIC || p in LIB_TESTS) ? ['rust-cached'] : [];
+}
+
+// The explicit projects of a run (`-p a,b`, `--projects=a`, or the project of `run a:target`), or [''] when unnamed.
+function projectsOf(args) {
+  const named =
+    args.find((arg, i) => ['-p', '--projects'].includes(args[i - 1])) ??
+    args.find((arg) => arg.startsWith('--projects='))?.slice(11);
+  const spec = args[0] === 'run' ? args[1] : args[0];
+  const list = named
+    ? named.split(',')
+    : spec?.includes(':') && !spec.startsWith('-')
+      ? [spec.slice(0, spec.lastIndexOf(':'))]
+      : [];
+  const exact = list.filter((p) => p && !/[*!~]|^tag:/.test(p));
+  return exact.length ? exact : [''];
 }
 
 function targetsOf(args) {
@@ -91,9 +125,36 @@ export function compactArgs(args, env) {
   return [...args.slice(0, at), '--output-style=static-failures-only', ...args.slice(at)];
 }
 
+// `dk:dev --test` is the one way to run against a kept daemon: it sets DIGI_KEPT_TEST for its own vitest child. A run through this launcher (the gate,
+// test-subset, a device-test target) never inherits it from a shell, so a gate always starts a fresh daemon.
+export function gateEnv(env) {
+  const { DIGI_KEPT_TEST: _kept, ...rest } = env;
+  return rest;
+}
+
+// In a lane (a worktree: `.git` is a file) `out` must be the symlink to the main tree's out/. A real directory there (a restore or a clean replaced it) hides the toolchains.
+export function outLinkProblem(root) {
+  const stat = (p) => {
+    try {
+      return lstatSync(p);
+    } catch {
+      return undefined;
+    }
+  };
+  if (!stat(`${root}/.git`)?.isFile()) return undefined;
+  const out = stat(`${root}/out`);
+  if (!out || out.isSymbolicLink()) return undefined;
+  return `${root}/out is a real directory, not the symlink to the main tree's out/ (toolchains and caches are missing). Move it aside (mv out out.orphan-$(date +%s)) and run tools/devtools/worktree-setup.sh to link it again.`;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const cwd = process.cwd();
+  const outProblem = outLinkProblem(cwd);
+  if (outProblem) {
+    console.error(`nx: ${outProblem}`);
+    process.exit(2);
+  }
   let b;
   try {
     b = budget(workCores(), process.env.DIGI_BUDGET);
@@ -102,7 +163,7 @@ async function main() {
     process.exit(2);
   }
   const env = {
-    ...process.env,
+    ...gateEnv(process.env),
     NX_CACHE_DIRECTORY: `${cwd}/.nx/cache`,
     NX_WORKSPACE_DATA_DIRECTORY: `${cwd}/.nx/workspace-data`,
     NX_DAEMON: 'false',
@@ -152,6 +213,12 @@ async function main() {
         '--',
         ...command,
       ];
+    // A whole device or integration run holds one machine-wide heavy-run slot while it runs, so at most DIGI_HEAVY_SLOTS start at once
+    // and the rest queue (tools/devtools/heavy_admission.py); the builds it starts take build slots as before.
+    const heavy = isHeavyRun(targetsOf(args), await runTags(args), projectsOf(args))
+      ? benchlockCommand('heavy', `nx ${args.join(' ')}`.slice(0, 100), command, process.env)
+      : undefined;
+    if (heavy) command = heavy;
     console.error(
       `nx: budget ${b.budget}: ${env.NX_PARALLEL} Nx tasks, ${b.workers} vitest workers, ${b.tasks} emulators (at most ${Math.floor(b.budget / MODE_CORES.sharc)} coupled), ${b.jobs} script jobs, ${env.CARGO_BUILD_JOBS} cargo jobs, ${env.NEXTEST_TEST_THREADS} nextest threads${remote ? ', remote' : ''}`,
     );

@@ -1,4 +1,6 @@
-import { button, withinRuntimeDeadline, type Session } from '@digi/test-support';
+import { forwardMeter } from '@digi/dk-session';
+import { button, freeClock, pollUntil } from '@digi/test-support';
+import type { Session } from '@digi/test-support/device/session';
 import { aggregate } from '../aggregate-error.ts';
 import { deviceProfile, portAnchorAddress } from './device-data.ts';
 
@@ -35,6 +37,36 @@ export function acknowledgedPanel(session: PanelSession, { timeoutMs = 30_000, p
   const maskLiteral = portAnchorAddress(device, firmware, 'cf.input.site.key_decoder.prev_mask_lit');
   const queueLiteral = portAnchorAddress(device, firmware, 'cf.view.site.ui_loop.queue_lit');
 
+  const clock = freeClock(session);
+
+  // One emulated budget spans the decoder, queue and handler phases of an input.
+  async function acknowledgement(kind: string) {
+    const elapsed = forwardMeter();
+    elapsed(await clock.now());
+    let last: unknown;
+    async function until<T>(read: () => Promise<T>, done: (value: T) => boolean) {
+      await pollUntil(
+        clock,
+        read,
+        (value) => {
+          last = value;
+          return done(value);
+        },
+        {
+          withinMs: Math.max(0, timeoutMs - elapsed(await clock.now())),
+          intervalMs: pollMs,
+          message: `${kind} acknowledgement deadline expired`,
+        },
+      );
+    }
+    async function word(address: number) {
+      const value = await session.client.memPeek(address);
+      if (value === null) throw new Error(`Unmapped ${kind.toLowerCase()} memory at ${address.toString(16)}`);
+      return value >>> 0;
+    }
+    return { until, word, last: () => JSON.stringify(last) };
+  }
+
   async function edge(name: string | number, down: boolean): Promise<void> {
     const code = button(name, device);
     const position =
@@ -44,30 +76,15 @@ export function acknowledgedPanel(session: PanelSession, { timeoutMs = 30_000, p
     if (!position || position[0]! >= profile.panel.button_channels)
       throw new Error(`No panel key ${code} on ${device}`);
     const [channel, bit] = position as [number, number];
-    const deadline = Date.now() + timeoutMs;
-    let phase = 'send',
-      last: unknown;
-    const word = async (address: number) => {
-      const value = await withinRuntimeDeadline(deadline, () => session.client.memPeek(address));
-      if (value === null) throw new Error(`Unmapped panel memory at ${address.toString(16)}`);
-      return value >>> 0;
-    };
-    const until = async <T>(read: () => Promise<T>, done: (value: T) => boolean) => {
-      for (;;) {
-        last = await withinRuntimeDeadline(deadline, read);
-        if (done(last as T)) return;
-        if (Date.now() >= deadline) throw new Error('Panel acknowledgement deadline expired');
-        // wall-time: Back off host reads within the deadline while waiting for the guest decoder, queue and UI-loop acknowledgements.
-        await new Promise<void>((resolve) => setTimeout(resolve, Math.min(pollMs, deadline - Date.now())));
-      }
-    };
+    const { until, word, last } = await acknowledgement('Panel');
+    let phase = 'send';
     const loop = async () => {
-      const value = (await withinRuntimeDeadline(deadline, () => session.status())).heartbeat.mainloop_hits;
+      const value = (await session.status()).heartbeat.mainloop_hits;
       if (!Number.isSafeInteger(value) || value < 0) throw new Error('Missing UI mainloop counter');
       return value;
     };
     const daemon = async () => {
-      const { heartbeat, scheduled_inputs } = await withinRuntimeDeadline(deadline, () => session.status());
+      const { heartbeat, scheduled_inputs } = await session.status();
       return { hits: heartbeat.mainloop_hits, scheduled: scheduled_inputs };
     };
     try {
@@ -77,7 +94,7 @@ export function acknowledgedPanel(session: PanelSession, { timeoutMs = 30_000, p
         await until(daemon, ({ hits, scheduled }) => hits > before && scheduled === 0);
         phase = 'send';
       }
-      await withinRuntimeDeadline(deadline, () => session.client.inputButton(code, down));
+      await session.client.inputButton(code, down);
       const mask = (await word(maskLiteral)) + channel;
       const queue = await word(queueLiteral);
       phase = 'decoder';
@@ -94,7 +111,7 @@ export function acknowledgedPanel(session: PanelSession, { timeoutMs = 30_000, p
       const before = await loop();
       await until(loop, (value) => value > before);
     } catch (cause) {
-      throw new Error(`Panel ${name} ${down ? 'down' : 'up'} failed at ${phase}: ${JSON.stringify(last)}`, { cause });
+      throw new Error(`Panel ${name} ${down ? 'down' : 'up'} failed at ${phase}: ${last()}`, { cause });
     }
   }
 
@@ -128,24 +145,9 @@ export function acknowledgedPanel(session: PanelSession, { timeoutMs = 30_000, p
       throw new Error(`No panel encoder ${encoder} on ${device}`);
     if (!Number.isInteger(detents) || !detents || Math.abs(detents) > 30)
       throw new Error('An acknowledged turn requires 1..30 signed detents');
-    const deadline = Date.now() + timeoutMs;
-    let phase = 'layout',
-      last: unknown;
-    const word = async (address: number) => {
-      const value = await withinRuntimeDeadline(deadline, () => session.client.memPeek(address));
-      if (value === null) throw new Error(`Unmapped encoder memory at ${address.toString(16)}`);
-      return value >>> 0;
-    };
-    const until = async <T>(read: () => Promise<T>, done: (value: T) => boolean) => {
-      for (;;) {
-        last = await withinRuntimeDeadline(deadline, read);
-        if (done(last as T)) return;
-        if (Date.now() >= deadline) throw new Error('Encoder acknowledgement deadline expired');
-        // wall-time: Back off host reads within the deadline while waiting for the guest encoder acknowledgement.
-        await new Promise<void>((resolve) => setTimeout(resolve, Math.min(pollMs, deadline - Date.now())));
-      }
-    };
-    const status = () => withinRuntimeDeadline(deadline, () => session.status());
+    const { until, word, last } = await acknowledgement('Encoder');
+    let phase = 'layout';
+    const status = () => session.status();
     const loop = async () => {
       const hits = (await status()).heartbeat.mainloop_hits;
       if (!Number.isSafeInteger(hits) || hits < 0) throw new Error('Missing UI mainloop counter');
@@ -179,7 +181,7 @@ export function acknowledgedPanel(session: PanelSession, { timeoutMs = 30_000, p
         (age) => age >= DEAF_TICKS,
       );
       phase = 'send';
-      await withinRuntimeDeadline(deadline, () => session.client.inputTurn(encoder, detents));
+      await session.client.inputTurn(encoder, detents);
       phase = 'UART';
       await until(status, (s) => s.cf.input_pending === 0 && s.scheduled_inputs === 0);
       // The final byte can have left the UART while its decoder still executes.
@@ -197,7 +199,7 @@ export function acknowledgedPanel(session: PanelSession, { timeoutMs = 30_000, p
       phase = 'handler';
       await nextLoop();
     } catch (cause) {
-      throw new Error(`Encoder ${encoder} turn failed at ${phase}: ${JSON.stringify(last)}`, { cause });
+      throw new Error(`Encoder ${encoder} turn failed at ${phase}: ${last()}`, { cause });
     }
   }
 
@@ -211,13 +213,7 @@ export function acknowledgedPanel(session: PanelSession, { timeoutMs = 30_000, p
       throw new Error(`No panel encoder ${encoder} on ${device}`);
     if (!Number.isInteger(ticks) || ticks < 1 || ticks > TICK_WRAP - 2 * DEAF_TICKS)
       throw new Error(`turnsOpen: 1..${TICK_WRAP - 2 * DEAF_TICKS} ticks`);
-    const deadline = Date.now() + timeoutMs;
-    let last: unknown;
-    const word = async (address: number) => {
-      const value = await withinRuntimeDeadline(deadline, () => session.client.memPeek(address));
-      if (value === null) throw new Error(`Unmapped encoder memory at ${address.toString(16)}`);
-      return value >>> 0;
-    };
+    const { until, word, last } = await acknowledgement('Encoder');
     try {
       const decoder = portAnchorAddress(device, firmware, 'cf.input.fn.enc_decoder');
       if (
@@ -230,17 +226,13 @@ export function acknowledgedPanel(session: PanelSession, { timeoutMs = 30_000, p
       if (mapped < 1 || mapped > profile.panel.encoders) throw new Error(`Invalid mapped encoder ${mapped}`);
       const release = (await word(decoder + 0x20)) + 4 * (mapped - 1);
       const tickAddress = await word(decoder + 0x3a);
-      for (;;) {
-        // Ticks until the encoder is deaf again; a count above the wrap less the window means it is deaf now.
-        const ahead = ((await word(release)) - (await word(tickAddress))) & (TICK_WRAP - 1);
-        last = ahead;
-        if (ahead > ticks && ahead <= TICK_WRAP - DEAF_TICKS) return;
-        if (Date.now() >= deadline) throw new Error('Encoder guard deadline expired');
-        // wall-time: Back off host reads within the deadline while the firmware's tick leaves the encoder's deaf window.
-        await new Promise<void>((resolve) => setTimeout(resolve, Math.min(pollMs, deadline - Date.now())));
-      }
+      // Ticks until the next deaf window. A larger count means the encoder is deaf now.
+      await until(
+        async () => ((await word(release)) - (await word(tickAddress))) & (TICK_WRAP - 1),
+        (ahead) => ahead > ticks && ahead <= TICK_WRAP - DEAF_TICKS,
+      );
     } catch (cause) {
-      throw new Error(`Encoder ${encoder} turns stayed closed: ${JSON.stringify(last)} ticks to the deaf window`, {
+      throw new Error(`Encoder ${encoder} turns stayed closed: ${last()} ticks to the deaf window`, {
         cause,
       });
     }

@@ -1,13 +1,13 @@
 // The one reader of `nx affected --explain=FILE` (docs/TESTING.md "Nx gate"): which tasks Nx reaches, and by what.
 // The file is `{ affected, upstream, ... }`, task id -> reasons: `input-file` (a changed file under an input glob), `project-configuration`
 // and `deleted-project-configuration` (a project.json), and `dependent-output` (a task it depends on is affected: the producer).
-// Raw, the file says "everything" for almost any change: every card-based half depends on the module packs, the CLI and the committed
+// Raw, the file says "everything" for almost any change: every card-based device run depends on the module packs, the CLI and the committed
 // objects. The cut below ends the walk at a producer whose bytes did not change, with facts already known to the gate:
-//   - a producer whose outputs are all committed objects (`build/*.dko.json`) passes the walk on when one of them differs from the base
+//   - a producer whose outputs are all committed objects (`build/*.dko.json`, with their `.dko.prov.json` sidecars) passes the walk on when one of them differs from the base
 //     beyond provenance (`differs`), else ends it: with `objects-check` green, an unchanged object means the edit is invisible to the device;
 //   - any other producer (a pack, a CLI, a daemon) passes it on when one of its own reasons is live, or one of its producers is;
 //   - a changed file is live unless it selects nothing (`ignored`: provenance-only objects, files that feed only unchanged objects); the
-//     ignore applies to producer tasks only, the ones the walk passes through: a task without outputs (a test half) that lists the file
+//     ignore applies to producer tasks only, the ones the walk passes through: a task without outputs (a test device run) that lists the file
 //     as an input of its own keeps it;
 //   - a project.json change is live for a task of tests when it is not metadata-only, and for any other task when it changes more than
 //     the test records; a deleted project.json is never live (its tasks are gone; a task still naming it fails the graph);
@@ -15,9 +15,9 @@
 
 import { readFileSync } from 'node:fs';
 
-export const COMMITTED_OBJECT = /\/build\/[^/]+\.dko\.json$/;
+export const COMMITTED_OBJECT = /\/build\/[^/]+\.dko\.(prov\.)?json$/;
 
-/** The task ids of an explain file: the requested tasks and their affected dependencies (the device halves). */
+/** The task ids of an explain file: the requested tasks and their affected dependencies (the device runs). */
 export const explainedTasks = (explain) => [
   ...Object.keys(explain.affected ?? {}),
   ...Object.keys(explain.upstream ?? {}),
@@ -51,6 +51,24 @@ const outputsOf = (id, byName) => {
   return outputs.map((o) => o.replace('{workspaceRoot}/', '').replace('{projectRoot}/', `${project.root}/`));
 };
 
+/** The changed files that the import closure of task `id` holds: the `input-file` reasons of the task itself and of the `device-js` strip tasks it
+ * waits for (device-tests.mjs: the key holds the closure as the stripped build). The device-test plugin generates these inputs, the one walk of the closure. */
+export const closureInputs = (reasons, id) => {
+  const files = new Set();
+  const seen = new Set();
+  const visit = (task) => {
+    if (seen.has(task)) return;
+    seen.add(task);
+    for (const r of reasons.get(task) ?? []) {
+      // the strip task holds the sources; the run itself holds the test files of the closure (`isStripped` leaves them out), and other files it reads by path
+      if (r.kind === 'input-file' && (task !== id || /\.test\.[cm]?tsx?$/.test(r.file))) files.add(r.file);
+      else if (r.kind === 'dependent-output' && /:device-js(--|$)/.test(r.producer)) visit(r.producer);
+    }
+  };
+  visit(id);
+  return files;
+};
+
 /** `feeds(file)`: `{ objects, artifact }` for a changed file that is an input of a task with outputs: the committed objects of the tasks it
  * feeds, and whether it also feeds an uncommitted artifact (a pack, a daemon, a CLI). Undefined when the file feeds no such task. */
 export const fileFeeds = (reasons, projects) => {
@@ -70,6 +88,13 @@ export const fileFeeds = (reasons, projects) => {
   }
   return (file) => table.get(file);
 };
+
+/**
+ * The changed files the object-gated rule may drop. A device test file is never one: the objects it feeds say nothing about the assertions it holds.
+ * `isDocumentation(file)` marks a file that selects nothing at all.
+ */
+export const objectGateCandidates = (files, isDocumentation) =>
+  files.filter((f) => !f.endsWith('.dko.json') && !isDocumentation(f) && !f.endsWith('.device.test.ts'));
 
 /**
  * Splits the changed files by the object-gated rule: a file that feeds only committed objects, none of which differs from the base, selects

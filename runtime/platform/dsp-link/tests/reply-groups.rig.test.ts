@@ -99,7 +99,10 @@ function build(prism: boolean) {
 class Tail {
   private port!: RigPort;
   private readonly pending: Op[] = [];
-  private constructor(readonly b: ReturnType<typeof build>) {}
+  readonly b: ReturnType<typeof build>;
+  private constructor(b: ReturnType<typeof build>) {
+    this.b = b;
+  }
 
   static async open(b: ReturnType<typeof build>): Promise<Tail> {
     const tail = new Tail(b);
@@ -241,7 +244,7 @@ describe.each([
           }
         }
         const rest = transfer ? response : NOTHING;
-        const expected =
+        const expected: number[] =
           group === 0
             ? (loop ?? rest)
             : group === 1

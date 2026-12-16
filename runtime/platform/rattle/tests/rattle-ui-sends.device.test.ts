@@ -6,12 +6,11 @@ import { FX, SINE } from '@digi/regression/runtime/fixtures.ts';
 import { inspectFxBoot } from '@digi/regression/runtime/fx-boot-inspection.ts';
 import { withPreparedFxSession } from '@digi/regression/runtime/fx-session.ts';
 import { amountShown, setAmount } from '@digi/regression/runtime/fx-track-ui.ts';
-import { bounded } from '@digi/regression/runtime/guest-access.ts';
 import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { symbolsOf } from '@digi/regression/runtime/service-symbols.ts';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 // RAT on cell H of the Track FX extension page beside the send cells of the fx service (docs/plans/rattle-track-fx.md, step 3): with
 // an effect on the master route (no send cell), with one send effect (cell A) and with two (A and B), and the FX view (FUNC + FX, the
@@ -58,7 +57,7 @@ describe('DT2 core/rattle beside the send cells', () => {
     };
     const shot = async (runtime: TestRuntime, name: string) => {
       await runtime.ui.wait({ ms: 150, why: REDRAW });
-      const frame = await bounded(() => runtime.session.client.framebufferGet({ hash: true, data: true }));
+      const frame = await runtime.session.client.framebufferGet({ hash: true, data: true });
       fs.writeFileSync(path.join(out, `${name}.png`), oledPng(new Uint8Array(Buffer.from(frame.data_b64!, 'base64')), 4));
     };
     const rat = async (runtime: TestRuntime) => ((await word(runtime.session, planSymbol(context.plan, 'rattle_settings') + 4)) >>> 8) & 0xff;
@@ -73,7 +72,7 @@ describe('DT2 core/rattle beside the send cells', () => {
     /** Turn H until RAT moved past `want` (the stock encoder filter's lead-in swallows the first ticks). */
     const ratUp = async (runtime: TestRuntime, want: number) => {
       for (let i = 0; i < 40 && (await rat(runtime)) < want; i++) {
-        await bounded(() => runtime.session.client.inputTurn(encoder('ENC H'), 30));
+        await runtime.session.client.inputTurn(encoder('ENC H'), 30);
         await runtime.ui.wait({ ms: 60, why: SETTLE });
       }
       return rat(runtime);
@@ -139,17 +138,17 @@ describe('DT2 core/rattle beside the send cells', () => {
         // 70 are the send cells' Sound indices, which the stock page asks the parameter class about and draws unlocked: with step 1 held, H
         // shows its lock with its box inverted and cells A and B the Sound's amounts, pixel for pixel as with no trig held
         const edge = async (key: string, down: boolean) => {
-          await bounded(() => runtime.session.client.inputButton(button(key, runtime.session.options.device), down));
+          await runtime.session.client.inputButton(button(key, runtime.session.options.device), down);
           await runtime.ui.wait({ ms: 100, why: SETTLE });
         };
         const turn = async (key: string, detents: number) => {
-          await bounded(() => runtime.session.client.inputTurn(encoder(key), detents));
+          await runtime.session.client.inputTurn(encoder(key), detents);
           await runtime.ui.wait({ ms: 150, why: SETTLE });
         };
         const tap = (key: string) => runtime.ui.tap(key, { until: { ms: 400, why: REDRAW } });
         const frame = async (name: string) => {
           await shot(runtime, name);
-          return Buffer.from((await bounded(() => runtime.session.client.framebufferGet({ hash: true, data: true }))).data_b64!, 'base64');
+          return Buffer.from((await runtime.session.client.framebufferGet({ hash: true, data: true })).data_b64!, 'base64');
         };
         const region = (bytes: Buffer, x0: number, x1: number) => {
           const px: number[] = [];

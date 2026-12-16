@@ -5,7 +5,7 @@
 // tests/regression/read-audit-setup.ts writes <dir>/<test file>.<device>.json ({ testFile, project, target, reads, modules }); this reads the inputs
 // of that task with `nx show target inputs <project>:<target> --json` (its `files` and `depOutputs`) and reports every read or loaded module that is
 // no input. A read of a directory (`name/`) is covered when any input lies below it. Exit 1 when something is uncovered.
-// `--compact` prints one line per uncovered read (`file: half: read PATH — add to the record's sources/modules`) and one summary line;
+// `--compact` prints one line per uncovered read (`file: device run: read PATH — add to the record's sources/modules`) and one summary line;
 // `--out=FILE` (with `--compact`) also writes the lines to FILE; the gate gives <trace dir>/read-audit.txt.
 // `--warn-only` exits 0 whatever it found (the gate's passive step, tools/nx/gate.mjs: report first, switch to failing with DIGI_GATE_READ_AUDIT=fail).
 import { spawn } from 'node:child_process';
@@ -23,6 +23,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { foundationsOf } from './foundations.mjs';
 import { CELLS, READY_FILES, SAMPLES_DIR, readyOverrideVar, syxPath } from './device-inputs.mjs';
 import {
   DRIVER_ROOTS,
@@ -56,7 +57,7 @@ const holds = (inputs, glob) =>
 const holdsFile = (inputs, file) =>
   (inputs.depOutputs ?? []).includes(file) || (inputs.patterns ?? []).some((pattern) => matchesGlob(file, pattern));
 
-// The acceptance cells whose untracked files a half's key hashes through `device-inputs.mjs`: the cell of the device named by `--device`, every cell for the bare command.
+// The acceptance cells whose untracked files a device run's key hashes through `device-inputs.mjs`: the cell of the device named by `--device`, every cell for the bare command.
 const hashedCells = (inputs) =>
   (inputs.runtime ?? []).flatMap((command) => {
     if (!command.includes('device-inputs.mjs')) return [];
@@ -120,9 +121,9 @@ const PROXIES = [
     category: 'proxy:daemon',
     kinds: ['reads'],
     // dist/daemons.json (`verify_build daemons --env-out`, tools/devtools/verify_build.py) names the stored digi-emud of each device, which the run starts.
-    // Its test key (dist/bytes/daemon-test-<device>.key, written by the same command) follows the engine's build inputs,
-    // the RPC and snapshot versions, and the device's core library key. A device without a DSP follows dist/bytes/daemon-nodsp.sha256,
-    // the hash of its binary.
+    // Its key (dist/bytes/daemon-test-<device>.key, written by the same command from `guest-key` of tools/nx/emud-key.mjs) hashes the files that daemon was built from and
+    // the key of its core library; a device without a DSP follows dist/bytes/daemon-nodsp.sha256, the hash of its binary. The path in daemons.json moves
+    // with the build key, which holds more (patchkit sources), so the test key changes whenever the binary a test sees changes.
     match: (path, inputs) =>
       path === 'dist/daemons.json' &&
       (holds(inputs, 'dist/bytes/daemon-test-*.key') || holds(inputs, 'dist/bytes/daemon-nodsp.sha256')),
@@ -130,8 +131,10 @@ const PROXIES = [
   {
     category: 'proxy:daemon-guest',
     kinds: ['reads'],
-    // packages/test-support/src/emulator/snapshot-key.ts uses dist/bytes/daemon-guest-<device>.key to name the boot-snapshot store.
-    // verify_build.py writes the same guest key to dist/bytes/daemon-test-<device>.key. Coverage requires the key of the same device.
+    // Every device record reads dist/bytes/daemon-guest-<device>.key (packages/test-support/src/emulator/snapshot-key.ts names the boot-snapshot store by it) and the key holds
+    // dist/bytes/daemon-test-<device>.key. verify_build.py writes both from one run: by default daemon-test-<device>.key holds the guest key itself; under DIGI_DAEMON_KEY=full it
+    // holds the full key, which hashes all the guest key does (guestKeyOf of tools/nx/emud-key.mjs is the full record minus the PLUMBING files plus the control SCHEMA_VERSION, a constant of
+    // packages/emulator/control/src/proto.rs, a file the full key hashes). So the key of the device moves whenever its guest key does. Only the same device's key counts.
     match: (path, inputs) => {
       const device = /^dist\/bytes\/daemon-guest-([^/]+)\.key$/.exec(path)?.[1];
       return !!device && holdsFile(inputs, `dist/bytes/daemon-test-${device}.key`);
@@ -142,7 +145,7 @@ const PROXIES = [
     kinds: ['reads'],
     // The stock images: `node tools/nx/device-inputs.mjs` (a `runtime` input of every device key) hashes `syxPath(cell)` of every acceptance cell (of one device with `--device`) with
     // sha256FileOrMissing, and the ready dirs and the sample card of a device; the file read is the same path.
-    // Only the device of the half counts: its runtime input names it (`--device <short>`) and a read of another device's image is a gap; the bare command (a full key) hashes every cell.
+    // Only the device of the device run counts: its runtime input names it (`--device <short>`) and a read of another device's image is a gap; the bare command (a full key) hashes every cell.
     match: (path, inputs) => hashedCells(inputs).some((cell) => path === relative(root, syxPath(cell))),
   },
   {
@@ -168,8 +171,9 @@ const PROXIES = [
   {
     category: 'proxy:contract-pins',
     kinds: ['reads'],
-    // snapshot-key.ts reads the snapshot version from packages/emulator/control/contract-pins.json.
-    // contract-pins.mjs checks that version against SNAPSHOT_FORMAT, which emud_key.guest_key_of hashes into daemon-test-<device>.key.
+    // packages/emulator/control/contract-pins.json (the snapshot format that packages/test-support/src/emulator/snapshot-key.ts names the boot-snapshot store by): it
+    // is under packages/emulator/**, in SOURCE_GLOBS of tools/nx/emud-key.mjs and in neither PLUMBING nor the test sources, so the guest and the full daemon key hash it.
+    // The key of the device holds daemon-test-<device>.key, so the read is covered when the device run holds one.
     match: (path, inputs) =>
       path === 'packages/emulator/control/contract-pins.json' && holds(inputs, 'dist/bytes/daemon-test-*.key'),
   },
@@ -245,6 +249,12 @@ export const EXCLUSIONS = [
       !(inputs.driverSubjects ?? []).includes(path) &&
       !DRIVER_SUBJECT_DIRS.some((dir) => path.startsWith(dir)) &&
       !HARNESS_DIRS.some((dir) => path.startsWith(dir)),
+  },
+  {
+    category: 'foundation',
+    kinds: ['reads', 'modules'],
+    // The files that more than `fanOutLimit` device tests import: no device run holds them, the checks of the gate do (foundations.mjs).
+    match: (path, inputs) => inputs.foundations?.has(`{workspaceRoot}/${path}`) === true,
   },
   {
     category: 'run-produced',
@@ -363,6 +373,7 @@ const localNx = () =>
   })());
 const projects = new Map();
 /** The inputs of a task: `files` and `depOutputs` as `nx show target inputs` resolves them now, and `patterns`, the `dependentTasksOutputFiles` globs the target declares. */
+let foundations;
 const taskInputs = async (project, target) => {
   const here = await localNx();
   const inputs = here
@@ -373,6 +384,7 @@ const taskInputs = async (project, target) => {
   return {
     ...inputs,
     root: (await projects.get(project)).root,
+    foundations: (foundations ??= foundationsOf(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'))),
     driverSubjects: driverSubjectsOf((await projects.get(project)).metadata?.runtimeAcceptance ?? []),
     patterns: declared.map((input) => input?.dependentTasksOutputFiles).filter(Boolean),
   };
@@ -394,7 +406,7 @@ export function editHint(path, kind, projectFile) {
 }
 
 /**
- * The compact report of the records of a directory: one line per uncovered read or module, `file: half: read PATH (project, half): what to edit`
+ * The compact report of the records of a directory: one line per uncovered read or module, `file: device run: read PATH (project, device run): what to edit`
  * (a module: `module PATH`), then a summary line. `inputsOf(project, target)` gives `{ files, depOutputs, patterns, root? }` (`root`: the project's directory).
  * Records without an Nx task are counted, not listed.
  */
@@ -412,14 +424,14 @@ export function compactReport(records, inputsOf) {
     if (!cache.has(key)) cache.set(key, inputsOf(audit.project, audit.target));
     const inputs = cache.get(key);
     const miss = uncovered(audit, inputs);
-    const half = audit.device ?? 'x';
+    const deviceRun = audit.device ?? 'x';
     const projectFile = inputs.root ? `${inputs.root}/project.json` : `project.json of ${audit.project}`;
     for (const [kind, label] of [
       ['reads', 'read'],
       ['modules', 'module'],
     ])
       for (const path of miss[kind])
-        lines.push(`${audit.testFile}: ${half}: ${label} ${path} (${key}): ${editHint(path, kind, projectFile)}`);
+        lines.push(`${audit.testFile}: ${deviceRun}: ${label} ${path} (${key}): ${editHint(path, kind, projectFile)}`);
     count += miss.reads.length + miss.modules.length;
   }
   lines.push(

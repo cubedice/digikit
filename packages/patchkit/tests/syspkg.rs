@@ -89,7 +89,6 @@ mod build {
         Dko {
             format: FORMAT,
             arch: "cf".into(),
-            source_sha256: "0".repeat(64),
             toolchain: Default::default(),
             sections: vec![
                 section(".text", "text", &[0x4e, 0x75, 0x4e, 0x71]),
@@ -318,8 +317,10 @@ mod menu_part {
         let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
             .join(rel);
-        Dko::parse(&std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display())))
-            .unwrap()
+        Dko::parse(
+            &patchkit::dko::read_object(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display())),
+        )
+        .unwrap()
     }
 
     pub fn package() -> Dko {

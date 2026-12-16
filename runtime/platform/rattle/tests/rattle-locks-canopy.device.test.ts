@@ -16,7 +16,7 @@ import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { DEVICE, ENC, type Hit, out, rig, update } from './locks-rig.ts';
 
 // RATTLE's parameter locks (docs/plans/rattle-track-fx.md step 4f, finding 389) on a CANOPY track. Results and screenshots:
@@ -63,7 +63,7 @@ describeOn('dt2', 'core/rattle parameter locks beside CANOPY', () => {
     await expectRuntimeUi(session, image.plan, session.runDir, { afterEpoch: epoch, emulatedMs: 180_000 });
     const sym = await instrumentSymbols(session, image.plan);
     const cf = async (name: string, index = 0) => (((await session.client.memPeek(sym(name) + 4 * index)) ?? 0) >>> 0);
-    await waitInstrumentReady(cf);
+    await waitInstrumentReady(session, cf);
     const r = rig(session, sym, 'canopy');
     const call = <T = unknown>(method: string, params: Record<string, unknown> = {}) => session.client.call<T>(method, params);
     try {

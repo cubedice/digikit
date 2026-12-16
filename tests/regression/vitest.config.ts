@@ -1,9 +1,15 @@
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
+import { include } from './vitest.include.ts';
 
 // Each worker runs one coupled daemon (two cores); the Nx launcher sets REGRESSION_JOBS from its budget.
 // stock, runtime and conformance files run in parallel up to maxWorkers; fx-* run one file at a time.
 const serial = { fileParallelism: false };
+
+// The one per-test backstop of the device projects, against a livelock. Hang detection is the session's no-progress watchdog
+// (DIGI_NO_PROGRESS_POLLS stalled status polls) and the host-process supervisor's backstops; no project sets a tighter limit, so host
+// load cannot fail a slow but healthy test or a cold boot in a setup hook (629 s at host load 30).
+const deviceBackstop = { testTimeout: 1_800_000, hookTimeout: 1_900_000 };
 
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
@@ -14,11 +20,14 @@ const alias = [
     find: /^@digi\/test-support\/commit-records$/,
     replacement: at('../../packages/test-support/src/commit-records.ts'),
   },
+  { find: /^@digi\/test-support\/device$/, replacement: at('../../packages/test-support/src/device/index.ts') },
+  { find: /^@digi\/test-support\/device\/(.*)$/, replacement: `${at('../../packages/test-support/src/device')}/$1.ts` },
   { find: /^@digi\/test-support$/, replacement: at('../../packages/test-support/src/index.ts') },
   { find: /^@digi\/control-client$/, replacement: at('../../packages/control-client/src/index.ts') },
   { find: /^@digi\/dkbs$/, replacement: at('../../packages/dkbs/src/index.ts') },
   { find: /^@digi\/module-ui$/, replacement: at('../../packages/module-ui/src/index.ts') },
   { find: /^@digi\/signal$/, replacement: at('../../packages/signal/src/index.ts') },
+  { find: /^@digi\/workbench-core\/(?!ui\/)(.*)$/, replacement: `${at('../../packages/workbench-core/src')}/$1` },
   { find: /^@digi\/dk-session$/, replacement: at('../../packages/dk-session/src/index.ts') },
   { find: /^@digi\/dk-session\/(.*)$/, replacement: `${at('../../packages/dk-session/src')}/$1.ts` },
 ];
@@ -34,12 +43,19 @@ export default defineConfig({
     // REGRESSION_JUNIT_FILE (verify's failed-unit record) names the report; REGRESSION_JUNIT=1 alone keeps the default.
     reporters: [
       'default',
-      ...(process.env.REGRESSION_JUNIT === '1' || process.env.REGRESSION_JUNIT_FILE
+      // A gate run (DIGI_TRACE_DIR) keeps the timings in <trace dir>/junit/vitest-regression-<pid>.xml.
+      ...(process.env.REGRESSION_JUNIT === '1' || process.env.REGRESSION_JUNIT_FILE || process.env.DIGI_TRACE_DIR
         ? [
-            ['junit', { outputFile: process.env.REGRESSION_JUNIT_FILE ?? '../../out/regression/junit.xml' }] as [
-              string,
-              { outputFile: string },
-            ],
+            [
+              'junit',
+              {
+                outputFile:
+                  process.env.REGRESSION_JUNIT_FILE ??
+                  (process.env.DIGI_TRACE_DIR
+                    ? `${process.env.DIGI_TRACE_DIR}/junit/vitest-regression-${process.pid}.xml`
+                    : '../../out/regression/junit.xml'),
+              },
+            ] as [string, { outputFile: string }],
           ]
         : []),
       // Observe-only per-test records (durations, DSP use): tests.jsonl, see docs/TESTING.md "Machine status".
@@ -49,16 +65,15 @@ export default defineConfig({
       {
         test: {
           name: 'stock',
-          include: ['dt2/**/*.test.ts'],
-          exclude: ['dt2/midi-ingress.test.ts'],
-          testTimeout: 120_000,
-          hookTimeout: 120_000,
+          include: include.stock,
+          exclude: ['dt2/midi-ingress.manual.device.test.ts'],
+          ...deviceBackstop,
         },
       },
       {
         test: {
           name: 'midi-ingress',
-          include: ['dt2/midi-ingress.test.ts'],
+          include: ['dt2/midi-ingress.manual.device.test.ts'],
           pool: 'forks',
           ...serial,
           testTimeout: 120_000,
@@ -69,16 +84,8 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'runtime',
-          include: [
-            'emulator/**/*.test.ts',
-            '../emulator-contract/**/*.device.test.ts',
-            '../../{modules,runtime,services}/**/tests/**/*.device.test.ts',
-            '../fixtures/modules/**/tests/**/*.device.test.ts',
-          ],
-          // Hang detection is the no-progress watchdog (DIGI_NO_PROGRESS_MS, default 120 s). These limits are
-          // backstops, so host load cannot fail a slow but healthy test or a cold boot in a setup hook (629 s at host load 30).
-          testTimeout: 1_800_000,
-          hookTimeout: 1_900_000,
+          include: include.runtime,
+          ...deviceBackstop,
         },
       },
       {
@@ -86,36 +93,37 @@ export default defineConfig({
         // `pnpm exec vitest run --project proofs runtime/FILE.test.ts`. New device tests live in their module (`*.device.test.ts`).
         test: {
           name: 'proofs',
-          include: ['runtime/**/*.test.ts'],
+          include: include.proofs,
+          // A contract test sits beside its helper and runs on the host (vitest.host/regression-host.json), never on a device.
           exclude: [
-            'runtime/instrument-session.test.ts',
-            'runtime/instrument-load.test.ts',
-            'runtime/instrument-file.test.ts',
-            'runtime/canopy-clock.test.ts',
-            'runtime/dsp-reset.test.ts',
-            'runtime/canopy-transport.test.ts',
-            'runtime/canopy-carrier.test.ts',
-            'runtime/canopy-reload.test.ts',
-            'runtime/canopy-pattern.test.ts',
-            'runtime/canopy-panic.test.ts',
-            'runtime/canopy-bend.test.ts',
-            'runtime/canopy-chord.test.ts',
+            ...configDefaults.exclude,
+            '**/*.contract.test.ts',
+            'runtime/instrument-session.manual.device.test.ts',
+            'runtime/instrument-load.manual.device.test.ts',
+            'runtime/instrument-file.manual.device.test.ts',
+            'runtime/canopy-clock.manual.device.test.ts',
+            'runtime/dsp-reset.manual.device.test.ts',
+            'runtime/canopy-transport.manual.device.test.ts',
+            'runtime/canopy-carrier.manual.device.test.ts',
+            'runtime/canopy-reload.manual.device.test.ts',
+            'runtime/canopy-pattern.manual.device.test.ts',
+            'runtime/canopy-panic.manual.device.test.ts',
+            'runtime/canopy-bend.manual.device.test.ts',
+            'runtime/canopy-chord.manual.device.test.ts',
           ],
-          // Backstops; see the runtime project.
-          testTimeout: 1_800_000,
-          hookTimeout: 1_900_000,
+          ...deviceBackstop,
         },
       },
       {
         test: {
           name: 'canopy-carrier',
           include: [
-            'runtime/canopy-carrier.test.ts',
-            'runtime/canopy-reload.test.ts',
-            'runtime/canopy-pattern.test.ts',
-            'runtime/canopy-panic.test.ts',
-            'runtime/canopy-bend.test.ts',
-            'runtime/canopy-chord.test.ts',
+            'runtime/canopy-carrier.manual.device.test.ts',
+            'runtime/canopy-reload.manual.device.test.ts',
+            'runtime/canopy-pattern.manual.device.test.ts',
+            'runtime/canopy-panic.manual.device.test.ts',
+            'runtime/canopy-bend.manual.device.test.ts',
+            'runtime/canopy-chord.manual.device.test.ts',
           ],
           pool: 'forks',
           ...serial,
@@ -126,7 +134,7 @@ export default defineConfig({
       {
         test: {
           name: 'dsp-reset',
-          include: ['runtime/dsp-reset.test.ts'],
+          include: ['runtime/dsp-reset.manual.device.test.ts'],
           pool: 'forks',
           ...serial,
           testTimeout: 240_000,
@@ -136,7 +144,7 @@ export default defineConfig({
       {
         test: {
           name: 'canopy-clock',
-          include: ['runtime/canopy-clock.test.ts'],
+          include: ['runtime/canopy-clock.manual.device.test.ts'],
           pool: 'forks',
           ...serial,
           testTimeout: 900000,
@@ -146,7 +154,7 @@ export default defineConfig({
       {
         test: {
           name: 'instrument-file',
-          include: ['runtime/instrument-file.test.ts'],
+          include: ['runtime/instrument-file.manual.device.test.ts'],
           pool: 'forks',
           ...serial,
           testTimeout: 480_000,
@@ -156,7 +164,7 @@ export default defineConfig({
       {
         test: {
           name: 'instrument-load',
-          include: ['runtime/instrument-load.test.ts'],
+          include: ['runtime/instrument-load.manual.device.test.ts'],
           pool: 'forks',
           ...serial,
           testTimeout: 150_000,
@@ -166,7 +174,7 @@ export default defineConfig({
       {
         test: {
           name: 'instrument-session',
-          include: ['runtime/instrument-session.test.ts'],
+          include: ['runtime/instrument-session.manual.device.test.ts'],
           pool: 'forks',
           ...serial,
           testTimeout: 120_000,
@@ -176,7 +184,7 @@ export default defineConfig({
       {
         test: {
           name: 'canopy-transport',
-          include: ['runtime/canopy-transport.test.ts'],
+          include: ['runtime/canopy-transport.manual.device.test.ts'],
           pool: 'forks',
           ...serial,
           testTimeout: 120_000,
@@ -187,28 +195,24 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'conformance',
-          include: ['../conformance/**/*.device.test.ts'],
-          // Backstops; see the runtime project.
-          testTimeout: 1_800_000,
-          hookTimeout: 1_900_000,
+          include: include.conformance,
+          ...deviceBackstop,
         },
       },
       {
         test: {
           name: 'fx-dn2',
-          include: ['scenarios/dn2-*.test.ts'],
+          include: include.fxDn2,
           ...serial,
-          testTimeout: 30_000,
-          hookTimeout: 1_900_000,
+          ...deviceBackstop,
         },
       },
       {
         test: {
           name: 'fx-dt2',
-          include: ['scenarios/dt2-fx.test.ts'],
+          include: include.fxDt2,
           ...serial,
-          testTimeout: 30_000,
-          hookTimeout: 1_900_000,
+          ...deviceBackstop,
         },
       },
     ],

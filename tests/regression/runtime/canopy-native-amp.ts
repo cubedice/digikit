@@ -1,12 +1,35 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Session } from '@digi/test-support';
+import type { Session } from '@digi/test-support/device';
 import { expect } from 'vitest';
 import { acknowledgedPanel } from './panel-ack.ts';
 import { memory } from './memory.ts';
 import { portAnchorAddress } from './device-data.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
 import { waitEmulated } from './port-compat.ts';
+
+/** A single stable firmware record and the envelope words published to the instrument in the same DSP block. */
+export function matchesNativeAmp(
+  record: number[],
+  after: number[],
+  input: number[],
+  { attackTable, holdTable, decayTable }: { attackTable: number[]; holdTable: number[]; decayTable: number[] },
+): boolean {
+  if (record.slice(0, 7).some((value, i) => value !== after[i])) return false;
+  if (input[0] !== 7 || input[1] !== 136 || ![1, 2].includes(record[6]!)) return false;
+  if (input[33] !== 32 || !input[32] || input[32] % 4 !== 0) return false;
+  const expected = [
+    record[6],
+    (attackTable[record[0]!]! ^ 0x80000000) >>> 0,
+    record[1] === 127 ? 0xffffffff : holdTable[record[1]!],
+    (decayTable[record[2]!]! ^ 0x80000000) >>> 0,
+    record[3],
+    (decayTable[record[4]!]! ^ 0x80000000) >>> 0,
+    Number(record[5] !== 0),
+    0,
+  ];
+  return expected.every((value, i) => input[i + 24] === value);
+}
 
 /** Exercise the stock AMP page and final audio through the compiled adapter. */
 export async function proveCanopyNativeAmp(session: Session, plan: RuntimePlan, state: number, root: string) {
@@ -40,20 +63,7 @@ export async function proveCanopyNativeAmp(session: Session, plan: RuntimePlan, 
           const input = words(await peek(planSymbol(plan, '_iv_input'), 136));
           const after = words(await peek(recordAddress, 28));
           observed = { record, input };
-          if (record.slice(0, 7).some((value, i) => value !== after[i])) return false;
-          if (input[0] !== 7 || input[1] !== 136 || ![1, 2].includes(record[6]!)) return false;
-          if (input[33] !== 32 || !input[32] || input[32] % 4 !== 0) return false;
-          const expected = [
-            record[6],
-            (attackTable[record[0]!]! ^ 0x80000000) >>> 0,
-            record[1] === 127 ? 0xffffffff : holdTable[record[1]!],
-            (decayTable[record[2]!]! ^ 0x80000000) >>> 0,
-            record[3],
-            (decayTable[record[4]!]! ^ 0x80000000) >>> 0,
-            Number(record[5] !== 0),
-            0,
-          ];
-          return expected.every((value, i) => input[i + 24] === value);
+          return matchesNativeAmp(record, after, input, { attackTable, holdTable, decayTable });
         },
         { timeout: 30_000, message: 'stock AMP configuration reaches the V7 snapshot intact' },
       )

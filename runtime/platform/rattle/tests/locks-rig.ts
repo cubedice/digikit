@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { oledPng, repoRoot, type Session } from '@digi/test-support';
+import { oledPng, repoRoot } from "@digi/test-support";
+import { type Session } from "@digi/test-support/device";
 import { afterAll, beforeAll, expect } from 'vitest';
 import { seedServices } from '@digi/regression/runtime/card-seed.ts';
 import { liveSampleFolder, seededCard } from '@digi/regression/runtime/live-card.ts';

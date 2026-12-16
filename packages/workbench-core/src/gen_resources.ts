@@ -431,22 +431,23 @@ export const POOLS: readonly PoolInfo[] = [
     scale: 'profile:dsp_voices',
     drawsFrom: 'core.dsp_cost',
   },
-  {
-    id: 'shortcuts.bindings',
-    ownerHash: 0xcc015000,
-    hash: 0x1b1cc8c3,
-    limit: 'profile:shortcut_bindings',
-    limitKind: 'budget',
-    label: 'KEYS',
-    unit: 'bindings',
-    title: 'key bindings',
-    aggregate: 'sum',
-    scale: null,
-    drawsFrom: null,
-  },
 ];
 
 /** The pool with these hashes (`name_hash` of the owner and of the pool name), if the catalogue has it. */
 export function poolByHash(ownerHash: number, hash: number): PoolInfo | undefined {
   return POOLS.find((p) => p.ownerHash === ownerHash && p.hash === hash);
 }
+
+/** The name of every service of the repository by its `name_hash`: the words of a refusal that names a service the workbench holds no file of. */
+export const SERVICE_NAMES: ReadonlyMap<number, string> = new Map([
+  [0x4d22c733, 'fx'],
+  [0x9a67fb30, 'instrument'],
+  [0x5768d068, 'lfo'],
+  [0x55408fa7, 'machines'],
+  [0xf4bd82be, 'project'],
+  [0x16b481c2, 'relay'],
+  [0x5c26f3bc, 'samples'],
+  [0xf8f165ee, 'sequencer'],
+  [0xcc015000, 'shortcuts'],
+  [0x7db3e75a, 'track-keyboard'],
+]);

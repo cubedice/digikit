@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, expect, onTestFinished, test, vi } from 'vitest';
 import { repoRoot } from '@digi/test-support';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { liveSampleFolder, seededCard } from '@digi/regression/runtime/live-card.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
@@ -59,7 +59,7 @@ if (process.env.DIGI_CANOPY_WORKER_REFILL === '1') {
       if (value === null) throw new Error(`Unreadable ${name}[${index}]`);
       return value >>> 0;
     };
-    await waitInstrumentReady(word);
+    await waitInstrumentReady(session, word);
     await expectRuntimeUi(session, plan, artifacts, { afterEpoch: epoch, emulatedMs: 180_000 });
     await expect.poll(() => word('canopy_sound_proof'), { timeout: 60_000 }).toBeGreaterThan(0);
     const command = planSymbol(plan, 'worker_refill_test');

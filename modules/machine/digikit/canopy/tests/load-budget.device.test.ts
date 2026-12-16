@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, expect, onTestFinished, test, vi } from 'vitest';
 import { repoRoot } from '@digi/test-support';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { dspWords } from '@digi/regression/runtime/dsp-state.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
@@ -65,7 +65,7 @@ describeOn('dt2', 'CANOPY under the DSP load budget', () => {
     await expectRuntimeUi(session, plan, artifacts, { afterEpoch: epoch, emulatedMs: 180_000 });
     const sym = await instrumentSymbols(session, plan);
     const panel = canopyPanel(session, plan, sym);
-    await waitInstrumentReady(panel.cf);
+    await waitInstrumentReady(session, panel.cf);
     expect(await liveProtocol(session).verifyFile('modules/canopy.dkm', fs.readFileSync(moduleFile))).toBe(true);
     await panel.chooseCanopy(1);
     const lanes = async () => {
