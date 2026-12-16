@@ -49,8 +49,8 @@ test('tracks own chord notes independently and schedule direct and arpeggiated p
   }
 }, 150_000);
 
-test('pattern storage preserves unreadable keyboard data and clipboard attachments without allocating for RATTLE-only loads', () => {
-  const directory = mkdtempSync(join(tmpdir(), 'digikit-track-pattern-fw-'));
+function testStorage(source: string, flags: string[] = []) {
+  const directory = mkdtempSync(join(tmpdir(), 'digikit-track-storage-'));
   const root = resolve(import.meta.dirname, '../../..');
   const module = join(root, 'runtime/platform/track-keyboard');
   const binary = join(directory, 'storage');
@@ -64,13 +64,16 @@ test('pattern storage preserves unreadable keyboard data and clipboard attachmen
         '-Wextra',
         '-Werror',
         '-fsanitize=undefined',
+        ...flags,
         '-I',
         join(root, 'runtime/core/include'),
+        '-I',
+        join(root, 'ports/bindings/include'),
         join(module, 'src/track-valid.c'),
         join(module, 'src/track-config.c'),
         join(module, 'src/track-pattern.c'),
         join(module, 'src/track-record.c'),
-        join(module, 'tests/track-pattern-fw.c'),
+        join(module, 'tests', source),
         '-o',
         binary,
       ],
@@ -80,6 +83,15 @@ test('pattern storage preserves unreadable keyboard data and clipboard attachmen
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+}
+
+test('pattern storage preserves unreadable keyboard data and clipboard attachments without allocating for RATTLE-only loads', () => {
+  testStorage('track-pattern-fw.c');
+}, 30_000);
+
+test('trig copy and undo preserve sparse locks and recorded chords within the clipboard heap budget', () => {
+  // The firmware addresses a native pattern with a 32-bit pointer.
+  testStorage('track-step-fw.c', ['-no-pie']);
 }, 30_000);
 
 test('native One Shot chords can reattack their helpers through sample tails', () => {

@@ -1,4 +1,5 @@
 #include "track-pattern-fw.h"
+#include "track-snapshot.h"
 #include "track-memory.h"
 #include "dk_fw_window.h"
 
@@ -32,7 +33,7 @@ typedef struct {
 
 typedef struct {
     StockClip owner;
-    TkStepAttachment attachments[TK_STEPS];
+    TkStepSnapshot attachments;
     uint8_t count;
 } Copied;
 
@@ -42,7 +43,7 @@ typedef struct {
     uint32_t seal, time, revision;
     uint8_t operation, anchor, count;
     int32_t steps[TK_STEPS];
-    TkStepAttachment attachments[TK_STEPS];
+    TkStepSnapshot attachments;
 } Undo;
 
 typedef struct {
@@ -178,13 +179,20 @@ static bool attachment(Location location, uint8_t step, TkStepAttachment *value)
     return found;
 }
 
+static void save_rows(Location location, const int32_t *steps, uint8_t count, TkStepSnapshot *out)
+{
+    uint32_t sr = dkrt_irq_mask();
+    tk_pattern_snapshot(tk_pattern_fw_peek(location.pattern), location.track, steps, count, out);
+    dkrt_irq_restore(sr);
+}
+
 static enum TkAttachmentResult batch(Location location, const int32_t *steps, uint8_t count,
-                                     const TkStepAttachment *values, bool commit, bool *changed)
+                                     const TkStepSnapshot *values, bool commit, bool *changed)
 {
     uint32_t sr = dkrt_irq_mask();
     enum TkAttachmentResult result =
-        tk_pattern_attach_batch(tk_pattern_fw_peek(location.pattern), location.track, steps, count,
-                                values, commit, changed);
+        tk_pattern_attach_snapshot(tk_pattern_fw_peek(location.pattern), location.track, steps,
+                                   count, values, commit, changed);
     dkrt_irq_restore(sr);
     return result;
 }
@@ -269,11 +277,11 @@ static bool prepare_undo(uintptr_t descriptor, Location location, uint8_t operat
         if (seen[step / 32u] & bit)
             continue;
         seen[step / 32u] |= bit;
-        attachment(location, step, &undo->attachments[saved]);
         undo->steps[saved++] = step;
         if (has_trig(location, step))
             native[stock_count++] = step;
     }
+    save_rows(location, undo->steps, saved, &undo->attachments);
     StockSteps previous = {native, native + stock_count, native + stock_count};
     if (stock_count && !snapshot(descriptor, &previous, &undo->before))
         return false;
@@ -335,7 +343,7 @@ static int32_t restore(uintptr_t descriptor, Location location, uint8_t operatio
 
     bool changed;
     enum TkAttachmentResult result =
-        batch(location, undo->steps, undo->count, undo->attachments, true, &changed);
+        batch(location, undo->steps, undo->count, &undo->attachments, true, &changed);
     if (result != TK_ATTACH_OK)
         return refused(result);
     restore_native(descriptor, undo, root);
@@ -350,16 +358,18 @@ int32_t tk_step_copy(uintptr_t descriptor, const StockSteps *input)
     if (!tk_vec)
         return tk_stock_step_copy(descriptor, input);
     Location location = locate(descriptor);
-    TkPattern *pattern = location.pattern ? tk_pattern_fw_peek(location.pattern) : NULL;
     int32_t steps[TK_STEPS];
-    uint8_t count =
-        tk_pattern_has_track(pattern, location.track) ? vector(input, steps, TK_STEPS) : 0;
+    uint8_t count = location.pattern ? vector(input, steps, TK_STEPS) : 0;
+    uint8_t at = 0;
+    for (uint8_t i = 0; i < count; ++i)
+        if (has_trig(location, (uint8_t)steps[i]))
+            steps[at++] = steps[i];
+
+    /* A dry-run clear finds the selected attachments without materializing
+     * the notes or allocating anything for a stock-only copy. */
     bool present = false;
-    TkStepAttachment candidate;
-    for (uint8_t i = 0; !present && i < count; ++i) {
-        uint8_t step = (uint8_t)steps[i];
-        present = has_trig(location, step) && attachment(location, step, &candidate);
-    }
+    if (at)
+        batch(location, steps, at, NULL, false, &present);
     if (present && !ensure_state())
         return feedback("TRIG SNAPSHOT UNAVAILABLE");
 
@@ -371,18 +381,15 @@ int32_t tk_step_copy(uintptr_t descriptor, const StockSteps *input)
         drop(&state->copied.owner);
         state->copied.count = 0;
     }
-    if (!present)
-        return copied;
-    uint8_t at = 0;
-    for (uint8_t i = 0; i < count; ++i)
-        if (has_trig(location, (uint8_t)steps[i]))
-            attachment(location, (uint8_t)steps[i], &state->copied.attachments[at++]);
-    if (at == copied) {
-        if (at == 1) {
+    if (present && at == copied) {
+        TkStepSnapshot *rows = &state->copied.attachments;
+        save_rows(location, steps, at, rows);
+        if (at == 1 && rows->seed_slot[0]) {
             /* A copied trig is a playable chord by itself. Full-track copy
              * keeps the timed links between chords at their original steps. */
-            state->copied.attachments[0].seed.previous_step = 0;
-            state->copied.attachments[0].seed.next_step = 0;
+            TkSeed *seed = &rows->seeds[rows->seed_slot[0] - 1u];
+            seed->previous_step = 0;
+            seed->next_step = 0;
         }
         state->copied.owner = retain(tk_stock_step_clipboard() + 1);
         state->copied.count = at;
@@ -416,7 +423,7 @@ int32_t tk_step_paste(uintptr_t descriptor, int32_t anchor)
     if (incoming && !tk_pattern_fw_get(location.pattern))
         return refused(TK_ATTACH_FULL);
 
-    const TkStepAttachment *values = incoming ? state->copied.attachments : NULL;
+    const TkStepSnapshot *values = incoming ? &state->copied.attachments : NULL;
     bool changed;
     enum TkAttachmentResult fit = batch(location, steps, count, values, false, &changed);
     if (fit != TK_ATTACH_OK)

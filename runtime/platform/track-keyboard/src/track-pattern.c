@@ -1,4 +1,4 @@
-#include "track-service.h"
+#include "track-snapshot.h"
 #include "track-memory.h"
 
 enum { LEGACY_HEADER = 12, HEADER = TK_PATTERN_HEADER, STEP_BYTES = 64 };
@@ -116,10 +116,56 @@ static bool selected(uint16_t index, uint8_t track, const uint32_t positions[4])
     return step < TK_STEPS && (positions[step / 32u] & (1u << (step % 32u)));
 }
 
-enum TkAttachmentResult tk_pattern_attach_batch(TkPattern *p, uint8_t track, const int32_t *steps,
-                                                uint8_t count, const TkStepAttachment *attachments,
-                                                bool commit, bool *changed)
+/* The caller supplies validated stock positions. Index once instead of
+ * scanning every attachment for each of up to 128 rows with IRQs masked.
+ * Repeated positions are rejected by the paste preflight. */
+void tk_pattern_snapshot(const TkPattern *p, uint8_t track, const int32_t *steps, uint8_t count,
+                         TkStepSnapshot *out)
 {
+    uint8_t rows[TK_STEPS] = {0};
+    for (unsigned i = 0; i < count; ++i) {
+        rows[steps[i]] = (uint8_t)(i + 1u);
+        out->locks[i].mask = 0;
+        out->seed_slot[i] = 0;
+    }
+    if (!p)
+        return;
+    for (unsigned i = 0; i < TK_LOCKED_STEPS; ++i) {
+        unsigned step = p->steps[i].index - (unsigned)track * TK_STEPS - 1u;
+        if (step < TK_STEPS && rows[step])
+            out->locks[rows[step] - 1u] = p->steps[i].locks;
+    }
+    for (unsigned i = 0; i < TK_RECORDED_STEPS; ++i) {
+        unsigned step = p->seeds[i].index - (unsigned)track * TK_STEPS - 1u;
+        if (step < TK_STEPS && rows[step]) {
+            out->seed_slot[rows[step] - 1u] = (uint8_t)(i + 1u);
+            out->seeds[i] = p->seeds[i].seed;
+        }
+    }
+}
+
+/* Live recording passes one or two dense rows across the service seam.
+ * Clipboard rows stay compact through the same preflight and commit. */
+typedef struct {
+    const TkStepLocks *locks;
+    const TkSeed *seed;
+} AttachmentRow;
+
+static AttachmentRow attachment_row(const TkStepAttachment *dense, const TkStepSnapshot *snapshot,
+                                    unsigned i)
+{
+    if (dense)
+        return (AttachmentRow){&dense[i].locks, &dense[i].seed};
+    uint8_t slot = snapshot->seed_slot[i];
+    return (AttachmentRow){&snapshot->locks[i], slot ? &snapshot->seeds[slot - 1u] : NULL};
+}
+
+static enum TkAttachmentResult attach_batch(TkPattern *p, uint8_t track, const int32_t *steps,
+                                            uint8_t count, const TkStepAttachment *dense,
+                                            const TkStepSnapshot *snapshot, bool commit,
+                                            bool *changed)
+{
+    bool attachments = dense || snapshot;
     if (track >= TK_TRACKS || !steps || !count || count > TK_STEPS)
         return TK_ATTACH_INVALID;
     uint32_t positions[4] = {0};
@@ -133,8 +179,9 @@ enum TkAttachmentResult tk_pattern_attach_batch(TkPattern *p, uint8_t track, con
             return TK_ATTACH_INVALID;
         positions[step / 32u] |= bit;
         if (attachments) {
-            needed_locks += attachments[i].locks.mask != 0;
-            needed_seeds += attachments[i].seed.count != 0;
+            AttachmentRow row = attachment_row(dense, snapshot, i);
+            needed_locks += row.locks->mask != 0;
+            needed_seeds += row.seed && row.seed->count;
         }
     }
     *changed = false;
@@ -167,18 +214,34 @@ enum TkAttachmentResult tk_pattern_attach_batch(TkPattern *p, uint8_t track, con
             p->seeds[i].index = 0;
     for (unsigned i = 0, lock = 0, seed = 0; attachments && i < count; ++i) {
         uint16_t index = (uint16_t)(track * TK_STEPS + steps[i] + 1u);
-        if (attachments[i].locks.mask) {
+        AttachmentRow row = attachment_row(dense, snapshot, i);
+        if (row.locks->mask) {
             while (p->steps[lock].index)
                 ++lock;
-            p->steps[lock++] = (TkPatternStep){.index = index, .locks = attachments[i].locks};
+            p->steps[lock++] = (TkPatternStep){.index = index, .locks = *row.locks};
         }
-        if (attachments[i].seed.count) {
+        if (row.seed && row.seed->count) {
             while (p->seeds[seed].index)
                 ++seed;
-            p->seeds[seed++] = (TkPatternSeed){.index = index, .seed = attachments[i].seed};
+            p->seeds[seed++] = (TkPatternSeed){.index = index, .seed = *row.seed};
         }
     }
     return TK_ATTACH_OK;
+}
+
+enum TkAttachmentResult tk_pattern_attach_batch(TkPattern *p, uint8_t track, const int32_t *steps,
+                                                uint8_t count, const TkStepAttachment *attachments,
+                                                bool commit, bool *changed)
+{
+    return attach_batch(p, track, steps, count, attachments, NULL, commit, changed);
+}
+
+enum TkAttachmentResult tk_pattern_attach_snapshot(TkPattern *p, uint8_t track,
+                                                   const int32_t *steps, uint8_t count,
+                                                   const TkStepSnapshot *snapshot, bool commit,
+                                                   bool *changed)
+{
+    return attach_batch(p, track, steps, count, NULL, snapshot, commit, changed);
 }
 
 bool tk_pattern_set_attachment(TkPattern *p, uint8_t track, uint8_t step,

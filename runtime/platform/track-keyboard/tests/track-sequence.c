@@ -96,7 +96,7 @@ static void native_due(void)
     assert(tk_sequence_wants_seed(id, 0, 4));
     assert(!tk_sequence_wants_seed(id, 0, 5));
     assert(!tk_sequence_wants_seed(id + 1u, 0, 4));
-    assert(tk_sequence_offer(TK_SEQUENCE_MIDI, &hit));
+    assert(tk_sequence_offer(TK_SEQUENCE_AUDIO, &hit));
     tk_sequence_drain(id, true, 0, lengths);
     assert(count == 3 && events[0].pitch == 60 && events[0].velocity == 90);
     assert(events[1].pitch == 64 && events[2].pitch == 67);
@@ -125,6 +125,7 @@ static void native_due(void)
     assert(count == 6); /* Queued outgoing hits cannot play the new pattern. */
 
     hit.pattern = id + 1u;
+    hit.audio = (TkSequenceAudio){0};
     assert(tk_sequence_offer(TK_SEQUENCE_MIDI, &hit));
     tk_sequence_drain(hit.pattern, true, 0, lengths);
     assert(count == 9);
@@ -135,6 +136,64 @@ static void native_due(void)
     assert(count == 12);
     tk_sequence_drain(0, false, 0, lengths);
     assert(!tk_sequence_wants_seed(hit.pattern, 0, 4));
+}
+
+static void queue_payloads(void)
+{
+    const uintptr_t id = 0x41800000;
+    const uint32_t lengths[128] = {0};
+    const unsigned last = TK_NATIVE_LOCKS_PER_HIT - 1;
+    TkSequenceHit hit = {
+        .pattern = id,
+        .step = 4,
+        .count = 1,
+        .notes = {{60, 90, 127}},
+        .audio = {.sound = 7, .flags = 123, .count = TK_NATIVE_LOCKS_PER_HIT, .pool_sound = 9}};
+    for (uint16_t i = 0; i <= last; ++i)
+        hit.audio.locks[i] = (TkSequenceLock){i, 100 + i};
+    tk_sequence_drain(id, true, 0, lengths);
+    assert(tk_sequence_offer(TK_SEQUENCE_AUDIO, &hit));
+    TkSequenceQueueEnds first = tk_sequence_queue_ends();
+    hit.audio.locks[last].value = 0;
+    hit.audio.count = TK_NATIVE_LOCKS_PER_HIT + 1;
+    assert(!tk_sequence_offer(TK_SEQUENCE_AUDIO, &hit));
+
+    /* A later MIDI chord has no Sound. It must neither overwrite the queued
+     * snapshot nor inherit the accepted audio locks when its turn arrives. */
+    hit.audio = (TkSequenceAudio){0};
+    hit.count = 4;
+    for (uint8_t i = 0; i < hit.count; ++i)
+        hit.notes[i] = (TkSequenceNote){64 + i, 80 + i, 127};
+    assert(tk_sequence_offer(TK_SEQUENCE_MIDI, &hit));
+    count = 0;
+    tk_sequence_drain_through(id, true, 0, lengths, first);
+    const TkSequenceAudio *audio = tk_sequence_audio(0);
+    assert(audio && audio->sound == 7 && audio->pool_sound == 9 && audio->flags == 123);
+    assert(audio->count == TK_NATIVE_LOCKS_PER_HIT && audio->locks[last].value == 100 + last);
+    assert(count == 1 && events[0].pitch == 60);
+    tk_sequence_drain(id, true, 0, lengths);
+    assert(!tk_sequence_audio(0) && count == 6 && !events[1].on);
+    assert(events[5].on && events[5].pitch == 67 && events[5].velocity == 83);
+    tk_sequence_reset();
+
+    /* Stock takes the second trig before the service has seen the first.
+     * Both native sources must keep the ordered end marker through wrap. */
+    for (uint8_t source = 0; source < TK_SEQUENCE_SOURCES; ++source) {
+        tk_sequence_drain(id, true, 0, lengths);
+        count = 0;
+        hit.count = 0;
+        for (unsigned i = 0; i < 31; ++i)
+            assert(tk_sequence_offer(source, &hit));
+        assert(!tk_sequence_offer(source, &hit));
+        tk_sequence_drain(id, true, 0, lengths);
+        hit.count = 1;
+        assert(tk_sequence_offer(source, &hit));
+        hit.count = 0;
+        assert(tk_sequence_offer(source, &hit));
+        tk_sequence_drain(id, true, 0, lengths);
+        assert(count == 2 && events[0].on && !events[1].on && events[0].token == events[1].token);
+        tk_sequence_reset();
+    }
 }
 
 static void arm_while_stopped(void)
@@ -819,6 +878,7 @@ int main(void)
     TkTrackBackend backend = {.output = output, .voices = 4};
     assert(tk_service_set_backend(0, &backend));
     native_due();
+    queue_payloads();
     arm_while_stopped();
     prepared_destination();
     recorded_notes();
