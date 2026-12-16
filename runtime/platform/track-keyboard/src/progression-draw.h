@@ -17,7 +17,7 @@ typedef struct {
     int16_t playhead;
     TkChordEdit chord;
     /* NET takes over the pads only after E is pressed. HOME stays put across moves. */
-    uint8_t input, move, review, review_page, net_focus;
+    uint8_t input, move, review, review_page, net_focus, focus;
     TkNetConfig net;
     TkPatternChord home;
     TkNetPads pads;

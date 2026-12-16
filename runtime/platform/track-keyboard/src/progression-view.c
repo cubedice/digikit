@@ -1,5 +1,6 @@
 #include "progression-view.h"
 #include "progression-draw.h"
+#include "pattern-page.h"
 #include "tonnetz.h"
 #include "track-service.h"
 #include "trig-view.h"
@@ -16,12 +17,20 @@ extern uint32_t dkrt_blocks(void);
 enum { PROG_GESTURE_BLOCKS = 450 }; /* 0.3 s: a later note starts another recorded chord. */
 static TkProgPage progression = {.track = TK_TRACKS, .playhead = -1};
 static uint8_t progression_exit;
+static uint32_t focus_time;
+
+static uint8_t *editor_view(void)
+{
+    if (progression.track >= TK_TRACKS)
+        return NULL;
+    return progression.page == TK_PATTERN_PAGE
+               ? tk_pattern_page_visible()
+               : tk_trig_visible(progression.track, progression.page);
+}
 
 uint8_t tk_prog_view_track(void)
 {
-    return progression.track < TK_TRACKS && tk_trig_visible(progression.track, progression.page)
-               ? progression.track
-               : TK_TRACKS;
+    return editor_view() ? progression.track : TK_TRACKS;
 }
 
 uint8_t tk_prog_view_step(void)
@@ -46,18 +55,23 @@ static void progression_record(bool on)
 
 static void progression_close(void)
 {
-    if (progression.input == PROG_NET)
+    if (progression.track < TK_TRACKS && progression.page == TK_PATTERN_PAGE)
+        tk_pattern_page_close();
+    if (progression.input == PROG_NET ||
+        (progression.track < TK_TRACKS && progression.page == TK_PATTERN_PAGE))
         tk_notes_stop_audition();
     if (progression.review)
         tk_trig_net(TK_NET_CANCEL, NULL);
     progression_record(false);
     progression.track = TK_TRACKS;
     progression.review = progression.move = progression.input = 0;
+    progression_exit = progression.focus = 0;
     progression.list = false;
 }
 
 void tk_prog_view_reset(void)
 {
+    tk_pattern_page_pending = false;
     progression_close();
     progression.step = 0;
 }
@@ -76,9 +90,30 @@ bool tk_prog_view_recording(uint8_t track)
 
 static void progression_redraw(void)
 {
-    uint8_t *view = tk_trig_visible(progression.track, progression.page);
+    uint8_t *view = editor_view();
     if (view)
         dk_fw_view_invalidate(view);
+}
+
+void tk_prog_view_dismiss(void)
+{
+    progression_redraw();
+    progression_close();
+}
+
+/* A different sound for the same pattern. Never reselect the cursor, which
+ * would replace the draft, or commit it just to hear another track. */
+static void select_track(uint8_t track)
+{
+    if (track >= TK_TRACKS || track == progression.track)
+        return;
+    tk_notes_stop_audition();
+    tk_trig_encoder_reset();
+    progression.held = 0;
+    progression.gesture = false;
+    progression.track = track;
+    tk_chord_edit_key(&progression.chord, tk_trig_progression_key(track));
+    progression_redraw();
 }
 
 static void notice(const char *text)
@@ -182,6 +217,13 @@ static int progression_now(void)
 
 void tk_prog_view_poll(void)
 {
+    if (progression.page == TK_PATTERN_PAGE && progression.track < TK_TRACKS) {
+        select_track(tk_pattern_page_track());
+        if (progression.focus && dkrt_blocks() - focus_time >= 750u) {
+            progression.focus = 0;
+            progression_redraw();
+        }
+    }
     int16_t before = progression.playhead;
     if (progression.recording && tk_prog_view_track() >= TK_TRACKS)
         progression_record(false);
@@ -324,6 +366,8 @@ unsigned tk_prog_view_pages(void)
 /* KEYBOARD opens the note keys as E does. */
 bool tk_prog_view_pad(uint8_t index)
 {
+    if ((index == 17 || progression.track < TK_TRACKS) && tk_pattern_page_selecting())
+        return index == 17 && tk_pattern_page_shortcut();
     uint8_t track = tk_prog_view_track();
     if (track >= TK_TRACKS)
         return false;
@@ -367,7 +411,7 @@ bool tk_prog_view_pad(uint8_t index)
 int tk_prog_view_led(uint32_t logical)
 {
     if (logical < LED_TRIG || logical >= LED_PAGE + TK_STEPS / 16u ||
-        tk_prog_view_track() >= TK_TRACKS)
+        tk_prog_view_track() >= TK_TRACKS || tk_pattern_page_selecting())
         return -1;
     return tk_prog_led(&progression, logical);
 }
@@ -391,6 +435,9 @@ static bool progression_matches(uint8_t *view, uint8_t track, uint32_t page, boo
 {
     if (progression.track >= TK_TRACKS)
         return false;
+    /* An unhandled stock key can also reach the TRIG page underneath. */
+    if (progression.page == TK_PATTERN_PAGE && page != TK_PATTERN_PAGE)
+        return false;
     if (active && progression.track == track && progression.page == page)
         return true;
     progression_close();
@@ -406,7 +453,7 @@ bool tk_prog_view_shown(uint8_t track, uint32_t page, bool active)
 
 void tk_prog_view_draw(uint8_t *view, uint8_t *bitmap, uint8_t *font)
 {
-    tk_prog_draw(&progression, view, bitmap, font);
+    tk_prog_draw(&progression, progression.page == TK_PATTERN_PAGE ? NULL : view, bitmap, font);
 }
 
 static void progression_memory(void)
@@ -456,7 +503,12 @@ static void progression_turn(uint8_t *view, uint8_t knob, int32_t delta)
         progression.move = 0;
         progression.learning = false;
         progression.dirty = true;
-        tk_trig_focus_touch(view + FOCUS_TRACKER, knob - 1u);
+        if (progression.page == TK_PATTERN_PAGE) {
+            progression.focus = knob;
+            focus_time = dkrt_blocks();
+        } else {
+            tk_trig_focus_touch(view + FOCUS_TRACKER, knob - 1u);
+        }
         break;
     case 5:
         if (progression.input == PROG_NET) {

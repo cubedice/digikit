@@ -1,4 +1,5 @@
 #include "../src/progression-view.h"
+#include "../src/pattern-page.h"
 #include "../src/tonnetz.h"
 #include "../src/track-native.h"
 #include "../src/track-service.h"
@@ -46,6 +47,45 @@ static uint16_t held_pitches, sounding_pitches;
 static bool keyboard_drawn, narrow_keyboard_drawn, audio_retrig;
 static char last_toast[32];
 static uint8_t selected_track;
+static bool panel_open, pattern_down;
+bool tk_pattern_page_pending;
+
+bool tk_pattern_page_shortcut(void)
+{
+    tk_pattern_page_pending = pattern_down;
+    return pattern_down;
+}
+
+void tk_pattern_page_open(void)
+{
+    tk_pattern_page_pending = false;
+    if (panel_open) {
+        tk_prog_view_dismiss();
+        return;
+    }
+    panel_open = true;
+    tk_prog_view_open(view, selected_track, TK_PATTERN_PAGE, false);
+}
+
+void tk_pattern_page_close(void)
+{
+    panel_open = false;
+}
+
+uint8_t *tk_pattern_page_visible(void)
+{
+    return panel_open ? view : NULL;
+}
+
+uint8_t tk_pattern_page_track(void)
+{
+    return selected_track;
+}
+
+bool tk_pattern_page_selecting(void)
+{
+    return pattern_down;
+}
 static uint8_t stock_octaves[TK_TRACKS] = {5, 3};
 static bool stock_fold;
 static unsigned allocations, stock_keys, stock_turns, drawn, invalidations, edited, notes;
@@ -509,7 +549,7 @@ void tk_notes_stop_audition(void)
 
 bool tk_trig_progression_audition(uint8_t track, uint8_t pitch, const TkPatternChord *chord)
 {
-    assert(track == 0);
+    assert(track == selected_track);
     audition_pitch = pitch;
     audition = *chord;
     return true;
@@ -517,7 +557,7 @@ bool tk_trig_progression_audition(uint8_t track, uint8_t pitch, const TkPatternC
 
 uint8_t tk_trig_progression_key(uint8_t track)
 {
-    assert(track == 0);
+    assert(track == selected_track);
     return track_key;
 }
 
@@ -782,6 +822,38 @@ static void clear_anchors(void)
     memset(anchors, 0, sizeof anchors);
     tk_prog_view_reset();
     focus = 0;
+}
+
+static void pattern_page_keeps_the_draft_between_sounds(void)
+{
+    clear_anchors();
+    unsigned before = changes;
+    selected_track = 0;
+    pattern_down = true;
+    assert(tk_prog_view_pad(17) && !panel_open);
+    tk_trig_refresh_keys();
+    assert(panel_open && tk_prog_view_led(26) == -1);
+    assert(!tk_prog_view_pad(4));
+    pattern_down = false;
+    assert(tk_prog_view_pad(4));
+    assert(tk_prog_view_turn(view, 0, TK_PATTERN_PAGE, true, 1, 8));
+    assert(tk_prog_view_key(view, 0, TK_PATTERN_PAGE, true, 41, 1));
+    TkPatternChord held_chord = audition;
+    assert(held_chord.voicing.count);
+    /* Passing TRK through to a TRIG page below must not close the editor. */
+    assert(!tk_prog_view_key(view, 0, 3, true, 16, 1));
+    selected_track = 1;
+    tk_prog_view_poll();
+    assert(tk_prog_view_track() == 1 && tk_prog_view_step() == 4 && !audition.voicing.count);
+    assert(tk_prog_view_key(view, 1, TK_PATTERN_PAGE, true, 41, 1));
+    assert(audition.root == held_chord.root && audition.voicing.count == held_chord.voicing.count);
+    assert(audition_pitch == 36 && before == changes);
+    assert(tk_prog_view_key(view, 1, TK_PATTERN_PAGE, true, 10, 1));
+    assert(anchors[4].root == held_chord.root && changes == before + 1);
+    assert(tk_prog_view_pad(17) && tk_prog_view_learning(1));
+    tk_prog_view_reset();
+    assert(!panel_open && !audition.voicing.count && !tk_prog_view_is_open());
+    selected_track = 0;
 }
 
 static void progression_edits_are_kept_and_saved_chords_reopen_as_built(void)
@@ -1386,5 +1458,6 @@ int main(void)
     net_moves_preview_and_record_whole_chords();
     net_manual_moves_restore_the_original_shape();
     net_settings_and_keep_review();
+    pattern_page_keeps_the_draft_between_sounds();
     return 0;
 }
