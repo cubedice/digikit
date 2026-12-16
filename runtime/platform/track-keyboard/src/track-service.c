@@ -670,6 +670,23 @@ static TkTrackConfig settings_of(const TkPattern *p, uint8_t track, bool *inheri
     return config;
 }
 
+/* Inheriting tracks read their Sound under the mapper lock. Keep just its
+ * sequence signature bits for this poll, never the Sound or its settings. */
+static uint8_t lane_hints[TK_TRACKS];
+static bool hinting;
+
+void tk_service_lane_hints(bool active)
+{
+    hinting = active;
+    if (active)
+        memset(lane_hints, 0, sizeof lane_hints);
+}
+
+static uint8_t lane_flags(const TkParams *params)
+{
+    return (uint8_t)(params->arp << 2 | params->poly << 3);
+}
+
 unsigned tk_service_sync_lanes(uint8_t track)
 {
     const TkPattern *p = playing ? playing : editing;
@@ -677,6 +694,8 @@ unsigned tk_service_sync_lanes(uint8_t track)
     if (!p || track >= TK_TRACKS)
         return 0;
     TkTrackConfig config = settings_of(p, track, &inherited);
+    if (hinting)
+        lane_hints[track] = inherited ? lane_flags(&config.params) : 0;
     if (!config.override && !inherited)
         return 0;
     TkTrack *t = &tracks[track];
@@ -914,6 +933,7 @@ bool tk_service_set_backend(uint8_t track, const TkTrackBackend *backend)
     if (track >= TK_TRACKS ||
         (backend && (!backend->output || !backend->voices || backend->voices > TK_NOTES)))
         return false;
+    lane_hints[track] = 0;
     if (listen.length && listen.track == track)
         tk_notes_stop_audition();
     TkTrack *t = &tracks[track];
@@ -1584,9 +1604,14 @@ uint64_t tk_service_sequence_backends(const TkPattern *p)
         TkTrackInherit inherit = tracks[track].backend.inherit;
         if (inherit) {
             flags |= 2;
-            TkTrackConfig legacy;
-            if (p && !p->tracks[track].override && inherit(track, &legacy))
-                flags |= (unsigned)legacy.params.arp << 2 | (unsigned)legacy.params.poly << 3;
+            if (p && !p->tracks[track].override) {
+                /* A prepared pattern can inherit even when the active one overrides. */
+                unsigned lanes = hinting ? lane_hints[track] : 0;
+                TkTrackConfig legacy;
+                if (!lanes && inherit(track, &legacy))
+                    lanes = lane_flags(&legacy.params);
+                flags |= lanes;
+            }
         }
         signature |= flags;
     }

@@ -34,7 +34,7 @@ extern void tk_trig_refresh_keys(void);
 extern void tk_mod_poll(uint8_t track, bool midi);
 
 static uint32_t pattern, editing_pattern, revision, block, boundary, block_fraction;
-static uint32_t stopped_boundary;
+static uint32_t stopped_boundary, polled_serial;
 static bool was_running;
 static uint8_t progression_preview_step;
 static uint16_t progression_pads;
@@ -414,6 +414,7 @@ static void poll(void)
     const bool update_mod = dkrt_blocks() != block;
     TkNativeKit snapshot;
     tk_read_kit(&snapshot);
+    tk_service_lane_hints(true);
     for (uint8_t track = 0; track < TK_TRACKS; ++track) {
         uint16_t mask = (uint16_t)(1u << track);
         TkNativeTrack native = snapshot.tracks[track];
@@ -481,6 +482,7 @@ static void poll(void)
     if (was_running) {
         uint32_t sr = dkrt_irq_mask();
         uint32_t serial = pp_position[3];
+        polled_serial = serial;
         uint8_t step = playing_step(pattern);
         bool valid =
             (pp_position[5] & 1u) && pp_position[6] == pattern && serial != stopped_boundary;
@@ -498,6 +500,7 @@ static void poll(void)
     tk_midi_poll();
     tk_sequence_poll(pattern ? pattern : editing_pattern, was_running);
     prepare_sequence_targets();
+    tk_service_lane_hints(false);
     tk_capture_poll(editing_pattern, (uint16_t)pp_selected_tempo());
     update_pool(&snapshot);
     static uint32_t capture_drops, capture_notice;
@@ -545,6 +548,24 @@ void tk_runtime_init(void)
         polling = true;
 }
 
+/* A TRIG encoder event can synchronously cause another draw. Reuse the last
+ * poll only for a ready track in the same audio block. A native paste, a
+ * machine change or a transport edge can arrive without advancing the clock.
+ * Periodic polls, note dispatch and pool edits always drain their queues. */
+static bool touch_current(uint8_t track)
+{
+    if (!editing_pattern || block != dkrt_blocks() || !(registered & (1u << track)) ||
+        editing_pattern != tk_pattern_fw_selected() || revision != tk_pattern_fw_revision() ||
+        tk_pool_fw_reserved(track) || kind[track] != tk_native_kind(track))
+        return false;
+    uint32_t sr = dkrt_irq_mask();
+    bool running = pp_transport_running() != 0;
+    bool current = was_running == running &&
+                   (!running || (polled_serial == pp_position[3] && pattern == pattern_snapshot()));
+    dkrt_irq_restore(sr);
+    return current;
+}
+
 void tk_runtime_touch(uint8_t track)
 {
     if (track >= TK_TRACKS)
@@ -552,7 +573,7 @@ void tk_runtime_touch(uint8_t track)
     tk_runtime_init();
     if (draft.track != track && (draft.open || tk_step_keys_active(draft.track)))
         close_notes();
-    if (polling)
+    if (polling && !touch_current(track))
         poll();
 }
 
@@ -1519,7 +1540,8 @@ int tk_picker_led(uint32_t logical)
         uint16_t scale = 0;
         if (owner < TK_TRACKS) {
             scale = tk_chord_view_scale(owner);
-            type = tk_chord_view_type(owner);
+            if (track >= 12)
+                type = tk_chord_view_type(owner);
         } else if (keyboard_track < TK_TRACKS &&
                    !(tk_runtime_learn_mask() & (1u << keyboard_track)) &&
                    !dk_fw_input_key_down(KEY_TRACK) && !dk_fw_input_key_down(KEY_PATTERN) &&
@@ -1547,7 +1569,8 @@ int tk_picker_led(uint32_t logical)
                     return 0x71;
                 return !fold.chord || (fold.chord & (1u << (pitch % 12))) ? 0x72 : 0x42;
             }
-            scale = tk_service_build_keys(owner, &type);
+            /* Only the four modifier LEDs need the voiced chord quality. */
+            scale = tk_service_build_keys(owner, track >= 12 ? &type : NULL);
         }
         if (scale) {
             if (track < 12)
