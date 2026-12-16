@@ -2220,11 +2220,7 @@ int tk_trig_progression_now(void)
 {
     if (!playing)
         return -1;
-    unsigned length = TK_STEPS;
-#ifdef __m68k__
-    length = tk_progression_length(playing_address);
-#endif
-    return (int)(length << 8 | progression_step);
+    return (int)(tk_progression_length(playing_address) << 8 | progression_step);
 }
 
 /* Slot 53 is part of the shipped service ABI. Old panels cannot write a fill. */
@@ -2271,13 +2267,9 @@ int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount)
         unsigned step_ms = (listen.ticks + rate / 2) / rate;
         return (int)((step_ms << 16) | ((left + rate - 1) / rate));
     }
-    if (edit == TK_PROG_LENGTH) {
-        int length = TK_STEPS;
-#ifdef __m68k__
-        length = (int)tk_progression_length(editing_address);
-#endif
+    const int length = (int)tk_progression_length(editing_address);
+    if (edit == TK_PROG_LENGTH)
         return length;
-    }
     if (edit == TK_PROG_COPY) {
         memcpy(progression_clip, editing->chords, sizeof progression_clip);
         progression_clip_count = count;
@@ -2291,13 +2283,13 @@ int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount)
         unsigned added = 0;
         for (uint8_t i = 0; i < progression_clip_count; ++i) {
             unsigned target = (unsigned)step + progression_clip[i].step;
-            if (target >= TK_STEPS)
+            if (target >= (unsigned)length)
                 break;
             next[changes] = progression_clip[i];
             next[changes++].step = (uint8_t)target;
             added += !tk_pattern_chord_exact(editing, (uint8_t)target);
         }
-        if (count + added > TK_PATTERN_CHORDS)
+        if (count + added > TK_PATTERN_CHORDS || (progression_clip_count && !changes))
             return -1;
         break;
     }
@@ -2311,7 +2303,8 @@ int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount)
     case TK_PROG_NUDGE: {
         const TkPatternChord *chord = tk_pattern_chord_exact(editing, step);
         int target = step + amount;
-        if (!chord || !amount || target < 0 || target >= TK_STEPS ||
+        /* A change left past the end by a shorter length can still move back. */
+        if (!chord || !amount || target < 0 || target >= (amount > 0 ? length : TK_STEPS) ||
             tk_pattern_chord_exact(editing, (uint8_t)target))
             return -1;
         next[0] = *chord;
@@ -2319,11 +2312,7 @@ int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount)
         changes = 1;
         break;
     }
-    case TK_PROG_ROTATE: {
-        int length = TK_STEPS;
-#ifdef __m68k__
-        length = (int)tk_progression_length(editing_address);
-#endif
+    case TK_PROG_ROTATE:
         for (uint8_t i = 0; i < count; ++i) {
             if (editing->chords[i].step >= length)
                 return -1;
@@ -2332,7 +2321,6 @@ int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount)
                 (uint8_t)(((editing->chords[i].step + amount) % length + length) % length);
         }
         break;
-    }
     default:
         return -1;
     }

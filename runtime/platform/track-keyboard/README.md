@@ -686,11 +686,12 @@ any unsaved draft. Arm GRID before moving, transposing or pasting changes.
 - **UP** and **DOWN** transpose every chord by a semitone, round the
   twelve notes.
 - **FUNC + LEFT** and **FUNC + RIGHT** move the selected change by one
-  step. **FUNC + UP** and **FUNC + DOWN** move every change one step
+  step, up to the pattern's last step. **FUNC + UP** and **FUNC + DOWN** move every change one step
   later or earlier, wrapping around the pattern length.
 - Press **C** to copy the progression and **D** to paste it from the
   selected step. Paste at step 1 of another pattern to reuse it, or a bar
-  later to repeat it. A paste that would exceed 16 changes is refused.
+  later to repeat it. Changes that would fall after the pattern's last
+  step are left out. A paste that would exceed 16 changes is refused.
 
 #### Follow the changes on a track
 
