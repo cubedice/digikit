@@ -49,6 +49,39 @@ test('tracks own chord notes independently and schedule direct and arpeggiated p
   }
 }, 150_000);
 
+test('pattern storage preserves unreadable keyboard data and clipboard attachments without allocating for RATTLE-only loads', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'digikit-track-pattern-fw-'));
+  const root = resolve(import.meta.dirname, '../../..');
+  const module = join(root, 'runtime/platform/track-keyboard');
+  const binary = join(directory, 'storage');
+  try {
+    execFileSync(
+      'cc',
+      [
+        '-std=c11',
+        '-O2',
+        '-Wall',
+        '-Wextra',
+        '-Werror',
+        '-fsanitize=undefined',
+        '-I',
+        join(root, 'runtime/core/include'),
+        join(module, 'src/track-valid.c'),
+        join(module, 'src/track-config.c'),
+        join(module, 'src/track-pattern.c'),
+        join(module, 'src/track-record.c'),
+        join(module, 'tests/track-pattern-fw.c'),
+        '-o',
+        binary,
+      ],
+      { timeout: 20_000 },
+    );
+    execFileSync(binary, { timeout: 10_000 });
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}, 30_000);
+
 test('native One Shot chords can reattack their helpers through sample tails', () => {
   const directory = mkdtempSync(join(tmpdir(), 'digikit-track-pool-admission-'));
   const root = resolve(import.meta.dirname, '../../..');

@@ -1,3 +1,4 @@
+import { emulatorRead } from '@digi/test-support/device/boot-window-emulator';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { acknowledgedPanel } from '@digi/regression/runtime/panel-ack.ts';
@@ -16,6 +17,8 @@ import { trackKeyboardCard, trackKeyboardSymbols } from './track-card.ts';
 // the project runs, so only what is already in the working copy comes back.
 const BOOT_RECORD_ONLY = 2;
 const WORK_A01 = 0x4099d588 + 0x310;
+const RECORD_BYTES = 0x15c00;
+const TAIL = 0x15acc;
 
 describeOn('dt2', 'track keyboard settings in the working copy', () => {
   const handle = withSession({ ...trackKeyboardCard(liveOptions('dt2', { fresh: true })), dsp: 'sharc', restart: false });
@@ -108,6 +111,17 @@ describeOn('dt2', 'track keyboard settings in the working copy', () => {
       emulatedMs: 1800,
       message: 'the former pattern is retried after the record returns',
     });
+    // Simulate opening A02 after a firmware downgrade. Reuse the real A01
+    // extension, changing only the TKPT version (outside the checksum).
+    const read = emulatorRead(session);
+    const header = Buffer.from(await read(WORK_A01 + TAIL, 11));
+    expect(header.toString('ascii', 0, 4)).toBe('TKR1');
+    expect(header.toString('ascii', 6, 10)).toBe('TKPT');
+    const bytes = 6 + header.readUInt16BE(4);
+    expect(bytes).toBeLessThanOrEqual(RECORD_BYTES - TAIL);
+    const future = Buffer.from(await read(WORK_A01 + TAIL, bytes));
+    future[10] = 9;
+    await session.client.call('mem.cf.write', { addr: WORK_A01 + RECORD_BYTES + TAIL, hex: future.toString('hex') });
     await restart();
     await tap('PTN');
     await tap('TRIG 1');
@@ -116,6 +130,38 @@ describeOn('dt2', 'track keyboard settings in the working copy', () => {
       message: 'the keyboard service returns to A01 after reboot',
     });
     expect(await track1(), 'the edit made just before leaving the pattern came back').toEqual({ poly: 1, chord: 5, override: 1 });
+    // The unknown settings must follow a real pattern copy through the
+    // firmware clipboard. A03's working copy must retain every original byte.
+    const select = async (step: number) => {
+      const previous = await editingPattern();
+      await tap('PTN');
+      await tap('TRIG ' + step);
+      await pollEmulated(session, editingPattern, (address) => address !== 0 && address !== previous, {
+        emulatedMs: 1500,
+        message: 'select A0' + step,
+      });
+    };
+    const modified = async (key: string) => {
+      await edge('FUNC', true);
+      try {
+        await tap(key);
+      } finally {
+        await edge('FUNC', false);
+      }
+    };
+    await select(2);
+    await keys();
+    await turn(1, 12);
+    expect(await track1(), 'unknown keyboard settings are read only').toMatchObject({ poly: 0, override: 0 });
+    await modified('RECORD');
+    await select(3);
+    const target = WORK_A01 + 2 * RECORD_BYTES + TAIL;
+    await modified('STOP');
+    await pollEmulated(session, () => word(target), (tag) => tag === 0x544b5231, {
+      emulatedMs: 5000,
+      message: 'the A02 extension reaches A03 after paste',
+    });
+    expect(Buffer.from(await read(target, future.length))).toEqual(future);
     await session.expectNoFault('track keyboard settings in the working copy');
   });
 });
