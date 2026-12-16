@@ -201,9 +201,60 @@ static void test_split_tracks(void)
         assert(tk_service_set_backend(i, NULL));
 }
 
+static void test_linked_source_release(void)
+{
+    static TkPattern p;
+    tk_pattern_init(&p);
+    p.tracks[0].params.poly = p.tracks[1].params.poly = 1;
+    p.tracks[0].params.chord = TK_CHORD_MAJ;
+    p.tracks[1].performance = (TkPerformance){.source = 1, .transpose = -1};
+    Events e[2] = {0};
+    TkTrackBackend backend = {.output = progression_sink, .context = e, .voices = 4};
+    tk_service_edit_pattern(&p);
+    assert(tk_service_set_backend(0, &backend) && tk_service_set_backend(1, &backend));
+    tk_service_play_pattern(&p);
+    uint8_t notes[TK_NOTES];
+    assert(tk_service_press(0, TK_PANEL, 0, 0, 60, 100));
+    assert(sounding(&e[1], notes) == 1 && notes[0] == 48);
+
+    /* Both timeout and page exit end the preview without a new source attack. */
+    TkPatternChord preview = {.root = 2, .voicing = {.count = 3, .intervals = {0, 4, 7}}};
+    assert(tk_trig_progression_audition(1, 60, &preview));
+    assert(sounding(&e[1], notes) == 3 && !memcmp(notes, (uint8_t[]){62, 66, 69}, 3));
+    tk_service_tick(450000, 120 * 120);
+    assert(sounding(&e[1], notes) == 1 && notes[0] == 48);
+    assert(tk_trig_progression_audition(1, 60, &preview));
+    tk_notes_stop_audition();
+    assert(sounding(&e[1], notes) == 1 && notes[0] == 48);
+
+    /* A second local input still owns the track until its own reset. */
+    assert(tk_service_press(1, TK_USB, 0, 55, 55, 100));
+    assert(tk_service_press(1, TK_DIN, 4, 72, 72, 100));
+    tk_service_clear_source(1, TK_USB, 0);
+    assert(sounding(&e[1], notes) == 1 && notes[0] == 72);
+    tk_service_clear_source(1, TK_DIN, 4);
+    assert(sounding(&e[1], notes) == 1 && notes[0] == 48);
+    unsigned before = e[1].count;
+    tk_service_clear_source(1, TK_DIN, 4);
+    assert(e[1].count == before);
+
+    tk_service_cancel_track(1);
+    assert(!sounding(&e[1], notes));
+    before = e[1].count;
+    tk_service_clear_source(1, TK_USB, 0);
+    tk_service_clear_source(1, TK_DIN, 4);
+    assert(e[1].count == before);
+    assert(e[0].count == 3 && sounding(e, notes) == 3);
+    tk_service_release(0, TK_PANEL, 0, 0);
+    tk_service_stop();
+    tk_service_edit_pattern(NULL);
+    assert(tk_service_set_backend(0, NULL) && tk_service_set_backend(1, NULL));
+}
+
 static void test_live_performance(void)
 {
     test_inherited_lanes();
+    test_linked_source_release();
     static TkPattern p;
     tk_pattern_init(&p);
     tk_service_edit_pattern(&p);

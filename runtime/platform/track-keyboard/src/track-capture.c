@@ -23,6 +23,7 @@ enum {
     COMMIT_CAPACITY = 64,
     MATCH_BLOCKS = 1500,
     UNKNOWN_PITCH = 128,
+    REJECTED_STEP = 254,
     UNKNOWN_STEP = 255,
 };
 
@@ -37,7 +38,7 @@ typedef struct {
     uint16_t group, bpm;
     uint8_t pitch, velocity, channel, source, step, change_count;
     bool released : 1, step_record : 1, native_live : 1;
-    bool length_pending : 1, length_written : 1, tone : 1;
+    bool length_pending : 1, length_written : 1, tone : 1, split : 1, full : 1;
 } Input;
 
 typedef struct {
@@ -104,12 +105,12 @@ static uint8_t group_placement(const CaptureTrack *t, uint8_t index)
     for (uint8_t i = index; i > 0; --i) {
         const Input *earlier = &t->inputs[i - 1u];
         if (earlier->group == note->group && earlier->step < TK_STEPS)
-            return earlier->step;
+            return earlier->full ? UNKNOWN_STEP : earlier->step;
     }
     for (uint8_t i = index + 1u; i < t->count; ++i) {
         const Input *later = &t->inputs[i];
         if (later->group == note->group && later->step < TK_STEPS)
-            return later->step;
+            return later->full ? UNKNOWN_STEP : later->step;
     }
     return UNKNOWN_STEP;
 }
@@ -117,7 +118,7 @@ static uint8_t group_placement(const CaptureTrack *t, uint8_t index)
 static uint8_t placement(const CaptureTrack *t, uint8_t index)
 {
     const Input *note = &t->inputs[index];
-    if (note->step < TK_STEPS || note->pitch == UNKNOWN_PITCH ||
+    if (note->step != UNKNOWN_STEP || note->pitch == UNKNOWN_PITCH ||
         !tk_chord_literal(note->shape.chord))
         return note->step;
     return group_placement(t, index);
@@ -154,25 +155,38 @@ static bool rethink(uint8_t track, uint8_t step, uint16_t group)
         return true;
     TkSeed seed = {0};
     Input *opening = NULL;
-    uint32_t first = 0;
+    uint32_t first = 0, last = 0;
     for (uint8_t i = 0; i < t->count; ++i) {
         Input *note = &t->inputs[i];
         if (note->group != group || placement(t, i) != step)
             continue;
         if (!seed.count) {
-            first = note->started;
+            /* Published split trigs now own their timing and links. Another
+             * release in the same group must not restore the old timeline. */
+            if (note->split)
+                return true;
+            first = last = note->started;
             opening = note;
         }
-        if (seed.count == TK_NOTES) {
+        if (note->full || seed.count == TK_NOTES) {
+            /* An unplaced key may still get its own native step. */
+            if (note->step == UNKNOWN_STEP)
+                continue;
             ++tk_capture_dropped;
             return false;
         }
-        /* Step entry records pitches on the trig, irrespective of the time
-         * between key presses. Live recording can still capture a roll. */
-        uint32_t delay = note->step_record ? 0 : note->started - first;
-        uint64_t gate = note->released && note->bpm
-                            ? (uint64_t)(note->released_at - first) * 2u * note->bpm
-                            : 0;
+        /* MIDI is timestamped before dispatch and can follow a later panel
+         * event. Preserve admission order and the measured duration. STEP
+         * always attacks together and measures release from the first key. */
+        if ((int32_t)(note->started - last) > 0)
+            last = note->started;
+        uint32_t delay = note->step_record ? 0 : last - first;
+        uint64_t gate = 0;
+        if (note->released) {
+            uint32_t start = note->step_record ? first : note->started;
+            int32_t held = (int32_t)(note->released_at - start);
+            gate = ((uint64_t)delay + (held > 0 ? (uint32_t)held : 0)) * 2u * note->bpm;
+        }
         seed.notes[seed.count++] = (TkSeedNote){
             .pitch = note->pitch,
             .velocity = note->velocity,
@@ -272,7 +286,7 @@ static bool publish_split(uint8_t track, uintptr_t owner, const Input *note, TkC
 /* Keep the original live-recorder note and attach a new native step only
  * when its slot is free. Retain a change on the current timeline if setup
  * fails or two changes quantize to that step. */
-static void split_recorded_chord(uint8_t track, uintptr_t owner, const Input *note,
+static void split_recorded_chord(uint8_t track, uintptr_t owner, Input *note,
                                  const CaptureVoicing *detail, uint64_t held)
 {
     if (!tk_capture_write_native_step)
@@ -294,6 +308,7 @@ static void split_recorded_chord(uint8_t track, uintptr_t owner, const Input *no
                       step + 1u, 0, held);
         if (!publish_split(track, owner, note, grid, steps, parts, shapes, held - anchor))
             continue;
+        note->split = true;
         previous = step + 1u;
         step = grid.step;
         first = i + 1u;
@@ -360,18 +375,73 @@ static bool release(uint8_t track, uint8_t source, uint8_t channel, uint32_t id,
     return false;
 }
 
+/* Only compact a live gesture under pressure. A later release rebuilds
+ * its entire step, including released notes. Keep those steps together,
+ * along with late native placements and the last step that can still gain
+ * inferred pitches. Resolve placements before moving any history entries. */
+static uint32_t finished_inputs(CaptureTrack *t, uint32_t now)
+{
+    _Static_assert(CAPTURE_HISTORY <= 32, "capture history index fits the mask");
+    uint8_t steps[CAPTURE_HISTORY];
+    uint32_t pinned[TK_STEPS / 32] = {0}, finished = 0;
+    uint8_t last = UNKNOWN_STEP, anchor = 0;
+    for (uint8_t i = 0; i < t->count; ++i) {
+        const Input *note = &t->inputs[i];
+        if (note->group != t->group)
+            continue;
+        if (note->step < TK_STEPS) {
+            last = note->step;
+            anchor = i;
+        }
+        uint8_t step = placement(t, i);
+        steps[i] = step;
+        if (note->released && !note->length_pending &&
+            (note->step != UNKNOWN_STEP || (int32_t)(now - note->released_at) > MATCH_BLOCKS))
+            finished |= UINT32_C(1) << i;
+        else if (step < TK_STEPS)
+            pinned[step / 32u] |= UINT32_C(1) << (step % 32u);
+    }
+    uint32_t latest = 0;
+    unsigned count = 0;
+    for (uint8_t i = 0; i < t->count; ++i) {
+        uint32_t bit = UINT32_C(1) << i;
+        if (!(finished & bit))
+            continue;
+        uint8_t step = steps[i];
+        if (step >= TK_STEPS)
+            continue;
+        if (pinned[step / 32u] & (UINT32_C(1) << (step % 32u)))
+            finished &= ~bit;
+        else if (step == last) {
+            latest |= bit;
+            ++count;
+        }
+    }
+    /* A full, released step cannot gain another pitch. Keep just its
+     * placement as a barrier so inference cannot reach an earlier drone
+     * and a later commit on this step cannot overwrite the saved chord. */
+    if (count >= TK_NOTES) {
+        t->inputs[anchor].full = true;
+        latest = UINT32_C(1) << anchor;
+    }
+    return finished & ~latest;
+}
+
 static void reclaim(CaptureTrack *t, uint32_t now)
 {
+    uint32_t finished = t->count == CAPTURE_HISTORY && !t->step_mode ? finished_inputs(t, now) : 0;
     uint8_t kept = 0;
     for (uint8_t i = 0; i < t->count; ++i) {
+        if (finished & (UINT32_C(1) << i))
+            continue;
         Input note = t->inputs[i];
         if (note.group != t->group && note.released && !note.length_pending) {
             bool pending = false;
             for (uint8_t j = 0; j < t->count; ++j) {
                 const Input *other = &t->inputs[j];
                 if (other->group == note.group &&
-                    (!other->released ||
-                     (other->step >= TK_STEPS && now - other->released_at <= MATCH_BLOCKS))) {
+                    (!other->released || (other->step == UNKNOWN_STEP &&
+                                          (int32_t)(now - other->released_at) <= MATCH_BLOCKS))) {
                     pending = true;
                     break;
                 }
@@ -438,10 +508,12 @@ static bool capture_input(uint8_t track, uint8_t source, uint8_t channel, uint32
             ++t->group;
         t->step_mode = step_record;
         t->tone = tone;
-        group_count = 0;
+        held = group_count = 0;
     }
     reclaim(t, now);
-    if (t->count == CAPTURE_HISTORY || group_count == TK_NOTES) {
+    /* A drone can span many completed steps. Bound live keys and the
+     * notes on each trig separately, not the entire legato phrase. */
+    if (t->count == CAPTURE_HISTORY || (step_record ? group_count : held) >= TK_NOTES) {
         ++tk_capture_dropped;
         return false;
     }
@@ -546,7 +618,8 @@ void tk_capture_shape_changed(uint8_t track)
     uint32_t changed[TK_STEPS / 32] = {0};
     for (uint8_t i = 0; i < t->count; ++i) {
         Input *note = &t->inputs[i];
-        if (note->group != t->group || note->shape.chord == TK_CHORD_BUILD || note->tone)
+        if (note->group != t->group || note->full || note->shape.chord == TK_CHORD_BUILD ||
+            note->tone)
             continue;
         note->shape = shape;
         if (note->step < TK_STEPS)
@@ -629,7 +702,7 @@ static void consume(const Commit *commit)
         return;
     for (uint8_t i = 0; i < t->count; ++i) {
         Input *note = &t->inputs[i];
-        if (note->step < TK_STEPS ||
+        if (note->step != UNKNOWN_STEP ||
             (note->pitch != commit->pitch && note->pitch != UNKNOWN_PITCH) ||
             (int32_t)(commit->arrived - note->started) < -2 ||
             (note->released && (int32_t)(commit->arrived - note->released_at) > MATCH_BLOCKS))
@@ -647,9 +720,12 @@ static void consume(const Commit *commit)
         note->step = commit->step;
         t->step_group[commit->step] = note->group;
         if (!rethink(commit->track, commit->step, note->group)) {
-            note->step = UNKNOWN_STEP;
+            /* The native event has already been matched. Keep its key for
+             * release, but never let it claim the next attack of this pitch. */
+            note->step = REJECTED_STEP;
             t->step_group[commit->step] = previous_group;
-        } else if (previous_step != commit->step) {
+        }
+        if (previous_step != commit->step) {
             rethink(commit->track, previous_step, note->group);
         }
         return;

@@ -2200,12 +2200,20 @@ static void records_linked_chords_across_loop_wrap(void)
     tk_test_capture_blocks(700);
     split.position = 3;
     assert(tk_service_build_type(0, TK_DIN, 0, 14, TK_BUILD_MAJ, false));
+    /* Another root quantized to the same step is still held during the split. */
+    tk_test_capture_blocks(820);
+    assert(tk_capture_input(0, TK_DIN, 0, 65, 65, 90, false));
+    tk_capture_note_commit(note_table, 0, 15, 65, 90);
+    tk_capture_poll(native_pattern, 14400);
     tk_test_capture_blocks(850);
     assert(tk_capture_input(0, TK_USB, 0, 62, 62, 0, false));
     tk_service_release(0, TK_USB, 0, 62);
     tk_test_capture_blocks(851);
     tk_capture_poll(native_pattern, 14400);
     assert(split.written == ((1u << 0) | (1u << 2) | (1u << 3)));
+    tk_test_capture_blocks(900);
+    assert(tk_capture_input(0, TK_DIN, 0, 65, 65, 0, false));
+    assert(tk_pattern_seed(&pattern, 0, 15)->next_step == 1);
     uint64_t length = TK_TICKS_PER_QUARTER / 5u;
     assert(split.lengths[15] == length && split.lengths[0] == length * 2u &&
            split.lengths[2] == length && split.lengths[3] == length);

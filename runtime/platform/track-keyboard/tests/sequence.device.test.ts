@@ -307,6 +307,31 @@ describeOn('dt2', 'shared arpeggiator stock sequence', () => {
       await setPorts(initialMask ?? 0);
       await tap('KEYBOARD');
     }
+    // T2 is still in POLY. A drone spans several native trigs while a
+    // second finger plays more than sixteen notes without a full release.
+    const writes = async () => (await symbol('tk_capture_committed'))!;
+    const dropped = await symbol('tk_capture_dropped');
+    expect(dropped).not.toBeNull();
+    await tap('KEYBOARD');
+    await modified('RECORD', 'PLAY');
+    try {
+      await edge('TRIG 9', true);
+      try {
+        for (let i = 0; i < 16; ++i) await tap('TRIG ' + (10 + i % 6));
+        const beforeLast = await writes();
+        await tap('TRIG 16');
+        await pollEmulated(session, writes, (n) => n > beforeLast, {
+          emulatedMs: 1500,
+          message: 'the last live note commits while the first pad is still held',
+        });
+        expect(await symbol('tk_capture_dropped'), 'no per-gesture overflow').toBe(dropped);
+      } finally {
+        await edge('TRIG 9', false);
+      }
+    } finally {
+      await tap('STOP');
+      await tap('KEYBOARD');
+    }
     await session.expectNoFault('shared arpeggiator stock sequence');
   });
 });

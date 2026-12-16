@@ -1460,10 +1460,15 @@ void tk_service_clear_source(uint8_t track, uint8_t source, uint8_t channel)
     }
     bool removed_modifier = kept != t->modifier_count;
     t->modifier_count = kept;
+    uint8_t before = t->live.key_count;
     tk_clear_source(&t->live, source, channel);
-    follow_changes(t);
     if (removed_modifier && t->live.params.chord == TK_CHORD_BUILD)
         revoice_build(t, t->base_build);
+    /* A preview timeout or MIDI reset can lift the last local key. Rejoin
+     * its parent just like a normal release. Empty resets after a track
+     * cancellation must not restart a held chord. */
+    if (before != t->live.key_count)
+        after_release(t);
     if (t->backend.live_native)
         sync_live_shadow(t);
     live_priority(t, t->live.key_count != 0);

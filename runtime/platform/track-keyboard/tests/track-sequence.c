@@ -318,6 +318,141 @@ static void recorded_notes(void)
     assert(!tk_capture_input(0, TK_DIN, 1, 16, 76, 90, false));
     assert(tk_capture_dropped == drops + 1);
     assert(seed->count == TK_NOTES && seed->notes[15].velocity == 85);
+
+    /* A full step is not a full gesture. Keep a drone and start a new step. */
+    for (uint8_t i = 1; i < TK_NOTES; ++i)
+        assert(tk_capture_input(0, TK_DIN, 1, i, 60 + i, 0, false));
+    blocks += 150;
+    /* An actual seventeenth attack on that same step still cannot fit. */
+    assert(tk_capture_input(0, TK_DIN, 1, 17, 77, 90, false));
+    assert(tk_capture_dropped == drops + 1);
+    tk_capture_note_commit(note_table + 1u, 0, 17, 77, 90);
+    tk_capture_poll(id + 1u, 14400);
+    assert(tk_capture_input(0, TK_DIN, 1, 17, 77, 0, false));
+    assert(tk_capture_dropped == drops + 2);
+    /* The rejected attack must not consume a later commit of the same pitch. */
+    assert(tk_capture_input(0, TK_DIN, 1, 17, 77, 80, false));
+    tk_capture_note_commit(note_table + 1u, 0, 18, 77, 80);
+    tk_capture_poll(id + 1u, 14400);
+    assert(tk_capture_input(0, TK_DIN, 1, 17, 77, 0, false));
+    assert(tk_capture_input(0, TK_DIN, 1, 0, 60, 0, false));
+    assert(tk_capture_dropped == drops + 2);
+    assert(tk_pattern_seed(&bank_b, 0, 17)->count == TK_NOTES);
+    seed = tk_pattern_seed(&bank_b, 0, 18);
+    assert(seed && seed->count == 1 && seed->notes[0].pitch == 77 && seed->notes[0].velocity == 80);
+}
+
+static void recorded_long_gesture(void)
+{
+    const uint32_t id = 0x41830000, table = id + 0x6a50u;
+    const uint32_t before = tk_capture_dropped;
+    tk_pattern_init(&bank_a);
+    tk_service_edit_pattern(&bank_a);
+    assert(tk_trig_write(0, TK_CTL_POLY, true));
+    tk_capture_poll(id, 14400);
+    blocks = 100;
+    assert(tk_capture_input(0, TK_USB, 0, 36, 36, 95, false));
+    tk_capture_note_commit(table, 0, 0, 36, 95);
+    tk_capture_poll(id, 14400);
+    /* More attacks than fit in the history. One held note pins its step,
+     * including a second pitch which has already been released. */
+    for (uint8_t step = 0; step <= 22; ++step) {
+        for (uint8_t i = 0; i < 2; ++i) {
+            blocks = 100 + step * 180u + i * 15u;
+            uint8_t pitch = 60 + step + 4 * i;
+            assert(tk_capture_input(0, TK_DIN, 1, pitch, pitch, 90, false));
+            /* Delay one native placement until history has compacted. It
+             * temporarily shares step 14 with its already released anchor. */
+            if (step != 14 || i != 1)
+                tk_capture_note_commit(table, 0, step, pitch, 90);
+            if (step == 15 && i == 1)
+                tk_capture_note_commit(table, 0, 23, 78, 90);
+            tk_capture_poll(id, 14400);
+            blocks += 10;
+            assert(tk_capture_input(0, TK_DIN, 1, pitch, pitch, 0, false));
+        }
+    }
+    assert(tk_capture_input(0, TK_USB, 0, 36, 36, 0, false));
+    assert(tk_capture_dropped == before);
+    const TkSeed *first = tk_pattern_seed(&bank_a, 0, 0);
+    assert(first && first->count == 3 && first->notes[0].pitch == 36);
+    assert(first->notes[0].gate_ticks == (blocks - 100u) * 28800u);
+    for (uint8_t step = 0; step <= 22; ++step) {
+        const TkSeed *seed = tk_pattern_seed(&bank_a, 0, step);
+        if (step == 14) {
+            assert(seed && seed->count == 1 && seed->notes[0].pitch == 74);
+            const TkSeed *late = tk_pattern_seed(&bank_a, 0, 23);
+            assert(late && late->count == 1 && late->notes[0].pitch == 78);
+            assert(!late->notes[0].delay_us && late->notes[0].gate_ticks == 10u * 28800u);
+            continue;
+        }
+        unsigned offset = step == 0;
+        assert(seed && seed->count == offset + 2);
+        assert(seed->notes[offset].pitch == 60 + step);
+        assert(seed->notes[offset + 1].pitch == 64 + step);
+        assert(seed->notes[offset + 1].delay_us == 10000);
+        assert(seed->notes[offset + 1].gate_ticks == 25u * 28800u);
+    }
+}
+
+static void recorded_dense_gesture(void)
+{
+    const uint32_t id = 0x41850000, table = id + 0x6a50u;
+    const uint32_t before = tk_capture_dropped;
+    tk_pattern_init(&bank_a);
+    tk_service_edit_pattern(&bank_a);
+    assert(tk_trig_write(0, TK_CTL_POLY, true));
+    tk_capture_poll(id, 14400);
+    /* One held note pins the entire first step, the next is also full.
+     * The following pitch needs room before the recorder tells us its step. */
+    for (uint8_t i = 0; i <= 2 * TK_NOTES; ++i) {
+        blocks = 100 + i * 10;
+        assert(tk_capture_input(0, TK_USB, 0, i, 40 + i, 80, false));
+        tk_capture_note_commit(table, 0, i / TK_NOTES, 40 + i, 80);
+        tk_capture_poll(id, 14400);
+        ++blocks;
+        if (i)
+            assert(tk_capture_input(0, TK_USB, 0, i, 40 + i, 0, false));
+    }
+    assert(tk_capture_input(0, TK_USB, 0, 0, 40, 0, false));
+    assert(tk_capture_dropped == before);
+    assert(tk_pattern_seed(&bank_a, 0, 0)->count == TK_NOTES);
+    const TkSeed *second = tk_pattern_seed(&bank_a, 0, 1);
+    assert(second && second->count == TK_NOTES && second->notes[15].pitch == 71);
+    const TkSeed *third = tk_pattern_seed(&bank_a, 0, 2);
+    assert(third && third->count == 1 && third->notes[0].pitch == 72);
+}
+
+static void recorded_mixed_timestamps(void)
+{
+    const uint32_t id = 0x41840000, table = id + 0x6a50u;
+    const uint32_t before = tk_capture_dropped;
+    tk_pattern_init(&bank_a);
+    tk_service_edit_pattern(&bank_a);
+    assert(tk_trig_write(0, TK_CTL_POLY, true));
+    tk_capture_poll(id, 14400);
+    /* MIDI arrival is timestamped before dispatch. Both inputs can therefore
+     * arrive out of timestamp order, even across the block counter wrap. */
+    uint32_t start = UINT32_MAX - 10;
+    blocks = start;
+    tk_capture_panel_press(0, 0, 60, 96, 0, 0);
+    tk_capture_note_commit(table, 0, 1, 60, 96);
+    tk_capture_poll(id, 14400);
+    assert(tk_capture_input_at(0, TK_USB, 0, 64, 64, 92, false, start - 5));
+    assert(tk_capture_input_at(0, TK_USB, 0, 64, 64, 0, false, start - 2));
+    blocks += 15;
+    tk_capture_panel_press(1, 0, 67, 100, 0, 0);
+    assert(tk_capture_input_at(0, TK_DIN, 0, 69, 69, 90, false, start + 10));
+    assert(tk_capture_input_at(0, TK_DIN, 0, 69, 69, 0, false, start + 30));
+    blocks += 20;
+    tk_capture_panel_release(1);
+    tk_capture_panel_release(0);
+    const TkSeed *seed = tk_pattern_seed(&bank_a, 0, 1);
+    assert(seed && seed->count == 4 && seed->notes[1].delay_us == 0);
+    assert(seed->notes[1].gate_ticks == 3u * 28800u);
+    assert(seed->notes[2].delay_us == 10000 && seed->notes[3].delay_us == 10000);
+    assert(seed->notes[3].gate_ticks == 35u * 28800u);
+    assert(tk_capture_dropped == before);
 }
 
 static void recorded_held_chord(void)
@@ -687,6 +822,9 @@ int main(void)
     arm_while_stopped();
     prepared_destination();
     recorded_notes();
+    recorded_long_gesture();
+    recorded_dense_gesture();
+    recorded_mixed_timestamps();
     recorded_held_chord();
     linked_trig_late_poll();
     full_recording_pool();
