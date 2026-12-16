@@ -592,30 +592,35 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       await turn(8, 8); // BUILD → USER → PROG on the KEYS page.
       await tap('PUSH H'); // Open CHORDS.
       await tap('TRIG ' + (changedStep + 1));
-      await tap('YES'); // The existing recorded trig protects this anchor from Fill.
+      await tap('YES'); // A chord change can share a step with a recorded note.
       await tap('TRIG ' + (openingAnchor + 1));
       await tap('YES'); // C major after the recorded phrase.
       await tap('TRIG ' + (lastAnchor + 1));
       await turn(1, 16); // A new chord walks the track's key: C, D, E, F, G.
       await tap('YES'); // G major, the fifth degree of C major.
-      await tap('PUSH H'); // FILL.
-      const [opening, ending] = await pollEmulated(
-        session,
-        () => Promise.all([nativeNote(openingAnchor), nativeNote(lastAnchor)]),
-        (notes) => notes.every((note) => note !== null),
-        { emulatedMs: 1800, intervalMs: 20, message: 'FILL writes native trigs for both open anchors' },
-      );
-      expect(opening?.pitch).toBe(60);
-      expect(ending?.pitch).toBe(67);
-      expect(opening?.length).toBeLessThan(127);
-      expect(ending?.length).toBeLessThan(127);
-      expect(opening?.length, 'stock LEN tracks each anchor’s span').not.toBe(ending?.length);
-      expect(await nativeNote(changedStep), 'FILL leaves the recorded note and LEN intact').toEqual(preserved);
+      // A chord change is independent of the native track. The former
+      // F/G/H controls cannot recall, arm or generate trigs.
+      for (const knob of ['F', 'G', 'H']) await tap('PUSH ' + knob);
+      expect(await nativeNote(openingAnchor)).toBeNull();
+      expect(await nativeNote(lastAnchor)).toBeNull();
+      expect(await nativeNote(changedStep)).toEqual(preserved);
 
       await turn(1, 8); // A saved chord is transposed: G → A major. Leave the native trig as it was.
       await tap('YES');
       await tap('NO');
-      expect(await nativeNote(lastAnchor)).toEqual(ending);
+      expect(await nativeNote(lastAnchor)).toBeNull();
+      const enterTrigs = async (...steps: number[]) => {
+        await tap('RECORD');
+        try {
+          for (const step of steps) await tap('TRIG ' + (step + 1));
+        } finally {
+          await tap('RECORD');
+        }
+        for (const step of steps) {
+          const flags = await session.client.memPeek(pattern + 0x6a5 + 2 * step);
+          expect(((flags ?? 0) >>> 16) & 1, 'native grid trig at step ' + (step + 1)).toBe(1);
+        }
+      };
       await tap('KEYBOARD');
       try {
         await expectChord((down) => edge('TRIG 9', down), [69, 73, 76], 'the selected shared A major chord');
@@ -662,7 +667,8 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       } finally {
         await tap('KEYBOARD');
       }
-      await turn(8, -12); // Restore PROG before playing the filled pattern.
+      await turn(8, -12); // Restore PROG and enter the rhythm on this track.
+      await enterTrigs(openingAnchor, lastAnchor);
       await outgoing();
       await tap('PLAY');
       try {
@@ -675,7 +681,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
             return { on: events.filter((note) => note.on).map((note) => note.pitch), events };
           },
           ({ on }) => [60, 64, 67, 69, 73, 76].every((note) => on.includes(note)),
-          { emulatedMs: 3000, intervalMs: 20, message: 'filled trigs sound the current C and A chords' },
+          { emulatedMs: 3000, intervalMs: 20, message: 'ordinary track trigs sound the current C and A chords' },
         );
       } finally {
         await tap('STOP');
@@ -743,9 +749,22 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         'the KEYS draft after clearing MIN',
       );
       await tap('YES');
-      await tap('PUSH H');
+      // The existing note on changedStep survives a tap in GRID RECORDING.
+      // Away from the selected cursor the lamp shows whether a change exists.
+      const changeLamp = (step: number, color: number) =>
+        pollEmulated(session, allLeds, (leds) => leds[25 + step] === color, {
+          emulatedMs: 1200, message: 'chord indicator on step ' + (step + 1),
+        });
+      await changeLamp(changedStep, 0x41);
+      await tap('RECORD');
+      await tap('TRIG ' + (changedStep + 1));
+      await tap('RECORD');
+      await tap('TRIG 1');
+      await changeLamp(changedStep, 0x01);
+      await changeLamp(openingAnchor, 0x41);
       await tap('NO');
-      expect((await nativeNote(0))?.pitch).toBe(60);
+      expect(await nativeNote(changedStep), 'erasing a chord preserves note and LEN').toEqual(preserved);
+      await enterTrigs(0);
       await expectUsbChord(60, [60, 64, 67], 'the first anchor before starting the transport');
       const midiInfo = sym('tk_sequence_midi_info');
       const sequenceCounters = () =>
@@ -762,7 +781,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
             return { flags: await session.client.memPeek(position + 20), step: await session.client.memPeek(position + 28) };
           },
           ({ flags, step }) => ((flags ?? 0) & 3) === 3 && step === 1,
-          { emulatedMs: 1000, intervalMs: 5, message: 'transport advances past the first filled trig' },
+          { emulatedMs: 1000, intervalMs: 5, message: 'transport advances past the first native trig' },
         );
         wire.push(...(await outgoing()));
         const counters = (await sequenceCounters()).map((value, index) => (value ?? 0) - (beforeStart[index] ?? 0));
@@ -777,7 +796,8 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       await turn(5, 12); // OCT: NOTE → octave 3, from C3 (36).
       await tap('PUSH H');
       await tap('TRIG 5');
-      await turn(1, 8); // The chord on step 5: C → D, up to the next chord on step 11.
+      await tap('YES'); // Recreate a saved C on the cleared step before transposing it.
+      await turn(1, 8); // C → D, up to the next chord on step 11.
       await tap('YES');
       await tap('NO');
       const playTo = async (last: number, message: string) => {
@@ -860,21 +880,27 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       const followingHits = await hitsTo(15, 'the Euclidean audio track plays up to the sixteenth step');
       expect(followingHits - otherHits, 'every Euclidean trig of the audio track plays, under its own long note too').toBe(4);
 
-      // FILL writes a trig at the step where a chord changes. On a Euclidean track a step
-      // is not a place in the bar, so FILL leaves the track as it is.
-      const stepWords = async (track: number) => {
-        const words: number[] = [];
-        for (let step = 0; step < 32; step += 2)
-          words.push((await session.client.memPeek(trackData(track) + 2 * step)) ?? 0);
-        return words;
-      };
-      const unfilled = await stepWords(3);
+      // Record on the shared timeline from a Euclidean track. The selected
+      // track's own trigs, including the lock trigs, stay exactly as they were.
+      const stepWords = () =>
+        Promise.all(Array.from({ length: 16 }, (_, i) => session.client.memPeek(trackData(3) + 4 * i)));
+      const previous = await stepWords();
       for (let page = 0; page < 4; ++page) await tap('PAGE TRIG'); // KEYS.
       await tap('PUSH H'); // CHORDS.
-      await tap('PUSH H'); // FILL.
-      await sessionRt(session).clock.pause(1800);
-      expect(await stepWords(3), 'FILL writes no trig on a Euclidean track').toEqual(unfilled);
-      await session.expectNoFault('shared chord recording, editing, memories, folding and progression fill');
+      await tap('TRIG 1');
+      await holdKey('RECORD', () => tap('PLAY'));
+      try {
+        await recordAt(2);
+        await tap('TRIG 6');
+      } finally {
+        await tap('STOP');
+      }
+      await tap('TRIG 1');
+      await pollEmulated(session, allLeds, (leds) => leds.subarray(26, 29).includes(0x41), {
+        emulatedMs: 1500, message: 'REC + PLAY writes a KEYS chord on the playing pattern step',
+      });
+      expect(await stepWords(), 'chord recording preserves the Euclidean grid').toEqual(previous);
+      await session.expectNoFault('shared chord recording, step clearing, editing, memories and folding');
     },
   );
 });

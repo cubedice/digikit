@@ -650,7 +650,7 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
         emulatedMs: 2000,
         message: 'HOME restores the original C7 Tonnetz after Am7',
       });
-      await tap('PUSH F'); // Recall the M1 triad on C. Refresh the targets too.
+      await turn(3, -8); // EXT: C7 back to the C major triad. MAP targets follow the new voicing.
       await move(13, [60, 63, 67]);
       await move(13, [60, 64, 67]);
       await edge('FUNC', true);
@@ -680,9 +680,14 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await turn(5, 4);
       await tap('PUSH E'); // KEYS → MAP.
       const initialMap = await snapshot('chords-map');
-      // NEXT commits even the initial, unedited C. On a blank step the last
-      // chord remains in hand, so 15 → 14 → 13 gives Am → F → Fm.
-      await tap('PUSH H');
+      // NEXT saves one step, including the initial unedited C. Advance three
+      // more steps to leave a beat between changes. Each inherits the last
+      // saved chord, so 15 → 14 → 13 gives Am → F → Fm.
+      const nextBeat = async () => {
+        await tap('PUSH H');
+        for (let step = 0; step < 3; ++step) await tap('RIGHT');
+      };
+      await nextBeat();
 
       // Audition a distant draft at step 5 before replacing it with Am. Set
       // MIN first so the root encoder can leave the seven notes of C major.
@@ -732,12 +737,12 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
         message: 'TRIG 1 resets the draft to C',
       });
       const am = await fold(15, [69, 72, 76], 'map-am', true);
-      await tap('PUSH H');
+      await nextBeat();
       await fold(14, [65, 69, 72], 'map-f', true);
-      await tap('PUSH H');
+      await nextBeat();
       await fold(13, [65, 68, 72], 'map-fm', true);
       await tap('PUSH H');
-      // Preview the saved progression before FILL, with no trigs or transport.
+      // Preview the saved progression with no trigs or transport.
       const sequence = [[60, 64, 67], [69, 72, 76], [65, 69, 72], [65, 68, 72]];
       const playhead = (first: number) =>
         pollEmulated(
@@ -796,21 +801,42 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       );
       expect(pitches(learnWire, false)).toEqual(sequence[0]);
       await turn(5, 4);
-      await tap('PUSH E'); // Return to the step pads before filling the track.
-      // NEXT stops at the pattern boundary, not at the end of a page.
+      await tap('PUSH E'); // Return to step selection after NEXT saved Fm on step 13.
+      await light(14, 0x71);
+      // Save a temporary Fm on step 16. NEXT stops at the pattern boundary
+      // and crosses the page boundary on a longer pattern.
       const length = await half(selectedPattern + 0x1db74);
       expect(length).toBeGreaterThanOrEqual(16);
+      await tap('TRIG 16');
+      await tap('PUSH E');
+      await tap('PUSH H');
+      await tap('PUSH E');
       await snapshot('map-after-next');
       if (length > 16) {
         await light(1, 0x71); // Step 17 on page 2.
         await tap('LEFT');
-        await light(16, 0x71);
-        await light(13, 0x41);
-      } else {
-        await light(13, 0x71);
       }
-      // Leave the cursor on Fm with MAP set to step selection. Before FILL
-      // there are no trigs, held keys or auditions to drive the camera.
+      await light(16, 0x71);
+      await tap('LEFT');
+      await light(16, 0x41);
+      await tap('RECORD');
+      try {
+        await tap('TRIG 16'); // GRID RECORDING clears only the temporary change.
+        await tap('TRIG 14'); // The Fm inherited from step 13 stays intact.
+        await light(14, 0x71);
+        await light(16, 0x01);
+        await light(13, 0x41);
+      } finally {
+        await tap('RECORD');
+      }
+      await tap('TRIG 13');
+      await light(13, 0x71);
+      await tap('RIGHT'); // Move off the white cursor to see the saved change.
+      await light(13, 0x41);
+      await tap('LEFT');
+      await light(13, 0x71);
+      // Leave the cursor on Fm with MAP set to step selection. There are
+      // no trigs, held keys or auditions to drive the camera.
       const position = sym('pp_position');
       const editor = chordRow(await snapshot('map-transport-editor'));
       await outgoing();
@@ -836,7 +862,7 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
         await tap('STOP');
       }
       expect(pitches(await outgoing(), true), 'following the playhead never auditions notes').toEqual([]);
-      await light(length > 16 ? 16 : 13, 0x71);
+      await light(13, 0x71);
       await pollEmulated(session, pixels, (frame) => chordRow(frame) === editor, {
         emulatedMs: 1000,
         message: 'STOP restores the original Fm editor and step',
@@ -891,15 +917,34 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       }
       await light(3, 0x41); // D is back to its normal scale brightness.
       await tap('NO');
-      await turn(8, 8); // Restore PROG before FILL.
+      await turn(8, 8); // Restore PROG.
       await open();
       await tap('TRIG 1');
       await light(1, 0x71);
       for (const pad of [5, 9, 13]) await light(pad, 0x41);
-      await turn(8, 4);
-      await turn(8, 4); // FILL: changes → bars → beats.
-      await tap('PUSH H');
       await tap('NO');
+      // Set OCT on the track's KEYS page so the native note defaults do
+      // not change the register of the four MIDI chords.
+      await turn(5, 20); // NOTE → octave 5.
+      const firstPageSteps = async (pattern: number, track: number) => {
+        const flags = Buffer.from(await viewMemory(pattern + track * 0x6a5, 32));
+        return Array.from({ length: 16 }, (_, step) => step).filter((step) => flags[2 * step + 1]! & 1);
+      };
+      const midiSteps = () => firstPageSteps(selectedPattern, MIDI_TRACK - 1);
+      expect(await midiSteps(), 'CHORDS edits leave the native MIDI steps empty').toEqual([]);
+      const beats = [0, 4, 8, 12];
+      await tap('RECORD');
+      try {
+        for (const beat of beats) await tap('TRIG ' + (beat + 1));
+      } finally {
+        await tap('RECORD');
+      }
+      await pollEmulated(
+        session,
+        midiSteps,
+        (steps) => steps.length === beats.length && steps.every((step, i) => step === beats[i]),
+        { emulatedMs: 1500, message: 'native GRID RECORDING places the four MIDI trigs' },
+      );
       await chord(60, [60, 64, 67], 'stopped PROG uses the written chord');
       const throughStep = async (last: number) => {
         const wire: number[] = [];
@@ -998,17 +1043,13 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       }
       await tap('RECORD');
       const blank = await cf(0x4316501c);
-      const steps = async (track: number) => {
-        const flags = Buffer.from(await viewMemory(blank + track * 0x6a5, 32));
-        return Array.from({ length: 16 }, (_, step) => step).filter((step) => flags[2 * step + 1]! & 1);
-      };
       const recorded = async (track: number, step: number) => {
         const table = blank + 0x6a50;
         const index = await half(table + 0xc000 + 2 * (128 * track + step));
         expect(index, 'native note table has an entry').toBeLessThan(8192);
         return Buffer.from(await viewMemory(table + 6 * index, 6));
       };
-      const lanes = () => Promise.all([0, 1, 2].map(steps));
+      const lanes = () => Promise.all([0, 1, 2].map((track) => firstPageSteps(blank, track)));
       expect(await lanes(), 'start on clear tracks').toEqual([[], [], []]);
       await hold('RECORD', 'STOP');
       await edge('KEYBOARD', true);

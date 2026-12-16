@@ -2216,27 +2216,12 @@ int tk_trig_progression_now(void)
     return (int)(length << 8 | progression_step);
 }
 
+/* Slot 53 is part of the shipped service ABI. Old panels cannot write a fill. */
 bool tk_trig_progression_fill(uint8_t track, uint8_t every)
 {
-#ifdef __m68k__
-    if (!tk_trig_ready(track) || playing || !editing->chord_count)
-        return false;
-    TkPattern *p = edit_for_write();
-    if (!p)
-        return false;
-    TkTrackConfig config = track_settings(track);
-    bool follows = tk_chord_follows(config.params.chord);
-    bool level = config.params.voicing == TK_VOICE_LEAD &&
-                 (!follows || config.params.chord == TK_CHORD_PROG);
-    if (tk_progression_fill_track(editing_address, track, p, every, level) < 0)
-        return false;
-    /* A track that already follows keeps its own mode: ROOT stays a bass line. */
-    return follows || tk_trig_write(track, TK_CTL_CHORD, TK_CHORD_PROG);
-#else
     (void)track;
     (void)every;
     return false;
-#endif
 }
 
 static TkPatternChord progression_clip[TK_PATTERN_CHORDS];
@@ -2244,6 +2229,16 @@ static uint8_t progression_clip_count;
 
 int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount)
 {
+    if (edit == TK_PROG_RECORD_POSITION) {
+        if (step >= TK_TRACKS || !editing)
+            return -1;
+        int position = playing && plays_edit() ? (int)progression_step : -1;
+#ifdef __m68k__
+        return tk_progression_record_position(editing_address, step, position, amount != 0);
+#else
+        return tk_capture_midi_mode() == TK_CAPTURE_LIVE ? position : -1;
+#endif
+    }
     if (edit == TK_PROG_PLAY_SPAN) {
         const TkPatternChord *chord = playing ? current_chord(TK_STEPS) : NULL;
         if (!chord || !tempo)

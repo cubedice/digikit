@@ -240,7 +240,7 @@ bool tk_trig_progression_memory(uint8_t track, uint8_t slot, TkChordMemory *out)
  * Older services reject the flagged track as out of range. */
 enum { TK_AUDITION_SEQUENCE = 0x80 };
 bool tk_trig_progression_audition(uint8_t track, uint8_t pitch, const TkPatternChord *chord);
-/* `every`: zero for a trig at each change, or also one on every multiple of that many steps. */
+/* Kept for firmware images using the original service vector. */
 bool tk_trig_progression_fill(uint8_t track, uint8_t every);
 /* Edits of the whole progression. Each returns a count or a step, or -1 when it does not fit. */
 enum TkProgressionEdit {
@@ -256,7 +256,11 @@ enum TkProgressionEdit {
     /* High half: step duration in ms. Low bytes: exclusive end and start
      * of the playing chord, or -1 if there is no chord to follow. */
     TK_PROG_PLAY_SPAN,
+    /* Pass the audition track in step. Read the live master step, -1 for ordinary
+     * editing or TK_PROG_GRID_RECORDING. Nonzero amount samples native note timing. */
+    TK_PROG_RECORD_POSITION,
 };
+enum { TK_PROG_GRID_RECORDING = -2 };
 int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount);
 /* The KEY of the track's chord builder, zero when off. */
 uint8_t tk_trig_progression_key(uint8_t track);

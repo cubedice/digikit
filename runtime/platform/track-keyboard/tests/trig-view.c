@@ -46,6 +46,7 @@ static char chord_type[12], chord_extension[12], builder_name[12], builder_key[8
  * text graphics of the bottom row, and the line of note names over the list or the map. */
 static char chords_name[16], chords_step[12], chords_caption[8][8], chords_value[4][8],
     chords_notes[24], chords_place[24], chords_mode[8], chords_pads[16][5];
+static char chords_status[8], chords_hint[12], chords_title[12];
 static uint16_t modifier_ink[4][5], key_edges[2];
 static char neighbours[4][12], pad_labels[4][4];
 static char vertices[3][3][4]; /* Tonnetz pitch names, bottom row first. */
@@ -148,13 +149,13 @@ static const TkChordMemory saved_slots[TK_CHORD_MEMORIES] = {
 };
 static int build_root = -1;
 static TkPatternChord anchors[TK_STEPS], audition;
-static uint8_t snap = 4;
 static bool func_down, refuse_write;
 static unsigned changes;
 static uint8_t audition_pitch;
-static unsigned fills;
 static uint8_t track_key;
 static int playing_now = -1;
+static int record_position = -1;
+static unsigned live_captures;
 static uint32_t blocks;
 const uint32_t tk_trig_label_font = 0;
 
@@ -329,7 +330,7 @@ void tk_trig_stock_draw(uint8_t *p, uint8_t *b)
     builder_name[0] = 0;
     locks_drawn = 0;
     chords_name[0] = chords_step[0] = chords_notes[0] = chords_place[0] = 0;
-    chords_mode[0] = 0;
+    chords_mode[0] = chords_status[0] = chords_hint[0] = chords_title[0] = 0;
     memset(chords_pads, 0, sizeof chords_pads);
     memset(modifier_ink, 0, sizeof modifier_ink);
     key_edges[0] = key_edges[1] = 0;
@@ -621,7 +622,13 @@ int32_t dk_fw_text_draw_box(uint8_t *b, uint8_t *f, int32_t x, int32_t y, int32_
         unsigned column = (unsigned)(x - 33) / 26u;
         char *text = NULL;
         size_t size = 0;
-        if (panel_open && x == 112 && y == 47)
+        if (panel_open && x == 40 && y == 57)
+            text = chords_title, size = sizeof chords_title;
+        else if ((x == 60 || x == 84) && y == 5)
+            text = chords_status, size = sizeof chords_status;
+        else if (x == 99 && y == 5)
+            text = chords_hint, size = sizeof chords_hint;
+        else if (panel_open && x == 112 && y == 47)
             text = chords_mode, size = sizeof chords_mode;
         else if (panel_open && x % 16 == 8 && (y == 30 || y == 10)) {
             text = chords_pads[(y == 10 ? 8 : 0) + x / 16];
@@ -944,13 +951,13 @@ int tk_trig_progression_now(void)
     return playing_now;
 }
 
-uint8_t tk_trig_snap(uint8_t grid)
+/* The stock transport controls the record mode. The service reports the
+ * target separately from the displayed playhead, including at wraparound. */
+static void transport(int playhead, int position)
 {
-    if (grid) {
-        assert(tk_net_config_valid((TkNetConfig){.grid = grid}));
-        snap = grid;
-    }
-    return snap;
+    playing_now = playhead;
+    record_position = position;
+    tk_prog_view_poll();
 }
 
 uint32_t dk_fw_input_key_down(uint32_t code)
@@ -964,21 +971,22 @@ uint32_t dkrt_blocks(void)
     return blocks;
 }
 
-static uint8_t fill_every;
 static uint8_t last_edit;
 static int last_amount, pattern_length = TK_STEPS;
-
-bool tk_trig_progression_fill(uint8_t track, uint8_t every)
-{
-    assert(track == 0);
-    fill_every = every;
-    ++fills;
-    return true;
-}
 
 /* The service edits the stored pattern; the page only asks. Nudge moves the stored change. */
 int tk_trig_progression_edit(uint8_t edit, uint8_t step, int amount)
 {
+    if (edit == TK_PROG_RECORD_POSITION) {
+        assert(step == selected_track && (amount == 0 || amount == 1));
+        if (record_position >= 0) {
+            assert(playing_now >= 0);
+            if (!amount)
+                return (uint8_t)playing_now;
+            ++live_captures;
+        }
+        return record_position;
+    }
     if (edit == TK_PROG_LENGTH)
         return pattern_length;
     if (edit == TK_PROG_PREVIEW_STEP)
@@ -1329,7 +1337,7 @@ static void progression_controls_use_the_pattern_grid(void)
 {
     config.chord = TK_CHORD_PROG;
     assert(key(48, 1) && key(48, 16) && tk_prog_view_step() == 0);
-    assert(key(46, 1) && key(46, 16));
+    assert(turn(3, 8));
     assert(!anchors[0].voicing.count);
     assert(key(10, 1) && key(10, 16) && anchors[0].voicing.intervals[3] == 10);
     assert(tk_prog_view_pad(1) && tk_prog_view_led(26) == 0x41 && tk_prog_view_led(27) == 0x71);
@@ -1362,11 +1370,10 @@ static void progression_controls_use_the_pattern_grid(void)
     assert(audition.root == 0 && audition.voicing.count == 4);
     assert(audition_pitch == tk_chord_view_root_base(0));
     assert(!memcmp(audition.voicing.intervals, (int8_t[]){0, 4, 7, 11}, 4));
-    /* FILL saves the edited chord first */
-    assert(key(48, 1) && key(48, 16) && fills == 1);
-    assert(anchors[18].root == 0 && anchors[18].voicing.count == 4);
+    /* The former FILL button must leave the draft in hand. */
+    assert(key(48, 1) && key(48, 16) && !anchors[18].voicing.count);
     assert(key(10, 1) && key(10, 16) && !tk_prog_view_learning(0));
-    assert(key(48, 1) && key(48, 16) && fills == 2);
+    assert(anchors[18].root == 0 && anchors[18].voicing.count == 4);
     tk_trig_draw(view, bitmap);
 
     assert(key(12, 3) && key(12, 16));
@@ -1551,34 +1558,86 @@ static void progression_roots_walk_the_track_key(void)
     clear_anchors();
 }
 
-static void progression_records_played_chords_on_the_grid(void)
+static void progression_grid_recording_clears_only_saved_steps(void)
+{
+    for (unsigned full = 0; full < 2; ++full) {
+        clear_anchors();
+        unsigned before = changes;
+        anchors[2] = (TkPatternChord){.step = 2, .root = 2, .voicing = {3, {0, 3, 7}}};
+        anchors[18] = (TkPatternChord){.step = 18, .root = 5, .voicing = {3, {0, 4, 7}}};
+        if (full)
+            tk_pattern_page_open();
+        else
+            assert(key(48, 1) && key(48, 16));
+        /* An unarmed tap selects a saved chord, even on a second tap. */
+        assert(tk_prog_view_pad(2) && tk_prog_view_pad(2) && tk_prog_view_step() == 2);
+        assert(changes == before && anchors[2].voicing.count);
+        transport(-1, TK_PROG_GRID_RECORDING);
+        tk_trig_stock_draw(view, bitmap);
+        tk_prog_view_draw(view, bitmap, NULL);
+        assert(!strcmp(chords_status, "GRID") && !strcmp(chords_hint, "TAP CLEAR"));
+        for (unsigned i = 5; i < 8; ++i)
+            assert(!widget_draw[i].code && !chords_caption[i][0] && !chords_value[i - 4][0]);
+        assert(!tk_prog_view_learning(0) && !tk_prog_view_recording(0));
+        /* PAGE and a step sustaining a previous chord do not clear anything. */
+        assert(tk_prog_view_pad(16) && tk_prog_view_pad(3) && tk_prog_view_step() == 19);
+        assert(changes == before && tk_prog_view_led(28) == 0x41);
+        assert(tk_prog_view_pad(2) && tk_prog_view_step() == 18 && !anchors[18].voicing.count);
+        assert(changes == before + 1 && anchors[2].voicing.count == 3);
+        assert(tk_prog_view_pad(3) && tk_prog_view_led(28) == 0x01);
+        assert(tk_prog_view_pad(2) && changes == before + 1);
+        /* An empty step stays editable. A tap on the selected change clears it once. */
+        assert(tk_prog_view_turn(view, 0, full ? TK_PATTERN_PAGE : KEYS_PAGE, true, 1, 4));
+        assert(tk_prog_view_pad(3) && anchors[18].voicing.count && changes == before + 2);
+        record_position = -1;
+        assert(tk_prog_view_pad(2) && anchors[18].voicing.count && changes == before + 2);
+        record_position = TK_PROG_GRID_RECORDING;
+        assert(tk_prog_view_pad(2) && !anchors[18].voicing.count && changes == before + 3);
+        transport(-1, -1);
+        clear_anchors();
+    }
+}
+
+static void progression_records_played_chords_at_the_native_step(void)
 {
     clear_anchors();
     assert(key(48, 1) && key(48, 16));
-    assert(key(47, 1) && key(47, 16) && tk_prog_view_recording(0) && tk_prog_view_learning(0));
-    /* a chord played a step early lands on the beat */
-    playing_now = 16 << 8 | 3;
+    unsigned before = changes, stock = stock_keys;
+    /* REC + PLAY belongs to the stock transport, including both releases. */
+    assert(!key(19, 1) && !key(20, 1) && !key(20, 16) && !key(19, 16));
+    assert(stock_keys == stock + 4 && !tk_prog_view_recording(0));
+    unsigned captures = live_captures;
+    transport((16 << 8) | 3, 4);
+    assert(tk_prog_view_recording(0) && tk_prog_view_learning(0));
+    assert(!tk_prog_view_recording(1) && !tk_prog_view_note(1, 64) && changes == before);
+    /* Use the service's target even when the display is a step behind. */
     assert(tk_prog_view_note(0, 64) && tk_prog_view_note(0, 60) && tk_prog_view_note(0, 67));
-    assert(tk_prog_view_step() == 4 && anchors[4].root == 0);
+    assert(tk_prog_view_step() == 4 && anchors[4].root == 0 && !anchors[3].voicing.count);
     assert(anchors[4].voicing.count == 3 &&
            !memcmp(anchors[4].voicing.intervals, (int8_t[]){0, 4, 7}, 3));
-    /* before the end of the pattern it belongs to the first step; C E A is named A minor and keeps its voicing */
+    before = changes;
+    transport((16 << 8) | 5, 5);
+    assert(tk_prog_view_note(0, 64 | 0x80) && tk_prog_view_note(0, 60 | 0x80));
+    assert(tk_prog_view_note(0, 67 | 0x80) && changes == before && !anchors[5].voicing.count);
+    assert(live_captures == captures + 3);
+    /* The target wraps to the first step. C E A is named A minor and keeps its voicing. */
     blocks += 600;
-    playing_now = 16 << 8 | 15;
+    transport((16 << 8) | 15, 0);
     assert(tk_prog_view_pad(9) && tk_prog_view_pad(0) && tk_prog_view_pad(4));
+    assert(live_captures == captures + 6);
     assert(anchors[0].root == 9 && !memcmp(anchors[0].voicing.intervals, (int8_t[]){-9, -5, 0}, 3));
-    /* a later chord on the same step replaces it; one key builds a major chord, as the chord builder without a KEY */
+    /* One key replaces the chord on the same step with a major chord when KEY is off. */
     blocks += 600;
-    playing_now = 16 << 8;
+    transport(16 << 8, 0);
     assert(tk_prog_view_note(0, 65) && anchors[0].root == 5 && anchors[0].voicing.count == 3);
-    /* a finer grid, then REC off returns the pads to the steps */
-    assert(turn(7, -8));
+    /* No secondary snap grid. Disarming during playback restores step selection. */
     blocks += 600;
-    playing_now = 16 << 8 | 3;
+    transport((16 << 8) | 3, 3);
     assert(tk_prog_view_note(0, 62) && tk_prog_view_step() == 3 && anchors[3].root == 2);
-    assert(turn(7, 8));
-    assert(key(47, 1) && key(47, 16) && !tk_prog_view_recording(0));
-    assert(tk_prog_view_pad(2) && tk_prog_view_step() == 2);
+    before = changes;
+    transport((16 << 8) | 3, -1);
+    assert(!tk_prog_view_recording(0) && !tk_prog_view_learning(0));
+    assert(tk_prog_view_pad(2) && tk_prog_view_step() == 2 && changes == before);
     /* the playing step is red on the pads, as the sequencer's own, over the selected step and a chord */
     playing_now = 16 << 8 | 7;
     assert(tk_prog_view_led(26 + 7) == 0x11 && tk_prog_view_led(26 + 6) == 0x01);
@@ -1647,10 +1706,26 @@ static void progression_keys_audition_step_and_draft(void)
     assert(tk_prog_view_note(0, 62 | 0x80) && !audition.voicing.count);
     playing_now = -1;
     assert(tk_prog_view_pad(2) && audition.voicing.count);
-    assert(key(47, 1) && key(47, 16) && tk_prog_view_recording(0) && !audition.voicing.count);
+    transport(32 << 8, 0);
+    assert(tk_prog_view_recording(0) && !audition.voicing.count && changes == before);
     assert(tk_prog_view_note(0, 60) && !audition.voicing.count);
-    assert(key(47, 1) && key(47, 16) && !tk_prog_view_recording(0));
-    assert(tk_prog_view_pad(17) && tk_prog_view_pad(2) && audition.voicing.count);
+    assert(changes == before + 1 && anchors[0].voicing.count == 3);
+    /* D was held before REC. Its release cannot end the new C, even
+     * after the playhead moves while the native target stays on C. */
+    transport((32 << 8) | 1, 0);
+    assert(tk_prog_view_note(0, 62 | 0x80) && changes == before + 1);
+    assert(tk_prog_view_note(0, 65) && changes == before + 2);
+    assert(anchors[0].root == 0 && anchors[0].voicing.count == 2);
+    assert(anchors[0].voicing.intervals[1] == 5);
+    transport(-1, -1);
+    assert(!tk_prog_view_recording(0) && tk_prog_view_learning(0));
+    /* Both the panel and MIDI hold the new D. Late releases from the
+     * recording cannot silence it, and each new owner gets a release. */
+    assert(tk_prog_view_pad(2) && tk_prog_view_note(0, 62));
+    assert(tk_prog_view_note(0, 60 | 0x80) && tk_prog_view_note(0, 65 | 0x80));
+    assert(tk_prog_view_note(0, 62 | 0x80) && audition.voicing.count == 3);
+    assert(tk_prog_view_note(0, 62 | 0x80) && !audition.voicing.count);
+    assert(tk_prog_view_pad(2) && audition.voicing.count && changes == before + 2);
     assert(key(12, 1) && key(12, 16) && !audition.voicing.count);
     clear_anchors();
 }
@@ -1696,12 +1771,12 @@ static void progression_keys_choose_chords_of_the_key(void)
     assert(anchors[0].root == 0 && anchors[0].voicing.count == 3);
     assert(anchors[0].voicing.intervals[1] == 5 && anchors[0].voicing.intervals[2] == 7);
     /* while recording, one key per change writes a diatonic progression */
-    playing_now = (32 << 8) | 8;
-    assert(key(47, 1) && key(47, 16) && tk_prog_view_recording(0));
+    transport((32 << 8) | 8, 8);
+    assert(tk_prog_view_recording(0));
     assert(tk_prog_view_note(0, 65) && anchors[8].root == 5 && anchors[8].voicing.count == 3);
     assert(anchors[8].voicing.intervals[1] == 4 && tk_prog_view_note(0, 65 | 0x80));
-    assert(key(47, 1) && key(47, 16) && key(12, 1) && key(12, 16));
-    playing_now = -1;
+    transport(-1, -1);
+    assert(key(12, 1) && key(12, 16));
     track_key = 0;
     clear_anchors();
 }
@@ -1726,22 +1801,34 @@ static void progression_list_and_whole_edits(void)
     assert(anchors[9].root == 5 && !anchors[8].voicing.count && !strcmp(last_toast, "CHORD MOVED"));
     /* an empty step has nothing to move */
     assert(tk_prog_view_pad(12) && key(13, 3) && key(13, 16) && !strcmp(last_toast, "NO ROOM"));
-    /* UP and DOWN transpose every chord; with FUNC they move every chord by the record grid */
+    /* UP and DOWN transpose every chord. With FUNC they move all chords one step. */
     assert(key(11, 1) && key(11, 16) && last_edit == TK_PROG_TRANSPOSE && last_amount == 1);
-    assert(key(14, 3) && key(14, 16) && last_edit == TK_PROG_ROTATE && last_amount == -4);
+    assert(key(14, 3) && key(14, 16) && last_edit == TK_PROG_ROTATE && last_amount == -1);
     /* C copies the progression and D pastes it from the cursor */
     assert(key(43, 1) && key(43, 16) && last_edit == TK_PROG_COPY);
     assert(key(44, 1) && key(44, 16) && last_edit == TK_PROG_PASTE);
     assert(!strcmp(last_toast, "CHORDS PASTED"));
-    /* H chooses where FILL places trigs */
-    assert(turn(8, 4) && !strcmp(last_toast, "FILL EVERY BAR"));
-    assert(key(48, 1) && key(48, 16) && fill_every == 16);
-    assert(turn(8, -4) && key(48, 1) && key(48, 16) && fill_every == 0);
     assert(key(12, 1) && key(12, 16));
     clear_anchors();
 }
 
-/* CHORDS is laid out as a stock page: two rows of four cells with their captions. */
+/* F and G have no action. H only advances when the MAP pads own the trigs. */
+static void check_unused_chords_controls(bool map_pads)
+{
+    unsigned before = changes, step = tk_prog_view_step();
+    bool learning_before = tk_prog_view_learning(0);
+    for (unsigned knob = 6; knob <= 8; ++knob) {
+        assert(!widget_draw[knob - 1].code && !chords_caption[knob - 1][0]);
+        assert(turn(knob, 4) && turn(knob, -4));
+        if (knob != 8 || !map_pads) {
+            assert(!chords_value[knob - 5][0]);
+            assert(key(40 + knob, 1) && key(40 + knob, 16));
+        }
+    }
+    assert(!tk_prog_view_recording(0) && tk_prog_view_learning(0) == learning_before);
+    assert(tk_prog_view_step() == step && changes == before);
+}
+
 static void progression_page_has_the_stock_cells(void)
 {
     clear_anchors();
@@ -1753,12 +1840,9 @@ static void progression_page_has_the_stock_cells(void)
     assert(!strcmp(chords_name, "Dm") && !strcmp(chords_step, "STEP 1"));
     assert(!strcmp(chords_caption[0], "ROOT") && !strcmp(chords_caption[1], "TYPE"));
     assert(!strcmp(chords_caption[2], "EXT") && !strcmp(chords_caption[3], "INV"));
-    /* E names the pad mode. Only REC is a switch. */
-    assert(!strcmp(chords_caption[4], "MODE") && !strcmp(chords_caption[5], "MEM"));
-    assert(!strcmp(chords_caption[6], "REC") && !strcmp(chords_caption[7], "FILL"));
+    assert(!strcmp(chords_caption[4], "MODE") && !chords_status[0]);
     assert(!widget_draw[4].code && !strcmp(chords_value[0], "KEYS"));
-    assert(widget_draw[6].code == 0x104 && !widget_draw[6].raw);
-    assert(!strcmp(chords_value[1], "M1") && !strcmp(chords_value[3], "CHNG"));
+    check_unused_chords_controls(false);
     /* a turned encoder shows its value in its caption, as a stock knob's does */
     assert(turn(3, 4));
     tk_trig_draw(view, bitmap);
@@ -1771,27 +1855,27 @@ static void progression_page_has_the_stock_cells(void)
     assert(!strcmp(chords_caption[0], "D") && !strcmp(chords_caption[1], "MIN"));
     assert(!strcmp(chords_caption[2], "6") && !strcmp(chords_caption[3], "0"));
     view[0x190] = 0;
-    assert(turn(8, 4) && turn(8, 4));
+    /* Arming via the transport shows the keys without saving the draft. */
+    unsigned before = changes;
+    transport(16 << 8, 0);
+    assert(tk_prog_view_recording(0) && changes == before);
     tk_trig_draw(view, bitmap);
-    assert(!strcmp(chords_value[3], "BEAT") && !strcmp(chords_caption[7], "FILL"));
-    assert(turn(8, -4) && turn(8, -4));
-    /* REC on: its switch, and the map of the keys in place of the top row, under a line
-     * with the notes, the step and the chord */
-    assert(key(47, 1) && key(47, 16) && tk_prog_view_recording(0));
-    tk_trig_draw(view, bitmap);
-    assert(widget_draw[6].raw == 0x100 && !widget_draw[4].raw);
-    assert(!chords_octave && !chords_caption[0][0] && !strcmp(chords_caption[6], "REC"));
-    assert(!strcmp(chords_step, "S01") && !strcmp(chords_notes, "Dm6"));
+    assert(!widget_draw[6].code && !chords_caption[6][0] && !strcmp(chords_status, "REC"));
+    assert(!chords_octave && !chords_caption[0][0]);
+    assert(!strcmp(chords_step, "S01") && !strcmp(chords_notes, "Dm6*"));
     assert(!strcmp(chords_place, "D F A B"));
-    assert(key(47, 1) && key(47, 16) && !tk_prog_view_recording(0));
+    transport(-1, -1);
+    assert(!tk_prog_view_recording(0) && !tk_prog_view_learning(0) && changes == before);
+    tk_trig_draw(view, bitmap);
+    assert(!strcmp(chords_name, "Dm6*") && !chords_status[0]);
     assert(key(12, 1) && key(12, 16));
     /* Keep the same step and chord positions, even for a long chord name. */
     clear_anchors();
     anchors[0] = (TkPatternChord){.step = 0, .root = 1, .voicing = {4, {0, 5, 7, 11}}};
-    assert(key(48, 1) && key(48, 16) && key(47, 1) && key(47, 16));
+    assert(key(48, 1) && key(48, 16) && key(45, 1) && key(45, 16));
     tk_trig_draw(view, bitmap);
     assert(!strcmp(chords_step, "S01") && !strcmp(chords_notes, "C#susmaj7"));
-    assert(key(47, 1) && key(47, 16) && key(12, 1) && key(12, 16));
+    assert(key(12, 1) && key(12, 16));
     clear_anchors();
 }
 
@@ -1932,13 +2016,43 @@ static void pattern_keyboard_playback_owns_the_value_row(void)
     assert(!strcmp(chords_step, "STEP 9") && !strcmp(chords_name, "C#susadd9"));
     assert(!strcmp(chords_notes, "C# F# G# D#"));
     assert(!strcmp(chords_caption[0], "ROOT") && !strcmp(chords_caption[3], "INV"));
-    assert(!strcmp(chords_value[0], "KEYS") && !strcmp(chords_value[3], "CHNG"));
+    assert(!strcmp(chords_value[0], "KEYS") && !chords_value[3][0]);
+    assert(!strcmp(chords_title, "CHORDS") && !chords_status[0]);
     playing_now = -1;
     tk_prog_view_poll();
     tk_trig_stock_draw(view, bitmap);
     tk_prog_view_draw(view, bitmap, NULL);
     assert(!chords_octave && chord_values_drawn == 4);
     assert(!strcmp(chords_step, "STEP 1") && !tk_prog_view_step());
+    clear_anchors();
+}
+
+static void pattern_recording_reacts_between_display_polls(void)
+{
+    clear_anchors();
+    tk_pattern_page_open();
+    assert(tk_prog_view_turn(view, 0, TK_PATTERN_PAGE, true, 5, 4));
+    assert(!tk_prog_view_learning(0));
+    unsigned before = changes, captures = live_captures;
+    /* REC + PLAY can be followed by a pad before the next screen refresh.
+     * MAP was selected, but its pads were off. Record a complete chord. */
+    playing_now = (16 << 8) | 6;
+    record_position = 7;
+    assert(tk_prog_view_pad(2) && tk_prog_view_step() == 7 && tk_prog_view_learning(0));
+    assert(anchors[7].root == 2 && anchors[7].voicing.count == 3 && changes == before + 1);
+    assert(!tk_prog_view_recording(0) && tk_prog_view_note(0, 62 | 0x80));
+    assert(changes == before + 1 && live_captures == captures + 1);
+    tk_trig_stock_draw(view, bitmap);
+    tk_prog_view_draw(view, bitmap, NULL);
+    assert(!strcmp(chords_title, "REC") && !strcmp(chords_mode, "MAP"));
+    /* Leaving LIVE RECORDING during playback hands the pads back to step selection. */
+    record_position = -1;
+    assert(tk_prog_view_pad(7) && !tk_prog_view_learning(0) && !audition.voicing.count);
+    assert(changes == before + 1 && live_captures == captures + 1);
+    transport(-1, -1);
+    tk_trig_stock_draw(view, bitmap);
+    tk_prog_view_draw(view, bitmap, NULL);
+    assert(!strcmp(chords_title, "CHORDS") && !strcmp(chords_value[0], "MAP"));
     clear_anchors();
 }
 
@@ -2045,9 +2159,9 @@ static void net_moves_preview_and_record_whole_chords(void)
     assert(!strcmp(vertices[1][0], "C") && !strcmp(vertices[1][1], "G"));
     assert(!strcmp(vertices[0][1], "D#"));
     assert(!strcmp(pad_labels[0], "13") && !strcmp(pad_labels[3], "16"));
-    assert(!strcmp(chords_caption[4], "MODE") && !strcmp(chords_caption[6], "SNAP"));
-    assert(!strcmp(chords_value[0], "MAP") && !strcmp(chords_value[1], "M1"));
-    assert(!strcmp(chords_value[2], "4 ST") && !strcmp(chords_value[3], "NEXT"));
+    assert(!strcmp(chords_caption[4], "MODE") && !strcmp(chords_value[0], "MAP"));
+    assert(!strcmp(chords_value[3], "NEXT"));
+    check_unused_chords_controls(true);
     /* Cm is out of key. Keep it available, and light it when played. */
     assert(tk_prog_view_led(38) == 0x61 && tk_prog_view_led(39) == 0x71);
     assert(tk_prog_view_led(40) == 0x71 && tk_prog_view_led(41) == 0x21);
@@ -2093,21 +2207,24 @@ static void net_moves_preview_and_record_whole_chords(void)
     /* A root key gives the diatonic type. R, L and HOME are separate
      * changes even inside the normal note-grouping window. */
     open_net();
-    assert(key(47, 1) && key(47, 16) && !tk_prog_view_recording(0));
+    transport(32 << 8, 0);
+    /* MAP auditions whole chords, so the single-note monitor remains off. */
+    assert(tk_prog_view_learning(0) && !tk_prog_view_recording(0));
     tk_trig_draw(view, bitmap);
-    assert(!strcmp(chords_value[3], "REC"));
+    assert(!strcmp(chords_status, "REC") && !chords_value[3][0]);
     assert(key(41, 3) && key(41, 16) && !strcmp(last_toast, "STOP REC FIRST"));
     assert(key(48, 1) && key(48, 16) && !strcmp(last_toast, "STOP REC FIRST"));
     assert(changes == before);
-    playing_now = 32 << 8;
     assert(tk_prog_view_note(0, 62) && anchors[0].root == 2 &&
            anchors[0].voicing.intervals[1] == 3);
-    playing_now = (32 << 8) | 3;
+    transport((32 << 8) | 3, 4);
     assert(tk_prog_view_pad(14) && anchors[4].root == 5 && anchors[4].voicing.intervals[1] == 4);
     assert(tk_prog_view_note(0, 62 | 0x80) && changes == before + 2);
-    playing_now = (32 << 8) | 8;
+    transport((32 << 8) | 8, 8);
     assert(tk_prog_view_pad(13) && anchors[8].root == 9);
     assert(tk_prog_view_pad(15) && anchors[8].root == 2 && changes == before + 4);
+    transport((32 << 8) | 9, -1);
+    assert(tk_prog_view_learning(0) && changes == before + 4);
     assert(key(45, 1) && key(45, 16) && !tk_prog_view_learning(0));
     assert(!audition.voicing.count);
     assert(tk_prog_view_pad(4) && tk_prog_view_step() == 4);
@@ -2330,7 +2447,7 @@ static void net_manual_moves_restore_the_original_shape(void)
     clear_anchors();
 }
 
-static void net_recall_and_advance(void)
+static void net_edit_and_advance(void)
 {
     clear_anchors();
     anchors[0] = (TkPatternChord){.root = 1, .voicing = {4, {0, 4, 7, 10}}};
@@ -2340,19 +2457,9 @@ static void net_recall_and_advance(void)
     assert(!strcmp(neighbours[1], "Fm7") && !strcmp(neighbours[2], "A#m7"));
     assert(tk_prog_view_pad(14) && audition.root == 10 && audition.voicing.intervals[1] == 3);
     assert(tk_prog_view_pad(15) && audition.root == 1 && audition.voicing.intervals[1] == 4);
-    assert(key(46, 1) && key(46, 16));
-    assert(audition.root == 1 && !memcmp(&audition.voicing, saved_slots, sizeof audition.voicing));
-    tk_trig_draw(view, bitmap);
-    assert(!strcmp(neighbours[0], "C#M7") && !strcmp(neighbours[3], "C#7"));
     assert(turn(4, 4));
     tk_trig_draw(view, bitmap);
     assert(!strcmp(chords_caption[3], "+1"));
-    assert(turn(7, 4) && snap == 8 && turn(7, -4) && snap == 4);
-    assert(key(47, 1) && key(47, 16));
-    playing_now = (16 << 8) | 7;
-    assert(key(46, 1) && key(46, 16) && tk_prog_view_step() == 8);
-    assert(!memcmp(&anchors[8].voicing, saved_slots, sizeof anchors[8].voicing));
-    playing_now = -1;
     clear_anchors();
 
     /* E can change active pad layouts without leaving a latched quality behind. */
@@ -2364,22 +2471,22 @@ static void net_recall_and_advance(void)
     track_key = 0;
     clear_anchors();
 
-    /* C, Am, F, Fm at 1, 5, 9, 13. H must also save an untouched starting chord. */
-    pattern_length = 16;
+    /* C, Am, F, Fm on consecutive steps. H must save an untouched starting chord too. */
+    pattern_length = 4;
     open_net();
     unsigned before = changes;
     for (unsigned i = 0; i < 4; ++i) {
-        assert(tk_prog_view_step() == i * 4);
+        assert(tk_prog_view_step() == i);
         if (i)
             assert(tk_prog_view_pad((uint8_t)(15 - i)));
         assert(key(48, 1) && key(48, 16));
-        const TkPatternChord *saved = anchors + 4 * i;
+        const TkPatternChord *saved = anchors + i;
         assert(saved->root == (i == 0 ? 0 : i == 1 ? 9 : 5));
         assert(saved->voicing.count == 3 && saved->voicing.intervals[1] == (i % 2 ? 3 : 4));
     }
-    assert(changes == before + 4 && tk_prog_view_step() == 12 &&
+    assert(changes == before + 4 && tk_prog_view_step() == 3 &&
            !strcmp(last_toast, "END OF PATTERN"));
-    assert(!anchors[1].voicing.count && !anchors[15].voicing.count);
+    assert(!anchors[4].voicing.count && !anchors[15].voicing.count);
     clear_anchors();
     pattern_length = TK_STEPS;
     open_net();
@@ -2395,9 +2502,7 @@ static void net_recall_and_advance(void)
     assert(key(48, 1) && key(48, 16) && !strcmp(last_toast, "CHORDS FULL"));
     assert(!tk_prog_view_step() && !anchors[0].voicing.count);
     refuse_write = false;
-    assert(turn(7, 4));
-    assert(key(48, 1) && key(48, 16) && tk_prog_view_step() == 8);
-    assert(turn(7, -4) && snap == 4);
+    assert(key(48, 1) && key(48, 16) && tk_prog_view_step() == 1);
     clear_anchors();
 }
 
@@ -2668,7 +2773,8 @@ int main(void)
     progression_controls_use_the_pattern_grid();
     progression_edits_are_kept_and_saved_chords_reopen_as_built();
     progression_roots_walk_the_track_key();
-    progression_records_played_chords_on_the_grid();
+    progression_grid_recording_clears_only_saved_steps();
+    progression_records_played_chords_at_the_native_step();
     progression_keys_audition_step_and_draft();
     progression_keys_choose_chords_of_the_key();
     progression_list_and_whole_edits();
@@ -2676,12 +2782,13 @@ int main(void)
     progression_audition_keeps_the_editor_in_place();
     net_camera_tracks_the_audition();
     pattern_keyboard_playback_owns_the_value_row();
+    pattern_recording_reacts_between_display_polls();
     transport_follows_without_moving_the_editor();
     net_moves_preview_and_record_whole_chords();
     net_folds_follow_the_last_pad();
     net_step_and_legend_fit_both_views();
     net_manual_moves_restore_the_original_shape();
-    net_recall_and_advance();
+    net_edit_and_advance();
     net_func_preserves_voicing();
     pattern_page_keeps_the_draft_between_sounds();
     test_performance_view();

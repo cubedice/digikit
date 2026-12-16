@@ -11,16 +11,14 @@ enum { TK_FOLD_FRAMES = 8 };
 
 /* The page. progression-view.c holds the one there is, and it alone changes it. */
 typedef struct {
-    uint8_t track, page, step, memory, fill;
-    uint8_t held; /* Keys down while KEYS or REC takes notes. */
-    bool learning, dirty, saved, recording, gesture, list;
+    uint8_t track, page, step;
+    bool learning, dirty, saved, recording, grid_recording, gesture, list;
     uint32_t gesture_time;
     int16_t playhead;
     TkChordEdit chord;
-    /* MAP takes over the pads only after E is pressed. HOME stays put across moves. */
+    /* E or live recording gives MAP the pads. HOME stays put across moves. */
     uint8_t input, move, focus, fold; /* Fold is 1..TK_FOLD_FRAMES, zero at rest. */
     bool alternate;
-    TkNetConfig net;
     TkPatternChord home;
     TkNetPads pads;
     /* Read-only display of the sequencer. Never replaces the edit cursor,
@@ -62,6 +60,13 @@ static inline TkPatternChord tk_prog_target(const TkProgPage *page, unsigned ind
 static inline bool tk_prog_input(const TkProgPage *page)
 {
     return page->learning || page->recording || page->input == PROG_NET;
+}
+
+/* Live recording plays the selected layout without changing pad ownership
+ * after the transport leaves record. */
+static inline bool tk_prog_map_input(const TkProgPage *page)
+{
+    return page->input != PROG_LEARN && tk_prog_input(page);
 }
 
 void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_t *font);
