@@ -2725,6 +2725,20 @@ static void roots_and_tones_follow_shared_harmony(void)
     /* past the chord's four notes the degrees go on an octave higher */
     assert(tk_service_seed_at_position(&pattern, 0, 1, 9, 9, &above, false));
     expect(line, line->count - 1, true, 65, TK_DIRECT);
+    /* VOIC is hidden in ROOT and TONE but keeps the value PROG had: LEAD there
+     * still leaves a trig and a key on the root, and a TONE trig on its degree. */
+    assert(tk_trig_write(0, TK_CTL_VOICING, TK_VOICE_LEAD));
+    assert(tk_trig_write(1, TK_CTL_VOICING, TK_VOICE_LEAD));
+    assert(tk_service_seed_at_position(&pattern, 0, 0, 8, 8, &low, false));
+    assert(tk_service_seed_at_position(&pattern, 0, 1, 8, 8, &third, false));
+    expect(bass, bass->count - 1, true, 50, TK_DIRECT);
+    expect(line, line->count - 1, true, 53, TK_DIRECT);
+    tk_service_stop();
+    assert(tk_service_press(0, TK_USB, 0, 48, 48, 100));
+    expect(bass, bass->count - 1, true, 50, TK_DIRECT);
+    tk_service_release(0, TK_USB, 0, 48);
+    assert(tk_trig_write(0, TK_CTL_VOICING, TK_VOICE_CLOSE));
+    assert(tk_trig_write(1, TK_CTL_VOICING, TK_VOICE_CLOSE));
 
     /* The sequencer hands every step of such a track to the keyboard, and on a plain
      * track the one step that is locked to ROOT. */

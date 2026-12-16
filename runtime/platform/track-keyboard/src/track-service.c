@@ -1713,6 +1713,8 @@ static bool seed_for(const TkPattern *p, uint32_t address, uint8_t track, uint8_
         params.chord = chord && progression == TK_CHORD_PROG ? TK_CHORD_USER : TK_CHORD_PLAY;
         if (progression == TK_CHORD_PROG_TONE)
             effective.notes[0].pitch = progression_tone(effective.notes[0].pitch, chord);
+        else if (progression == TK_CHORD_PROG_ROOT) /* whatever VOIC the track keeps for PROG */
+            effective.notes[0].pitch = progression_pitch(effective.notes[0].pitch, chord);
         else if (chord)
             recipe = progression_recipe(chord, params.voicing, &effective.notes[0].pitch);
     } else if (revoice) {
