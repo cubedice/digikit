@@ -68,7 +68,9 @@ static NativeBypass bypass[2];
 static uint32_t ignored[MIDI_ROUTES][4];
 static uint16_t assigned[MIDI_ROUTES], pedals[MIDI_ROUTES];
 static uint16_t active, learning, edit_tracks, panic, key_slots;
-static int8_t selector_octave[TK_TRACKS], selector_channel[TK_TRACKS];
+/* Publish these IRQ-shared bytes here. A compiler-generated stock memcpy would write
+ * into the keyboard image from outside its monitored code range. */
+static volatile int8_t selector_octave[TK_TRACKS], selector_channel[TK_TRACKS];
 static uint8_t write_at, read_at, rx_ports;
 static bool busy, split_active;
 
