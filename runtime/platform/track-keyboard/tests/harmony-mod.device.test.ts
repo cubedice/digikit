@@ -415,7 +415,8 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       const rowCaption = caption(await snapshot('split-rows'));
       await tap('PAGE');
       await splitPage(1);
-      const midiCaption = caption(await snapshot('split-midi-page'));
+      const midiPage = await snapshot('split-midi-page');
+      const midiCaption = caption(midiPage);
       expect(midiCaption, 'PAGE changes the Split header').not.toBe(rowCaption);
       await tap('LEFT');
       await splitPage(0);
@@ -435,10 +436,28 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await splitPage(0);
       await tap('RIGHT');
       await splitPage(1);
+      const learnPrompt = (frame: Buffer) => region(frame, 32, 56, 96, 8);
+      const splitPoint = (frame: Buffer) => region(frame, 0, 16, 32, 10);
       await tap('PUSH A');
+      await pollEmulated(
+        session,
+        pixels,
+        (frame) => caption(frame) === midiCaption && learnPrompt(frame) !== learnPrompt(midiPage),
+        { emulatedMs: 2000, message: 'Split prompts for a MIDI key' },
+      );
       await outgoing();
       await root(70, true);
-      await root(70, false);
+      try {
+        // The UI saves the learned note on its next pass. Closing Split sooner cancels it.
+        await pollEmulated(
+          session,
+          pixels,
+          (frame) => learnPrompt(frame) === learnPrompt(midiPage) && splitPoint(frame) !== splitPoint(midiPage),
+          { emulatedMs: 2000, message: 'Split displays the new MIDI point and leaves learn mode' },
+        );
+      } finally {
+        await root(70, false);
+      }
       expect(caption(await snapshot('split-midi'))).toBe(midiCaption);
       expect(await outgoing(), 'MIDI learn consumes the note').toEqual([]);
       await splitShortcut();
@@ -1049,7 +1068,8 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
         expect(index, 'native note table has an entry').toBeLessThan(8192);
         return Buffer.from(await viewMemory(table + 6 * index, 6));
       };
-      const lanes = () => Promise.all([0, 1, 2].map((track) => firstPageSteps(blank, track)));
+      const steps = (track: number) => firstPageSteps(blank, track);
+      const lanes = () => Promise.all([0, 1, 2].map(steps));
       expect(await lanes(), 'start on clear tracks').toEqual([[], [], []]);
       await hold('RECORD', 'STOP');
       await edge('KEYBOARD', true);
