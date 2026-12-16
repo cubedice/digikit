@@ -17,7 +17,8 @@ The note-on router at `0x40120770` uses the selected track word at
 table at `0x42936876`, with 16 track entries and one auxiliary entry.
 The stock route reserves MIDI notes 0–15 as track trig shortcuts. The
 shared keyboard leaves those shortcuts available, unless an explicitly
-configured selector claims the key on a wholly shared route.
+configured selector claims the key on a wholly shared route. Split leaves
+them available too, except while it waits for the key that sets its point.
 
 | Firmware window | Role |
 | --- | --- |

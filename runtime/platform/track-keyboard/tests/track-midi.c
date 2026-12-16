@@ -21,11 +21,11 @@ static bool masked, receive_notes = true;
 static uint8_t receive_ports = 3;
 static uint32_t mode, block;
 static unsigned busy_notices;
-static bool split;
+static bool split, split_learning;
 
 bool tk_split_learning(void)
 {
-    return false;
+    return split_learning;
 }
 bool tk_split_settings(TkSplitConfig *c, bool write)
 {
@@ -251,6 +251,26 @@ int main(void)
     split = true;
     mode = TK_CAPTURE_LIVE;
     tk_midi_poll();
+    /* Notes 0 to 15 trig the sixteen tracks with a Split too. */
+    assert(!feed(4, 0x90, 0, 90) && !feed(4, 0x80, 0, 0));
+    assert(!feed(16, 0x90, 15, 90) && !feed(16, 0x80, 15, 0));
+    tk_midi_poll();
+    assert(!count);
+    assert(feed(4, 0x90, 16, 90) && feed(4, 0x80, 16, 0));
+    tk_midi_poll();
+    assert(count == 2);
+    expect_event(0, 'S', 0, 0, 0, 16, 90);
+    expect_event(1, 'S', 0, 0, 0, 16, 0);
+    /* PLAY A MIDI KEY takes any key and keeps it silent. */
+    split_learning = true;
+    tk_midi_poll();
+    assert(feed(4, 0x90, 5, 90) && feed(4, 0x80, 5, 0));
+    tk_midi_poll();
+    assert(count == 4);
+    expect_event(2, 'S', 0, 0, 0, 5, 90);
+    split_learning = false;
+    tk_midi_poll();
+    count = 0;
     assert(feed(4, 0x90, 49, 90) && feed(16, 0x90, 74, 99));
     assert(!feed(2, 0x92, 59, 110));
     tk_midi_poll();

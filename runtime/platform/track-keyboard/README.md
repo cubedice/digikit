@@ -425,7 +425,8 @@ Press **RIGHT** from ROWS for **MIDI**, or **LEFT** to return to ROWS.
   one key at **PLAY A MIDI KEY** to set it silently. OFF leaves external
   MIDI on its ordinary routes.
   The Auto Channel and the selected track’s unshared input channel play
-  the split. Other dedicated channels stay independent.
+  the split. Other dedicated channels stay independent, and MIDI notes
+  0–15 still trig tracks 1–16.
 - **B, HARM** lets TONES and ROOT follow the last chord played on the other
   row. Releasing the chord leaves that harmony available for a melody.
   You still play the melody yourself.
