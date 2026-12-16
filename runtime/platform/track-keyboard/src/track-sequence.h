@@ -55,7 +55,6 @@ typedef struct {
     bool parameters_only : 1, inherited_length : 1;
     uint8_t retrig;
     int8_t velocity_delta;
-    uint8_t progression_step;
     uint32_t retrig_id;
     TkSequenceNote notes[TK_NOTES];
     TkSequenceAudio audio;
@@ -67,6 +66,8 @@ typedef struct {
 
 /* These queues have one native producer each. The service task consumes them.
  * A zero-note hit ends the previous phrase while stock plays the new trig.
+ * Only an audio onset or automation hit supplies audio. Retrigs reuse the
+ * accepted Sound and MIDI has already applied its controller locks.
  */
 bool tk_sequence_offer(uint8_t source, const TkSequenceHit *hit);
 bool tk_sequence_wants_seed(uintptr_t pattern, uint8_t track, uint8_t step);

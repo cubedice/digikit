@@ -943,7 +943,9 @@ measurements are recorded in the [native output findings](../../../docs/findings
 
 - The host keyboard and sequencer tests cover MIDI ownership, sustain,
   ordered notes, strum, timing, pattern records, Tonnetz moves and pool
-  assignment.
+  assignment. The trig clipboard test copies and undoes all 128 positions
+  with 32 recorded phrases on each side. The queue tests check lock capacity,
+  MIDI after audio and a stock trig ending a phrase across a queue wrap.
 - The manual DTII device tests exercise panel controls and capture native
   firmware frames, test simultaneous USB/DIN routing and USB live
   recording, verify that stock audio locks reach generated notes, and

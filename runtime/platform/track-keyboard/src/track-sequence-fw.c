@@ -373,6 +373,16 @@ void tk_fw_seq_stage_midi(const uint32_t *event, uint32_t track, uint32_t step,
     tk_fw_seq_stage(event, track, step, note_table);
 }
 
+/* Decode fills the counted notes. Only audio_due supplies a Sound and locks.
+ * A stock trig that just ends a phrase need never touch either array. */
+static void init_hit(TkSequenceHit *hit, uintptr_t pattern, uint8_t track, uint8_t step)
+{
+    memset(hit, 0, offsetof(TkSequenceHit, notes));
+    hit->pattern = pattern;
+    hit->track = track;
+    hit->step = step;
+}
+
 static bool take(const uint32_t *event, uint32_t track, uintptr_t note_table, uintptr_t track_data,
                  bool require_start, TkSequenceHit *hit)
 {
@@ -392,7 +402,7 @@ static bool take(const uint32_t *event, uint32_t track, uintptr_t note_table, ui
      * the slot, so a collision defaults to native dispatch.
      */
     slot->event = NULL;
-    *hit = (TkSequenceHit){.pattern = pattern, .track = (uint8_t)track, .step = step};
+    init_hit(hit, pattern, (uint8_t)track, step);
     return true;
 }
 
@@ -417,7 +427,7 @@ static bool take_progression_start(uint32_t track, uintptr_t table, uintptr_t tr
     if (signed16(notes + NOTE_HEAD + 2u * (TK_STEPS * track)) != head || record[0] != track ||
         record[1] || !tk_pattern_fw_note_step((uint32_t)pattern, (uint8_t)track, 0))
         return false;
-    *hit = (TkSequenceHit){.pattern = pattern, .track = (uint8_t)track};
+    init_hit(hit, pattern, (uint8_t)track, 0);
     return true;
 }
 
@@ -641,7 +651,8 @@ bool tk_sequence_native_play(uint32_t pattern, uint8_t track, uint8_t step, bool
     const uint8_t *data = base + TRACK_BYTES * track;
     int head = signed16(table + NOTE_HEAD + 2u * (TK_STEPS * track + step));
     const uint8_t fallback[6] = {track, step, 0xff, 0xff, 0xff, 0};
-    TkSequenceHit hit = {0};
+    TkSequenceHit hit;
+    init_hit(&hit, pattern, track, step);
     if (!decode(&hit, table, data, head, fallback, midi) || !hit.count)
         return false;
     *seed = (TkSeed){.count = hit.count};
@@ -699,17 +710,16 @@ static void seed_hold_edge(const uint32_t *event, uint8_t track)
     }
 }
 
-static void canopy_manual_retrig(const uint32_t *event, uint8_t track)
+static void canopy_key_retrig(const uint8_t *note, uint8_t track, uint8_t retrig, uint32_t id)
 {
-    uint32_t id = tk_service_manual_retrig_id(track);
-    const uint8_t *note = (const uint8_t *)(event + 9);
     if (!id || note[2] > 127 || !note[3] || note[3] > 127)
         return;
-    TkSequenceHit hit = {.track = track,
-                         .count = 1,
-                         .retrig = TK_RETRIG_MANUAL,
-                         .retrig_id = id,
-                         .notes = {{note[2], note[3], 0}}};
+    TkSequenceHit hit;
+    init_hit(&hit, 0, track, 0);
+    hit.count = 1;
+    hit.retrig = retrig;
+    hit.retrig_id = id;
+    hit.notes[0] = (TkSequenceNote){note[2], note[3], 0};
     tk_sequence_offer(TK_SEQUENCE_AUDIO, &hit);
 }
 
@@ -718,10 +728,9 @@ static void canopy_sequence_retrig(const uint32_t *event, uint8_t track)
     uintptr_t pattern = sequence_retrig[track].pattern;
     if (!pattern || event[7] != pattern + NOTE_TABLE || event[0xb] != pattern + track * TRACK_BYTES)
         return;
-    TkSequenceHit hit = {.pattern = pattern,
-                         .track = track,
-                         .step = sequence_retrig[track].step,
-                         .retrig = TK_RETRIG_SEQUENCE};
+    TkSequenceHit hit;
+    init_hit(&hit, pattern, track, sequence_retrig[track].step);
+    hit.retrig = TK_RETRIG_SEQUENCE;
     if (!decode(&hit, (const uint8_t *)(uintptr_t)event[7], (const uint8_t *)(uintptr_t)event[0xb],
                 (int32_t)event[8], (const uint8_t *)(event + 9), false) ||
         !hit.count)
@@ -750,14 +759,8 @@ static void canopy_live_shadow(const uint32_t *event, uint8_t track, uint8_t tic
             tk_service_live_shadow_due(track, ticket, note[2], event[1] == 1);
         return;
     }
-    if (event[1] != 1 || !(flags & NATIVE_NOTE_ON) || !note[3] || note[3] > 127)
-        return;
-    TkSequenceHit hit = {.track = track,
-                         .count = 1,
-                         .retrig = TK_RETRIG_LIVE,
-                         .retrig_id = ticket,
-                         .notes = {{note[2], note[3], 0}}};
-    tk_sequence_offer(TK_SEQUENCE_AUDIO, &hit);
+    if (event[1] == 1 && (flags & NATIVE_NOTE_ON))
+        canopy_key_retrig(note, track, TK_RETRIG_LIVE, ticket);
 }
 
 static bool audio_due(const uint32_t *event)
@@ -781,7 +784,8 @@ static bool audio_due(const uint32_t *event)
     if (event[5] != 1) {
         if (canopy && event[5] == 2 &&
             (flags & (NATIVE_NOTE_ON | NATIVE_PANEL)) == (NATIVE_NOTE_ON | NATIVE_PANEL))
-            canopy_manual_retrig(event, track_index);
+            canopy_key_retrig((const uint8_t *)(event + 9), track_index, TK_RETRIG_MANUAL,
+                              tk_service_manual_retrig_id(track_index));
         return false;
     }
     if (canopy && (flags & NATIVE_RETRIG_COPY)) {
@@ -811,13 +815,13 @@ static bool audio_due(const uint32_t *event)
     if ((relay_tracks & (1u << hit.track)) && !tk_native_relay_sound(hit.audio.sound))
         return hit.parameters_only ? false : end_stock(TK_SEQUENCE_AUDIO, &hit);
     int8_t pool = (int8_t)track[SOUND_LOCKS + hit.step];
-    if (pool >= 0)
-        hit.audio.pool_sound = (uint8_t)pool + 1u;
+    hit.audio.pool_sound = pool >= 0 ? (uint8_t)pool + 1u : 0;
     hit.audio.flags =
         flags & ~NATIVE_RETRIG; /* A generated native note never starts another repeat chain. */
     if (!hit.parameters_only && !hit.audio.sound)
         return end_stock(TK_SEQUENCE_AUDIO, &hit);
     const uint32_t *locks = (const uint32_t *)(uintptr_t)event[0x15];
+    hit.audio.count = 0;
     if (locks) {
         uint32_t count = locks[2];
         if (count > TK_NATIVE_LOCKS_PER_HIT)

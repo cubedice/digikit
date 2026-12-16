@@ -12,8 +12,26 @@ extern uint32_t tk_pattern_fw_generation(uint32_t);
 
 enum { QUEUE_CAPACITY = 32 };
 
+/* Only the first eight bytes are needed for an end marker. A stock hit can
+ * follow an onset in the same drain, before the track has an active seed. */
 typedef struct {
-    TkSequenceHit hits[QUEUE_CAPACITY];
+    uintptr_t pattern;
+    uint8_t track, step, count;
+    bool parameters_only : 1, inherited_length : 1;
+    uint8_t retrig : 2;
+    union {
+        uint8_t progression_step;
+        int8_t velocity_delta;
+        uint32_t retrig_id;
+    };
+    TkSequenceNote notes[TK_NOTES];
+} TkQueuedHit;
+
+_Static_assert(TK_RETRIG_LIVE < 4, "queued retrig kind fits two bits");
+_Static_assert(sizeof(TkQueuedHit) <= 64, "keep Sound and lock storage out of the MIDI queue");
+
+typedef struct {
+    TkQueuedHit hits[QUEUE_CAPACITY];
     volatile uint8_t write, read;
 } TkSequenceQueue;
 
@@ -28,6 +46,8 @@ typedef struct {
 
 typedef struct {
     TkSequenceQueue queues[TK_SEQUENCE_SOURCES];
+    /* Published and released with the corresponding audio queue slot. */
+    TkSequenceAudio queued_audio[QUEUE_CAPACITY];
     TkSequenceAudio audio[TK_TRACKS];
     TkPreparedSequence prepared[2][TK_SEQUENCE_TARGETS];
 } TkSequenceState;
@@ -141,10 +161,21 @@ bool tk_sequence_wants_seed(uintptr_t pattern, uint8_t track, uint8_t step)
     return (prepared->policy.steps[track][step / 32] & (UINT32_C(1) << (step % 32))) != 0;
 }
 
+static void copy_audio(TkSequenceAudio *to, const TkSequenceAudio *from)
+{
+    memcpy(to, from, offsetof(TkSequenceAudio, locks) + from->count * sizeof from->locks[0]);
+}
+
 bool tk_sequence_offer(uint8_t source, const TkSequenceHit *hit)
 {
     if (!state || source >= TK_SEQUENCE_SOURCES || !hit || hit->track >= TK_TRACKS ||
         hit->step >= TK_STEPS || hit->count > TK_NOTES || hit->retrig > TK_RETRIG_LIVE)
+        return false;
+    if (hit->parameters_only && (source != TK_SEQUENCE_AUDIO || hit->retrig || hit->count))
+        return false;
+    bool audio =
+        source == TK_SEQUENCE_AUDIO && !hit->retrig && (hit->count || hit->parameters_only);
+    if (audio && hit->audio.count > TK_NATIVE_LOCKS_PER_HIT)
         return false;
     if (hit->retrig == TK_RETRIG_MANUAL || hit->retrig == TK_RETRIG_LIVE) {
         if (source != TK_SEQUENCE_AUDIO || !hit->retrig_id || hit->count != 1)
@@ -162,15 +193,30 @@ bool tk_sequence_offer(uint8_t source, const TkSequenceHit *hit)
     uint8_t next = (uint8_t)((write + 1u) % QUEUE_CAPACITY);
     if (next == q->read)
         return false;
-    q->hits[write] = *hit;
-    if (hit->pattern && hit->count && !hit->retrig && !hit->parameters_only) {
+    TkQueuedHit *queued = &q->hits[write];
+    queued->pattern = hit->pattern;
+    queued->track = hit->track;
+    queued->step = hit->step;
+    queued->count = hit->count;
+    queued->parameters_only = hit->parameters_only;
+    queued->inherited_length = hit->inherited_length;
+    queued->retrig = hit->retrig;
+    for (uint8_t i = 0; i < hit->count; ++i)
+        queued->notes[i] = hit->notes[i];
+    if (audio)
+        copy_audio(&state->queued_audio[write], &hit->audio);
+    if (hit->retrig == TK_RETRIG_MANUAL || hit->retrig == TK_RETRIG_LIVE) {
+        queued->retrig_id = hit->retrig_id;
+    } else if (hit->retrig == TK_RETRIG_SEQUENCE) {
+        queued->velocity_delta = hit->velocity_delta;
+    } else if (hit->count) {
 #ifdef __m68k__
         uint32_t sr = dkrt_irq_mask();
         uint32_t step = pp_step_for_onset((uint32_t)hit->pattern);
         dkrt_irq_restore(sr);
-        q->hits[write].progression_step = (uint8_t)(step < TK_STEPS ? step : TK_STEPS - 1u);
+        queued->progression_step = (uint8_t)(step < TK_STEPS ? step : TK_STEPS - 1u);
 #else
-        q->hits[write].progression_step = hit->step;
+        queued->progression_step = hit->step;
 #endif
     }
     publish();
@@ -186,14 +232,15 @@ static void end(uint8_t track)
     state->audio[track].sound = 0;
 }
 
-static void accept(const TkSequenceHit *hit, const TkPattern *prepared, const uint32_t lengths[128])
+static void accept(const TkQueuedHit *hit, const TkSequenceAudio *snapshot,
+                   const TkPattern *prepared, const uint32_t lengths[128])
 {
     if (hit->parameters_only) {
         TkSequenceAudio *audio = &state->audio[hit->track];
-        if (track_pattern[hit->track] != hit->pattern || !audio->sound)
+        if (!snapshot || track_pattern[hit->track] != hit->pattern || !audio->sound)
             return;
-        for (uint8_t i = 0; i < hit->audio.count; ++i) {
-            TkSequenceLock lock = hit->audio.locks[i];
+        for (uint8_t i = 0; i < snapshot->count; ++i) {
+            TkSequenceLock lock = snapshot->locks[i];
             uint8_t index = 0;
             while (index < audio->count && audio->locks[index].parameter != lock.parameter)
                 ++index;
@@ -229,7 +276,10 @@ static void accept(const TkSequenceHit *hit, const TkPattern *prepared, const ui
                                hit->inherited_length);
         return;
     }
-    state->audio[hit->track] = hit->audio;
+    if (snapshot)
+        copy_audio(&state->audio[hit->track], snapshot);
+    else
+        state->audio[hit->track].sound = 0;
     bool started =
         tk_service_seed_at_position(prepared, (uint32_t)hit->pattern, hit->track, hit->step,
                                     hit->progression_step, &seed, hit->inherited_length);
@@ -247,7 +297,7 @@ void tk_sequence_due(void)
         const TkSequenceQueue *q = &state->queues[source];
         uint8_t end = q->write;
         for (uint8_t read = q->read; read != end; read = (uint8_t)((read + 1u) % QUEUE_CAPACITY)) {
-            const TkSequenceHit *hit = &q->hits[read];
+            const TkQueuedHit *hit = &q->hits[read];
             if (hit->pattern && hit->count && !hit->retrig && !hit->parameters_only)
                 tk_service_seed_due((uint32_t)hit->pattern, hit->track, hit->step);
         }
@@ -285,19 +335,21 @@ void tk_sequence_drain_through(uintptr_t pattern, bool running, uint16_t muted,
         uint8_t end = ends.write[source];
         while (q->read != end) {
             uint8_t read = q->read;
-            const TkSequenceHit *hit = &q->hits[read];
+            const TkQueuedHit *hit = &q->hits[read];
             if (hit->retrig == TK_RETRIG_MANUAL) {
                 tk_service_manual_retrig_note(hit->track, hit->retrig_id, hit->notes[0].pitch,
                                               hit->notes[0].velocity);
             } else if (hit->retrig == TK_RETRIG_LIVE) {
                 tk_service_live_retrig(hit->track, hit->retrig_id, hit->notes[0].pitch);
             } else if (running && !(muted & (UINT32_C(1) << hit->track))) {
+                const TkSequenceAudio *snapshot =
+                    source == TK_SEQUENCE_AUDIO ? &state->queued_audio[read] : NULL;
                 if (hit->pattern == pattern) {
-                    accept(hit, NULL, lengths);
+                    accept(hit, snapshot, NULL, lengths);
                 } else {
                     const TkPreparedSequence *prepared = prepared_pattern(hit->pattern);
                     if (prepared)
-                        accept(hit, prepared->pattern, lengths);
+                        accept(hit, snapshot, prepared->pattern, lengths);
                 }
             }
             publish();
