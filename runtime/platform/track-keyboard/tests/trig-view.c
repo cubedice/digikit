@@ -1399,14 +1399,25 @@ static void memory_captions_and_edits(void)
     build_root = previous_root;
 }
 
+static void save_displayed_chord(void)
+{
+    press_transport(KEY_RECORD);
+    assert(tk_prog_view_led(LED_RECORD) == 0x11);
+    assert(key(KEY_YES, 1) && key(KEY_YES, 16));
+    assert(tk_prog_view_led(LED_RECORD) == 0x11);
+    press_transport(KEY_RECORD);
+}
+
 static void progression_controls_use_the_pattern_grid(void)
 {
     config.chord = TK_CHORD_PROG;
     assert(key(48, 1) && key(48, 16) && tk_prog_view_step() == 0);
     assert(turn(3, 8));
     assert(!anchors[0].voicing.count);
-    assert(key(10, 1) && key(10, 16) && anchors[0].voicing.intervals[3] == 10);
-    assert(tk_prog_view_pad(1) && tk_prog_view_led(26) == 0x11 && tk_prog_view_led(27) == 0x71);
+    assert(key(KEY_YES, 1) && key(KEY_YES, 16) && !anchors[0].voicing.count);
+    save_displayed_chord();
+    assert(anchors[0].voicing.intervals[3] == 10);
+    assert(tk_prog_view_pad(1) && tk_prog_view_led(26) == 0x41 && tk_prog_view_led(27) == 0x71);
     /* PAGE and its lights as in GRID RECORDING: the page shown, the pattern's other pages, the rest */
     assert(tk_prog_view_pad(16) && tk_prog_view_step() == 16 && tk_prog_view_led(43) == 0x21);
     assert(tk_prog_view_led(42) == 0x0a && tk_prog_view_led(49) == 0x0a);
@@ -1439,11 +1450,17 @@ static void progression_controls_use_the_pattern_grid(void)
     /* The former FILL button must leave the draft in hand. */
     assert(key(48, 1) && key(48, 16) && !anchors[18].voicing.count);
     assert(key(10, 1) && key(10, 16) && !tk_prog_view_learning(0));
+    assert(!anchors[18].voicing.count && tk_prog_view_step() == 18);
+    save_displayed_chord();
     assert(anchors[18].root == 0 && anchors[18].voicing.count == 4);
     draw_page();
 
+    assert(key(KEY_NO, 3) && key(KEY_NO, 16));
+    assert(anchors[18].voicing.count && !strcmp(tk_prog_view_notice(), "RECORD FIRST"));
+    press_transport(KEY_RECORD);
     assert(key(12, 3) && key(12, 16));
     assert(!anchors[18].voicing.count && tk_prog_view_step() == 18);
+    press_transport(KEY_RECORD);
     assert(key(12, 1) && key(12, 16) && tk_prog_view_step() == TK_STEPS);
     assert(tk_prog_view_led(26) == -1 && !tk_prog_view_pad(0));
     assert(key(48, 1) && key(48, 16) && tk_prog_view_step() == 18);
@@ -1559,6 +1576,8 @@ static void pattern_page_keeps_the_draft_between_sounds(void)
     assert(audition.root == held_chord.root && audition.voicing.count == held_chord.voicing.count);
     assert(audition_pitch == 36 && before == changes);
     assert(tk_prog_view_key(view, 1, TK_PATTERN_PAGE, true, 10, 1));
+    assert(changes == before && !anchors[4].voicing.count);
+    save_displayed_chord();
     assert(anchors[4].root == held_chord.root && changes == before + 1);
     assert(tk_prog_view_pad(17) && tk_prog_view_learning(1));
     assert(tk_prog_view_pad(2) && audition.root == 2 && audition_pitch == 36);
@@ -1568,7 +1587,7 @@ static void pattern_page_keeps_the_draft_between_sounds(void)
     selected_track = 0;
 }
 
-static void progression_edits_are_kept_and_saved_chords_reopen_as_built(void)
+static void progression_browsing_discards_unsaved_edits(void)
 {
     clear_anchors();
     anchors[4] = (TkPatternChord){.step = 4, .root = 2, .voicing = {4, {0, 3, 7, 10}}};
@@ -1576,15 +1595,26 @@ static void progression_edits_are_kept_and_saved_chords_reopen_as_built(void)
     /* Dm7 reopens as MIN with a seventh: EXT goes on to the major seventh */
     assert(turn(3, 4));
     assert(anchors[4].voicing.intervals[3] == 10);
-    /* leaving the step keeps the edit */
+    unsigned before = changes;
+    /* Browsing away from a draft leaves the old chord intact. */
     assert(tk_prog_view_pad(5) && tk_prog_view_step() == 5);
+    assert(changes == before && anchors[4].voicing.intervals[3] == 10);
+    assert(tk_prog_view_pad(4) && turn(3, 4));
+    save_displayed_chord();
+    assert(tk_prog_view_pad(5) && changes == before + 1);
     assert(anchors[4].root == 2 &&
            !memcmp(anchors[4].voicing.intervals, (int8_t[]){0, 3, 7, 11}, 4));
-    /* an untouched step is not saved by leaving it */
-    assert(tk_prog_view_pad(6) && !anchors[5].voicing.count);
+    /* Neither the arrows nor PAGE may populate an empty step while browsing. */
+    assert(turn(1, 4) && key(KEY_RIGHT, 1) && key(KEY_RIGHT, 16));
+    assert(tk_prog_view_step() == 6 && !anchors[5].voicing.count);
+    assert(turn(1, 4) && tk_prog_view_pad(16) && tk_prog_view_step() == 16);
+    assert(!anchors[6].voicing.count && changes == before + 1);
+    assert(key(KEY_LEFT, 1) && key(KEY_LEFT, 16) && tk_prog_view_step() == 15);
     /* a voicing no builder shape gives stays a user chord: EXT leaves it alone */
     anchors[8] = (TkPatternChord){.step = 8, .root = 0, .voicing = {3, {0, 5, 10}}};
-    assert(tk_prog_view_pad(8) && turn(3, 4) && tk_prog_view_pad(9));
+    assert(tk_prog_view_pad(8) && turn(3, 4));
+    save_displayed_chord();
+    assert(tk_prog_view_pad(9));
     assert(!memcmp(anchors[8].voicing.intervals, (int8_t[]){0, 5, 10}, 3));
     /* NO closes without saving */
     assert(turn(1, 4) && key(12, 1) && key(12, 16) && !anchors[9].voicing.count);
@@ -1597,13 +1627,19 @@ static void progression_roots_walk_the_track_key(void)
     track_key = 1; /* C major */
     assert(key(48, 1) && key(48, 16) && tk_prog_view_step() == 0);
     /* the first chord starts on the tonic; ROOT walks the scale with each degree's quality */
-    assert(turn(1, 4) && tk_prog_view_pad(4));
+    assert(turn(1, 4));
+    save_displayed_chord();
+    assert(tk_prog_view_pad(4));
     assert(anchors[0].root == 2 && !memcmp(anchors[0].voicing.intervals, (int8_t[]){0, 3, 7}, 3));
     /* a new step starts from the chord in effect and goes on in the key */
-    assert(turn(1, 8) && tk_prog_view_pad(8));
+    assert(turn(1, 8));
+    save_displayed_chord();
+    assert(tk_prog_view_pad(8));
     assert(anchors[4].root == 5 && !memcmp(anchors[4].voicing.intervals, (int8_t[]){0, 4, 7}, 3));
     /* a saved chord is transposed by ROOT, not requalified */
-    assert(tk_prog_view_pad(4) && turn(1, 4) && tk_prog_view_pad(8));
+    assert(tk_prog_view_pad(4) && turn(1, 4));
+    save_displayed_chord();
+    assert(tk_prog_view_pad(8));
     assert(anchors[4].root == 6 && !memcmp(anchors[4].voicing.intervals, (int8_t[]){0, 4, 7}, 3));
     /* a chord has no octave: the editor shows its notes on one octave of keys, and ROOT
      * goes round them */
@@ -1612,12 +1648,20 @@ static void progression_roots_walk_the_track_key(void)
     draw_page();
     assert(!strcmp(chords_name, "F#") && chords_octave);
     assert(chords_keys == (1u << 6 | 1u << 10 | 1u << 1));
-    assert(turn(1, 24) && tk_prog_view_pad(8) && anchors[4].root == 0);
-    assert(tk_prog_view_pad(4) && turn(1, -4) && tk_prog_view_pad(8) && anchors[4].root == 11);
+    assert(turn(1, 24));
+    save_displayed_chord();
+    assert(tk_prog_view_pad(8) && anchors[4].root == 0);
+    assert(tk_prog_view_pad(4) && turn(1, -4));
+    save_displayed_chord();
+    assert(tk_prog_view_pad(8) && anchors[4].root == 11);
     /* in the key too: up from B is C, down from C is B */
-    assert(tk_prog_view_pad(12) && turn(1, 4) && tk_prog_view_pad(8));
+    assert(tk_prog_view_pad(12) && turn(1, 4));
+    save_displayed_chord();
+    assert(tk_prog_view_pad(8));
     assert(anchors[12].root == 0 && !memcmp(anchors[12].voicing.intervals, (int8_t[]){0, 4, 7}, 3));
-    assert(tk_prog_view_pad(13) && turn(1, -4) && tk_prog_view_pad(8));
+    assert(tk_prog_view_pad(13) && turn(1, -4));
+    save_displayed_chord();
+    assert(tk_prog_view_pad(8));
     assert(anchors[13].root == 11 &&
            !memcmp(anchors[13].voicing.intervals, (int8_t[]){0, 3, 6}, 3));
     track_key = 0;
@@ -1639,10 +1683,11 @@ static void progression_grid_recording_stamps_and_clears(void)
         /* An unarmed tap selects a saved chord, even on a second tap. */
         assert(tk_prog_view_pad(2) && tk_prog_view_pad(2) && tk_prog_view_step() == 2);
         assert(changes == before && anchors[2].voicing.count);
+        assert(tk_prog_view_led(28) == 0x41);
         press_transport(KEY_RECORD);
         draw_page();
-        assert(!strcmp(chords_status, "GRID") && !strcmp(chords_tap, "TAP") &&
-               !strcmp(chords_hint, "SET/CLR"));
+        assert(!chords_status[0] && !chords_tap[0] && !chords_hint[0]);
+        assert(tk_prog_view_led(28) == 0x11);
         assert(!tk_prog_view_learning(0) && !tk_prog_view_recording(0));
         assert(tk_prog_view_led(LED_RECORD) == 0x11);
         /* Dm on step 3 is the stamp, even over a later, inherited F. */
@@ -1671,7 +1716,11 @@ static void progression_grid_recording_stamps_and_clears(void)
         blocks += 500;
         tk_prog_view_poll();
         assert(tk_prog_view_pad(TK_PROG_PAD_UP | 5) && changes == before + 7);
+        /* A pending tap cannot delete a step after the RECORD light goes out. */
+        assert(tk_prog_view_pad(5));
         press_transport(KEY_RECORD);
+        assert(tk_prog_view_pad(TK_PROG_PAD_UP | 5) && changes == before + 7);
+        assert(tk_prog_view_led(31) == 0x41);
         assert(tk_prog_view_pad(2) && anchors[18].voicing.count && changes == before + 7);
         clear_anchors();
     }
@@ -1731,8 +1780,10 @@ static void progression_step_and_jump_record_one_complete_gesture(void)
     assert(changes == before && !tk_prog_view_step());
     assert(tk_prog_view_note(0, 64 | 128) && tk_prog_view_step() == 1);
     assert(changes == before + 1 && anchors[0].voicing.count == 3);
+    assert(tk_prog_view_led(26) == 0x11);
     press_transport(KEY_PLAY);
     assert(preview_step == 0 && playing_now == -1);
+    assert(tk_prog_view_led(26) == 0x71);
     press_transport(KEY_STOP);
     assert(tk_prog_view_learning(0) && preview_step == -1);
     /* The original RECORD was released before this second gesture. */
@@ -1755,7 +1806,7 @@ static void progression_step_and_jump_record_one_complete_gesture(void)
     assert(tk_prog_view_pad(12) && tk_prog_view_step() == 11 && anchors[6].voicing.count);
     assert(tk_prog_view_pad(12) && !tk_prog_view_step() && anchors[11].voicing.count);
     assert(tk_prog_view_pad(TK_PROG_PAD_UP | 17));
-    assert(tk_prog_view_pad(11) && anchors[11].voicing.count && tk_prog_view_led(37) == 0x21);
+    assert(tk_prog_view_pad(11) && anchors[11].voicing.count && tk_prog_view_led(37) == 0x11);
     assert(key(KEY_NO, 1) && key(KEY_NO, 16) && !anchors[11].voicing.count);
     assert(tk_prog_view_step() == 12 && tk_prog_view_led(37) == 0x01);
     press_transport(KEY_RECORD);
@@ -1792,6 +1843,7 @@ static void progression_records_played_chords_at_the_local_step(void)
     assert(tk_prog_view_pad(2) && tk_prog_view_step() == 18 && changes == before);
     capture_at(4);
     assert(tk_prog_view_recording(0) && tk_prog_view_learning(0));
+    assert(tk_prog_view_led(LED_RECORD) == 0x11);
     assert(!tk_prog_view_recording(1) && !tk_prog_view_note(1, 64) && changes == before);
     assert(tk_prog_view_note(0, 64) && tk_prog_view_note(0, 60) && tk_prog_view_note(0, 67));
     assert(tk_prog_view_step() == 4 && anchors[4].root == 0 && !anchors[3].voicing.count);
@@ -1818,16 +1870,16 @@ static void progression_records_played_chords_at_the_local_step(void)
     assert(tk_prog_view_pad(2) && tk_prog_view_step() == 2 && changes == before);
     press_transport(KEY_STOP);
     assert(stock_keys == stock && playing_now == -1 && preview_step == -1);
-    /* The moving white playhead passes over the red chord changes. */
+    /* The moving white playhead passes over the yellow chord changes. */
     playing_now = 16 << 8 | 7;
     assert(tk_prog_view_led(26 + 7) == 0x71 && tk_prog_view_led(26 + 6) == 0x01);
-    assert(tk_prog_view_led(26 + 2) == 0x01 && tk_prog_view_led(26 + 3) == 0x11);
+    assert(tk_prog_view_led(26 + 2) == 0x01 && tk_prog_view_led(26 + 3) == 0x41);
     playing_now = 16 << 8 | 2;
     assert(tk_prog_view_led(26 + 2) == 0x71 && tk_prog_view_led(26 + 7) == 0x01);
     playing_now = 16 << 8 | 3;
     assert(tk_prog_view_led(26 + 3) == 0x71 && tk_prog_view_led(26 + 2) == 0x01);
     playing_now = -1;
-    assert(tk_prog_view_led(26 + 3) == 0x11 && tk_prog_view_led(26 + 2) == 0x71);
+    assert(tk_prog_view_led(26 + 3) == 0x41 && tk_prog_view_led(26 + 2) == 0x71);
     playing_now = 16 << 8 | 7;
     blocks += 40;
     unsigned before_playhead = invalidations;
@@ -1935,18 +1987,24 @@ static void progression_keys_choose_chords_of_the_key(void)
     assert(tk_prog_view_note(0, 62 | 0x80) && audition.voicing.count == 3);
     assert(tk_prog_view_note(0, 62 | 0x80) && !audition.voicing.count);
     assert(key(10, 1) && key(10, 16));
+    assert(!anchors[0].voicing.count);
+    save_displayed_chord();
     assert(anchors[0].root == 2 && anchors[0].voicing.count == 3);
     assert(anchors[0].voicing.intervals[1] == 3 && anchors[0].voicing.intervals[2] == 7);
     /* the next key replaces it; a key outside the scale takes the next degree up */
     assert(key(45, 1) && key(45, 16));
     assert(tk_prog_view_note(0, 66) && tk_prog_view_note(0, 66 | 0x80));
     assert(key(10, 1) && key(10, 16));
+    assert(anchors[0].root == 2);
+    save_displayed_chord();
     assert(anchors[0].root == 7 && anchors[0].voicing.intervals[1] == 4);
     /* keys held together are the chord itself */
     assert(key(45, 1) && key(45, 16));
     assert(tk_prog_view_note(0, 60) && tk_prog_view_note(0, 65) && tk_prog_view_note(0, 67));
     assert(tk_prog_view_note(0, 60 | 0x80) && tk_prog_view_note(0, 65 | 0x80));
     assert(tk_prog_view_note(0, 67 | 0x80) && key(10, 1) && key(10, 16));
+    assert(anchors[0].root == 7);
+    save_displayed_chord();
     assert(anchors[0].root == 0 && anchors[0].voicing.count == 3);
     assert(anchors[0].voicing.intervals[1] == 5 && anchors[0].voicing.intervals[2] == 7);
     /* while recording, one key per change writes a diatonic progression */
@@ -1975,13 +2033,31 @@ static void progression_list_and_whole_edits(void)
     assert(key(15, 1) && key(15, 16) && tk_prog_view_step() == 24);
     assert(key(13, 1) && key(13, 16) && tk_prog_view_step() == 8);
     assert(key(42, 1) && key(42, 16));
+    /* Copy is read-only. No editing shortcut may write a pending draft outside REC. */
+    unsigned before = changes;
+    assert(turn(3, 4));
+    assert(key(43, 1) && key(43, 16) && last_edit == TK_PROG_COPY);
+    const uint8_t edits[][2] = {{KEY_RIGHT, 3}, {KEY_UP, 1}, {KEY_DOWN, 3}, {44, 1}};
+    for (unsigned i = 0; i < sizeof edits / sizeof edits[0]; ++i) {
+        assert(key(edits[i][0], edits[i][1]) && key(edits[i][0], 16));
+        assert(!strcmp(tk_prog_view_notice(), "RECORD FIRST") && last_edit == TK_PROG_COPY);
+        assert(changes == before && tk_prog_view_step() == 8 && anchors[8].voicing.count == 3);
+    }
+    assert(tk_prog_view_pad(0) && tk_prog_view_pad(8));
+    press_transport(KEY_RECORD);
+    assert(key(42, 1) && key(42, 16));
+    draw_page();
+    assert(!strcmp(chords_notes, "CHANGES"));
+    assert(key(42, 1) && key(42, 16));
     /* FUNC + RIGHT moves the chord under the cursor, and the cursor with it */
     assert(key(15, 3) && key(15, 16) && tk_prog_view_step() == 9);
     assert(anchors[9].root == 5 && !anchors[8].voicing.count &&
            !strcmp(tk_prog_view_notice(), "CHORD MOVED"));
     /* an empty step has nothing to move */
-    assert(tk_prog_view_pad(12) && key(13, 3) && key(13, 16) &&
-           !strcmp(tk_prog_view_notice(), "NO ROOM"));
+    press_transport(KEY_RECORD);
+    assert(tk_prog_view_pad(12));
+    press_transport(KEY_RECORD);
+    assert(key(13, 3) && key(13, 16) && !strcmp(tk_prog_view_notice(), "NO ROOM"));
     /* UP and DOWN transpose every chord. With FUNC they move all chords one step. */
     assert(key(11, 1) && key(11, 16) && last_edit == TK_PROG_TRANSPOSE && last_amount == 1);
     assert(key(14, 3) && key(14, 16) && last_edit == TK_PROG_ROTATE && last_amount == -1);
@@ -1989,11 +2065,12 @@ static void progression_list_and_whole_edits(void)
     assert(key(43, 1) && key(43, 16) && last_edit == TK_PROG_COPY);
     assert(key(44, 1) && key(44, 16) && last_edit == TK_PROG_PASTE);
     assert(!strcmp(tk_prog_view_notice(), "CHORDS PASTED"));
+    press_transport(KEY_RECORD);
     assert(key(12, 1) && key(12, 16));
     clear_anchors();
 }
 
-/* F and G have no action. H only advances when the MAP pads own the trigs. */
+/* F and G have no action. H is reserved for MAP. */
 static void check_unused_chords_controls(bool map_pads)
 {
     unsigned before = changes, step = tk_prog_view_step();
@@ -2077,7 +2154,7 @@ static void progression_audition_keeps_the_editor_in_place(void)
     assert(key(41, 3) && key(41, 16) && preview_step == 0);
     draw_page();
     assert(!strcmp(chords_notes, "S01/128") && !strcmp(chords_place, "A STOP"));
-    assert(tk_prog_view_led(26) == 0x71 && tk_prog_view_led(30) == 0x11);
+    assert(tk_prog_view_led(26) == 0x71 && tk_prog_view_led(30) == 0x41);
     preview_step = 127;
     tk_prog_view_animate();
     draw_page();
@@ -2418,6 +2495,8 @@ static void net_moves_preview_and_record_whole_chords(void)
     draw_page();
     assert(!strcmp(neighbours[0], "C#m+9") && !strcmp(neighbours[3], "HOME"));
     assert(tk_prog_view_pad(12) && key(10, 1) && key(10, 16));
+    assert(anchors[0].voicing.intervals[1] == 4);
+    save_displayed_chord();
     assert(anchors[0].voicing.count == 4 && anchors[0].voicing.intervals[3] == 14);
     assert(key(45, 1) && key(45, 16));
     draw_page();
@@ -2522,6 +2601,8 @@ static void pattern_keys_and_map_share_one_draft(void)
     assert(!strcmp(chords_notes, "Fmaj7*") && !strcmp(chords_place, "F A C E"));
     assert(changes == before && !anchors[12].voicing.count);
     assert(tk_prog_view_key(view, 0, TK_PATTERN_PAGE, true, 10, 1));
+    assert(changes == before);
+    save_displayed_chord();
     assert(changes == before + 1 && anchors[12].root == 5 && anchors[12].voicing.count == 4);
     assert(panel_open && !tk_prog_view_learning(0));
     /* Discarding a MAP move restores the saved voicing and the step cursor. */
@@ -2540,6 +2621,8 @@ static void pattern_keys_and_map_share_one_draft(void)
     tk_prog_view_draw(view, bitmap, NULL);
     assert(!strcmp(chords_mode, "MAP") && !strcmp(chords_notes, "Fmaj7"));
     assert(tk_prog_view_pad(12) && tk_prog_view_key(view, 0, TK_PATTERN_PAGE, true, 10, 1));
+    assert(changes == before + 1);
+    save_displayed_chord();
     assert(panel_open && !tk_prog_view_learning(0));
     assert(changes == before + 2 && anchors[12].voicing.intervals[1] == 3);
     track_key = 0;
@@ -2653,14 +2736,19 @@ static void net_edit_and_advance(void)
     pattern_length = 4;
     open_net();
     unsigned before = changes;
+    assert(key(48, 1) && key(48, 16) && !strcmp(tk_prog_view_notice(), "RECORD FIRST"));
+    assert(changes == before && tk_prog_view_step() == 0 && !anchors[0].voicing.count);
     for (unsigned i = 0; i < 4; ++i) {
         assert(tk_prog_view_step() == i);
         if (i)
             assert(tk_prog_view_pad((uint8_t)(15 - i)));
+        press_transport(KEY_RECORD);
         assert(key(48, 1) && key(48, 16));
         const TkPatternChord *saved = anchors + i;
         assert(saved->root == (i == 0 ? 0 : i == 1 ? 9 : 5));
         assert(saved->voicing.count == 3 && saved->voicing.intervals[1] == (i % 2 ? 3 : 4));
+        if (i != 3)
+            press_transport(KEY_RECORD);
     }
     assert(changes == before + 4 && tk_prog_view_step() == 3 &&
            !strcmp(tk_prog_view_notice(), "END OF PATTERN"));
@@ -2676,6 +2764,9 @@ static void net_edit_and_advance(void)
     tk_prog_view_poll();
     draw_page();
     assert(!chords_caption[3][0] && !strcmp(chords_place, "E G C"));
+    press_transport(KEY_RECORD);
+    draw_page();
+    assert(!chords_status[0] && !chords_tap[0] && !chords_hint[0]);
     refuse_write = true;
     assert(key(48, 1) && key(48, 16) && !strcmp(tk_prog_view_notice(), "CHORDS FULL"));
     assert(!tk_prog_view_step() && !anchors[0].voicing.count);
@@ -2949,7 +3040,7 @@ int main(void)
     build_controls_follow_the_trig_view();
     memory_captions_and_edits();
     progression_controls_use_the_pattern_grid();
-    progression_edits_are_kept_and_saved_chords_reopen_as_built();
+    progression_browsing_discards_unsaved_edits();
     progression_roots_walk_the_track_key();
     progression_grid_recording_stamps_and_clears();
     progression_grid_moves_do_not_write_the_stamp();

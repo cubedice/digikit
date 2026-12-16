@@ -700,18 +700,35 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await move(14, [60, 64, 67], true); // Down a fifth.
       await move(15, [62, 66, 69], true); // Up a whole tone, preserving major quality.
       await move(16, [60, 64, 67], true);
-      await tap('NO'); // Discard the manual audition and return to step selection.
+      // Without REC, NEXT cannot advance or save. YES returns to the
+      // timeline and leaving the draft must not place a change either.
+      await tap('PUSH H');
+      await tap('YES');
+      await light(1, 0x71);
+      await tap('RIGHT');
+      await light(2, 0x71);
+      await light(1, 0x01);
+      await tap('LEFT');
+      await light(1, 0x71);
       await tap('NO'); // Close the shared editor before opening it through PTN.
       await open(); // Write the same chords from the pattern-level shortcut.
       await light(1, 0x71);
       await turn(5, 4);
       await tap('PUSH E'); // KEYS → MAP.
       const initialMap = await snapshot('chords-map');
-      // NEXT saves one step, including the initial unedited C. Advance three
-      // more steps to leave a beat between changes. Each inherits the last
-      // saved chord, so 15 → 14 → 13 gives Am → F → Fm.
+      // Borrow the grid for one write, then return to playing MAP.
+      const saveNext = async () => {
+        await tap('RECORD');
+        try {
+          await tap('PUSH H');
+        } finally {
+          await tap('RECORD');
+        }
+      };
+      // NEXT advances one step. Advance three more to leave a beat between
+      // changes. Each inherits the saved chord, so 15 → 14 → 13 gives Am → F → Fm.
       const nextBeat = async () => {
-        await tap('PUSH H');
+        await saveNext();
         for (let step = 0; step < 3; ++step) await tap('RIGHT');
       };
       await nextBeat();
@@ -768,7 +785,7 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await fold(14, [65, 69, 72], 'map-f');
       await nextBeat();
       await fold(13, [65, 68, 72], 'map-fm');
-      await tap('PUSH H');
+      await saveNext();
       // Preview the saved progression with no trigs or transport.
       const sequence = [[60, 64, 67], [69, 72, 76], [65, 69, 72], [65, 68, 72]];
       const playhead = (first: number) =>
@@ -836,18 +853,21 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       expect(length).toBeGreaterThanOrEqual(16);
       await tap('TRIG 16');
       await tap('PUSH E');
-      await tap('PUSH H');
+      await saveNext();
       await tap('PUSH E');
       await snapshot('map-after-next');
       if (length > 16) {
         await light(1, 0x71); // Step 17 on page 2.
         await tap('LEFT');
       }
-      await light(16, 0x11);
+      await light(16, 0x41); // Saved steps are yellow outside record mode.
+      await hold('FUNC', 'NO'); // An unarmed erase cannot remove Fm.
       await tap('LEFT');
-      await light(16, 0x11);
+      await light(15, 0x71);
+      await light(16, 0x41);
       await tap('RECORD');
       try {
+        await light(16, 0x11); // The same stored step turns red on arming.
         await tap('TRIG 16'); // GRID RECORDING clears only the temporary change.
         await light(16, 0x01);
         await tap('TRIG 14'); // Stamp the current Fm, leaving the original at 13.
@@ -863,12 +883,12 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       }
       await light(14, 0x71); // The empty selection turns white after leaving GRID.
       await tap('TRIG 13');
-      await light(13, 0x11);
-      await tap('RIGHT'); // The saved change stays red with the cursor on or off it.
+      await light(13, 0x41);
+      await tap('RIGHT'); // The saved change stays yellow with the cursor on or off it.
       await light(14, 0x71);
-      await light(13, 0x11);
+      await light(13, 0x41);
       await tap('LEFT');
-      await light(13, 0x11);
+      await light(13, 0x41);
       await light(14, 0x01);
       // Leave the cursor on Fm with MAP set to step selection. There are
       // no trigs, held keys or auditions to drive the camera.
@@ -898,7 +918,7 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       expect(local, 'the selected track plays C then Am').toEqual(
         [...sequence[0]!, ...sequence[1]!].sort((a, b) => a - b),
       );
-      await light(13, 0x11);
+      await light(13, 0x41);
       await pollEmulated(session, pixels, (frame) => chordRow(frame) === editor, {
         emulatedMs: 1000,
         message: 'STOP restores the original Fm editor and step',
@@ -960,7 +980,7 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       await turn(8, 8); // Restore PROG.
       await open();
       await tap('TRIG 1');
-      for (const pad of [1, 5, 9, 13]) await light(pad, 0x11);
+      for (const pad of [1, 5, 9, 13]) await light(pad, 0x41);
       await tap('NO');
       // Set OCT on the track's KEYS page so the native note defaults do
       // not change the register of the four MIDI chords.

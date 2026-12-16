@@ -43,6 +43,12 @@ typedef struct {
     } preview;
 } TkProgPage;
 
+/* The same local recording modes enable writes and light stored steps red. */
+static inline bool tk_prog_armed(const TkProgPage *page)
+{
+    return page->grid_recording || page->step_record || page->recording;
+}
+
 /* Keep the pad layout under the fingers when punching into a running loop. */
 static inline bool tk_prog_preview(const TkProgPage *page)
 {

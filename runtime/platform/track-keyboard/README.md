@@ -512,8 +512,10 @@ you to the page you came from.
 
 **PLAY** loops the saved chords on the selected track alone. If the
 pattern is already playing, press **STOP** first.
-Recording in CHORDS writes changes to the shared progression and leaves
-the track trigs untouched. Leave CHORDS to play the full pattern.
+Only GRID, STEP and LIVE recording can change the shared progression.
+With RECORD off you can try out chords without changing any saved steps.
+Recording in CHORDS leaves track trigs untouched. Leave CHORDS to play
+the full pattern.
 
 CHORDS stores up to 16 changes within the first 128 steps. Each chord
 applies from its saved step up to the next change or the end of the
@@ -543,9 +545,10 @@ Both layouts edit the same pattern chord. To enter a longer ordered
 set for just one track, use [LEARN NOTES](#learn-notes-for-one-track-or-trig).
 
 1. In step selection, tap a TRIG to select a step. PAGE cycles through
-   pages of 16 steps. LEFT and RIGHT move one step at a time. Red pads mark
-   saved changes, including the selected one. The selected empty step
-   lights white. During playback, white follows the playhead. The page LEDs
+   pages of 16 steps. LEFT and RIGHT move one step at a time. Saved
+   steps light **yellow** with recording off and **red** when armed.
+   An empty selection lights white with recording off. During playback,
+   white follows the playhead. The page LEDs
    work as in GRID RECORDING, marking the page shown and the pattern's
    other pages. The playing page blinks.
    While stopped in KEYS, tapping a step also previews its chord.
@@ -567,11 +570,11 @@ set for just one track, use [LEARN NOTES](#learn-notes-for-one-track-or-trig).
    from major. The displayed EXT and INV apply. You hear the generated
    chord on the first key. Add another key to hear the exact notes you
    played. While stopped, releasing the last key ends the preview early.
-4. Press **A** to audition the chord. **YES** saves it. During chord
-   entry, YES also returns to step selection. **NO** discards the draft
-   and returns to step selection. Press NO from step selection to leave.
-   Moving to another step saves an edited chord. **FUNC + NO** removes
-   the selected step's change.
+4. Press **A** to audition the chord. With recording off, **YES** returns
+   from chord entry to step selection with the draft in hand. **NO**
+   discards it. Selecting another step also discards the draft. To keep
+   the chord, tap **RECORD** and press **YES** before moving on.
+   Press NO from step selection to leave.
 
 The KEYS display mirrors TRIG 1–8 above 9–16. The root is inverted.
 Underlines mark the chord tones and current type. Tapping a type pad
@@ -585,13 +588,16 @@ to bring in the held or last played voicing.
 
 #### Set or clear changes on the grid
 
-Bring up the chord you want to place and tap **RECORD**. While **GRID**
-is visible, the TRIG pads select steps even if you were playing KEYS or
-MAP. Tap a step with no saved change to stamp the displayed chord there.
-Tap a red step to clear just that change. Hold it to select its chord
-without clearing it. The pad turns red when set and goes dim when cleared. The underline on the screen marks
-the cursor. PAGE changes the bank of steps and keeps the chord in hand.
-Press **RECORD** again to restore the pads to their previous use.
+Bring up the chord you want to place and tap **RECORD**. The RECORD
+light comes on and the TRIG pads select steps, even if you were playing
+KEYS or MAP. Tap an empty step to place the displayed chord there.
+Tap a red step to clear it, or hold it to select its chord without
+clearing it. **YES** writes the displayed chord at the cursor, replacing
+any change there. **FUNC + NO** clears the selected change.
+
+The underline marks the cursor. PAGE changes the bank of steps and
+keeps the chord in hand. Press **RECORD** again to restore the pads
+to their previous use.
 
 For example, if C starts on step 1 and G starts on step 9, clearing step 9
 lets C continue. To put F there instead, bring up F and tap step 9 in GRID.
@@ -653,8 +659,8 @@ In **MAP**, each move records the whole chord.
    RECORD held and tap STOP a second time. CHORDS remembers the last
    selection when you leave STEP recording.
 2. Tap a TRIG or use LEFT and RIGHT to select the starting step. The
-   empty cursor double-blinks with RECORD. A saved chord under the cursor
-   lights green. The other saved chords stay red.
+   empty cursor double-blinks with RECORD. All saved steps stay red,
+   including the selected step.
 3. Hold **KEYBOARD** to play the pads. In **KEYS**, releasing the last
    note saves the chord and advances the cursor. In **MAP**, each move
    saves a chord. Release KEYBOARD to select steps again. A routed MIDI
@@ -671,6 +677,9 @@ chord until the next change. Recording here leaves the track's LEN and
 trigs untouched.
 
 #### Edit the whole progression
+
+You can list and copy saved changes with recording off. Copy excludes
+any unsaved draft. Arm GRID before moving, transposing or pasting changes.
 
 - Press **B** to list every change with its step and chord name. In the
   list, LEFT and RIGHT step from change to change.
@@ -792,9 +801,9 @@ twelve note names and highlights the chord tones. While editing with the
 MAP pads, the editor keeps the map on the left and the four destinations
 on the right, even while you hold **FUNC**.
 
-Try this on a fresh 16-step pattern with C major at step 1.
-Press **YES** after each chord to save it and return to step
-selection. Tap the next step's TRIG, then press **E** to play MAP again.
+Try this on a fresh 16-step pattern. Start with C major on screen and
+the MAP pads active. For each row, play the chord, tap **RECORD**, tap
+the indicated empty step, then tap **RECORD** again to return to MAP.
 
 | Step | Play | Hear |
 | --- | --- | --- |
@@ -803,13 +812,12 @@ selection. Tap the next step's TRIG, then press **E** to play MAP again.
 | 9 | TRIG 14 | F |
 | 13 | TRIG 13 | Fm |
 
-For consecutive steps outside recording, press **H (NEXT)** while the MAP
-pads are active. H saves even an unchanged chord. It advances one step,
-loads the chord in effect there and makes it home. It stops at the end of
-the pattern. If all 16 changes are in use and the write fails, the cursor and
-draft stay put. **YES** saves without advancing. Moving the cursor with
-the arrows also saves an edit. YES and NO return to step selection.
-NO discards the current draft.
+For consecutive steps in MAP, arm GRID and press **H (NEXT)** to save
+the displayed chord and advance one step. H saves even an unchanged
+chord. It loads the chord in effect at the new step and makes it home.
+It stops at the end of the pattern. If all 16 changes are in use and
+the write fails, the cursor and draft stay put. **YES** saves without
+advancing in GRID.
 
 | TRIG | Tap from C | Hold FUNC and tap from C |
 | --- | --- | --- |

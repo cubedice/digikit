@@ -609,15 +609,20 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
           { emulatedMs: 2000, message: open ? 'PUSH H opens PatternChords' : 'NO closes PatternChords' },
         );
       };
+      const saveChord = async () => {
+        await tap('RECORD');
+        await tap('YES');
+        await tap('RECORD');
+      };
       await turn(8, 8); // BUILD → USER → PROG on the KEYS page.
       await chordsPage(true);
       await tap('TRIG ' + (changedStep + 1));
-      await tap('YES'); // A chord change can share a step with a recorded note.
+      await saveChord(); // A chord change can share a step with a recorded note.
       await tap('TRIG ' + (openingAnchor + 1));
-      await tap('YES'); // C major after the recorded phrase.
+      await saveChord(); // C major after the recorded phrase.
       await tap('TRIG ' + (lastAnchor + 1));
       await turn(1, 16); // A new chord walks the track's key: C, D, E, F, G.
-      await tap('YES'); // G major, the fifth degree of C major.
+      await saveChord(); // G major, the fifth degree of C major.
       // A chord change is independent of the native track. The former
       // F/G/H controls cannot recall, arm or generate trigs.
       for (const knob of ['F', 'G', 'H']) await tap('PUSH ' + knob);
@@ -626,7 +631,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       expect(await nativeNote(changedStep)).toEqual(preserved);
 
       await turn(1, 8); // A saved chord is transposed: G → A major. Leave the native trig as it was.
-      await tap('YES');
+      await saveChord();
       await chordsPage(false);
       expect(await nativeNote(lastAnchor)).toBeNull();
       const enterTrigs = async (...steps: number[]) => {
@@ -724,7 +729,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       const shownPages = Buffer.from(stockPages);
       shownPages[0] = 0x21;
       const savedPads = Buffer.alloc(16, 0x01);
-      for (const step of [changedStep, openingAnchor, lastAnchor]) savedPads[step] = 0x11;
+      for (const step of [changedStep, openingAnchor, lastAnchor]) savedPads[step] = 0x41;
       await pollEmulated(session, allLeds, (leds) => leds.subarray(41, 49).equals(shownPages), {
         emulatedMs: 3000,
         message: 'CHORDS lights the page shown and the other pages of the pattern',
@@ -746,7 +751,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
           (leds) => {
             const pads = leds.subarray(25, 41);
             const at = pads.indexOf(0x71);
-            // Only the moving playhead is white. Other changes stay red and empty steps stay dim.
+            // Only the moving playhead is white. Other changes stay yellow and empty steps stay dim.
             if (at >= 0 && pads.every((color, i) => i === at || color === savedPads[i])) steps.add(at);
             page.add(leds[41]!);
             const on = pitches(wire, true);
@@ -765,7 +770,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         session,
         allLeds,
         (leds) => leds.subarray(25, 41).equals(stoppedPads) && leds.subarray(41, 49).equals(shownPages),
-        { emulatedMs: 3000, message: 'STOP restores the empty white cursor, red changes and steady pages' },
+        { emulatedMs: 3000, message: 'STOP restores the empty white cursor, yellow changes and steady pages' },
       );
       await tap('KEYBOARD'); // KEYS: TRIG 1–12 are note keys, TRIG 13–16 chord types.
       await buildLeds('CHORDS', 2); // The same lights as the chord builder; MAJ for the C major in hand.
@@ -776,7 +781,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       await tap('TRIG 1'); // C minor.
       await buildLeds('CHORDS with MIN latched', 1);
       // Clearing MIN with no root held previews C major, then leaving
-      // note entry releases the chord and keeps the draft for YES.
+      // note entry releases the chord and keeps the draft for GRID.
       await expectChord(
         async (down) => {
           await tap(down ? 'TRIG 14' : 'KEYBOARD');
@@ -785,18 +790,27 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         [60, 64, 67],
         'the KEYS draft after clearing MIN',
       );
-      await tap('YES');
-      // GRID stamps the chord in hand onto an empty step and clears exact changes.
-      // The selected pad shows the result before the cursor moves.
       const changeLamp = (step: number, color: number) =>
         pollEmulated(session, allLeds, (leds) => leds[25 + step] === color, {
           emulatedMs: 1200, message: 'chord indicator on step ' + (step + 1),
         });
-      await changeLamp(0, 0x11);
-      await changeLamp(changedStep, 0x11);
-      await changeLamp(7, 0x01);
+      // Unarmed YES and moving away from an edited draft must both leave step 1 empty.
+      await tap('YES');
+      await turn(1, 4);
+      await tap('TRIG 8');
+      await changeLamp(7, 0x71);
+      await changeLamp(0, 0x01);
+      await changeLamp(changedStep, 0x41);
+      await tap('TRIG 1');
+      await changeLamp(0, 0x71);
+      // GRID stamps the chord in hand onto an empty step and clears exact changes.
+      // The selected pad shows the result before the cursor moves.
       const beforeStamp = await nativeNote(7);
       await tap('RECORD');
+      await changeLamp(changedStep, 0x11);
+      await tap('YES');
+      await changeLamp(0, 0x11);
+      await changeLamp(7, 0x01);
       await tap('TRIG 8');
       await changeLamp(7, 0x11);
       await tap('TRIG ' + (changedStep + 1));
@@ -810,11 +824,11 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       await tap('TRIG 1');
       await changeLamp(changedStep, 0x01);
       await changeLamp(7, 0x01);
-      await changeLamp(openingAnchor, 0x11);
+      await changeLamp(openingAnchor, 0x41);
       await tap('KEYBOARD');
       await buildLeds('CHORDS before leaving note entry', 2);
       await tap('NO'); // Finish note entry and return to step selection on the same page.
-      await changeLamp(0, 0x11);
+      await changeLamp(0, 0x41);
       await chordsPage(false);
       expect(await nativeNote(changedStep), 'erasing a chord preserves note and LEN').toEqual(preserved);
       await enterTrigs(0);
@@ -849,9 +863,9 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       await turn(5, 12); // OCT: NOTE → octave 3, from C3 (36).
       await chordsPage(true);
       await tap('TRIG 5');
-      await tap('YES'); // Recreate a saved C on the cleared step before transposing it.
+      await saveChord(); // Recreate a saved C on the cleared step before transposing it.
       await turn(1, 8); // C → D, up to the next chord on step 11.
-      await tap('YES');
+      await saveChord();
       await chordsPage(false);
       const playTo = async (last: number, message: string) => {
         const wire: number[] = [];
@@ -957,7 +971,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         await tap('STOP');
       }
       await tap('TRIG 1');
-      await pollEmulated(session, allLeds, (leds) => leds.subarray(27, 29).includes(0x11), {
+      await pollEmulated(session, allLeds, (leds) => leds.subarray(27, 29).includes(0x41), {
         emulatedMs: 1500,
         message: 'REC + PLAY writes a KEYS chord at the local playback step',
       });
@@ -1001,10 +1015,12 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         await tap('TRIG 8');
       });
       await stepKeyboard(false);
-      // Read the steady lights after leaving STEP. Jump wrote 8 and moved to 13.
-      await tap('RECORD');
+      // The saved chords change from red to yellow on leaving STEP.
       await changeLamp(6, 0x11);
       await changeLamp(7, 0x11);
+      await tap('RECORD');
+      await changeLamp(6, 0x41);
+      await changeLamp(7, 0x41);
       await changeLamp(12, 0x71);
 
       // Re-enter the remembered Jump mode on 13, then switch back to Standard.
@@ -1014,7 +1030,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       await tap('TRIG 8');
       await tap('NO');
       await tap('RECORD');
-      await changeLamp(6, 0x11);
+      await changeLamp(6, 0x41);
       await changeLamp(7, 0x01);
       await changeLamp(8, 0x71);
       expect(await session.client.memPeek(position + 20), 'STEP and JUMP leave the pattern stopped').toBe(0);

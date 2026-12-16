@@ -44,13 +44,14 @@ int tk_prog_led(const TkProgPage *page, uint32_t logical)
         return shown == bank ? 0x21 : shown < tk_prog_view_pages() ? 0x0a : 0x02;
     }
     uint8_t index = (uint8_t)(logical - LED_TRIG);
+    int stored = tk_prog_armed(page) ? 0x11 : 0x41; /* red while armed, yellow otherwise */
     if (tk_prog_preview(page)) {
         uint8_t step = 16u * bank + index;
         if (step == playhead)
             return 0x71;
         for (unsigned i = 0; i < page->preview.count; ++i)
             if (step == page->preview.marks[i])
-                return 0x11;
+                return stored;
         return 0x01;
     }
     if (tk_prog_input(page)) {
@@ -84,17 +85,15 @@ int tk_prog_led(const TkProgPage *page, uint32_t logical)
         return scale ? 0x41 : 0x01;
     }
     uint8_t step = (uint8_t)(16u * bank + index);
-    /* Show the result on the pad just tapped. The OLED underline is the
-     * edit cursor in GRID. Only the moving playhead overrides a saved red trig. */
+    /* Only the moving playhead overrides a stored step. */
     if (step == playhead)
         return 0x71;
     uint8_t root;
     TkChordMemory voicing;
-    bool saved = tk_trig_progression_read(step, true, &root, &voicing);
+    if (tk_trig_progression_read(step, true, &root, &voicing))
+        return stored;
     if (page->step_record && step == page->step)
-        return saved ? 0x21 : tk_prog_step_blink() ? 0x1a : 0x01;
-    if (saved)
-        return 0x11;
+        return tk_prog_step_blink() ? 0x1a : 0x01;
     return !page->grid_recording && playhead < 0 && step == page->step ? 0x71 : 0x01;
 }
 
@@ -325,18 +324,6 @@ static void draw_mode(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
     if (page->step_record) {
         dk_fw_text_draw_box(bitmap, font, 60, 7, 1, 0, 0, "%d", page->jump_length);
         dk_fw_text_draw_box(bitmap, font, 60, 0, 1, 0, 0, "LEN");
-    } else if (page->grid_recording) {
-        if (map) {
-            dk_fw_text_draw_box(bitmap, font, 60, 5, 1, 0, 0, "GRID");
-            dk_fw_draw_fill_rect(bitmap, 49, 3, 71, 11, -1);
-            dk_fw_text_draw_box(bitmap, font, 99, 8, 1, 0, 0, "TAP");
-            dk_fw_text_draw_box(bitmap, font, 99, 1, 1, 0, 0, "SET/CLEAR");
-        } else {
-            dk_fw_text_draw_box(bitmap, font, 54, 9, 1, 0, 0, "GRID");
-            dk_fw_draw_fill_rect(bitmap, 44, 8, 64, 14, -1);
-            dk_fw_text_draw_box(bitmap, font, 74, 9, 1, 0, 0, "TAP");
-            dk_fw_text_draw_box(bitmap, font, 63, 1, 1, 0, 0, "SET/CLR");
-        }
     }
 }
 
@@ -422,10 +409,8 @@ void tk_prog_draw(const TkProgPage *page, uint8_t *bitmap, uint8_t *font)
     }
     if (page->list && !preview) {
         const char *hint = "FUNC+A PLAY";
-        if (page->recording)
+        if (page->recording || page->grid_recording)
             hint = "CHANGES";
-        else if (page->grid_recording)
-            hint = "GRID SET/CLEAR";
         if (page->step_record)
             dk_fw_text_draw_box(bitmap, font, 25, 46, 0, 0, 0, "%s F LEN %d",
                                 page->step_record == PROG_JUMP ? "JUMP" : "STEP",
