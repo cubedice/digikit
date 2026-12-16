@@ -332,11 +332,37 @@ int main(void)
     tk_midi_poll();
     assert(count == canceled);
 
+    /* Entering the editor cannot steal a release from the regular keyboard. */
+    count = 0;
+    assert(feed(2, 0x92, 62, 88));
+    tk_midi_poll();
+    expect_event(0, 'P', 0, TK_USB, 2, 62, 88);
+    editing = 1;
+    tk_midi_poll();
+    assert(feed(2, 0x82, 62, 0));
+    tk_midi_poll();
+    expect_event(1, 'R', 0, TK_USB, 2, 62, 0);
+    assert(count == 2);
+    canceled = count;
+
     /* Editor input uses literal notes, outside native recording and audition.
      * A queued press still belongs to the editor if it closes first. */
-    editing = 1;
     mode = TK_CAPTURE_LIVE;
     tk_midi_poll();
+    /* A live CHORDS take needs both edges from USB and DIN. The next note
+     * after the last release must start a fresh voicing. */
+    assert(feed(2, 0x92, 39, 91));
+    assert(feed(8, 0x92, 43, 95));
+    tk_midi_poll();
+    assert(feed(2, 0x82, 39, 42));
+    assert(feed(8, 0x92, 43, 0));
+    tk_midi_poll();
+    expect_event(canceled, 'E', 0, 0, 0, 39, 91);
+    expect_event(canceled + 1, 'E', 0, 0, 0, 43, 95);
+    expect_event(canceled + 2, 'E', 0, 0, 0, 39, 0);
+    expect_event(canceled + 3, 'E', 0, 0, 0, 43, 0);
+    assert(count == canceled + 4);
+    canceled = count;
     assert(feed(2, 0x92, 37, 96));
     tk_midi_poll();
     expect_event(canceled, 'E', 0, 0, 0, 37, 96);
