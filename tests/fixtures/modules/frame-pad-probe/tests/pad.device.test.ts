@@ -19,7 +19,7 @@ import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 
 // Finding 388: the pad halfword before core/dsp-link's frame tail (frame entry 0x401, ring byte 0x802) is free. The probe writes a
 // value there on every block (a constant, then another value every block) while the pattern plays trigs on stock tracks, and the
