@@ -469,6 +469,15 @@ bool tk_fixed_chord_recipe(const TkParams *params, uint8_t root, TkRecipe *out)
     return out->count != 0;
 }
 
+/* A Split row gives its key the chord, whatever CHRD the track has. */
+TkRecipe tk_row_chord(const TkState *s, const TkKey *key)
+{
+    if (!row_key(key) || !key->memory.count)
+        return (TkRecipe){0};
+    return tk_memory_chord(&key->memory, key->pitch,
+                           s->params.arp ? TK_BUILD_NOTES : build_direct_limit(s, true));
+}
+
 static uint8_t chord(const TkState *s, TkKey root, bool direct, TkPitch *notes)
 {
     uint8_t n = 0;

@@ -2913,4 +2913,5 @@ int main(void)
     test_live_performance();
     test_split_tracks();
     test_pattern_split();
+    test_split_row_leads_links();
 }

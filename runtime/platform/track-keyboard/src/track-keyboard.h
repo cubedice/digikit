@@ -283,6 +283,8 @@ uint16_t tk_build_scale(uint8_t key);
 uint8_t tk_build_limit(const TkState *state);
 uint8_t tk_pattern_pitches(const TkState *s, TkPitch notes[TK_NOTES]);
 TkRecipe tk_held_build(const TkState *state, uint8_t root);
+/* The sounding chord of a Split row's key, empty for any other key. */
+TkRecipe tk_row_chord(const TkState *state, const TkKey *key);
 
 /* The pitch classes of a chord's notes, bit 0 for its root. */
 static inline uint16_t tk_recipe_classes(const TkRecipe *chord)
