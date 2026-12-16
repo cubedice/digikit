@@ -100,14 +100,18 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
           .filter(([, v]) => v <= b.final_pc)
           .sort((a, b) => b[1] - a[1])[0],
     ).toBe('breakpoint');
-    const words = [...b.reads[0]!];
+    const statusWords = b.reads[0]!.map((word) => {
+      if (word === null) throw new Error('Unreadable RELAY tape status word');
+      return word;
+    });
+    const words = [...statusWords];
     const tag = (words[3]! >>> 24) | ((words[13]! >>> 16) & 0xff00);
     words[3] = words[3]! & 0xffffff;
     words[13] = words[13]! & 0xffffff;
     const hash = words.slice(1).reduce((acc, word) => (Math.imul(acc, 31) + word) >>> 0, 0);
     expect(tag).toBe((hash ^ (hash >>> 16)) & 65535);
     expect(words[13] & 255).toBe(0);
-    return { status: b.reads[0]!, audio: b.reads[1]!.map((w) => w2f(w ?? 0)) };
+    return { status: statusWords, audio: b.reads[1]!.map((w) => w2f(w ?? 0)) };
   }
   const controls = (speed: number, head: number, feedback = 50, mix = 100) =>
     block(11, (100 << 5) | (feedback << 12) | (mix << 19), speed, head);
@@ -170,7 +174,7 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     b = await block(4);
     expect(b.status[10]! & 1).toBe(1);
     b = await controls(0, 65536);
-    const parked = b.status[6];
+    const parked = b.status[6]!;
     b = await block();
     expect(b.status[6]).toBe(parked);
     expect(b.audio.every((x) => x === 0)).toBe(true);

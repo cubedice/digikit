@@ -1,30 +1,32 @@
-// Test names and locations (docs/TESTING.md "Test names and locations"). Three rules, each counted against
-// tools/nx/test-names.baseline.json; the check fails on ANY difference (a rise, a new entry, or a fall that the author did not
-// commit as a smaller baseline). `node tools/nx/test-names.mjs --write` rewrites the baseline; `--report` lists the violations.
+// Test names and locations (docs/TESTING.md "Test names and locations"). Three rules; the check fails on ANY violation
+// (no baseline). `node tools/nx/test-names.mjs --report` lists them.
 //
-//   suffix     a test file `<behaviour>.<level>.test.<ext>` whose level is outside LEVELS (none, integration, wasm, hostc, rig,
+//   suffix     a test file `<behaviour>.<level>.test.<ext>` whose level is outside LEVELS (none, contract, integration, wasm, hostc, rig,
 //              device, manual.device, and page: a unit test on a DOM).
-//   device-id  a test file name that holds a device id or name word (the registry in devices/*.toml, the same patterns as
-//              device-literals.mjs).
+//   device-id  a test file name that holds a device id or name word (the registry in devices/*.toml).
 //   owner      a test project under `runtime/core/tests/`, `services/<x>/tests/` or `runtime/platform/<x>/tests/` whose
-//              `implicitDependencies` name a service or platform module (`core/services/<y>`, `runtime/platform/<y>`: a project
-//              there by its project.json or, inferred by tools/nx/modules.mjs, by the `[module] id` of its module.toml) other than
+//              `implicitDependencies` name a service or platform module (`core/services/<y>`, `runtime/platform/<y>`) other than
 //              the one the tree belongs to, and not the tree's own project (`runtime/core` for the core tree): such a test's
 //              change trigger is another owner's code, so it belongs in that owner's tests/.
 // Only tracked files are read (`git ls-files`).
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadDevices } from '../../packages/devices/src/node.ts';
-import { literalPatterns } from './device-literals.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const BASELINE = join(root, 'tools/nx/test-names.baseline.json');
 
 /** The levels a test file name may end in (before `.test.<ext>`); a name with no level suffix is a unit test. */
-export const LEVELS = new Set(['integration', 'wasm', 'hostc', 'rig', 'device', 'manual.device', 'page']);
+export const LEVELS = new Set(['contract', 'integration', 'wasm', 'hostc', 'rig', 'device', 'manual.device', 'page']);
 const TEST_FILE = /\.test\.(?:ts|tsx|mjs)$/;
+
+/** A device in a file name: an id of three or more characters (`st` is an ordinary word) or the first word of a name, bounded by non-alphanumerics. */
+export function deviceNameRe(registry) {
+  const ids = registry.devices.map((d) => d.id).filter((id) => id.length >= 3);
+  const words = registry.devices.map((d) => d.name.split(/\s+/)[0].toLowerCase());
+  return new RegExp(`(?<![a-z0-9])(?:${[...new Set([...ids, ...words])].join('|')})(?![a-z0-9])`, 'i');
+}
 
 /** The owner a test project dir sits in: `{ tree, own }` (the owner's project name and the name of its own whole project), or undefined. */
 export function treeOf(dir) {
@@ -45,11 +47,12 @@ const ownerOf = (dep, dirs) => {
 };
 
 /** The foreign owners a test project names, or [] when the tree owns it. */
-export function foreignOwners(dir, project, dirs) {
+export function foreignOwners(dir, project, dirs, moduleIds = new Map()) {
   const t = treeOf(dir);
   if (!t) return [];
   const deps = project.implicitDependencies ?? [];
-  if (t.own && deps.includes(t.own)) return []; // the owner's whole project: its own test
+  const own = t.own ?? moduleIds.get(t.tree);
+  if (own && deps.includes(own)) return [];
   const named = [...new Set(deps.map((d) => ownerOf(d, dirs)).filter(Boolean))];
   if (named.length === 0 || named.includes(t.tree)) return [];
   return named;
@@ -69,14 +72,16 @@ const moduleIdOf = (text) => /^\[module\][ \t]*$[\s\S]*?^id\s*=\s*"([^"]+)"/m.ex
 
 /** The violations of the three rules over the tracked `files`; `readJson` reads a project.json, `readText` (optional) a module.toml. Each rule
  * maps path to a count. */
-export function scan(files, readJson, devicePathRe, readText = undefined) {
+export function scan(files, readJson, devicePathRe, readText) {
   const dirs = new Map(); // project name to its dir
-  // a platform module without a project.json (core/track-keyboard) is a project by its manifest; a project.json name wins
+  // A platform module can own its tests through its inferred name (e.g. core/track-keyboard).
+  // Only explicit project names identify foreign owners, as some dependencies are shared firmware inputs.
+  const moduleIds = new Map();
   if (readText)
     for (const f of files)
       if (basename(f) === 'module.toml') {
         const id = moduleIdOf(readText(f));
-        if (id) dirs.set(id, dirname(f));
+        if (id) moduleIds.set(dirname(f), id);
       }
   for (const f of files)
     if (basename(f) === 'project.json') {
@@ -93,24 +98,13 @@ export function scan(files, readJson, devicePathRe, readText = undefined) {
     if (basename(f) === 'project.json') {
       const dir = dirname(f);
       const j = readJson(f);
-      if (j && foreignOwners(dir, j, dirs).length > 0) out.owner[dir] = 1;
+      if (j && foreignOwners(dir, j, dirs, moduleIds).length > 0) out.owner[dir] = 1;
     }
   }
   return out;
 }
 
-export function compare(found, baseline) {
-  const diffs = [];
-  for (const rule of Object.keys(found)) {
-    const was = baseline[rule] ?? {};
-    for (const p of Object.keys(found[rule])) if (!(p in was)) diffs.push({ rule, path: p, grew: true });
-    for (const p of Object.keys(was)) if (!(p in found[rule])) diffs.push({ rule, path: p, grew: false });
-  }
-  return diffs;
-}
-
 function main() {
-  const args = new Set(process.argv.slice(2));
   const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, maxBuffer: 1 << 28 })
     .toString()
     .split('\0')
@@ -129,32 +123,16 @@ function main() {
       return undefined;
     }
   };
-  const found = scan(files, readJson, literalPatterns(loadDevices()).path, readText);
-  const sorted = Object.fromEntries(
-    Object.entries(found).map(([r, m]) => [
-      r,
-      Object.fromEntries(Object.entries(m).sort(([a], [b]) => (a < b ? -1 : 1))),
-    ]),
-  );
+  const found = scan(files, readJson, deviceNameRe(loadDevices()), readText);
+  const sorted = Object.entries(found).flatMap(([rule, m]) => Object.keys(m).map((path) => ({ rule, path })));
   console.log(
     `test-names: ${Object.entries(found)
       .map(([r, m]) => `${r} ${Object.keys(m).length}`)
       .join(', ')}`,
   );
-  if (args.has('--write')) {
-    writeFileSync(BASELINE, JSON.stringify(sorted, null, 2) + '\n');
-    console.log('test-names: baseline written');
-    return;
-  }
-  if (args.has('--report'))
-    for (const [r, m] of Object.entries(sorted)) for (const p of Object.keys(m)) console.log(`  ${r}: ${p}`);
-  const diffs = compare(found, JSON.parse(readFileSync(BASELINE, 'utf8')));
-  if (diffs.length > 0) {
-    console.error('test-names: the violations differ from tools/nx/test-names.baseline.json:');
-    for (const d of diffs) console.error(`  ${d.rule}: ${d.path} (${d.grew ? 'new' : 'fixed'})`);
-    console.error(
-      'See docs/TESTING.md "Test names and locations". A fixed entry: commit the smaller baseline (`node tools/nx/test-names.mjs --write`).',
-    );
+  if (sorted.length > 0) {
+    for (const d of sorted.sort((x, y) => (x.path < y.path ? -1 : 1))) console.error(`  ${d.rule}: ${d.path}`);
+    console.error('test-names: violations. See docs/TESTING.md "Test names and locations".');
     process.exit(1);
   }
 }

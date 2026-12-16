@@ -203,6 +203,7 @@ CAPABILITY_VALUES = {
     "sample_pool": ("stock", "ddr", "none"),
     "card": ("path-fs", "slots", "none", "unknown"),
     "stock_drive": ("stock", "none"),
+    "instrument_play": ("v2", "none"),
 }
 
 

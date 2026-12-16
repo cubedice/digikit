@@ -21,7 +21,7 @@ import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { planSymbol, type RuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 
 // RATTLE step 1b (docs/plans/rattle-track-fx.md, finding 380): the insert sites of test/rattle-probe for what step 1a did not cover, the
 // filter machines, the sample machines, a stereo sample, the track keyboard's chord copies, hidden voices and helper tracks, and CANOPY.
@@ -810,7 +810,7 @@ describeOn('dt2', 'RATTLE insert sites: CANOPY', () => {
       if (value === null) throw new Error(`Unreadable ${name}[${index}]`);
       return value >>> 0;
     };
-    await waitInstrumentReady(cf);
+    await waitInstrumentReady(session, cf);
     await expectRuntimeUi(session, plan, session.runDir, { afterEpoch: epoch, emulatedMs: 180_000 });
     const r = rig(session, plan);
     // CANOPY on track 1 (canopy-panel.ts chooseCanopy): MACHINE SEL, the last entry of the list, YES twice.

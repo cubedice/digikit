@@ -11,7 +11,7 @@ import { waitEmulated } from '@digi/regression/runtime/port-compat.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 
 // core/sound-watch and core/lock-watch under CANOPY's image part (docs/plans/rattle-track-fx.md step 4b) on the emulated DTII: an
 // image with core/instrument-play and no service file, so CANOPY's Sound store (sound-persist.c, finding 351) runs and nothing else

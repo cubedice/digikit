@@ -1,21 +1,20 @@
 import { DkSession, EmuUsbTransport, steppedClock } from '@digi/dk-session';
-import { cancelJob, PROGRESS_HANG_S, withinRuntimeDeadline } from '@digi/test-support';
-import { type PatchedSession } from '../test-runtime.ts';
+import { cancelJob } from '@digi/test-support';
+import { type PatchedSession } from '@digi/test-support/device/test-runtime';
 
 /**
  * Read protocol state while paused using the existing USB transport's legacy 400,000-instruction poll step.
- * Wall time only guards a hang: each control call (a status read, one step) must answer within `hangMs`, so an operation of any emulated length
- * (a closure reload with logging raised steps for minutes) ends when it ends, and a daemon that stops answering fails after one `hangMs`.
+ * No wall time guards a call: an operation of any emulated length (a closure reload with logging raised steps for minutes) ends when it ends,
+ * and a daemon that stops answering is closed by the session's watchdog, which fails the pending call.
  */
 export async function withPausedFxProtocol<T>(
   runtime: Pick<PatchedSession, 'session'>,
   operation: (dk: DkSession) => Promise<T>,
-  { hangMs = PROGRESS_HANG_S * 1000 }: { hangMs?: number } = {},
 ): Promise<T> {
   let active = true;
   const call = async <R>(run: () => Promise<R>): Promise<R> => {
     if (!active) throw new Error('route protocol is no longer active');
-    const result = await withinRuntimeDeadline(Date.now() + hangMs, run);
+    const result = await run();
     if (!active) throw new Error('route protocol is no longer active');
     return result;
   };
@@ -25,9 +24,9 @@ export async function withPausedFxProtocol<T>(
     call(() => runtime.session.client.call<R>(method, params));
   const dk = new DkSession(new EmuUsbTransport(guarded, { stepInstructions: 400_000 }), {
     clock: steppedClock(
-      () => call(() => runtime.session.watchStatus()),
+      () => runtime.session.watchStatus(),
       (instructions) => guarded('step', { instructions }),
-      { hangMs: PROGRESS_HANG_S * 1000, cancel: cancelJob(runtime.session.client) },
+      { cancel: cancelJob(runtime.session.client) },
     ),
   });
   try {

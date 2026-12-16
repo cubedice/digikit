@@ -1,15 +1,7 @@
-import {
-  deviceKeys,
-  emulatorClock,
-  emulatorRead,
-  Input,
-  MS,
-  readViewStack,
-  viewStackFacts,
-  type Device,
-  type Session,
-} from '@digi/test-support';
-import type { TestRuntime } from '../test-runtime.ts';
+import { deviceKeys, emulatorClock, Input, MS, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
+import type { Session } from '@digi/test-support/device/session';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
+import { emulatorRead } from '@digi/test-support/device/boot-window-emulator';
 import { Ui } from './ui.ts';
 
 /**

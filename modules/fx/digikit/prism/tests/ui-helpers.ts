@@ -1,9 +1,9 @@
 import fs from 'node:fs';
-import { encoder, type Session } from '@digi/test-support';
+import { encoder } from "@digi/test-support";
+import { type Session } from "@digi/test-support/device";
 import { expect } from 'vitest';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
-import { bounded, word } from '@digi/regression/runtime/guest-access.ts';
-import { mainPage as mainPageOf, openPages as openPagesOf } from '@digi/regression/runtime/fx-pages-ui.ts';
+import { word } from "@digi/regression/runtime/guest-access.ts";
 import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
 
 /** The layout of the phrase control and status words and the raw values (PH_*), read from the one file the provider, the page and the engine share. */
@@ -49,8 +49,8 @@ export function advance(session: Session, ms: number): Promise<void> {
   return sessionRt(session).ui.wait({ ms, why: SETTLE });
 }
 
-export const mainPage = (session: Session) => mainPageOf(sessionRt(session));
-export const openPages = (session: Session) => openPagesOf(sessionRt(session));
+export const mainPage = (session: Session) => tap(session, 'NO');
+export const openPages = (session: Session) => tap(session, 'FX', 400, 'FUNC');
 
 /** Show PRISM's page in the FX view (`phrase_ui_debug`: word 6 is "the page is on top", word 7 the view's page). */
 export async function openPrismPage(session: Session, debugAddress: number): Promise<void> {
@@ -124,23 +124,23 @@ export async function trigLeds(session: Session): Promise<number[]> {
 
 /** Hold G (its encoder press) for `during`, then release it; `settleMs` of emulated time after each edge. */
 export async function holdingG(session: Session, during: () => Promise<void>, settleMs = 150): Promise<void> {
-  await bounded(() => session.client.inputButton(session.key('PUSH G'), true));
+  await session.client.inputButton(session.key('PUSH G'), true);
   try {
     await advance(session, settleMs);
     await during();
   } finally {
-    await bounded(() => session.client.inputButton(session.key('PUSH G'), false));
+    await session.client.inputButton(session.key('PUSH G'), false);
     await advance(session, settleMs);
   }
 }
 
 /** Press TRIG `n` for 40 ms, then let `settleMs` of emulated time pass. */
 export async function pressTrig(session: Session, n: number, settleMs = 150): Promise<void> {
-  await bounded(() => session.client.inputButton(session.key(`TRIG ${n}`), true));
+  await session.client.inputButton(session.key(`TRIG ${n}`), true);
   try {
     await advance(session, 40);
   } finally {
-    await bounded(() => session.client.inputButton(session.key(`TRIG ${n}`), false));
+    await session.client.inputButton(session.key(`TRIG ${n}`), false);
   }
   await advance(session, settleMs);
 }
@@ -180,7 +180,7 @@ export async function setPrism(
     const ticks = step.detent
       ? Math.sign(error) * 4
       : Math.max(-8, Math.min(8, Math.trunc(error / (step.coarse ?? 1)) || Math.sign(error)));
-    await bounded(() => session.client.inputTurn(encoder(knob), ticks));
+    await session.client.inputTurn(encoder(knob), ticks);
     await advance(session, 40);
   }
   expect(await value(), `${knob} reaches ${target}`).toBe(target);

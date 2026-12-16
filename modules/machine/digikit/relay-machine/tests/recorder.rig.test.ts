@@ -11,6 +11,11 @@ const status = command + 256;
 const request = (status + 256) / 4;
 const response = (status + 512) / 4;
 
+function statusWord(word: number | null): number {
+  if (word === null) throw new Error('Unreadable RELAY status or reply word');
+  return word;
+}
+
 function openRecorder() {
   const source = 'runtime/platform/relay-track/src/dsp';
   const files = [
@@ -50,7 +55,7 @@ it('records track 16, overdubs, undoes, and keeps an independent take with track
     [0,++seq,op,track,source,5,arg,0].forEach((v,i)=>rig.poke(command/4+i,v));
     const r=await rig.call('_rtm_block',{M6:1,M5:0},{reads:[[status/4,14]]});
     expect(r.halt).toBe('breakpoint');
-    const row=r.reads[0]!;
+    const row=r.reads[0]!.map(statusWord);
     expect(row[1]).toBe(seq);
     expect(row[13]! & 255).toBe(0);
     return row;
@@ -72,7 +77,7 @@ it('records track 16, overdubs, undoes, and keeps an independent take with track
       const r=await rig.call('_rtm_block',{M6:1,M5:0},{reads:[[(status+512)/4,14]]});
       expect(r.halt).toBe('breakpoint');
       expect(r.reads[0]!.slice(0,2)).toEqual([0x524c5832,id]);
-      const reply=r.reads[0]!;
+      const reply=r.reads[0]!.map(statusWord);
       const checksum=reply.slice(2,13).reduce((acc,v)=>(Math.imul(acc,31)+v)>>>0,id);
       expect(reply[13]).toBe(checksum);
       return reply.slice(0,4);

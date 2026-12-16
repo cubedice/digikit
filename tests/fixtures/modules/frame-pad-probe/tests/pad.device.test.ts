@@ -19,7 +19,7 @@ import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 
 // Finding 388: the pad halfword before core/dsp-link's frame tail (frame entry 0x401, ring byte 0x802) is free. The probe writes a
 // value there on every block (a constant, then another value every block) while the pattern plays trigs on stock tracks, and the
@@ -227,7 +227,7 @@ describeOn('dt2', 'test/frame-pad-probe: the pad before the frame tail, a CANOPY
     await dk.waitForBoot();
     const sym = await instrumentSymbols(session, image.plan);
     const cf = async (name: string, index = 0) => ((await session.client.memPeek(sym(name) + 4 * index)) ?? 0) >>> 0;
-    await waitInstrumentReady(cf);
+    await waitInstrumentReady(session, cf);
     await expectRuntimeUi(session, image.plan, session.runDir, { afterEpoch: epoch, emulatedMs: 180_000 });
     const r = rig(session, sym, 'canopy');
     const glide = async () => {

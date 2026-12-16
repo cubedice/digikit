@@ -120,7 +120,6 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
- "dkrt-svc-rows",
 ]
 
 [[package]]

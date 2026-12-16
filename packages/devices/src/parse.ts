@@ -15,6 +15,7 @@ export interface Capabilities {
   card: 'path-fs' | 'slots' | 'none' | 'unknown';
   /** `stock`: the stock drive stage runs on every voice (the peer's gain stage); `none` when absent. */
   stock_drive: 'stock' | 'none';
+  instrument_play: 'v2' | 'none';
 }
 
 /** `[container]`: section ids by role; roles a device lacks are absent. */
@@ -140,10 +141,11 @@ const WORDS = {
   sample_pool: ['stock', 'ddr', 'none'],
   card: ['path-fs', 'slots', 'none', 'unknown'],
   stock_drive: ['stock', 'none'],
+  instrument_play: ['v2', 'none'],
 } as const;
 
 /** Capability keys a device file may leave out, with the word they read as. */
-const DEFAULT_WORD: Partial<Record<keyof typeof WORDS, string>> = { stock_drive: 'none' };
+const DEFAULT_WORD: Partial<Record<keyof typeof WORDS, string>> = { stock_drive: 'none', instrument_play: 'none' };
 
 const SAMPLE_STORAGE = ['stock-rpc', 'digikit', 'stock-slots'] as const;
 const isSampleStorage = (v: unknown): v is SampleStorage =>

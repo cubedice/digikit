@@ -47,14 +47,7 @@ export function pin(overrides: Partial<Omit<LoadSpec, 'workspace'>> & Partial<Lo
     dsp: dsp ?? false,
     sourceSha256: 'a'.repeat(64),
     cold: cold ?? false,
-    workspace: {
-      needsSetUp: true,
-      setUpDone: () => {},
-      dropResume: async () => {},
-      resume: () => undefined,
-      coldNotice: () => {},
-      ...hooks,
-    },
+    workspace: { needsSetUp: true, resume: undefined, ...hooks },
   };
 }
 
@@ -65,20 +58,14 @@ export const plain = (path: string): LoadSpec => ({
   runtime: true,
   dsp: false,
   cold: false,
-  workspace: {
-    needsSetUp: false,
-    setUpDone: () => {},
-    dropResume: async () => {},
-    resume: () => undefined,
-    coldNotice: () => {},
-  },
+  workspace: { needsSetUp: false, resume: undefined },
 });
 
 export function mountFirmware(
   initial: Record<string, string> = {},
   initialTarget: Target = { kind: 'emulator' },
   systemPackage?: Parameters<typeof createEmulatorFirmware>[0]['systemPackage'],
-  extras: Pick<Parameters<typeof createEmulatorFirmware>[0], 'modulesLoaded'> & {
+  extras: {
     /** The open workspace the controls act on; none: the ticks are the defaults of the next one. */
     workspace?: ControlsWorkspace;
   } = {},
@@ -127,7 +114,6 @@ export function mountFirmware(
       ticked,
       refreshServices,
       systemPackage,
-      modulesLoaded: extras.modulesLoaded,
       logWriter,
       ...callbacks,
     });

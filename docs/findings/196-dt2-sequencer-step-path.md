@@ -142,6 +142,22 @@ Emulator results on DT2 1.17:
 | Page select and length change paths | not triggered by UI | **[O]** |
 | First builder call after PLAY had step 1 | not explained | **[O]** |
 
+### Which counter the builder receives, and the list (all devices)
+
+The ISR keeps two counters per track. The **step counter** wraps at the track or pattern length and does not consult the list; it is the `step` argument of the trig builder. The **pass counter** wraps at the list count when that is non-zero, else at the length, and its wrap calls the pass function.
+
+| Item | DT2 1.17 | DN2 1.12 | Syntakt 1.42 | Mark |
+| --- | --- | --- | --- | --- |
+| Step counter `u8[16]`, the builder's `step` | 0x43164fe0 (call 0x400d8200) | 0x42c5b964 (call 0x400da098) | 0x43bd83fc (push at 0x4008cf7c) | **[D]** |
+| Pass counter `u8[16]` | 0x43165144 | 0x42c5bac8 | 0x43bd853c | **[D]** |
+| Builder reduces the step: position = step % count, then list[position] | 0x400d69dc..0x400d69f4 | `FUN_400d87b8`: `param_4 % count`, list read at +1+(position+0x2d2)*2 of the track | not checked | DT2 **[D]**, DN2 **[D]** (decompile read once), Syntakt **[O]** |
+
+With count 32 and length 64 the builder is called with steps 0 to 63 and plays list[step % 32]. A consumer that indexes by the builder's step must reduce it the same way: the sequencer service keeps the list count with each published step mask and indexes `step % count` (`StepMasks`). The mask, the pass length (`TrackLength`) and the pass clock count positions in the pass; only the builder's `step` runs to the length. **[C]** an earlier comment in the service said the step a builder call names is the position in the pass; it is not.
+
+**Syntakt 1.42 fields** (two agents read them independently from the image bytes) **[D]**: the pattern base is [0x43bd8430], or [0x43bd8438] when the track's flag byte at 0x43bd84ae+t is not negative; pattern length s16 at +0x21374; mode byte at +0x21379; track record size 0x499; per-track length s16 at track +0x3c9; list count u8 at track +0x458. The service's port does not declare these yet, so `dk_sequencer_track_length` and the list count answer `E_NOT_FOUND` there and masks are indexed by the step as before.
+
+**Device check (DT2 1.17, emulator) [D].** Track 1 with 12 trigs, length 12, list count 6 written from task context (identity list), gravity at density 1 (mask of a pass of 6 is step 0 only): before the fix steps 6 to 11 played (the module's bits past its length are set) and the capture showed 7 sounding windows in each 12 (`#######.....`, 27 of 47 windows); after it, one hit in each 6 steps (8 sounding windows of 47, period 6).
+
 ## 6. P-locks
 
 | Item | DT2 1.17 | Mark |
@@ -279,3 +295,12 @@ Measured on DN2 1.12 with the `sequencer-audio` test (stock machine list, `test/
 - So the old helper, which placed the trigs and then wrote +0x485, changed nothing audible: both tracks played C (60), 0.0120 at note 60 and nothing at 67 (the second tone's level 0.000064), and the skipped phase left half the level at 60. Writing the default note before the trigs gives one tone per track: 0.0059 at 60 on track 1 and 0.0061 at 67 on track 2; with track 1 skipped track 1 falls to 0.00002 (0.4% of its level) and track 2 stays at 0.0061. **[D]**
 - The track select (`TRK` held + `TRIG 2`) and `pickSine` work on DN2: trigs landed on track 2 (the records above), and track 2 played the sine.
 
+
+### Track length and the wrap rule (DT2 1.17, DN2 1.12) **[D]**
+
+Read for the `dk_sequencer_track_length` call (static, `fw.py disasm`; nothing was run). The wrap code is in the per-tick handler after the per-track loop: DT2 1.17 0x400d8428..0x400d846e, DN2 1.12 0x400da2b4..0x400da2fc (`FUN_400d99de`). A5 is the pattern, A2 the track record.
+
+- **Offsets on DN2 1.12**: pattern length word +0x1dd54 (`mvs.w` at 0x400da2c6 and 0x400da2ec), mode byte +0x1dd59 (0x400da2ba), track length word +0x48c (`mvs.w`), step-list count byte +0x5a4 (`move.b` at 0x400da2d8). DT2 1.17: +0x1db74 and +0x1db79 (0x400d8434, 0x400d842e), the same +0x48c and +0x5a4.
+- **Two counters, two tests.** The step counter (`(A3)`, `current_step`) wraps when `length > step` fails (0x400da2d2 `cmp.l D7,D6; bgt`), with `length` = the track word when the mode byte is non-zero, else the pattern word; the step list is not consulted. The pass counter (`(A4)`) wraps by the same compare (0x400da2f8), with `length` = the step-list count when it is non-zero (`mvz.b`), else the same word as above; its wrap is the call of the pass function (D5, 0x40136c70 on DN2). `dk_sequencer_track_length` is the pass counter's length.
+- **Widths and signs.** The length words are `mvs.w` (sign-extended to 32 bits); the counters are `mvz.b` (0..255); the list count is `mvz.b` (unsigned). The compare is signed (`bgt`). So a list count of 128 is 128, a word of 0 or 0x8000 and above is at most 0, never greater than a counter of 1 or more, and wraps at every tick: a pass of one step.
+- **Which pattern copy.** A5 is set in the loop that precedes the wrap code: `[0x42c5b9a0]` (`seq_pattern_ptr`) when the track's selector byte (`0x42c5ba2c + track`) is negative (0xff, set at PLAY), else `[0x42c5b9a8]` (0x400d9fbe..0x400d9fca); the wrap code uses whichever the last track left (initially `[0x42c5b9a0]`, 0x400d9f74). DT2 has the same shape (`[0x4316501c]` and `[0x43165024]`, 0x400d8166..0x400d816e). In the steady state of play the selector is 0xff and the two copies are equal (section 14), so reading `pattern_ptr` is what the ISR reads; during a pattern change, where the copies differ, the ISR may read the other for a tick **[O]**. The call reads `pattern_ptr` once per call and takes all fields from that record.

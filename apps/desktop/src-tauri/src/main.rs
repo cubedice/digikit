@@ -27,12 +27,13 @@ mod local;
 mod log_save;
 mod log_sink;
 mod midi_port;
+mod native_menu;
+mod pgo_training;
 mod remote_audio;
 mod state_dirs;
 mod symbols;
 mod toolchain;
 mod workspace;
-mod workspace_menu;
 use dsp_fixture::call_method;
 use serde_json::Value;
 use std::sync::mpsc;
@@ -189,7 +190,7 @@ fn device_of_file(path: &std::path::Path) -> Option<String> {
     }
     match bytes.get(..5)? {
         [0xf0, 0x00, 0x20, 0x3c, id] => {
-            patchkit::devdata::by_syx_id(*id).map(|d| d.short.to_string())
+            patchkit_firmware::devdata::by_syx_id(*id).map(|d| d.short.to_string())
         }
         _ => None,
     }
@@ -747,11 +748,12 @@ fn main() {
         },
     };
     let builder = tauri::Builder::default();
-    // the native menu carries the workspace shortcuts on macOS only; elsewhere the app handles them (ui/src/shortcuts.ts)
+    // the native menu (macOS only) is drawn from the page's spec; elsewhere the app handles the keys (ui/src/commands/shortcuts.ts)
     #[cfg(target_os = "macos")]
     let builder = builder
-        .menu(workspace_menu::build)
-        .on_menu_event(workspace_menu::dispatch);
+        .manage(native_menu::State::default())
+        .menu(native_menu::build)
+        .on_menu_event(native_menu::dispatch);
     let app = builder
         // the frame's close button (Windows and Linux; the red button on macOS): the page decides (workspace/quit.rs)
         .on_window_event(|window, event| {
@@ -780,6 +782,7 @@ fn main() {
         .manage(workspace::Tracked::default())
         .manage(workspace::Quit::default())
         .manage(dsp_fixture::Fixtures::default())
+        .manage(pgo_training::Training::default())
         .manage(
             dsp_capture::DspCapture::new(host.handle.clone()).expect("start DSP capture worker"),
         )
@@ -817,8 +820,7 @@ fn main() {
             workspace::workspace_open,
             workspace::workspace_create,
             workspace::workspace_mount,
-            workspace_menu::workspace_set_action_states,
-            workspace_menu::workspace_set_view_checks,
+            native_menu::workbench_menu_set,
             workspace::workspace_release,
             workspace::workspace_persist,
             workspace::workspace_save_as,
@@ -835,6 +837,7 @@ fn main() {
             workspace::workspace_card_owner,
             workspace::workspace_slot_root,
             workspace::workspace_create_unsaved,
+            workspace::workspace_drive_selection,
             workspace::workspace_open_slot,
             workspace::workspace_reset_slot,
             workspace::workspace_card_digest,
@@ -857,6 +860,7 @@ fn main() {
             dsp_quality::dsp_quality_modules,
             dsp_quality::dsp_quality_reports,
             dsp_quality::dsp_quality_run,
+            pgo_training::dev_pgo_train,
             dsp_quality::dsp_target_scenarios,
             dsp_quality::target_fixture::dsp_fixture_prepare,
             dsp_quality::target_fixture::dsp_run_reserve,
@@ -884,6 +888,7 @@ fn main() {
             app_icon::app_set_icon,
             firmware::firmware_prepare,
             firmware::system_package,
+            firmware::firmware_identity,
             firmware::system_package_plan,
             firmware::firmware_save,
             symbols::symbols_pick,
@@ -907,6 +912,7 @@ fn main() {
             library::lib_services,
             library::lib_maps,
             library::lib_store_map,
+            library::lib_store_module,
             library::sample_wasm,
             toolchain::toolchain_file,
             toolchain::assets_building,

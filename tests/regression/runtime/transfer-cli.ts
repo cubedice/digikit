@@ -2,7 +2,8 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { repoRoot, type Session } from '@digi/test-support';
+import { repoRoot } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 import { startNoProgressWatchdog } from '@digi/test-support/emulator/watchdog';
 import { timePhase, timingContext } from '../timing.ts';
 
@@ -21,7 +22,7 @@ export async function transferCommand(
   session: Session,
   args: string[],
   artifactFile: string,
-  watch: { limitMs?: number; intervalMs?: number } = {},
+  watch: { stalledPolls?: number; intervalMs?: number } = {},
 ): Promise<TransferEvent[]> {
   return timePhase(
     `cli.${args[0] ?? 'command'}`,
@@ -82,7 +83,7 @@ export async function cliInstall(
   moduleId: string,
   artifactDirectory: string,
   alongside: string[] = [],
-  watch: { limitMs?: number; intervalMs?: number } = {},
+  watch: { stalledPolls?: number; intervalMs?: number } = {},
 ): Promise<void> {
   await timePhase(
     'cli.install-restart',

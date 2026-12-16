@@ -4,7 +4,7 @@
  * the frame update of step 4e (rattle-follow.device.test.ts tests that path). The ColdFire's refresh of the track sends what it sent
  * before, which the receiver takes as a repeat, so the written record stays until the track's values change.
  */
-import type { Session } from '@digi/test-support';
+import type { Session } from "@digi/test-support/device";
 import { dspWords } from '@digi/regression/runtime/dsp-state.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';

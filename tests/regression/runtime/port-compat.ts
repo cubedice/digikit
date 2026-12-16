@@ -1,4 +1,5 @@
-import { emulatorClock, waitClock, type Session } from '@digi/test-support';
+import { emulatorClock, waitClock } from '@digi/test-support';
+import type { Session } from '@digi/test-support/device/session';
 import { timePhase } from '../timing.ts';
 
 /**
@@ -49,9 +50,3 @@ export async function openDigikitMenu(tap: Tap, checkpoint?: (name: string) => P
 }
 
 export { sessionRt } from './session-rt.ts';
-
-/** Rejects after `ms` of wall time with `message`: a guard against a call that hangs, never the length of a wait. */
-export function wallGuard(ms: number, message: string): Promise<never> {
-  // wall-time: Reject a stalled host operation at its deadline.
-  return new Promise<never>((_, reject) => setTimeout(() => reject(new Error(message)), ms));
-}

@@ -16,6 +16,10 @@ export interface RuntimeModule {
   /** A persistent V2 instrument (`[[machine]] instrument = true`): core/instrument-play publishes its voice row in its own table, so the
    * runtime's registry holds none. */
   instrument?: boolean;
+  /** Machine parameter rows by device from `[uses.<device>]`. An explicit zero is a claim of no rows. */
+  machineParamRows?: Record<string, number>;
+  /** `[conformance] upload = true` of module.toml: the cell sends this module over USB; every other cell starts on a card that holds it (tests/conformance/load-card.ts). One module of the repository sets it. */
+  upload?: boolean;
 }
 
 /** The `[module]` table of a module.toml as flat key -> raw value text (only the keys read below). */
@@ -70,14 +74,27 @@ function readModule(manifest: string, scoped = false): RuntimeModule | undefined
   }
   const doc = parse(text) as {
     module?: { ports?: unknown };
-    conformance?: { patch_set?: unknown };
+    conformance?: { patch_set?: unknown; upload?: unknown };
     machine?: { instrument?: unknown }[];
+    uses?: Record<string, Record<string, unknown>>;
   };
   const ports = scoped ? table.ports : doc.module?.ports;
   if (ports !== undefined && (!Array.isArray(ports) || !ports.every((port) => typeof port === 'string'))) {
     throw new Error(`${manifest}: ports must be an array of strings`);
   }
-  const patchSet = conformancePatchSet(parse(text), manifest);
+  const machineParamRows: Record<string, number> = {};
+  if (type === 'machine') {
+    for (const [device, uses] of Object.entries(doc.uses ?? {})) {
+      const rows = uses['machines.param_rows'];
+      if (rows === undefined) continue;
+      if (typeof rows !== 'number' || !Number.isSafeInteger(rows) || rows < 0)
+        throw new Error(`${manifest}: [uses.${device}] machines.param_rows must be a nonnegative integer`);
+      machineParamRows[device] = rows;
+    }
+  }
+  const patchSet = conformancePatchSet(doc, manifest);
+  const upload = doc.conformance?.upload;
+  if (upload !== undefined && typeof upload !== 'boolean') throw new Error(`${manifest}: [conformance] upload must be a boolean`);
   return {
     id,
     type,
@@ -85,6 +102,8 @@ function readModule(manifest: string, scoped = false): RuntimeModule | undefined
     dsp: dynamic === true && !shipsCode,
     ports: (ports as string[] | undefined) ?? [],
     ...(patchSet === undefined ? {} : { patchSet }),
+    ...(upload === true ? { upload } : {}),
+    ...(Object.keys(machineParamRows).length ? { machineParamRows } : {}),
     ...(doc.machine?.some((machine) => machine.instrument === true) ? { instrument: true } : {}),
   };
 }

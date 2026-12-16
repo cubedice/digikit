@@ -29,7 +29,7 @@ discards pending writes when the recording mode or selected track changes.
 The host regression covers these cases, including re-pressing a key before
 its prior commit. The candidate uses `out/patch/canopy-step-record-final.syx`
 and the existing `out/patch/canopy-four-page.dkm`; it has passed firmware
-preflight. On that final image, `canopy-record.test.ts` passes: a rapid
+preflight. On that final image, `canopy-record.manual.device.test.ts` passes: a rapid
 D/F/A press sounds and plays back as a chord, with three started entries,
 three matching commits, no queue drops and no expired waits. The focused
 native suite (17 tests) and CANOPY patchkit integration suite (25 tests) pass.
@@ -45,7 +45,7 @@ unchanged `out/patch/canopy-four-page.dkm`):
   keys), with the stock audition muted on the frame path; chords are stored as
   chord-note locks (packed IDs 53..55) once the stock recorder commits the
   step, and play back as chords.
-- `canopy-record.test.ts` (extended) and `canopy-lock.test.ts` (knob moved to
+- `canopy-record.manual.device.test.ts` (extended) and `canopy-lock.manual.device.test.ts` (knob moved to
   SOUND B, COLOR in the four-page layout) pass; host suites pass except the
   seven pre-existing `canopy-preset.test.ts` failures that also fail on the
   previous commit (they still assume the retired SRC layout).

@@ -112,6 +112,11 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
       return { path: '', custom: false } as T;
     case 'imported_scan':
       return [] as T;
+    case 'workbench_menu_set':
+      // the native menu: a browser has none, so the spec is accepted and nothing is drawn
+      return undefined as T;
+    case 'assets_building':
+      return false as T;
     case 'app_edition':
       return { listsRepoModules: true } as T;
     case 'dkprof_wasm':
@@ -126,6 +131,9 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
         _options?.headers?.['x-restore'] === '1',
         _options?.headers?.['x-set'] ?? '',
       )) as T;
+    case 'firmware_identity':
+      // the preview has no stock image to read a port file id from: its cards are not prepared, so the after-boot install shows
+      return null as T;
     case 'firmware_save':
       return firmware.save(
         decodeURIComponent(_options?.headers?.['x-name'] ?? 'firmware.syx'),

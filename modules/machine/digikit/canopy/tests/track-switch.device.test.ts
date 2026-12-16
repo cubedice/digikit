@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, expect, onTestFinished, test, vi } from 'vitest';
 import { repoRoot } from '@digi/test-support';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { liveSampleFolder, seededCard } from '@digi/regression/runtime/live-card.ts';
@@ -77,7 +77,7 @@ describeOn('dt2', 'CANOPY track admission on the DT2', () => {
       return value >>> 0;
     };
     const cf = (name: string, index = 0) => word(sym(name) + 4 * index);
-    await waitInstrumentReady(cf);
+    await waitInstrumentReady(session, cf);
     expect(await liveProtocol(session).verifyFile('modules/canopy.dkm', fs.readFileSync(moduleFile))).toBe(true);
     const { tap: key, edge } = acknowledgedPanel(session);
     const selectTrack = async (n: number) => {

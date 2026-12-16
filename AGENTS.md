@@ -4,7 +4,7 @@ Reverse engineering and emulation of the Elektron Digitakt II and Digitone II, w
 
 Use **DT2 OS 1.17** and **DN2 OS 1.12** for analysis, patches, tests and reported addresses. DN2 1.11 remains a patch port for patchkit; the health proof runs on DN2 1.12 and DT2 1.17. Analysis and reported addresses stay on 1.17/1.12. DT2 1.16 and older images are references only: resolve their addresses on the current image before use. Patchkit anchors resolve by hash through `ports/`.
 
-Start with [README.md](README.md) for setup and the newest `docs/handovers/HANDOVER-*.md` for current work. Detailed guides: [layout](docs/LAYOUT.md), [testing](docs/TESTING.md), [regression acceptance](tests/regression/README.md), [instrumentation](docs/INSTRUMENTATION.md), and [findings index](docs/FINDINGS.md).
+Start with [README.md](README.md) for setup and the newest `docs/handovers/HANDOVER-*.md` for current work. Detailed guides: [principles](docs/PRINCIPLES.md), [engineering](docs/ENGINEERING.md), [layout](docs/LAYOUT.md), [testing](docs/TESTING.md), [regression acceptance](tests/regression/README.md), [instrumentation](docs/INSTRUMENTATION.md), and [findings index](docs/FINDINGS.md).
 
 ## Directory map
 
@@ -51,9 +51,21 @@ out/                Ignored generated artifacts and run outputs
 - Never name, copy or quote the vendor DSP toolchain or its files. Cite public manuals listed in [SHARC sources](docs/sharc/SOURCES.md).
 - Put results in `docs/findings/`, one topic per file, indexed from `docs/FINDINGS.md`; handovers describe ongoing work. Marks: **[V]** verified here, **[D]** measured or read once, **[O]** open, **[C]** corrects an earlier claim. Before marking [V], a second agent must check against image bytes. An empty caller list does not prove dead code.
 - Before work likely to take more than a day, state payoff and confidence; recommend stopping when they are weak.
-- Device facts come from `devices/*.toml` ([device data](docs/design/device-data.md)); code branches on `[capabilities]`, never on a device name. `lint` runs `tools/nx/device-literals.mjs`, which fails when a file's count of device ids differs from its baseline; after removing literals, run `node tools/nx/device-literals.mjs --write`.
+- Device facts come from `devices/*.toml` ([device data](docs/design/device-data.md)); code branches on `[capabilities]`, never on a device name. The ast-grep rule `tools/lint/rules/no-device-branch.yml` fails a new branch in product code.
 - Use static evidence first. Bound emulator runs with `--limit` or `--seconds`. Stop only your own PIDs or run directories; never use `pkill` or `killall` on emulators.
 - For performance claims, give the ceiling first, then one paired A/B using `tools/devtools/coupled_ab.py`. Host instruction ratios (`cpu.dsp_thread_insns_per_audio_s`, `sharc_matrix` `insn_ratios_B_over_A`) repeat within 0.02% on a busy host: use them to judge path-length changes, and keep the paired timing A/B as the final check. `tools/devtools/sharc_cells.py` produces these counts, parity and exit tables for two binaries. A generated-core or transpiler change is compared by giving each label its library: build the B library with `verify_build cores` from the B gen dir (or point at one) and pass `--env B:DIGI_SHARC_CORE_LIB_<DEV>=PATH` to `coupled_ab.py`, `sharc_cells.py` or `sharc_matrix.py run`; without it both labels load the same stored core and the tool prints "both labels use core <key>".
+
+## Design rules
+
+The short form of [engineering](docs/ENGINEERING.md); read it before you design or review a change that adds behaviour or state.
+
+- Each piece of state and each lifecycle has one owner, named as a noun, with private state and verb methods. Name the owners before you write code.
+- Operations are safe to repeat, and a failure leaves the state as it was.
+- Fix the model, not the symptom: no compensating flags, retries or caller-side special cases.
+- One implementation per format and rule. Generalise at the second real use, and remove the path you replace.
+- Keep decisions in plain code with effects passed in, so that host tests run them over fakes.
+- Measure before you explain a bug or optimise. Report what is verified and what is not.
+- Stop and ask when a design choice is open, or when a change affects sound, a public contract or the safety of a device or user data.
 
 ## Checks
 
@@ -65,11 +77,18 @@ Tests come in three levels, split at the firmware line ([testing](docs/TESTING.m
 | `integration` | Real built artifacts across a seam (assembly, wasm, the SHARC rig), no firmware | `mise run test:integration` |
 | `e2e` | Boots firmware on the emulator; `dsp: 'link'` by default, `sharc` only with a reason, `zero` for no-DSP behaviour | `mise run test:e2e` |
 
-Three steps, no judging which tests to run:
+Four steps, no judging which tests to run:
 
 1. **Iterating:** `mise run test:changed`. It runs the affected unit, host, lint, type and format tasks (a one-line pass, or the failures) and prints the primary-device command the merge gate would select for your change (rig preflight included, not run). Fix what it reports. Its `rig preflight` line must show 0 problems.
 2. **Device proof:** run exactly the printed `device proof now` command (primary device) batched at a milestone; the `at merge` line is information, not a command. By-eye checks (`mise run dk:dev -- ID --device dn2 --keys '...'`) are no proof.
 3. **Before merge:** `mise run test:all` once; quote its selected and skipped lines in the PR. `mise run test:plan` explains the selection and runs nothing; `mise run test:full` only when Em asks.
+4. **Merging:** `main` takes merges only through GitHub's merge queue; there is no merge slot. Once the device gate is green and Em has
+   approved, run `gh pr merge N --auto` (no merge method: the queue sets it) and check it entered the queue:
+   `gh api graphql -f query='query{repository(owner:"ElekLabs",name:"digikit"){pullRequest(number:N){isInMergeQueue}}}'`. If main
+   moved since the gate, `node tools/nx/overlap.mjs --gated <gate sha>` names what to re-prove ([testing](docs/TESTING.md) "Re-proving
+   after main moves"); after merging main into the branch, rerun `mise run test:integration`. Before merging a change to a shared interface
+   (runtime ABI or version, SDK headers or `sdk/decl`, ports or device data, `packages/dk-session`, `packages/test-support`, the emulator),
+   tell the other sessions. Design: [merge workflow](docs/plans/merge-workflow.md).
 
 The per-work targets for a single project are in [testing](docs/TESTING.md) "Which check for which change".
 
@@ -91,7 +110,7 @@ The full rules (selection, keys, device test records, helpers, fixtures, fakes) 
 
 ## Development and analysis
 
-Iterate with `dk:dev` ([testing](docs/TESTING.md) "Fast iteration"), not with harness runs or fresh boots; run the harness once for the proof. Respect the layers in docs/ARCHITECTURE.md; `mise run check:layers`. Prefer existing tooling and shared helpers over custom runners or wrappers. Use fast unit tests for logic and integration tests for real boundaries. New host/device scenarios use TypeScript/Vitest; analysis, decompilation and devtools use Python. Avoid unrelated refactors.
+Iterate with `dk:dev` ([testing](docs/TESTING.md) "Fast iteration"), and debug one device test with `dk:dev --test FILE` (kept daemon), not with harness runs or fresh boots; run the harness once for the proof. Respect the layers in docs/ARCHITECTURE.md; `mise run check:layers`. Prefer existing tooling and shared helpers over custom runners or wrappers. Use fast unit tests for logic and integration tests for real boundaries. New host/device scenarios use TypeScript/Vitest; analysis, decompilation and devtools use Python. Avoid unrelated refactors.
 
 Code layout: one file per concept, named after the noun it owns (`queue.rs` holds `Queue`; its methods are the verbs). `lib.rs` and `mod.rs` hold only the module doc, `mod` lines and `pub use` exports. When one type's behaviour grows, split it by behaviour into a folder of `impl` blocks (`queue/push.rs`, `queue/drain.rs`). A type two owners share gets its own file named after it; no `types.rs`, `utils.rs`, `common.rs`, `helpers.rs` or `misc.rs`. State is private: no `pub` fields; other code changes state through the owner's methods (`pub(crate)` inside a crate). Unit tests sit beside the code (`#[cfg(test)] mod tests;` with `<file>/tests.rs`); crate-wide tests go in `tests/`. A file over about 400 lines usually holds two concepts. Split a type into a folder of verb files only past about 400 lines, and name each file after the methods it holds. C follows the same rule: one `.c` and `.h` pair per concept.
 
@@ -121,5 +140,5 @@ Wait on firmware events (`packages/dk-session/src/runtime-events.ts`) or emulate
 
 ## Worktrees
 
-Use warm lanes (`tools/devtools/lane.sh NAME [BASE]`) for parallel native edits or long measurements; small edits and reading stay in the main tree. Lanes share artifacts and the virtualenv: do not change Python dependencies there. Use a separate dev-server port per lane.
-Each lane builds into its own `dist/native-target/` (deleted with the lane; a lane that predates this pays one cold build). Reuse one cargo target per lane: a new target variant name builds cold (10 to 30 minutes), a rebuild takes seconds. Run `cargo check` before a long build. Start a new branch in a warm lane rather than a new lane; a new worktree pays about 25 minutes of cold builds. Remove finished lanes with `tools/devtools/lane.sh --prune` (clean, merged into origin/main, idle 7 days, unused; its ignored `dist/` and `out/` go with it; `--dry-run` first).
+A new lane per branch is the normal way for parallel native edits or long measurements (`tools/devtools/lane.sh NAME [BASE]`); small edits and reading stay in the main tree. kache supplies compiled crates, so a lane rebuilds only what it changes (patchkit at a built commit takes about 25 s). Lanes share artifacts and the virtualenv: do not change Python dependencies there. Use a separate dev-server port per lane.
+Each lane builds into its own `dist/native-target/`. Keep one cargo target per lane; run `cargo check` before a long build. `tools/devtools/lane.sh --prune` removes merged, clean, unused lanes at once, with their `out/runs/lanes/NAME` and Herdr space (`--dry-run` first).

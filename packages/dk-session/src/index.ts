@@ -29,6 +29,7 @@ export * from './module-header.ts';
 export * from './runtime-refusal.ts';
 export * from './modules-reply.ts';
 export * from './lifecycle-event.ts';
+export * from './peer-event.ts';
 export * from './runtime-log.ts';
 export * from './runtime-events.ts';
 export {
@@ -56,6 +57,7 @@ export {
 } from './heap-monitor.ts';
 export * from './setup.ts';
 export * from './waits.ts';
+export * from './stall-counter.ts';
 export * from './emu-clock.ts';
 export * from './progress-guard.ts';
 export * from './bulk.ts';

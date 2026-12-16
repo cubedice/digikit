@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { Session } from '@digi/test-support';
+import { Session } from "@digi/test-support/device";
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { seedServices } from '@digi/regression/runtime/card-seed.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
@@ -11,7 +11,7 @@ import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { expectPollEmulated, pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { BOOT_RECORD_ONLY, ENC, LIVE_KIT, POOL_SLOT, WORK_KITS, cardWith, out, rig, savedCard } from './rattle-card-rig.ts';
 
 // RATTLE's plain Sound payload through the working copy, boot record, +Drive preset, pool, Temp and cold project reload.

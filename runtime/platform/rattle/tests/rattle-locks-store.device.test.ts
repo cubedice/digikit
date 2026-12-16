@@ -5,7 +5,7 @@ import { waitEmulated } from '@digi/regression/runtime/port-compat.ts';
 import { liveProtocol } from '@digi/regression/runtime/protocol.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { DEVICE, BOOT_RECORD_ONLY, bootLocks, LIVE_KIT, liveRecord, locksCard, OVER, results, rig, seedHeld } from './locks-rig.ts';
 
 // RATTLE's locks in the stores (docs/plans/rattle-track-fx.md step 4f, finding 389): the preset save of a held trig gives the saved

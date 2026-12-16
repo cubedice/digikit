@@ -9,8 +9,8 @@ import {
   type WorkspaceHost,
 } from '@digi/workbench-core/host/workspace.ts';
 import { markReported, type JobHandle, type JobLogger } from '@digi/workbench-core/jobs/jobs.ts';
-import type { LeaveChoice } from '../workspace-decisions';
-import type { WorkspaceDocumentOwner } from '../workspace-document';
+import type { LeaveChoice } from '../workspace/workspace-decisions';
+import type { WorkspaceDocumentOwner } from '../workspace/workspace-document';
 import {
   withDsp,
   withDspModule,
@@ -23,16 +23,17 @@ import {
   withRuntime,
   withTarget,
   withoutImagePin,
-} from '../workspace-edits';
-import { startFailure } from '../workspace-failure';
-import { withMachineFields } from '../workspace-machine';
-import type { Workspaces } from '../workspaces';
+} from '../workspace/workspace-edits';
+import { startFailure } from '../workspace/workspace-failure';
+import { withMachineFields } from '../workspace/workspace-machine';
+import type { Workspaces } from '../workspace/workspaces';
 import type { DeviceTarget } from './target/device';
 import type { EmulatorTarget } from './target/emulator';
 import type { Draft } from './command';
 import { Reported, type StepContext, type StepResult } from './executor';
 import type { Answers, Edit, Inquiry, Step } from './plan';
 import { fileName } from './planner/boot';
+import type { PrepareCard } from '../firmware/card-prepare';
 import type { Staged } from './staged';
 import type { SessionView } from './view';
 import type { WorkingCopy } from './working-copy';
@@ -71,6 +72,8 @@ export interface EffectsDeps {
   workingCopy: WorkingCopy;
   view: SessionView;
   logJob: JobLogger;
+  /** The files a new emulator workspace's card holds before its first boot. */
+  prepareCard: PrepareCard;
   announce(text: string): void;
   /** The question UI. */
   ask: {
@@ -149,15 +152,18 @@ export function createEffects(deps: EffectsDeps) {
   }
 
   /** What a plan's `create` builds. */
-  function create(spec: Extract<Step, { kind: 'create' }>['spec']): Promise<SavedWorkspace> {
+  async function create(spec: Extract<Step, { kind: 'create' }>['spec']): Promise<SavedWorkspace> {
     switch (spec.kind) {
       case 'unsaved': {
         const { kind: _kind, ...input } = spec;
-        return host.createUnsaved(input);
+        // a card the user gave is their own: nothing is prepared on it
+        const prepared = input.card === undefined ? await deps.prepareCard(input.firmware, input.runtime) : undefined;
+        return host.createUnsaved({ ...input, ...(prepared && { prepared }) });
       }
       case 'folder': {
         const { kind: _kind, ...input } = spec;
-        return host.create(input);
+        const prepared = await deps.prepareCard(input.firmware, input.runtime);
+        return host.create({ ...input, ...(prepared && { prepared }) });
       }
       case 'hardware':
         return host.createHardware(spec.destination, spec.name, spec.model, spec.port);
@@ -254,6 +260,8 @@ export function createEffects(deps: EffectsDeps) {
         return emulator.reboot(step.how, step.why, signal, { job, notice: (text) => note(job, text) });
       case 'rebuild':
         return emulator.rebuild();
+      case 'installModules':
+        return emulator.updateCardModules(step.ids, { job, notice: (text) => note(job, text) });
       case 'refollow':
         return emulator.refollow();
       case 'preserve':

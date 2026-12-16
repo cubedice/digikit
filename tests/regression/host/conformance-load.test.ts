@@ -61,6 +61,15 @@ test('a module names the patch set its load cell boots', () => {
   expect(modules.find((module) => module.id === 'test/no-set')).not.toHaveProperty('patchSet');
 });
 
+test('machine row counts retain explicit zeroes and distinguish the target devices', () => {
+  const selected = manifest(
+    'rows',
+    'type = "machine"\ndynamic = true\n[uses.dt2]\n"machines.param_rows" = 0\n[uses.dn2]\n"machines.param_rows" = 4',
+  );
+  const [machine] = loadRuntimeModules(root, { manifest: selected });
+  expect(machine?.machineParamRows).toEqual({ dt2: 0, dn2: 4 });
+});
+
 test('a V2 instrument is marked for the load cell', () => {
   manifest(
     'instrument',
@@ -118,6 +127,10 @@ test('scoped selection rejects missing, outside and symlink-escaped paths', () =
 
 test.each([
   ['type = "machine"', 'not a run-time module'],
+  [
+    'type = "machine"\ndynamic = true\n[uses.dt2]\n"machines.param_rows" = -1',
+    'machines.param_rows must be a nonnegative integer',
+  ],
   ['type = "other"\nhost = true', 'not a run-time module'],
   ['type = "tool"\nports = "dn2-1.12"', 'ports must be an array'],
   ['type = "tool"\nports = [1]', 'ports must be an array'],

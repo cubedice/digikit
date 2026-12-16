@@ -4,7 +4,7 @@ import { acknowledgedPanel } from '@digi/regression/runtime/panel-ack.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { expect, test } from 'vitest';
 import { TRACK_CONFIG_BYTES, TRACK_STEPS_OFFSET, trackKeyboardCard, trackKeyboardSymbols } from './track-card.ts';
 

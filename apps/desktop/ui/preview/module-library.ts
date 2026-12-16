@@ -54,8 +54,9 @@ export function createPreviewLibrary() {
         runtime: true,
       }));
     },
+    // the preview's package is the module id: its compiler (module-compiler-mock.ts) answers with the pack of the id
     async package(id) {
-      throw new Error(`The preview has no module folder for ${id}`);
+      return new TextEncoder().encode(id).buffer;
     },
     async services() {
       return [];
@@ -85,6 +86,7 @@ export function createPreviewLibrary() {
       return { ships: [], modules: [] };
     },
     async storeMap() {},
+    async storeModule() {},
   } satisfies LibraryHost;
 
   return {

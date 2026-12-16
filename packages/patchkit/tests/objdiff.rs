@@ -61,7 +61,6 @@ fn object(sections: Vec<DkoSection>, relocs: Vec<DkoReloc>) -> Dko {
     Dko {
         format: 1,
         arch: "cf".into(),
-        source_sha256: String::new(),
         toolchain: BTreeMap::new(),
         sections,
         symbols,
@@ -198,7 +197,7 @@ fn removed_function_and_extern_are_reported() {
 fn runtime_object() -> Dko {
     let p =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../runtime/core/build/runtime.dko.json");
-    Dko::parse(&std::fs::read_to_string(p).unwrap()).unwrap()
+    Dko::parse(&patchkit::dko::read_object(&p).unwrap()).unwrap()
 }
 
 #[test]

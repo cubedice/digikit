@@ -1,12 +1,11 @@
-import { emulatorClock, moduleStorePathOf, nodeHeaderReader, waitClock, type Device } from '@digi/test-support';
-import { nameHash, PORT_NAME, readNeeds } from '@digi/workbench-core/modules/services.ts';
+import { cardNeedsPortFile, emulatorClock, moduleStorePathOf, waitClock, type Device } from '@digi/test-support';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileHashHex, type DkLogEvent } from '@digi/dk-session';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import { expect } from 'vitest';
-import type { PatchedSession } from '@digi/regression/test-runtime.ts';
+import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
@@ -16,6 +15,7 @@ import { neededServices, cardPortFile, servicePath } from '@digi/regression/runt
 import { SYSTEM_PACKAGE_STORE_PATH, systemPackageFile } from '@digi/regression/runtime/system-package.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import type { RuntimeModule } from './manifests.ts';
+import { loadCardFiles } from './load-card.ts';
 
 /** The log kinds that mean the runtime failed: a crash, a missing or stopped DSP, a faulted or disabled machine, a bad table. Every phase of a module's life asserts none. */
 export const RUNTIME_FAILURES: ReadonlySet<number> = new Set([
@@ -27,6 +27,22 @@ export const RUNTIME_FAILURES: ReadonlySet<number> = new Set([
   LOG_KIND.MACHINE_DISABLED,
   LOG_KIND.TABLE_BAD,
 ]);
+
+/** A cell that loads from the card starts on a card that already holds every file with its hash (the module, the debug module, the services, the port file and the system
+ * package): the install then uploads nothing, so a stale or missing file fails here and is never uploaded over USB behind the test's back. */
+export async function expectSeededCard(runtime: PatchedSession, module: RuntimeModule): Promise<void> {
+  const { session, dk } = runtime;
+  const device = session.options.device as Device;
+  const { modules, services, port, storePaths } = loadCardFiles(device, module.id);
+  const want = new Map<string, string>([[SYSTEM_PACKAGE_STORE_PATH, fileHashHex(fs.readFileSync(systemPackageFile()))]]);
+  modules.forEach((m, i) => want.set(storePaths[i]!, fileHashHex(fs.readFileSync(m.file))));
+  for (const entry of [...services, ...(port ? [port] : [])]) want.set(entry.name, fileHashHex(fs.readFileSync(entry.file)));
+  await expectRuntimeReady(session);
+  const have = new Map((await dk.list()).map((entry) => [entry.path, entry.hash]));
+  expect(Object.fromEntries([...want.keys()].map((p) => [p, have.get(p)])), 'the seeded card holds every file of the cell with its hash before the install, so nothing is uploaded').toEqual(
+    Object.fromEntries(want),
+  );
+}
 
 /** What only the firmware and the card show of a module load: the module's bytes on the real card after the reboot, the DSP loader's completion on the SHARC, the machine's
  * voice row and type, guard counters, the firmware UI reached and no failure event in the log.
@@ -49,12 +65,7 @@ export async function expectModuleLoad(
   // (one that names the firmware by imports or hooks, docs/plans/port-file.md): a service without a firmware reference (shortcuts) brings none
   const needed = neededServices([artifact]);
   const services = needed.map((s) => servicePath(s.service));
-  const reader = nodeHeaderReader();
-  const needsPort = needed.some((s) =>
-    readNeeds(reader, new Uint8Array(fs.readFileSync(moduleArtifact(device, s.moduleId)))).some(
-      (n) => n.hard && n.hash32 === nameHash(PORT_NAME),
-    ),
-  );
+  const needsPort = cardNeedsPortFile(needed.map((s) => ({ file: moduleArtifact(device, s.moduleId) })));
   // every test card holds the system package
   const paths = [
     ...new Set([SYSTEM_PACKAGE_STORE_PATH, moduleStorePath(device, DEBUG_MODULE), storePath, ...services, ...(needsPort ? [cardPortFile(device).name] : [])]),
@@ -67,7 +78,7 @@ export async function expectModuleLoad(
   await installWithDebug(runtime, module.id);
   expect(
     (await dk.modules()).map((entry) => entry.name),
-    'only the uploaded module and the debug module are registered',
+    'only the module under test and the debug module are registered',
   ).toEqual(names);
   const entries = await dk.list();
   record(artifacts, 'store', entries);
@@ -123,7 +134,9 @@ export async function expectModuleLoad(
     // DSP registrations need time to run on the coupled DSP before checking guard counters.
     // CF-only registration is already complete; UI and fault acceptance below still apply.
     if (module.dsp) {
-      expect(['sharc', 'link'], 'DSP conformance remains coupled').toContain((await session.status()).dsp);
+      const mode = (await session.status()).dsp;
+      if (module.instrument) expect(mode, 'the DSP acknowledged the instrument registry entry').toBe('sharc');
+      else expect(['sharc', 'link'], 'DSP conformance remains coupled').toContain(mode);
       await waitClock(emulatorClock(session), 2000); // DSP registrations run on the coupled DSP: no observable end
     } else {
       const status = await session.status();

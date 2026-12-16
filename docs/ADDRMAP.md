@@ -29,13 +29,13 @@ JSON, one object. `kind` is `ship`, `module` or `dev`.
 }
 ```
 
-- `cpu`: `cf` (byte address) or `sharc` (software PC, in words).
+- `cpu`: `cf` (byte address), `sharc` (software PC, in words) or `peer` (byte address in the peer CPU's program, see "Peer CPU").
 - `size`: bytes (words) from `addr`; 0 holds only `addr`.
 - `module`: set on the entries of a module map. `addr` is then the offset from the module's load address; the lookup adds the base from the load
   table. A module that is not in the load table has no names. For a `sharc` entry `addr` is the offset in words from the start of the module's DSP
   image and the lookup adds the module's `dsp_base` (below); a module without `dsp_base` has no DSP names.
 - `key` of a ship map: the stock image (`image_sha256`), the patched image (`output_sha256`), the modules the patch placed and the `loader` header (below). A module map has
-  `module` (the name the runtime reports), `source_sha256` (its object) and `dkm_sha256`. The dev map has the stock image hash from the port file.
+  `module` (the name the runtime reports), `source_sha256` (the sources of its object, from the provenance sidecar `x.dko.prov.json`; none when the module has no sidecar) and `dkm_sha256`. The dev map has the stock image hash from the port file.
   The lookup refuses maps that name different stock images.
 - Entries are sorted by (cpu, layer, module, addr, name): equal inputs give equal files.
 - Sizes of our code: the `.dko` objects hold no symbol sizes. With one function per section (`-ffunction-sections`) the section size is the
@@ -50,6 +50,14 @@ Where the files are:
 | Dev map | `out/addrmap/<device>-<version>.dev.json` (`uv run python -m tools.coldfire.addrmap_export dt2-1.17`); derived from firmware, never committed |
 
 A ship map and a module map hold no firmware bytes and no firmware-derived text beyond the anchor names of the port files (committed).
+
+## Peer CPU
+
+The second ColdFire CPU of a two-CPU device (the Syntakt) runs its own program at the same addresses as MAIN's image, so an address alone does not name its code. Entries of `cpu: peer` are its address space; a lookup names a peer address with `peer:0x40004324` (`patchkit addr`, `wb addrmap lookup`) and a log event that carries one (the program counter of `PEER_STAGE` step 1) asks for `peer`. The ship map holds, on such a device:
+
+- the anchors of the port with `space = "peer"` (layer `anchor`; they were `cf` entries before and named MAIN's code at the same address),
+- `peer.stock`, the stock program (the `cf2` section at `cf2_base`; layer `anchor`, so the smaller anchors inside it win), and
+- `peer_audio.renderers` and `peer_audio.receiver`, the regions `[adapter.peer_audio]` reserves for the copied receiver (layer `our`); the entry that `core/peer-audio` adds to the image sits after the stock program and is named by `peer.stock` no more: step 1 of the boot record gives its address.
 
 ## Load table
 
@@ -147,7 +155,7 @@ The second command is an all-zero module table: no module loaded. With real byte
 
 ## Workbench
 
-The desktop Log pane names addresses of the **emulator** and of a **device** (`packages/dk-session/src/log-names.ts`, `apps/desktop/ui/src/log-names-backend.ts`, `dkprof-env.ts`); the shared text builders are in
+The desktop Log pane names addresses of the **emulator** and of a **device** (`packages/dk-session/src/log-names.ts`, `apps/desktop/ui/src/log/log-names-backend.ts`, `dkprof-env.ts`); the shared text builders are in
 `packages/dk-session/src/runtime-log.ts`. One path serves both origins: the load table is read through the dk-session protocol with PEEK of the debug module
 (`DkSession.peek`; the capability PEEK, so `digikit/debug` must be loaded), on the session the follower already uses, and `dkprof.wasm` decodes it. `mem.cf.peek` is not used.
 Only the source of the ship map differs. **Hardware proof is a later, explicit step**: the device path runs in the emulator over the same code
@@ -189,7 +197,7 @@ The Log can name fixed firmware PCs even when the debug module cannot supply a m
 
 ## Open a profile hotspot
 
-Generate the [SHARC review and its sibling address map](FIRMWARE.md#generate-a-sharc-catalog-from-a-syx).
+Generate the [SHARC review and its sibling address map](FIRMWARE.md#generate-a-sharc-catalog-from-a-sysex).
 Use that map for the offline CLI report:
 
 ```sh

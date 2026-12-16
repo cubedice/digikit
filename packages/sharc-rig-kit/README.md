@@ -14,7 +14,7 @@ use the existing harness resolution/overrides; only resolution holds a shared be
 before the target. The target does not run the broad gate. Its bounded source inputs are conservative affected-selection inputs, not a cache-closure or
 fine-routing claim. This does not replace automatic gate routing.
 `module:check` runs the conformance suite on the SHARC-only rig (reports in `dist/conformance-rig` of the worktree) ("The Vitest kit") and writes `dsp_cost_*` with `patchkit uses set`.
-`pnpm nx:pilot run @digi/sharc-rig-kit:test-dsp-conformance-all` runs it for every module.
+`pnpm nx:pilot run @digi/sharc-rig-kit:test-dsp-conformance-all-modules` runs it for every module.
 
 Machine rules (`packages/sharc-rig-kit/src/spec.ts`, `cases.ts`, `checks.ts`), checked in every block of every case:
 
@@ -34,7 +34,7 @@ The merge gate gives every manifest exercised by the machine or FX suite its own
 sources and includes, generated gallery, shared rig-kit source, and the adapter and suite for
 the module kind. `pnpm nx:pilot run-many -t test-dsp-conformance` runs these cached targets
 and checks the shared FX write-set harness once in the kit project. The kit's explicit
-`test-dsp-conformance-all` target and the full gate run the aggregate suite.
+`test-dsp-conformance-all-modules` target and the full gate run the aggregate suite.
 
 The suites do not run a persistent V2 instrument (`[[machine]] instrument = true`: no voice entry) or a module whose
 module.toml says why the rig cannot run it, `[conformance] rig_skip = "<why>"` (its DSP reads data of a core module that the rig does
@@ -66,7 +66,7 @@ The machine and effect conformance on the rig (about 45 s for all 30 specs with 
 ```sh
 pnpm nx:pilot run-many -t test-dsp-conformance                    # cached contract checks for all modules
 pnpm nx:pilot run digikit/pluck:test-dsp-conformance               # fixed machine cases on both devices
-pnpm nx:pilot run @digi/sharc-rig-kit:test-dsp-conformance-all     # uncached, accepts selectors and report overrides
+pnpm nx:pilot run @digi/sharc-rig-kit:test-dsp-conformance-all-modules     # uncached, accepts selectors and report overrides
 DIGI_CONFORM_MODULES=fadedlimes/analog DIGI_CONFORM_DEVICE=dt2 DIGI_JOBS=4 DIGI_CONFORM_REPORTS=/tmp/reports \
   pnpm exec vitest run --config vitest.host.config.ts --project sharc-rig-conformance conformance/machine.test.ts
 ```
@@ -109,7 +109,7 @@ max = 0.5
 
 An effect case has `[case.input]` (`kind` = `sine` with `freq` and `amp`, `table` with a `file` of float32 words (64 per block: left,
 then right), `square-noise`, or a test signal of the conformance cases), `observe = "scratch"` (the effect's own block, the default) or
-`"master"`, `mix` (a float32 word) and steps with `params_f32 = [..]` (the effect's float parameters), `blocks` and `mix` (a float32 word written to the row before the step's first block: a MIX change during the run, which the adapter ramps over the next block).
+`"master"`, `mix` (a float32 word) and steps with `params_f32 = [..]` (the effect's float parameters), `blocks`, `ramp_f32 = [from, to]` (parameter 0 takes a new value in every block, evenly from `from` in the step's first block to `to` in its last) and `mix` (a float32 word written to the row before the step's first block: a MIX change during the run, which the adapter ramps over the next block).
 
 A machine that plays a sample has `[[case.pool]]` tables (`index`, `frames`, `rate`, `channels`, `token`, `planes` = a file of int16 words, left then right;
 the kit publishes the planes and the record before the first block), `pool_ctl` (the data symbol of the control sets: the count word must be 0 after every
@@ -149,14 +149,14 @@ packed-module policy as other shipped modules. It covers USB upload, persisted b
 reboot, registration and runtime faults.
 The DT2 menu scenario is available through `module:check`
 with the module's host and generic rig conformance checks. The SRC page of a run-time machine (one page) is checked by
-`core/services/machines-rows-tests:test-device--src-page-dt2--dt2`.
+`core/services/machines-rows-tests:test-device--machine-rows-and-source-page--dt2`.
 
 ```sh
 pnpm nx:pilot run digikit/pluck:test-dsp
 pnpm nx:pilot run digikit/pluck:test-conformance         # shipped load on DT2 and DN2
 pnpm nx:pilot run core/runtime-fixture-tests:test-device # representative fixture loads
 mise run module:check -- digikit/pluck                  # includes the module's DT2 menu scenario
-pnpm nx:pilot run core/services/machines-rows-tests:test-device--src-page-dt2--dt2
+pnpm nx:pilot run core/services/machines-rows-tests:test-device--machine-rows-and-source-page--dt2
 ```
 
 ## Classifying a changed pin (fingerprint, report, plots)

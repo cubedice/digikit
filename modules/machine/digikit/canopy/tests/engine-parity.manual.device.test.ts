@@ -13,7 +13,7 @@ import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { writeIdFile } from '@digi/regression/runtime/card-cache.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { liveSampleFolder, seededCard } from '@digi/regression/runtime/live-card.ts';
@@ -163,7 +163,7 @@ describeOn('dt2', 'CANOPY note engine parity (shared)', () => {
       if (value === null) throw new Error(`Missing ${name}[${index}]`);
       return value >>> 0;
     };
-    await waitInstrumentReady(cf);
+    await waitInstrumentReady(session, cf);
     await expectRuntimeUi(session, plan, out, { afterEpoch: epoch, emulatedMs: 180_000 });
     const panel = canopyPanel(session, plan, sym);
     const optional = async (name: string, index = 0) => {

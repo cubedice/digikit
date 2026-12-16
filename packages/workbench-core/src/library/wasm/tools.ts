@@ -6,12 +6,12 @@ export type ToolName = 'cc1' | 'as' | 'ld' | 'nm' | 'objcopy';
 
 /** A tool that exited with an error: its output is the compiler's message. */
 export class ToolFailure extends Error {
-  constructor(
-    readonly tool: ToolName,
-    readonly code: number,
-    output: string,
-  ) {
+  readonly tool: ToolName;
+  readonly code: number;
+  constructor(tool: ToolName, code: number, output: string) {
     super(`${tool} failed (${code}):\n${output}`);
+    this.tool = tool;
+    this.code = code;
     this.name = 'ToolFailure';
   }
 }
@@ -56,7 +56,7 @@ export interface GlyphFiles {
   files: Record<string, string>;
 }
 
-/** The calls of patchkit.wasm that the build makes (packages/patchkit/src/wasm.rs). */
+/** The calls of patchkit.wasm that the build makes (packages/patchkit-wasm/src/wasm.rs). */
 export interface PatchkitTools {
   /** The checked package: identity and manifest (`pk_dkmod_read`). */
   dkmodInfo(dkmod: Uint8Array): DkmodInfo;
@@ -73,7 +73,7 @@ export interface PatchkitTools {
   /** A SHARC+ object (`.dko.json` text) from source texts and the include files by name. */
   sharcObject(input: { sources: string[]; includes: Record<string, string>; defines: string[] }): string;
   /** A ColdFire object (`.dko.json` text) from a merged ELF. */
-  cfObject(elf: Uint8Array, meta: { source_sha256: string; toolchain: Record<string, never> }): string;
+  cfObject(elf: Uint8Array, meta: { toolchain: Record<string, never> }): string;
   /** The module of the bundle as a `.dkm` for the device, and its address map (the JSON text of `patchkit pack --addrmap`). */
   pack(
     bundle: {

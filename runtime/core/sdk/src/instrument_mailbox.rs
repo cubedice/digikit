@@ -8,9 +8,9 @@ use crate::instrument_registry::{Error as LoadError, Ticket};
 
 const MAGIC: u32 = 0x49524731;
 const CLEAR: u32 = 1;
-const BODY: u32 = 2;
-const COMMIT: u32 = 3;
-const REPLY: u32 = 4;
+const BODY: u32 = CLEAR + 1;
+const COMMIT: u32 = BODY + 1;
+const REPLY: u32 = COMMIT + 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {

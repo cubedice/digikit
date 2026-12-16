@@ -20,6 +20,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkcontrols"
+version = "0.1.0"
+
+[[package]]
 name = "dkdecl"
 version = "0.1.0"
 dependencies = [
@@ -215,6 +219,7 @@ dependencies = [
 name = "dkrt-svc-machines"
 version = "0.1.0"
 dependencies = [
+ "dkcontrols",
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
@@ -331,7 +336,6 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
- "dkrt-svc-rows",
 ]
 
 [[package]]

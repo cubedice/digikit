@@ -15,7 +15,7 @@ import { waitEmulated } from '@digi/regression/runtime/port-compat.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 
 // Step 4a of docs/plans/rattle-track-fx.md (finding 385): the firmware facts that RATTLE's parameter locks rest on, on the emulated
 // DTII. The stock lock lanes of Sound indices 0, 69 and 70 (the lanes RATTLE would use) are planted in the pattern as the stock

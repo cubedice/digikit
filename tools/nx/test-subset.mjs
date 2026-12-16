@@ -6,25 +6,43 @@
 // `--why` adds a line to each selected file: the names that selected it, and the changed files that selected it with `--base`.
 // `--base REF` (and `--gate`) adds the tests the changed files select by ownership (tools/nx/device-owners.mjs, docs/TESTING.md
 // "Device test selection"): the owned tests of the touched projects, the tests that name them, the tests that load a changed fixture
-// and the tests that import a changed file, plus the fixed smoke set gate-device-smoke when `affected` selects a device test. Runtime
+// and the tests that import a changed file, plus the basic device check gate-device-check-basic when `affected` selects a device test. Runtime
 // source files are decided by area first (tools/nx/runtime-areas.json, docs/TESTING.md "Runtime areas"): the mapped tests of the area, or none for a host-proven
 // file (a file in neither fails the gate). A changed path no project owns, or that no test names, selects nothing and is printed. What `affected` selects and the gate skips is listed.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { budget, deviceParallel, startAtOnce, workCores } from './resources.mjs';
-import { closureFiles, testImportInputs } from './ts-imports.mjs';
+import { testImportInputs, trackedImporters } from './ts-imports.mjs';
 import { fileAtRef } from './file-at-ref.mjs';
 import { gateContext, selectableChanges } from './gate-context.mjs';
-import { fileFeeds, objectGated, readExplain, reachedTasks, reasonFiles, reasonsOf } from './explain.mjs';
+import {
+  closureInputs,
+  fileFeeds,
+  objectGateCandidates,
+  objectGated,
+  readExplain,
+  reachedTasks,
+  reasonFiles,
+  reasonsOf,
+} from './explain.mjs';
+import { lazyAbi } from './abi-class.mjs';
+import { isTestCode } from './test-source.mjs';
+import { isStripped } from './device-test-keys.mjs';
+import { sameProgram } from './device-js.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
-import { narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './primary-device.mjs';
+import { breakingConformance, narrowToPrimary, primaryDevice } from './primary-device.mjs';
+import { estimateLines, medians, wallShare } from './estimate.mjs';
+import { readRunsFrom } from './gate-history/database.mjs';
+import { cacheLines, localCacheDir, parseHashes, reruns, statusOf } from './cache-status.mjs';
 import {
   DEVICES,
   FAN_OUT_LIMIT,
   acceptanceSubjects,
+  harnessGroupOf,
+  HARNESS_GROUPS,
   leavesOf,
   ownedConformance,
   ownershipSelection,
@@ -32,23 +50,31 @@ import {
 } from './device-owners.mjs';
 import { projectsOfNodes } from './project-graph.mjs';
 import { meetsSets, patchSetsOf } from './device-tables.mjs';
-import { runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
+import { recordDir, runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
 
 export { DEVICES, FAN_OUT_LIMIT };
 
-// Gate projects whose suites join a subset when `affected` selects them: the patchkit smoke matrix and the PCM pins.
+// Gate projects whose suites join a subset when `affected` selects them: the patchkit basicCheck matrix and the PCM pins.
 export const FIXED = [
   { project: 'gate-smoke', target: 'smoke' },
   { project: 'gate-pins', target: 'pins' },
 ];
 
-// The fixed cross-service smoke set of the gate (tools/gate/device-smoke, docs/TESTING.md "Device smoke set").
-export const DEVICE_SMOKE = { project: 'gate-device-smoke', target: 'device' };
+// The fixed cross-service basic device check of the gate (tools/gate/device-check-basic, docs/TESTING.md "Basic device check").
+export const DEVICE_CHECK_BASIC = { project: 'gate-device-check-basic', target: 'device' };
+// The harness group whose device check is the canary of every test-code change.
+export const CANARY_GROUP = 'harness';
+// The device check of a harness group (`deviceCheck` of the group in config/gate.json: two to four device runs of the primary device, a target of `gate-device-check-basic`); the same
+// project, so every pair of it is the basic device check.
+export const groupDeviceCheck = (name) => ({
+  project: DEVICE_CHECK_BASIC.project,
+  target: HARNESS_GROUPS.find((g) => g.name === name).deviceCheck,
+});
 
 // FAN_OUT_LIMIT (device-owners.mjs): the most device test files one gate run selects before it asks for `--wide`. A shared input (a
 // toolchain pin, a build recipe) can select every device test; a run that wide is a decision, not an accident.
 
-// Documentation: no device or conformance test has it in its Nx inputs, so it selects no test and no smoke. `AGENTS.md` is the root
+// Documentation: no device or conformance test has it in its Nx inputs, so it selects no test and no basicCheck. `AGENTS.md` is the root
 // instruction file, documentation by the same rule; READMEs and skills keep the ordinary rule.
 export const isDocumentationFile = (file) => file.startsWith('docs/') || file === 'AGENTS.md';
 
@@ -62,7 +88,7 @@ export const mergeTests = (tests) => {
   return [...byKey.values()];
 };
 
-// The tests among `tests` with a half `affected` reaches: a selected file whose halves Nx finds unaffected runs nothing.
+// The tests among `tests` with a device run `affected` reaches: a selected file whose device runs Nx finds unaffected runs nothing.
 export const reachedTests = (tests, affected) =>
   tests.filter((t) => t.targets.some((target) => affected.has(`${t.project}:${target}`)));
 
@@ -82,7 +108,7 @@ export const fanOut = (tests, limit = FAN_OUT_LIMIT, shown = 5) => {
   return { count: tests.length, limit, top: top.slice(0, shown) };
 };
 
-// `projects`: [{ name, root, subjects, targets: string[], metadata }] (the nodes of the Nx project graph).
+// `projects`: [{ name, root, modulesUnderTest, targets: string[], metadata }] (the nodes of the Nx project graph).
 // The device tests of the named projects: a project's own records and the records that declare it as a subject.
 // Returns { tests: [{ project, file, named: [], changed, dsp, targets }], unknown } where `targets` are the leaf
 // targets of the file, one per device (leavesOf). `unknown` lists the names that are no project or select no device test.
@@ -123,8 +149,13 @@ export const whyText = (t) =>
   ].join(', ');
 
 // The tasks of a selection by DSP mode, and how many start at once with the machine's core budget and slots.
-// The halves of the smoke set that `affected` reaches: the smoke set runs those only.
-export const reachedSmokeHalves = (projects, affected) => smokeHalves(projects).filter((id) => affected.has(id));
+// The device runs of the basic device check that `affected` reaches: the basic device check runs those only.
+// The changed files that are inputs of the check task itself (an `input-file` reason), not of a device run it waits for.
+const ownReasons = (reasons, check) =>
+  (reasons?.get(`${check.project}:${check.target}`) ?? []).filter((r) => r.kind === 'input-file').map((r) => r.file);
+
+export const reachedBasicDeviceRuns = (projects, affected, check = DEVICE_CHECK_BASIC) =>
+  basicDeviceRuns(projects, check).filter((id) => affected.has(id));
 
 export const modeSummary = (tests, work = workCores()) => {
   const count = { sharc: 0, zero: 0 };
@@ -136,10 +167,10 @@ export const modeSummary = (tests, work = workCores()) => {
 // The `run-many` calls for the selection, as few as the task set allows. A call runs the cross product of its projects and targets (a
 // project that does not have a target is skipped by Nx), so one call holds every target whose product with the call's projects is exact
 // (the product is then exact, however many targets share the call). A target that another, unselected project also defines
-// (a generic name such as `test-device--dn2`) gets its own call limited to its selected projects. Per-file device halves have unique
-// names, so a device selection is one call and Nx runs its halves in parallel.
-// The smoke set runs cached like every other selected task: the undeclared-artifact guard, the rig preflight, the read audit and the
-// weekly full CI run catch key gaps, so an uncached smoke run (about an hour per gate) buys too little. `test:full` still runs uncached.
+// (a generic name such as `test-device--dn2`) gets its own call limited to its selected projects. Per-file device runs have unique
+// names, so a device selection is one call and Nx runs its device runs in parallel.
+// The basic device check runs cached like every other selected task: the undeclared-artifact guard, the rig preflight, the read audit and the
+// weekly full CI run catch key gaps, so an uncached basicCheck run (about an hour per gate) buys too little. `test:full` still runs uncached.
 export const invocations = (all, projects) => cachedInvocations(all, projects);
 const cachedInvocations = (pairs, projects) => {
   if (!pairs.length) return [];
@@ -189,14 +220,14 @@ export const prebuildPairs = (taskIds, pairs, projects) => {
   return out;
 };
 
-// `pairs` with the device smoke set replaced by its halves: the smoke target only depends on them, so a run that excludes task dependencies
-// must name the halves itself.
-export const withSmokeHalves = (pairs, halves) => {
+// `pairs` with the basic device check replaced by its device runs: the basic device check target only depends on them, so a run that excludes task dependencies
+// must name the device runs itself.
+export const withBasicDeviceRuns = (pairs, deviceRuns) => {
   const out = [];
   const seen = new Set();
   for (const p of pairs) {
-    const own = p.project === DEVICE_SMOKE.project && p.target === DEVICE_SMOKE.target;
-    for (const q of own ? halves.map(splitId) : [p]) {
+    const own = p.project === DEVICE_CHECK_BASIC.project;
+    for (const q of own ? deviceRuns.map(splitId) : [p]) {
       const id = `${q.project}:${q.target}`;
       if (!seen.has(id)) out.push(q);
       seen.add(id);
@@ -223,12 +254,20 @@ export const affectedFixed = (tasks) => FIXED.filter((f) => projectsWithTarget(t
 export const projectsWithTarget = (tasks, target) =>
   [...tasks].filter((id) => id.endsWith(`:${target}`)).map((id) => id.slice(0, id.lastIndexOf(':')));
 
-// The tasks `nx affected` selects for the device, smoke and pin targets against `base`: the question `mise run test:plan` asks, at the task
+// The tasks `nx affected` selects for the device, basicCheck and pin targets against `base`: the question `mise run test:plan` asks, at the task
 // level (a task is affected when an input or a dependency's output changed), not the project level of `nx show projects --affected`,
 // which misses gate-smoke and gate-pins when only a dependency such as the daemons changed. Cached per base.
-// `--explain` reports the affected tasks without running any: the requested aggregates are under `affected`, their per-file device halves
+// `--explain` reports the affected tasks without running any: the requested aggregates are under `affected`, their per-file device runs
 // under `upstream`.
-export const DEVICE_AFFECTED_TARGETS = 'test-device,test-conformance,smoke,pins';
+// The check targets of the gate are requested too: a foundation reaches them through their own inputs (foundations.mjs `checkTargets`).
+export const DEVICE_AFFECTED_TARGETS = [
+  'test-device',
+  'test-conformance',
+  'smoke',
+  'pins',
+  DEVICE_CHECK_BASIC.target,
+  ...HARNESS_GROUPS.map((g) => g.deviceCheck),
+].join(',');
 const explainCache = new Map();
 /** The parsed `nx affected --explain` file against `base` (`{}` when Nx wrote none: nothing is affected). Cached per base. */
 export const explainOf = (base) => {
@@ -268,33 +307,43 @@ export const explainOf = (base) => {
   return explain;
 };
 
-// The device-half tasks (`project:test-device--<file>--<dev>`) among `tasks`: what the old gate ran.
-export const deviceHalves = (tasks) =>
+// The device run tasks (`project:test-device--<file>--<dev>`) among `tasks`: what the old gate ran.
+export const deviceRuns = (tasks) =>
   [...tasks].filter((id) => new RegExp(`^[^:]+:test-device--(?:.+--)?(?:${DEVICES.join('|')})$`).test(id));
 
 // The conformance tasks (`project:test-conformance`) among `tasks`.
 export const conformanceTasks = (tasks) => [...tasks].filter((id) => id.endsWith(':test-conformance'));
 
-// The halves of the smoke set, from the dependencies of its target in the graph nodes (`projects[].targetDeps`).
-export const smokeHalves = (projects) =>
-  (projects.find((p) => p.name === DEVICE_SMOKE.project)?.targetDeps?.[DEVICE_SMOKE.target] ?? []).flatMap((d) =>
-    (d.projects ?? []).map((project) => `${project}:${d.target}`),
+// The device runs of the basic device check, from the dependencies of its target in the graph nodes (`projects[].targetDeps`).
+export const basicDeviceRuns = (projects, check = DEVICE_CHECK_BASIC) =>
+  (projects.find((p) => p.name === check.project)?.targetDeps?.[check.target] ?? []).flatMap((d) =>
+    (d.projects ?? [])
+      .flatMap((project) =>
+        project.startsWith('tag:')
+          ? projects.filter((p) => p.tags?.includes(project.slice('tag:'.length))).map((p) => p.name)
+          : [project],
+      )
+      .map((project) => `${project}:${d.target}`),
   );
 
-// The ids of the halves a selection runs: `chosen`'s `{ project, target }` pairs, the smoke pair standing for the halves of the smoke set.
-export const ranHalves = (chosen, smoke = []) =>
-  new Set(chosen.flatMap((p) => (p.project === DEVICE_SMOKE.project ? smoke : [`${p.project}:${p.target}`])));
+// The ids of the device runs a selection runs: `chosen`'s `{ project, target }` pairs, the basic device check pair standing for the device runs of the basic device check.
+export const ranDeviceRuns = (chosen, basicCheck = []) =>
+  new Set(
+    chosen.flatMap((p) => (p.project === DEVICE_CHECK_BASIC.project ? basicCheck : [`${p.project}:${p.target}`])),
+  );
 
-// `chosen`: the `{ project, target }` pairs of the selection (the smoke set included). Returns what `affected` selects and the gate skips,
-// each as `{ id, why }`. `tests`: the selected tests (their `narrowed` halves).
-export const skippedHalves = (affected, chosen, smoke = [], { tests = [], primary } = {}) => {
-  const run = ranHalves(chosen, smoke);
+// `chosen`: the `{ project, target }` pairs of the selection (the basic device check included). Returns what `affected` selects and the gate skips,
+// each as `{ id, why }`. `tests`: the selected tests (their `narrowed` device runs).
+export const skippedDeviceRuns = (affected, chosen, basicCheck = [], { tests = [], primary } = {}) => {
+  const run = ranDeviceRuns(chosen, basicCheck);
   const narrowed = new Set(tests.flatMap((t) => (t.narrowed ?? []).map((x) => `${t.project}:${x}`)));
+  // A conformance cell that ran on the primary device only (breakingConformance) is skipped on the others.
+  const primaryOnly = (id) => conformanceTasks([id]).length && run.has(`${id}--${primary}`);
   const why = (id) =>
-    narrowed.has(id)
-      ? `primary device ${primary}: other-device half of a selected file`
+    narrowed.has(id) || primaryOnly(id)
+      ? `primary device ${primary}: other-device run of a selected file`
       : 'affected by Nx, no changed file selects it';
-  return [...deviceHalves(affected), ...conformanceTasks(affected)]
+  return [...deviceRuns(affected), ...conformanceTasks(affected)]
     .filter((id) => !run.has(id))
     .map((id) => ({ id, why: why(id) }));
 };
@@ -304,15 +353,15 @@ export const skipText = (skipped) => {
   const by = new Map();
   for (const id of skipped) by.set(id.split(':')[0], (by.get(id.split(':')[0]) ?? 0) + 1);
   const list = [...by].map(([project, n]) => `${project} ${n}`);
-  return `${skipped.length} device halves and conformance tasks of ${by.size} projects: ${list.slice(0, 12).join(', ')}${list.length > 12 ? `, ${list.length - 12} more projects` : ''}`;
+  return `${skipped.length} device runs and conformance tasks of ${by.size} projects: ${list.slice(0, 12).join(', ')}${list.length > 12 ? `, ${list.length - 12} more projects` : ''}`;
 };
 
-// The halves among `halves` (`project:test-device--...--<dev>`) of the devices in `devices` (all when null).
-export const halvesOfDevices = (halves, devices) =>
-  devices ? halves.filter((id) => devices.some((d) => id.endsWith(`--${d}`))) : halves;
+// The device runs among `device runs` (`project:test-device--...--<dev>`) of the devices in `devices` (all when null).
+export const deviceRunsOfDevices = (deviceRuns, devices) =>
+  devices ? deviceRuns.filter((id) => devices.some((d) => id.endsWith(`--${d}`))) : deviceRuns;
 
-// The patch sets each device half's record declares (`patchSets`, default emulator): half id -> names. A half several records list gets their union.
-export const setsOfHalves = (projects) => {
+// The patch sets each device run's record declares (`patchSets`, default emulator): device run id -> names. A device run several records list gets their union.
+export const setsOfDeviceRuns = (projects) => {
   const sets = new Map();
   for (const { name, targets, metadata } of projects)
     for (const rec of metadata?.runtimeAcceptance ?? [])
@@ -324,11 +373,11 @@ export const setsOfHalves = (projects) => {
   return sets;
 };
 
-// The halves among `halves` that an edit of device patch sets selects: `changed` is `{ <device>: [set names] }`; a half joins when it is of
-// a device in it and its record declares one of that device's changed sets. A half no record names joins (it cannot be told apart).
-export const halvesOfSets = (halves, changed, projects) => {
-  const declared = setsOfHalves(projects);
-  return halves.filter((id) => {
+// The device runs among `device runs` that an edit of device patch sets selects: `changed` is `{ <device>: [set names] }`; a device run joins when it is of
+// a device in it and its record declares one of that device's changed sets. A device run no record names joins (it cannot be told apart).
+export const deviceRunsOfSets = (deviceRuns, changed, projects) => {
+  const declared = setsOfDeviceRuns(projects);
+  return deviceRuns.filter((id) => {
     const sets = changed[DEVICES.find((d) => id.endsWith(`--${d}`))];
     return sets?.length && (!declared.has(id) || meetsSets(declared.get(id), sets));
   });
@@ -355,7 +404,7 @@ const defaultGit = (root, ...args) => {
 };
 
 // Why a `--base` selection must not run, or '': nothing changed since the base. A change that selects no device test is no problem
-// (a host-only change runs none); the smoke set and the skipped list say what the gate did. For the merge gate (`gate`) an empty
+// (a host-only change runs none); the basic device check and the skipped list say what the gate did. For the merge gate (`gate`) an empty
 // change is no problem either: there is nothing to run.
 export const baseProblem = ({ base, changed, gate = false }) =>
   base && !changed.length && !gate ? `no file changed since ${base}.` : '';
@@ -380,50 +429,97 @@ export const loadProjects = (root) => {
   return projectsOfNodes(nodes);
 };
 
-// The `{ project, target }` pairs a selection runs: its tests, the fixed gate projects `affected` selects (a named subset only), the device smoke
-// set, the halves of changed device files and the owned conformance tasks. `affected`: the tasks Nx reaches by a live reason (the cut of
+// The `{ project, target }` pairs a selection runs: its tests, the fixed gate projects `affected` selects (a named subset only), the basic device check
+// set, the device runs of changed device files and the owned conformance tasks. `affected`: the tasks Nx reaches by a live reason (the cut of
 // explain.mjs, `selection.reached`); the raw `nx affected` set stays in test-plans.mjs, which records it.
 export const selectedPairs = (projects, selection, { base, gate = false }) => {
   const { tests, deviceFiles, reached: affected } = selection;
   // The merge gate (`--gate`) runs gate-smoke and gate-pins itself with the other targets; a named subset adds them when affected selects them.
   // `affected` is the reached set (the cut of explain.mjs), the one owner of "affected" here: the fixed projects read it too.
   const fixed = gate ? [] : affectedFixed(affected);
-  // The device smoke set runs the halves `affected` reaches, when it reaches one.
-  const reached = reachedSmokeHalves(projects, affected);
-  // A hub file (imported by more than FAN_OUT_LIMIT device test files) selects the smoke set.
-  const hubSmoke = (selection.hubs ?? []).length > 0;
-  // An edit of device patch sets alone (every other changed file is named by no reason of a task Nx reaches) selects the smoke halves by the
-  // same sets rule as other halves; with any other change (an input, a project.json, a lockfile) Nx decides.
+  // A change confined to the files of harness groups (`harnessGroups` in config/gate.json) is proved by the host contract of each group (Nx `affected` selects it by its own
+  // inputs) and the group's device check, a target of `gate-device-check-basic` (two to four device runs of the primary device): the union of the checks when the change spans
+  // two groups or a group file is imported by a group that its group names as a dependent. The one predicate is `groupOnly` of the ownership selection (device-owners.mjs
+  // `groupImporters`): any other changed file, or a group file with an importer outside its group, keeps the full basic device check.
+  const harnessOnly = selection.groupOnly === true;
+  const groups = harnessOnly ? selection.groupNames : [];
+  // A change to test code alone (`isTestCode`) adds the canary: the device check of the `harness` group, never the full basic device check. Its own unit and contract tests
+  // and the device test files that changed prove the rest; the milestone full run is the net.
+  const productFiles = selection.changed.filter((f) => !isTestCode(f) && !f.endsWith('.md'));
+  const testCodeOnly = !harnessOnly && !productFiles.length && selection.changed.some(isTestCode);
+  const checkSets = harnessOnly
+    ? groups.map(groupDeviceCheck)
+    : testCodeOnly
+      ? [groupDeviceCheck(CANARY_GROUP)]
+      : [DEVICE_CHECK_BASIC];
+  // A check runs the device runs `affected` reaches, when it reaches one. A check that holds a changed file itself (a foundation of foundations.mjs, a file of
+  // its group) runs all its device runs: their keys leave the file out, so the device runs replay from the cache unless something else changed them.
+  const own = checkSets.filter((check) => ownReasons(selection.reasons, check).length);
+  const reached = [
+    ...new Set([
+      ...checkSets.flatMap((check) => reachedBasicDeviceRuns(projects, affected, check)),
+      ...own.flatMap((check) => basicDeviceRuns(projects, check)),
+    ]),
+  ];
+  // An edit of device patch sets alone (every other changed file is named by no reason of a task Nx reaches) selects the basic device check device runs by the
+  // same sets rule as other device runs; with any other change (an input, a project.json, a lockfile) Nx decides.
   const setFiles = selection.deviceSetFiles ?? [];
   const others = selection.changed.filter((f) => !setFiles.includes(f) && selection.inputs.has(f));
   const bySets = setFiles.length > 0 && !others.length;
-  const smokeBySets = bySets && halvesOfSets(reached, selection.deviceSets ?? {}, projects).length > 0;
-  const smoke = base && reached.length && (hubSmoke || !bySets || smokeBySets) ? [DEVICE_SMOKE] : [];
-  // Why the smoke set joined, for selection.json: the hub files, or `affected` selecting a device half.
-  const smokeWhy = hubSmoke
-    ? selection.hubs.map((h) => ({ rule: 'smoke', file: h.file, detail: 'hub' }))
-    : [{ rule: 'smoke', detail: bySets ? 'patch sets' : 'affected' }];
-  // A changed device file runs every device half `affected` selects of that device; the conformance tasks are those of ownedConformance.
-  // A changed device file runs every device half `affected` selects of that device; an edit of patch sets alone runs the halves whose record declares one.
-  const deviceHalvesOf = [
-    ...(deviceFiles.length ? halvesOfDevices(deviceHalves(affected), deviceFiles) : []),
-    ...halvesOfSets(deviceHalves(affected), selection.deviceSets ?? {}, projects),
+  const basicBySets = bySets && deviceRunsOfSets(reached, selection.deviceSets ?? {}, projects).length > 0;
+  // A change of documents alone adds none; test code adds only the canary (`testCodeOnly`), a harness group only its own check (`harnessOnly`).
+  const product = harnessOnly || testCodeOnly || productFiles.length > 0;
+  const basicCheck = base && product && reached.length && (own.length || !bySets || basicBySets) ? checkSets : [];
+  // Why the basic device check joined, for selection.json: the files its own inputs hold, or `affected` selecting a device run.
+  const basicWhy = own.length
+    ? own.flatMap((check) =>
+        ownReasons(selection.reasons, check).map((file) => ({ rule: 'basic-check', file, detail: 'foundation' })),
+      )
+    : [
+        {
+          rule: 'basic-check',
+          detail: bySets ? 'patch sets' : harnessOnly ? `affected, harness group ${groups.join(' ')}` : 'affected',
+        },
+      ];
+  // A changed device file runs every device run `affected` selects of that device; the conformance tasks are those of ownedConformance.
+  // A changed device file runs every device run `affected` selects of that device; an edit of patch sets alone runs the device runs whose record declares one.
+  const deviceRunsOf = [
+    ...(deviceFiles.length ? deviceRunsOfDevices(deviceRuns(affected), deviceFiles) : []),
+    ...deviceRunsOfSets(deviceRuns(affected), selection.deviceSets ?? {}, projects),
   ].filter((id, i, all) => all.indexOf(id) === i);
-  const conformance = base ? ownedConformance(affected, projects, selection.changed) : [];
+  // The breaking-path cells run on the primary device only (breakingConformance); a cell the change owns runs on every device.
+  const owned = base ? ownedConformance(affected, projects, selection.changed) : [];
+  const conformance = base
+    ? [
+        ...new Set([
+          ...owned,
+          ...(selection.abiBreaking && selection.policy
+            ? breakingConformance(conformanceTasks(affected), owned, selection.policy)
+            : selection.abiBreaking
+              ? conformanceTasks(affected)
+              : []),
+        ]),
+      ]
+    : [];
   const idPair = (id) => ({ project: id.slice(0, id.indexOf(':')), target: id.slice(id.indexOf(':') + 1) });
-  const pairs = [
-    ...new Map(
-      [
-        ...selectionPairs(tests, projects, [...fixed, ...smoke]),
-        ...[...deviceHalvesOf, ...conformance].map(idPair),
-      ].map((p) => [`${p.project}:${p.target}`, p]),
-    ).values(),
+  const chosen = [
+    ...selectionPairs(tests, projects, [...fixed, ...basicCheck]),
+    ...[...deviceRunsOf, ...conformance].map(idPair),
   ];
-  return { pairs, fixed, smoke, smokeHalves: reached, smokeWhy, conformance, deviceHalves: deviceHalvesOf };
+  const pairs = [...new Map(chosen.map((p) => [`${p.project}:${p.target}`, p])).values()];
+  return {
+    pairs,
+    fixed,
+    basicCheck,
+    basicDeviceRuns: reached,
+    basicWhy,
+    conformance,
+    deviceRuns: deviceRunsOf,
+  };
 };
 
 // The ownership selection against `base` (the body of `--base`/`--gate`): `{ selection, primary }`. `gate`: ignore untracked files (the merge
-// gate); `allDevices`: keep every device half (no primary-device narrowing, no rotation). `names`: named projects that join as a union.
+// gate); `allDevices`: keep every device run (no primary-device narrowing). `names`: named projects that join as a union.
 export const baseSelection = (root, projects, { base, names = [], gate = false, allDevices = false }) => {
   const head = process.env.DIGI_GATE_HEAD || undefined;
   const { files: changedAll, ignoredUntracked } = changedFiles(root, base, { untracked: !gate, head });
@@ -434,24 +530,37 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   const importInputs = testImportInputs(root);
   const ctx = gateContext(root, base, { ...(head ? { head } : {}), projects });
   const reasons = reasonsOf(explainOf(base));
-  // A built object whose diff is only provenance selects nothing (gate-context.mjs `provenanceOnly`).
+  // A sidecar whose new source hash names the same object bytes in the store selects nothing (gate-context.mjs `provenanceOnly`).
   const { files: selectable, provenanceOnly } = selectableChanges(changedAll, ctx);
   // The changed files that select nothing and why: `{ file, why }`, printed below and written to selection.json.
-  const dropped = provenanceOnly.map((file) => ({ file, why: 'provenance only' }));
-  for (const file of provenanceOnly) console.log(`${file}: provenance only, selects none`);
+  const dropped = provenanceOnly.map((file) => ({ file, why: 'same object bytes' }));
+  for (const file of provenanceOnly) console.log(`${file}: same object bytes, selects none`);
   // A source file that feeds only committed objects, none of which differs from the base, selects none (explain.mjs; sound because
   // `objects-check` runs before this selection and the gate fails when an object changes during the run).
-  const candidates = selectable.filter((f) => !f.endsWith('.dko.json') && !isDocumentationFile(f));
+  const candidates = objectGateCandidates(selectable, isDocumentationFile);
   const gated = objectGated(candidates, fileFeeds(reasons, projects), new Set(selectable));
   for (const { file, objects } of gated.unchanged)
     console.log(`${file}: feeds only committed objects, unchanged (${objects.length}): selects none`);
   for (const { file, objects } of gated.unchanged)
     dropped.push({ file, why: `feeds only committed objects, unchanged (${objects.length})` });
   const unchangedFeeds = new Set(gated.unchanged.map((u) => u.file));
-  const changed = selectable.filter((f) => !unchangedFeeds.has(f));
+  // A TypeScript source whose type-stripped output is the same at the base and the head (a type, a comment, formatting) moves no device test key
+  // and no import closure's behaviour: it selects no device test (the strip is device-js.mjs, the one the keys hold).
+  const sameJs = (file) => {
+    if (!isStripped(file)) return false;
+    const before = gitShow(root, base, file);
+    const after = head ? gitShow(root, head, file) : readIfExists(resolve(root, file));
+    return before !== null && after !== null && sameProgram(file, before, after);
+  };
+  const jsUnchanged = new Set(selectable.filter((f) => !unchangedFeeds.has(f) && sameJs(f)));
+  for (const file of jsUnchanged) dropped.push({ file, why: 'type-stripped output unchanged' });
+  const changed = selectable.filter((f) => !unchangedFeeds.has(f) && !jsUnchanged.has(f));
   for (const file of changed.filter(isDocumentationFile)) dropped.push({ file, why: 'documentation' });
   // Runtime source files are decided by their area (runtime-areas.json); the rest by ownership.
-  const area = areaSelection(projects, changed);
+  // The runtime-abi class of the change (abi-class.mjs): read once, and only when an area or a service rule asks.
+  const [abiBase] = defaultGit(root, 'merge-base', base, head ?? 'HEAD');
+  const abi = lazyAbi(root, abiBase ?? base, head);
+  const area = areaSelection(projects, changed, undefined, abi);
   if (area.unclassified.length) {
     console.error(
       `test:subset: runtime file(s) in no area and not host-proven: ${area.unclassified.slice(0, 10).join(' ')}; add them to tools/nx/runtime-areas.json`,
@@ -473,47 +582,54 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   });
   const owned = ownershipSelection(projects, {
     changed: changed.filter((f) => !area.governed.has(f)),
-    closureOf: (projectRoot, file) => closureFiles(importInputs, `${projectRoot}/${file}`),
+    importsOf: (leafIds) => new Set(leafIds.flatMap((id) => [...closureInputs(reasons, id)])),
+    importersOf: trackedImporters(root, importInputs),
+    allChanged: changed,
     portUsers: ctx.portUsers,
     portWide: ctx.portWide,
     portEntries: ctx.portEntries,
     deviceOf: ctx.deviceOf,
     deviceSets: ctx.deviceSets,
     projectJsonOf,
+    serviceClass: (name) => {
+      const got = abi();
+      return got.error ? undefined : got.services[name];
+    },
   });
   // A changed port binding also selects the area of the platform module that declares it.
   const declaring = portAreaSelection(projects, owned.mapped);
   const named = namedSelection(names, projects);
-  // The primary-device policy (primary-device.mjs): the ownership and area tests keep the halves of the primary device, plus those of a
-  // device whose port entries changed; named projects keep every half.
-  // The rotation: the other halves of one slice of the selected files also run; the slice comes from the merge base commit.
-  const rotationN = rotationSize(root);
-  const [mergeBase] = rotationN > 1 && !allDevices ? defaultGit(root, 'merge-base', base, head ?? 'HEAD') : [];
-  const rotation = mergeBase ? { n: rotationN, slice: sliceOfBase(mergeBase, rotationN) } : undefined;
-  const policy = { primary: primaryDevice(root), extra: owned.halfDevices, allDevices, rotation };
+  // The primary-device policy (primary-device.mjs): the ownership and area tests keep the device runs of the primary device, plus those of a
+  // device whose port entries changed; named projects keep every device run.
+  const policy = { primary: primaryDevice(root), extra: owned.deviceRunDevices, allDevices };
   const narrow = (list) => narrowToPrimary(list, policy);
   const selection = {
     ...owned,
     tests: mergeTests([...narrow([...area.tests, ...declaring.tests, ...owned.tests]), ...named.tests]),
     unknown: named.unknown,
-    areaNotes: [...area.notes, ...declaring.notes],
+    areaNotes: [...area.notes, ...declaring.notes, ...owned.serviceNotes],
+    // A breaking class also runs the conformance cells Nx reaches (selectedPairs).
+    abiBreaking: area.breaking || owned.breaking,
+    areaGoverned: [...area.governed],
+    policy,
     deviceFiles: owned.devices,
     changed,
     dropped,
     reached,
     inputs: reasonFiles(reasons),
+    reasons,
   };
   return { selection, primary: policy };
 };
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  // `--limit N` (the safety net's bounded run): only the first N device halves of the selection, the smoke set left out.
+  // `--limit N` (the safety net's bounded run): only the first N device runs of the selection, the basic device check left out.
   const limitAt = args.indexOf('--limit');
   const limit = limitAt >= 0 ? Number(args[limitAt + 1]) : undefined;
   if (limitAt >= 0) {
     if (!(Number.isInteger(limit) && limit > 0)) {
-      console.error('test:subset: --limit needs a positive number of halves');
+      console.error('test:subset: --limit needs a positive number of device runs');
       process.exit(2);
     }
     args.splice(limitAt, 2);
@@ -595,12 +711,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     if (run || guardOnly) process.exit(2);
   }
   if (guardOnly) process.exit(0);
-  const picked = selectedPairs(projects, selection, { base, gate });
-  const { fixed, smoke, conformance } = picked;
-  const pairs = limit ? picked.pairs.filter((p) => p.project !== DEVICE_SMOKE.project).slice(0, limit) : picked.pairs;
+  let picked = selectedPairs(projects, selection, { base, gate });
+  const { fixed, basicCheck, conformance } = picked;
+  const pairs = limit
+    ? picked.pairs.filter((p) => p.project !== DEVICE_CHECK_BASIC.project).slice(0, limit)
+    : picked.pairs;
   if (limit)
     console.log(
-      `test:subset: --limit ${limit}: ${pairs.length} halves of ${picked.pairs.length} selected, no smoke set`,
+      `test:subset: --limit ${limit}: ${pairs.length} device runs of ${picked.pairs.length} selected, no basic device check`,
     );
   console.log(`test:subset: ${[...names, ...(base ? [`--base ${base}`] : [])].join(' ')}`);
   for (const note of selection.areaNotes ?? []) console.log(`  ${note}`);
@@ -612,25 +730,26 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   if (docs.length)
     console.log(`  ${docs[0]}${docs.length > 1 ? ` and ${docs.length - 1} more` : ''}: documentation selects none`);
   for (const { file, project } of (selection.metadataOnly ?? []).slice(0, 20))
-    console.log(`  metadata only ${project}: ${file} selects none (tags, subjects or reasons changed)`);
-  for (const note of selection.hubNotes ?? []) console.log(`  hub ${note}`);
+    console.log(`  metadata only ${project}: ${file} selects none (tags, modules under test or reasons changed)`);
+  if (selection.groupOnly)
+    for (const f of selection.harnessFiles ?? [])
+      console.log(
+        `  harness group ${harnessGroupOf(f)}: ${f} is proved by the contract and the device check of its group${selection.groupNames.length > 1 ? ` (groups ${selection.groupNames.join(' ')})` : ''}`,
+      );
+  for (const { file, leaks } of selection.groupLeaks ?? [])
+    console.log(
+      `  harness group file ${file}: imported outside its group (${leaks.slice(0, 3).join(' ')}${leaks.length > 3 ? ` and ${leaks.length - 3} more` : ''}), today's rules apply`,
+    );
   for (const { file, project } of (selection.quiet ?? []).slice(0, 20))
-    console.log(`  no test names ${project}: ${file} selects none (smoke and the full tier cover it)`);
+    console.log(`  no test names ${project}: ${file} selects none (basicCheck and the full tier cover it)`);
   if (primary && !primary.allDevices)
     console.log(
-      `  primary device ${primary.primary}: other halves run for tests of other devices, everyDevice records${primary.extra.length ? `, and ${primary.extra.join(' ')} (port entries changed)` : ''}; --all-devices runs every half`,
+      `  primary device ${primary.primary}: other device runs run for tests of other devices, everyDevice records${primary.extra.length ? `, and ${primary.extra.join(' ')} (port entries changed)` : ''}; --all-devices runs every device run`,
     );
-  if (primary?.rotation) {
-    const added = tests.flatMap((t) => t.rotated ?? []);
-    console.log(
-      `  rotation slice ${primary.rotation.slice}/${primary.rotation.n}: ${added.length} other-device halves`,
-    );
-    for (const x of added) console.log(`    rotation ${x}`);
-  }
-  if (deviceFiles.length) console.log(`  device files: every affected half of ${deviceFiles.join(' ')}`);
+  if (deviceFiles.length) console.log(`  device files: every affected device run of ${deviceFiles.join(' ')}`);
   for (const [dev, sets] of Object.entries(selection.deviceSets ?? {}))
     console.log(
-      `  device patch sets: ${dev} ${sets.join(' ') || '(none changed)'}: the halves whose record declares them`,
+      `  device patch sets: ${dev} ${sets.join(' ') || '(none changed)'}: the device runs whose record declares them`,
     );
   if (base)
     console.log(
@@ -645,12 +764,12 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       console.log(fixed.includes(f) ? `  ${f.project}: ${f.target}` : `  ${f.project}: not affected`);
   if (base)
     console.log(
-      smoke.length
-        ? `  ${DEVICE_SMOKE.project}: ${DEVICE_SMOKE.target} (${picked.smokeHalves.length} halves)`
-        : `  ${DEVICE_SMOKE.project}: not selected (no device input changed)`,
+      basicCheck.length
+        ? `  ${DEVICE_CHECK_BASIC.project}: ${basicCheck.map((c) => c.target).join(' ')} (${picked.basicDeviceRuns.length} device runs)`
+        : `  ${DEVICE_CHECK_BASIC.project}: not selected (no device input changed)`,
     );
   const skipped = base
-    ? skippedHalves(selection.reached, pairs, picked.smokeHalves, {
+    ? skippedDeviceRuns(selection.reached, pairs, picked.basicDeviceRuns, {
         tests: selection.tests,
         primary: primary?.primary,
       })
@@ -659,22 +778,22 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(
       skipped.length
         ? `test:subset: skipped, selected by affected and left to the full tier (mise run test:all -- --all-affected or test:full): ${skipText(skipped.map((s) => s.id))}`
-        : 'test:subset: skipped: no affected device half left out',
+        : 'test:subset: skipped: no affected device run left out',
     );
   }
-  // The record of what was selected and skipped, in the gate run's trace dir (the gate sets DIGI_TRACE_DIR for the device command).
-  if (run && !prebuild && base && process.env.DIGI_TRACE_DIR)
+  // The record of what was selected and skipped: in the gate run's trace dir (the gate sets DIGI_TRACE_DIR for the device command), or a dir of its own for a direct `--gate --run`.
+  const recordTo = run && !prebuild && base ? recordDir({ env: process.env, gate, root }) : undefined;
+  if (recordTo)
     try {
       writeSelection(
-        process.env.DIGI_TRACE_DIR,
+        recordTo,
         selectionRecord({
           meta: runMeta(root, { base, level, wide, allDevices }),
           selection,
           picked,
-          ran: ranHalves(pairs, picked.smokeHalves),
-          smokeHalves: picked.smokeHalves,
+          ran: ranDeviceRuns(pairs, picked.basicDeviceRuns),
+          basicDeviceRuns: picked.basicDeviceRuns,
           skipped,
-          rotation: primary?.rotation,
         }),
       );
     } catch (e) {
@@ -685,13 +804,75 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     `test:subset: ${m.count.sharc} coupled and ${m.count.zero} zero-DSP tasks; core budget ${m.cores}, ${m.slots} slots: ` +
       `${m.once.sharc} coupled and ${m.once.zero} zero-DSP start at once`,
   );
-  // The rig preflight (rig-preflight.mjs): what a selected half needs and lacks is known without booting; --run stops here, the explain prints it.
+  // The explain also reports the cache status of each selected task on this head and estimates the reruns from the Nx task history.
+  if (!run) {
+    const ids = withBasicDeviceRuns(pairs, picked.basicDeviceRuns).map((p) => `${p.project}:${p.target}`);
+    const hashed = ids.length
+      ? spawnSync('node', ['tools/nx/task-hash.mjs', '--tasks', ids.join(',')], {
+          cwd: root,
+          encoding: 'utf8',
+          maxBuffer: 1 << 26,
+        })
+      : { status: 0, stdout: '{}' };
+    let toRun = ids;
+    const hashes = hashed.status === 0 ? parseHashes(hashed.stdout) : null;
+    if (hashes) {
+      // The local cache directory as Nx resolves it; unresolved, the local status is unknown (never a rerun by default).
+      const dir = localCacheDir(root);
+      const local = (h) => (dir ? existsSync(resolve(dir, h)) : undefined);
+      const missingLocal = Object.values(hashes).filter((h) => h && local(h) !== true);
+      // The shared remote cache, read-only; none configured or answering reads as empty (remote-cache.mjs exec sets no variables then).
+      const probe = spawnSync(
+        'node',
+        [
+          'tools/nx/remote-cache.mjs',
+          'exec',
+          '--access',
+          'ro',
+          '--no-start',
+          '--patient',
+          '--',
+          'node',
+          'tools/nx/cache-probe.mjs',
+        ],
+        { cwd: root, encoding: 'utf8', input: missingLocal.join('\n') },
+      );
+      const answers = new Map(
+        (probe.stdout ?? '')
+          .split('\n')
+          .map((l) => l.split(' '))
+          .filter(([kind, h]) => h && (kind === 'hit' || kind === 'miss'))
+          .map(([kind, h]) => [h, kind === 'hit']),
+      );
+      // A server that did not answer at all leaves the remote empty; one that answered in part leaves the rest unknown.
+      const remoteDown = /not answering/.test(probe.stderr ?? '') || probe.status !== 0;
+      if (probe.stderr?.trim()) console.log(probe.stderr.trim());
+      if (!dir)
+        console.log('test:subset: local cache directory not resolved (nx.json unreadable); local status unknown');
+      const status = statusOf(ids, hashes, (h) => {
+        const here = local(h);
+        if (here === true) return true;
+        if (answers.get(h) === true) return true;
+        if (here === undefined) return undefined;
+        return answers.has(h) || remoteDown ? false : undefined;
+      });
+      console.log(cacheLines(status).join('\n'));
+      toRun = reruns(status);
+    } else console.log('test:subset: cache status unknown (task keys failed or not JSON); estimating every task');
+    console.log(
+      (() => {
+        const runs = readRunsFrom(process.env.NX_WORKSPACE_DATA_DIRECTORY || resolve(root, '.nx/workspace-data'));
+        return estimateLines(toRun, medians(runs), m.slots, wallShare(runs)).join('\n');
+      })(),
+    );
+  }
+  // The rig preflight (rig-preflight.mjs): what a selected device run needs and lacks is known without booting; --run stops here, the explain prints it.
   const rig = preflight(
     pairs.map((p) => `${p.project}:${p.target}`),
     configsOf(projects),
     workspaceFacts(root, projects),
   );
-  console.log(`test:subset: rig preflight: ${rig.halves.length} halves, ${rig.problems.length} problems`);
+  console.log(`test:subset: rig preflight: ${rig.deviceRuns.length} device runs, ${rig.problems.length} problems`);
   for (const p of rig.problems) console.log(`  ${problemLine(p)}`);
   if (run && !prebuild && rig.problems.length) {
     console.error('test:subset: rig preflight failed: no device work started');
@@ -720,14 +901,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       ids.push(...Object.keys(JSON.parse(readFileSync(file, 'utf8')).tasks?.tasks ?? {}));
       rmSync(file, { force: true });
     });
-    const deps = prebuildPairs(ids, [...pairs, ...withSmokeHalves(pairs, picked.smokeHalves)], projects);
+    const deps = prebuildPairs(ids, [...pairs, ...withBasicDeviceRuns(pairs, picked.basicDeviceRuns)], projects);
     calls = invocations(deps, projects);
     console.log(`test:subset: prebuild: ${deps.length} dependency tasks of the selection in ${calls.length} Nx runs`);
     if (!deps.length) process.exit(0);
   } else {
     // The selection `calls` must run, and nothing else: the task list of the calls (dependencies excluded) is compared with it before
     // any device work starts (a shared target name matching an unselected project would run its tests too).
-    const ran = withSmokeHalves(pairs, picked.smokeHalves);
+    const ran = withBasicDeviceRuns(pairs, picked.basicDeviceRuns);
     const own = invocations(ran, projects);
     if (run) {
       const ids = [];
@@ -768,6 +949,13 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   }
   for (const c of calls) console.log(`test:subset: pnpm nx:pilot ${c.join(' ')}`);
   if (!run) process.exit(0);
+  // A direct gate run keeps its trace in the dir of its record, as the gate does (Nx's task profile and the emulator slot waits): the gate history reads the record with the
+  // run's task times, and a record without them would count the run and none of its minutes. NX_PROFILE is joined to the cwd by Nx, so it is passed relative.
+  const env = { ...process.env };
+  if (recordTo && !env.DIGI_TRACE_DIR) {
+    env.NX_PROFILE = relative(root, resolve(recordTo, 'nx-profile.json'));
+    env.DIGI_TRACE_DIR = recordTo;
+  }
   // Every call runs; the first failure's status is the exit, so one failure does not hide the others.
   let failed = 0;
   for (const c of calls) {
@@ -784,7 +972,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         ...c,
         '--output-style=static-failures-only',
       ],
-      { cwd: root, stdio: 'inherit', env: process.env },
+      { cwd: root, stdio: 'inherit', env },
     );
     if (done.status !== 0) failed ||= done.status ?? 1;
   }

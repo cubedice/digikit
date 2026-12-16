@@ -1,10 +1,10 @@
-import { Session } from '@digi/test-support';
+import { Session } from "@digi/test-support/device";
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { waitEmulated } from '@digi/regression/runtime/port-compat.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { DEVICE, bootLocks, liveRecord, locksCard, OVER, results, rig, savedCard, seedHeld } from './locks-rig.ts';
 
 // RATTLE's locks through a project save, a cold boot and the stock project load (docs/plans/rattle-track-fx.md step 4f, finding 389):

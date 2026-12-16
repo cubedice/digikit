@@ -195,7 +195,7 @@ fn link_refuses_what_it_cannot_resolve() {
 #[test]
 fn the_object_carries_its_isa_record() {
     let p = elf::proto_from_elf(&tiny()).unwrap();
-    let o = cf::dko_from_proto(&p, "ab".repeat(32), Default::default()).unwrap();
+    let o = cf::dko_from_proto(&p, Default::default()).unwrap();
     assert_eq!(o.arch, "cf");
     assert_eq!(o.toolchain["isa_check"], o.isa_digest().unwrap());
     assert!(
@@ -264,9 +264,7 @@ fn a_68020_form_is_refused() {
         .unwrap();
     assert!(st.success());
     let p = elf::proto_from_elf(&std::fs::read(&o).unwrap()).unwrap();
-    let e = cf::dko_from_proto(&p, "00".repeat(32), Default::default())
-        .err()
-        .unwrap();
+    let e = cf::dko_from_proto(&p, Default::default()).err().unwrap();
     assert!(e.0.contains("outside ISA_A/B/C+EMAC"), "{e}");
     assert!(e.0.contains("illegal encoding"), "{e}");
 }
@@ -495,7 +493,7 @@ pub unsafe extern "C" fn endian_write(value: u32, p: *mut u32) {
 "#,
     )
     .unwrap();
-    let (proto, hash, info) = rust::object_proto(&env, &manifest, &[]).unwrap();
+    let (proto, _, info) = rust::object_proto(&env, &manifest, &[]).unwrap();
     let helper = proto
         .symbols
         .iter()
@@ -512,7 +510,7 @@ pub unsafe extern "C" fn endian_write(value: u32, p: *mut u32) {
             .all(|r| Some(&r.section) != helper.section.as_ref()),
         "the target helper must have no calls, including self recursion"
     );
-    let object = cf::dko_from_proto(&proto, hash, info).unwrap();
+    let object = cf::dko_from_proto(&proto, info).unwrap();
     let linked = patchkit::link::link(&object, 0x1000, &Default::default()).unwrap();
     assert!(linked.image.len() < 0x6000);
 
@@ -639,4 +637,23 @@ fn the_source_hash_of_a_crate_covers_the_sources_of_its_path_dependencies() {
         write(file, &old);
         assert_eq!(rust::source_sha256(&manifest, &[]).unwrap(), before);
     }
+}
+
+/// A selection is its modules and their `requires` (plus the expansion module): the service that owns a record kind a module uses is no part of it. Lowering has nothing to
+/// resolve there (it marks the typed sections), and the module's needs on the owning service come from the static kind tables when it is packed, so a module with a record
+/// of `local-count`'s kind loads and lowers without `local-count` in the library.
+#[test]
+fn a_selection_does_not_pull_in_the_service_that_owns_its_record_kinds() {
+    let root = root();
+    let Some(lib) = patchkit::module::Library::scan_repo_selected_or_skip(
+        &root,
+        &["test/local-count-user".to_string()],
+    ) else {
+        return;
+    };
+    assert!(lib.get("test/local-count-user").is_some());
+    assert!(
+        lib.get("test/local-count").is_none(),
+        "the owner of the record kind is not in the closure"
+    );
 }

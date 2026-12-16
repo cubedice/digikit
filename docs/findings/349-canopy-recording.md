@@ -5,7 +5,7 @@ DT2 OS 1.17, 2026-11-13. Three user reports on the installed four-page build
 SRC page; live recording plays no sound or only one note, not the chord;
 step recording enters single notes, not chords. Static reading of the stock
 MAIN image (one reader, **[D]**) and emulator measurements with
-`tests/regression/runtime/canopy-record.test.ts` and uncommitted write-guard
+`tests/regression/runtime/canopy-record.manual.device.test.ts` and uncommitted write-guard
 investigation runs (`guard.set`/`guard.report` of the DT2 daemon; logs in
 `out/canopy-chord-probe*`) (**[D]**).
 
@@ -102,12 +102,12 @@ track-block stride. [D]
 
 ## Results on the fixed image [D]
 
-`canopy-record.test.ts` on `out/patch/canopy-chord-rec.syx` with the unchanged
+`canopy-record.manual.device.test.ts` on `out/patch/canopy-chord-rec.syx` with the unchanged
 `canopy-four-page.dkm`: holding C, E and G during live recording sounded all
 three notes together on CANOPY; the watch stored the chord as each note
 committed to step 28 (C alone, then C with E, then all three, as the note
 list grew), leaving G with chord-note locks -3 and -7; playback sounded 60,
-64 and 67 together. `canopy-lock.test.ts` (held-step locks, clear, save and
+64 and 67 together. `canopy-lock.manual.device.test.ts` (held-step locks, clear, save and
 reload, pattern copy, running transition, live sweep, two tracks) passes on
 the same image after moving its knob to SOUND B, COLOR in the four-page
 layout.

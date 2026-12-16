@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { encoder } from '@digi/test-support';
 import { expect, test } from 'vitest';
-import { bounded, word } from '@digi/regression/runtime/guest-access.ts';
+import { word } from "@digi/regression/runtime/guest-access.ts";
 import { acknowledgedPanel } from '@digi/regression/runtime/panel-ack.ts';
 import { captureNote } from '@digi/regression/runtime/note-capture.ts';
 import { dspWords, frames, rows } from '@digi/regression/runtime/dsp-state.ts';
@@ -82,7 +82,7 @@ describeOn('dt2', 'DTII PRISM alongside CANOPY and Overloop', () => {
     // it: wait for the load results first (1 while a DSP part is still going).
     const cf = (name: string, index = 0) => word(session, planSymbol(plan, name) + index * 4);
     const bootAt = planSymbol(plan, 'DKRT_BOOT');
-    await bounded(() => session.client.call('run.mode', { mode: 'free' }));
+    await session.client.call('run.mode', { mode: 'free' });
     await pollEmulated(
       session,
       async () => ({
@@ -227,7 +227,7 @@ describeOn('dt2', 'DTII PRISM alongside CANOPY and Overloop', () => {
 
     // The crossfader half way, so that the live side (PRISM's return on the FX return) is heard beside the loop; then PRISM holds.
     // Frame-targeted audio capture leaves the emulator paused. The encoder acknowledgement needs the UI loop to run.
-    await bounded(() => session.client.call('run.mode', { mode: 'free' }));
+    await session.client.call('run.mode', { mode: 'free' });
     const { turn } = acknowledgedPanel(session);
     const xfad = () => cf('loop_control_raw', LOOP.LP_XFAD!);
     for (let attempt = 0; attempt < 40; attempt++) {
@@ -242,7 +242,7 @@ describeOn('dt2', 'DTII PRISM alongside CANOPY and Overloop', () => {
       ({ gain }) => Math.abs(gain - 64 / 127) < 0.000005,
       { emulatedMs: 5000, message: 'the midpoint reaches the Overloop engine before changing pages' },
     );
-    await bounded(() => session.client.call('run.mode', { mode: 'paused' }));
+    await session.client.call('run.mode', { mode: 'paused' });
     await openPrismPage(session, planSymbol(plan, 'phrase_ui_debug'));
     await tap(session, 'PUSH C', 120);
     expect(await cf('phrase_ui_values', PH.PH_P_HOLD!), 'HOLD on the press of C').toBe(1);
@@ -287,6 +287,6 @@ describeOn('dt2', 'DTII PRISM alongside CANOPY and Overloop', () => {
       scope: 'One native three-module scenario; no physical or worst-case budget qualification.',
     });
     await tap(session, 'STOP', 80);
-    await bounded(() => session.expectNoFault('PRISM, CANOPY and Overloop active coexistence'));
+    await session.expectNoFault('PRISM, CANOPY and Overloop active coexistence');
   }, 420_000);
 });

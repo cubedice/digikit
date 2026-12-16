@@ -1,7 +1,7 @@
 // Panel steps and readers shared by CANOPY's Sound persistence device tests:
 // track and machine selection, the VOICE page edits, and the stock PRESET and
 // SYSEX DUMP menus of DTII 1.17 (the menu rows were read from OLED frames).
-import type { Session } from '@digi/test-support';
+import type { Session } from "@digi/test-support/device";
 import { expect } from 'vitest';
 import { planSymbol, type RuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { acknowledgedPanel } from '@digi/regression/runtime/panel-ack.ts';

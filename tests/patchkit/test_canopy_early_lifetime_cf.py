@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from tools.emulator import native_target
 from tools.patchkit import patchkit, port_resolve
 
 pytestmark = pytest.mark.integration
@@ -27,7 +28,7 @@ def test_initializer_entry_marker_is_partially_overwritten_by_stock(tmp_path):
     runner = Path(
         os.environ.get(
             "DIGIKIT_CF_SCRIPT",
-            ROOT / "out/native/target/nogen/release/examples/cf_script",
+            native_target.target_dir("") / "release/examples/cf_script",
         )
     )
     if not runner.exists():

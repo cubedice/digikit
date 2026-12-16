@@ -3,11 +3,11 @@
 // modules for the device (the bundled WebAssembly compiler), then uploads and verifies each ticked module on the card; that is all. The device's selection is the device's own: the user selects the module
 // in MODULES on the device, then applies and restarts there. Restart only restarts the device and reports what loaded. Delete removes the
 // ticked files from the card; a loaded module stays loaded until the restart.
-import WaitNotice from './WaitNotice';
+import WaitNotice from './WaitNotice.tsx';
 import { For, Show, createMemo, createSignal, onCleanup, type JSX } from 'solid-js';
-import CopyErrorButton from '../components/CopyErrorButton';
-import Segmented, { type SegmentedOption } from '../components/Segmented';
-import { errorLine, formatBytes } from '../../src/modules/backend';
+import CopyErrorButton from '../components/CopyErrorButton.tsx';
+import Segmented, { type SegmentedOption } from '../components/Segmented.tsx';
+import { formatBytes } from '../../src/modules/backend.ts';
 import {
   ListRow,
   LocalPane,
@@ -19,9 +19,9 @@ import {
   writing,
   type ChipStatus,
   type PageCtx,
-} from './TransferParts';
-import { pageOpenActions, type ModulePageLinks } from '../../src/module-ui/page-open-action';
-import { bootSelectionText } from '../../src/transfer/boot-selection';
+} from './TransferParts.tsx';
+import { pageOpenActions, type ModulePageLinks } from '../../src/module-ui/page-open-action.ts';
+import { bootSelectionText } from '../../src/transfer/boot-selection.ts';
 import {
   LIVE_LABEL,
   liveActions,
@@ -29,28 +29,28 @@ import {
   refusalNamesOf,
   serviceAction,
   type LiveOp,
-} from '../../src/transfer/live-ops';
+} from '../../src/transfer/live-ops.ts';
 import {
   NOT_IN_LIBRARY,
   NOT_IN_LIBRARY_NOTE,
   portLine,
   unusedServices,
   unusedServicesText,
-} from '../../src/transfer/pane-groups';
-import { activateSystemPackage } from '../../src/runtime/activate-system-package';
-import { noteActivity } from '../../src/transfer/activity';
-import { readLibrary } from '../../src/transfer/read-library';
-import { runLibrary } from '../../src/transfer/run-library';
-import ModuleFilesArea from './ModuleFilesArea';
+} from '../../src/transfer/pane-groups.ts';
+import { activateSystemPackage } from '../../src/runtime/activate-system-package.ts';
+import { noteActivity } from '../../src/transfer/activity.ts';
+import { readLibrary } from '../../src/transfer/read-library.ts';
+import { runLibrary } from '../../src/transfer/run-library.ts';
+import ModuleFilesArea from './ModuleFilesArea.tsx';
 import type { ModuleFileClient } from '@digi/module-ui';
-import { useTransferApp } from '../../src/transfer/app-context';
-import { createPaneSelect } from '../../src/transfer/pane-select';
-import SplitPane from './SplitPane';
+import { logTransferEvent } from '../../src/transfer/event-log.ts';
+import { useTransferApp } from '../../src/transfer/app-context.ts';
+import { createPaneSelect } from '../../src/transfer/pane-select.ts';
+import SplitPane from './SplitPane.tsx';
 import {
   applyEvent,
   applyVerified,
   available,
-  visibleRefusals,
   countLabel,
   DONE_ON_CARD,
   deleteDoneText,
@@ -62,9 +62,9 @@ import {
   eventText,
   installModules,
   installServices,
-  serviceRefusalText,
-  serviceRefusalRecovery,
   installOutcome,
+  endStatus,
+  NothingInstalledError,
   localTags,
   installBytes,
   spaceError,
@@ -73,17 +73,12 @@ import {
   startProgress,
   type TransferEvent,
   type TransferRow,
-} from '../../src/transfer/transfer-core';
+} from '../../src/transfer/transfer-core.ts';
 import './target-select.css';
-import { deviceNameOf, deviceNamesText } from '../../src/data/device-profiles';
+import { deviceNameOf, deviceNamesText } from '../../src/data/device-profiles.ts';
 
-/** `onFlash`: starts the one-click Flash flow (the host page gives it); `onEmulator`: opens the Emulator page; `pages`: the sidebar pages of loaded modules (a loaded row with a page gets Open). */
-export default function ModulesMode(props: {
-  ctx: PageCtx;
-  onFlash?: () => void;
-  onEmulator?: () => void;
-  pages?: ModulePageLinks;
-}): JSX.Element {
+/** `pages`: the sidebar pages of loaded modules (a loaded row with a page gets Open). */
+export default function ModulesMode(props: { ctx: PageCtx; pages?: ModulePageLinks }): JSX.Element {
   const { busy, run, setError } = props.ctx;
   const app = useTransferApp();
   const { env } = app;
@@ -149,9 +144,8 @@ export default function ModulesMode(props: {
     if (p) setProgress(applyEvent(p, e));
     setVerified(applyVerified(verified(), e));
     if (e.event !== 'result' && e.event !== 'progress') {
-      const text = eventText(e);
-      setLog((l) => [...l, text]);
-      env.logJob({ group: 'target', level: 'info', text });
+      setLog((l) => [...l, eventText(e)]);
+      logTransferEvent(app, e);
     }
   };
   /** Run a transfer job with a progress bar: an error shows on the bar and is thrown on; `done` is the text after a success. */
@@ -161,7 +155,7 @@ export default function ModulesMode(props: {
       await work();
     } catch (e) {
       const p = progress();
-      if (p) setProgress({ ...p, message: errorLine(e) });
+      if (p) setProgress({ ...p, message: endStatus(e) });
       throw e;
     }
     const p = progress();
@@ -189,7 +183,7 @@ export default function ModulesMode(props: {
         async () => {
           const res = await transferBackend.install(modules, onEvent);
           const out = installOutcome(res, DONE_ON_CARD);
-          if ('error' in out) throw new Error(out.error);
+          if ('nothing' in out) throw new NothingInstalledError(out.nothing);
           done = out.message;
           if (loadAtBoot()) {
             const refused = new Set([...res.refused.map((x) => x.module), ...res.failed]);
@@ -215,7 +209,7 @@ export default function ModulesMode(props: {
         await transferBackend.restart(onEvent);
       } catch (e) {
         const p = progress();
-        if (p) setProgress({ ...p, message: errorLine(e) });
+        if (p) setProgress({ ...p, message: endStatus(e) });
         throw e;
       }
       setVerified({});
@@ -302,19 +296,6 @@ export default function ModulesMode(props: {
     const v = lastView();
     return v ? available(v, showTests()).flatMap((g) => g.rows.filter((r) => r.id).map(rowKey)) : [];
   };
-  const refusals = createMemo(() => {
-    const v = lastView();
-    return v ? visibleRefusals(v, showTests()) : [];
-  });
-  const recovery = createMemo(() => serviceRefusalRecovery(refusals(), app.target.target().kind));
-  const recoveryAction = () => {
-    const action = recovery()?.action;
-    return action === 'emulator' ? props.onEmulator : action === 'flash' ? props.onFlash : undefined;
-  };
-  const refusalMessages = createMemo(() => [
-    ...refusals().map(serviceRefusalText),
-    ...(recovery() ? [recovery()!.hint] : []),
-  ]);
   // the same groups as "On your computer", plus "Not in library"
   const deviceGroupRows = createMemo(() => {
     const v = lastView();
@@ -356,7 +337,7 @@ export default function ModulesMode(props: {
         if (r.failed.length) throw new Error(bootSelectionText(r));
       } catch (e) {
         const p = progress();
-        if (p) setProgress({ ...p, message: errorLine(e) });
+        if (p) setProgress({ ...p, message: endStatus(e) });
         throw e;
       }
       setLiveResults({});
@@ -555,19 +536,6 @@ export default function ModulesMode(props: {
         <Show when={lastView()} fallback={<p class="empty">{busy() ? `${busy()}…` : 'No module list yet.'}</p>}>
           {(v) => (
             <>
-              <Show when={refusalMessages().length}>
-                <div class="err refusals" role="alert">
-                  <div class="msg">
-                    <For each={refusalMessages()}>{(message) => <div>{message}</div>}</For>
-                  </div>
-                  <CopyErrorButton text={refusalMessages().join('\n')} />
-                  <Show when={recoveryAction()}>
-                    <button type="button" class="act small" disabled={!!busy()} onClick={() => recoveryAction()?.()}>
-                      {recovery()?.label}
-                    </button>
-                  </Show>
-                </div>
-              </Show>
               <For each={available(v(), showTests())}>
                 {(g) => (
                   <div class="group">

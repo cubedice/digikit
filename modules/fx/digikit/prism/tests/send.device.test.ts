@@ -2,7 +2,7 @@ import path from 'node:path';
 import { peak } from '@digi/signal';
 import { expect, test } from 'vitest';
 import { alignedCompare, readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
-import { bounded, rpc, word } from '@digi/regression/runtime/guest-access.ts';
+import { rpc, word } from "@digi/regression/runtime/guest-access.ts";
 import { captureNote } from '@digi/regression/runtime/note-capture.ts';
 import { dspWords, frames, rows } from '@digi/regression/runtime/dsp-state.ts';
 import { SINE } from '@digi/regression/runtime/fixtures.ts';
@@ -93,7 +93,7 @@ describeOn('dt2', 'DTII PRISM as a send effect', () => {
     const sendRow = async () => (await rows(session, plan, context.slots))[0]!.slice(18, 23);
     // A key goes down (and stays down until a release).
     const down = (key: string) => async () => {
-      await bounded(() => session.client.inputButton(session.key(key), true));
+      await session.client.inputButton(session.key(key), true);
     };
     // A note of track 1 or 2 at the main output; `during` presses the key itself.
     const capture = async (tag: string, during?: () => Promise<void>) => {
@@ -119,7 +119,7 @@ describeOn('dt2', 'DTII PRISM as a send effect', () => {
         track === 1
           ? await capture(tag)
           : await capture(tag, down('TRIG 2')).finally(() =>
-              bounded(() => session.client.inputButton(session.key('TRIG 2'), false)),
+              session.client.inputButton(session.key('TRIG 2'), false),
             );
       expect(peak(samples), `${tag}: the TRIG key plays its note`).toBeGreaterThan(0.01);
       return samples;
@@ -301,7 +301,7 @@ describeOn('dt2', 'DTII PRISM as a send effect', () => {
     const after = (await rows(session, plan, context.slots))[0]!;
     expect(after[12], 'the effect ran').toBe(1);
     expect(after[17], 'the effect guard has no fault').toBe(0);
-    await bounded(() => session.expectNoFault('PRISM as a send effect'));
+    await session.expectNoFault('PRISM as a send effect');
     // back to no track for the settings on the card
     await openPrismPage(session, debug);
     await chooseTracks(session, values, []);
@@ -319,7 +319,7 @@ describeOn('dt2', 'DTII PRISM as a send effect', () => {
     record(artifacts, 'dry-path-report', dry);
     expect(dry.shift, 'both captures hold the note').not.toBeNull();
     expect(dry.differ, 'the dry path with PRISM loaded is the one without it').toBe(0);
-    await bounded(() => session.expectNoFault('the card without PRISM'));
+    await session.expectNoFault('the card without PRISM');
 
     // The owner's device: fx/send/digikit/prism holds 127 for tracks 1 and 11 and PRISM has no tracks of its own. PRISM hears tracks 1 and
     // 11, and the DSP row has them at full send.
@@ -336,6 +336,6 @@ describeOn('dt2', 'DTII PRISM as a send effect', () => {
     expect((await page()).cells[6]).toMatchObject({ value: 'LIVE', state: '2 TRK' });
     await shot(session, artifacts, 'carried-2-tracks');
     await mainPage(session);
-    await bounded(() => session.expectNoFault('the carried send amounts'));
+    await session.expectNoFault('the carried send amounts');
   }, 600_000);
 });

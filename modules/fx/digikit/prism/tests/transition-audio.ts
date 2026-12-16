@@ -32,7 +32,7 @@ function pluck(out: Float32Array, hz: number, amp: number, at: number, decay = 0
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       v += 0.4 * Math.exp(-p / 120) * (seed / 2 ** 31 - 1);
     }
-    out[at + p] += amp * v;
+    out[at + p] = out[at + p]! + amp * v;
   }
 }
 /** Pattern A: eighth notes, a bar of A3 - C#4 E4 - A4 E4 - (the phrase of PRISM's renders). */

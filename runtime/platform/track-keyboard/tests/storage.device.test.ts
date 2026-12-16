@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { Session } from '@digi/test-support';
+import { Session } from "@digi/test-support/device";
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { memory } from '@digi/regression/runtime/memory.ts';
@@ -11,7 +11,7 @@ import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runti
 import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { cardAfter, overlayRecords } from '@digi/regression/runtime/write-safety.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { expect, test } from 'vitest';
 import { trackKeyboardCard, trackKeyboardSymbols } from './track-card.ts';
 

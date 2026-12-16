@@ -1,13 +1,12 @@
 // What the Provisioner does after a boot of this workbench: the system package for a patched image, the services on the card, the ticked defaults
-// (a pinned workspace skips the defaults, an image with a flash hash skips the package), and the one Log line of a module the runtime refused.
+// (a pinned workspace skips the defaults, an image with a flash hash skips the package).
 // It runs inside the boot's own job; the package is a job of its own in the target group. An abort of the run ends it `cancelled`.
 import { provision, type ProvisionTarget } from '@digi/workbench-core/firmware/provisioner.ts';
 import type { ModuleInstaller } from '@digi/workbench-core/firmware/module-installer.ts';
 import { JobBusyError, type JobHandle, type JobsApp } from '@digi/workbench-core/jobs/jobs.ts';
-import type { ModuleState } from '@digi/dk-session';
 import type { activateSystemPackage, SystemPackage } from '@digi/workbench-core/runtime/activate-system-package.ts';
-import type { LogWriter } from '../../log';
-import { contractLine, failureEntry } from '../../log-core';
+import type { LogWriter } from '../../log/log';
+import { failureEntry } from '../../log/log-core';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -20,12 +19,10 @@ export interface Setup {
   generation: number;
   package: boolean;
   defaults: boolean;
-  /** After the defaults were installed: the card is set up (the workspace records it). */
-  setUpDone?: () => void;
 }
 
-/** How the setup ended: done, stopped by an abort of the run, or a package that could not be written (the callers keep their last-firmware choice). */
-export type Provisioned = 'done' | 'cancelled' | 'failed';
+/** How the setup ended: done (`installed`: the defaults went on the card, which the caller reports to the card's owner), stopped by an abort of the run, or a package that could not be written (the callers keep their last-firmware choice). */
+export type Provisioned = 'done' | 'installed' | 'cancelled' | 'failed';
 
 export interface ProvisioningDeps {
   /** The app's lifetime. */
@@ -38,8 +35,6 @@ export interface ProvisioningDeps {
   systemPackage?: { read(): Promise<SystemPackage>; session(): Promise<Parameters<typeof activateSystemPackage>[0]> };
   controllerStatus(): Promise<object>;
   cancelControllerJob(): void;
-  /** Resolves with the modules of the boot and their load codes once the runtime reports its module load done (a firmware event). */
-  modulesLoaded?: () => Promise<ModuleState[]>;
   logWriter: Pick<LogWriter, 'logInput'>;
   setReloadNote(note: string): void;
   bumpCardRefresh(): void;
@@ -111,7 +106,6 @@ export function createProvisioning(deps: ProvisioningDeps) {
         installed = true;
       } else if (defaults.kind === 'failed')
         deps.setReloadNote(`${defaults.moduleId ? `default module ${defaults.moduleId}` : 'default modules'} failed`);
-      if (installed) wanted.setUpDone?.();
     } catch (e) {
       if (ended()) return 'cancelled';
       if (e instanceof JobBusyError && !wanted.package) return 'done';
@@ -132,20 +126,8 @@ export function createProvisioning(deps: ProvisioningDeps) {
       // The private card is already mounted. Keep it tracked so the user can save, close, or install the package manually.
       if (!deps.signal.aborted) deps.bumpCardRefresh();
     }
-    return packageDone ? 'done' : 'failed';
+    return !packageDone ? 'failed' : installed ? 'installed' : 'done';
   }
 
-  /** One Log line for a module the runtime refused for its runtime, read when the runtime reports its modules loaded (not at a set time). */
-  async function contractCheck(generation: number) {
-    try {
-      const states = await deps.modulesLoaded!();
-      if (deps.signal.aborted || generation !== deps.generation()) return;
-      const line = contractLine(states);
-      if (line) logInput({ source: 'firmware', level: 'info', text: line });
-    } catch {
-      /* the boot ended, or the runtime has no debug module to report on: no line */
-    }
-  }
-
-  return { setup, contractCheck };
+  return { setup };
 }

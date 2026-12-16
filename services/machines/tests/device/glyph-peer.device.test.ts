@@ -11,7 +11,7 @@ import { neededServices, cardPortFile, servicePath } from '@digi/regression/runt
 import { stableFrameHash } from '@digi/regression/runtime/panel-waits.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { area, found, glyphById, glyphSet, picture, settledGlyph } from '@digi/regression/runtime/glyph-screen.ts';
-import { runtimeRig } from '@digi/regression/runtime/rig/runtime-rig.ts';
+import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { repoRoot, scheduledTurns } from '@digi/test-support';
@@ -21,7 +21,7 @@ import { afterAll, expect, test } from 'vitest';
 const CELL = 26;
 const FIXTURE = 'test/glyph-params';
 
-// The peer-audio half of glyph.device.test.ts: the machines service of this device is the peer-audio file (a peer voice, no DSP part), loaded from the card with the fixture. Only the
+// The peer-audio half of glyph-set.device.test.ts (the former glyph.device.test.ts, one glyph and a plain cell): the machines service of this device is the peer-audio file (a peer voice, no DSP part), loaded from the card with the fixture. Only the
 // firmware's own knob draw call and its frames show the hook working on this device's cell paint (finding 189); the table and blit have unit tests.
 describeOn('st', 'a parameter glyph is drawn in its cell on a peer-audio device', () => {
   const device = 'st' as const;

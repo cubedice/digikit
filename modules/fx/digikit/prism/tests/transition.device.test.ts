@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { peak } from '@digi/signal';
-import { encoder, type Session } from '@digi/test-support';
+import { encoder } from "@digi/test-support";
+import { type Session } from "@digi/test-support/device";
 import { expect, test } from 'vitest';
-import { bounded, rpc, word } from '@digi/regression/runtime/guest-access.ts';
+import { rpc, word } from "@digi/regression/runtime/guest-access.ts";
 import { dspWords, frames } from '@digi/regression/runtime/dsp-state.ts';
 import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
 import { SINE } from '@digi/regression/runtime/fixtures.ts';
@@ -119,7 +120,7 @@ describeOn('dt2', 'DTII PRISM and Overloop: a transition from PRISM\'s page', ()
     const turn = async (knob: string, target: number, current: () => Promise<number>) => {
       for (let attempt = 0; attempt < 40 && (await current()) !== target; attempt++) {
         const delta = Math.max(-8, Math.min(8, target - (await current())));
-        await bounded(() => session.client.inputTurn(encoder(knob), delta));
+        await session.client.inputTurn(encoder(knob), delta);
         await advance(session, 40);
       }
       expect(await current(), `${knob} reaches ${target}`).toBe(target);
@@ -341,7 +342,7 @@ describeOn('dt2', 'DTII PRISM and Overloop: a transition from PRISM\'s page', ()
     expect(report.sendsAt0 as number, 'the tracks\' sends do not reach PRISM at LOOP').toBeLessThan(0.01);
     expect(report.sendsBack as number).toBeLessThan(0.01);
     await levelOfTheTwoWays(session, sym, artifacts);
-    await bounded(() => session.expectNoFault('PRISM and Overloop: a transition'));
+    await session.expectNoFault('PRISM and Overloop: a transition');
   }, 1_200_000);
 });
 

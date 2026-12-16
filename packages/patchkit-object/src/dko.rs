@@ -1,0 +1,30 @@
+//! `.dko.json`: a relocatable object in canonical JSON (sorted keys, integers only), made by `patchkit build` (`crate::build`) from a toolchain's
+//! output and consumed by the linker. The model, the reader and the ISA check record live in `dksharc::dko`, the one reader of the format
+//! (the module DSP analysis and the workbench read the same objects); patchkit re-exports them.
+//!
+//! Units: ColdFire sections and symbols are bytes. SHARC+ text sections hold the instruction parcels in
+//! boot-stream order (each 16-bit parcel little endian); text symbol values and relocation offsets count
+//! parcels; data sections and their symbols count bytes. A SHARC relocation writes the target's natural
+//! address: the short-word pc for a text symbol, the byte address for a data symbol or an extern value.
+
+pub use dksharc::dko::{
+    Dko, DkoReloc, DkoSection, DkoSymbol, FORMAT, ISA_CHECK_KEY, Provenance, provenance_path,
+};
+
+use crate::error::*;
+use std::path::Path;
+
+/// The text of the object file `object`. A core object (one with a committed sidecar in a repository) comes through the objects store
+/// ([`crate::objstore::Store::object_text`]: the file is made equal to the store's build); any other file is read as it is.
+pub fn read_object(object: &Path) -> Result<String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let dir = object.parent().unwrap_or(Path::new("."));
+        if let Some(store) = crate::objstore::Store::for_dir(dir)
+            && provenance_path(object).is_some_and(|p| p.is_file())
+        {
+            return store.object_text(object);
+        }
+    }
+    std::fs::read_to_string(object).map_err(|e| err!("{}: {e}", object.display()))
+}

@@ -1,4 +1,4 @@
-import { withinRuntimeDeadline, type Session } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
 
 /** Navigate an explicitly named core/ui menu through real acknowledged keys.
@@ -20,9 +20,8 @@ export function menuSelection(
   return async (symbol: string, target: number): Promise<void> => {
     const pointer = planSymbol(ownerPlan, symbol);
     const read = async () => {
-      const deadline = Date.now() + 30_000;
       const word = async (address: number) => {
-        const value = await withinRuntimeDeadline(deadline, () => session.client.memPeek(address));
+        const value = await session.client.memPeek(address);
         if (value === null) throw new Error(`Menu ${symbol}: unmapped memory at ${address.toString(16)}`);
         return value >>> 0;
       };

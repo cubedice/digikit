@@ -16,29 +16,32 @@ import {
   type HardwareFacts,
   type LeaveAction,
   type LeaveChoice,
-} from '../workspace-decisions';
-import { createAutosaver } from '../workspace-autosaver';
-import type { WorkspaceDocumentOwner } from '../workspace-document';
-import type { WorkspaceLayout } from '../workspace-layout';
-import { createWorkspaceTarget } from '../workspace-target';
-import type { Workspaces } from '../workspaces';
+} from '../workspace/workspace-decisions';
+import { createAutosaver } from '../workspace/workspace-autosaver';
+import type { WorkspaceDocumentOwner } from '../workspace/workspace-document';
+import type { WorkspaceLayout } from '../workspace/workspace-layout';
+import { createWorkspaceTarget } from '../workspace/workspace-target';
+import type { Workspaces } from '../workspace/workspaces';
 import type { Command, Draft } from './command';
 import { createDraftDialog } from './draft-dialog';
+import type { PrepareCard } from '../firmware/card-prepare';
 import { createEffects } from './effects';
 import { createExecutor } from './executor';
 import { guarded } from './guard';
 import { stopHolds } from './holds';
 import { createSessionJobs } from './jobs';
 import type { Result } from './plan';
-import { admission, explain as explainIn, plan } from './planner';
+import { admission, claimsOfCommand, explain as explainIn, plan } from './planner';
 import { createQueue, type SlowChoice } from './queue';
-import { facts as factsOf, type Hold } from './session-state';
+import { facts as factsOf, type Hold, type RunFacts } from './session-state';
 import { createDeviceTarget } from './target/device';
 import type { CleanStopDeps } from './target/clean-stop';
 import { createEmulatorTarget } from './target/emulator';
+import type { CardModules } from './target/stale-modules';
 import type { NativeDeps } from './target/takeover';
+import { createStaleModulesNotice } from './stale-modules-notice';
 import { createSessionView, NOTICE } from './view';
-import type { NoticeAction, Notices } from '../notices';
+import type { NoticeAction, Notices } from '../notices/notices';
 import { createWorkingCopy } from './working-copy';
 import { createWriter } from './writer';
 
@@ -79,6 +82,10 @@ export interface SessionDeps {
   runtime: CleanStopDeps;
   /** The native side, which a restart of the page leaves running: its boot, and the session to take over. */
   native: NativeDeps;
+  /** The files a new emulator workspace's card holds before its first boot (`firmware/card-prepare.ts`). */
+  prepareCard: PrepareCard;
+  /** The card against the library, for the modules the runtime refused as stale: what the app's transfer backend gives (`target/stale-modules.ts`). */
+  cardModules: CardModules;
   /** What else holds the workspace's emulator and target (`holds.ts`): jobs, a target switch, a recording. */
   holds(): Hold[];
   /**
@@ -109,7 +116,7 @@ const leaveActionOf = (command: Command): LeaveAction =>
 export function createWorkspaceSession(deps: SessionDeps) {
   const { host, document, workspaces, firmware } = deps;
   const act = (
-    kind: 'locateFirmware' | 'useCurrentFirmware' | 'restoreRecovery' | 'discardRecovery',
+    kind: 'locateFirmware' | 'useCurrentFirmware' | 'restoreRecovery' | 'discardRecovery' | 'updateCardModules',
     label: string,
   ): NoticeAction => ({
     label,
@@ -161,6 +168,8 @@ export function createWorkspaceSession(deps: SessionDeps) {
     firmware,
     runtime: deps.runtime,
     native: deps.native,
+    cardModules: deps.cardModules,
+    log: deps.logJob,
     app: () => ({ path: firmware.source()?.path, runtime: firmware.defaultRuntime(), dsp: firmware.defaultDsp() }),
     // the boot's end is an event of the session: the planner decides what, if anything, it writes
     booted: () => void submit({ kind: 'checkpoint' }),
@@ -185,13 +194,13 @@ export function createWorkspaceSession(deps: SessionDeps) {
   /** What others hold: the session's own jobs are left out when the holds are made (`holds.ts`), by their owner tag. */
   const holds = deps.holds;
   /** The facts of the session now; `queued: false` leaves the queue's own state out (a run plans its own command without its own run in the way). */
-  const read = (queued: boolean) =>
+  const read = (queued: boolean, beside?: { others(): RunFacts[] }) =>
     factsOf({
       document,
       queue: {
         run: () => (queued ? queue.run() : undefined),
         next: () => (queued ? queue.next() : undefined),
-        sides: () => (queued ? queue.sides() : []),
+        sides: () => (beside ? beside.others() : queued ? queue.sides() : []),
       },
       targets: () => ({ emulator: emulator.facts(), device: device.facts() }),
       quitting: () => state() === 'quitting',
@@ -225,6 +234,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
     workingCopy,
     view,
     logJob: deps.logJob,
+    prepareCard: deps.prepareCard,
     announce: deps.announce,
     enterQuitting: () => setState('quitting'),
     ask: {
@@ -236,7 +246,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
   });
   const executor = createExecutor({
     // a run of its own plans without its own run in the way; a run beside another sees it (a Save beside a boot reads `booting`)
-    plan: (command, answers, beside) => plan(read(beside), command, answers),
+    plan: (command, answers, beside) => plan(read(!!beside, beside), command, answers),
     ask: effects.ask,
     perform: effects.perform,
     jobs,
@@ -244,6 +254,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
   });
   const queue = createQueue({
     admission: (command) => admission(read(true), command),
+    claims: (command) => claimsOfCommand(command.kind),
     execute: executor.execute,
     stopHolds: () => stopHolds({ jobs: deps.jobs }),
     slow: (command) => deps.slow(slowPrompt(leaveActionOf(command))),
@@ -266,6 +277,11 @@ export function createWorkspaceSession(deps: SessionDeps) {
   const ran = async (command: Command) => (await submit(command)).kind === 'done';
   const explain = (command: Command) => explainIn(read(true), command);
 
+  createStaleModulesNotice({
+    notices: deps.notices,
+    stale: () => emulator.facts().staleModules,
+    action: act('updateCardModules', 'Update Card Modules'),
+  });
   createAutosaver({ submit, document });
   const { warning } = createWorkspaceTarget({
     target: deps.target,
@@ -334,14 +350,26 @@ export function createWorkspaceSession(deps: SessionDeps) {
     hasEmulator: () => !!saved()?.document.emulator,
     /** The Target menu's warning: the connected device is another model than the workspace's. */
     warning,
+    /** The Target menu's state of the emulator, from the emulator target's own lifecycle: it goes on while another target is selected. */
+    emulatorLifecycle: () => emulator.facts().lifecycle,
     /** The Target menu's detail of the device: what the workspace saw on it last. */
     hardwareDetail: () => lastSeenText(saved()?.document.hardware?.lastSeen),
     /** Whether the open workspace restores its checkpoint on open; none without an emulator section. */
     restoreCheckpoint: () => saved()?.document.emulator?.restoreCheckpoint,
     /** The firmware file a new workspace would use: the app's current one. */
     firmwarePath: () => firmware.source()?.path,
-    /** The firmware picker of the New Workspace dialog: the file chosen, or nothing. */
-    chooseFirmware: () => deps.pickFirmware(firmware.source()?.path ?? null),
+    /** The firmware picker of the New Workspace dialog: the file chosen, or nothing; a failed picker is a notice. */
+    chooseFirmware: async () => {
+      try {
+        return await deps.pickFirmware(firmware.source()?.path ?? null);
+      } catch (e) {
+        deps.notices.post(
+          { tone: 'error', text: `Choosing firmware failed. ${e instanceof Error ? e.message : String(e)}` },
+          e,
+        );
+        return null;
+      }
+    },
     /** The DSP selection of the DSP page: a refusal or a failure reaches the page as an error. */
     saveDsp: async (module: string, source?: DspReportSource) => {
       const result = await submit(source ? { kind: 'dspReport', module, source } : { kind: 'dspModule', module });

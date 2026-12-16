@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from tools.emulator import native_target
 from tools.patchkit import patchkit
 
 pytestmark = pytest.mark.integration
@@ -22,7 +23,7 @@ def test_detach_model_full_and_partial_overwrite_on_coldfire(tmp_path):
     runner = Path(
         os.environ.get(
             "DIGIKIT_CF_SCRIPT",
-            ROOT / "out/native/target/nogen/release/examples/cf_script",
+            native_target.target_dir("") / "release/examples/cf_script",
         )
     )
     if not runner.exists():

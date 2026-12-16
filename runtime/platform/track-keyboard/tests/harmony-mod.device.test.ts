@@ -1,7 +1,8 @@
 // device-literals: allow — the MOD picker and MIDI LFO fixture are pinned to DTII 1.17.
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { emulatorRead, frameRows, litPixels, oledPng, readViewStack, viewStackFacts } from '@digi/test-support';
+import { frameRows, litPixels, oledPng, readViewStack, viewStackFacts } from "@digi/test-support";
+import { emulatorRead } from "@digi/test-support/device";
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
@@ -12,7 +13,7 @@ import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import { expect, test } from 'vitest';
 import { TRACK_CONFIG_BYTES, trackKeyboardCard, trackKeyboardSymbols } from './track-card.ts';
 

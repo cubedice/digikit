@@ -96,6 +96,7 @@ DENY_PREFIXES: tuple[str, ...] = (
 # a render (checked by tests/devtools/test_render_inputs.py). Variables matching the
 # key's prefixes need no entry here; anything else read by that code must be listed.
 IGNORED_ENV: dict[str, str] = {
+    "PATCHKIT_RUSTC_WRAPPER": "selects the Rust compiler wrapper only during a Patchkit build",
     "WASM_HELPER_OUT": "read only by a sharc-fast-wasm unit test (debug output)",
     "WASM_FLAT_OUT": "read only by a SHARC flat-access unit test (fixture output)",
     "DT2_SYX": "read only by a plusdrive unit test to find firmware for fixtures",

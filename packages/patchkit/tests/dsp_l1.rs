@@ -57,7 +57,7 @@ const IN_L1: &str = "[[object]]\npath = \"x.json\"\nplace = \"dsp.l1\"\n";
 /// A SHARC object with an empty code section and one data section of `bytes` (hex), its symbol `name` at 0.
 fn data_obj(name: &str, hex: &str) -> serde_json::Value {
     json!({
-        "format": 1, "arch": "sharc", "source_sha256": "0".repeat(64),
+        "format": 1, "arch": "sharc",
         "sections": [
             {"name": "seg_pmco", "kind": "text", "align": 8, "size": 0, "hex": ""},
             {"name": "seg_dmda", "kind": "data", "align": 8, "size": hex.len() / 2, "hex": hex}
@@ -192,7 +192,7 @@ fn dsp_l1_refuses_what_does_not_fit_and_code() {
     expect_err(run_on(DT2, &lib, &["t/a", "t/b"]), "do not fit in dsp.l1");
     // code
     let code = json!({
-        "format": 1, "arch": "sharc", "source_sha256": "0".repeat(64),
+        "format": 1, "arch": "sharc",
         "sections": [{"name": "seg_pmco", "kind": "text", "align": 8, "size": 6, "hex": "000000000000"}],
         "symbols": [{"name": "_f", "section": "seg_pmco", "value": 0, "global": true}],
         "relocs": []
@@ -217,7 +217,7 @@ fn a_port_without_dsp_l1_refuses_the_module() {
 #[test]
 fn a_run_time_file_cannot_use_dsp_l1() {
     let cf = json!({
-        "format": 1, "arch": "cf", "source_sha256": "0".repeat(64),
+        "format": 1, "arch": "cf",
         "sections": [{"name": ".text", "kind": "text", "align": 2, "size": 2, "hex": "4e75"}],
         "symbols": [{"name": "_f", "section": ".text", "value": 0, "global": true}],
         "relocs": []

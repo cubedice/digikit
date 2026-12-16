@@ -14,11 +14,10 @@ import type { FirmwareInfo, RuntimeSnapshot, RuntimeUpdate } from '@digi/workben
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
 import type { ConnectionApp } from '@digi/workbench-core/transfer/connection-state.ts';
 import { EMULATOR_NO_RUNTIME, type TargetApp } from '@digi/workbench-core/transfer/target.ts';
-import type { ModuleState } from '@digi/dk-session';
-import type { Booting } from '../boot-core';
-import { hasDspChoice } from '../dsp-core';
-import { duration, failureEntry, reloadEntry, reloadFailureEntry } from '../log-core';
-import type { LogWriter } from '../log';
+import type { Booting } from '../startup/boot-core';
+import { hasDspChoice } from '../dsp/dsp-core';
+import { duration, failureEntry, reloadEntry, reloadFailureEntry } from '../log/log-core';
+import type { LogWriter } from '../log/log';
 import { createBuildInfo } from './firmware/build-info';
 import { createFirmwareDefaults } from './firmware/defaults';
 import { createFirmwareLoad } from './firmware/load';
@@ -40,8 +39,6 @@ type FirmwareOptions = {
   storage: KeyValue;
   runtime: () => FirmwareRuntime | undefined;
   stopSession?(): Promise<void>;
-  /** Resolves with the modules of the boot and their load codes once the runtime reports its module load done (a firmware event). */
-  modulesLoaded?: () => Promise<ModuleState[]>;
   signal: AbortSignal;
   jobs: Pick<JobsApp, 'runJob' | 'busy'>;
   target: Pick<TargetApp, 'target' | 'emulatorRuntime' | 'setEmulatorRuntime' | 'setEmulatorAvailable'>;
@@ -129,7 +126,6 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     systemPackage: options.systemPackage,
     controllerStatus: async () => (await runtime()?.controllerStatus?.()) ?? {},
     cancelControllerJob,
-    modulesLoaded: options.modulesLoaded,
     logWriter: options.logWriter,
     setReloadNote,
     bumpCardRefresh,
@@ -154,7 +150,6 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     nextGeneration,
     hasPackageSource: !!options.systemPackage,
     ticked: options.ticked,
-    reportsModules: !!options.modulesLoaded,
     releaseHeldKeys: options.releaseHeldKeys,
     setError,
     setReloadNote,
