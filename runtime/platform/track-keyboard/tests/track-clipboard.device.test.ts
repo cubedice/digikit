@@ -6,10 +6,14 @@ import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runti
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { withSession } from '@digi/regression/session-handle.ts';
 import { expect, test } from 'vitest';
-import { trackKeyboardCard, trackKeyboardSymbols } from './track-card.ts';
+import { TRACK_CONFIG_BYTES, TRACK_STEPS_OFFSET, trackKeyboardCard, trackKeyboardSymbols } from './track-card.ts';
 
 describeOn('dt2', 'shared keyboard track clipboard', () => {
-  const handle = withSession({ ...trackKeyboardCard(liveOptions('dt2', { fresh: true })), dsp: 'sharc', restart: false });
+  const handle = withSession({
+    ...trackKeyboardCard(liveOptions('dt2', { fresh: true })),
+    dsp: 'sharc',
+    restart: false,
+  });
   test(
     'copies, clears, and restores one track through the native clipboard',
     async () => {
@@ -45,13 +49,18 @@ describeOn('dt2', 'shared keyboard track clipboard', () => {
       const arp = async (track: number) => {
         const pattern = await session.client.memPeek(sym('pattern_slots'));
         if (!pattern) return 0;
-        const offset = 82 * (track - 1);
+        const offset = TRACK_CONFIG_BYTES * (track - 1);
         const word = await session.client.memPeek(pattern + (offset & ~3));
         if (word === null) throw new Error('Unreadable A01 keyboard data');
         return (word >>> (8 * (3 - (offset & 3)))) & 0xff; // TkTrackConfig.params.arp.
       };
       const expectArp = (track: number, enabled: boolean, message: string) =>
-        pollEmulated(session, () => arp(track), (n) => n === Number(enabled), { emulatedMs: 5000, message });
+        pollEmulated(
+          session,
+          () => arp(track),
+          (n) => n === Number(enabled),
+          { emulatedMs: 5000, message },
+        );
       const copies = () => session.client.memPeek(sym('tk_storage_info') + 8);
 
       await modified('TRK', 'TRIG 2');
@@ -94,7 +103,7 @@ describeOn('dt2', 'shared keyboard track clipboard', () => {
         seedRows[offset + 14] = 60;
         seedRows[offset + 15] = 100;
       }
-      const seeds = pattern + 9248;
+      const seeds = pattern + TRACK_STEPS_OFFSET + 128 * 62;
       await session.client.call('mem.cf.write', { addr: seeds, hex: seedRows.toString('hex') });
       await modified('TRK', 'TRIG 2');
       await tap('TRIG 5');
@@ -104,7 +113,9 @@ describeOn('dt2', 'shared keyboard track clipboard', () => {
       expect(await step5(), 'track 1 does not contain the source trig').toBe(0);
       const rejected = await session.client.memPeek(sym('tk_storage_info') + 12);
       await modified('FUNC', 'STOP');
-      expect(await session.client.memPeek(sym('tk_storage_info') + 12), 'the native paste was refused').toBe((rejected ?? 0) + 1);
+      expect(await session.client.memPeek(sym('tk_storage_info') + 12), 'the native paste was refused').toBe(
+        (rejected ?? 0) + 1,
+      );
       expect(await step5(), 'refusal preserves the native track').toBe(0);
       expect(await arp(1), 'refusal preserves the destination attachment').toBe(1);
       await session.client.call('mem.cf.write', { addr: seeds + 31 * 238, hex: '0000' });

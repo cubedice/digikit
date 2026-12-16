@@ -289,9 +289,20 @@ async function expectPollOwner(runtime: TestRuntime): Promise<void> {
   const polls = (await dk.profileAll()).polls.flatMap((p, slot) => (p ? [{ slot, ...p }] : []));
   console.log('poll slots', JSON.stringify(polls.map((p) => ({ ...p, fn: p.fn.toString(16) }))));
   expect(polls.length, 'the HEALTH page registered a poll').toBeGreaterThan(0);
+  // Count a stable, registered poll against UI passes on the running firmware.
+  // Starting or stopping the counters can split a pass at either boundary.
+  await dk.profileState('reset');
+  await dk.profileState('start');
+  await waitFrames(runtime, 600);
+  await dk.profileState('stop');
+  const { spans } = await dk.profileAll();
+  const passes = spans.find((s) => s.kind === 'phase' && s.index === 0)!.calls;
+  expect(passes).toBeGreaterThan(2);
   const lo = await packageSymbol(session, plan, 'PACKAGE_LO');
   const hi = await packageSymbol(session, plan, 'PACKAGE_HI');
   for (const p of polls) {
+    const calls = spans.find((s) => s.kind === 'poll' && s.index === p.slot)!.calls;
+    expect(Math.abs(calls - passes), `poll ${p.slot} runs once per UI pass`).toBeLessThanOrEqual(1);
     expect(p.owner, 'the system package belongs to the runtime, not to a content module').toBe('runtime');
     expect(p.fn >= lo && p.fn < hi, `poll ${p.slot} function ${p.fn.toString(16)} is in the package block ${lo.toString(16)}..${hi.toString(16)}`).toBe(true);
   }

@@ -1,6 +1,8 @@
 #include "../src/track-midi.h"
 #include "../src/track-capture.h"
 #include "../src/track-service.h"
+#include "../src/split-play.h"
+#include "../src/split-view.h"
 
 #include <assert.h>
 #include <string.h>
@@ -19,6 +21,23 @@ static bool masked, receive_notes = true;
 static uint8_t receive_ports = 3;
 static uint32_t mode, block;
 static unsigned busy_notices;
+static bool split;
+
+bool tk_split_learning(void)
+{
+    return false;
+}
+bool tk_split_settings(TkSplitConfig *c, bool write)
+{
+    assert(!write && !masked);
+    *c = tk_split_defaults(selected);
+    c->enabled = split;
+    return true;
+}
+void tk_split_disconnect(uint8_t route)
+{
+    assert(!masked && route < 32);
+}
 
 static void record(uint8_t kind, uint8_t track, uint8_t source, uint8_t channel, uint8_t note,
                    uint8_t velocity)
@@ -30,6 +49,12 @@ static void record(uint8_t kind, uint8_t track, uint8_t source, uint8_t channel,
 uint32_t dkrt_blocks(void)
 {
     return ++block;
+}
+
+void tk_split_midi(uint8_t route, uint8_t pitch, uint8_t velocity)
+{
+    assert(!masked);
+    record('S', 0, 0, route, pitch, velocity);
 }
 
 uint32_t tk_capture_midi_mode(void)
@@ -223,6 +248,24 @@ static void expect_event(uint8_t at, uint8_t kind, uint8_t track, uint8_t source
 
 int main(void)
 {
+    split = true;
+    mode = TK_CAPTURE_LIVE;
+    tk_midi_poll();
+    assert(feed(4, 0x90, 49, 90) && feed(16, 0x90, 74, 99));
+    assert(!feed(2, 0x92, 59, 110));
+    tk_midi_poll();
+    assert(count == 2);
+    expect_event(0, 'S', 0, 0, 0, 49, 90);
+    expect_event(1, 'S', 0, 0, 16, 74, 99);
+    selected = 4;
+    split = false;
+    tk_midi_poll();
+    assert(feed(4, 0x80, 49, 0) && feed(16, 0x80, 74, 0));
+    tk_midi_poll();
+    assert(count == 4);
+    expect_event(2, 'S', 0, 0, 0, 49, 0);
+    expect_event(3, 'S', 0, 0, 16, 74, 0);
+    count = mode = selected = 0;
     for (unsigned i = 0; i < TK_TRACKS; ++i)
         octaves[i] = channels[i] = -1;
     enabled = 3;

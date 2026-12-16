@@ -73,7 +73,7 @@ describeOn('dt2', 'track keyboard settings in the working copy', () => {
     const before = await writes();
     await keys();
     await turn(1, 12);
-    await turn(2, 4);
+    await turn(8, 4);
     expect(await track1()).toEqual({ poly: 1, chord: 1, override: 1 });
     await pollEmulated(session, writes, (n) => n > before, {
       emulatedMs: 3000,
@@ -89,7 +89,7 @@ describeOn('dt2', 'track keyboard settings in the working copy', () => {
     expect(await word(WORK_A01)).toBe(4);
     await setWord(WORK_A01, 0);
     await keys();
-    await turn(2, 16); // MAJ (1) to MIN (5), four ticks a chord
+    await turn(8, 4); // MAJ to adjacent MIN, still stored as 5.
     expect(await track1()).toMatchObject({ chord: 5 });
     await tap('PTN');
     await tap('TRIG 2');

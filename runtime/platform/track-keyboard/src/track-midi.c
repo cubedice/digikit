@@ -7,6 +7,8 @@
 #include "track-memory.h"
 #include "track-service.h"
 #include "track-canopy.h"
+#include "split-play.h"
+#include "split-view.h"
 
 extern uint32_t dkrt_blocks(void);
 extern uint32_t dkrt_irq_mask(void);
@@ -18,7 +20,7 @@ extern void dkrt_irq_restore(uint32_t);
 #define MIDI_RELEASE_RESERVE 8
 #define MIDI_KEYS (2 * TK_TRACKS * TK_NOTES)
 
-enum MidiKind { MIDI_PRESS, MIDI_RELEASE, MIDI_PEDAL, MIDI_RESET, MIDI_SELECT };
+enum MidiKind { MIDI_PRESS, MIDI_RELEASE, MIDI_PEDAL, MIDI_RESET, MIDI_SELECT, MIDI_ROW };
 
 typedef struct {
     uint32_t time;
@@ -30,7 +32,7 @@ typedef struct {
 typedef struct {
     uint16_t tracks, claimed, recorded, selectors;
     uint8_t route, note;
-    bool used, stock, disconnected;
+    bool used, stock, disconnected, split;
 } MidiKey;
 
 /* Only MIDI's native per-destination calls consume this handoff. Each
@@ -66,9 +68,11 @@ static NativeBypass bypass[2];
 static uint32_t ignored[MIDI_ROUTES][4];
 static uint16_t assigned[MIDI_ROUTES], pedals[MIDI_ROUTES];
 static uint16_t active, learning, edit_tracks, panic, key_slots;
-static int8_t selector_octave[TK_TRACKS], selector_channel[TK_TRACKS];
+/* Publish these IRQ-shared bytes here. A compiler-generated stock memcpy would write
+ * into the keyboard image from outside its monitored code range. */
+static volatile int8_t selector_octave[TK_TRACKS], selector_channel[TK_TRACKS];
 static uint8_t write_at, read_at, rx_ports;
-static bool busy;
+static bool busy, split_active;
 
 static uint16_t track_bit(uint8_t track)
 {
@@ -81,7 +85,8 @@ static bool enqueue_capture(uint8_t kind, uint16_t tracks, uint8_t route, uint8_
     if (!tracks)
         return true;
     unsigned queued = (write_at + MIDI_QUEUE - read_at) % MIDI_QUEUE;
-    bool onset = kind == MIDI_PRESS || ((kind == MIDI_SELECT || kind == MIDI_PEDAL) && value);
+    bool onset = kind == MIDI_PRESS ||
+                 ((kind == MIDI_SELECT || kind == MIDI_PEDAL || kind == MIDI_ROW) && value);
     if (onset && queued >= MIDI_QUEUE - 1u - MIDI_RELEASE_RESERVE) {
         busy = true;
         return false;
@@ -126,6 +131,8 @@ static void revoke(uint16_t tracks)
         pedals[i] &= (uint16_t)~tracks;
     }
     for (uint8_t i = read_at; i != write_at; i = (uint8_t)((i + 1u) % MIDI_QUEUE)) {
+        if (queue[i].kind == MIDI_ROW)
+            continue;
         queue[i].tracks &= (uint16_t)~tracks;
         queue[i].record &= (uint16_t)~tracks;
     }
@@ -155,6 +162,8 @@ void tk_midi_cancel_track(uint8_t track)
 
 void tk_midi_reset(void)
 {
+    for (unsigned i = 0; i < MIDI_ROUTES; ++i)
+        tk_split_disconnect(i);
     uint32_t sr = dkrt_irq_mask();
     uint16_t owned = panic;
     for (unsigned i = 0; i < MIDI_ROUTES; ++i)
@@ -174,6 +183,12 @@ static void dispatch(const MidiEvent *event)
     if (!event->tracks)
         return;
     uint8_t route = event->route;
+    if (event->kind == MIDI_ROW) {
+        tk_split_midi(route, event->note, event->value);
+        return;
+    }
+    if (event->kind == MIDI_RESET)
+        tk_split_disconnect(route);
     uint8_t channel = route % MIDI_CHANNELS;
     uint8_t source = route < MIDI_CHANNELS ? TK_USB : TK_DIN;
     for (uint8_t track = 0; track < TK_TRACKS; ++track) {
@@ -239,6 +254,7 @@ static void disconnect_port(uint8_t port)
             queue[i].tracks = queue[i].record = 0;
     dkrt_irq_restore(sr);
     for (uint8_t channel = 0; channel < MIDI_CHANNELS; ++channel) {
+        tk_split_disconnect(first + channel);
         MidiEvent event = {
             .tracks = tracks[channel], .kind = MIDI_RESET, .route = (uint8_t)(first + channel)};
         dispatch(&event);
@@ -259,6 +275,9 @@ void tk_midi_poll(void)
     uint16_t enabled = 0;
     uint16_t edited = tk_runtime_edit_mask();
     uint16_t learned = tk_runtime_learn_mask() | edited;
+    TkSplitConfig split;
+    bool use_rows =
+        tk_split_learning() || (tk_split_settings(&split, false) && split.enabled && split.point);
     int8_t octaves[TK_TRACKS], channels[TK_TRACKS];
     for (uint8_t track = 0; track < TK_TRACKS; ++track) {
         octaves[track] = -1;
@@ -271,6 +290,8 @@ void tk_midi_poll(void)
 
     sr = dkrt_irq_mask();
     uint16_t disabled = active & (uint16_t)~enabled;
+    split_active = use_rows;
+    bool overflow = panic != 0;
     uint16_t stopped_learn = learning & (uint16_t)~(learned | enabled);
     uint16_t cleanup = (uint16_t)((disabled | stopped_learn | panic) & (active | learning));
     if (cleanup)
@@ -289,6 +310,9 @@ void tk_midi_poll(void)
 
     if (missed)
         tk_runtime_midi_busy();
+    if (overflow)
+        for (unsigned i = 0; i < MIDI_ROUTES; ++i)
+            tk_split_disconnect(i);
     for (uint8_t track = 0; track < TK_TRACKS; ++track)
         if (cleanup & track_bit(track))
             clear(track);
@@ -321,6 +345,11 @@ static int controller(uint8_t route, uint8_t note, uint8_t value, uint32_t nativ
         uint16_t tracks = pedals[route];
         if (note == 120 || note == 123) {
             tracks |= assigned[route];
+            for (unsigned i = 0; i < key_slots; ++i)
+                if (keys[i].used && keys[i].route == route && keys[i].split) {
+                    enqueue(MIDI_ROW, 1, route, keys[i].note, 0);
+                    keys[i].disconnected = true;
+                }
             if (tracks)
                 for (unsigned i = 0; i < key_slots; ++i)
                     if (keys[i].used && keys[i].route == route)
@@ -388,7 +417,10 @@ static int note_message(uint8_t route, bool on, uint8_t note, uint8_t value, uin
             }
             uint16_t recording = on ? 0 : key->recorded;
             if (!on) {
-                enqueue_capture(MIDI_RELEASE, key->tracks, route, note, 0, recording, false);
+                if (key->split)
+                    enqueue(MIDI_ROW, 1, route, note, 0);
+                else
+                    enqueue_capture(MIDI_RELEASE, key->tracks, route, note, 0, recording, false);
                 enqueue(MIDI_SELECT, key->selectors, route, note, 0);
                 key->used = false;
                 while (key_slots && !keys[key_slots - 1].used)
@@ -400,11 +432,24 @@ static int note_message(uint8_t route, bool on, uint8_t note, uint8_t value, uin
             return existing ? -1 : 0;
         }
     }
-    if (existing || !on || !(active | learning) || !tk_midi_notes_enabled())
+    if (existing || !on || (!(active | learning) && !split_active) || !tk_midi_notes_enabled())
         return 0;
 
     uint8_t channel = route % MIDI_CHANNELS;
     uint16_t selected = track_bit(tk_midi_selected_track());
+    /* The Auto Channel (or the focused track's unshared dedicated channel)
+     * addresses the keyboard. Dedicated channels of other tracks are untouched.
+     * Suppress the native writer here so it cannot also record on the focus. */
+    if (split_active && selected && native == selected && !(learning & selected)) {
+        if (!free_key && key_slots != MIDI_KEYS)
+            free_key = &keys[key_slots++];
+        if (!free_key || !enqueue(MIDI_ROW, 1, route, note, value)) {
+            busy = true;
+            *discarded |= bit;
+        } else
+            *free_key = (MidiKey){.used = true, .route = route, .note = note, .split = true};
+        return 1;
+    }
     uint16_t select = 0;
     uint16_t owned = (uint16_t)native & (active | learning);
     bool mixed = (native & ~(active | learning)) != 0;
@@ -486,7 +531,7 @@ int tk_midi_channel_message(const uint8_t *bytes, uint32_t len, uint32_t source,
     if (existing_only)
         bypass[route / MIDI_CHANNELS].tracks = 0;
     uint32_t native = 0;
-    if (!existing_only && (active | learning))
+    if (!existing_only && ((active | learning) || split_active))
         native = tk_midi_route((uint8_t)(route % MIDI_CHANNELS), source == 4 || source == 16);
     int consumed;
     if (type == 0xe0)

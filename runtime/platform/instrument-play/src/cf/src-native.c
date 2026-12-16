@@ -154,8 +154,10 @@ static uint32_t context(uint8_t *view)
     }
     if (page >= pages)
         page = 0;
+    /* Revoke the token on exit. Stock pages still check admission on every
+     * pass, but need no CANOPY preset snapshot while they remain stock. */
+    published = owns || was_owned ? instrument_src_context(track, page, owns) : 0;
     was_owned = (uint32_t)owns;
-    published = instrument_src_context(track, page, owns);
     ip_src_debug[0] = track;
     ip_src_debug[1] = page;
     ip_src_debug[2] = published;
@@ -710,15 +712,21 @@ void ip_src_attach(uint8_t *view, uint8_t *manager)
     } else
         restore_pending = 0;
 }
+static void hide_src(void)
+{
+    if (!was_owned)
+        return;
+    was_owned = 0;
+    published = 0;
+    (void)instrument_src_context(ip_src_debug[0], ip_src_debug[1], 0);
+}
 void ip_src_detach(uint8_t *view, uint8_t *manager)
 {
     (void)context(view);
     if (IP_HAVE(rtm_src))
         rtm_src(view, 4, 0);
     ip_src_stock_detach(view, manager);
-    was_owned = 0;
-    published = 0;
-    (void)instrument_src_context(ip_src_debug[0], ip_src_debug[1], 0);
+    hide_src();
 }
 void ip_src_update(uint8_t *view)
 {
@@ -776,9 +784,7 @@ void instrument_src_tick(void)
             }
         }
     }
-    was_owned = 0;
-    published = 0;
-    (void)instrument_src_context(ip_src_debug[0], ip_src_debug[1], 0);
+    hide_src();
 }
 /* Packed trig locks. Grid recording: the held trigs (128-bit mask at
  * +0x258, below the pattern length). Live recording: the track's current
@@ -894,7 +900,8 @@ uint32_t ip_src_key(uint8_t *view, uint8_t *event)
         return 1;
     }
     published = 0;
-    (void)instrument_src_context(ip_src_debug[0], page, 0);
+    if (was_owned)
+        (void)instrument_src_context(ip_src_debug[0], page, 0);
     if (token && key >= 41 && key <= 48 && (!native_cells(page) || (key != 48 && key != 41)))
         return 1;
     return ip_src_stock_key(view, event);

@@ -95,23 +95,37 @@
   },
   {
    "addend": 0,
-   "offset": 42,
+   "offset": 74,
+   "section": ".text.fxv_panel_led",
+   "symbol": "fxv_stock_led",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 80,
    "section": ".text.fxv_panel_led",
    "symbol": "tk_picker_led",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 52,
+   "offset": 92,
+   "section": ".text.fxv_panel_led",
+   "symbol": "tk_picker_led",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 110,
    "section": ".text.fxv_panel_led",
    "symbol": "phrase_led_claim",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 88,
+   "offset": 136,
    "section": ".text.fxv_panel_led",
-   "symbol": "fxv_stock_led",
+   "symbol": "tk_picker_led",
    "type": "cf.32"
   },
   {
@@ -363,10 +377,10 @@
   },
   {
    "align": 2,
-   "hex": "4feffff0721748d7001c242f00182002262f001c0680ffffffe6282f00202f6f0014000cb280651441f9000000004a88662a41f9000000004a8866302f4400202f43001c2f4200184cd7001c2f6f000c00144fef00104ef9000000002f024e90588f4a806dcc2800760260d02f024e90588f4a806cf060c4",
+   "hex": "4feffff0700248d7001c242f0018262f001c282f00202f6f0014000cb0826766200272170680ffffffe6b28064202f4400202f43001c2f4200184cd7001c2f6f000c00144fef00104ef900000000203c000000004a8067142f024eb900000000588f4a806c1a7019b08264c241f9000000004a8867b82f024e90588f4a806dae2800760260a8203c000000004a8066c8609c",
    "kind": "text",
    "name": ".text.fxv_panel_led",
-   "size": 120
+   "size": 146
   },
   {
    "align": 2,
@@ -488,7 +502,7 @@
    "size": 10
   }
  ],
- "source_sha256": "af9f504bc90648d9b20b9809a5b36fba8d742a33896fa5db3484547292aaf17a",
+ "source_sha256": "851a42c981a1ab453231ff8bf208272fc0411c6681363e706cc3e3b905c68eff",
  "symbols": [
   {
    "global": false,
@@ -867,8 +881,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "499",
-  "isa_check": "897f10687c6eb8b5e6b5451e81450cdcf1424227f1097da9e243f23e1c32069a",
+  "instructions_redecoded": "508",
+  "isa_check": "3510bd7775b95c8e13b5fcb2334291ee263263d07447203ba02f2fc77bdb5367",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

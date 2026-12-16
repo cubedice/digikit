@@ -4,10 +4,6 @@
 #include "track-pool.h"
 #include "track-sequence.h"
 
-extern uintptr_t tk_fw_project(void);
-extern uintptr_t tk_fw_active_kit(uintptr_t);
-extern int32_t tk_fw_track_type(uintptr_t, uint32_t);
-extern uint32_t tk_fw_midi_mode(uint32_t);
 extern int32_t tk_fw_midi_channel(uint32_t);
 extern void tk_fw_midi_dispatch(const int32_t *);
 extern void tk_fw_audio_dispatch(const int32_t *);
@@ -39,17 +35,15 @@ static uintptr_t read_pointer(uintptr_t address)
 
 int tk_native_kind(uint8_t track)
 {
-    if (track >= TK_TRACKS)
-        return TK_NATIVE_UNSUPPORTED;
-    uintptr_t project = tk_fw_project();
-    uintptr_t kit = project ? tk_fw_active_kit(project) : 0;
-    if (!kit)
-        return TK_NATIVE_UNSUPPORTED;
-    int type = tk_fw_track_type(kit, track);
-    bool midi = tk_fw_midi_mode(track) != 0;
-    if (midi)
+    return tk_native_track_kind(tk_read_track(tk_active_kit(), track));
+}
+
+int tk_native_track_kind(TkNativeTrack track)
+{
+    int type = track.type;
+    if (track.midi)
         return type == 5 ? TK_NATIVE_MIDI : TK_NATIVE_UNSUPPORTED;
-    if (tk_canopy_is_owner(track, type))
+    if (track.canopy)
         return TK_NATIVE_CANOPY;
     if (type >= 7 && TK_HAVE(rtm_is_type) && rtm_is_type((unsigned)type) &&
         tk_pool_fw_relay_ready())
@@ -57,14 +51,10 @@ int tk_native_kind(uint8_t track)
     return type >= 0 && type <= 6 && type != 5 ? TK_NATIVE_AUDIO : TK_NATIVE_UNSUPPORTED;
 }
 
-uint8_t tk_native_copies(uint8_t track)
+uint8_t tk_native_copies(TkNativeTrack track)
 {
     enum { STRETCH = 2 };
-    if (track >= TK_TRACKS)
-        return 0;
-    uintptr_t project = tk_fw_project();
-    uintptr_t kit = project ? tk_fw_active_kit(project) : 0;
-    return kit && tk_fw_track_type(kit, track) != STRETCH ? TK_COPIES : 0;
+    return track.type >= 0 && track.type != STRETCH ? TK_COPIES : 0;
 }
 
 bool tk_native_relay_sound(uintptr_t sound)

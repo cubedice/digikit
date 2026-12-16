@@ -8,6 +8,14 @@ static const TkSequenceAudio sound = {.sound = 1};
 static uint32_t block;
 static uint16_t quiet = UINT16_MAX;
 static uint8_t focused = OWNER;
+static TkPattern current;
+static unsigned type_reads, mode_reads;
+static uint16_t midi_mask, canopy_mask;
+
+const TkPattern *tk_pattern_fw_existing(uint32_t address)
+{
+    return address == pattern_address ? &current : NULL;
+}
 
 uintptr_t tk_fw_project(void)
 {
@@ -23,13 +31,14 @@ int32_t tk_fw_track_type(uintptr_t kit, uint32_t track)
 {
     (void)kit;
     (void)track;
+    ++type_reads;
     return TK_NATIVE_AUDIO;
 }
 
 uint32_t tk_fw_midi_mode(uint32_t track)
 {
-    (void)track;
-    return 0;
+    ++mode_reads;
+    return (midi_mask >> track) & 1u;
 }
 
 uintptr_t tk_pool_fw_audio_queue(void)
@@ -71,9 +80,8 @@ uint32_t tk_capture_midi_mode(void)
 
 bool tk_canopy_is_owner(uint8_t track, int type)
 {
-    (void)track;
     (void)type;
-    return false;
+    return (canopy_mask >> track) & 1u;
 }
 
 uint8_t tk_midi_selected_track(void)
@@ -162,7 +170,9 @@ static void poll(const TkTrackConfig config[TK_TRACKS])
     reply[0x60 / 2 + 2] = sequence;
     reply[0x60 / 2 + 3] = (uint16_t)(sequence ^ quiet ^ 0x32f7u ^ tag);
     tk_pool_link_reply(reply);
-    tk_pool_fw_update(pattern_address, pattern_address, config, false);
+    TkNativeKit snapshot;
+    tk_read_kit(&snapshot);
+    tk_pool_fw_update(pattern_address, pattern_address, config, false, &snapshot);
     tk_native_drain();
 }
 
@@ -179,8 +189,114 @@ static void chord(const TkTrackBackend *audio, uint32_t token, uint8_t root, boo
     }
 }
 
+static void shared_kit(const TkTrackConfig *config)
+{
+    TkNativeKit snapshot;
+    midi_mask = 1u << HELPER_1;
+    canopy_mask = 1u << HELPER_2;
+    type_reads = mode_reads = 0;
+    tk_read_kit(&snapshot);
+    tk_pool_fw_update(pattern_address, pattern_address, config, false, &snapshot);
+    assert(type_reads == TK_TRACKS && mode_reads == TK_TRACKS);
+    assert(!tk_pool_fw_eligible(OWNER));
+
+    /* A snapshot from a previous kit cannot reserve or exclude tracks in
+     * this kit. A direct key event also samples live state on its own. */
+    snapshot.kit = 2;
+    midi_mask = 0;
+    tk_pool_fw_update(pattern_address, pattern_address, config, false, &snapshot);
+    assert(tk_pool_fw_eligible(OWNER) == (1u << HELPER_1));
+    canopy_mask = 0;
+    tk_pool_fw_update(pattern_address, pattern_address, config, false, NULL);
+    assert(tk_pool_fw_eligible(OWNER) == HELPER_MASK);
+    assert(eligible == HELPER_MASK);
+}
+
+static void empty_track_scan(void)
+{
+    _Alignas(4) uint8_t storage[0x480 + 4] = {0};
+    uint8_t heads[2 * TK_STEPS], locks[TK_STEPS] = {0};
+    memset(heads, 0x80, sizeof heads);
+    for (unsigned alignment = 0; alignment < 4; ++alignment) {
+        uint8_t *trk = storage + alignment;
+        memset(storage, 0, sizeof storage);
+        memset(trk + 0x100, 0xff, 0x380);
+        assert(empty_track_data(trk, heads, locks));
+        /* A single occupied byte anywhere, including either unaligned
+         * edge, must disqualify a lane on its very next scan. */
+        for (unsigned i = 0x100; i < 0x480; ++i) {
+            trk[i] = 0xfe;
+            assert(!empty_track_data(trk, heads, locks));
+            trk[i] = 0xff;
+        }
+        for (unsigned i = 0; i < TK_STEPS; ++i) {
+            trk[2 * i + 1] = 1;
+            assert(!empty_track_data(trk, heads, locks));
+            trk[2 * i + 1] = 0;
+            heads[2 * i] = 0;
+            assert(!empty_track_data(trk, heads, locks));
+            heads[2 * i] = 0x80;
+            locks[i] = 1;
+            assert(!empty_track_data(trk, heads, locks));
+            locks[i] = 0;
+        }
+        assert(empty_track_data(trk, heads, locks));
+    }
+    uint32_t same[] = {1, 0, 1, 1}, repeated[] = {0, 2, 2, 3}, all[] = {2, 3, 4, 5};
+    assert(!additional_patterns(1, same));
+    assert(additional_patterns(1, repeated) == 2 && repeated[0] == 2 && repeated[1] == 3);
+    assert(additional_patterns(1, all) == 4 && all[3] == 5);
+}
+
+static void deferred_scan(void)
+{
+    /* A deliberately invalid RAM address makes any real scan return no
+     * helpers. Seed a stale positive so we can detect both eager and missed scans. */
+    const uint32_t unreadable = 2;
+    TkTrackConfig config[TK_TRACKS] = {0};
+    config[OWNER].params.poly = 1;
+    config[OWNER].helpers = HELPER_MASK;
+    empty_tracks = HELPER_MASK;
+    tk_pool_fw_update(unreadable, unreadable, config, false, NULL);
+    tk_pool_fw_update(unreadable, unreadable, config, false, NULL);
+    assert(scan_due && empty_tracks == HELPER_MASK && !eligible && !reserved && !preparing);
+    /* VOICE GROUP is the first consumer during playback. */
+    assert(!tk_pool_fw_eligible(OWNER));
+    assert(!scan_due && !empty_tracks);
+
+    /* Even a saved group cannot acquire while playing. Stopping must
+     * recheck the changed pattern before it can prepare those helpers. */
+    empty_tracks = HELPER_MASK;
+    tk_pool_fw_update(unreadable + 2, unreadable, config, false, NULL);
+    assert(scan_due && empty_tracks == HELPER_MASK);
+    tk_pool_fw_update(unreadable + 2, unreadable, config, true, NULL);
+    assert(!scan_due && !empty_tracks && !reserved && !preparing);
+
+    /* Two full refresh periods without a note. The first AUTO chord
+     * must resolve the pending scan in that same pass, before dispatch. */
+    config[OWNER].helpers = 0;
+    empty_tracks = HELPER_MASK;
+    for (unsigned i = 1; i <= 240; ++i) {
+        tk_pool_link_reply(NULL);
+        tk_pool_fw_update(unreadable + 2, unreadable, config, false, NULL);
+        assert(empty_tracks == HELPER_MASK && scan_due == (i >= 120));
+    }
+    TkTrackBackend audio;
+    tk_native_backend(false, &audio);
+    const uint32_t token = UINT32_C(0x80000010);
+    chord(&audio, token, 60, true);
+    tk_pool_fw_update(unreadable + 2, unreadable, config, false, NULL);
+    assert(!scan_due && !empty_tracks && !preparing && !reserved);
+    assert(planned_chords & (1u << OWNER));
+    chord(&audio, token, 60, false);
+    tk_pool_fw_update(unreadable + 2, unreadable, config, false, NULL);
+    assert(!planned_chords && tk_native_idle(OWNER));
+}
+
 int main(void)
 {
+    empty_track_scan();
+    deferred_scan();
     /* Supply the results of an already cached native pattern scan. Only
      * the two stock helper tracks are empty in this pattern. */
     last_pattern = scan_patterns[0] = scan_patterns[1] = pattern_address;
@@ -192,6 +308,21 @@ int main(void)
     TkTrackBackend audio;
     tk_native_backend(false, &audio);
     poll(config);
+    shared_kit(config);
+
+    /* Both rows can be empty and unfocused. REC only affects writing. */
+    current.split = tk_split_defaults(HELPER_1);
+    current.split.record = 2;
+    current.split.enabled = 1;
+    poll(config);
+    assert(!tk_pool_fw_eligible(OWNER));
+    assert(!tk_pool_fw_reserved(HELPER_1) && !tk_pool_fw_reserved(HELPER_2));
+    current.split.row[0].track = OWNER;
+    poll(config);
+    assert(tk_pool_fw_eligible(OWNER) == (1u << HELPER_2));
+    current.split.enabled = 0;
+    poll(config);
+    assert(tk_pool_fw_eligible(OWNER) == HELPER_MASK);
 
     const uint32_t first = UINT32_C(0x80000001), next = UINT32_C(0x80000004);
     const uint32_t after_release = UINT32_C(0x80000007), while_focused = UINT32_C(0x8000000a);
@@ -249,5 +380,23 @@ int main(void)
         poll(config);
     assert(!tk_pool_fw_reserved(HELPER_1) && !tk_pool_fw_reserved(HELPER_2));
     assert(tk_native_idle(OWNER));
+    /* An empty second instrument must still be playable after the chord. */
+    focused = OWNER;
+    config[OWNER].performance = (TkPerformance){.split = TK_SPLIT_SCALE, .lead = HELPER_1 + 1};
+    poll(config);
+    assert(tk_pool_fw_eligible(OWNER) == (1u << HELPER_2));
+    chord(&audio, first, 60, true);
+    for (unsigned i = 0; i < 32; ++i)
+        poll(config);
+    assert(tk_pool_fw_helpers(OWNER) == (1u << HELPER_2));
+    assert(!tk_pool_fw_reserved(HELPER_1));
+    chord(&audio, first, 60, false);
+    config[OWNER].performance.split = TK_SPLIT_OFF;
+    config[OWNER].performance.zone = 6;
+    poll(config);
+    assert(!(tk_pool_fw_eligible(OWNER) & (1u << HELPER_1)));
+    config[OWNER].performance.zone = 0;
+    poll(config);
+    assert(tk_pool_fw_eligible(OWNER) & (1u << HELPER_1));
     return 0;
 }

@@ -1,5 +1,6 @@
 #include "track-keyboard.h"
 
+#include "performance-engine.h"
 #include "track-memory.h"
 
 void tk_init(TkState *s, TkOutput output, void *context)
@@ -61,14 +62,19 @@ static void start_event(TkState *s, TkVoice *voice, TkNoteEvent event)
 static bool live_input(const TkState *s);
 static const TkKey *chord_root(const TkState *s, bool live);
 
+static bool row_key(const TkKey *key)
+{
+    return key && key->source == TK_PANEL && key->channel == TK_SPLIT_CHANNEL;
+}
+
 static bool split_chord(const TkState *s, bool live, const TkKey *root)
 {
-    return live ? s->params.chord == TK_CHORD_BUILD && root && !root->tone
+    return live ? s->params.chord == TK_CHORD_BUILD && root && !root->tone && !row_key(root)
                 : (s->seed.change_count || s->seed.previous_step || s->seed.next_step) &&
                       s->params.chord == TK_CHORD_USER;
 }
 
-static void start(TkState *s, TkVoice *voice, TkPitch pitch, uint8_t lane)
+static TkNoteEvent note_event(const TkState *s, TkPitch pitch, uint8_t lane)
 {
     TkNoteEvent event = {.pitch = pitch.pitch,
                          .velocity = pitch.velocity,
@@ -83,8 +89,30 @@ static void start(TkState *s, TkVoice *voice, TkPitch pitch, uint8_t lane)
             event.copies = s->direct_copies;
             memcpy(event.intervals, s->direct_intervals, sizeof event.intervals);
         }
+    } else
+        event.arp_pattern = s->performance.pattern != TK_PATTERN_OFF;
+    return event;
+}
+
+static void start(TkState *s, TkVoice *voice, TkPitch pitch, uint8_t lane)
+{
+    start_event(s, voice, note_event(s, pitch, lane));
+}
+
+/* Stock sample machines can sound a simultaneous group with a single
+ * envelope. The packed voice uses one velocity and signed 6-bit intervals. */
+static bool packed_chord(const TkState *s, const TkPitch *notes, uint8_t count,
+                         int8_t intervals[TK_COPIES])
+{
+    if (count < 2 || count > s->copies + 1u)
+        return false;
+    for (unsigned i = 1; i < count; ++i) {
+        int delta = notes[i].pitch - notes[0].pitch;
+        if (delta < -32 || delta > 31 || notes[i].velocity != notes[0].velocity)
+            return false;
+        intervals[i - 1] = (int8_t)delta;
     }
-    start_event(s, voice, event);
+    return true;
 }
 
 void tk_manual_retrig_voice(TkState *s, TkVoice *voice, uint8_t pitch, uint8_t velocity)
@@ -106,6 +134,8 @@ void tk_mute_output(TkState *s, bool muted)
         for (uint8_t i = 0; i < TK_NOTES; ++i)
             unsend(s, &s->voices[i]);
         unsend(s, &s->arp_voice);
+        for (uint8_t i = 0; i < s->arp_extras; ++i)
+            unsend(s, &s->arp_extra[i]);
         return;
     }
     if (s->output)
@@ -117,6 +147,9 @@ void tk_mute_output(TkState *s, bool muted)
 void tk_retire_arp(TkState *s)
 {
     stop(s, &s->arp_voice);
+    while (s->arp_extras)
+        stop(s, &s->arp_extra[--s->arp_extras]);
+    s->tied = false;
 }
 
 static bool live_input(const TkState *s)
@@ -132,13 +165,24 @@ static bool selected(TkKey key, bool live)
     return (key.source != TK_SEQUENCER) == live;
 }
 
-/* The latest eligible press selects either a full chord or the folded note pool.
- * Keys of the other kind keep their owners and resume when the newer kind ends. */
+static bool split_keyboard(const TkState *s)
+{
+    return s->params.chord == TK_CHORD_BUILD && (s->performance.zone || s->performance.split);
+}
+
+/* Fold normally switches between a full chord and the note pool. In a split
+ * the melody can play alongside the root, without changing its chord or arp. */
 static const TkKey *chord_root(const TkState *s, bool live)
 {
-    if (s->params.chord != TK_CHORD_PLAY)
+    if (live || s->params.chord != TK_CHORD_PLAY)
         for (uint8_t i = s->key_count; i > 0; --i) {
             const TkKey *key = &s->keys[i - 1u];
+            if (live && row_key(key) && (!key->stolen || s->params.arp))
+                return key;
+            if (s->params.chord == TK_CHORD_PLAY)
+                continue;
+            if (live && key->tone && split_keyboard(s))
+                continue;
             if (selected(*key, live) && (!key->tone || !key->stolen || s->params.arp))
                 return key;
         }
@@ -430,14 +474,15 @@ static uint8_t chord(const TkState *s, TkKey root, bool direct, TkPitch *notes)
     uint8_t n = 0;
     TkRecipe built;
     const TkRecipe *recipe = &s->user;
-    if (s->params.chord == TK_CHORD_BUILD) {
-        uint8_t limit =
-            direct ? build_direct_limit(s, root.source == TK_SEQUENCER) : TK_BUILD_NOTES;
+    if (row_key(&root) || s->params.chord == TK_CHORD_BUILD) {
+        uint8_t limit = direct
+                            ? build_direct_limit(s, root.source == TK_SEQUENCER || row_key(&root))
+                            : TK_BUILD_NOTES;
         built = root.memory.count ? tk_memory_chord(&root.memory, root.pitch, limit)
                                   : tk_build_chord(root.build, root.pitch, limit);
         recipe = &built;
     }
-    if (s->params.chord == TK_CHORD_USER || s->params.chord == TK_CHORD_BUILD) {
+    if (row_key(&root) || s->params.chord == TK_CHORD_USER || s->params.chord == TK_CHORD_BUILD) {
         for (uint8_t i = 0; i < recipe->count; ++i) {
             TkRecipeNote note = recipe->notes[i];
             append(notes, &n, TK_NOTES, root.pitch + note.interval,
@@ -468,8 +513,20 @@ static uint8_t input(const TkState *s, const TkKey *root, bool live, bool direct
     return 0;
 }
 
+/* Resolve the same unexpanded voicing for the rhythm editor and its player.
+ * The traversal candidates may already include several extra octaves. */
+uint8_t tk_pattern_pitches(const TkState *s, TkPitch notes[TK_NOTES])
+{
+    bool live = live_input(s);
+    return input(s, chord_root(s, live), live, false, notes);
+}
+
 static uint8_t duration_count(const TkState *s)
 {
+    if (s->performance.pattern) {
+        int spread = s->params.octaves;
+        return (uint8_t)(16 * (1 + (spread < 0 ? -spread : spread)));
+    }
     uint8_t n = s->candidate_count;
     return s->params.order == TK_ORDER_UPDN && n > 1 ? (uint8_t)(2u * n - 2u) : n;
 }
@@ -502,14 +559,14 @@ static void rebuild_arp(TkState *s, const TkPitch *input_notes, uint8_t n, bool 
     }
     if (!s->params.arp || !s->candidate_count) {
         s->playing = false;
-        stop(s, &s->arp_voice);
+        tk_retire_arp(s);
         return;
     }
-    if (!keep_gate && s->arp_voice.note.token &&
+    if (!keep_gate && !s->performance.pattern && s->arp_voice.note.token &&
         find_pitch(s->candidates, s->candidate_count, s->arp_voice.note.pitch) ==
             s->candidate_count)
-        stop(s, &s->arp_voice);
-    if (restart || !s->playing) {
+        tk_retire_arp(s);
+    if (!s->playing || (restart && (!s->performance.pattern || s->params.reset == TK_RESET_TRIG))) {
         uint8_t count = duration_count(s);
         if (s->params.reset == TK_RESET_TRIG ||
             (s->params.reset == TK_RESET_PATTERN && !s->have_cycle))
@@ -529,27 +586,79 @@ static void rebuild_arp(TkState *s, const TkPitch *input_notes, uint8_t n, bool 
     }
 }
 
-static void strum(TkState *s, bool immediate)
+static void strum(TkState *s, bool immediate, uint8_t resume)
 {
     while (s->strum_index < s->direct_count) {
-        uint8_t i = s->strum_index;
-        if (!immediate && s->direct_count > 1 && s->params.chord != TK_CHORD_PLAY &&
-            s->time_us - s->strum_start <
-                (uint64_t)i * s->params.strum_ms * 1000u / (s->direct_count - 1u))
+        if (s->strum_index == s->free_notes && s->strum_index < resume) {
+            s->strum_index = resume;
+            s->strum_due = tk_sweep_delay(s);
+            continue;
+        }
+        if (!immediate && s->time_us - s->strum_start < s->strum_due)
             break;
-        ++s->strum_index;
+        uint8_t i = s->strum_index++;
+        if (s->reverse && i >= s->free_notes)
+            i = (uint8_t)(s->direct_count - 1u - (i - s->free_notes));
+        if (!immediate)
+            s->strum_due = tk_sweep_delay(s);
         uint8_t free_slot = TK_NOTES;
         bool already_playing = false;
+        uint8_t limit = s->params.voices < s->voice_limit ? s->params.voices : s->voice_limit;
+        bool recycle = s->direct_count > limit;
+        uint8_t active = 0, oldest = TK_NOTES;
         for (uint8_t j = 0; j < TK_NOTES; ++j) {
             const TkNoteEvent *note = &s->voices[j].note;
             if (!note->token)
                 free_slot = j;
             else if (note->pitch == s->direct[i].pitch)
                 already_playing = true;
+            else if (recycle) {
+                ++active;
+                if ((oldest == TK_NOTES || s->voices[j].order < s->voices[oldest].order) &&
+                    find_pitch(s->direct, s->free_notes, note->pitch) == s->free_notes)
+                    oldest = j;
+            }
         }
-        if (!already_playing && free_slot < TK_NOTES)
+        if (already_playing)
+            continue;
+        /* Multi-octave harps rotate the chord voices; melody notes stay held. */
+        if (recycle && active >= limit) {
+            if (oldest == TK_NOTES)
+                continue;
+            stop(s, &s->voices[oldest]);
+            free_slot = oldest;
+        }
+        if (free_slot < TK_NOTES)
             start(s, &s->voices[free_slot], s->direct[i], TK_DIRECT);
     }
+}
+
+/* Reserve the newest melody pitches first. A melody note shared with a
+ * chord keeps a single voice until both owners have released it. */
+static uint8_t add_melody(const TkState *s, TkPitch *notes, uint8_t *count, uint8_t limit)
+{
+    TkPitch mixed[TK_NOTES];
+    uint8_t melody = 0;
+    for (unsigned i = s->key_count; i && melody < limit; --i) {
+        const TkKey *key = &s->keys[i - 1u];
+        if (key->source != TK_SEQUENCER && key->tone)
+            append(mixed, &melody, limit, key->pitch, key->velocity, key->glide_ticket);
+    }
+    if (melody) {
+        uint8_t n = melody;
+        if (s->params.strum_ms && s->performance.style == TK_STYLE_HARP && s->performance.span) {
+            /* A harp rotates voices. Keep every source pitch (including a shared
+             * melody pitch) so playing the melody doesn't reorder its sweep. */
+            for (unsigned i = 0; i < *count && n < TK_NOTES; ++i)
+                mixed[n++] = notes[i];
+        } else {
+            for (unsigned i = 0; i < *count; ++i)
+                append(mixed, &n, limit, notes[i].pitch, notes[i].velocity, notes[i].glide_ticket);
+        }
+        memcpy(notes, mixed, n * sizeof mixed[0]);
+        *count = n;
+    }
+    return melody;
 }
 
 static void remember_build(TkState *s, const TkPitch *notes, uint8_t count)
@@ -567,7 +676,8 @@ static void rebuild_output(TkState *s, bool restart, bool revoice)
 {
     bool live = live_input(s);
     const TkKey *root = chord_root(s, live);
-    bool play = s->params.chord == TK_CHORD_PLAY || (root && root->tone);
+    bool row = row_key(root);
+    bool play = (!row && s->params.chord == TK_CHORD_PLAY) || (root && root->tone);
     bool split = split_chord(s, live, root);
     bool live_build = live && split;
     TkPitch notes[TK_NOTES];
@@ -576,8 +686,20 @@ static void rebuild_output(TkState *s, bool restart, bool revoice)
     if (live_build && s->params.arp)
         remember_build(s, notes, n);
     n = 0;
-    if (s->params.poly && (!s->params.arp || s->blend))
+    if ((s->params.poly && (!s->params.arp || s->blend)) || (row && !s->params.arp && !play))
         n = input(s, root, live, true, notes);
+    else if (live && !s->params.arp) {
+        /* A stock mono track can play the other row without enabling POLY
+         * on its own keyboard or changing how the sequencer plays it. */
+        for (unsigned i = s->key_count; i; --i) {
+            const TkKey *k = &s->keys[i - 1];
+            if (row_key(k) || (k->source == TK_PANEL && k->channel == TK_LEAD_CHANNEL)) {
+                append(notes, &n, 1, k->pitch, k->velocity, k->glide_ticket);
+                play = true;
+                break;
+            }
+        }
+    }
     uint8_t copies = 0;
     int8_t intervals[TK_COPIES] = {0};
     if (live_build && !s->params.arp)
@@ -586,13 +708,7 @@ static void rebuild_output(TkState *s, bool restart, bool revoice)
         /* A chord without strum on a backend that copies a voice: its first note, the others as copies of that note's voice (one voice, no
          * helper). VOIC still limits the notes. A chord with more notes, a velocity of its own or an interval past -32 .. 31 keeps a voice per note. */
         uint8_t keep = n < s->params.voices ? n : s->params.voices;
-        bool fits = keep > 1 && keep <= 1u + s->copies;
-        for (uint8_t i = 1; fits && i < keep; ++i) {
-            int interval = notes[i].pitch - notes[0].pitch;
-            fits = interval >= -32 && interval <= 31 && notes[i].velocity == notes[0].velocity;
-            intervals[i - 1] = (int8_t)interval;
-        }
-        if (fits) {
+        if (packed_chord(s, notes, keep, intervals)) {
             copies = (uint8_t)(keep - 1u);
             n = 1;
         } else {
@@ -623,16 +739,43 @@ static void rebuild_output(TkState *s, bool restart, bool revoice)
     } else if (n > limit) {
         n = limit;
     }
+    uint8_t free_notes = 0;
+    if (live && !row && split_keyboard(s) && (s->params.poly || s->params.arp))
+        free_notes = add_melody(s, notes, &n, limit);
+    if (!play && s->params.strum_ms && s->performance.style && n > free_notes) {
+        uint8_t count =
+            tk_prepare_sweep(&s->performance, notes + free_notes, (uint8_t)(n - free_notes),
+                             (uint8_t)(TK_NOTES - free_notes));
+        n = (uint8_t)(free_notes + count);
+    }
+    bool melody_change =
+        s->direct_count > s->free_notes && n > free_notes &&
+        (free_notes != s->free_notes ||
+         (free_notes && !tk_bytes_equal(notes, s->direct, free_notes * sizeof notes[0]))) &&
+        s->direct[s->free_notes].pitch == notes[free_notes].pitch;
+    uint8_t resume = 0;
+    if (melody_change && s->performance.style == TK_STYLE_HARP && s->strum_index > s->free_notes &&
+        (s->direct_count > limit || n > limit)) {
+        /* Replaying the whole prefix would restrike notes already retired
+         * by the voice limit. Only the new melody is due immediately. */
+        resume = (uint8_t)(free_notes + s->strum_index - s->free_notes);
+        if (resume > n || s->strum_index == s->direct_count)
+            resume = n;
+    }
     for (uint8_t i = 0; i < TK_NOTES; ++i) {
         TkNoteEvent *voice = &s->voices[i].note;
         if (!voice->token)
             continue;
         uint8_t next = find_pitch(notes, n, voice->pitch);
-        if (next == n) {
+        /* Releasing a melody can expose an expired or still upcoming harp pitch. */
+        if (next == n ||
+            (resume && next >= free_notes && (next >= resume || next + limit < resume))) {
             stop(s, &s->voices[i]);
         } else if (!play && notes[next].glide_ticket &&
                    voice->glide_ticket != notes[next].glide_ticket) {
-            if (live_build && (s->memory.count || s->build.inversion == TK_BUILD_AUTO_INV))
+            if (live_build &&
+                (s->memory.count || s->build.inversion == TK_BUILD_AUTO_INV || next < free_notes ||
+                 find_pitch(s->direct, s->free_notes, voice->pitch) < s->free_notes))
                 voice->glide_ticket =
                     notes[next].glide_ticket; /* Future retrigs follow the new root. */
             else
@@ -649,16 +792,27 @@ static void rebuild_output(TkState *s, bool restart, bool revoice)
         memcpy(s->direct_intervals, intervals, sizeof intervals);
         s->direct_count = 0;
     }
-    if (n != s->direct_count || !tk_bytes_equal(notes, s->direct, n * sizeof notes[0])) {
+    if (n != s->direct_count || free_notes != s->free_notes ||
+        !tk_bytes_equal(notes, s->direct, n * sizeof notes[0])) {
+        if (!melody_change) {
+            bool sweeping = !play && s->params.strum_ms;
+            s->reverse = sweeping && s->performance.style == TK_STYLE_DOWN;
+            if (sweeping && !revoice && n > free_notes && s->performance.style == TK_STYLE_ALT) {
+                s->reverse = s->alternate;
+                s->alternate = !s->alternate;
+            }
+            s->strum_start = s->time_us;
+        }
         memcpy(s->direct, notes, n * sizeof notes[0]);
         s->direct_count = n;
+        s->free_notes = free_notes;
         s->strum_index = 0;
-        s->strum_start = s->time_us;
+        s->strum_due = 0;
     } else {
         revoice = false;
     }
     /* A held voicing changes now. STRM times the attack of a new root. */
-    strum(s, play || revoice);
+    strum(s, play || revoice, resume);
 }
 
 static void rebuild(TkState *s, bool restart)
@@ -673,7 +827,7 @@ void tk_revoice_build(TkState *s)
     bool changed = false;
     for (uint8_t i = 0; i < s->key_count; ++i) {
         TkKey *key = &s->keys[i];
-        if (key->source == TK_SEQUENCER || key->tone)
+        if (key->source == TK_SEQUENCER || key->tone || row_key(key))
             continue;
         TkBuild build = s->memory.count ? s->build
                                         : tk_resolve_build(s->build, key->pitch, tk_build_limit(s),
@@ -705,7 +859,7 @@ void tk_revoice_window(TkState *s, uint16_t pitch_classes)
     bool changed = false;
     for (uint8_t i = 0; i < s->key_count; ++i) {
         TkKey *key = &s->keys[i];
-        if (key->source == TK_SEQUENCER || key->tone)
+        if (key->source == TK_SEQUENCER || key->tone || row_key(key))
             continue;
         TkChordMemory memory = tk_window_memory(pitch_classes, key->pitch);
         if (!tk_bytes_equal(&key->memory, &memory, sizeof memory)) {
@@ -723,7 +877,7 @@ void tk_revoice_progression(TkState *s, uint8_t tonic, const TkChordMemory *memo
     bool changed = false;
     for (uint8_t i = 0; i < s->key_count; ++i) {
         TkKey *key = &s->keys[i];
-        if (key->source == TK_SEQUENCER || key->tone)
+        if (key->source == TK_SEQUENCER || key->tone || row_key(key))
             continue;
         uint8_t pitch = key->pitch;
         if (tonic < 12) {
@@ -927,8 +1081,10 @@ bool tk_seed(TkState *s, const TkSeed *seed)
     if (!live_input(s) && !handoff) {
         for (uint8_t i = 0; i < TK_NOTES; ++i)
             stop(s, &s->voices[i]);
-        stop(s, &s->arp_voice);
+        if (!s->performance.pattern || s->params.reset == TK_RESET_TRIG)
+            tk_retire_arp(s);
         s->direct_count = 0;
+        s->free_notes = 0;
         s->strum_index = 0;
     }
     remove_seed(s);
@@ -956,7 +1112,8 @@ bool tk_press(TkState *s, uint8_t source, uint8_t channel, uint32_t id, int pitc
 }
 
 static bool press_gesture(TkState *s, uint8_t source, uint8_t channel, uint32_t id, int pitch,
-                          int velocity, uint8_t ticket, int8_t retrig_rate, bool tone)
+                          int velocity, uint8_t ticket, int8_t retrig_rate, bool tone,
+                          const TkChordMemory *row)
 {
     if (source >= TK_SEQUENCER || channel > 15 || pitch < 0 || pitch > 127 || velocity < 1 ||
         velocity > 127)
@@ -994,7 +1151,7 @@ static bool press_gesture(TkState *s, uint8_t source, uint8_t channel, uint32_t 
             !tone && s->params.chord == TK_CHORD_BUILD && !s->memory.count
                 ? tk_resolve_build(s->build, (uint8_t)pitch, tk_build_limit(s), &s->build_reference)
                 : s->build,
-        .memory = s->memory,
+        .memory = row ? *row : s->memory,
     };
     rebuild(s, !live);
     return true;
@@ -1003,13 +1160,23 @@ static bool press_gesture(TkState *s, uint8_t source, uint8_t channel, uint32_t 
 bool tk_press_gesture(TkState *s, uint8_t source, uint8_t channel, uint32_t id, int pitch,
                       int velocity, uint8_t ticket, int8_t retrig_rate)
 {
-    return press_gesture(s, source, channel, id, pitch, velocity, ticket, retrig_rate, false);
+    return press_gesture(s, source, channel, id, pitch, velocity, ticket, retrig_rate, false, NULL);
 }
 
 bool tk_press_tone(TkState *s, uint8_t source, uint8_t channel, uint32_t id, int pitch,
                    int velocity, uint8_t ticket, int8_t retrig_rate)
 {
-    return press_gesture(s, source, channel, id, pitch, velocity, ticket, retrig_rate, true);
+    return press_gesture(s, source, channel, id, pitch, velocity, ticket, retrig_rate, true, NULL);
+}
+
+/* The row resolves harmony once per press. Releasing a newer root restores
+ * the previous voicing, even if the destination normally plays single notes. */
+bool tk_press_row(TkState *s, uint32_t id, uint8_t pitch, uint8_t velocity,
+                  const TkChordMemory *chord)
+{
+    return chord && tk_valid_memory(chord) &&
+           press_gesture(s, TK_PANEL, TK_SPLIT_CHANNEL, id, pitch, velocity, 0, -1, !chord->count,
+                         chord);
 }
 
 void tk_release(TkState *s, uint8_t source, uint8_t channel, uint32_t id)
@@ -1062,6 +1229,7 @@ void tk_panic(TkState *s)
     memset(s->pedal, 0, sizeof s->pedal);
     s->cursor = 0;
     s->have_last = false;
+    s->alternate = false;
     rebuild(s, false);
 }
 
@@ -1073,15 +1241,21 @@ void tk_pattern_boundary(TkState *s)
         s->cursor = 0;
 }
 
+static uint32_t random_draw(TkState *s)
+{
+    s->rng ^= s->rng << 13;
+    s->rng ^= s->rng >> 17;
+    s->rng ^= s->rng << 5;
+    return s->rng;
+}
+
 static uint8_t arp_index(TkState *s)
 {
     uint8_t n = s->candidate_count, count = duration_count(s);
     uint8_t i = s->cursor % count;
     s->cursor = (uint8_t)((i + 1u) % count);
     if (s->params.order == TK_ORDER_RANDOM) {
-        s->rng ^= s->rng << 13;
-        s->rng ^= s->rng >> 17;
-        s->rng ^= s->rng << 5;
+        random_draw(s);
         uint8_t prev = s->have_last ? find_pitch(s->candidates, n, s->last_pitch) : n;
         if (n > 1 && prev < n) {
             i = (uint8_t)(s->rng % (n - 1u));
@@ -1090,6 +1264,74 @@ static uint8_t arp_index(TkState *s)
         return (uint8_t)(s->rng % n);
     }
     return i < n ? i : (uint8_t)(count - i);
+}
+
+static bool plays(TkState *s, TkHit hit)
+{
+    return !hit.chance || hit.chance == 100 || random_draw(s) % 100u < hit.chance;
+}
+
+/* BLOOM adds a voice on each beat. Only carry a prefix that still belongs
+ * to this chord, so a revoicing cannot leave a previously held note behind. */
+static bool bloom_prefix(const TkState *s, const TkPitch *notes, unsigned n)
+{
+    if (!s->tied || !s->arp_voice.note.token || s->arp_voice.note.copies || n > s->voice_limit ||
+        n <= s->arp_extras || s->arp_voice.note.pitch != notes[0].pitch)
+        return false;
+    for (unsigned i = 0; i < s->arp_extras; ++i)
+        if (!s->arp_extra[i].note.token || s->arp_extra[i].note.pitch != notes[i + 1].pitch)
+            return false;
+    return true;
+}
+
+static void pattern_onset(TkState *s, bool skipped)
+{
+    uint8_t count = duration_count(s), step = s->cursor % count;
+    s->cursor = (uint8_t)((step + 1u) % count);
+    TkHit hit = tk_performance_hit(&s->performance, step);
+    /* Decide ties one step ahead so even a short GATE reaches the next pulse.
+     * A late poll must not resurrect a note across a missed rest. */
+    bool sustain = hit.action == TK_HIT_TIE && s->tied && !skipped;
+    /* The growing voicing belongs to each hit. Detaching BLOOM into an
+     * editable USER pattern must preserve its held notes and timing. */
+    bool bloom = tk_hit_add(hit.action);
+    if (!sustain) {
+        if (hit.action == TK_HIT_REST || hit.action == TK_HIT_TIE || !plays(s, hit)) {
+            tk_retire_arp(s);
+            return;
+        }
+        TkPitch notes[TK_NOTES];
+        uint8_t n = tk_pattern_pitches(s, notes);
+        int offset = (step / 16) * (s->params.octaves < 0 ? -12 : 12);
+        uint8_t limit = s->params.voices;
+        if (bloom) {
+            uint8_t voices = (uint8_t)(hit.action - TK_HIT_ADD2 + 2);
+            if (voices < limit)
+                limit = voices;
+            hit.action = TK_HIT_ALL;
+        }
+        n = tk_performance_pitches(notes, n, hit, offset);
+        if (n > limit)
+            n = limit;
+        if (!bloom || skipped || !bloom_prefix(s, notes, n)) {
+            tk_retire_arp(s);
+            if (!n || !s->voice_limit)
+                return;
+            TkNoteEvent first = note_event(s, notes[0], TK_ARP);
+            if ((!bloom || n > s->voice_limit) && packed_chord(s, notes, n, first.intervals)) {
+                first.copies = (uint8_t)(n - 1u);
+                n = 1;
+            } else if (n > s->voice_limit)
+                n = s->voice_limit;
+            start_event(s, &s->arp_voice, first);
+        }
+        for (unsigned i = 1u + s->arp_extras; i < n; ++i)
+            start(s, &s->arp_extra[s->arp_extras++], notes[i], TK_ARP);
+        s->last_pitch = notes[0].pitch;
+        s->have_last = true;
+    }
+    TkHit next = tk_performance_hit(&s->performance, s->cursor);
+    s->tied = tk_hit_add(next.action) || (next.action == TK_HIT_TIE && plays(s, next));
 }
 
 bool tk_valid_tempo(uint16_t bpm)
@@ -1118,11 +1360,11 @@ void tk_tick(TkState *s, uint32_t elapsed_us, uint16_t bpm)
         }
     }
     advance_seed(s, false, false);
-    strum(s, false);
+    strum(s, false, 0);
     if (!s->playing || !s->bpm)
         return;
-    if (s->arp_voice.note.token && s->clock >= s->arp_off)
-        stop(s, &s->arp_voice);
+    if (!s->tied && (s->arp_voice.note.token || s->arp_extras) && s->clock >= s->arp_off)
+        tk_retire_arp(s);
     if (s->clock < s->next)
         return;
     uint8_t num, den;
@@ -1137,7 +1379,8 @@ void tk_tick(TkState *s, uint32_t elapsed_us, uint16_t bpm)
     uint64_t duration = scaled / divisor;
     uint64_t due = s->next;
     uint64_t late = s->clock - due;
-    if (late >= duration) {
+    bool skipped = late >= duration;
+    if (skipped) {
         /* Two swings always add to two straight intervals. Skip elapsed
          * pairs in one step and retain their fractional ticks. */
         uint64_t pair = span * 200u;
@@ -1167,7 +1410,11 @@ void tk_tick(TkState *s, uint32_t elapsed_us, uint16_t bpm)
         uint64_t off = s->clock + gate;
         s->arp_off = off < s->next ? off : s->next;
     }
-    stop(s, &s->arp_voice);
+    if (s->performance.pattern) {
+        pattern_onset(s, skipped);
+        return;
+    }
+    tk_retire_arp(s);
     TkPitch pitch = s->candidates[arp_index(s)];
     start(s, &s->arp_voice, pitch, TK_ARP);
     s->last_pitch = pitch.pitch;

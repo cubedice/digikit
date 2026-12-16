@@ -97,7 +97,7 @@ void mf_src_free(uint8_t *p)
 }
 static uint32_t selected, alternate, now = 100, type_id = 9, generation = 1, stock_turns,
                                      stock_keys, invalidations, polls;
-static uint32_t manager[16], node[4], vtable[60], modal[24], modal_node[4];
+static uint32_t manager[16], node[4], vtable[60], modal[24], modal_node[4], contexts;
 static uint32_t focus_mask, texts, graphs, toasts;
 static uint32_t unavailable;
 static char last_toast[32];
@@ -200,6 +200,7 @@ void instrument_src_poll(uint32_t time)
 }
 uint32_t instrument_src_context(uint32_t track, uint32_t page, int visible)
 {
+    ++contexts;
     return cs_context(&state, track, generation, visible, page, KB_PLAY, 0, 0, 0);
 }
 int instrument_src_encoder(uint32_t token, uint32_t encoder, int32_t turns, uint32_t time)
@@ -973,17 +974,29 @@ int main(int argc, char **argv)
         now = 140;
         instrument_src_tick();
         assert(invalidations == 1 && published && polls == 2);
+        uint32_t old_token = published;
+        event((uint8_t *)e, 2, 3, 0, 0);
         modal_node[0] = node[0];
         modal_node[2] = (uint32_t)(uintptr_t)modal;
         manager[7] = (uint32_t)(uintptr_t)modal_node;
+        contexts = 0;
         instrument_src_tick();
-        assert(!published && invalidations == 1 && polls == 2);
+        assert(!published && !state.visible && invalidations == 1 && polls == 2);
+        instrument_src_tick();
+        assert(contexts == 1);
         manager[7] = (uint32_t)(uintptr_t)node;
         instrument_src_tick();
-        assert(published && invalidations == 2);
+        assert(published && published != old_token && invalidations == 2);
+        ip_src_turn((uint8_t *)v, (uint8_t *)e);
+        assert(state.value[CP_COLOR] == 64 && !stock_turns && invalidations == 3);
         selected = 1;
+        contexts = 0;
         instrument_src_tick();
-        assert(!published && invalidations == 2);
+        instrument_src_tick();
+        assert(!published && !state.visible && contexts == 1 && invalidations == 3);
+        selected = 0;
+        instrument_src_tick();
+        assert(published && state.visible && contexts == 2);
     } else if (!strcmp(argv[1], "attach")) {
         v[0x90 / 4] = 1;
         ip_src_detach((uint8_t *)v, 0);

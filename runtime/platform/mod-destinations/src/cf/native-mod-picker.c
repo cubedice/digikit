@@ -10,7 +10,7 @@ extern uint32_t ip_dest_stock_map(const void *set, uint32_t mirror);
 extern uint32_t ip_dest_midi_map(const void *set, uint32_t mirror);
 extern uint32_t ip_dest_mirror(uint32_t code);
 extern void ip_dest_vector_push(void *vector, const uint32_t *code);
-extern const uint8_t ip_mod_chord_memory, ip_mod_key, ip_mod_tonnetz;
+extern const uint8_t ip_mod_chord_memory, ip_mod_key, ip_mod_arp_pattern;
 extern volatile const uintptr_t tk_vec __asm__("slot.tk_vec") __attribute__((weak));
 extern uint32_t instrument_mod_sound_family(const void *native_sound) __attribute__((weak));
 extern uint32_t instrument_mod_code(uint32_t target) __attribute__((weak));
@@ -69,11 +69,12 @@ static int keyboard_dest_available(const void *set, uint32_t lfo)
     return lookup == ip_dest_stock_map || (lookup == ip_dest_midi_map && lfo < 2);
 }
 
-/* The picker, its encoder and the MOD label all use the same saved tags. */
+/* Keep retired tags empty, so an old route looks up None without adding
+ * an extra None entry to the picker or encoding None as a retired tag. */
 static const uint8_t *const keyboard_rows[] = {
     [0] = &ip_mod_chord_memory,
     [TK_MOD_DEST_KEY - TK_MOD_DEST_CHORD_MEMORY] = &ip_mod_key,
-    [TK_MOD_DEST_TONNETZ - TK_MOD_DEST_CHORD_MEMORY] = &ip_mod_tonnetz,
+    [TK_MOD_DEST_ARP_PATTERN - TK_MOD_DEST_CHORD_MEMORY] = &ip_mod_arp_pattern,
 };
 enum { KEYBOARD_ROWS = sizeof(keyboard_rows) / sizeof(keyboard_rows[0]) };
 
@@ -86,7 +87,7 @@ static uint32_t keyboard_dest_code(uint32_t raw)
 static uint32_t keyboard_dest_raw(uint32_t code)
 {
     for (uint32_t i = 0; i < KEYBOARD_ROWS; ++i)
-        if (code == (uint32_t)(uintptr_t)keyboard_rows[i])
+        if (code && code == (uint32_t)(uintptr_t)keyboard_rows[i])
             return TK_MOD_DEST_CHORD_MEMORY + i;
     return 0;
 }
@@ -127,7 +128,8 @@ void ip_dest_append(DestVector *vector, const void *set, uint32_t mask)
     if (keyboard_dest_available(set, lfo)) {
         for (uint32_t i = 0; i < KEYBOARD_ROWS; ++i) {
             uint32_t code = (uint32_t)(uintptr_t)keyboard_rows[i];
-            ip_dest_vector_push(vector, &code);
+            if (code)
+                ip_dest_vector_push(vector, &code);
         }
     }
 

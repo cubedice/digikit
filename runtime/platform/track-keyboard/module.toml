@@ -45,15 +45,17 @@ name = "tk_image"
 # and its hook entries, the parameter and seed validators, the pool frame writer, the hook entries of the sequencer, MIDI and step
 # paths (their calls into the player go through the forwarders), the TRIG and step editor views, the chord and arpeggiator
 # engine the player drives (track-keyboard.c, kept here so that the service file fits the runtime's staging buffer) and the second
-# interface slot (image.c). The player, the MIDI routes, capture, the pool admission and the runtime are
+# interface slot (image.c). The image routes MIDI to Split or the normal player after service startup.
+# The player, capture, the pool admission and the runtime are
 # compiled into the service file (services/track-keyboard/dks).
 [[object]]
 path = "build/track-keyboard.dko.json"
 optional = ["rtm_is_type", "cp_valid", "ilp_event_pair", "instrument_lock_source", "instrument_locked_sound", "instrument_src_track_keyboard", "instrument_track_keyboard_lanes", "instrument_track_keyboard_legacy", "instrument_track_keyboard_locked_note", "instrument_track_keyboard_controller", "instrument_track_owned", "ip_glide_live_event", "rattle_lock_entry", "rattle_lock_load"]
-sources = ["src/track-valid.c", "src/track-config.c", "src/track-pattern.c", "src/track-net.c", "src/track-pattern-fw.c", "src/track-record.c", "src/track-pattern-hooks.s",
-  "src/track-step-hooks.s", "src/track-midi-hooks.s", "src/track-sequence-hooks.s",
+sources = ["src/track-valid.c", "src/track-config.c", "src/track-pattern.c", "src/track-pattern-fw.c", "src/track-record.c", "src/track-pattern-hooks.s",
+  "src/track-step-hooks.s", "src/track-step-fw.c", "src/track-midi-hooks.s", "src/track-sequence-hooks.s",
   "src/track-timeline.c", "src/track-step-keys.c", "src/track-keyboard.c", "src/tonnetz.c", "src/track-pool.c", "src/track-pool-fw.c", "src/track-pool-hooks.s", "src/trig-title.s", "src/trig-view.c", "src/chord-edit.c", "src/progression-view.c", "src/progression-draw.c", "src/image.c", "src/seam.s", "src/seam-table.s", "src/track-mod.s", "src/track-mod-save.s",
-  "src/pattern-page.c", "src/track-fill.s"]
+  "src/pattern-page.c", "src/performance.c", "src/performance-view.c", "src/live-chord.c", "src/track-midi.c", "src/tonnetz-draw.c",
+  "src/split-view.c", "src/split-play.c", "src/track-fill.s"]
 place = "cf.expansion"
 devices = ["dt2"]
 # memcpy is the stock one: core/copy-watch follows the pattern and track copies through it. memset is this object's own
@@ -110,6 +112,11 @@ tk_step_paste_resume = "hook.cf.track_steps.site.paste.return"
 tk_step_clear_resume = "hook.cf.track_steps.site.clear.return"
 tk_step_toggle_resume = "hook.cf.track_steps.site.toggle.return"
 tk_step_clip_get_entry = "cf.track_steps.fn.clip_get"
+tk_stock_step_clipboard = "cf.track_steps.fn.clipboard"
+tk_stock_step_ref_copy = "cf.track_steps.fn.ref_copy"
+tk_stock_step_ref_drop = "cf.track_steps.fn.ref_drop"
+tk_stock_step_clip_set = "cf.track_steps.fn.clip_set"
+tk_stock_step_length = "cf.track_steps.fn.length"
 tk_seq_audio_stage_resume = "cf.track_sequence.site.audio_stage_resume"
 tk_seq_midi_stage_resume = "cf.track_sequence.site.midi_stage_resume"
 tk_seq_audio_builder_return = "cf.track_sequence.site.audio_builder_return"

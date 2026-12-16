@@ -79,22 +79,12 @@ tk_fw_capture_native_live:
     jmp (%a1)
 1:
     rts
-    .globl tk_midi_native_action
-tk_midi_native_action:
-    move.l slot.tk_vec,%d0
-    beq.s 1f
-    movea.l %d0,%a1
-    movea.l 32(%a1),%a1
-    jmp (%a1)
-1:
-    moveq #0,%d0
-    rts
     .globl tk_midi_routed_note
 tk_midi_routed_note:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 36(%a1),%a1
+    movea.l 32(%a1),%a1
     jmp (%a1)
 1:
     rts
@@ -103,53 +93,17 @@ tk_pool_fw_block_note:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 40(%a1),%a1
+    movea.l 36(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
     rts
-    .globl tk_step_copy
-tk_step_copy:
-    move.l slot.tk_vec,%d0
-    beq.s 1f
-    movea.l %d0,%a1
-    movea.l 44(%a1),%a1
-    jmp (%a1)
-1:
-    jmp tk_stock_step_copy
-    .globl tk_step_paste
-tk_step_paste:
-    move.l slot.tk_vec,%d0
-    beq.s 1f
-    movea.l %d0,%a1
-    movea.l 48(%a1),%a1
-    jmp (%a1)
-1:
-    jmp tk_stock_step_paste
-    .globl tk_step_clear
-tk_step_clear:
-    move.l slot.tk_vec,%d0
-    beq.s 1f
-    movea.l %d0,%a1
-    movea.l 52(%a1),%a1
-    jmp (%a1)
-1:
-    jmp tk_stock_step_clear
-    .globl tk_step_toggle
-tk_step_toggle:
-    move.l slot.tk_vec,%d0
-    beq.s 1f
-    movea.l %d0,%a1
-    movea.l 56(%a1),%a1
-    jmp (%a1)
-1:
-    jmp tk_stock_step_toggle
     .globl tk_panel_on
 tk_panel_on:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 60(%a1),%a1
+    movea.l 40(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -159,7 +113,7 @@ tk_panel_trig_on:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 64(%a1),%a1
+    movea.l 44(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -169,7 +123,7 @@ tk_panel_off:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 68(%a1),%a1
+    movea.l 48(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -179,7 +133,7 @@ tk_panel_retrig:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 72(%a1),%a1
+    movea.l 52(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -189,7 +143,7 @@ tk_panel_cancel:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 76(%a1),%a1
+    movea.l 56(%a1),%a1
     jmp (%a1)
 1:
     rts
@@ -198,7 +152,7 @@ tk_panel_focus:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 80(%a1),%a1
+    movea.l 60(%a1),%a1
     jmp (%a1)
 1:
     rts
@@ -207,7 +161,7 @@ tk_panel_native_record_on:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 84(%a1),%a1
+    movea.l 64(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -217,7 +171,7 @@ tk_panel_record_audition:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 88(%a1),%a1
+    movea.l 68(%a1),%a1
     jmp (%a1)
 1:
     rts
@@ -226,7 +180,7 @@ tk_capture_panel_press:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 92(%a1),%a1
+    movea.l 72(%a1),%a1
     jmp (%a1)
 1:
     rts
@@ -235,7 +189,7 @@ tk_capture_panel_release:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 96(%a1),%a1
+    movea.l 76(%a1),%a1
     jmp (%a1)
 1:
     rts
@@ -244,26 +198,16 @@ tk_capture_note_list_commit:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 100(%a1),%a1
+    movea.l 80(%a1),%a1
     jmp (%a1)
 1:
-    rts
-    .globl tk_midi_channel_message
-tk_midi_channel_message:
-    move.l slot.tk_vec,%d0
-    beq.s 1f
-    movea.l %d0,%a1
-    movea.l 104(%a1),%a1
-    jmp (%a1)
-1:
-    moveq #0,%d0
     rts
     .globl tk_picker_key
 tk_picker_key:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 108(%a1),%a1
+    movea.l 84(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -273,7 +217,7 @@ tk_picker_led:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 112(%a1),%a1
+    movea.l 88(%a1),%a1
     jmp (%a1)
 1:
     moveq #-1,%d0
@@ -283,7 +227,7 @@ tk_panel_play_on:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 116(%a1),%a1
+    movea.l 92(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -293,7 +237,7 @@ tk_panel_build_key:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 120(%a1),%a1
+    movea.l 96(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -303,7 +247,7 @@ tk_notes_timeline_read:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 124(%a1),%a1
+    movea.l 100(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -313,7 +257,7 @@ tk_notes_timeline_commit:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 128(%a1),%a1
+    movea.l 104(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -323,7 +267,7 @@ tk_notes_audition:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 132(%a1),%a1
+    movea.l 108(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -333,7 +277,7 @@ tk_notes_stop_audition:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 136(%a1),%a1
+    movea.l 112(%a1),%a1
     jmp (%a1)
 1:
     rts
@@ -342,7 +286,7 @@ tk_notes_commit:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 140(%a1),%a1
+    movea.l 116(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -352,7 +296,7 @@ tk_notes_play_commit:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 144(%a1),%a1
+    movea.l 120(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -362,7 +306,7 @@ tk_panel_fold_key:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 148(%a1),%a1
+    movea.l 124(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -372,7 +316,7 @@ tk_runtime_touch:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 152(%a1),%a1
+    movea.l 128(%a1),%a1
     jmp (%a1)
 1:
     rts
@@ -381,7 +325,7 @@ tk_native_kind:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 156(%a1),%a1
+    movea.l 132(%a1),%a1
     jmp (%a1)
 1:
     moveq #-1,%d0
@@ -391,7 +335,7 @@ tk_trig_ready:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 160(%a1),%a1
+    movea.l 136(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -401,7 +345,7 @@ tk_trig_display:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 164(%a1),%a1
+    movea.l 140(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -411,7 +355,17 @@ tk_trig_build_display:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 168(%a1),%a1
+    movea.l 144(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_trig_build_edit
+tk_trig_build_edit:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 148(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -421,7 +375,7 @@ tk_trig_memories:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 172(%a1),%a1
+    movea.l 152(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -431,7 +385,7 @@ tk_trig_build_write:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 176(%a1),%a1
+    movea.l 156(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -441,7 +395,7 @@ tk_trig_voice_capacity:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 180(%a1),%a1
+    movea.l 160(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -451,7 +405,7 @@ tk_trig_lock_display:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 184(%a1),%a1
+    movea.l 164(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -461,7 +415,7 @@ tk_trig_lock_batch:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 188(%a1),%a1
+    movea.l 168(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -471,7 +425,7 @@ tk_trig_lock_write:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 192(%a1),%a1
+    movea.l 172(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -481,7 +435,7 @@ tk_trig_write:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 196(%a1),%a1
+    movea.l 176(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -491,7 +445,7 @@ tk_trig_pitch_display:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 200(%a1),%a1
+    movea.l 180(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -501,7 +455,7 @@ tk_trig_voice_group:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 204(%a1),%a1
+    movea.l 184(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -511,17 +465,17 @@ tk_trig_open_notes:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 208(%a1),%a1
+    movea.l 188(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
     rts
-    .globl tk_trig_open_pool
-tk_trig_open_pool:
+    .globl tk_trig_pool
+tk_trig_pool:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 212(%a1),%a1
+    movea.l 192(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -531,7 +485,7 @@ tk_trig_progression_read:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 216(%a1),%a1
+    movea.l 196(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -541,7 +495,7 @@ tk_trig_progression_write:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 220(%a1),%a1
+    movea.l 200(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -551,7 +505,7 @@ tk_trig_progression_memory:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 224(%a1),%a1
+    movea.l 204(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -561,7 +515,7 @@ tk_trig_progression_audition:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 228(%a1),%a1
+    movea.l 208(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -571,7 +525,7 @@ tk_trig_progression_fill:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 232(%a1),%a1
+    movea.l 212(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -581,7 +535,7 @@ tk_trig_progression_key:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 236(%a1),%a1
+    movea.l 216(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0
@@ -591,7 +545,7 @@ tk_trig_progression_now:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 240(%a1),%a1
+    movea.l 220(%a1),%a1
     jmp (%a1)
 1:
     moveq #-1,%d0
@@ -601,17 +555,310 @@ tk_trig_progression_edit:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
-    movea.l 244(%a1),%a1
+    movea.l 224(%a1),%a1
     jmp (%a1)
 1:
     moveq #-1,%d0
     rts
-    .globl tk_trig_net
-tk_trig_net:
+    .globl tk_trig_snap
+tk_trig_snap:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 228(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_trig_performance
+tk_trig_performance:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 232(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_midi_selected_track
+tk_midi_selected_track:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 236(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #-1,%d0
+    rts
+    .globl tk_midi_notes_enabled
+tk_midi_notes_enabled:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 240(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_midi_receive_ports
+tk_midi_receive_ports:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 244(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_midi_route
+tk_midi_route:
     move.l slot.tk_vec,%d0
     beq.s 1f
     movea.l %d0,%a1
     movea.l 248(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_runtime_learn_mask
+tk_runtime_learn_mask:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 252(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_runtime_edit_mask
+tk_runtime_edit_mask:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 256(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_runtime_learn_note
+tk_runtime_learn_note:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 260(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_runtime_edit_note
+tk_runtime_edit_note:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 264(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_runtime_midi_busy
+tk_runtime_midi_busy:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 268(%a1),%a1
+    jmp (%a1)
+1:
+    rts
+    .globl tk_capture_input_at
+tk_capture_input_at:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 272(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_capture_shape_changed
+tk_capture_shape_changed:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 276(%a1),%a1
+    jmp (%a1)
+1:
+    rts
+    .globl tk_capture_midi_mode
+tk_capture_midi_mode:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 280(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_service_clear_source
+tk_service_clear_source:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 284(%a1),%a1
+    jmp (%a1)
+1:
+    rts
+    .globl tk_service_enabled
+tk_service_enabled:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 288(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_service_selector
+tk_service_selector:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 292(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_service_select_key
+tk_service_select_key:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 296(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_service_press
+tk_service_press:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 300(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_service_play_press
+tk_service_play_press:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 304(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_service_release
+tk_service_release:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 308(%a1),%a1
+    jmp (%a1)
+1:
+    rts
+    .globl tk_service_pedal
+tk_service_pedal:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 312(%a1),%a1
+    jmp (%a1)
+1:
+    rts
+    .globl tk_canopy_controller
+tk_canopy_controller:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 316(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_split_settings
+tk_split_settings:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 320(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_split_sound
+tk_split_sound:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 324(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_split_grid
+tk_split_grid:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 328(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_split_native
+tk_split_native:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 332(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #0,%d0
+    rts
+    .globl tk_split_advance
+tk_split_advance:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 336(%a1),%a1
+    jmp (%a1)
+1:
+    rts
+    .globl tk_trig_learn_read
+tk_trig_learn_read:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 340(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #-1,%d0
+    rts
+    .globl tk_trig_learn_finish
+tk_trig_learn_finish:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 344(%a1),%a1
+    jmp (%a1)
+1:
+    rts
+    .globl tk_trig_pitches
+tk_trig_pitches:
+    move.l slot.tk_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 348(%a1),%a1
     jmp (%a1)
 1:
     moveq #0,%d0

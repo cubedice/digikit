@@ -6,10 +6,14 @@ import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { withSession } from '@digi/regression/session-handle.ts';
-import { trackKeyboardCard, trackKeyboardSymbols } from './track-card.ts';
+import { TRACK_STEPS_OFFSET, trackKeyboardCard, trackKeyboardSymbols } from './track-card.ts';
 
 describeOn('dt2', 'individual shared keyboard trigs', () => {
-  const handle = withSession({ ...trackKeyboardCard(liveOptions('dt2', { fresh: true })), dsp: 'sharc', restart: false });
+  const handle = withSession({
+    ...trackKeyboardCard(liveOptions('dt2', { fresh: true })),
+    dsp: 'sharc',
+    restart: false,
+  });
   test(
     'moves, clears, and undoes an individual trig attachment',
     async () => {
@@ -50,7 +54,12 @@ describeOn('dt2', 'individual shared keyboard trigs', () => {
       };
       const info = (word: number) => session.client.memPeek(sym('tk_step_clip_info') + word * 4);
       const waitCount = (word: number, count: number, message: string) =>
-        pollEmulated(session, () => info(word), (actual) => actual === count, { emulatedMs: 4000, message });
+        pollEmulated(
+          session,
+          () => info(word),
+          (actual) => actual === count,
+          { emulatedMs: 4000, message },
+        );
       const nativeTrig = async (step: number) => {
         const flags = await session.client.memPeek(a01 + 2 * (step - 1));
         if (flags === null) throw new Error('Unreadable native trig');
@@ -59,11 +68,8 @@ describeOn('dt2', 'individual shared keyboard trigs', () => {
       const masks = async () => {
         const pattern = await session.client.memPeek(sym('pattern_slots'));
         if (!pattern) throw new Error('A01 did not attach shared keyboard data');
-        // TkPattern.steps follows the 16 TkTrackConfig rows (82 bytes each).
-        const steps = pattern + 16 * 82;
-        const rows = await Promise.all(
-          Array.from({ length: 4 }, (_, i) => session.client.memPeek(steps + 62 * i)),
-        );
+        const steps = pattern + TRACK_STEPS_OFFSET;
+        const rows = await Promise.all(Array.from({ length: 4 }, (_, i) => session.client.memPeek(steps + 62 * i)));
         const out = new Map<number, number>();
         // This fresh fixture uses at most two attachment slots.
         for (const row of rows) {

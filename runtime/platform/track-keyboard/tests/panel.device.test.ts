@@ -341,32 +341,66 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
         message: 'paired native release after keyboard release',
       });
       expect(await held()).toBe(0);
-      await tap(48); // Encoder H, CHRD on ARP.
-      await tap('DOWN');
-      await tap('YES'); // LEARN closes the list so the panel can play.
+      const learn = async () => {
+        await tap(48); // Encoder H, CHRD on ARP.
+        await tap('DOWN');
+        await tap('YES'); // Release of the menu selection must leave LEARN open.
+      };
+      const lastNote = (frame: Buffer, index: number) => {
+        const x = 24 + 25 * (index % 4);
+        const y = 22 + 9 * Math.floor(index / 4);
+        return crop(frame, x, y, x + 22, y + 6).reduce((a, b) => a + b, 0) > 95;
+      };
+      const track = await session.client.memPeek(sym('pattern_slots'));
+      if (!track) throw new Error('Missing A01 track settings');
+      // T1's TkParams.chord is byte 8. Its USER recipe follows the 16-byte TkParams.
+      const recipe = async () => Buffer.from(await read(track + 8, 41));
+      const beforeLearn = await recipe();
+      await learn();
+      const pads = [9, 11, 13, 11];
+      for (const [index, pad] of pads.entries()) {
+        await tap('TRIG ' + pad);
+        const preview = await waitFrame('LEARN highlights note ' + (index + 1), (f) => lastNote(f, index));
+        if (index) expect(lastNote(preview, index - 1), 'previous pitch loses focus').toBe(false);
+        if (index === pads.length - 1) await capture('track-learn', preview);
+      }
+      expect(await recipe(), 'preview leaves the stored notes untouched').toEqual(beforeLearn);
+      await tap('YES');
+      const saved = await recipe();
+      expect(saved[0], 'YES selects USER directly').toBe(11);
+      expect(saved[8], 'all four notes were saved').toBe(4);
+      expect(saved[15], 'a repeated pitch keeps its position').toBe(saved[11]);
+      await learn();
+      await tap('TRIG 12');
+      await waitFrame('a new LEARN begins at the first note', (f) => lastNote(f, 0) && !lastNote(f, 3));
+      await tap('NO');
+      expect(await recipe(), 'NO preserves the saved USER phrase').toEqual(saved);
+      await learn();
       await tap('TRIG 9');
       await tap('TRIG 11');
-      await tap('TRIG 13');
-      await tap(48);
-      await capture('track-notes');
-      await tap('YES'); // Apply USER and return to ARP.
+      const draft = await waitFrame('second draft is ready for detail edits', (f) => lastNote(f, 1));
+      await tap(48); // CHRD still opens the detailed list before saving.
+      await capture('track-notes', await waitRedraw('CHRD opens NOTES from the preview', draft));
+      await tap('YES');
+      expect((await recipe())[8], 'the detailed list applies the previewed draft').toBe(2);
       await tap('KEYBOARD');
       await tap(1);
       await capture('track-keys');
       expect(await drawnText(), 'KEYS control labels render below the header').toBeGreaterThan(135);
 
       const checkPage = async (stem: string, isArp: boolean, nativeColumn: Buffer, valueColumn: Buffer) => {
-        const controls = isArp ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 1, 2, 3, 6];
-        const lockable = isArp ? controls : controls.slice(0, 4);
+        const controls = isArp ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 1, 2, 3, 7];
+        // On KEYS, MAX (B) is track-only and G is part of the piano. H locks CHRD on either page.
+        const lockable = isArp ? controls : [0, 2, 3, 7];
         // the knobs (GATE and SWNG; STRM), whose captions show their values with TRIG held, as the stock VFAD and PTIM
         const knobs = isArp ? [2, 5] : [3];
         // Approach the endpoints from both directions. The step writes then
         // keep the same displayed values, isolating inversion from the value change.
         // Keep KEYS on PLAY: BUILD shows chord inversion on track VOIC instead of the step's voicing.
-        const directions = isArp ? [1, 1, 1, 1, -1, 1, 1, 1] : [1, -1, -1, 1];
-        const turns = isArp ? [2, 2, 2, 2, 2, 2, 2, 3] : [2, 3, 2, 6];
-        // KEYS takes CHRD first: the ARP page left the track on TONE, which shows no POLY, VOIC or STRM to turn.
-        for (const encoder of isArp ? lockable : [1, 0, 2, 3]) {
+        const directions = isArp ? [1, 1, 1, 1, -1, 1, 1, 1] : [1, 0, -1, 1, 0, 0, 0, -1];
+        const turns = isArp ? [2, 2, 2, 2, 2, 2, 2, 3] : [2, 0, 2, 6, 0, 0, 0, 3];
+        // Set CHRD first because SCALE hides the whole upper row of KEYS.
+        for (const encoder of isArp ? lockable : [7, 0, 2, 3]) {
           for (let i = 0; i < turns[encoder]!; ++i) {
             const edit = () => turn(encoder + 1, 30 * directions[encoder]!);
             if ((isArp && encoder === 2) || (!isArp && encoder === 3)) {
@@ -403,6 +437,14 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
         const idle = await pixels();
         expect(trackColumn(idle), `${stem} idle track column`).toEqual(nativeColumn);
         await capture(`${stem}-idle`);
+        if (!isArp) {
+          // The white keys continue through the old G slot. Its push should leave KEYS alone.
+          const keyboard = (frame: Buffer) => crop(frame, 24, 42, 94, 63);
+          expect(cellCaption(idle, 6).includes(1), `${stem} G has no caption`).toBe(false);
+          expect(crop(idle, 76, 52, 93, 55).filter(Boolean).length).toBeGreaterThan(56);
+          await tap('PUSH G');
+          expect(keyboard(await pixels()), `${stem} G leaves the keyboard visible`).toEqual(keyboard(idle));
+        }
         await hold('PAGE TRIG', async () => {
           try {
             await pollEmulated(
@@ -431,8 +473,9 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
         );
         await capture(`${stem}-released`);
         if (isArp) {
-          // Move from TONE, the last value, to the four-glyph MAJ7, exercising the rightmost cell.
-          await turn(8, -20);
+          // SCALE (18) to MAJ7 (10) in the menu. A panel turn accepts at most 30 ticks.
+          await turn(8, -24);
+          await turn(8, -8);
           await hold('PAGE TRIG', async () => {
             await pollEmulated(
               session,
@@ -449,7 +492,8 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
             expect(width, `${stem} renders a four-glyph chord at the right edge`).toBeGreaterThan(13);
             expect(crop(reading, 123, 46, 125, 50).includes(1), `${stem} preserves the right margin`).toBe(false);
           });
-          await turn(8, 20);
+          await turn(8, 8);
+          await turn(8, 24);
         }
 
         await hold('TRIG 1', async () => {
@@ -516,6 +560,7 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
           });
         }
         await hold('TRIG 1', () => hold('TRIG 3', () => tap('PUSH D')));
+        if (kind === 'audio') await turn(1, -16); // Disable ARP for the chord preview below.
         await tap('PAGE TRIG');
         await checkPage(`${kind}-keys-matrix`, false, nativeColumn, valueColumn);
         await tap('RECORD');
@@ -538,6 +583,23 @@ describeOn('dt2', 'shared track keyboard panel proof', () => {
           });
         } finally {
           await capture(`${kind}-keys-matrix-return`);
+        }
+        if (kind === 'audio') {
+          // Follow the same compact H path as a PROG track on TRIG 4.
+          // Check actual native voice ownership, independently of the OLED.
+          await hold('PUSH H', () => turn(8, 20));
+          await tap('PUSH H');
+          const voice = async (on: boolean, message: string) => {
+            await pollEmulated(session, held, (n) => n === Number(on), { emulatedMs: 2500, intervalMs: 10, message });
+          };
+          await voice(false, 'opening KEYS is silent');
+          await tap('TRIG 11');
+          await voice(true, 'step 11 previews the resolved chord on the audio track');
+          await tap('KEYBOARD');
+          await voice(false, 'switching to note entry releases the step preview');
+          await hold('TRIG 3', () => voice(true, 'the D pad sounds the KEYS draft'));
+          await voice(false, 'the last key release silences the draft');
+          await tap('NO');
         }
       }
       await session.expectNoFault('shared track keyboard');

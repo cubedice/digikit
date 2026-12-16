@@ -14,7 +14,8 @@ static uint32_t native_downs, capture_presses, capture_step, capture_track, capt
     capture_tone;
 static uint32_t commits, commit_track, commit_step, commit_note;
 static uint32_t guarded_track = 16, guarded_pitch, recorded_pitch;
-static uint8_t build_keys, fold_keys, model_step, model_audition;
+static uint8_t build_keys, fold_keys, model_step, model_audition, model_split;
+static uint32_t split_pitch, split_tone;
 static uint32_t stock_keys, stock_resolves, step_cursor;
 static uint32_t editor_vtable[16], editor[4];
 static uint32_t seq_object[0x100];
@@ -125,6 +126,8 @@ uint32_t ip_panel_stock_pitch(uint32_t handler, PanelPitches *pitches, uint32_t 
 uint32_t ip_panel_stock_key(uint8_t *v, uint8_t *e)
 {
     assert(v == view);
+    if (model_split)
+        ip_panel_on(v, word(e, 0xc) - 0x19u, selected, 48, 88, 5, 6, 7);
     if (model_step) {
         ++stock_keys;
         uint32_t key = word(e, 0xc) - 0x19u;
@@ -160,6 +163,8 @@ int tk_panel_on(uint32_t key, uint32_t track, uint32_t pitch, uint32_t velocity,
 {
     assert(key < 16 && track < 16 && pitch < 128 && velocity == 88);
     assert(!tone || fold_keys);
+    split_pitch = pitch;
+    split_tone = tone;
     if (!routed)
         return 0;
     tk_notes |= 1u << key;
@@ -176,6 +181,8 @@ uint32_t tk_panel_build_key(uint32_t key, uint32_t track)
 }
 uint32_t tk_panel_fold_key(uint32_t key, uint32_t track)
 {
+    if (model_split)
+        return key < 8 ? 77 + 2 : (0x100u | (67 + 2));
     return fold_keys && track == 1 && key == 15 ? 74 + 2 : 0;
 }
 int tk_panel_off(uint32_t key)
@@ -520,6 +527,19 @@ int main(void)
     event[4] = 1;
     assert(ip_panel_key_event(view, (uint8_t *)event) == 17 && step_cursor == 13);
     assert(commits == before_commits + 4);
+    /* Normal keyboard performance uses the mapped pitch on both rows,
+     * even when the physical key would otherwise be a silent modifier. */
+    step_record = model_step = 0;
+    active = routed = model_split = build_keys = fold_keys = 1;
+    event[3] = 0x19 + 12;
+    assert(ip_panel_key_event(view, (uint8_t *)event) == 17);
+    assert((tk_notes & (1u << 12)) && split_pitch == 67 && !split_tone);
+    event[3] = 0x19 + 1;
+    assert(ip_panel_key_event(view, (uint8_t *)event) == 17);
+    assert((tk_notes & 2u) && split_pitch == 77 && split_tone);
+    ip_panel_off(view, 1);
+    ip_panel_off(view, 12);
+    assert(!tk_notes);
     puts("ok");
     return 0;
 }

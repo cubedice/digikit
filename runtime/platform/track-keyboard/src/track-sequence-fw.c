@@ -2,6 +2,7 @@
 #include "track-canopy.h"
 #include "track-capture.h"
 #include "track-memory.h"
+#include "track-midi.h"
 #include "track-native.h"
 #include "track-pattern-fw.h"
 #include "track-pool.h"
@@ -223,17 +224,22 @@ int tk_progression_master_step(uint32_t pattern, uint8_t track, uint8_t step)
     return position < TK_STEPS ? (int)position : TK_STEPS - 1;
 }
 
-int tk_progression_step_cursor(uint8_t track)
+static volatile uint32_t *step_cursor(uint8_t track)
 {
     uintptr_t ui = read32(tk_seq_record_ui_lit);
     if (track >= TK_TRACKS || !editor_ram(ui, RECORD_STEP_CURSOR + 4u * TK_TRACKS))
-        return -1;
+        return NULL;
     const volatile uint8_t *state = (const volatile uint8_t *)ui;
     if (!state[RECORD_ACTIVE] || !state[RECORD_STEP])
-        return -1;
+        return NULL;
     /* Use the same per-track cursor as the stock keyboard LEDs (0x4005b38e). */
-    const volatile uint32_t *cursor = (const volatile uint32_t *)(ui + RECORD_STEP_CURSOR);
-    uint32_t step = cursor[track];
+    return (volatile uint32_t *)(ui + RECORD_STEP_CURSOR) + track;
+}
+
+int tk_progression_step_cursor(uint8_t track)
+{
+    const volatile uint32_t *cursor = step_cursor(track);
+    uint32_t step = cursor ? *cursor : TK_STEPS;
     return step < TK_STEPS ? tk_progression_master_step(tk_pattern_fw_selected(), track, step) : -1;
 }
 
@@ -455,18 +461,20 @@ bool tk_capture_write_native_step(uintptr_t owner, uint32_t pattern, uint8_t tra
         return false;
     writing_recorded_length = true;
     tk_seq_enable_recorded_step(editor, grid.step, enable);
+    bool written;
     if (enable) {
         tk_seq_set_recorded_pitch(editor, grid.step, pitch);
         tk_seq_set_recorded_velocity(editor, grid.step, velocity);
         tk_seq_set_recorded_micro(editor, grid.step, 64 + grid.micro);
-        bool written = tk_pattern_fw_note_step(pattern, track, grid.step) &&
-                       recorded_note(table, native, track, grid.step, pitch);
+        written = tk_pattern_fw_note_step(pattern, track, grid.step) &&
+                  recorded_note(table, native, track, grid.step, pitch);
         if (!written)
             tk_seq_enable_recorded_step(editor, grid.step, 0);
-        enable = written;
+    } else {
+        written = !(native[2u * grid.step + 1u] & 1u);
     }
     writing_recorded_length = false;
-    return enable;
+    return written;
 }
 
 TkCaptureLength tk_capture_write_native_length(uintptr_t owner, uint32_t pattern, uint8_t track,
@@ -503,6 +511,80 @@ TkCaptureLength tk_capture_write_native_length(uintptr_t owner, uint32_t pattern
     if (!note || !tk_pattern_fw_note_step(pattern, track, step))
         return TK_CAPTURE_LENGTH_STALE;
     return note[4] == length ? TK_CAPTURE_LENGTH_WRITTEN : TK_CAPTURE_LENGTH_PENDING;
+}
+
+static unsigned split_length(uint32_t pattern, uint8_t track)
+{
+    if (track >= TK_TRACKS || !editor_ram(pattern, PATTERN_SLOT + 4))
+        return 0;
+    const uint8_t *base = (const uint8_t *)(uintptr_t)pattern;
+    if (base[PATTERN_MODE] > 1)
+        return 0;
+    unsigned offset = base[PATTERN_MODE] ? TRACK_BYTES * track + TRACK_LENGTH : PATTERN_LENGTH;
+    int length = signed16(base + offset);
+    return length > 0 && length <= TK_STEPS ? (unsigned)length : 0;
+}
+
+bool tk_split_grid(uint8_t track, bool step, TkCaptureGrid *grid)
+{
+    uint32_t pattern = tk_pattern_fw_selected();
+    if (!grid || !pattern)
+        return false;
+    if (!step)
+        return tk_capture_grid_position(pattern, track, grid);
+    if (track != tk_midi_selected_track())
+        return false;
+    const volatile uint32_t *cursor = step_cursor(track);
+    uint32_t position = cursor ? *cursor : TK_STEPS;
+    if (position >= split_length(pattern, track))
+        return false;
+    *grid = (TkCaptureGrid){.step = (uint8_t)position};
+    return true;
+}
+
+void tk_split_advance(uint8_t track, uint8_t step)
+{
+    unsigned length = split_length(tk_pattern_fw_selected(), track);
+    if (step >= length)
+        return;
+    /* A held group owns one cursor move. Never undo a new step selection
+     * or advance again if the stock handler already moved the cursor. */
+    uint32_t sr = dkrt_irq_mask();
+    volatile uint32_t *cursor = step_cursor(track);
+    if (cursor && *cursor == step && tk_midi_selected_track() == track)
+        *cursor = step + 1u < length ? step + 1u : 0;
+    dkrt_irq_restore(sr);
+}
+
+static uintptr_t track_editor_for(uint8_t track)
+{
+    uintptr_t project = tk_fw_project();
+    uint32_t editors = project ? tk_trig_pattern_editors((uint32_t)project) : 0;
+    return editors ? tk_trig_track_editor(editors, track) : 0;
+}
+
+bool tk_split_native(uint8_t track, TkCaptureGrid grid, uint8_t pitch, uint8_t velocity,
+                     uint64_t ticks)
+{
+    uint32_t pattern = tk_pattern_fw_selected();
+    if (!pattern || track >= TK_TRACKS || pitch >= 128 || velocity >= 128 ||
+        (!ticks && velocity && grid.step >= split_length(pattern, track)))
+        return false;
+    uintptr_t owner = track_editor_for(track);
+    if (ticks)
+        return tk_capture_write_native_length(owner, pattern, track, grid.step, pitch, ticks,
+                                              false) == TK_CAPTURE_LENGTH_WRITTEN;
+    return tk_capture_write_native_step(owner, pattern, track, grid, pitch, velocity,
+                                        velocity != 0);
+}
+
+unsigned tk_progression_step_ticks(uint32_t pattern)
+{
+    unsigned master, local;
+    if (!editor_ram(pattern, PATTERN_SLOT + 4) ||
+        !progression_step_pulses((const uint8_t *)(uintptr_t)pattern, 0, &master, &local))
+        return 0;
+    return master * (TK_TICKS_PER_QUARTER / 24u);
 }
 
 unsigned tk_progression_length(uint32_t pattern)
@@ -578,9 +660,7 @@ int tk_progression_fill_track(uint32_t pattern, uint8_t track, const TkPattern *
     if (!count)
         return 0;
 
-    uintptr_t project = tk_fw_project();
-    uint32_t editors = project ? tk_trig_pattern_editors((uint32_t)project) : 0;
-    uintptr_t owner = editors ? tk_trig_track_editor(editors, track) : 0;
+    uintptr_t owner = track_editor_for(track);
     if (!editor_ram(owner, 0x40))
         return TK_PROG_FILL_UNAVAILABLE;
 

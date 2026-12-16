@@ -128,6 +128,8 @@
         "{projectRoot}/tsconfig.json",
         "{projectRoot}/site.config.mjs",
         "webWasmImports",
+        "{workspaceRoot}/modules/**/gallery/icon.svg",
+        "{workspaceRoot}/packages/workbench-core/src/data/faceplates/*.toml",
         "coreObjectSources",
         "{workspaceRoot}/{modules,runtime,services}/**/module.toml",
         "{workspaceRoot}/{modules,runtime,services}/**/build/**/*.json",

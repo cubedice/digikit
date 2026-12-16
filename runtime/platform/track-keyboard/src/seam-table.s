@@ -6,8 +6,16 @@
     .globl tk_image
 tk_image:
     .long 0x544b5331
-    .long 23
-    .long 146
+    .long 28
+    .long 148
+    .long tk_midi_init
+    .long tk_midi_poll
+    .long tk_midi_reset
+    .long tk_midi_cancel_track
+    .long tk_split_pad
+    .long tk_split_led
+    .long tk_split_cancel
+    .long tk_press_row
     .long tk_defaults
     .long tk_track_defaults
     .long tk_rate_division
@@ -49,11 +57,6 @@ tk_image:
     .long tk_pool_link_ready
     .long tk_pool_publish_frame
     .long tk_pool_update
-    .long tk_stock_step_copy
-    .long tk_stock_step_paste
-    .long tk_stock_step_clear
-    .long tk_stock_step_toggle
-    .long tk_stock_step_clip_get
     .long dk_ui_core_handle
     .long dk_ui_core_list_title
     .long dk_ui_core_menu_front
@@ -86,9 +89,10 @@ tk_image:
     .long tk_chord_view_memories
     .long tk_chord_keyboard_fold
     .long tk_chord_memory_led
+    .long tk_chord_memory_changed
     .long tk_prog_view_track
     .long tk_prog_view_step
-    .long tk_prog_view_pad
+    .long tk_prog_view_pad_key
     .long tk_prog_view_led
     .long tk_prog_view_learning
     .long tk_prog_view_recording
@@ -128,16 +132,14 @@ tk_image:
     .long tk_valid_tempo
     .long tk_tick
     .long tk_press_tone
-    .long tk_service_net_mod
-    .long tk_net_reset
-    .long tk_net_record
-    .long tk_net_tick
-    .long tk_net_at
-    .long tk_net_current
-    .long tk_net_review
-    .long tk_net_row
-    .long tk_net_accept
-    .long tk_net_cancel
+    .long tk_pattern_pitches
+    .long tk_perform_pad
+    .long tk_perform_led
+    .long tk_perform_close
+    .long tk_follow_chord
+    .long tk_variant
+    .long tk_split_note
+    .long tk_trig_fixed_notes
     .long cp_valid
     .long ilp_event_pair
     .long instrument_lock_source

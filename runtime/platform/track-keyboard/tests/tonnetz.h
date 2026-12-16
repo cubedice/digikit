@@ -21,6 +21,8 @@ static void net_neighbours(uint8_t root, bool minor, uint8_t extension, int8_t i
     const TkChordMemory other = net_voicing(!minor, extension, inversion);
     const TkNetPads pads = tk_net_pads(&start);
     assert(pads.minor == minor && !memcmp(&pads.other, &other, sizeof other));
+    TkNetTriangle from = tk_net_triangle(root, &start);
+    assert(from.dir == (minor ? -1 : 1));
     /* P/L/R from C land on Cm, Em, Am. From Cm they land on C, Ab, Eb. */
     static const uint8_t manual[][3] = {{0, 4, 9}, {0, 8, 3}};
     for (uint8_t move = TK_NET_P; move <= TK_NET_R; ++move) {
@@ -29,34 +31,56 @@ static void net_neighbours(uint8_t root, bool minor, uint8_t extension, int8_t i
         assert(tk_net_move(next, &v, move, &next, &v));
         assert(next == (root + manual[minor][move]) % 12);
         assert(next == tk_net_pad_root(root, pads.minor, move));
+        TkNetCamera camera = tk_net_camera(from, tk_net_triangle(next, &v));
+        assert(camera.motion == TK_NET_FOLD);
+        assert(camera.dx == (move == TK_NET_P ? 0 : move == TK_NET_L ? from.dir : -from.dir));
+        assert(camera.dy == (move == TK_NET_P ? 0 : from.dir));
         assert(!memcmp(&v, &other, sizeof v));
         assert(tk_net_move(next, &v, move, &next, &v));
         assert(next == root && !memcmp(&v, &start, sizeof v));
     }
+}
 
-    /* Expected roots around C and Cm, read from left to right on each path.
-     * The shorter six-chord cycle has just seven positions, with the ends equal. */
-    static const uint8_t roots[][2][9] = {
-        [TK_NET_5TH] = {{10, 2, 5, 9, 0, 4, 7, 11, 2}, {10, 1, 5, 8, 0, 3, 7, 10, 2}},
-        [TK_NET_MAJ3] = {{8, 8, 0, 0, 4, 4, 8}, {4, 8, 8, 0, 0, 4, 4}},
-        [TK_NET_MIN3] = {{6, 6, 9, 9, 0, 0, 3, 3, 6}, {6, 9, 9, 0, 0, 3, 3, 6, 6}},
-    };
-    for (uint8_t path = TK_NET_5TH; path <= TK_NET_MIN3; ++path) {
-        int radius = path == TK_NET_MAJ3 ? 3 : 4;
-        for (int8_t pos = -radius; pos <= radius; ++pos) {
-            TkChordMemory v;
-            uint8_t next;
-            assert(tk_net_shift(root, &start, path, pos, &next, &v));
-            assert(next == (root + roots[path][minor][pos + radius]) % 12);
-            assert(!memcmp(&v, pos % 2 ? &other : &start, sizeof v));
-            assert(tk_net_shift(next, &v, path, -pos, &next, &v));
-            assert(next == root && !memcmp(&v, &start, sizeof v));
+static void camera_paths(void)
+{
+    /* Check the chosen copy against an independent search across the
+     * repeated lattice for all 24 x 24 possible triad transitions. */
+    for (int a = 0; a < 24; ++a)
+        for (int b = 0; b < 24; ++b) {
+            TkNetTriangle from = {a % 12, a < 12 ? 1 : -1};
+            TkNetTriangle to = {b % 12, b < 12 ? 1 : -1};
+            TkNetCamera camera = tk_net_camera(from, to);
+            int x = camera.dx, y = camera.dy;
+            assert((x - y) % 2 == 0);
+            assert((from.root + 7 * ((x - y) / 2) + 4 * y + 120) % 12 == to.root);
+            int h = 3 * y + to.dir - from.dir;
+            int distance = 3 * x * x + h * h;
+            for (int row = -5; row <= 5; ++row)
+                for (int fifth = -6; fifth <= 6; ++fifth) {
+                    if ((from.root + 7 * fifth + 4 * row + 120) % 12 != to.root)
+                        continue;
+                    int dx = 2 * fifth + row, dy = 3 * row + to.dir - from.dir;
+                    assert(distance <= 3 * dx * dx + dy * dy);
+                }
         }
-    }
+    TkNetTriangle c = {0, 1};
+    TkChordMemory seventh = net_voicing(false, TK_BUILD_M7, 1);
+    assert(tk_net_camera(c, tk_net_triangle(0, &seventh)).motion == TK_NET_STILL);
+    assert(tk_net_camera(c, (TkNetTriangle){7, 1}).motion == TK_NET_PAN);
+    TkNetCamera jump = tk_net_camera(c, (TkNetTriangle){6, -1});
+    assert(jump.motion == TK_NET_ZOOM && jump.dx == -2 && jump.dy == 2);
+    assert(!tk_net_camera_advance(&jump, 2000, 500));
+    assert(tk_net_camera_advance(&jump, 2000, 180) && jump.frame == 8);
+    assert(!tk_net_camera_advance(&jump, 4000, 360) && jump.frame == 8);
+    assert(tk_net_camera_advance(&jump, 2000, 12) && jump.frame == 15);
+    jump.frame = 0;
+    assert(!tk_net_camera_advance(&jump, 50, 10));
+    assert(tk_net_camera_advance(&jump, 150, 50) && jump.frame == 8);
 }
 
 static void test_tonnetz(void)
 {
+    camera_paths();
     for (uint8_t root = 0; root < 12; ++root)
         for (int8_t inv = -TK_BUILD_MAX_INV; inv <= TK_BUILD_MAX_INV; ++inv)
             for (uint8_t minor = 0; minor < 2; ++minor) {
@@ -68,7 +92,7 @@ static void test_tonnetz(void)
     /* A played spread voicing is not necessarily one of the editor's inversions. */
     TkChordMemory v = {4, {-13, -5, 0, 16}};
     uint8_t root = 0;
-    assert(tk_net_shift(root, &v, TK_NET_5TH, -1, &root, &v));
+    assert(tk_net_move(root, &v, TK_NET_R, &root, &v));
     assert(root == 9 && !memcmp(v.intervals, (int8_t[]){-14, -5, 0, 15}, 4));
 
     static const TkChordMemory hold[] = {
@@ -82,9 +106,8 @@ static void test_tonnetz(void)
     };
     for (unsigned i = 0; i < sizeof hold / sizeof hold[0]; ++i) {
         const TkChordMemory *chord = &hold[i];
+        assert(tk_net_triangle(6, chord).dir == (i == 0 ? 1 : i == 1 ? -1 : 0));
         assert(!tk_net_move(6, chord, TK_NET_R, &root, &v));
         assert(root == 6 && !memcmp(&v, chord, sizeof v));
-        assert(!tk_net_shift(2, chord, TK_NET_5TH, 2, &root, &v));
-        assert(root == 2 && !memcmp(&v, chord, sizeof v));
     }
 }

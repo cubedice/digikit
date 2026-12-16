@@ -1,4 +1,4 @@
-#include "../src/tonnetz.h"
+/* TKPT v6+ files may still contain retired LFO source and path bytes. */
 
 static const TkChordMemory net_major = {.count = 3, .intervals = {0, 4, 7}};
 
@@ -11,7 +11,7 @@ static void net_pattern_roundtrip(void)
     size_t old = tk_pattern_encode_into(&p, bytes, sizeof bytes);
     assert(old && bytes[4] == 5 && tk_pattern_decode(&restored, bytes, old));
     assert(!restored.net.source && !restored.net.path && restored.net.grid == 4);
-    p.net = (TkNetConfig){16, TK_NET_MIN3, 8};
+    p.net = (TkNetConfig){16, 2, 8};
     size_t size = tk_pattern_encode_into(&p, bytes, sizeof bytes);
     assert(size == old + 3 && size == tk_pattern_encoded_size(&p) && bytes[4] == 6);
     assert(tk_pattern_decode(&restored, bytes, size) && restored.chord_count == 1);
@@ -25,127 +25,111 @@ static void net_pattern_roundtrip(void)
     }
     /* Configure an empty page before writing the first chord. */
     tk_pattern_init(&p);
-    p.net = (TkNetConfig){0, TK_NET_MAJ3, 1};
+    p.net = (TkNetConfig){0, 1, 1};
     size = tk_pattern_encode_into(&p, bytes, sizeof bytes);
     assert(size && tk_pattern_decode(&restored, bytes, size));
     assert(!restored.chord_count && !memcmp(&p.net, &restored.net, sizeof p.net));
 }
 
-static void net_shared_clock(void)
+static void stopped_sequence_audition(void)
 {
-    static TkPattern p;
-    Events e[2] = {0};
-    TkTrackBackend backend = {.output = progression_sink, .context = e, .voices = 4};
-    tk_pattern_init(&p);
-    tk_service_edit_pattern(&p);
-    assert(tk_service_set_backend(0, &backend) && tk_service_set_backend(1, &backend));
-    assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_PROG_ROOT));
-    assert(tk_trig_write(1, TK_CTL_CHORD, TK_CHORD_PROG_TONE));
-    assert(tk_trig_progression_write(0, 0, &net_major));
-    assert(tk_trig_progression_write(5, 2, &net_major));
-    assert(tk_trig_progression_write(24, 5, &net_major));
-    TkNetConfig config = {2, TK_NET_5TH, 2};
-    assert(tk_trig_net(TK_NET_SET, &config));
-    tk_service_play_pattern(&p);
-    tk_service_net_mod(0, -32768);
-    tk_service_net_mod(1, 16384);
-    TkPatternChord heard;
-    tk_service_net_position(0, 8, 100);
-    assert(!tk_trig_net(TK_NET_CURRENT, &heard) && heard.root == 0);
-    tk_service_net_position(1, 8, 101);
-    const TkSeed bass = {.count = 1, .notes = {{48, 100, 0, 0}}};
-    const TkSeed third = {.count = 1, .notes = {{49, 100, 0, 0}}};
-    /* A negative microtiming onset samples once, before the normal boundary. */
-    assert(tk_service_seed_at_position(&p, 0, 0, 2, 2, &bass, false));
-    expect(e, 0, true, 55, TK_DIRECT);
-    tk_service_net_mod(1, -16384);
-    tk_service_net_position(2, 8, 102);
-    assert(tk_trig_net(TK_NET_CURRENT, &heard) == 2 && heard.root == 7);
-    tk_service_net_position(2, 8, 102);
-    tk_service_net_position(3, 8, 103);
-    assert(tk_service_seed_at_position(&p, 0, 1, 2, 2, &third, false));
-    expect(e + 1, 0, true, 59, TK_DIRECT);
-    uint8_t tonic;
-    assert(tk_service_fold_chord(1, TK_STEPS, &tonic) == 0x884 && tonic == 7);
-    assert(tk_service_fold_chord(1, 3, &tonic) == 0x091 && tonic == 0);
-    tk_service_net_position(4, 8, 104);
-    assert(tk_trig_net(TK_NET_CURRENT, &heard) == -2 && heard.root == 5);
-    tk_service_retrig_seed(&p, 0, 2, &bass, 0, false);
-    assert(e->count > 1);
-    expect(e, e->count - 1, true, 55, TK_DIRECT);
-    tk_service_net_position(5, 8, 105);
-    assert(!tk_trig_net(TK_NET_CURRENT, &heard) && heard.root == 2);
-    tk_service_net_mod(1, 0);
-    tk_service_net_position(6, 8, 106);
-    tk_service_net_position(7, 8, 107);
-    assert(!tk_trig_net(TK_NET_CURRENT, &heard) && heard.root == 2);
-    assert(tk_trig_net(TK_NET_REVIEW, NULL) == 5);
-    assert(tk_trig_net(TK_NET_KEEP, NULL) == -1 && p.chord_count == 3);
-    /* Review freezes the take while another pass plays without modulation. */
-    for (uint8_t i = 0; i < 8; ++i)
-        tk_service_net_position(i, 8, 108 + i);
+    static TkPattern pattern;
+    Events events[2] = {0};
+    TkTrackBackend backend = {.output = progression_sink, .context = events, .voices = 4};
+    uint8_t notes[TK_NOTES];
+    tk_pattern_init(&pattern);
+    tk_service_edit_pattern(&pattern);
+    assert(tk_service_set_backend(0, &backend));
+    assert(!tk_trig_progression_audition(TK_AUDITION_SEQUENCE, 60, NULL));
+    assert(tk_trig_progression_write(2, 0, &net_major));
+    assert(tk_trig_progression_write(6, 5, &net_major));
+    assert(tk_trig_progression_write(8, 7, &net_major));
+    TkPatternChord draft = {.step = 6, .root = 9, .voicing = {3, {0, 3, 7}}};
+    assert(tk_trig_progression_audition(TK_AUDITION_SEQUENCE, 60, &draft));
+    assert(tk_trig_progression_now() == -1 && !events->count);
+    tk_service_tick(249999, 120 * 120);
+    assert(!events->count && tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) == 1);
+    assert(tk_trig_progression_edit(TK_PROG_PREVIEW_TIME, 0, 0) == (125 << 16 | 1));
+    tk_service_tick(1, 120 * 120);
+    assert(tk_trig_progression_edit(TK_PROG_PREVIEW_TIME, 0, 0) == (125 << 16 | 125));
+    assert(sounding(events, notes) == 3 && !memcmp(notes, (uint8_t[]){60, 64, 67}, 3));
+    /* The ordinary one-chord gate has expired. The sequence sustains and
+     * follows a tempo change without retriggering between changes. */
+    tk_service_tick(500000, 60 * 120);
+    assert(tk_trig_progression_edit(TK_PROG_PREVIEW_TIME, 0, 0) == (250 << 16 | 250));
+    assert(events->count == 3 && tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) == 4);
+    tk_service_tick(250000, 120 * 120);
+    assert(sounding(events, notes) == 3 && !memcmp(notes, (uint8_t[]){69, 72, 76}, 3));
+    assert(pattern.chord_count == 3 && pattern.chords[1].root == 5);
+    tk_service_tick(250000, 120 * 120);
+    assert(sounding(events, notes) == 3 && !memcmp(notes, (uint8_t[]){67, 71, 74}, 3));
+    tk_service_tick(14999999, 120 * 120);
+    assert(tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) == 127);
+    tk_service_tick(1, 120 * 120);
+    assert(!sounding(events, notes) && tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) == -1);
+    assert(tk_trig_progression_edit(TK_PROG_PREVIEW_TIME, 0, 0) == -1);
+    assert(tk_trig_progression_audition(TK_AUDITION_SEQUENCE, 60, NULL));
+    unsigned before = events->count;
+    tk_service_tick(1000000, 120 * 120);
+    assert(events->count == before + 3 && sounding(events, notes) == 3 && notes[0] == 67);
+    tk_service_play_pattern(&pattern);
+    assert(!sounding(events, notes) && tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) == -1);
+    assert(!tk_trig_progression_audition(TK_AUDITION_SEQUENCE, 60, NULL));
     tk_service_stop();
-    heard.step = 1;
-    assert(tk_trig_net(TK_NET_ROW, &heard) && heard.step == 2 && heard.root == 7);
-    assert(tk_trig_net(TK_NET_KEEP, NULL) == 1 && !p.net.source && p.chord_count == 5);
-    assert(p.chords[2].step == 4 && p.chords[2].root == 5 && p.chords[4].step == 24);
-    assert(!tk_trig_net(TK_NET_REVIEW, NULL));
-    tk_service_net_mod(0, 0);
+    assert(tk_trig_progression_audition(0, 60, &draft));
+    tk_service_tick(300000, 120 * 120);
+    assert(!sounding(events, notes));
+
+    /* Release the ARP before its next hit on the exact boundary. */
+    assert(tk_trig_write(0, TK_CTL_ARP, 1));
+    assert(tk_trig_progression_write(0, 0, &net_major));
+    assert(tk_trig_progression_write(1, 5, &net_major));
+    before = events->count;
+    assert(tk_trig_progression_audition(TK_AUDITION_SEQUENCE, 60, NULL));
+    expect(events, before, true, 60, TK_ARP);
+    tk_service_tick(125000, 120 * 120);
+    assert(events->count == before + 3);
+    expect(events, before + 1, false, 60, TK_ARP);
+    expect(events, before + 2, true, 65, TK_ARP);
+    tk_service_cancel_track(0);
+    assert(!sounding(events, notes) && tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) == -1);
+    assert(tk_trig_progression_audition(TK_AUDITION_SEQUENCE, 60, NULL));
+    assert(tk_service_set_backend(0, &backend));
+    assert(!sounding(events, notes) && tk_trig_progression_edit(TK_PROG_PREVIEW_STEP, 0, 0) == -1);
     tk_service_edit_pattern(NULL);
-    assert(tk_service_set_backend(0, NULL) && tk_service_set_backend(1, NULL));
+    assert(tk_service_set_backend(0, NULL));
 }
 
-static void net_take_guards(void)
+static void transport_chord_reads(void)
 {
-    static TkPattern p;
-    tk_pattern_init(&p);
-    tk_service_edit_pattern(&p);
-    assert(tk_trig_progression_write(0, 0, &net_major));
-    TkNetConfig config = {1, TK_NET_5TH, 1};
-    assert(tk_trig_net(TK_NET_SET, &config));
-    tk_service_play_pattern(&p);
-    TkPatternChord heard;
-    tk_service_net_mod(0, 8192);
-    tk_service_net_position(0, 4, 1);
-    tk_service_net_position(2, 4, 3);
-    tk_service_net_position(3, 4, 4);
-    assert(!tk_trig_net(TK_NET_REVIEW, NULL));
-    assert(tk_trig_net(TK_NET_REC_ON, NULL));
-    tk_service_net_position(0, 4, 5);
-    tk_service_net_position(1, 4, 6);
-    assert(tk_trig_net(TK_NET_REC_OFF, NULL));
-    tk_service_net_position(1, 4, 6);
-    assert(tk_trig_net(TK_NET_CURRENT, &heard) == 99);
-    tk_service_net_position(2, 4, 7);
-    assert(tk_trig_net(TK_NET_CURRENT, &heard) == 1 && heard.root == 4);
-    tk_service_net_position(3, 4, 8);
-    assert(!tk_trig_net(TK_NET_REVIEW, NULL));
-    for (uint8_t i = 0; i < 17; ++i) {
-        tk_service_net_mod(0, i % 2 ? -8192 : 8192);
-        tk_service_net_position(i, 17, 9 + i);
-    }
+    static TkPattern editor, transport;
+    TkChordMemory voicing;
+    uint8_t root;
+    tk_pattern_init(&editor);
+    tk_pattern_init(&transport);
+    tk_service_edit_pattern(&editor);
+    assert(tk_trig_progression_write(0, 9, &net_major));
+    assert(tk_pattern_set_chord(&transport, 2, 0, &net_major));
+    assert(tk_pattern_set_chord(&transport, 6, 5, &net_major));
+    tk_service_play_address_at(1, &transport, 0);
+    tk_service_tick(0, 120 * 120);
+    /* No look-ahead into the first change during a leading rest. */
+    assert(!tk_trig_progression_read(TK_PROG_CURRENT, false, &root, &voicing));
+    assert(tk_trig_progression_edit(TK_PROG_PLAY_SPAN, 0, 0) == -1);
+    tk_service_progression_position(4);
+    assert(tk_trig_progression_read(4, false, &root, &voicing) && root == 9);
+    assert(tk_trig_progression_read(TK_PROG_CURRENT, false, &root, &voicing) && !root);
+    assert(tk_trig_progression_read(TK_PROG_NEXT, false, &root, &voicing) && root == 5);
+    assert(tk_trig_progression_edit(TK_PROG_PLAY_SPAN, 0, 0) == (125 << 16 | 6 << 8 | 2));
+    tk_service_progression_position(127);
+    tk_service_tick(0, 60 * 120);
+    assert(!tk_trig_progression_read(TK_PROG_NEXT, false, &root, &voicing));
+    assert(tk_trig_progression_edit(TK_PROG_PLAY_SPAN, 0, 0) == (250 << 16 | 128 << 8 | 6));
+    assert(tk_pattern_set_chord(&transport, 0, 7, &net_major));
+    assert(tk_trig_progression_read(TK_PROG_NEXT, false, &root, &voicing) && root == 7);
     tk_service_stop();
-    assert(tk_trig_net(TK_NET_REVIEW, NULL) == -1);
-    assert(!tk_trig_net(TK_NET_KEEP, NULL) && p.net.source == 1 && p.chord_count == 1);
-    tk_service_play_pattern(&p);
-    for (uint8_t i = 0; i < 4; ++i)
-        tk_service_net_position(i, 4, 26 + i);
-    tk_service_stop();
-    assert(tk_trig_net(TK_NET_REVIEW, NULL) == 2);
-    assert(tk_trig_net(TK_NET_CANCEL, NULL) && !tk_trig_net(TK_NET_KEEP, NULL));
-    assert(tk_trig_progression_write(1, 5, &net_major));
-    assert(!tk_trig_net(TK_NET_REVIEW, NULL) && p.chord_count == 2);
-    assert(tk_trig_progression_write(1, 0, NULL));
-    tk_service_play_pattern(&p);
-    for (uint8_t i = 0; i < 16; ++i) {
-        tk_service_net_mod(0, i % 2 ? -8192 : 8192);
-        tk_service_net_position(i, 16, 30 + i);
-    }
-    tk_service_stop();
-    assert(tk_trig_net(TK_NET_REVIEW, NULL) == 16);
-    assert(tk_trig_net(TK_NET_KEEP, NULL) == 1 && p.chord_count == TK_PATTERN_CHORDS);
-    assert(!p.net.source && p.chords[15].root == 9 && p.chords[15].step == 15);
-    tk_service_net_mod(0, 0);
+    assert(!tk_trig_progression_read(TK_PROG_CURRENT, false, &root, &voicing));
+    assert(!tk_trig_progression_read(TK_PROG_NEXT, false, &root, &voicing));
     tk_service_edit_pattern(NULL);
 }
 
@@ -160,26 +144,27 @@ static void net_live_ownership(void)
     assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_PROG_ROOT));
     assert(tk_trig_write(1, TK_CTL_CHORD, TK_CHORD_PROG));
     assert(tk_trig_progression_write(0, 0, &net_major));
-    TkNetConfig config = {1, TK_NET_5TH, 1};
-    assert(tk_trig_net(TK_NET_SET, &config));
+    p.net = (TkNetConfig){1, 2, 4};
+    assert(tk_trig_snap(0) == 4 && !tk_trig_snap(3) && tk_trig_snap(8) == 8);
+    assert(p.net.source == 1 && p.net.path == 2 && p.net.grid == 8);
+    assert(tk_trig_progression_write(2, 7, &net_major));
     tk_service_play_pattern(&p);
-    tk_service_net_position(0, 2, 1);
+    tk_service_progression_position(0);
     assert(tk_service_press(0, TK_USB, 0, 48, 48, 100));
     expect(e, 0, true, 48, TK_DIRECT);
-    tk_service_net_mod(0, 16384);
-    tk_service_net_position(1, 2, 2);
+    /* A legacy LFO configuration cannot move a held follower between saved changes. */
+    tk_service_progression_position(1);
+    assert(e->count == 1);
+    tk_service_progression_position(2);
     expect(e, 2, true, 55, TK_DIRECT);
-    tk_service_net_position(0, 2, 3);
+    tk_service_progression_position(0);
     expect(e, 4, true, 48, TK_DIRECT);
     tk_service_release(0, TK_USB, 0, 48);
-    /* In a two-step loop the next grid point shares a step index with the
-     * last pass. The next onset must use this pass's sample. */
-    tk_service_net_mod(0, -16384);
     const TkSeed low = {.count = 1, .notes = {{48, 100, 0, 0}}};
     assert(tk_service_seed_at_position(&p, 0, 0, 1, 1, &low, false));
-    expect(e, e->count - 1, true, 53, TK_DIRECT);
-    tk_service_net_position(1, 2, 4);
-    /* The audition is literal, even though the sounding progression is F.
+    expect(e, e->count - 1, true, 48, TK_DIRECT);
+    tk_service_progression_position(1);
+    /* The audition is literal, even though the sounding progression is C.
      * A timed release and a page exit both drop every preview note. */
     TkPatternChord preview = {.root = 2, .voicing = net_major};
     assert(tk_trig_progression_audition(1, 60, &preview));
@@ -191,7 +176,6 @@ static void net_live_ownership(void)
     tk_notes_stop_audition();
     assert(!sounding(e + 1, notes));
     tk_service_stop();
-    tk_service_net_mod(0, 0);
     tk_service_edit_pattern(NULL);
     assert(tk_service_set_backend(0, NULL) && tk_service_set_backend(1, NULL));
 }

@@ -4,7 +4,7 @@
     | The stock save and load tables both map index zero (NONE) to zero.
     | Keep the Track Keyboard tags only on that index.
     .equ TK_MOD_CHORD_MEMORY, 0xa7
-    .equ TK_MOD_TONNETZ, 0xa9
+    .equ TK_MOD_ARP_PATTERN, 0xaa
 
     .globl tk_mod_sound_load
 tk_mod_sound_load:
@@ -44,7 +44,7 @@ tk_mod_sound_save:
     mvz.b   1(%a1),%d1
     cmpi.l  #TK_MOD_CHORD_MEMORY,%d1
     bcs.s   .Lwrite_word
-    cmpi.l  #TK_MOD_TONNETZ,%d1
+    cmpi.l  #TK_MOD_ARP_PATTERN,%d1
     bhi.s   .Lwrite_word
     or.l    %d1,%d0
 .Lwrite_word:

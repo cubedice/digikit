@@ -7,25 +7,50 @@
 #include "track-service.h"
 
 enum TkProgInput { PROG_LEARN, PROG_NET_READY, PROG_NET };
+enum { TK_FOLD_FRAMES = 8 };
 
 /* The page. progression-view.c holds the one there is, and it alone changes it. */
 typedef struct {
     uint8_t track, page, step, memory, fill;
-    uint8_t held; /* Keys down while LEARN or REC takes notes. */
+    uint8_t held; /* Keys down while KEYS or REC takes notes. */
     bool learning, dirty, saved, recording, gesture, list;
     uint32_t gesture_time;
     int16_t playhead;
     TkChordEdit chord;
-    /* NET takes over the pads only after E is pressed. HOME stays put across moves. */
-    uint8_t input, move, review, review_page, net_focus, focus;
+    /* MAP takes over the pads only after E is pressed. HOME stays put across moves. */
+    uint8_t input, move, focus, fold; /* Fold is 1..TK_FOLD_FRAMES, zero at rest. */
+    bool alternate;
     TkNetConfig net;
     TkPatternChord home;
     TkNetPads pads;
+    /* Read-only display of the sequencer. Never replaces the edit cursor,
+     * pending draft, pad destinations or audition state. */
+    struct {
+        TkPatternChord chord;
+        uint16_t keys, step_ms;
+        uint8_t end;
+        uint32_t since;
+        TkNetCamera camera;
+    } live;
+    /* The camera follows the same changes as the audio, including room
+     * for a draft between all sixteen saved changes. */
+    struct {
+        uint8_t length, step, count, started;
+        uint8_t marks[TK_PATTERN_CHORDS + 1];
+        TkNetTriangle triangles[TK_PATTERN_CHORDS + 1];
+        TkNetCamera camera;
+    } preview;
 } TkProgPage;
 
 /* The same targets drive the preview names, the pad lights and the notes. */
 static inline TkPatternChord tk_prog_target(const TkProgPage *page, unsigned index)
 {
+    if (page->alternate) {
+        /* Two reversible pairs: fifths and whole steps. Preserve the exact voicing. */
+        static const int8_t offsets[] = {7, -7, 2, -2};
+        return (TkPatternChord){.root = (uint8_t)((page->chord.root + 12 + offsets[index]) % 12),
+                                .voicing = page->chord.voicing};
+    }
     if (index == 3)
         return page->home;
     return (TkPatternChord){.root =
@@ -33,13 +58,18 @@ static inline TkPatternChord tk_prog_target(const TkProgPage *page, unsigned ind
                             .voicing = page->pads.other};
 }
 
-/* The page owns the note keys in these modes. NET takes each note as a root. */
+/* The page owns the note keys in these modes. MAP takes each note as a root. */
 static inline bool tk_prog_input(const TkProgPage *page)
 {
     return page->learning || page->recording || page->input == PROG_NET;
 }
 
 void tk_prog_draw(const TkProgPage *page, uint8_t *view, uint8_t *bitmap, uint8_t *font);
+/* Only neighbouring triads with a shared edge can animate. */
+bool tk_prog_has_triangle(const TkProgPage *page);
+void tk_prog_map(const TkProgPage *page, uint8_t *bitmap, uint8_t *font, uint16_t pitches);
+void tk_prog_camera_draw(const TkNetCamera *camera, uint8_t *bitmap, uint8_t *font,
+                         uint16_t pitches);
 /* The light of a TRIG or PAGE key of the shown page. */
 int tk_prog_led(const TkProgPage *page, uint32_t logical);
 /* The name of a chord and a tag that changes with it. */

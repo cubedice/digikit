@@ -659,7 +659,7 @@ describeOn('dt2', 'RATTLE insert sites: chord copies and hidden voices', () => {
     };
     const f0 = fundamental(await r.render('chord-single', ['TRIG 9']));
 
-    await r.turn(2, 4); // KEYS CHRD MAJ: the third and the fifth are copies of the voice
+    await r.turn(8, 4); // KEYS CHRD MAJ: the third and the fifth are copies of the voice
     let held = { active: 0, vmask: 0, copies: 0, shape: 0 };
     const chord = await toneMap(r, 'chord', ['TRIG 9'], { root: f0, third: f0 * 2 ** (4 / 12), fifth: f0 * 2 ** (7 / 12) }, settings, async () => {
       const row = await dspWords(session, dsp('_cs_cfg'), 6);
@@ -672,7 +672,7 @@ describeOn('dt2', 'RATTLE insert sites: chord copies and hidden voices', () => {
     });
     save('chord', { f0, held, ...chord });
 
-    await r.turn(2, -4); // KEYS CHRD PLAY: a second key, with no helper, plays on a hidden voice of track 1
+    await r.turn(8, -4); // KEYS CHRD PLAY: a second key, with no helper, plays on a hidden voice of track 1
     const f1 = fundamental(await r.render('hidden-single', ['TRIG 13']));
     let hidden = { active: 0, word: 0 };
     const voices = await toneMap(r, 'hidden', ['TRIG 9', 'TRIG 13'], { owner: f0, hidden: f1 }, settings, async () => {
@@ -718,8 +718,8 @@ describeOn('dt2', 'RATTLE insert sites: a helper track', () => {
       const { leds } = await session.leds();
       return parseInt(leds.slice(2 * (25 + track), 2 * (26 + track)), 16);
     };
-    // The group picker (pool.device.test.ts): PUSH H, the helper's TRIG, YES applies the group.
-    await r.tap('PUSH H');
+    // Press MAX to open the group picker, choose the helper's TRIG, then apply with YES.
+    await r.tap('PUSH B');
     await pollEmulated(session, () => led(0), (value) => value === 0x41, { emulatedMs: 2000, message: 'the group picker is open' });
     await r.tap(`TRIG ${helper + 1}`);
     await pollEmulated(session, () => led(helper), (value) => value === 0x71, { emulatedMs: 2000, message: 'the helper is staged' });

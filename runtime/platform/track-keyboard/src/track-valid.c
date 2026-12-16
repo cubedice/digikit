@@ -24,7 +24,7 @@ bool tk_rate_division(uint8_t rate, uint8_t *numerator, uint8_t *denominator)
 
 bool tk_valid(const TkParams *p)
 {
-    return p && p->arp <= 1 && p->poly <= 1 && p->order <= TK_ORDER_RANDOM && p->gate >= 1 &&
+    return p && p->arp <= 1 && p->poly <= 1 && p->order <= TK_ORDER_PATTERN && p->gate >= 1 &&
            p->gate <= 100 && p->rate < sizeof divisions && p->octaves >= -3 && p->octaves <= 3 &&
            p->swing >= 50 && p->swing <= 75 && p->legacy_swing <= 75 &&
            p->reset <= TK_RESET_CONTINUE && p->chord < TK_CHORD_COUNT &&

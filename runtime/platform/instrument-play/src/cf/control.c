@@ -1806,6 +1806,61 @@ static int routes_enable(IpInst *in)
 {
     return !mi_route_enable(MI_PANEL, 0, in->bound, 0);
 }
+/* Only pack the wire bank when the reset handshake or a changed revision
+ * needs a submission. Snapshot, MOD publication and ACK checks still run. */
+static int submit_bank(uint32_t i, const CpPreset *current)
+{
+    const IpInst *in = &inst[i];
+    const CsState *s = SRC(in);
+    const uint16_t *v = s->value;
+    uint32_t values[32] = {11 | ((uint32_t)current->mode << 8) | (s->native_tune << 16),
+                           current->family | (current->mod_targets << 8),
+                           v[CP_COLOR],
+                           v[CP_DRIFT],
+                           v[CP_ATTACK],
+                           v[CP_RELEASE],
+                           v[CP_ARP_MIX],
+                           current->bpm,
+                           v[CP_RATE],
+                           v[CP_GATE],
+                           v[CP_ORDER],
+                           v[CP_OCTAVES],
+                           v[CP_SWING],
+                           current->clock,
+                           v[CP_RESTART],
+                           (uint32_t)v[CP_STRUM] * 3 / 2,
+                           v[0],
+                           v[1],
+                           v[2],
+                           v[3],
+                           v[4],
+                           v[5],
+                           v[6],
+                           v[7],
+                           v[8],
+                           v[9],
+                           v[10],
+                           v[11],
+                           v[12],
+                           v[13],
+                           v[14],
+                           v[15]};
+    for (uint32_t k = 0; k < 16; ++k)
+        values[16 + k] |= (uint32_t)v[16 + k] << 16;
+    if (current->family == CP_FAMILY_SYNC)
+        values[CP_SYNC_SHAPE] |= (uint32_t)(CP_SYNC_WIRE | CP_SYNC_WAVEFORM_WIRE) << 16;
+    /* Adapter-owned flag: this instance's status reaches the link. */
+    if (i == focus)
+        values[0] |= 0x8000u;
+    /* The effective bank suppresses the local arp and strum after MOD and
+     * locks. The carrier strips this flag before the machine callback. */
+    if (in->track < MI_TRACKS && track_keyboard_claim[in->track]) {
+        values[0] |= 0x4000u;
+        if (track_keyboard_lanes[in->track])
+            values[0] |= 0x2000u | (uint32_t)track_keyboard_lanes[in->track] << 11;
+    }
+    return mi_config_submit(in->bound, s->revision, 0x43505342, values, 32);
+}
 static void tick_instance(uint32_t i, const IpInst *ui)
 {
     IpInst *in = &inst[i];
@@ -1850,55 +1905,8 @@ static void tick_instance(uint32_t i, const IpInst *ui)
     CpPreset current;
     src_requested(in, &current);
     const CsState *s = SRC(in);
-    const uint16_t *v = s->value;
     if (in == ui)
-        instrument_mod_publish(current.family, v[CP_FOLD_BIAS]);
-    uint32_t values[32] = {11 | ((uint32_t)current.mode << 8) | (s->native_tune << 16),
-                           current.family | (current.mod_targets << 8),
-                           v[CP_COLOR],
-                           v[CP_DRIFT],
-                           v[CP_ATTACK],
-                           v[CP_RELEASE],
-                           v[CP_ARP_MIX],
-                           current.bpm,
-                           v[CP_RATE],
-                           v[CP_GATE],
-                           v[CP_ORDER],
-                           v[CP_OCTAVES],
-                           v[CP_SWING],
-                           current.clock,
-                           v[CP_RESTART],
-                           (uint32_t)v[CP_STRUM] * 3 / 2,
-                           v[0],
-                           v[1],
-                           v[2],
-                           v[3],
-                           v[4],
-                           v[5],
-                           v[6],
-                           v[7],
-                           v[8],
-                           v[9],
-                           v[10],
-                           v[11],
-                           v[12],
-                           v[13],
-                           v[14],
-                           v[15]};
-    for (uint32_t k = 0; k < 16; ++k)
-        values[16 + k] |= (uint32_t)v[16 + k] << 16;
-    if (current.family == CP_FAMILY_SYNC)
-        values[CP_SYNC_SHAPE] |= (uint32_t)(CP_SYNC_WIRE | CP_SYNC_WAVEFORM_WIRE) << 16;
-    /* Adapter-owned flag: this instance's status reaches the link. */
-    if (i == focus)
-        values[0] |= 0x8000u;
-    /* The effective bank suppresses the local arp and strum after MOD and
-     * locks. The carrier strips this flag before the machine callback. */
-    if (in->track < MI_TRACKS && track_keyboard_claim[in->track]) {
-        values[0] |= 0x4000u;
-        if (track_keyboard_lanes[in->track])
-            values[0] |= 0x2000u | (uint32_t)track_keyboard_lanes[in->track] << 11;
-    }
+        instrument_mod_publish(current.family, s->value[CP_FOLD_BIAS]);
     /* Bind DSP slot i to the instance's track before its first configuration
      * there. The reset ACK gates the submission below; the old track was
      * already released by the suspension that preceded this change. */
@@ -1907,13 +1915,11 @@ static void tick_instance(uint32_t i, const IpInst *ui)
         mi_instance_bind(in->bound, i);
     }
     uint32_t track = in->bound;
-    if (in->phase == 1 && in->prepared && !mi_ledger.reset_mask &&
-        !mi_config_submit(track, s->revision, 0x43505342, values, 32)) {
+    if (in->phase == 1 && in->prepared && !mi_ledger.reset_mask && !submit_bank(i, &current)) {
         in->phase = 2;
         in->pad_dirty = 0;
     }
-    if (in->phase == 3 && s->revision > mi_transport.applied[track] &&
-        !mi_config_submit(track, s->revision, 0x43505342, values, 32))
+    if (in->phase == 3 && s->revision > mi_transport.applied[track] && !submit_bank(i, &current))
         in->pad_dirty = 0;
     if (in->phase == 2 &&
         instrument_midi_ready(track, mi_ledger.epoch, mi_ledger.generations[track])) {

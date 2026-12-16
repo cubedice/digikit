@@ -8,7 +8,7 @@
 # firmware runs stock: no ARP or KEYS page, no track keyboard, the stock step edits, MIDI routes and sequencer records.
 # Changing the order or the count changes the layout: bump `version`.
 # Match the shared CpPreset Sound and track-keyboard layout.
-version = 23
+version = 28
 
 [output]
 service_file = "services/track-keyboard.dks"
@@ -37,14 +37,8 @@ entries = [
     ["tk_fw_seq_audio_due", "zero"],
     ["tk_fw_seq_midi_due", "zero"],
     ["tk_fw_capture_native_live", "rts"],
-    ["tk_midi_native_action", "zero"],
     ["tk_midi_routed_note", "rts"],
     ["tk_pool_fw_block_note", "zero"],
-    # the step hooks (cf.track_steps.hook.*): the displaced stock prologue of track-step-hooks.s
-    ["tk_step_copy", "jmp:tk_stock_step_copy"],
-    ["tk_step_paste", "jmp:tk_stock_step_paste"],
-    ["tk_step_clear", "jmp:tk_stock_step_clear"],
-    ["tk_step_toggle", "jmp:tk_stock_step_toggle"],
     # core/keyboard-panel (the KEYBOARD view), core/midi-events (the channel router) and core/fxview (the TRIG picker): 0 is
     # "not the track keyboard's", -1 "no LED of its own"
     ["tk_panel_on", "zero"],
@@ -58,7 +52,6 @@ entries = [
     ["tk_capture_panel_press", "rts"],
     ["tk_capture_panel_release", "rts"],
     ["tk_capture_note_list_commit", "rts"],
-    ["tk_midi_channel_message", "zero"],
     ["tk_picker_key", "zero"],
     ["tk_picker_led", "minus1"],
     ["tk_panel_play_on", "zero"],
@@ -77,6 +70,7 @@ entries = [
     ["tk_trig_ready", "zero"],
     ["tk_trig_display", "zero"],
     ["tk_trig_build_display", "zero"],
+    ["tk_trig_build_edit", "zero"],
     ["tk_trig_memories", "zero"],
     ["tk_trig_build_write", "zero"],
     ["tk_trig_voice_capacity", "zero"],
@@ -87,7 +81,7 @@ entries = [
     ["tk_trig_pitch_display", "zero"],
     ["tk_trig_voice_group", "zero"],
     ["tk_trig_open_notes", "zero"],
-    ["tk_trig_open_pool", "zero"],
+    ["tk_trig_pool", "zero"],
     ["tk_trig_progression_read", "zero"],
     ["tk_trig_progression_write", "zero"],
     ["tk_trig_progression_memory", "zero"],
@@ -96,7 +90,38 @@ entries = [
     ["tk_trig_progression_key", "zero"],
     ["tk_trig_progression_now", "minus1"],
     ["tk_trig_progression_edit", "minus1"],
-    ["tk_trig_net", "zero"],
+    ["tk_trig_snap", "zero"],
+    ["tk_trig_performance", "zero"],
+    # The MIDI router and Split performance keys live with the panel in the image.
+    ["tk_midi_selected_track", "minus1"],
+    ["tk_midi_notes_enabled", "zero"],
+    ["tk_midi_receive_ports", "zero"],
+    ["tk_midi_route", "zero"],
+    ["tk_runtime_learn_mask", "zero"],
+    ["tk_runtime_edit_mask", "zero"],
+    ["tk_runtime_learn_note", "zero"],
+    ["tk_runtime_edit_note", "zero"],
+    ["tk_runtime_midi_busy", "rts"],
+    ["tk_capture_input_at", "zero"],
+    ["tk_capture_shape_changed", "rts"],
+    ["tk_capture_midi_mode", "zero"],
+    ["tk_service_clear_source", "rts"],
+    ["tk_service_enabled", "zero"],
+    ["tk_service_selector", "zero"],
+    ["tk_service_select_key", "zero"],
+    ["tk_service_press", "zero"],
+    ["tk_service_play_press", "zero"],
+    ["tk_service_release", "rts"],
+    ["tk_service_pedal", "rts"],
+    ["tk_canopy_controller", "zero"],
+    ["tk_split_settings", "zero"],
+    ["tk_split_sound", "zero"],
+    ["tk_split_grid", "zero"],
+    ["tk_split_native", "zero"],
+    ["tk_split_advance", "rts"],
+    ["tk_trig_learn_read", "minus1"],
+    ["tk_trig_learn_finish", "rts"],
+    ["tk_trig_pitches", "zero"],
 ]
 
 # The image table `tk_image` of core/track-keyboard (its [[info]]): what the service takes from the image. The service copies it at
@@ -111,6 +136,8 @@ magic = 0x544b5331 # "TKS1"
 # chord and arpeggiator engine (track-keyboard.c: it calls nothing of the service, and in the image its code and relocations stay
 # out of the service file, which the runtime's staging buffer limits)
 functions = [
+    "tk_midi_init", "tk_midi_poll", "tk_midi_reset", "tk_midi_cancel_track",
+    "tk_split_pad", "tk_split_led", "tk_split_cancel", "tk_press_row",
     "tk_defaults", "tk_track_defaults", "tk_rate_division", "tk_valid", "tk_valid_recipe", "tk_seed_valid", "tk_pattern_seed",
     "tk_get_control", "tk_set_control", "tk_assign_helpers", "tk_set_lock", "tk_clear_lock", "tk_resolve_step",
     "tk_pattern_attach_batch", "tk_pattern_has_track", "tk_pattern_step_attachment",
@@ -120,7 +147,6 @@ functions = [
     "tk_pattern_fw_read", "tk_pattern_fw_generation", "tk_pattern_fw_dirty",
     "tk_pool_can_start", "tk_pool_capacity", "tk_pool_link_chord", "tk_pool_link_hidden", "tk_pool_link_init", "tk_pool_link_quiet", "tk_pool_link_ready",
     "tk_pool_publish_frame", "tk_pool_update",
-    "tk_stock_step_copy", "tk_stock_step_paste", "tk_stock_step_clear", "tk_stock_step_toggle", "tk_stock_step_clip_get",
     "dk_ui_core_handle", "dk_ui_core_list_title", "dk_ui_core_menu_front",
     "dkrt_blocks", "dkrt_instrument_type", "dkrt_irq_mask", "dkrt_irq_restore", "dkrt_module", "dkrt_poll_add",
     "pp_current_pattern", "pp_selected_tempo", "pp_transport_running", "pp_step_for_onset",
@@ -130,15 +156,16 @@ functions = [
     "tk_trig_decimal", "tk_trig_pitch_name", "tk_trig_notes_title", "tk_trig_refresh_keys",
     "tk_chord_view_track", "tk_chord_view_root_base", "tk_chord_view_scale",
     "tk_chord_view_type", "tk_chord_view_memories", "tk_chord_keyboard_fold", "tk_chord_memory_led",
-    "tk_prog_view_track", "tk_prog_view_step", "tk_prog_view_pad", "tk_prog_view_led",
+    "tk_chord_memory_changed",
+    "tk_prog_view_track", "tk_prog_view_step", "tk_prog_view_pad_key", "tk_prog_view_led",
     "tk_prog_view_learning", "tk_prog_view_recording", "tk_prog_view_note", "tk_prog_view_reset",
     "tk_build_chord", "tk_memory_chord", "tk_resolve_build", "tk_build_scale", "tk_build_limit", "tk_held_build",
     "tk_set_build", "tk_set_memory", "tk_revoice_build", "tk_revoice_progression", "tk_window_memory", "tk_revoice_window", "tk_init", "tk_set_backend", "tk_set_copies", "tk_configure",
     "tk_arp_traversal", "tk_press", "tk_press_gesture", "tk_release", "tk_pedal", "tk_clear_source", "tk_panic",
     "tk_mute_output", "tk_retire_arp", "tk_manual_retrig_voice", "tk_retrig_live", "tk_seed", "tk_stop_seed",
-    "tk_stop_transport", "tk_pattern_boundary", "tk_valid_tempo", "tk_tick", "tk_press_tone",
-    "tk_service_net_mod", "tk_net_reset", "tk_net_record", "tk_net_tick", "tk_net_at",
-    "tk_net_current", "tk_net_review", "tk_net_row", "tk_net_accept", "tk_net_cancel",
+    "tk_stop_transport", "tk_pattern_boundary", "tk_valid_tempo", "tk_tick", "tk_press_tone", "tk_pattern_pitches",
+    "tk_perform_pad", "tk_perform_led", "tk_perform_close",
+    "tk_follow_chord", "tk_variant", "tk_split_note", "tk_trig_fixed_notes",
 ]
 # functions of other adapters that may be missing from the image (0 then): the moved code tests TK_HAVE(name) before a call.
 # CANOPY's host (core/instrument-play, its forwarders into services/instrument.dks) and RELAY's type check (core/relay-track).

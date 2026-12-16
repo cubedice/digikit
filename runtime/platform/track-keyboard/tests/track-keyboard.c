@@ -543,6 +543,34 @@ static void traversal_edits_keep_active_locks(void)
     assert(e.count == 7);
     tk_service_tick(1, 0);
     expect(&e, 7, false, 60, TK_ARP);
+
+    /* PLAY locked on step 5 must bypass a selected rhythm, even while the
+     * preset changes. A PATT lock on step 6 can recall it over DOWN. */
+    TkPerformance phrase = {.pattern = TK_PATTERN_PULSE};
+    assert(tk_trig_performance(0, &phrase, true));
+    TkParams shown;
+    uint16_t locks;
+    assert(tk_trig_lock_display(0, 5, &shown, &locks) && shown.order == TK_ORDER_PLAY);
+    assert(tk_trig_lock_display(0, 6, &shown, &locks) && shown.order == TK_ORDER_PATTERN);
+    e.count = 0;
+    assert(tk_service_seed(0, 5, &seed));
+    expect(&e, 0, true, 60, TK_ARP);
+    assert(e.count == 1);
+    phrase.pattern = TK_PATTERN_POCKET;
+    assert(tk_trig_performance(0, &phrase, true));
+    tk_service_pattern_mod(0, 1);
+    tk_service_tick(125000, 14400);
+    expect(&e, 2, true, 64, TK_ARP);
+    tk_service_pattern_mod(0, 0);
+    assert(tk_trig_write(0, TK_CTL_ORDER, TK_ORDER_DOWN));
+    assert(tk_trig_lock_write(0, 6, TK_CTL_ORDER, TK_ORDER_PATTERN, false));
+    assert(tk_trig_lock_display(0, 6, &shown, &locks) && shown.order == TK_ORDER_PATTERN);
+    assert(tk_service_seed(0, 6, &seed));
+    expect(&e, 4, true, 60, TK_ARP);
+    expect(&e, 5, true, 64, TK_ARP);
+    assert(tk_trig_write(0, TK_CTL_ORDER, TK_ORDER_UP));
+    assert(tk_trig_lock_write(0, 6, TK_CTL_ORDER, 0, true));
+    assert(tk_trig_lock_display(0, 6, &shown, &locks) && shown.order == TK_ORDER_UP);
     tk_service_stop();
     tk_service_edit_pattern(NULL);
     assert(tk_service_set_backend(0, NULL));
@@ -1405,6 +1433,15 @@ static void recorded_build_survives_track_edits(void)
     assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_BUILD));
     TkBuild build = {.key = 1, .extension = TK_BUILD_7, .inversion = 1};
     assert(tk_trig_build_write(0, &build));
+    /* TYPE on a keyed track changes the latch, never the diatonic default. */
+    TkBuild edit;
+    assert(tk_trig_build_edit(0, &edit) && edit.type == TK_BUILD_AUTO);
+    edit.type = TK_BUILD_MAJ;
+    assert(tk_trig_build_write(0, &edit));
+    assert(tk_trig_build_edit(0, &edit) && edit.type == TK_BUILD_MAJ);
+    assert(pattern.tracks[0].build.type == TK_BUILD_AUTO);
+    assert(tk_trig_build_write(0, &build));
+    assert(tk_trig_build_edit(0, &edit) && edit.type == TK_BUILD_AUTO);
     tk_capture_poll(native_pattern, 14400);
 
     /* MIDI records the root before the performance note-on. A held MAJ modifier plays
@@ -2402,9 +2439,9 @@ static void follows_shared_harmony(void)
     assert(tk_trig_progression_write(0, 0, &major));
     assert(tk_trig_progression_write(8, 2, &minor));
     tk_service_progression_position(0);
-    uint8_t tonic;
-    assert(tk_service_fold_notes(0, TK_STEPS, &tonic) == 0x091 && tonic == 0);
-    assert(tk_service_fold_notes(1, 8, &tonic) == 0x224 && tonic == 2);
+    TkFold fold;
+    assert(tk_service_fold_notes(0, TK_STEPS, &fold) == 0x091 && fold.tonic == 0);
+    assert(tk_service_fold_notes(1, 8, &fold) == 0x224 && fold.tonic == 2);
 
     assert(tk_service_press(0, TK_USB, 0, 60, 60, 100));
     assert(tk_service_panel_tone(1, 0, 64, 100, false, -1));
@@ -2552,6 +2589,87 @@ static bool plain_sink(void *context, uint8_t track, const TkNoteEvent *event)
     return sink(context, event);
 }
 
+static void scale_follows_the_chord_without_retuning_notes(void)
+{
+    static TkPattern pattern, copy;
+    static uint8_t bytes[TK_PATTERN_BYTES];
+    Events e = {0};
+    TkTrackBackend backend = {.output = track_sink, .context = &e, .voices = 4};
+    tk_pattern_init(&pattern);
+    pattern.tracks[0].build.key = 1; /* C major should not leak into SCALE. */
+    pattern.tracks[0].params.follow_octave = 2;
+    tk_service_edit_pattern(&pattern);
+    assert(tk_service_set_backend(0, &backend));
+    assert(tk_trig_write(0, TK_CTL_CHORD, TK_CHORD_PROG_SCALE));
+    assert(tk_service_progression_mode(0) == TK_CHORD_PROG_SCALE);
+    assert(tk_service_enabled(0) && !pattern.tracks[0].params.poly);
+    TkFold fold;
+    assert(tk_service_fold_notes(0, TK_STEPS, &fold) == 0xfff && !fold.chord && !fold.tonic);
+    const TkChordMemory dm7 = {.count = 4, .intervals = {-5, -2, 0, 3}};
+    const TkChordMemory d7 = {.count = 4, .intervals = {0, 4, 7, 10}};
+    const TkChordMemory major = {.count = 3, .intervals = {4, 7, 12}};
+    assert(tk_trig_progression_write(0, 2, &dm7));
+    assert(tk_trig_progression_write(4, 2, &d7));
+    assert(tk_trig_progression_write(8, 9, &major));
+    tk_service_play_pattern(&pattern);
+    tk_service_progression_position(0);
+    uint16_t minor = tk_service_fold_notes(0, TK_STEPS, &fold);
+    assert(minor == tk_build_scale(TK_BUILD_MINOR_C + 2));
+    assert(fold.tonic == 2 && fold.root == 2 && fold.chord == 0x225);
+    assert(tk_fold_pitch(minor, 62, 10) == 65);
+    assert(tk_service_panel_tone(0, 10, 65, 100, false, -1));
+    expect(&e, 0, true, 65, TK_DIRECT);
+    tk_service_progression_position(4);
+    uint16_t dominant = tk_service_fold_notes(0, TK_STEPS, &fold);
+    assert(fold.tonic == 2 && fold.chord == 0x245);
+    assert(tk_fold_pitch(dominant, 62, 10) == 66);
+    assert(tk_fold_pitch(dominant, 62, 14) == 72); /* C, not C sharp. */
+    assert(tk_service_fold_notes(0, 8, &fold) == tk_build_scale(10) && fold.tonic == 9);
+    assert(tk_service_fold_notes(0, TK_STEPS, &fold) == dominant);
+    tk_service_progression_position(8);
+    assert(tk_service_fold_notes(0, TK_STEPS, &fold) == tk_build_scale(10));
+    assert(e.count == 1); /* The F under the finger has not been retriggered. */
+    tk_service_release(0, TK_PANEL, 0, 10);
+    expect(&e, 1, false, 65, TK_DIRECT);
+    assert(tk_service_press(0, TK_DIN, 0, 61, 61, 100));
+    expect(&e, 2, true, 61, TK_DIRECT);
+    tk_service_release(0, TK_DIN, 0, 61);
+    tk_service_play_pattern(NULL);
+
+    /* Recording a folded note on a fresh track keeps the literal pitch
+     * and the lane enabled even after the progression has been edited. */
+    enum { native_pattern = 0x1000, note_table = native_pattern + 0x6a50 };
+    tk_capture_poll(native_pattern, 14400);
+    capture_mode = TK_CAPTURE_STEP;
+    tk_test_capture_blocks(100);
+    tk_capture_panel_press(10, 0, 128, 100, 1, 1);
+    tk_capture_note_commit(note_table, 0, 0, 65, 100);
+    tk_capture_poll(native_pattern, 14400);
+    tk_test_capture_blocks(200);
+    tk_capture_panel_release(10);
+    tk_capture_poll(native_pattern, 14400);
+    capture_mode = TK_CAPTURE_OFF;
+    tk_capture_poll(0, 14400);
+    assert(tk_pattern_seed(&pattern, 0, 0) &&
+           tk_pattern_seed(&pattern, 0, 0)->notes[0].pitch == 65);
+    assert(tk_trig_progression_write(0, 9, &major));
+    size_t size = tk_pattern_encode_into(&pattern, bytes, sizeof bytes);
+    assert(size && tk_pattern_decode(&copy, bytes, size));
+    assert(copy.tracks[0].params.chord == TK_CHORD_PROG_SCALE);
+    tk_service_edit_pattern(&copy);
+    TkSequencePolicy policy;
+    tk_service_sequence_policy_for(&policy, &copy);
+    assert(policy.steps[0][0] & 1u);
+    const TkSeed native = {.count = 1, .notes = {{60, 100, 0, 0}}};
+    e.count = 0;
+    assert(tk_service_seed_at_position(&copy, 0, 0, 0, 0, &native, false));
+    expect(&e, 0, true, 65, TK_DIRECT);
+    assert(e.count == 1);
+    tk_service_stop();
+    tk_service_edit_pattern(NULL);
+    assert(tk_service_set_backend(0, NULL));
+}
+
 static void roots_and_tones_follow_shared_harmony(void)
 {
     static TkPattern pattern;
@@ -2680,14 +2798,20 @@ static void roots_and_tones_follow_shared_harmony(void)
 }
 
 #include "track-net.h"
+#include "performance-storage.h"
+#include "performance-engine.h"
+#include "performance-live.h"
+#include "split-play.h"
 
 int main(void)
 {
+    performance_storage();
+    performance_engine();
     test_tonnetz();
     net_pattern_roundtrip();
-    net_shared_clock();
-    net_take_guards();
+    transport_chord_reads();
     net_live_ownership();
+    stopped_sequence_audition();
     notes_timeline_edits_and_audition();
     edit_play_preserves_recorded_notes();
     named_step_recipe_matches_fixed_voicing();
@@ -2716,6 +2840,7 @@ int main(void)
     pattern_chord_root_octave();
     follows_shared_harmony();
     roots_and_tones_follow_shared_harmony();
+    scale_follows_the_chord_without_retuning_notes();
     lead_voicing_keeps_chords_above_the_played_pitch();
     whole_progression_edits();
     copy_step_attachment();
@@ -2739,4 +2864,7 @@ int main(void)
     split_failure_preserves_take(7);        /* The original trig could not be shortened. */
     split_failure_preserves_take(8);        /* The new trig could not be assigned its length. */
     split_failure_preserves_take(TK_STEPS); /* The attachment table filled during the split. */
+    test_live_performance();
+    test_split_tracks();
+    test_pattern_split();
 }

@@ -6,6 +6,16 @@ bool tk_pool_link_init(void);
 
 enum { TK_POOL_WORDS = 4, TK_POOL_UNBOUND = TK_TRACKS };
 
+/* Transient TRIG-page draft. The service owns admission, TRIG keys and LEDs.
+ * The image takes a copy only while KEYS is showing the voice pool. */
+enum TkPoolAction { TK_POOL_OPEN, TK_POOL_READ, TK_POOL_APPLY, TK_POOL_CANCEL };
+typedef struct {
+    uint16_t original, selected, eligible, borrowed;
+    uint8_t voices, limit;
+} TkPoolGrid;
+
+bool tk_trig_pool(uint8_t owner, enum TkPoolAction action, TkPoolGrid *grid);
+
 typedef struct {
     uint16_t assigned[TK_TRACKS];
     uint16_t draining[TK_TRACKS];
@@ -78,8 +88,9 @@ uint16_t tk_pool_link_quiet(uint32_t *observed, uint32_t *now);
 bool tk_pool_link_ready(void);
 
 /* DTII 1.17 UI task. Saved groups admit at rest, AUTO follows note demand. */
+struct TkNativeKit;
 void tk_pool_fw_update(uint32_t pattern, uint32_t selected, const TkTrackConfig config[TK_TRACKS],
-                       bool stopped);
+                       bool stopped, const struct TkNativeKit *kit_snapshot);
 bool tk_pool_fw_relay_ready(void);
 bool tk_pool_fw_automatic(uint8_t owner);
 bool tk_pool_fw_start_ready(uint8_t owner, uint8_t destination);
