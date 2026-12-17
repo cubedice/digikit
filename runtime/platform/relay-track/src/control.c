@@ -581,6 +581,29 @@ static void set_cue(unsigned enc, unsigned fraction)
         s->play_offset = UINT32_MAX;
     redraw = 1;
 }
+// C sets a direction, E toggles. Include still-unacknowledged commands so
+// one fast turn cannot queue multiple starts or cancel a pending punch.
+static void set_write(int wanted)
+{
+    int open = writing_here();
+    for (unsigned i = 0; i < count; ++i) {
+        const struct Command *c = &queue[(head + i) & 7];
+        if (c->operation == RT_TRANSPORT_STOP)
+            open = 0;
+        if (c->track != track)
+            continue;
+        if (c->operation == RT_WRITE)
+            open = !open;
+        if (c->operation == RT_RECORD || c->operation == RT_FINISH)
+            open = c->operation == RT_RECORD;
+    }
+    if (wanted != open) {
+        if (wanted)
+            send(RT_RECORD, pp_record_frames(0), pp_record_steps());
+        else
+            send(RT_FINISH, 0, 0);
+    }
+}
 static void turn(unsigned enc, int delta)
 {
     if (enc > 8 || !enc || confirm)
@@ -633,6 +656,9 @@ static void turn(unsigned enc, int delta)
             }
         }
         s->rate = rate;
+    } else if (enc == 3) {
+        set_write(delta > 0);
+        return;
     } else if (enc == 4) {
         unsigned *value = page == SRC_SETUP ? &s->tone : &s->feedback;
         *value = clamp((int)*value + delta, 100);
@@ -775,7 +801,8 @@ static void head_marker(u8 *b, int x, int y, int direction)
     }
 }
 static void draw_waveform(u8 *b, const struct RelayOverview *overview, unsigned live,
-                          unsigned total, unsigned span, unsigned write, unsigned read)
+                          unsigned total, unsigned span, unsigned write, unsigned read,
+                          int wraps_at_len)
 {
     /* Stock waveform boundaries and centre line. The pointers sit between the controls and tape. */
     enum { left = 26, cols = 95, top = 26, bottom = 54, middle = 39 };
@@ -786,13 +813,24 @@ static void draw_waveform(u8 *b, const struct RelayOverview *overview, unsigned 
     }
     fxv_box(b, left - 1, top + 1, 2, 1, 1);
     fxv_box(b, left + cols - 1, top + 1, 2, 1, 1);
+    // One step of a long pattern can occupy less than a single pixel.
+    // Keep at least a quarter of the timeline for the active loop. RESET's
+    // first pass needs the whole timeline until the heads actually wrap at LEN.
+    unsigned bins = RELAY_WAVE_BINS;
+    if (wraps_at_len && span && span < total / 4) {
+        unsigned visible = 4 * span;
+        bins = (visible * RELAY_WAVE_BINS + total - 1) / total;
+        total = visible;
+    }
     uint16_t columns[cols];
     /* Enlarge quiet tape by up to 32x, then scale to the strongest visible peak. */
     unsigned reference = 4;
     for (unsigned col = 0; col < (unsigned)cols; ++col) {
-        unsigned bin = col * RELAY_WAVE_BINS / cols;
+        unsigned bin = col * bins / cols, end = (col + 1) * bins / cols;
+        if (end == bin)
+            ++end; // Repeat a bin when the magnified overview is coarser than the OLED.
         uint16_t wave = RELAY_WAVE_EMPTY;
-        for (; bin < (col + 1) * RELAY_WAVE_BINS / cols; ++bin) {
+        for (; bin < end; ++bin) {
             uint16_t peak = live ? live_peaks[bin] : RELAY_WAVE_EMPTY;
             if (peak == RELAY_WAVE_EMPTY && overview)
                 peak = overview->peaks[bin];
@@ -879,6 +917,30 @@ static void transport_mark(u8 *b, unsigned writing, unsigned waiting)
     } else {
         fxv_box(b, x + 1, y + 1, 5, 5, 1);
     }
+}
+/* Empty tape has no audio motor. Preview the cued heads against the playing
+ * master step, interpolating between its boundaries using the audio block clock.
+ * No tape allocation, recording command or change to the saved cues is involved. */
+static int blank_travel(unsigned frames, int rate)
+{
+    if (!rate || !(status[7] & 2))
+        return 0;
+    u32 sr = dkrt_irq_mask();
+    unsigned flags = pp_position[5], step = pp_position[7], steps = pp_position[8];
+    unsigned blocks = pp_position[12] - pp_position[10];
+    dkrt_irq_restore(sr);
+    if ((flags & 3) != 3 || !steps || steps > 1024 || step >= steps || frames < steps)
+        return 0;
+    unsigned per_step = frames / steps;
+    // 32 frames per block, 1024 subdivisions per step. Stop at the next boundary.
+    unsigned sub = blocks > (per_step - 1) / 32 ? 1023 : blocks * 32768 / per_step;
+    int phase = ((step * 1024 + sub) << 6) / steps;
+    return phase * rate / RATE_ONE;
+}
+static unsigned preview_head(int cue, int travel, int span)
+{
+    int head = (cue + travel) % span;
+    return head < 0 ? head + span : head;
 }
 static void draw(u8 *view, u8 *b, unsigned values)
 {
@@ -991,10 +1053,12 @@ static void draw(u8 *view, u8 *b, unsigned values)
             o = rtm_wave_pending(track, status[9], total);
         if (planned) {
             unsigned fraction = s->loop_q16 ? s->loop_q16 : 65536;
-            draw_waveform(b, 0, 0, 65536, fraction, write_cue,
-                          fraction_frames(fraction, s->cue[1]));
+            int travel = blank_travel(planned, s->rate);
+            unsigned reader = fraction_frames(fraction, s->cue[1]);
+            draw_waveform(b, 0, 0, 65536, fraction, preview_head(write_cue, travel, limit),
+                          preview_head(reader, travel, limit), s->throw_mode);
         } else
-            draw_waveform(b, o, live, total, loop_end, write, read);
+            draw_waveform(b, o, live, total, loop_end, write, read, span == loop_end);
     }
 
     if (confirm == CONFIRM_CLEAR) {
@@ -1098,8 +1162,11 @@ int rtm_src(u8 *view, unsigned action, u8 *data)
     }
     if (action == 1 || action == 5) {
         unsigned values = visible_values(view);
-        if (action == 5)
-            return redraw || values != paint_values ? 2 : 1;
+        if (action == 5) {
+            // The normal SRC refresh throttle also drives a moving blank tape.
+            int preview = page == SRC_WAVE && !status[5] && (status[7] & 2) && settings[t].rate;
+            return redraw || values != paint_values || preview ? 2 : 1;
+        }
         draw(view, data, values);
         paint_values = values;
         redraw = 0;
@@ -1109,7 +1176,9 @@ int rtm_src(u8 *view, unsigned action, u8 *data)
     if (action == 3) {
         if (!key || key > 8)
             return 0;
-        if (!confirm && key != 3 && !(page == SRC_SETUP && key == 7)) {
+        if (key == 3)
+            turn(key, (int)v);
+        else if (!confirm && !(page == SRC_SETUP && key == 7)) {
             turn(key, (int)v);
             focused_encoders |= 1u << (key - 1);
             ip_src_focus_touch(view + 0x94, key - 1);

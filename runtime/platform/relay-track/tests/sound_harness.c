@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <string.h>
 const u32 rows_info[19];
+volatile u32 pp_position[16];
 struct RelayFiles relay_files;
 static unsigned rotary_cells, text_count, rotary_value[8];
 static unsigned native_focus_bits;
@@ -342,6 +343,33 @@ int main(void)
     count -= 2;
     assert(send(RT_RECORD, 100, 4) && !pending_settings && count == 8);
     assert(queue[0].operation == RT_SETTINGS && queue[1].operation == RT_RECORD);
+    // C controls WRITE across both pages. Detents can arrive before
+    // the DSP acknowledges the preceding turn or E press.
+    head = count = 0;
+    status[2] = 0;
+    page = SRC_WAVE;
+    turn(3, -2);
+    assert(!count);
+    page = SRC_SETUP;
+    turn(3, 4);
+    page = SRC_WAVE;
+    turn(3, 2);
+    assert(count == 1 && queue[0].operation == RT_RECORD && queue[0].arg == 96000 &&
+           queue[0].end == 16);
+    turn(3, -2);
+    page = SRC_SETUP;
+    turn(3, -6);
+    assert(count == 2 && queue[1].operation == RT_FINISH);
+    page = SRC_WAVE;
+    press(45);
+    turn(3, 2);
+    assert(count == 3 && queue[2].operation == RT_WRITE);
+    head = count = 0;
+    status[2] = 17;
+    turn(3, 2);
+    turn(3, -2);
+    assert(count == 1 && queue[0].operation == RT_FINISH);
+    status[2] = 0;
     // Fast turns land on a musical ratio before continuing on the next turn.
     head = count = 0;
     settings[0].rate = 490;
@@ -484,6 +512,40 @@ int main(void)
     assert(settings[0].cue[0] == 28672 && queue[1].arg == 28672);
     turn(5, 2);
     assert(!settings[0].cue[0] && !queue[1].arg);
+
+    // Preview empty tape at step 4 plus 50 audio blocks. The clock wraps,
+    // and both cues and the WRITE command queue must stay unchanged.
+    status[7] = 2;
+    pp_position[5] = 3;
+    pp_position[7] = 3;
+    pp_position[8] = 16;
+    pp_position[10] = UINT32_MAX - 9;
+    pp_position[12] = 40;
+    assert(blank_travel(96000, RATE_ONE) == 13380);
+    assert(blank_travel(96000, -RATE_ONE / 2) == -6690);
+    assert(!blank_travel(96000, 0));
+    int old_rate = settings[0].rate;
+    settings[0].rate = RATE_ONE;
+    settings[0].cue[1] = 32768;
+    for (unsigned armed = 0; armed <= 1; ++armed) {
+        status[2] = armed ? 17 : 0;
+        text_count = 0;
+        draw(0, blank[0], 255);
+        assert(blank[24][45] && blank[55][69] && !blank[24][26]);
+        assert(has_text(33, 58, "0.0") && has_text(59, 58, "0.5"));
+        assert(!settings[0].cue[0] && settings[0].cue[1] == 32768 && count == 2);
+    }
+    pp_position[7] += 8;
+    assert(preview_head(0, blank_travel(96000, RATE_ONE), 32768) == 13380);
+    assert(preview_head(0, blank_travel(96000, -RATE_ONE), 32768) == 19388);
+    pp_position[5] = 2;
+    assert(!blank_travel(96000, RATE_ONE));
+    pp_position[5] = 3;
+    status[7] = 0;
+    assert(!blank_travel(96000, RATE_ONE));
+    settings[0].rate = old_rate;
+    settings[0].cue[1] = 0;
+    text_count = header_frame = 0;
     settings[0].throw_mode = 0;
     // Older or imported tapes can lack their recorded grid.
     head = count = 0;
@@ -536,7 +598,7 @@ int main(void)
     page = SRC_WAVE;
     /* The waveform page: the stock waveform's place (columns from x 26 between the end markers at 25 and 121, rows 26 to
      * 54, the centre line on row 39), its first column at full scale, 12 rows up and down. */
-    draw_waveform(pixels[0], &wave, 0, 0, 0, 0, 0);
+    draw_waveform(pixels[0], &wave, 0, 0, 0, 0, 0, 0);
     for (unsigned y = 26; y <= 54; ++y) {
         assert(pixels[y][26] == (y >= 27 && y <= 51));
         assert(pixels[y][27] == (y == 39));
@@ -546,7 +608,7 @@ int main(void)
     memset(pixels, 0, sizeof(pixels));
     wave.peaks[0] = 0x837d;
     wave.peaks[1] = 0x827e;
-    draw_waveform(pixels[0], &wave, 0, 0, 0, 0, 0);
+    draw_waveform(pixels[0], &wave, 0, 0, 0, 0, 0, 0);
     for (unsigned y = 26; y <= 54; ++y) {
         assert(pixels[y][26] ==
                ((y >= 30 && y <= 48) || y == 27)); /* and the start marker's flag */
@@ -554,15 +616,25 @@ int main(void)
     }
     memset(pixels, 0, sizeof(pixels));
     status[5] = 1200;
-    draw_waveform(pixels[0], &wave, 0, 1200, 600, 120, 300);
+    draw_waveform(pixels[0], &wave, 0, 1200, 600, 120, 300, 1);
     assert(pixels[24][33] && pixels[24][37] && !pixels[26][34] && pixels[26][35]);  // writer
     assert(pixels[55][47] && pixels[55][51] && !pixels[53][48] && pixels[53][49]);  // reader
     assert(pixels[26][73] && !pixels[27][73] && pixels[28][73] && !pixels[28][74]); // trim boundary
     memset(pixels, 0, sizeof(pixels));
     wave.peaks[0] = 0xff00;
-    draw_waveform(pixels[0], &wave, 0, 1200, 1200, 0, 0);
+    draw_waveform(pixels[0], &wave, 0, 1200, 1200, 0, 0, 1);
     assert(pixels[24][26] && pixels[26][26] && pixels[53][26] && pixels[55][26]);
     assert(!pixels[26][25] && !pixels[53][25]); // both tips readable over a full-scale start
+
+    // One step in 128 must have visible travel, with peaks and LEN on
+    // the same scale. The first RESET pass still shows the entire take.
+    memset(pixels, 0, sizeof(pixels));
+    draw_waveform(pixels[0], &wave, 0, 12800, 100, 50, 85, 1);
+    assert(pixels[24][37] && pixels[55][46] && pixels[26][49]);
+    assert(pixels[34][35] && !pixels[34][55]);
+    memset(pixels, 0, sizeof(pixels));
+    draw_waveform(pixels[0], &wave, 0, 12800, 100, 6400, 3200, 0);
+    assert(pixels[24][73] && pixels[55][49]);
 
     // Capture one telemetry window across the loop boundary without losing its
     // previously measured column or coloring the unwritten middle of the tape.

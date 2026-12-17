@@ -4,8 +4,10 @@ Relay is a stereo live looper for Digitakt II OS 1.17. It records a pattern-leng
 track. The first SRC page is the WAVE timeline. Its top pointer marks the write head and its bottom pointer
 marks the play head, even while stopped. Turn a knob to see its value or hold SRC to see them together.
 The transport’s PLAY key starts recorded tapes and STOP stops them. C shows the transport or recorder state on both SRC pages.
-Press E to arm or punch, and F to return the playback head to the start. Turn E or F to move the corresponding head.
-With the transport stopped, WRITE waits for PLAY.
+On either SRC page, turn C clockwise to arm WRITE or counterclockwise to cancel or close it. Pressing E still toggles WRITE.
+Press F to return the playback head to the start. Turn E or F to move the corresponding head.
+With the transport stopped, WRITE waits for PLAY. On blank tape, PLAY previews both heads from their cues
+at the selected rate. No audio is recorded until WRITE opens. STOP returns the preview to the cues.
 Turn G on WAVE to choose the loop length. In RESET, the first take records a complete pattern.
 Turn E to cue the writer anywhere in the pattern and F to cue the reader within LEN.
 In THROW, both heads loop within LEN from the start. Press E during playback to arm immediately.

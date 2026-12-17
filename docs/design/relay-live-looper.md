@@ -32,18 +32,20 @@ WRITE opens the record head. As each piece of tape passes, the head **replaces**
 |---|---|---|
 | A | **INPT** selects EXT LR, EXT L, EXT R, another track or MAIN. Hold A and tap a TRIG to pick its track. | **GAIN** trims the selected input. Turn from MUTE through −18 to +6 dB in 1 dB steps. Default 0 dB. |
 | B | **RATE** runs both heads from −2× to +2× in 0.01× steps. Hold and turn for 0.001× steps. Press once to restore +1×. | **TRIG** selects RESET counterclockwise or THROW clockwise. Close WRITE before changing modes. |
-| C | **Transport / recorder status.** Shows PLAY or STOP during playback and ARMED, REC or IN while writing. Use the Digitakt transport keys to start and stop. | Same. |
+| C | **WRITE**. Turn clockwise to arm or open WRITE. Turn counterclockwise to cancel or finish. Shows PLAY, STOP, ARMED, REC or IN. The transport keys start and stop playback. | Same WRITE control, with a transport symbol. |
 | D | **FDBK** sets how much playback returns to the record head, from 0 to 100%. | **TONE** filters the feedback. Turn down for progressively darker repeats or up to OPEN for unfiltered repeats. |
 | E | **WRITE**. On blank tape, turn to cue the writer within the pattern in RESET or within LEN in THROW. On recorded tape, turn to move it by steps. Press to arm, cancel an arm, or punch in or out. | Same. |
 | F | **HOME**. On blank tape, turn to cue the reader within LEN. On recorded tape, turn to move it by steps. Press once to return it to the beginning. | Same. |
 | G | **LEN** sets the playback length from one step to a full pattern. You can choose it before the first take, during capture or on recorded tape. | **CLEAR**. Press to open a confirmation for this track. YES clears its tape from RAM. NO cancels. |
 | H | **MIX** blends the monitored source and tape. With MAIN selected, it sets the tape playback level. Default 100%. | Same. |
 
-WAVE shows the whole take. The top pointer points down at the write head, and the bottom pointer points up at the play head. On blank tape, the pointers preview the cued positions across one pattern. Both stay visible when paused or when WRITE is closed. With the heads aligned, the pointers face each other at the same spot. A dashed line marks a shortened loop’s end.
+The top pointer points down at the write head, and the bottom pointer points up at the play head. On empty tape, PLAY previews their travel against the master pattern at the selected RATE, even with WRITE closed. STOP returns the preview to the cues. Hold SRC to check for **EMPTY**. The preview neither creates a take nor changes the cues. Once the tape starts recording, WAVE follows the actual audio positions.
+
+When the two heads align, the pointers face each other at the same spot. A dashed line marks a shortened loop’s end. WAVE shows the whole take unless the heads loop over less than a quarter of it. In that case the display zooms in so even a one-step loop on a long pattern has visible motion. Increasing LEN brings the rest of the take back into view.
 
 Turn a timeline knob to see its value in its own cell. The caption or graphic returns when the stock encoder focus expires. Hold SRC to see all values together. E and F show the offsets you set, in seconds from the loop start. These values stay fixed as the pointers move. SETUP brings input gain, trig mode and feedback tone together. LEVEL/DATA controls the final track level. [Digitakt II OS 1.17 manual, Appendix A](https://www.elektron.se/media/2026/10/Digitakt-2-User-Manual_ENG_OS1.17_260930.pdf)
 
-Cell C follows the tape. **ARMED** means WRITE is waiting for the transport or recording boundary, **REC** indicates an open writer and **IN** lights when a THROW admits the source. Press E to close WRITE. Recorder and file errors appear as brief messages. Recalling a sound over a changed tape prompts for a choice.
+Cell C follows the tape. **ARMED** means WRITE is waiting for the transport or recording boundary, **REC** indicates an open writer and **IN** lights when a THROW admits the source. On either page, turn C counterclockwise or press E to close WRITE. Recorder and file errors appear as brief messages. Recalling a sound over a changed tape prompts for a choice.
 
 GAIN acts before recording and before the dry monitor. At 0 dB it passes the source at unity. At +6 dB a quiet source reaches almost twice its original amplitude. Turning GAIN after recording affects future writes and monitoring. Existing Sounds keep their saved input level, including mute.
 

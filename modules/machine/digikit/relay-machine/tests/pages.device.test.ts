@@ -126,7 +126,40 @@ describeOn('dt2','RELAY track SRC pages',()=>{
         done: length => length === 32768, what: 'LEN selects two steps on blank THROW tape', withinMs: 500,
       },
     });
-    await tap('PUSH E');
+    // Measure both pointer bases on WAVE without holding SRC or turning a knob.
+    // C, the waveform and the track meter can all change while a head is stuck.
+    const heads = async () => {
+      const frame = await session.client.framebufferGet({data: true});
+      const rows = frameRows(Buffer.from(frame.data_b64!, 'base64'), 0).match(/.{128}/g)!;
+      const column = (y: number) => rows[y]!.slice(23, 124).indexOf('0111110');
+      return [column(24), column(55)];
+    };
+    const expectMotion = async (what: string) => {
+      let first: number[] | undefined;
+      await pollUntil(rt.clock, heads, pair => {
+        if (pair.some(x => x < 0 || x >= 48)) return false;
+        first ??= pair;
+        return pair.every((x, i) => Math.abs(x - first![i]!) >= 8);
+      }, { intervalMs: 25, withinMs: 1200, message: what });
+    };
+    await rt.ui.tap('PLAY', {
+      until: {state: status, done: s => !!(s[7]! & 2), what: 'run empty tape with WRITE closed', withinMs: 1000},
+    });
+    await expectMotion('both empty-tape pointers follow PLAY within LEN');
+    const preview = await status();
+    expect(preview[5], 'preview allocates no take').toBe(0);
+    expect(preview[2]! & 31).toBe(0);
+    await rt.ui.tap('STOP', {
+      until: {state: heads, done: pair => pair.every(x => x === 0), what: 'STOP restores the two cues', withinMs: 1000},
+    });
+    const turnWrite = (ticks: number, mode: number, what: string) => rt.ui.turn('ENC C', ticks, {
+      until: {state: status, done: s => (s[2]! & 31) === mode, what, withinMs: 1000},
+    });
+    await turnWrite(4, 17, 'clockwise C on WAVE arms blank tape');
+    await tap('SRC');
+    await turnWrite(-4, 0, 'counterclockwise C on SETUP cancels the WAVE arm');
+    await turnWrite(2, 17, 'C on SETUP can rearm after cancel');
+    await tap('SRC');
     const armed = await status();
     expect(armed[2]! & 31, 'THROW waits for transport when armed on blank tape').toBe(17);
     expect(armed[7]! & 1, 'arming cannot start a stopped motor').toBe(0);
@@ -142,6 +175,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     expect(thrown[2]! & 31, 'the first pass stays open for feedback').toBe(1);
     expect(thrown[11]! >>> 8, 'the full take spans four steps').toBe(4);
     expect(thrown[6]!, 'the writer wraps at LEN during the first throw').toBeLessThan(Math.floor(thrown[5]! / 2));
+    await expectMotion('both real tape pointers move with WRITE open');
     await tap('STOP');
     expect((await status())[2]! & 31, 'STOP closes the first throw').toBe(0);
     await toggleStep3();
@@ -157,9 +191,8 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     await rt.ui.tap('PLAY', {
       until: {state: wetPeak, done: peak => peak > 0.001, what: 'the step-3 T01 throw replays inside LEN', withinMs: 1500},
     });
-    await rt.ui.tap('PUSH E', {
-      until: {state: status, done: s => (s[2]! & 31) === 2, what: 'open a manual throw on the recorded tape', withinMs: 1500},
-    });
+    await expectMotion('both recorded tape pointers move with WRITE closed');
+    await turnWrite(4, 2, 'C opens a manual throw on the recorded tape');
     await session.client.inputButton(session.key('TRIG 13'), true);
     try {
       await rt.ui.wait({ state: inputOpen, done: Boolean, what: 'the held RELAY trig admits audio', withinMs: 1500 });
@@ -168,7 +201,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     }
     await rt.ui.wait({ state: inputOpen, done: open => !open, what: 'trig release closes the input', withinMs: 1500 });
     expect((await status())[2]! & 15, 'the writer stays open for feedback').toBe(2);
-    await tap('PUSH E');
+    await turnWrite(-4, 0, 'C closes WRITE during playback');
     expect((await status())[2]! & 15, 'WRITE keeps the throw').toBe(0);
 
     await tap('STOP');
