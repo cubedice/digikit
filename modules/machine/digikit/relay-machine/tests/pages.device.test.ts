@@ -11,6 +11,7 @@ import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { loadedServiceSymbols } from '@digi/regression/runtime/loaded-service-symbols.ts';
 import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
+import { loadPanelProject } from '@digi/regression/runtime/project-menus.ts';
 import { diffSlot, slotSectors, soundRecords, typeAt } from '@digi/regression/runtime/project-slot.ts';
 import { settingsRecord } from '@digi/regression/runtime/settings-mailbox.ts';
 
@@ -18,7 +19,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
   const id='digikit/relay-machine';
   const ctx=withPreparedFxSession('dt2','RELAY track SRC controls',{
     image:{name:'relay-track', modules:['core/relay-track','core/health','core/input'],
-      inventory:[id],symbols:['DKRT_BOOT','DKRT_SAVE_MODE','fx.rows','_relay_status','ip_sa_info'],policy:'fx-routes'},
+      inventory:[id],symbols:['DKRT_BOOT','fx.rows','_relay_status','ip_sa_info'],policy:'fx-routes'},
     usedCard:true,initial:'empty',presets:{empty:{seedProject:true,selection:['modules/m0.dkm']}}
   });
   async function selectRelay() {
@@ -796,13 +797,16 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     const after = await savedProjects('edited');
     expect(diffSlot(before, after, 'dt2')).toMatchObject({equal: true});
 
-    // Write only the stock power-off record. Serializing the live project
-    // here would conceal a broken restore of unsaved controls.
+    // A normal restart neither serializes the edited project nor writes the
+    // firmware boot region. The seeded card can boot its original kit. In
+    // that case load the saved, unedited assignment from slot 001.
     const epoch = Number((await session.status()).epoch);
-    await session.client.call('mem.cf.poke', {addr: planSymbol(plan, 'DKRT_SAVE_MODE'), value: 2});
     await runtime.dk.restart();
     await runtime.dk.waitForBoot();
     await inspectFxBoot(runtime, plan, [id], artifacts, 'relay-recovery-boot', [0], {afterEpoch: epoch});
+    const machine = async () => ((await word(session, ctx.profile.track_type_word + 12 * 0x450)) >>> 8) & 255;
+    if (await machine() !== want) await loadPanelProject(rt);
+    expect(await machine(), 'the saved kit assigns RELAY to T13').toBe(want);
     await rt.ui.tap('TRIG 13', {held: 'TRK', until: {drained: true}});
     await tap('AMP');
     await tap('SRC');
@@ -811,6 +815,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
       c.writer === edited.writer && c.reader === edited.reader,
       {withinMs: 6000, message: 'WAVE and SETUP edits return on T13 without saving the project again'});
     expect((await report())[8]! & (1 << 28), 'the new T13 take stayed in RAM').toBe(0);
+    expect(diffSlot(before, await savedProjects('restarted'), 'dt2')).toMatchObject({equal: true});
   }, 360_000);
 
   test('saves a recorded tape and recalls it through the stock project Temp pattern',async()=>{

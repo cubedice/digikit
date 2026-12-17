@@ -28,7 +28,9 @@ static u32 work_project(void)
 extern u32 work_project(void);
 #endif
 
-enum { WORK_WINDOW = 600, WORK_GRACE = 90, WORK_QUIET = 8 };
+// The UI task can run hundreds of passes during startup. The pattern
+// position frame counter advances once per 32 samples even while stopped.
+enum { WORK_HZ = 48000 / 32, WORK_WINDOW = 20 * WORK_HZ, WORK_GRACE = 3 * WORK_HZ, WORK_QUIET = 8 };
 static const u8 work_key[] = "relay/work/v1";
 struct WorkRow {
     u32 scope;
@@ -39,7 +41,7 @@ static struct {
     struct WorkRow row[16];
 } work;
 _Static_assert(sizeof work == 708, "RELAY settings v1");
-static unsigned work_window, work_quiet, work_applying;
+static unsigned work_window, work_last_block, work_quiet, work_applying;
 
 static u32 work_scope(int slot)
 {
@@ -52,7 +54,7 @@ static u32 work_scope(int slot)
 
 static void work_tick(void)
 {
-    if (!work_window) {
+    if (!work.magic[0]) {
         int size = dkc_settings_get(work_key, sizeof work_key - 1, (u8 *)&work, sizeof work);
         if (size != sizeof work || work.magic[0] != 'R' || work.magic[1] != 'W' ||
             work.magic[2] != 1 || work.magic[3] != 16) {
@@ -63,9 +65,13 @@ static void work_tick(void)
             work.magic[2] = 1;
             work.magic[3] = 16;
         }
+        work_last_block = pp_position[2];
+        work_window = WORK_WINDOW;
+    } else if (work_window) {
+        u32 now = pp_position[2], elapsed = now - work_last_block;
+        work_last_block = now;
+        work_window = elapsed < work_window ? work_window - elapsed : 0;
     }
-    if (work_window < WORK_WINDOW)
-        ++work_window;
     // Coalesce encoder bursts on the UI task. The core handles the delayed,
     // alternating card writes. No settings I/O in a DSP or save callback.
     if (work_quiet && !--work_quiet &&
@@ -89,10 +95,10 @@ static void work_edit(unsigned t)
 
 static int work_restore(unsigned t, u32 scope, struct TapeRecord *saved)
 {
-    if (work_window >= WORK_WINDOW || binding[t].sound)
+    if (!work_window || binding[t].sound)
         return 0;
-    if (work_window < WORK_WINDOW - WORK_GRACE)
-        work_window = WORK_WINDOW - WORK_GRACE;
+    if (work_window > WORK_GRACE)
+        work_window = WORK_GRACE;
     const struct WorkRow *row = &work.row[t];
     struct TapeRecord edit;
     if (!scope || row->scope != scope || !decode_tape(row->controls, &edit) ||

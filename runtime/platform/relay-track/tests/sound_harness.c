@@ -250,6 +250,7 @@ static void restart_settings(void)
     assert(settings[0].input == 12 && settings[0].rate == -753 && settings[0].mix == 65 &&
            settings[0].feedback == 47 && settings[0].tone == 41 && settings[0].loop_q16 == 32768);
     assert(!settings[0].armed && settings[0].cue[0] == 4096 && settings[0].cue[1] == 16384);
+    assert(work_window == WORK_GRACE);
     assert(!binding[0].take && relay_files.state == RF_IDLE && serial &&
            decode_tape(record, &saved) && !saved.take && saved.rate == -753);
     tick();
@@ -273,6 +274,28 @@ static void restart_settings(void)
     cold_boot(0);
     assert(!serial && settings[0].input == 0);
     kit = 0;
+    // A busy UI at boot must not spend the recovery window while waiting
+    // for the project directory. The stopped audio clock can wrap here.
+    project = 0;
+    pp_position[2] = UINT32_MAX - 20;
+    cold_boot(0);
+    for (unsigned i = 0; i < 100; ++i)
+        tick();
+    assert(!binding[0].sound && work_window == WORK_WINDOW);
+    pp_position[2] += WORK_HZ;
+    project = 42;
+    tick();
+    assert(settings[0].rate == -753 && work_window == WORK_GRACE);
+    pp_position[2] += WORK_GRACE;
+    tick();
+    assert(!work_window);
+    // After startup, opening a project must respect its saved Sound.
+    project = 0;
+    cold_boot(0);
+    pp_position[2] += WORK_WINDOW;
+    project = 42;
+    tick();
+    assert(!work_window && !serial && settings[0].input == 0);
     card[8 + 10] ^= 1;
     cold_boot(0);
     assert(!serial && settings[0].input == 0 && puts == 1);

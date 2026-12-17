@@ -380,7 +380,7 @@ static void tape_sound_tick(void)
     }
     // The project directory can become available after the kit at boot.
     u32 scope = 0;
-    if (!b->sound && work_window < WORK_WINDOW && work.row[t].scope) {
+    if (!b->sound && work_window && work.row[t].scope) {
         scope = work_scope(slot);
         if (!scope)
             return;
