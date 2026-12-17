@@ -104,7 +104,7 @@ int32_t dk_ui_toast(dk_ui *ui, const char *message)
 static SaStore store;
 static u8 sound[0x450], record[SR_BYTES];
 static u32 serial;
-static u32 project, kit, puts;
+static u32 project, kit, puts, no_relay;
 static u8 card[sizeof work];
 u32 work_project(void)
 {
@@ -156,7 +156,7 @@ SaStore *ip_sa_store(void)
 }
 u32 ip_current_machine_sound(unsigned t, unsigned type)
 {
-    return !t && type == sound[0xa2] ? (u32)(uintptr_t)sound : 0;
+    return !no_relay && !t && type == sound[0xa2] ? (u32)(uintptr_t)sound : 0;
 }
 int sa_slot(const SaStore *s, uintptr_t addr)
 {
@@ -205,6 +205,7 @@ static void tick(void)
 static void cold_boot(const u8 *saved)
 {
     track = head = count = initialized = work_window = work_applying = work_quiet = 0;
+    work_pending = work_edited = work_boot_project = work_last_block = 0;
     page = SRC_WAVE;
     relay_type = sound[0xa2] = 21;
     file_track = 16;
@@ -269,36 +270,75 @@ static void restart_settings(void)
     ++project;
     cold_boot(0);
     assert(!serial && settings[0].input == 0);
+    assert(work_window == WORK_WINDOW); // A different project cannot shorten the search.
     --project;
     kit = 1;
     cold_boot(0);
     assert(!serial && settings[0].input == 0);
     kit = 0;
-    // A busy UI at boot must not spend the recovery window while waiting
-    // for the project directory. The stopped audio clock can wrap here.
+    // A kit can be ready before the project directory on hardware.
+    // Even a delay longer than the window must work.
     project = 0;
-    pp_position[2] = UINT32_MAX - 20;
     cold_boot(0);
     for (unsigned i = 0; i < 100; ++i)
         tick();
-    assert(!binding[0].sound && work_window == WORK_WINDOW);
-    pp_position[2] += WORK_HZ;
+    pp_position[2] += 2 * WORK_WINDOW;
+    tick();
+    assert(binding[0].sound && !serial && work_pending == 1 && !work_window);
+    pp_position[2] = UINT32_MAX - 20;
     project = 42;
     tick();
-    assert(settings[0].rate == -753 && work_window == WORK_GRACE);
+    assert(settings[0].rate == -753 && work_window == WORK_GRACE && !work_pending);
+    assert(serial && settings[0].cue[0] == 4096 && settings[0].cue[1] == 16384);
     pp_position[2] += WORK_GRACE;
     tick();
     assert(!work_window);
-    // After startup, opening a project must respect its saved Sound.
+    // A take that the saved Sound loads before the directory is ready
+    // must not be reloaded or dropped when its controls arrive.
     project = 0;
-    cold_boot(0);
-    pp_position[2] += WORK_WINDOW;
+    cold_boot(legacy_sound);
+    assert(file_track == 0 && loading_tape);
+    tape_loaded();
+    tick();
+    assert(binding[0].take == 37 && settings[0].rate != -753);
     project = 42;
     tick();
-    assert(!work_window && !serial && settings[0].input == 0);
+    assert(file_track == 16 && binding[0].take == 37 && binding[0].grid == 32);
+    assert(settings[0].rate == -753 && !binding[0].pending);
+    // Loading a Sound while waiting cancels recovery.
+    project = 0;
+    cold_boot(0);
+    ++serial;
+    memcpy(record, card + 8, SR_LEGACY_BYTES);
+    tick();
+    serial = 0;
+    tick();
+    project = 42;
+    tick();
+    assert(!work_pending && !serial && settings[0].input == 0);
+    // A track that was absent at startup cannot recover on a later load.
+    no_relay = 1;
+    cold_boot(0);
+    assert(work_pending == 1 && work_window == WORK_WINDOW && !binding[0].sound);
+    pp_position[2] += WORK_WINDOW;
+    no_relay = 0;
+    tick();
+    assert(!work_pending && !serial && settings[0].input == 0);
     card[8 + 10] ^= 1;
     cold_boot(0);
     assert(!serial && settings[0].input == 0 && puts == 1);
+    card[8 + 10] ^= 1;
+    // A newer knob turn while the project name is pending takes priority.
+    project = 0;
+    cold_boot(0);
+    turn(2, 2);
+    assert(!work_pending && work_edited == 1 && settings[0].rate == 1010);
+    project = 42;
+    tick();
+    tick();
+    assert(!work_edited && puts == 2 && settings[0].rate == 1010);
+    cold_boot(0);
+    assert(settings[0].rate == 1010);
 }
 static void snapshot(uint16_t *packet, const u32 words[14])
 {

@@ -17,19 +17,27 @@ static u32 work_project(void)
     if (!fs)
         return 0;
     const volatile u8 *row = (const volatile u8 *)(fs + (uintptr_t)&relay_project_base + slot * 28);
-    if (!row[0])
+    if (!row[0] || !row[8])
         return 0;
+    // As in the project service, reject a listing that changed during
+    // the read. The firmware can be refreshing it on another task.
+    u8 identity[20];
+    for (unsigned i = 0; i < sizeof identity; ++i)
+        identity[i] = row[8 + i];
     u32 key = 2166136261u ^ (unsigned)slot;
-    for (unsigned i = 8; i < 28; ++i) // 16-byte name and four-byte save stamp
-        key = (key ^ row[i]) * 16777619u;
-    return key;
+    for (unsigned i = 0; i < sizeof identity; ++i) {
+        if (identity[i] != row[8 + i])
+            return 0;
+        key = (key ^ identity[i]) * 16777619u;
+    }
+    return row[0] && slot == relay_project_slot ? key : 0;
 }
 #else
 extern u32 work_project(void);
 #endif
 
-// The UI task can run hundreds of passes during startup. The pattern
-// position frame counter advances once per 32 samples even while stopped.
+// The project listing can take longer than the entire initial kit scan.
+// Only count audio blocks once the directory has supplied the project.
 enum { WORK_HZ = 48000 / 32, WORK_WINDOW = 20 * WORK_HZ, WORK_GRACE = 3 * WORK_HZ, WORK_QUIET = 8 };
 static const u8 work_key[] = "relay/work/v1";
 struct WorkRow {
@@ -42,17 +50,18 @@ static struct {
 } work;
 _Static_assert(sizeof work == 708, "RELAY settings v1");
 static unsigned work_window, work_last_block, work_quiet, work_applying;
+static unsigned work_pending, work_edited;
+static u32 work_boot_project;
 
-static u32 work_scope(int slot)
+static u32 work_scope(u32 project, int slot)
 {
-    u32 project = work_project();
     if (slot < 0 || !project)
         return 0;
     u32 scope = (project ^ (unsigned)slot) * 16777619u;
     return scope ? scope : 1;
 }
 
-static void work_tick(void)
+static void work_tick(unsigned next)
 {
     if (!work.magic[0]) {
         int size = dkc_settings_get(work_key, sizeof work_key - 1, (u8 *)&work, sizeof work);
@@ -65,12 +74,23 @@ static void work_tick(void)
             work.magic[2] = 1;
             work.magic[3] = 16;
         }
-        work_last_block = pp_position[2];
-        work_window = WORK_WINDOW;
+        for (unsigned t = 0; t < 16; ++t)
+            if (work.row[t].scope)
+                work_pending |= 1u << t;
+    }
+    if (work_pending && !work_boot_project && !next) {
+        // One lookup per track sweep while the directory is unavailable.
+        work_boot_project = work_project();
+        if (work_boot_project) {
+            work_last_block = pp_position[2];
+            work_window = WORK_WINDOW;
+        }
     } else if (work_window) {
         u32 now = pp_position[2], elapsed = now - work_last_block;
         work_last_block = now;
         work_window = elapsed < work_window ? work_window - elapsed : 0;
+        if (!work_window)
+            work_pending = 0;
     }
     // Coalesce encoder bursts on the UI task. The core handles the delayed,
     // alternating card writes. No settings I/O in a DSP or save callback.
@@ -81,12 +101,17 @@ static void work_tick(void)
 
 static void work_edit(unsigned t)
 {
+    // A new edit always wins, even before the directory has finished loading.
+    work_pending &= ~(1u << t);
     SaStore *store = ip_sa_store();
     if (!store)
         return;
-    u32 scope = work_scope(sa_slot(store, binding[t].sound));
-    if (!scope)
+    u32 scope = work_scope(work_project(), sa_slot(store, binding[t].sound));
+    if (!scope) {
+        work_edited |= 1u << t;
         return;
+    }
+    work_edited &= ~(1u << t);
     struct WorkRow *row = &work.row[t];
     row->scope = scope;
     encode_tape(row->controls, settings + t, 0, 0, 0);
@@ -95,15 +120,13 @@ static void work_edit(unsigned t)
 
 static int work_restore(unsigned t, u32 scope, struct TapeRecord *saved)
 {
-    if (!work_window || binding[t].sound)
-        return 0;
-    if (work_window > WORK_GRACE)
-        work_window = WORK_GRACE;
     const struct WorkRow *row = &work.row[t];
     struct TapeRecord edit;
     if (!scope || row->scope != scope || !decode_tape(row->controls, &edit) ||
         edit.source || edit.take || edit.grid)
         return 0;
+    if (work_window > WORK_GRACE)
+        work_window = WORK_GRACE;
     edit.source = saved->source;
     edit.take = saved->take;
     edit.grid = saved->grid;

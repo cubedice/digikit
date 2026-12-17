@@ -362,12 +362,19 @@ static void tape_sound_tick(void)
     SaStore *store = ip_sa_store();
     if (!store)
         return;
-    work_tick();
+    work_tick(next);
     unsigned t = next;
     next = (next + 1) & 15;
     u32 sound = ip_current_machine_sound(t, relay_type);
     struct TapeBinding *b = binding + t;
     int slot = sound ? sa_slot(store, sound) : -1;
+    unsigned bit = 1u << t;
+    if (((work_pending | work_edited) & bit) && b->sound &&
+        (sound != b->sound || slot < 0 || sa_seq(store, sound) != b->sequence)) {
+        // A deliberate Sound or kit change while waiting wins over recovery.
+        work_pending &= ~bit;
+        work_edited &= ~bit;
+    }
     if (slot < 0) {
         // A different machine must not inherit an armed recorder on this track.
         if (!sound && settings[t].armed) {
@@ -378,12 +385,23 @@ static void tape_sound_tick(void)
         mod_ready &= ~(1u << t);
         return;
     }
-    // The project directory can become available after the kit at boot.
+    // Admit the stock Sound immediately. If the directory arrives later,
+    // apply just the controls to that same, still untouched Sound.
     u32 scope = 0;
-    if (!b->sound && work_window && work.row[t].scope) {
-        scope = work_scope(slot);
-        if (!scope)
-            return;
+    if (work_edited & bit)
+        work_edit(t);
+    if ((work_pending & bit) && work_boot_project) {
+        u32 project = work_project();
+        if (project) {
+            work_pending &= ~bit;
+            if (project == work_boot_project)
+                scope = work_scope(project, slot);
+        }
+        if (scope && b->sound) {
+            if (work_restore(t, scope, &b->incoming) && !b->pending)
+                b->pending = 4;
+            scope = 0;
+        }
     }
     // Only the unused base mirrors are neutralized. Stock LFO routing and
     // depth belong to the Sound, and effective offsets live in its DSP frame.
@@ -439,7 +457,7 @@ static void tape_sound_tick(void)
                     incoming.grid = 1;
             }
             work_applying &= ~(1u << t);
-            if (work_restore(t, scope, &incoming))
+            if (scope && work_restore(t, scope, &incoming))
                 valid = 1;
             b->has_record = has;
             for (unsigned i = 0; has && i < SR_LEGACY_BYTES; ++i)
