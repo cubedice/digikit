@@ -33,7 +33,11 @@ _rx_legacy_timing:
 _rx_timing:
     R2 = DM(-3,I0); DM(1,I1) = R2;
     R2 = DM(-2,I0); DM(2,I1) = R2;
-    R2 = DM(-1,I0); DM(3,I1) = R2;
+    // The recorder image supplies a mute mask alongside the beat serial.
+    // Keep the mask out of the comparison that starts quantized passes.
+    R2 = DM(-1,I0);
+    R1 = LSHIFT R2 BY -16; DM(0,I1) = R1;
+    R2 = FEXT R2 BY 0:16; DM(3,I1) = R2;
     I1 = _relay_request;
     R2 = DM(0,I0);
     R1 = RT_MAGIC;

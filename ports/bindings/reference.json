@@ -30633,7 +30633,39 @@
       "subsystem": "track_sequence",
       "users": [
         "core/track-keyboard",
-        "core/services/track-keyboard"
+        "core/services/track-keyboard",
+        "core/relay-track"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4002e1dc",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Audio ISR operand for the active 16-bit pattern or song row mute mask.",
+      "file": "devices/fw/track-sequence.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_sequence.site.audio_pattern_mute_lit",
+      "rule": {
+        "dt2": {
+          "kind": "cf_window_hash",
+          "len": 4,
+          "offset": 12
+        }
+      },
+      "subsystem": "track_sequence",
+      "users": [
+        "core/relay-track"
       ],
       "was": []
     },
@@ -30665,7 +30697,8 @@
       "subsystem": "track_sequence",
       "users": [
         "core/track-keyboard",
-        "core/services/track-keyboard"
+        "core/services/track-keyboard",
+        "core/relay-track"
       ],
       "was": []
     },
@@ -42140,7 +42173,7 @@
       "name": "track_keys"
     },
     {
-      "count": 46,
+      "count": 47,
       "cpu": "cf",
       "file": "devices/fw/track-sequence.toml",
       "meaning": "resolved track sequencer events and timed dispatch",

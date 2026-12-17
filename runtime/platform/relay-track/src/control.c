@@ -54,7 +54,21 @@ static int travel[8];
 static enum { RATE_RELEASED, RATE_HELD, RATE_TURNED } rate_gesture;
 static unsigned pending_settings, focused_encoders, paint_values;
 static uint16_t live_peaks[RELAY_WAVE_BINS];
-static unsigned live_track = 16, live_frames, live_revision, live_mode;
+static unsigned live_track = 16, live_frames, live_revision, live_mode, live_reference;
+static unsigned live_next, live_bin, live_span;
+/* The DSP holds each write window for four replies. Keep the distinct windows
+ * between UI passes so a short transient or a quiet overwrite isn't skipped.
+ * The interrupt fills one bank while the UI bins the other. */
+struct WaveWindow {
+    u32 first, next, peak;
+};
+enum { WAVE_WINDOWS = 8 };
+struct WaveBatch {
+    unsigned count;
+    struct WaveWindow windows[WAVE_WINDOWS];
+};
+static volatile struct WaveBatch wave_batches[2];
+static volatile unsigned wave_bank;
 static volatile u32 latest[14], received;
 static u32 status[14], seen, read_offset;
 static volatile u32 latest_read_offset;
@@ -64,7 +78,7 @@ static unsigned scan_slot = 48, scan_revision;
 static void num(char *s, unsigned n);
 static void refresh_waveform(void);
 static void refresh_launch(void);
-static void preview_waveform(void);
+static void preview_waveform(const volatile struct WaveBatch *batch);
 static const char *notice;
 static unsigned redraw = 1;
 extern dk_ui *dk_ui_core_handle(void);
@@ -203,6 +217,30 @@ int rtm_write_command(volatile uint16_t *dst)
  * holds a snapshot for four blocks (its relay-status.inc): a copy of the reply can hold rows 17 to 20 of one block and
  * rows 29 to 31 of another (finding 399), and a copy of two blocks of one snapshot is whole. */
 u32 relay_control_replies, relay_control_refused;
+static void collect_waveform(const u32 *words)
+{
+    volatile struct WaveBatch *batch = &wave_batches[wave_bank];
+    unsigned mode = words[2] & 31, owner = words[2] >> 8;
+    if ((mode != 1 && mode != 2) || owner != (words[4] & 255)) {
+        batch->count = 0;
+        return;
+    }
+    if (words[2] != latest[2] || owner != (latest[4] & 255) || words[5] != latest[5] ||
+        words[9] != latest[9])
+        batch->count = 0;
+    else if (words[12] == latest[12] && words[6] == latest[6] && words[13] == latest[13])
+        return;
+    unsigned peak = words[13] >> 8;
+    if (peak == RELAY_WAVE_EMPTY)
+        return;
+    unsigned i = batch->count;
+    if (i == WAVE_WINDOWS)
+        --i;
+    batch->windows[i].first = words[12];
+    batch->windows[i].next = words[6];
+    batch->windows[i].peak = peak;
+    batch->count = i + 1;
+}
 void relay_reply_frame(const volatile uint16_t *p)
 {
     relay_files_reply(p);
@@ -228,6 +266,7 @@ void relay_reply_frame(const volatile uint16_t *p)
     latest_read_offset = (words[2] >> 16) | ((words[4] & 0xff00) << 8);
     words[2] &= 0xffff;
     words[4] &= 0xffff00ff;
+    collect_waveform(words);
     for (unsigned i = 0; i < 14; ++i)
         latest[i] = words[i];
     ++received;
@@ -298,6 +337,9 @@ void relay_ui_pass(void)
             fit_offsets(s, status[5]);
     }
     seen = received;
+    unsigned batch = wave_bank;
+    wave_bank ^= 1;
+    wave_batches[wave_bank].count = 0;
     int ack = count && queue[head].sequence == latest[1];
     unsigned ack_track = ack ? queue[head].track : 16;
     if (ack) {
@@ -349,7 +391,7 @@ void relay_ui_pass(void)
         view_pending = 0;
     refresh_launch();
     if (focused) {
-        preview_waveform();
+        preview_waveform(&wave_batches[batch]);
         refresh_waveform();
     }
 }
@@ -464,7 +506,53 @@ static const struct RelayOverview *current_wave(void)
         return 0;
     return rtm_wave(track, status[9], status[5]);
 }
-static void preview_waveform(void)
+static unsigned wave_reference(unsigned reference, uint16_t wave)
+{
+    int down = 128 - (int)(wave & 255), up = (int)(wave >> 8) - 128;
+    int peak = down > up ? down : up;
+    return peak > (int)reference ? (unsigned)peak : reference;
+}
+static void print_window(const volatile struct WaveWindow *window, unsigned span)
+{
+    unsigned first = window->first % span, next = window->next % span;
+    unsigned reverse = (next + span - first) % span > span / 2;
+    /* The next head position is exclusive. A nonempty window returning
+     * exactly to its start has written a full lap. */
+    unsigned last = reverse ? (next + 1) % span : (next ? next - 1 : span - 1);
+    unsigned end = (span - 1) * RELAY_WAVE_BINS / live_frames;
+    unsigned bin = first * RELAY_WAVE_BINS / live_frames;
+    unsigned stop = last * RELAY_WAVE_BINS / live_frames;
+    unsigned join = span == live_span && first == live_next && bin == live_bin;
+    if (first == next) {
+        bin = 0;
+        stop = end;
+        join = 0;
+    } else if (!end && (reverse ? next > first || first == span - 1 : next < first || !first))
+        join = 0; // A very short LEN can wrap inside a single bin.
+    uint16_t wave = window->peak;
+    live_reference = wave_reference(live_reference, wave);
+    for (;;) {
+        /* Only adjacent windows within the same visit to a bin share
+         * extrema. A new pass replaces the tape, including silent writes. */
+        uint16_t peak = join ? relay_wave_join(live_peaks[bin], wave) : wave;
+        if (peak != live_peaks[bin]) {
+            live_peaks[bin] = peak;
+            if (page != SRC_SETUP)
+                redraw = 1;
+        }
+        if (bin == stop)
+            break;
+        join = 0;
+        if (reverse)
+            bin = bin ? bin - 1 : end;
+        else
+            bin = bin == end ? 0 : bin + 1;
+    }
+    live_span = first == next ? 0 : span;
+    live_bin = stop;
+    live_next = next;
+}
+static void preview_waveform(const volatile struct WaveBatch *batch)
 {
     unsigned mode = status[2] & 31, length = status[5], revision = status[9];
     if ((status[2] >> 8) != track || (mode != 1 && mode != 2) || !length) {
@@ -474,6 +562,13 @@ static void preview_waveform(void)
     }
     if (live_track != track || live_frames != length || live_revision != revision ||
         live_mode != mode) {
+        if (live_track != track || live_frames != length || live_revision + 1 != revision ||
+            mode != 2)
+            live_reference = 4;
+        const struct RelayOverview *base = mode == 2 ? current_wave() : 0;
+        live_span = 0;
+        for (unsigned i = 0; base && i < RELAY_WAVE_BINS; ++i)
+            live_reference = wave_reference(live_reference, base->peaks[i]);
         for (unsigned i = 0; i < RELAY_WAVE_BINS; ++i)
             ((volatile uint16_t *)live_peaks)[i] = RELAY_WAVE_EMPTY;
         live_track = track;
@@ -481,29 +576,9 @@ static void preview_waveform(void)
         live_revision = revision;
         live_mode = mode;
     }
-    uint16_t wave = (uint16_t)(status[13] >> 8);
-    if (wave == RELAY_WAVE_EMPTY)
-        return;
     unsigned span = loop_frames(length, current_loop_q16());
-    unsigned first = status[12] % span, last = status[6] % span;
-    if ((last + span - first) % span > span / 2) {
-        unsigned swap = first;
-        first = last;
-        last = swap;
-    }
-    first = first * RELAY_WAVE_BINS / length;
-    last = last * RELAY_WAVE_BINS / length;
-    unsigned end = (span - 1) * RELAY_WAVE_BINS / length;
-    for (unsigned bin = first;; bin = bin == end ? 0 : bin + 1) {
-        uint16_t peak = relay_wave_join(live_peaks[bin], wave);
-        if (peak != live_peaks[bin]) {
-            live_peaks[bin] = peak;
-            if (page != SRC_SETUP)
-                redraw = 1;
-        }
-        if (bin == last)
-            break;
-    }
+    for (unsigned i = 0; i < batch->count; ++i)
+        print_window(&batch->windows[i], span);
 }
 static void refresh_waveform(void)
 {
@@ -809,6 +884,12 @@ static void draw_waveform(u8 *b, const struct RelayOverview *overview, unsigned 
     // One step of a long pattern can occupy less than a single pixel.
     // Keep at least a quarter of the timeline for the active loop.
     unsigned bins = RELAY_WAVE_BINS;
+    /* Hold the recording scale through overdubs and the completed scan.
+     * Rescaling each redraw makes uniform feedback decay look constant. */
+    unsigned reference = live_track == track && live_frames == total &&
+                                 (live || (overview && live_revision + 1 == status[9]))
+                             ? live_reference
+                             : 4;
     if (span && span < total / 4) {
         unsigned visible = 4 * span;
         bins = (visible * RELAY_WAVE_BINS + total - 1) / total;
@@ -816,7 +897,6 @@ static void draw_waveform(u8 *b, const struct RelayOverview *overview, unsigned 
     }
     uint16_t columns[cols];
     /* Enlarge quiet tape by up to 32x, then scale to the strongest visible peak. */
-    unsigned reference = 4;
     for (unsigned col = 0; col < (unsigned)cols; ++col) {
         unsigned bin = col * bins / cols, end = (col + 1) * bins / cols;
         if (end == bin)
@@ -831,10 +911,7 @@ static void draw_waveform(u8 *b, const struct RelayOverview *overview, unsigned 
         if (wave == RELAY_WAVE_EMPTY)
             wave = RELAY_WAVE_SILENT;
         columns[col] = wave;
-        int down = 128 - (int)(wave & 255), up = (int)(wave >> 8) - 128;
-        int peak = down > up ? down : up;
-        if (peak > (int)reference)
-            reference = (unsigned)peak;
+        reference = wave_reference(reference, wave);
     }
     unsigned gain = (((middle - top - 1) << 8) + reference / 2) / reference;
     for (unsigned col = 0; col < (unsigned)cols; ++col) {

@@ -64,7 +64,8 @@ functions = [
     "dk_ui_core_handle", "dk_ui_toast", "fxv_box", "fxv_key_flags", "fxv_text",
     "instrument_src_now", "ip_current_machine_sound", "ip_refresh_machine_track", "ip_sa_store", "ip_src_draw_rotary",
     "rtm_sa_get_legacy", "rtm_sa_put_legacy", "sa_seq", "sa_slot",
-    "mf_src_register", "pp_record_frames", "pp_record_steps", "pp_record_timing",
+    # Same four words and slot as pp_record_timing. The image pairs the beat counter with its mute mask.
+    "mf_src_register", "pp_record_frames", "pp_record_steps", "rtm_record_timing",
 ]
 optional = []
 # the machine table of core/machines (RELAY finds its type by name) and the transport words of core/pattern-position

@@ -40,13 +40,14 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     };
     // T13's wet block isolates the tape from T01 in the master mix.
     const tape = planSymbol(plan, '_rtm_tapes') + 12 * 512;
-    const wetPeak = async () => {
-      const block = await dspBytes(session, tape + 32 * 4, 64 * 4);
+    const blockPeak = async (address: number) => {
+      const block = await dspBytes(session, address, 64 * 4);
       let peak = 0;
       for (let i = 0; i < block.length; i += 4) peak = Math.max(peak, Math.abs(block.readFloatLE(i)));
       return peak;
     };
-    return {plan,artifacts,runtime,session,rt,tap,want,fourStepMaster,tape,wetPeak};
+    const wetPeak = () => blockPeak(tape + 32 * 4);
+    return {plan,artifacts,runtime,session,rt,tap,want,fourStepMaster,tape,wetPeak,blockPeak};
   }
   test('sets RATE on WAVE, edits input gain, tone and trig mode on SETUP, and performs throws', async () => {
     const { plan, session, rt, tap, fourStepMaster, tape, wetPeak } = await selectRelay();
@@ -234,6 +235,24 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     }
     await rt.ui.wait({ state: inputOpen, done: open => !open, what: 'trig release closes the input', withinMs: 1500 });
     expect((await status())[2]! & 15, 'the writer stays open for feedback').toBe(2);
+    // Only count the two-step tape inside LEN. Exclude the centre line,
+    // boundary flags and both moving pointers from the OLED measurement.
+    const waveInk = async () => (await screenRows()).slice(28, 51)
+      .map((row, y) => y === 11 ? '' : row.slice(26, 72)).join('').split('1').length - 1;
+    await rt.ui.wait({ state: waveInk, done: pixels => pixels > 0,
+      what: 'WAVE displays the captured T01 audio', withinMs: 1500 });
+    const feedback = async () => (await dspBytes(session, tape + 5 * 4, 4)).readFloatLE();
+    for (let n = 0; n < 12; ++n) {
+      const before = await feedback();
+      if (!before) break;
+      await rt.ui.turn('ENC D', -24, { until: {
+        state: feedback, done: value => value < before, what: 'lower FDBK on WAVE', withinMs: 500,
+      } });
+    }
+    expect(await feedback()).toBe(0);
+    await rt.ui.wait({ state: waveInk, done: pixels => pixels === 0,
+      what: 'zero feedback erases the waveform while the writer stays open', withinMs: 1500 });
+    expect((await status())[2]! & 15).toBe(2);
     await rt.ui.turn('ENC C', -4, {
       until: {state: status, done: s => (s[2]! & 31) === 0, what: 'C closes WRITE during playback', withinMs: 1000},
     });
@@ -260,7 +279,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     await rt.ui.tap('PUSH E', {until: waveIs(stopped, 'E toggles the preserved arm off')});
   }, 180000);
   test('records on WAVE, follows stock transport, shortens the tape and clears it from SETUP',async()=>{
-    const {plan,artifacts,session,rt,tap,fourStepMaster,tape,wetPeak}=await selectRelay();
+    const {plan,artifacts,session,rt,tap,fourStepMaster,tape,wetPeak,blockPeak}=await selectRelay();
     const status=()=>dspWords(session,planSymbol(plan,'_relay_status'),14);
     const trackRow=planSymbol(plan,'_rtm_tracks')+12*64;
     const motor=async()=>(await dspWords(session,trackRow+3*4,1))[0]!;
@@ -515,6 +534,36 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     expect(prior).toBeGreaterThan(0.001);
     expect(after,'playback level after track selection').toBeCloseTo(prior,2);
     expect(after).toBeGreaterThan(prior*0.95);
+
+    // Monitor the stock T13 output bus. The master can include other tracks,
+    // and the tape's internal wet block can keep running while muted.
+    const { device, firmware } = session.options;
+    const bus = portAnchorAddress(device, firmware, 'dsp.fx.value.send.track_bus') + 12 * 0x100;
+    const muteAddress = await word(session, portAnchorAddress(device, firmware, 'cf.track_sequence.site.audio_mute_lit'));
+    const toggleMute = (muted: boolean) => rt.ui.tap('TRIG 13', { held: 'FUNC', until: {
+      state: async () => !!((await word(session, muteAddress)) & (1 << 12)), done: value => value === muted,
+      what: muted ? 'FUNC + TRIG 13 mutes RELAY' : 'FUNC + TRIG 13 unmutes RELAY', withinMs: 1000,
+    } });
+    const lapMs = Math.ceil(frames / 48);
+    const waitForOutput = (message: string) => pollUntil(rt.clock, () => blockPeak(bus), peak => peak > 0.001, {
+      intervalMs: 20, withinMs: lapMs + 200, message,
+    });
+    const playingPeak = await waitForOutput('T13 plays the captured note without trigs');
+    await toggleMute(true);
+    await rt.ui.wait({ state: () => blockPeak(bus), done: peak => peak < playingPeak * 0.01,
+      what: 'the output ramp and stock filter settle', withinMs: 500 });
+    const muteStart = await rt.clock.now();
+    const positions = new Set<number>();
+    let mutedPeak = 0;
+    await pollUntil(rt.clock, async () => {
+      mutedPeak = Math.max(mutedPeak, await blockPeak(bus));
+      positions.add(readFrame(await status()));
+      return (await rt.clock.now()) - muteStart;
+    }, elapsed => elapsed >= lapMs, { intervalMs: 20, withinMs: lapMs + 200, message: 'sample T13 through a muted lap' });
+    expect(mutedPeak, 'muting T13 silences the loop across the whole lap').toBeLessThan(playingPeak * 0.01);
+    expect(positions.size, 'the muted tape keeps moving').toBeGreaterThan(1);
+    await toggleMute(false);
+    await waitForOutput('unmuting T13 restores the loop without a new trig');
     await tap('PUSH E');
     expect((await status())[2]! & 15).toBe(2);
     await roundTrip();

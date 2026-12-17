@@ -182,6 +182,24 @@ static void tick(void)
     for (unsigned i = 0; i < 16; ++i)
         tape_sound_tick();
 }
+static void snapshot(uint16_t *packet, const u32 words[14])
+{
+    u32 hash = 0;
+    for (unsigned i = 1; i < 14; ++i)
+        hash = hash * 31 + words[i];
+    hash ^= hash >> 16;
+    for (unsigned i = 0; i < 14; ++i) {
+        unsigned row = i < 8 ? 17 + i / 2 : 29 + (i - 8) / 2,
+                 k = (0x60 + 0x54 * row + (i & 1) * 4) / 2;
+        u32 word = words[i];
+        if (i == 3)
+            word |= hash << 24;
+        if (i == 13)
+            word |= (hash >> 8) << 24;
+        packet[k] = word;
+        packet[k + 1] = word >> 16;
+    }
+}
 int main(void)
 {
     relay_type = sound[0xa2] = 21;
@@ -570,18 +588,7 @@ int main(void)
     // Accept an intact wire snapshot, then drop a reused row with its old tag.
     uint16_t packet[0x600] = {0}, native[0x401] = {0};
     u32 words[14] = {0x524c5932, 4, 0, 1000, 1u << 16, 512, 96, 1u << 16};
-    u32 hash = 0;
-    for (unsigned i = 1; i < 14; ++i)
-        hash = hash * 31 + words[i];
-    hash ^= hash >> 16;
-    words[3] |= hash << 24;
-    words[13] |= (hash >> 8) << 24;
-    for (unsigned i = 0; i < 14; ++i) {
-        unsigned row = i < 8 ? 17 + i / 2 : 29 + (i - 8) / 2,
-                 k = (0x60 + 0x54 * row + (i & 1) * 4) / 2;
-        packet[k] = words[i];
-        packet[k + 1] = words[i] >> 16;
-    }
+    snapshot(packet, words);
     relay_reply_frame(packet);
     assert(received == 1 && latest[5] == 512);
     packet[847] = 0; // zero the running mask inside a previously signed reply
@@ -652,26 +659,62 @@ int main(void)
     // previously measured column or coloring the unwritten middle of the tape.
     settings[track].loop_q16 = 0;
     status[2] = 1;
-    status[6] = 22;
-    status[12] = 1190;
-    status[13] = (u32)wave.peaks[0] << 8;
-    preview_waveform();
+    struct WaveBatch windows = {1, {{1190, 22, wave.peaks[0]}}};
+    preview_waveform(&windows);
     assert(live_track == track && live_peaks[0] == wave.peaks[0] &&
            live_peaks[2] == wave.peaks[0] && live_peaks[119] == wave.peaks[0] &&
            live_peaks[30] == RELAY_WAVE_EMPTY);
     status[2] = 0;
-    preview_waveform();
+    preview_waveform(&windows);
     assert(live_track == 16); // A canceled recording never becomes the fallback waveform.
-    status[12] = 590;
+    windows.windows[0].first = 590;
     settings[track].loop_q16 = 32768;
     for (unsigned mode = 1; mode <= 2; ++mode) {
         status[2] = mode;
         settings[track].throw_mode = mode == 1;
-        preview_waveform();
+        preview_waveform(&windows);
         assert(live_peaks[0] == wave.peaks[0] && live_peaks[2] == wave.peaks[0] &&
                live_peaks[59] == wave.peaks[0] && live_peaks[60] == RELAY_WAVE_EMPTY &&
                live_peaks[119] == RELAY_WAVE_EMPTY);
+        // Two windows share one bin. A later visit replaces it, including
+        // silence, without touching the border just outside the loop.
+        words[2] = mode;
+        words[5] = 1200;
+        words[12] = 22;
+        words[6] = 25;
+        words[13] = 0xa060u << 8;
+        snapshot(packet, words);
+        for (unsigned copy = 0; copy < 4; ++copy)
+            relay_reply_frame(packet);
+        words[12] = 25;
+        words[6] = 30;
+        words[13] = RELAY_WAVE_SILENT << 8;
+        snapshot(packet, words);
+        relay_reply_frame(packet);
+        assert(wave_batches[wave_bank].count == 2);
+        preview_waveform(&wave_batches[wave_bank]);
+        assert(live_peaks[2] == 0xff00 && live_peaks[3] == RELAY_WAVE_EMPTY);
+        redraw = 0;
+        struct WaveBatch decay = {2, {{590, 10, 0xc040}, {10, 30, RELAY_WAVE_SILENT}}};
+        preview_waveform(&decay);
+        assert(redraw && live_peaks[59] == 0xc040 && live_peaks[0] == 0xc040 &&
+               live_peaks[1] == RELAY_WAVE_SILENT && live_peaks[2] == RELAY_WAVE_SILENT &&
+               live_peaks[60] == RELAY_WAVE_EMPTY);
+        memset(pixels, 0, sizeof(pixels));
+        draw_waveform(pixels[0], 0, 1, 1200, 600, 120, 300);
+        assert(pixels[33][26] && !pixels[32][26]); // −6 dB stays half-height.
+        // Reverse wraps in the opposite direction, also ending exclusively.
+        struct WaveBatch reverse = {1, {{9, 589, RELAY_WAVE_SILENT}}};
+        preview_waveform(&reverse);
+        assert(live_peaks[0] == RELAY_WAVE_SILENT && live_peaks[59] == RELAY_WAVE_SILENT &&
+               live_peaks[58] == RELAY_WAVE_EMPTY);
     }
+    // A single-bin loop must not retain a lifetime maximum.
+    settings[track].loop_q16 = 512;
+    struct WaveBatch tiny = {2, {{0, 0, 0xff00}, {0, 0, 0x9060}}};
+    preview_waveform(&tiny);
+    assert(live_peaks[0] == 0x9060);
+    settings[track].loop_q16 = 32768;
 
     // WAVE opens on the timeline. The moving pointers and the user-set offsets are independent.
     settings[track].rate = -500;

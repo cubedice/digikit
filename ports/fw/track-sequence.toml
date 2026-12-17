@@ -245,8 +245,17 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_window_hash", search_len = 26, offset = 8, len = 4, sha256 = "309a4d391c212d80c02d97b681795b6c3437bf44f1ea18413597b39ab44ce555" }
 mark = "D"
-users = ["core/track-keyboard", "core/services/track-keyboard"]
+users = ["core/track-keyboard", "core/services/track-keyboard", "core/relay-track"]
 doc = "ISR operand for the stock audio mute mask."
+
+[[site]]
+name = "cf.track_sequence.site.audio_pattern_mute_lit"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_window_hash", search_len = 26, offset = 12, len = 4, sha256 = "e1a39a22366d0ce0871496ccf72d13f211d88cf835dba0c9bf97f60b06d7ea8a" }
+mark = "D"
+users = ["core/relay-track"]
+doc = "Audio ISR operand for the active 16-bit pattern or song row mute mask."
 
 [[site]]
 name = "cf.track_sequence.site.audio_solo_lit"
@@ -254,7 +263,7 @@ cpu = "cf"
 devices = ["dt2"]
 rule = { kind = "cf_window_hash", search_len = 26, offset = 18, len = 4, sha256 = "309a4d391c212d80c02d97b681795b6c3437bf44f1ea18413597b39ab44ce555" }
 mark = "D"
-users = ["core/track-keyboard", "core/services/track-keyboard"]
+users = ["core/track-keyboard", "core/services/track-keyboard", "core/relay-track"]
 doc = "ISR operand for the stock audio solo mask."
 
 [[site]]

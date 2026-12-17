@@ -8,6 +8,11 @@ On either SRC page, turn C clockwise to arm WRITE or counterclockwise to disarm 
 **STOP ends the pass and keeps your arm setting.** For playback only, turn C counterclockwise before PLAY.
 Changing modes with B on SETUP selects the new mode’s default. The arm setting stays local to the session.
 
+Mute the RELAY track to silence its loop and dry monitor. The tape keeps moving and an active pass
+keeps writing. Unmute to hear it in time. The source track still follows its own mute and routing.
+With WRITE open, turn FDBK below 100 to fade old audio on each pass. WAVE shows the new peaks as the
+write head crosses the tape. Close WRITE to keep the loop as it is.
+
 - **RESET starts disarmed.** Arm and press PLAY to record one loop at the selected LEN. The first pass ends
   automatically and the tape repeats. Leave WRITE armed and press STOP then PLAY to overdub the selected
   loop until you stop or disarm. An interrupted first take starts fresh on the next PLAY.

@@ -81,6 +81,8 @@
 #define T_LEFT 32
 #define T_RIGHT 64
 #define T_THROW 101
+// Owner output mute, current block in bit 0 and preceding block in bit 1.
+#define T_MUTE 107
 
 // Recorder status error codes.
 #define RL_RAM_FULL 1

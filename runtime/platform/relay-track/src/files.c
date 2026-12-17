@@ -128,13 +128,13 @@ static void window_packet(volatile u16 *dst)
     }
     wire_word(dst + 60, id);
 }
-extern void pp_record_timing(u32 out[4]);
+extern void rtm_record_timing(u32 out[4]);
 void relay_write_frame(uintptr_t queue, u32 at)
 {
     volatile u16 *dst = (volatile u16 *)(queue + 4 * at + 2);
     u32 timing[4];
     ++block_clock;
-    pp_record_timing(timing);
+    rtm_record_timing(timing);
     for (unsigned i = 0; i < 4; ++i) {
         wire_word(dst, timing[i]);
         dst += 4;

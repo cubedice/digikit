@@ -322,6 +322,12 @@ _rt_advance:
     R8 = 0; DM(_rt_launch_mask) = R8; DM(_rt_gate_mask) = R8;
     I4 = _rtm_tracks; I5 = _rtm_tapes;
 _rt_phase_track:
+    // Publish the owner's mute edge for every reader. Tape transport, input
+    // admission and the feedback path continue independently of audibility.
+    R0 = DM(_relay_timing); R1 = -R8; R0 = LSHIFT R0 BY R1;
+    R1 = 1; R0 = R0 AND R1;
+    R2 = DM(T_MUTE,I5); R2 = R2 AND R1; R2 = R2 + R2;
+    R0 = R0 OR R2; DM(T_MUTE,I5) = R0;
     R0 = DM(RT_ARM_PLAY,I4); R1 = DM(_rt_beat); R0 = R0 AND R1;
     IF EQ JUMP _rt_step;
     R0 = 0; DM(RT_ARM_PLAY,I4) = R0;

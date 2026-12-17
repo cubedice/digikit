@@ -37,6 +37,9 @@ place = "cf.expansion"
 devices = ["dt2"]
 # the registry codes of the MOD destinations, which the image table hands to the service (`RT_VALUE`)
 [object.externs]
+rtm_audio_mute_lit = "cf.track_sequence.site.audio_mute_lit"
+rtm_audio_solo_lit = "cf.track_sequence.site.audio_solo_lit"
+rtm_pattern_mute_lit = "cf.track_sequence.site.audio_pattern_mute_lit"
 rtm_mod_rate = "params.rtm_mod_rate.index"
 rtm_mod_spacing = "params.rtm_mod_spacing.index"
 rtm_mod_feedback = "params.rtm_mod_feedback.index"

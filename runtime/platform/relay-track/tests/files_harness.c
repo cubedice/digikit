@@ -62,7 +62,7 @@ void dkrt_io_wake(int id)
     assert(id == 1);
     awoken = 1;
 }
-void pp_record_timing(u32 out[4])
+void rtm_record_timing(u32 out[4])
 {
     memset(out, 0, 16);
 }
