@@ -83,6 +83,8 @@
 #define T_THROW 101
 // Owner output mute, current block in bit 0 and preceding block in bit 1.
 #define T_MUTE 107
+// A real RESET note requests one rewind at the motor's next block boundary.
+#define T_REWIND 108
 
 // Recorder status error codes.
 #define RL_RAM_FULL 1

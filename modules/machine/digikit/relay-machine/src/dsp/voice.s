@@ -46,17 +46,13 @@ _rv_bind_motor:
     R1 = PASS R1;
     IF NE JUMP _rv_note_done;
     R1 = DM(RT_LENGTH,I0); R1 = PASS R1; IF EQ JUMP _rv_note_done;
-    // During a punch the recorder alone advances the writer's position.
-    R1 = DM(RT_SLOT,I0); R2 = RLY_WRITER; COMP(R1,R2);
-    IF EQ JUMP _rv_note_done;
     R2 = DM(6,I1); I2 = R2; R2 = DM(T_ACTIVE,I2); R2 = PASS R2; IF EQ JUMP _rv_legacy_note;
     R2 = DM(T_THROW,I2); R2 = PASS R2; IF NE JUMP _rv_note_done;
-    R2 = DM(RT_PLAYING,I0); R2 = PASS R2; IF EQ JUMP _rv_note_done;
-_rv_tape_reset:
-    DM(T_FRAC,I2) = R0; DM(T_SLIP,I2) = R0; DM(RT_PREVIEW_END,I0) = R0;
-    R2 = DM(T_LAST_L,I2); DM(12,I2) = R2; R2 = DM(T_LAST_R,I2); DM(13,I2) = R2;
-    R2 = 16; DM(T_RESET,I2) = R2; JUMP _rv_reset;
+    // The motor moves both heads together, including during a live punch.
+    R2 = DM(RT_PLAYING,I0); DM(T_REWIND,I2) = R2; JUMP _rv_note_done;
 _rv_legacy_note:
+    R1 = DM(RT_SLOT,I0); R2 = RLY_WRITER; COMP(R1,R2);
+    IF EQ JUMP _rv_note_done;
     R1 = DM(RT_TRIG,I0);
     R1 = PASS R1;
     IF NE JUMP _rv_note_done;

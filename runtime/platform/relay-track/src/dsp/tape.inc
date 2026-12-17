@@ -15,6 +15,9 @@
 #define T_TONE_R 100
 #define T_CUE_WRITE 102
 #define T_CUE_READ 103
+// Absolute E/F starts on recorded tape, independent of the running phase.
+#define T_START_WRITE 109
+#define T_START_READ 110
 // Float32 amplitude at +6 dB.
 #define T_GAIN_MAX 0x3fff64c1
 _tape_row:
@@ -112,6 +115,7 @@ _tape_disable:
 _tape_fit_heads:
     R1 = DM(RT_POS,I4); R2 = DM(T_READ_OFFSET,I5); R2 = R2 + R1; CALL _tape_fold; R7 = R2;
     CALL _tape_length; CALL _tape_transition;
+    CALL _tape_fit_starts;
     R0 = 0; R1 = DM(RT_POS,I4); COMP(R1,R3); IF LT JUMP _tape_fit_reader;
     DM(RT_POS,I4) = R0;
     // Both heads ride one tape phase. An in-range reader keeps its interpolation.
@@ -127,6 +131,26 @@ _tape_transition:
     R1 = 0; DM(T_WRITE_COUNT,I5) = R1;
     R1 = 16; DM(T_RESET,I5) = R1;
     R1 = DM(T_LAST_L,I5); DM(12,I5) = R1; R1 = DM(T_LAST_R,I5); DM(13,I5) = R1; RTS;
+// A replacement take has no live head edits. Blank-tape cues remain separate.
+_tape_clear_starts:
+    R0 = 0; DM(T_REWIND,I5) = R0; DM(T_START_WRITE,I5) = R0; DM(T_START_READ,I5) = R0; RTS;
+_tape_fit_starts:
+    R0 = 0;
+    R1 = DM(T_START_WRITE,I5); COMP(R1,R3); IF GE R1 = PASS R0; DM(T_START_WRITE,I5) = R1;
+    R1 = DM(T_START_READ,I5); COMP(R1,R3); IF GE R1 = PASS R0; DM(T_START_READ,I5) = R1; RTS;
+// STOP, PLAY and a fired RESET note share the same discontinuity. Leave
+// the active write gate alone and begin a fresh waveform window at E.
+_tape_rewind:
+    CALL _tape_transition;
+    R0 = DM(_rt_writer); COMP(R0,R8); IF EQ CALL _rt_wave_reset;
+    R0 = 0; DM(T_REWIND,I5) = R0; DM(RT_PREVIEW_END,I4) = R0; DM(T_FRAC,I5) = R0;
+    CALL _tape_length;
+_tape_place_starts:
+    R1 = DM(T_START_WRITE,I5); DM(RT_POS,I4) = R1;
+    R2 = DM(T_START_READ,I5);
+    // With no cues, preserve the saved sound's default head spacing.
+    R0 = R1 OR R2; IF EQ DM(T_SLIP,I5) = R0; IF EQ RTS;
+    JUMP _tape_place_read;
 _tape_open:
     R0 = DM(_rt_mode); R1 = 1; COMP(R0,R1); IF NE JUMP _tape_clone;
     R0 = DM(_t_arm_grid); R1 = DM(_rt_running); R1 = PASS R1; IF EQ JUMP _tape_grid_ready;
@@ -154,14 +178,10 @@ _tape_prepare:
     R1 = DM(RT_PLAYING,I4); R0 = 1; R1 = PASS R1; IF EQ DM(RT_LAUNCH,I4) = R0;
     DM(RT_PLAYING,I4) = R0;
     R0 = DM(_rt_mode); R1 = 1; COMP(R0,R1); IF NE JUMP _rt_advance;
-    R1 = DM(T_CUE_WRITE,I5); R0 = DM(T_CUE_READ,I5); R0 = R0 OR R1; IF EQ JUMP _tape_first_position;
     // WRITE cues are stored against the full take, PLAY cues against LEN.
-    R3 = DM(RT_LENGTH,I4); CALL _tape_cue_frames; DM(RT_POS,I4) = R2;
-    CALL _tape_length; R1 = DM(T_CUE_READ,I5); CALL _tape_cue_frames;
-    // Fit a stale WRITE cue to the active region before computing head spacing.
-    R1 = DM(RT_POS,I4); COMP(R1,R3); R0 = 0; IF GE DM(RT_POS,I4) = R0;
-    CALL _tape_place_read;
-_tape_first_position:
+    R3 = DM(RT_LENGTH,I4); R1 = DM(T_CUE_WRITE,I5); CALL _tape_cue_frames; DM(T_START_WRITE,I5) = R2;
+    CALL _tape_length; R1 = DM(T_CUE_READ,I5); CALL _tape_cue_frames; DM(T_START_READ,I5) = R2;
+    CALL _tape_fit_starts; CALL _tape_place_starts;
     // Keep the elapsed blank-tape phase when a late THROW claims the writer.
     R0 = 1; R0 = LSHIFT R0 BY R8; R1 = DM(_rt_throw_tracks); R0 = R0 AND R1;
     IF EQ JUMP _rt_advance;
@@ -198,6 +218,7 @@ _tape_share:
     R0 = 0; DM(RT_PLAYING,I4) = R0; DM(RT_DIRTY,I4) = R0; DM(RT_POS,I4) = R0;
     DM(RT_UNDOABLE,I4) = R0; DM(RT_UNDONE,I4) = R0; DM(RT_AUDITION,I4) = R0;
     DM(RT_PREVIEW_END,I4) = R0; DM(RT_ARM_PLAY,I4) = R0; DM(RT_LANES,I4) = R0; DM(T_FRAC,I5) = R0; DM(T_SLIP,I5) = R0;
+    CALL _tape_clear_starts;
     R1 = RLY_TRACK_MAIN; R1 = R8 + R1; DM(RT_SLOT,I4) = R1;
     R0 = DM(_t_share_length); DM(RT_LENGTH,I4) = R0;
     R0 = DM(RT_REVISION,I4); R0 = R0 + 1; DM(RT_REVISION,I4) = R0; JUMP _rt_schedule;
@@ -242,13 +263,17 @@ _tape_seek_live:
     R1 = DM(RT_PREVIEW_END,I4); R1 = PASS R1; IF NE JUMP _rt_schedule;
     R1 = RT_HOME_READ; COMP(R6,R1); IF EQ JUMP _tape_home;
     R4 = DM(6,I0); R1 = ABS R4; COMP(R1,R3); IF GT JUMP _rt_schedule;
-    R1 = RT_SEEK_WRITE; COMP(R6,R1); IF NE JUMP _tape_move_read;
+    R1 = RT_SEEK_WRITE; COMP(R6,R1); IF NE JUMP _tape_seek_read;
+    R2 = DM(T_START_WRITE,I5); R2 = R2 + R4; CALL _tape_fold; DM(T_START_WRITE,I5) = R2;
     R2 = DM(RT_POS,I4); R2 = R2 + R4; CALL _tape_fold; DM(RT_POS,I4) = R2;
     R0 = DM(_rt_writer); COMP(R0,R8); IF EQ CALL _rt_wave_reset;
-    R4 = -R4;
+    R4 = -R4; JUMP _tape_move_read;
+_tape_seek_read:
+    R2 = DM(T_START_READ,I5); R2 = R2 + R4; CALL _tape_fold; DM(T_START_READ,I5) = R2;
 _tape_move_read:
     R2 = DM(T_SLIP,I5); R2 = R2 + R4; CALL _tape_fold; JUMP _tape_store_slip;
 _tape_home:
+    R0 = 0; DM(T_START_READ,I5) = R0;
     CALL _tape_base_offset; R1 = DM(RT_POS,I4); R2 = R2 + R1; CALL _tape_fold;
     R2 = -R2; CALL _tape_fold;
 _tape_store_slip:
@@ -375,6 +400,7 @@ _tape_stopped:
     R0 = 0; DM(RT_PLAYING,I4) = R0;
     R0 = 1; DM(T_STOPPED,I5) = R0;
 _tape_motor_ready:
+    R0 = DM(T_REWIND,I5); R0 = PASS R0; IF NE CALL _tape_rewind;
     CALL _tape_modulate;
     R0 = DM(T_EFF_RATE,I5); DM(_t_rate) = R0;
     R0 = DM(RT_LENGTH,I4);

@@ -488,8 +488,10 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     const homed = await status();
     expect(homed[6], 'HOME leaves the paused writer in place').toBe(beforeHome[6]);
     expect(homed[7]! & 1, 'HOME keeps the tape paused').toBe(0);
+    expect(readerOffset(homed), 'the two cues are distinct').toBeGreaterThan(0);
     await session.client.call('pcm.tap',{action:'start'});
     await transport('PLAY','stock PLAY opens the homed tape without a RELAY trig');
+    expect(readerOffset(await status()), 'PLAY starts from E and F').toBe(readerOffset(homed));
     await rt.ui.wait({ms:Math.ceil(recorded[5]!/48)+100,why:'listen to a complete tape lap'});
     expect((await status())[2]! & 31,'C off keeps the RESET take in playback').toBe(0);
     const audio=await session.client.call<{peak:number;non_finite:number}>('pcm.tap',{action:'report'});
@@ -570,10 +572,19 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     await waitForOutput('unmuting T13 restores the loop without a new trig');
     await tap('PUSH E');
     expect((await status())[2]! & 15).toBe(2);
+    // The earlier live F press moved the reader to frame zero mid-lap, so
+    // the running separation differs from the one at the saved start.
+    expect(readerOffset(await status())).not.toBe(readerOffset(homed));
+    await rt.ui.tap('TRIG 13', {until: {
+      state: status, done: s => readerOffset(s) === readerOffset(homed) && (s[2]! & 31) === 2,
+      what: 'RESET restores the two cues during the T13 overdub', withinMs: 500,
+    }});
     await roundTrip();
     expect((await status())[2]! & 15,'punch survives track selection').toBe(2);
     await changeTrack(1);
     await transport('STOP','stock STOP parks the tape while another track is selected');
+    expect((await status())[6], 'offscreen STOP parks WRITE at E').toBe(homed[6]);
+    expect(readFrame(await status()), 'offscreen STOP parks PLAY at F').toBe(0);
     expect((await status())[2]! & 31,'STOP releases the active RESET writer').toBe(0);
     await transport('PLAY','stock PLAY starts the populated track without selecting or trigging it');
     await rt.ui.wait({state:status,done:s=>(s[2]!&31)===2 && ((s[2]!>>>8)&255)===12,

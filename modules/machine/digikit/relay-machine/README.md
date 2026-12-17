@@ -23,7 +23,9 @@ write head crosses the tape. Close WRITE to keep the loop as it is.
 
 Turn G on WAVE to set LEN. Both modes wrap the heads and their cues within LEN from the first pass.
 The tape keeps room for the full pattern. Increase LEN to hear more of it. Unwritten steps are silent.
-Turn E or F to move the corresponding head. Press F to return the reader to the start.
+Turn E to move WRITE and set its start. Turn F to do the same for PLAY. Press F to set PLAY to zero.
+STOP parks both heads at their own starts. PLAY begins there, and a RESET trig returns them there
+even during an overdub. THROW trigs admit input while the heads keep moving.
 On blank tape, PLAY previews both heads from their cues at the selected rate. STOP returns the preview to the cues.
 Shortening a recorded loop sends each head outside the new length to the start. A head inside the new loop continues
 from its current position.

@@ -228,7 +228,9 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     b = await controls(65536, 65536, 0);
     expect(b.audio[16]).toBeCloseTo(0.5, 5);
     expect(b.audio[48]).toBeCloseTo(-0.25, 5);
-    // Reset from a real track note before the next punch.
+    // Return both cues to zero for the aligned endpoint tests below.
+    await block(17, 0, 0, -32, 512);
+    await block(18, 0, 0, 0, 512);
     await reset();
     // At zero distance the wet monitor hears the frame just written.
     input();
@@ -630,6 +632,48 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     expect(await sample(64)).toBe(0x4000e000);
     b = await block();
     expect((b.status[6]! + slip(b.status)) % 256, 'the PLAY cue survives the shorter playback wrap').toBe(160);
+
+    // E and F are independent starts, even when a previous pass stopped
+    // partway through the loop. The status reports the next frame to render.
+    const heads = (s: number[], span = 256) => [s[6], (s[6]! + slip(s)) % span];
+    rig.poke(clock + 5, 0);
+    expect(heads((await block()).status), 'STOP shows the two cues').toEqual([64, 128]);
+    patternStart(8);
+    expect(heads((await block()).status), 'PLAY restores both cues').toEqual([96, 160]);
+    await reset(); // Acknowledge the synthetic launch without rewinding again.
+    expect(heads((await block()).status)).toEqual([128, 192]);
+    await reset();
+    expect(heads((await block()).status), 'RESET uses the same cues as PLAY').toEqual([96, 160]);
+    await block(17, 0, 0, 32, 256);
+    await block(16, 0, 0, -80, 256);
+    await reset();
+    b = await block();
+    expect(heads(b.status), 'live E/F edits update both starts').toEqual([128, 80]);
+    expect(b.audio[16], 'the F cue reads the recorded impulse after the reset fade').toBe(0.5);
+    expect(b.audio[48]).toBe(-0.25);
+    rig.poke(clock + 5, 0);
+    expect(heads((await block()).status)).toEqual([96, 48]);
+    await block(18, 0, 0, 0, 256);
+    patternStart(8);
+    expect(heads((await block()).status), 'F press homes only the reader').toEqual([128, 32]);
+    await reset();
+    await block(15);
+    await reset();
+    input(true);
+    b = await block();
+    expect(heads(b.status), 'RESET moves a running overdub').toEqual([128, 32]);
+    expect(b.status[2]! & 31, 'RESET keeps WRITE open').toBe(2);
+    expect(b.status[12], 'the new waveform window starts at E').toBe(96);
+    input();
+    expect(heads((await block()).status), 'a held note only resets once').toEqual([160, 64]);
+    await block(15);
+    expect(await sample(96), 'the retrigger writes at E').toBe(0x4000e000);
+    rig.poke(clock + 5, 0);
+    await block();
+    await block(16, 0, 0, 32, 256);
+    await block(11, plain, -32768, 65536, 8192 << 16);
+    patternStart(8);
+    expect(heads((await block()).status, 64), 'LEN trims only E before reverse PLAY').toEqual([48, 16]);
 
     // A panel arm survives STOP. A THROW waits for a note without tying up
     // the recorder, then starts at the moving head rather than frame zero.
