@@ -2,6 +2,9 @@
 #include "dk_relay_track.inc"
 #define RT_WAVE_EMPTY 0x00ff
 #define RT_STRIDE_SHIFT 6
+#define T_ARM_GRID 104
+#define T_BLANK_POS 105
+#define T_BLANK_FRAC 106
 .SECTION/PM seg_pmco;
 .EXTERN _relay_pool;
 .EXTERN _relay_external;
@@ -166,6 +169,35 @@ _rt_panel_stop:
     JUMP _rt_schedule;
 _rt_view: R0 = R8 + 1; DM(_rt_display) = R0;
 _rt_schedule:
+    // The panel's persistent arms are separate from the pool's one live writer.
+    // RESET takes priority on PLAY. THROW does not reserve RAM until a note.
+    R0 = DM(_rt_mode); R0 = PASS R0; IF NE JUMP _rt_check_arm;
+    R0 = DM(_rt_restart); R0 = PASS R0; IF NE JUMP _rt_restart_reset;
+    R0 = DM(_rt_throw_tracks); R1 = DM(_rtm_note_gate); R0 = R0 AND R1;
+    IF EQ JUMP _rt_advance;
+    R1 = DM(_rt_running); R1 = PASS R1; IF EQ JUMP _rt_advance;
+    R1 = DM(_rt_tried); R1 = NOT R1; R0 = R0 AND R1; IF EQ JUMP _rt_advance;
+    R8 = 0;
+_rt_choose_throw:
+    R1 = 1; R1 = R0 AND R1; IF NE JUMP _rt_auto_record;
+    R8 = R8 + 1; R0 = LSHIFT R0 BY -1; JUMP _rt_choose_throw;
+_rt_restart_reset:
+    R8 = R0 - 1; R0 = 0; DM(_rt_restart) = R0;
+_rt_auto_record:
+    CALL _rt_row; CALL _tape_row;
+    // A machine swap can reach the audio frame before the service notices it.
+    R4 = DM(T_MOD_TYPE,I5); R4 = PASS R4; IF EQ JUMP _rt_auto_source;
+    CALL _tape_machine_type; COMP(R0,R4); IF NE JUMP _rt_advance;
+_rt_auto_source:
+    R0 = DM(_rt_load); R0 = PASS R0; IF GE JUMP _rt_busy;
+    R7 = 1; R0 = DM(RT_LENGTH,I4); R0 = PASS R0; IF NE R7 = R7 + 1;
+    R1 = DM(RT_SOURCE,I4); R2 = 3; R2 = R2 + R8; COMP(R1,R2); IF EQ JUMP _rt_invalid;
+    DM(_rt_source) = R1; DM(_rt_writer) = R8;
+    R1 = 0; DM(_rt_len) = R1;
+    R1 = DM(T_ARM_GRID,I5); DM(_t_arm_grid) = R1;
+    I0 = _relay_timing; R6 = DM(1,I0);
+    JUMP _rt_arm_target;
+_rt_check_arm:
     R0 = DM(_rt_armed); R0 = PASS R0;
     IF EQ JUMP _rt_record_block;
     R8 = DM(_rt_writer); CALL _rt_row;
@@ -283,6 +315,9 @@ _rt_complete:
     JUMP _rt_advance;
 _rt_complete_once: CALL _rt_commit;
 _rt_advance:
+    // A held gate must not retry a failed reservation or steal the recorder
+    // when a different track finishes its take.
+    R0 = DM(_rtm_note_gate); R1 = DM(_rt_throw_tracks); R0 = R0 AND R1; DM(_rt_tried) = R0;
     R0 = 0; DM(_t_throw_input) = R0; DM(_rt_dirty_mask) = R0; DM(_rt_tape_mask) = R0;
     R8 = 0; DM(_rt_launch_mask) = R8; DM(_rt_gate_mask) = R8;
     I4 = _rtm_tracks; I5 = _rtm_tapes;
@@ -365,6 +400,8 @@ _rt_arm:
     DM(_rt_source) = R1; DM(_rt_writer) = R8;
     R1 = DM(5,I0); DM(_rt_len) = R1;
     R1 = DM(7,I0); DM(_t_arm_grid) = R1;
+    R6 = DM(6,I0);
+_rt_arm_target:
     R1 = RLY_TRACK_MAIN; R2 = R8 + R1; DM(_rt_target) = R2;
     R1 = 1; COMP(R7,R1); IF EQ JUMP _rt_first_arm;
     R1 = DM(RT_LENGTH,I4); R1 = PASS R1; IF EQ JUMP _rt_empty;
@@ -381,7 +418,7 @@ _rt_lane:
 _rt_loop_arm:
     R8 = DM(RT_LENGTH,I4); JUMP _rt_reserve;
 _rt_first_arm:
-    R8 = DM(6,I0);
+    R8 = R6;
     R1 = DM(_rt_len); R2 = 5; COMP(R1,R2); IF NE JUMP _rt_check_goal;
     R8 = 0; JUMP _rt_reserve;
 _rt_check_goal:
@@ -501,6 +538,7 @@ _rt_release_track:
     DM(RT_UNDONE,I4) = R0; DM(RT_UNDOABLE,I4) = R0; DM(RT_AUDITION,I4) = R0;
     DM(RT_PREVIEW_END,I4) = R0; DM(RT_ARM_PLAY,I4) = R0;
     CALL _tape_row; DM(T_GRID,I5) = R0; DM(T_FRAC,I5) = R0; DM(T_SLIP,I5) = R0;
+    DM(T_BLANK_POS,I5) = R0; DM(T_BLANK_FRAC,I5) = R0;
     R1 = RLY_TRACK_MAIN; R1 = R1 + R8; DM(RT_SLOT,I4) = R1; RTS;
 _rt_commit:
     R0 = DM(_rt_written); R0 = PASS R0; IF EQ JUMP _rt_abort;
@@ -544,9 +582,12 @@ _rt_idle:
     R0 = RLY_TRACK_MAIN; R0 = R0 + R8; DM(RT_SLOT,I4) = R0;
     R0 = 0; DM(_rt_repeat) = R0; DM(RT_TRIG,I4) = R0; DM(_rt_mode) = R0; DM(_rt_armed) = R0; DM(_rt_finish) = R0; RTS;
 _rt_start_tracks:
+    R0 = DM(_rt_mode); R1 = DM(_rt_reset_track); R0 = PASS R0; IF NE R1 = R1 XOR R1;
+    DM(_rt_restart) = R1;
     R8 = 0;
 _rt_start_one:
     CALL _rt_row; CALL _tape_row;
+    R0 = 0; DM(T_BLANK_POS,I5) = R0; DM(T_BLANK_FRAC,I5) = R0;
     R0 = DM(T_ACTIVE,I5); R0 = PASS R0; IF EQ JUMP _rt_start_next;
     R0 = DM(RT_LENGTH,I4); R0 = PASS R0; IF NE CALL _rt_start_motor;
 _rt_start_next:
@@ -559,7 +600,7 @@ _rt_start_motor:
     DM(RT_PREVIEW_END,I4) = R0;
     R0 = 1; DM(RT_PLAYING,I4) = R0; DM(RT_LAUNCH,I4) = R0; RTS;
 _rt_stop:
-    R0 = 0; DM(_rtm_note_gate) = R0;
+    R0 = 0; DM(_rtm_note_gate) = R0; DM(_rt_restart) = R0;
     R0 = DM(_rt_mode); R0 = PASS R0; IF EQ JUMP _rt_stop_tracks;
     R1 = DM(_rt_armed); R1 = PASS R1; IF NE JUMP _rt_stop_abort;
     R8 = DM(_rt_writer); CALL _tape_row; R1 = DM(T_ACTIVE,I5); R1 = PASS R1;
@@ -607,7 +648,10 @@ _rt_report_row: CALL _rt_row;
     R2 = DM(T_READ_OFFSET,I5); R1 = LSHIFT R2 BY 16; R0 = R0 OR R1; DM(2,I3) = R0;
     R1 = DM(_rt_gate_mask); R1 = LSHIFT R1 BY 16; R1 = R1 OR R8; R2 = LSHIFT R2 BY -16; R2 = LSHIFT R2 BY 8; R1 = R1 OR R2; DM(4,I3) = R1;
     R0 = DM(RT_LENGTH,I4); DM(5,I3) = R0;
-    R0 = DM(RT_POS,I4); DM(6,I3) = R0;
+    R1 = DM(RT_POS,I4); R0 = PASS R0; IF NE JUMP _rt_report_pos;
+    R0 = DM(T_THROW,I5); R0 = PASS R0; IF EQ JUMP _rt_report_pos;
+    R1 = DM(T_BLANK_POS,I5);
+_rt_report_pos: DM(6,I3) = R1;
     R0 = DM(RT_PLAYING,I4); R1 = DM(_rt_running); R0 = R0 OR R1;
     R1 = DM(_rt_launch_mask); R1 = LSHIFT R1 BY 16;
     R0 = R0 OR R1; DM(7,I3) = R0;
@@ -659,6 +703,11 @@ _rt_hash_word: R0 = R1 + R2;
 .VAR _rt_gate_mask;
 .VAR _rt_launch_mask;
 .VAR _rt_writer;
+.VAR _rt_reset_track; // one-based, zero when RESET is disarmed
+.VAR _rt_restart;     // one-shot request on arm or transport start
+.VAR _rt_throw_tracks;
+.GLOBAL _rt_tried;
+.VAR _rt_tried;
 .VAR _rt_target;
 .VAR _rt_len;
 .VAR _rt_goal;

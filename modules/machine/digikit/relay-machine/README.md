@@ -1,18 +1,24 @@
 # Relay
 
-Relay is a stereo live looper for Digitakt II OS 1.17. It records a pattern-length take from MAIN, EXT, or one
+Relay is a stereo live looper for Digitakt II OS 1.17. It records up to one pattern from MAIN, EXT, or one
 track. The first SRC page is the WAVE timeline. Its top pointer marks the write head and its bottom pointer
 marks the play head, even while stopped. Turn a knob to see its value or hold SRC to see them together.
-The transport’s PLAY key starts recorded tapes and STOP stops them. C shows the transport or recorder state on both SRC pages.
-On either SRC page, turn C clockwise to arm WRITE or counterclockwise to cancel or close it. Pressing E still toggles WRITE.
-Press F to return the playback head to the start. Turn E or F to move the corresponding head.
-With the transport stopped, WRITE waits for PLAY. On blank tape, PLAY previews both heads from their cues
-at the selected rate. No audio is recorded until WRITE opens. STOP returns the preview to the cues.
-Turn G on WAVE to choose the loop length. In RESET, the first take records a complete pattern.
-Turn E to cue the writer anywhere in the pattern and F to cue the reader within LEN.
-In THROW, both heads loop within LEN from the start. Press E during playback to arm immediately.
-A note trig on the RELAY track lets the selected input through for the note's duration.
-Press E again or STOP to keep the recording.
+
+On either SRC page, turn C clockwise to arm WRITE or counterclockwise to disarm it. Press E to toggle.
+**STOP ends the pass and keeps your arm setting.** For playback only, turn C counterclockwise before PLAY.
+Changing modes with B on SETUP selects the new mode’s default. The arm setting stays local to the session.
+
+- **RESET starts disarmed.** Arm and press PLAY to record one loop at the selected LEN. The first pass ends
+  automatically and the tape repeats. Leave WRITE armed and press STOP then PLAY to overdub the selected
+  loop until you stop or disarm. An interrupted first take starts fresh on the next PLAY.
+- **THROW starts armed.** Press PLAY. The first note trig on the RELAY track claims the shared recorder.
+  Each note lets the selected input through for its duration.
+  After STOP then PLAY, the armed track waits for another note. Only one track can record at a time.
+
+Turn G on WAVE to set LEN. Both modes wrap the heads and their cues within LEN from the first pass.
+The tape keeps room for the full pattern. Increase LEN to hear more of it. Unwritten steps are silent.
+Turn E or F to move the corresponding head. Press F to return the reader to the start.
+On blank tape, PLAY previews both heads from their cues at the selected rate. STOP returns the preview to the cues.
 Shortening a recorded loop sends each head outside the new length to the start. A head inside the new loop continues
 from its current position.
 

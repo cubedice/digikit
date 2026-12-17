@@ -303,9 +303,12 @@ int main(void)
     turn(4, 2);
     assert(settings[0].tone == 34 && settings[0].feedback == 33);
     unsigned gain_arg = RT_GAIN_DB_STEPS << RT_GAIN_DB_SHIFT;
-    assert(queue[0].arg == (12288u | 66u << 17 | 1u << RT_THROW_SHIFT | gain_arg));
+    const unsigned arm = 1u << RT_ARM_SHIFT;
+    assert(settings[0].armed);
+    assert(queue[0].arg == (12288u | 66u << 17 | 1u << RT_THROW_SHIFT | gain_arg | arm));
     turn(2, -2);
-    assert(!settings[0].throw_mode && queue[1].arg == (12288u | 66u << 17 | gain_arg));
+    assert(!settings[0].throw_mode && !settings[0].armed &&
+           queue[1].arg == (12288u | 66u << 17 | gain_arg));
     status[2] = 17; /* The selected trigger role cannot change mid-arm. */
     turn(2, 2);
     assert(!settings[0].throw_mode);
@@ -354,22 +357,30 @@ int main(void)
     turn(3, 4);
     page = SRC_WAVE;
     turn(3, 2);
-    assert(count == 1 && queue[0].operation == RT_RECORD && queue[0].arg == 96000 &&
-           queue[0].end == 16);
+    assert(count == 1 && queue[0].operation == RT_SETTINGS && (queue[0].arg & arm) &&
+           (queue[0].end & 65535) == (RT_ARM_GRID | 16));
     turn(3, -2);
     page = SRC_SETUP;
     turn(3, -6);
-    assert(count == 2 && queue[1].operation == RT_FINISH);
+    assert(count == 2 && queue[1].operation == RT_SETTINGS && !(queue[1].arg & arm));
     page = SRC_WAVE;
     press(45);
     turn(3, 2);
-    assert(count == 3 && queue[2].operation == RT_WRITE);
+    assert(count == 2 && (queue[1].arg & arm) && settings[0].armed);
     head = count = 0;
     status[2] = 17;
     turn(3, 2);
     turn(3, -2);
-    assert(count == 1 && queue[0].operation == RT_FINISH);
+    assert(count == 1 && !(queue[0].arg & arm) && !settings[0].armed);
     status[2] = 0;
+    page = SRC_SETUP;
+    turn(2, 2);
+    assert(settings[0].armed && settings[0].throw_mode);
+    press(45);
+    turn(4, 2);
+    assert(!settings[0].armed && !(queue[1].arg & arm));
+    turn(2, -2);
+    page = SRC_WAVE;
     // Fast turns land on a musical ratio before continuing on the next turn.
     head = count = 0;
     settings[0].rate = 490;
@@ -434,17 +445,16 @@ int main(void)
     turn(6, 2);
     assert(count == 2 && queue[1].operation == RT_SEEK_READ && queue[1].end == 256 &&
            queue[1].arg == 32);
-    // An edit during the first pass selects the eventual playback region.
-    // The recording and its head controls still use the whole take.
+    // Even the first RESET pass seeks within the selected LEN.
     head = count = redraw = 0;
     status[2] = 1;
     settings[0].loop_q16 = 0;
     turn(7, -16);
     assert(settings[0].loop_q16 == 32768 && redraw);
     assert(count == 1 && queue[0].operation == RT_SETTINGS && queue[0].end == (32768u << 16));
-    assert(current_loop_q16() == 0);
+    assert(current_loop_q16() == 32768);
     turn(6, 2);
-    assert(count == 2 && queue[1].operation == RT_SEEK_READ && queue[1].end == 512);
+    assert(count == 2 && queue[1].operation == RT_SEEK_READ && queue[1].end == 256);
     // The same first write in THROW already uses LEN for seek and HOME.
     head = count = 0;
     settings[0].throw_mode = 1;
@@ -468,18 +478,18 @@ int main(void)
     turn(5, -2);
     turn(6, 8);
     assert(count == 3 && queue[1].operation == RT_SEEK_WRITE && !queue[1].end &&
-           queue[1].arg == 57344);
+           queue[1].arg == 24576);
     assert(queue[2].operation == RT_SEEK_READ && !queue[2].end && queue[2].arg == 32768);
     uint8_t blank[64][128] = {0};
     draw(0, blank[0], 255);
-    assert(has_text(33, 58, "1.7") && has_text(59, 58, "0.5") && has_text(85, 58, "8"));
-    assert(blank[24][109] && blank[55][49] && !strcmp(header_text, "T01 EMPTY"));
+    assert(has_text(33, 58, "0.7") && has_text(59, 58, "0.5") && has_text(85, 58, "8"));
+    assert(blank[24][61] && blank[55][49] && !strcmp(header_text, "T01 EMPTY"));
     page = SRC_SETUP;
     turn(7, -2);
     assert(settings[0].loop_q16 == 32768); // G is a push action on this page.
     text_count = 0;
     draw(0, blank[0], 255);
-    assert(rotary_value[4] == 111 && rotary_value[5] == 63);
+    assert(rotary_value[4] == 95 && rotary_value[5] == 63);
     status[4] = track;
     status[5] = 96000;
     status[2] = 1;
@@ -487,7 +497,7 @@ int main(void)
         status[6] = position;
         text_count = 0;
         draw(0, blank[0], 255);
-        assert(has_text(33, 58, "1.7") && has_text(59, 58, "0.5"));
+        assert(has_text(33, 58, "0.7") && has_text(59, 58, "0.5"));
     }
     status[5] = status[2] = 0;
     press(46);
@@ -500,7 +510,8 @@ int main(void)
     status[5] = status[11] = 0;
     settings[0].loop_q16 = 0;
     turn(7, -16);
-    assert(settings[0].loop_q16 == 32768 && count == 1 && current_loop_q16() == 0);
+    assert(settings[0].loop_q16 == 32768 && count == 1 && current_loop_q16() == 32768);
+    settings[0].cue[0] = 57344;
     // Switching to THROW fits an old WRITE cue outside LEN to zero. Turning
     // back one step selects the last playable step, stored against the pattern.
     settings[0].throw_mode = 1;
@@ -527,6 +538,7 @@ int main(void)
     int old_rate = settings[0].rate;
     settings[0].rate = RATE_ONE;
     settings[0].cue[1] = 32768;
+    status[6] = 19600; // THROW phase from the DSP, including 50 elapsed blocks.
     for (unsigned armed = 0; armed <= 1; ++armed) {
         status[2] = armed ? 17 : 0;
         text_count = 0;
@@ -598,7 +610,7 @@ int main(void)
     page = SRC_WAVE;
     /* The waveform page: the stock waveform's place (columns from x 26 between the end markers at 25 and 121, rows 26 to
      * 54, the centre line on row 39), its first column at full scale, 12 rows up and down. */
-    draw_waveform(pixels[0], &wave, 0, 0, 0, 0, 0, 0);
+    draw_waveform(pixels[0], &wave, 0, 0, 0, 0, 0);
     for (unsigned y = 26; y <= 54; ++y) {
         assert(pixels[y][26] == (y >= 27 && y <= 51));
         assert(pixels[y][27] == (y == 39));
@@ -608,7 +620,7 @@ int main(void)
     memset(pixels, 0, sizeof(pixels));
     wave.peaks[0] = 0x837d;
     wave.peaks[1] = 0x827e;
-    draw_waveform(pixels[0], &wave, 0, 0, 0, 0, 0, 0);
+    draw_waveform(pixels[0], &wave, 0, 0, 0, 0, 0);
     for (unsigned y = 26; y <= 54; ++y) {
         assert(pixels[y][26] ==
                ((y >= 30 && y <= 48) || y == 27)); /* and the start marker's flag */
@@ -616,28 +628,29 @@ int main(void)
     }
     memset(pixels, 0, sizeof(pixels));
     status[5] = 1200;
-    draw_waveform(pixels[0], &wave, 0, 1200, 600, 120, 300, 1);
+    draw_waveform(pixels[0], &wave, 0, 1200, 600, 120, 300);
     assert(pixels[24][33] && pixels[24][37] && !pixels[26][34] && pixels[26][35]);  // writer
     assert(pixels[55][47] && pixels[55][51] && !pixels[53][48] && pixels[53][49]);  // reader
     assert(pixels[26][73] && !pixels[27][73] && pixels[28][73] && !pixels[28][74]); // trim boundary
     memset(pixels, 0, sizeof(pixels));
     wave.peaks[0] = 0xff00;
-    draw_waveform(pixels[0], &wave, 0, 1200, 1200, 0, 0, 1);
+    draw_waveform(pixels[0], &wave, 0, 1200, 1200, 0, 0);
     assert(pixels[24][26] && pixels[26][26] && pixels[53][26] && pixels[55][26]);
     assert(!pixels[26][25] && !pixels[53][25]); // both tips readable over a full-scale start
 
     // One step in 128 must have visible travel, with peaks and LEN on
-    // the same scale. The first RESET pass still shows the entire take.
+    // the same scale from the first pass.
     memset(pixels, 0, sizeof(pixels));
-    draw_waveform(pixels[0], &wave, 0, 12800, 100, 50, 85, 1);
+    draw_waveform(pixels[0], &wave, 0, 12800, 100, 50, 85);
     assert(pixels[24][37] && pixels[55][46] && pixels[26][49]);
     assert(pixels[34][35] && !pixels[34][55]);
     memset(pixels, 0, sizeof(pixels));
-    draw_waveform(pixels[0], &wave, 0, 12800, 100, 6400, 3200, 0);
+    draw_waveform(pixels[0], &wave, 0, 12800, 12800, 6400, 3200);
     assert(pixels[24][73] && pixels[55][49]);
 
     // Capture one telemetry window across the loop boundary without losing its
     // previously measured column or coloring the unwritten middle of the tape.
+    settings[track].loop_q16 = 0;
     status[2] = 1;
     status[6] = 22;
     status[12] = 1190;

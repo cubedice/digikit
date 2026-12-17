@@ -37,6 +37,7 @@ struct Settings {
     int rate;
     unsigned gain, feedback, mix, spacing; // 65536 is one complete lap.
     unsigned loop_q16, tone, throw_mode, gain_db_code;
+    unsigned armed; // Session control. Sound recall starts with the mode's default.
     // Manual offsets in frames. UINT32_MAX keeps the blank-tape cue until length is known.
     unsigned write_offset, play_offset;
     uint16_t cue[2]; // WRITE as a fraction of the full pattern, PLAY as a fraction of LEN.
@@ -80,6 +81,7 @@ static int send_to(unsigned track, unsigned op, unsigned arg, unsigned end)
     if (track >= 16)
         return 0;
     struct Settings *s = &settings[track];
+    unsigned fallback = op == RT_SETTINGS && s->armed && !end ? RT_ARM_GRID | pp_record_steps() : 0;
     u32 sr = dkrt_irq_mask();
     if (!++sequence)
         ++sequence;
@@ -90,8 +92,8 @@ static int send_to(unsigned track, unsigned op, unsigned arg, unsigned end)
             command.source |= relay_type << 26;
         command.length = (u32)(s->rate * 65536 / RATE_ONE);
         command.arg = s->spacing | (100 - s->tone) << 17 | s->throw_mode << RT_THROW_SHIFT |
-                      s->gain_db_code << RT_GAIN_DB_SHIFT;
-        command.end = (end & 65535) | s->loop_q16 << 16;
+                      s->gain_db_code << RT_GAIN_DB_SHIFT | s->armed << RT_ARM_SHIFT;
+        command.end = (end & 65535) | fallback | s->loop_q16 << 16;
     }
     // Combine adjacent detents without changing the command already in flight.
     if (count > 1 && (op == RT_SEEK_READ || op == RT_SEEK_WRITE)) {
@@ -106,7 +108,8 @@ static int send_to(unsigned track, unsigned op, unsigned arg, unsigned end)
     }
     if (count > 1 && op == RT_SETTINGS && !end) {
         struct Command *tail = &queue[(head + count - 1) & 7];
-        if (tail->operation == op && tail->track == track && !(tail->end & 65535)) {
+        if (tail->operation == op && tail->track == track &&
+            (!(tail->end & 65535) || (tail->end & RT_ARM_GRID))) {
             *tail = command;
             dkrt_irq_restore(sr);
             return 1;
@@ -173,14 +176,9 @@ static unsigned loop_steps(unsigned steps, unsigned loop_q16)
     unsigned shown = (steps * loop_q16 + 32768) >> 16;
     return shown ? shown : 1;
 }
-/* A blank THROW already runs as a loop. Only RESET fills a whole pattern first. */
-static int first_reset_pass(void)
-{
-    return (status[2] & 15) == 1 && (status[2] >> 8) == track && !settings[track].throw_mode;
-}
 static unsigned current_loop_q16(void)
 {
-    return first_reset_pass() ? 0 : settings[track].loop_q16;
+    return settings[track].loop_q16;
 }
 static int writing_here(void)
 {
@@ -296,7 +294,7 @@ void relay_ui_pass(void)
         struct Settings *s = settings + track;
         if (!status[5])
             s->write_offset = s->play_offset = UINT32_MAX;
-        else if (!first_reset_pass())
+        else
             fit_offsets(s, status[5]);
     }
     seen = received;
@@ -581,28 +579,25 @@ static void set_cue(unsigned enc, unsigned fraction)
         s->play_offset = UINT32_MAX;
     redraw = 1;
 }
-// C sets a direction, E toggles. Include still-unacknowledged commands so
-// one fast turn cannot queue multiple starts or cancel a pending punch.
-static void set_write(int wanted)
+// C sets a direction, E toggles. The latch survives a closed writer and STOP.
+static void set_write(unsigned wanted)
 {
-    int open = writing_here();
-    for (unsigned i = 0; i < count; ++i) {
-        const struct Command *c = &queue[(head + i) & 7];
-        if (c->operation == RT_TRANSPORT_STOP)
-            open = 0;
-        if (c->track != track)
-            continue;
-        if (c->operation == RT_WRITE)
-            open = !open;
-        if (c->operation == RT_RECORD || c->operation == RT_FINISH)
-            open = c->operation == RT_RECORD;
+    struct Settings *s = settings + track;
+    if (s->armed == wanted)
+        return;
+    if (wanted && !s->throw_mode) {
+        // Only one RESET can own the next PLAY. Idle THROW tracks wait for a note.
+        for (unsigned t = 0; t < 16; ++t) {
+            if (t != track && ((settings[t].armed && !settings[t].throw_mode) ||
+                               ((status[2] & 15) && (status[2] >> 8) == t))) {
+                say("RECORDER BUSY");
+                return;
+            }
+        }
     }
-    if (wanted != open) {
-        if (wanted)
-            send(RT_RECORD, pp_record_frames(0), pp_record_steps());
-        else
-            send(RT_FINISH, 0, 0);
-    }
+    s->armed = wanted;
+    send(RT_SETTINGS, 0, 0);
+    redraw = 1;
 }
 static void turn(unsigned enc, int delta)
 {
@@ -639,7 +634,7 @@ static void turn(unsigned enc, int delta)
             say("END WRITE FIRST");
             return;
         }
-        s->throw_mode = mode;
+        s->armed = s->throw_mode = mode;
     } else if (enc == 2) {
         int fine = rate_gesture == RATE_TURNED;
         int rate =
@@ -682,11 +677,10 @@ static void turn(unsigned enc, int delta)
             // WRITE stays in pattern coordinates, even when THROW limits its travel to LEN.
             int pattern = grid(), loop = loop_steps(pattern, s->loop_q16);
             int units = enc == 5 ? pattern : loop;
-            int steps = enc == 5 && !s->throw_mode ? pattern : loop;
             int step = (s->cue[enc - 5] * units + 32768) >> 16;
-            if (step >= steps)
+            if (step >= loop)
                 step = 0;
-            int next = (step + delta % steps + steps) % steps;
+            int next = (step + delta % loop + loop) % loop;
             set_cue(enc, (next * 65536 + units / 2) / units);
         }
         return;
@@ -699,7 +693,7 @@ static void turn(unsigned enc, int delta)
         if (s->loop_q16 == length)
             return;
         s->loop_q16 = length;
-        if (status[4] == track && status[5] && !first_reset_pass())
+        if (status[4] == track && status[5])
             fit_offsets(s, status[5]);
         redraw = 1;
     } else if (enc == 8)
@@ -745,7 +739,7 @@ static void press(unsigned key)
         return;
     }
     if (key == 45)
-        send(RT_WRITE, pp_record_frames(0), pp_record_steps());
+        set_write(!settings[track].armed);
     else if (key == 46 && status[4] == track && status[5]) {
         if (send(RT_HOME_READ, 0, loop_frames(status[5], current_loop_q16()))) {
             settings[track].play_offset = 0;
@@ -801,8 +795,7 @@ static void head_marker(u8 *b, int x, int y, int direction)
     }
 }
 static void draw_waveform(u8 *b, const struct RelayOverview *overview, unsigned live,
-                          unsigned total, unsigned span, unsigned write, unsigned read,
-                          int wraps_at_len)
+                          unsigned total, unsigned span, unsigned write, unsigned read)
 {
     /* Stock waveform boundaries and centre line. The pointers sit between the controls and tape. */
     enum { left = 26, cols = 95, top = 26, bottom = 54, middle = 39 };
@@ -814,10 +807,9 @@ static void draw_waveform(u8 *b, const struct RelayOverview *overview, unsigned 
     fxv_box(b, left - 1, top + 1, 2, 1, 1);
     fxv_box(b, left + cols - 1, top + 1, 2, 1, 1);
     // One step of a long pattern can occupy less than a single pixel.
-    // Keep at least a quarter of the timeline for the active loop. RESET's
-    // first pass needs the whole timeline until the heads actually wrap at LEN.
+    // Keep at least a quarter of the timeline for the active loop.
     unsigned bins = RELAY_WAVE_BINS;
-    if (wraps_at_len && span && span < total / 4) {
+    if (span && span < total / 4) {
         unsigned visible = 4 * span;
         bins = (visible * RELAY_WAVE_BINS + total - 1) / total;
         total = visible;
@@ -947,15 +939,14 @@ static void draw(u8 *view, u8 *b, unsigned values)
     const struct Settings *s = settings + track;
     unsigned setup = page == SRC_SETUP;
     unsigned writing = writing_here();
-    unsigned total = status[4] == track ? status[5] : 0, loop_end = loop_frames(total, s->loop_q16);
-    unsigned span = first_reset_pass() ? total : loop_end;
+    unsigned total = status[4] == track ? status[5] : 0, span = loop_frames(total, s->loop_q16);
     unsigned write = span ? status[6] % span : 0, read = span ? (write + read_offset) % span : 0;
     unsigned planned = total ? 0 : pp_record_frames(0);
-    unsigned limit = s->throw_mode && s->loop_q16 ? s->loop_q16 : 65536;
+    unsigned limit = s->loop_q16 ? s->loop_q16 : 65536;
     unsigned write_cue = s->cue[0] < limit ? s->cue[0] : 0;
     unsigned write_offset = span ? offset_frames(s->write_offset, s->cue[0], total) % span
                                  : fraction_frames(planned, write_cue);
-    unsigned play_offset = span ? offset_frames(s->play_offset, s->cue[1], loop_end) % span
+    unsigned play_offset = span ? offset_frames(s->play_offset, s->cue[1], span) % span
                                 : fraction_frames(loop_frames(planned, s->loop_q16), s->cue[1]);
     unsigned steps = grid(), length = loop_steps(steps, s->loop_q16);
     char rate[7], feedback[4], mix[4], gain[8], len[8], write_at[8], read_at[8];
@@ -965,6 +956,8 @@ static void draw(u8 *view, u8 *b, unsigned values)
     const char *transport = status[7] & 2 ? "PLAY" : "STOP";
     if (writing)
         transport = admitting ? "IN" : (status[2] & 16) ? "ARMED" : "REC";
+    else if (s->armed)
+        transport = "ARMED";
     const char *const labels[8] = {setup ? "GAIN" : "INPT",
                                    setup ? "TRIG" : "RATE",
                                    transport,
@@ -999,7 +992,8 @@ static void draw(u8 *view, u8 *b, unsigned values)
     /* Keep the native header, track column and page indicators. */
     fxv_box(b, 16, 10, 108, 54, 0);
     if (setup) {
-        transport_mark(b, writing, (status[2] & 16) || (s->throw_mode && !admitting));
+        transport_mark(b, writing || s->armed,
+                       !writing || (status[2] & 16) || (s->throw_mode && !admitting));
         ip_src_draw_rotary(view, b, 0, gain_step(s) * 127 / RT_GAIN_DB_STEPS);
         ip_src_draw_rotary(view, b, 3, s->tone * 127 / 100);
         ip_src_draw_rotary(view, b, 4, span ? write_offset * 127 / span : write_cue * 127 / limit);
@@ -1051,14 +1045,20 @@ static void draw(u8 *view, u8 *b, unsigned values)
             o = rtm_wave(track, live_revision, live_frames);
         if (!o && !live)
             o = rtm_wave_pending(track, status[9], total);
-        if (planned) {
-            unsigned fraction = s->loop_q16 ? s->loop_q16 : 65536;
+        if (planned && s->throw_mode) {
+            // The DSP clocks the blank loop at the effective rate. Its phase
+            // survives pattern wraps even when LEN does not divide the pattern.
+            unsigned loop = loop_frames(planned, s->loop_q16);
+            unsigned phase = (status[7] & 2) ? status[6] : 0;
+            draw_waveform(b, 0, 0, planned, loop, (write_offset + phase) % loop,
+                          (play_offset + phase) % loop);
+        } else if (planned) {
             int travel = blank_travel(planned, s->rate);
-            unsigned reader = fraction_frames(fraction, s->cue[1]);
-            draw_waveform(b, 0, 0, 65536, fraction, preview_head(write_cue, travel, limit),
-                          preview_head(reader, travel, limit), s->throw_mode);
+            unsigned reader = fraction_frames(limit, s->cue[1]);
+            draw_waveform(b, 0, 0, 65536, limit, preview_head(write_cue, travel, limit),
+                          preview_head(reader, travel, limit));
         } else
-            draw_waveform(b, o, live, total, loop_end, write, read, span == loop_end);
+            draw_waveform(b, o, live, total, span, write, read);
     }
 
     if (confirm == CONFIRM_CLEAR) {
@@ -1203,7 +1203,7 @@ int rtm_src(u8 *view, unsigned action, u8 *data)
     dk_fw_view_invalidate(view);
     return 1;
 }
-// Pressing STOP while already stopped cancels a pending WRITE arm on any SRC page.
+// A second STOP releases the current writer without changing the track's arm.
 void rtm_stop_key(u32 flags)
 {
     if (configured && (fxv_key_flags(flags) & FXV_PRESS) && !dk_fw_input_key_down(FXV_FUNC) &&

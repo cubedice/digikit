@@ -61,15 +61,50 @@ _tape_tone_cutoff:
 _tape_tone_set:
     DM(T_TONE_ALPHA,I5) = R2;
     R0 = 1; DM(T_ACTIVE,I5) = R0;
-    R0 = DM(7,I0); R1 = FEXT R0 BY 0:16; R1 = PASS R1; IF GT DM(T_GRID,I5) = R1;
-    R0 = LSHIFT R0 BY -16; R1 = DM(T_LOOP_Q16,I5); COMP(R0,R1); IF EQ JUMP _rt_schedule;
+    R0 = DM(7,I0); R1 = FEXT R0 BY 0:15; R1 = PASS R1; IF EQ JUMP _tape_loop_setting;
+    DM(T_ARM_GRID,I5) = R1;
+    R2 = RT_ARM_GRID; R2 = R0 AND R2; IF NE JUMP _tape_loop_setting;
+    DM(T_GRID,I5) = R1;
+_tape_loop_setting:
+    R0 = LSHIFT R0 BY -16; R1 = DM(T_LOOP_Q16,I5); COMP(R0,R1); IF EQ JUMP _tape_arm_setting;
     R7 = R0; CALL _tape_length; DM(T_LOOP_Q16,I5) = R7;
-    // Only RESET defers a LEN edit until the end of its first pass.
+    // A live LEN cut can put the end behind the current first-pass clock.
+    // Publish before printing even one more sample into the shorter loop.
     R0 = DM(_rt_mode); R1 = 1; COMP(R0,R1); IF NE JUMP _tape_resize;
     R0 = DM(_rt_writer); COMP(R0,R8); IF NE JUMP _tape_resize;
-    R0 = DM(T_THROW,I5); R0 = PASS R0; IF EQ JUMP _rt_schedule;
+    R0 = DM(T_THROW,I5); R0 = PASS R0; IF NE JUMP _tape_resize;
+    R0 = DM(_rt_written); R0 = PASS R0; IF EQ JUMP _tape_resize;
+    R6 = R3; CALL _tape_length; R0 = DM(_rt_written); COMP(R0,R3); R3 = R6;
+    IF LT JUMP _tape_resize;
+    DM(_t_span) = R3;
+    CALL _tape_close; R8 = DM(_rt_writer); CALL _rt_row; CALL _tape_row;
+    R3 = DM(_t_span);
 _tape_resize:
     R3 = PASS R3; IF GT CALL _tape_fit_heads;
+_tape_arm_setting:
+    I0 = _rtm_command;
+    // Every settings packet repeats the desired latch. Only a rising RESET
+    // arm requests a new pass, so editing a knob cannot reopen a finished take.
+    R1 = 1; R1 = LSHIFT R1 BY R8; R2 = DM(_rt_throw_tracks);
+    R3 = R2 AND R1; R4 = NOT R1; R2 = R2 AND R4; DM(_rt_throw_tracks) = R2;
+    R4 = R8 + 1; R5 = DM(_rt_reset_track); R6 = DM(6,I0); R6 = FEXT R6 BY RT_ARM_SHIFT:1;
+    COMP(R4,R5); IF NE JUMP _tape_check_enable;
+    // Keep a pending restart across ordinary edits, but release it on a
+    // direct transition from a completed, still-armed RESET take to THROW.
+    R0 = DM(T_THROW,I5); R0 = PASS R0; IF NE JUMP _tape_drop_reset;
+    R6 = PASS R6; IF NE JUMP _rt_schedule;
+_tape_drop_reset:
+    R3 = 1; R5 = 0; DM(_rt_reset_track) = R5; DM(_rt_restart) = R5;
+_tape_check_enable:
+    R6 = PASS R6; IF EQ JUMP _tape_disable;
+    R0 = DM(T_THROW,I5); R0 = PASS R0; IF EQ JUMP _tape_enable_reset;
+    R2 = R2 OR R1; DM(_rt_throw_tracks) = R2; JUMP _rt_schedule;
+_tape_enable_reset:
+    DM(_rt_reset_track) = R4; DM(_rt_restart) = R4;
+    JUMP _rt_schedule;
+_tape_disable:
+    R3 = PASS R3; IF EQ JUMP _rt_schedule;
+    R0 = DM(_rt_writer); COMP(R0,R8); IF EQ JUMP _rt_cmd_finish;
     JUMP _rt_schedule;
 // R3 is the previous wrap length. Preserve each head's absolute frame
 // independently. The reader is stored as an offset from the moving writer.
@@ -118,14 +153,21 @@ _tape_prepare:
     R1 = DM(RT_PLAYING,I4); R0 = 1; R1 = PASS R1; IF EQ DM(RT_LAUNCH,I4) = R0;
     DM(RT_PLAYING,I4) = R0;
     R0 = DM(_rt_mode); R1 = 1; COMP(R0,R1); IF NE JUMP _rt_advance;
-    R1 = DM(T_CUE_WRITE,I5); R0 = DM(T_CUE_READ,I5); R0 = R0 OR R1; IF EQ JUMP _rt_advance;
+    R1 = DM(T_CUE_WRITE,I5); R0 = DM(T_CUE_READ,I5); R0 = R0 OR R1; IF EQ JUMP _tape_first_position;
     // WRITE cues are stored against the full take, PLAY cues against LEN.
     R3 = DM(RT_LENGTH,I4); CALL _tape_cue_frames; DM(RT_POS,I4) = R2;
     CALL _tape_length; R1 = DM(T_CUE_READ,I5); CALL _tape_cue_frames;
     // Fit a stale WRITE cue to the active region before computing head spacing.
-    R0 = DM(T_THROW,I5); R0 = PASS R0; IF EQ R3 = DM(RT_LENGTH,I4);
     R1 = DM(RT_POS,I4); COMP(R1,R3); R0 = 0; IF GE DM(RT_POS,I4) = R0;
     CALL _tape_place_read;
+_tape_first_position:
+    // Keep the elapsed blank-tape phase when a late THROW claims the writer.
+    R0 = 1; R0 = LSHIFT R0 BY R8; R1 = DM(_rt_throw_tracks); R0 = R0 AND R1;
+    IF EQ JUMP _rt_advance;
+    CALL _tape_length;
+    R1 = DM(T_BLANK_POS,I5); COMP(R1,R3); R0 = 0; IF GE R1 = R0;
+    R2 = DM(RT_POS,I4); R2 = R2 + R1; CALL _tape_fold; DM(RT_POS,I4) = R2;
+    R1 = DM(T_BLANK_FRAC,I5); DM(T_FRAC,I5) = R1;
     JUMP _rt_advance;
 _tape_finish_write:
     // An arm with no throw leaves the previous tape revision intact.
@@ -135,15 +177,6 @@ _tape_close:
     // Publish the complete private tape even for a punch lasting one frame.
     R8 = DM(_rt_writer); CALL _rt_row; CALL _tape_row;
     CALL _tape_slow_close;
-    // Only the first RESET pass needs to convert full-tape offsets to LEN.
-    R0 = DM(_rt_mode); R1 = 1; COMP(R0,R1); IF NE JUMP _tape_publish;
-    R0 = DM(T_THROW,I5); R0 = PASS R0; IF NE JUMP _tape_publish;
-    R0 = DM(T_LOOP_Q16,I5); R0 = PASS R0; IF EQ JUMP _tape_publish;
-    R3 = DM(RT_LENGTH,I4); CALL _tape_fit_heads;
-    R1 = DM(T_CUE_WRITE,I5); R0 = DM(T_CUE_READ,I5); R0 = R0 OR R1; IF EQ JUMP _tape_publish;
-    CALL _tape_length; R1 = DM(RT_POS,I4); COMP(R1,R3); R0 = 0; IF GE DM(RT_POS,I4) = R0;
-    R1 = DM(T_CUE_READ,I5); CALL _tape_cue_frames; CALL _tape_place_read;
-_tape_publish:
     R0 = DM(RT_POS,I4); DM(_t_resume_pos) = R0;
     R0 = DM(_rt_goal); DM(_rt_written) = R0; CALL _rt_commit;
     R8 = DM(_rt_writer); CALL _rt_row;
@@ -181,14 +214,10 @@ _tape_rate_offset:
     R0 = PASS R0; IF GE R2 = -R2;
     JUMP _tape_fold;
 // R3 returns the active prefix length without changing its underlying stored tape.
-_tape_active_length:
-    R0 = DM(_rt_mode); R1 = 1; COMP(R0,R1); IF NE JUMP _tape_length;
-    R0 = DM(_rt_writer); COMP(R0,R8); IF NE JUMP _tape_length;
-    // A blank THROW is a continuous punch. Both heads wrap at LEN from the first block.
-    R0 = DM(T_THROW,I5); R0 = PASS R0; IF NE JUMP _tape_length;
-    R3 = DM(RT_LENGTH,I4); RTS;
 _tape_length:
-    R3 = DM(RT_LENGTH,I4); R0 = 4; COMP(R3,R0); IF LE RTS;
+    R3 = DM(RT_LENGTH,I4);
+_tape_length_frames:
+    R0 = 4; COMP(R3,R0); IF LE RTS;
     R1 = DM(T_LOOP_Q16,I5); R1 = PASS R1; IF EQ RTS;
     R2 = FEXT R3 BY 0:16; R2 = R2 * R1 (SSI); R2 = LSHIFT R2 BY -16;
     R3 = LSHIFT R3 BY -16; R3 = R3 * R1 (SSI); R3 = R3 + R2;
@@ -207,7 +236,7 @@ _tape_seek:
     R1 = RT_HOME_READ; COMP(R6,R1); IF EQ JUMP _tape_seek_live;
     R0 = DM(7,I0); R0 = PASS R0; IF EQ JUMP _tape_stage_cue;
 _tape_seek_live:
-    CALL _tape_active_length;
+    CALL _tape_length;
     R3 = PASS R3; IF LE JUMP _rt_schedule;
     R1 = DM(7,I0); COMP(R1,R3); IF NE JUMP _rt_schedule;
     R1 = DM(RT_PREVIEW_END,I4); R1 = PASS R1; IF NE JUMP _rt_schedule;
@@ -286,10 +315,7 @@ _tape_modulate:
     R0 = DM(T_GAIN,I5); DM(T_EFF_GAIN,I5) = R0;
     R0 = 0; DM(T_EFF_POSITION,I5) = R0;
     R4 = DM(T_MOD_TYPE,I5); R4 = PASS R4; IF EQ RTS;
-    R0 = LSHIFT R8 BY -1; R0 = LSHIFT R0 BY 2; R1 = _rtm_mod_frame;
-    R0 = R0 + R1; I0 = R0; R0 = DM(37,I0);
-    R1 = 1; R1 = R8 AND R1; IF NE R0 = LSHIFT R0 BY -16;
-    R1 = 65535; R0 = R0 AND R1; COMP(R0,R4); IF NE JUMP _tape_mod_foreign;
+    CALL _tape_machine_type; COMP(R0,R4); IF NE JUMP _tape_mod_foreign;
     R0 = DM(T_MOD_PRIMED,I5); R0 = PASS R0; IF NE JUMP _tape_mod_current;
     R0 = 1; DM(T_MOD_PRIMED,I5) = R0; RTS;
 _tape_mod_foreign:
@@ -315,6 +341,29 @@ _tape_mod_current:
 #undef RELAY_MOD_READ
 #undef RELAY_MOD_HIGH
 #undef RELAY_MOD_LOW
+_tape_machine_type:
+    R0 = LSHIFT R8 BY -1; R0 = LSHIFT R0 BY 2; R1 = _rtm_mod_frame;
+    R0 = R0 + R1; I0 = R0; R0 = DM(37,I0);
+    R1 = 1; R1 = R8 AND R1; IF NE R0 = LSHIFT R0 BY -16;
+    R1 = 65535; R0 = R0 AND R1; RTS;
+// No pool allocation or per-sample work before a THROW note. Move the
+// virtual head by one block at the effective signed Q16 rate.
+_tape_blank:
+    R0 = DM(T_THROW,I5); R0 = PASS R0; IF EQ RTS;
+    I0 = _relay_timing; R3 = DM(1,I0); R3 = PASS R3; IF LE RTS;
+    CALL _tape_length_frames;
+    R0 = DM(T_EFF_RATE,I5); R0 = LSHIFT R0 BY 5;
+    R1 = DM(T_BLANK_FRAC,I5); R0 = R0 + R1; R1 = FEXT R0 BY 0:16; DM(T_BLANK_FRAC,I5) = R1;
+    R0 = ASHIFT R0 BY -16; R2 = DM(T_BLANK_POS,I5); COMP(R2,R3); IF GE R2 = R2 XOR R2;
+    R2 = R2 + R0;
+_tape_blank_wrap:
+    COMP(R2,R3); IF LT JUMP _tape_blank_low;
+    R2 = R2 - R3; JUMP _tape_blank_wrap;
+_tape_blank_low:
+    R2 = PASS R2; IF GE JUMP _tape_blank_ready;
+    R2 = R2 + R3; JUMP _tape_blank_low;
+_tape_blank_ready:
+    DM(T_BLANK_POS,I5) = R2; RTS;
 _tape_track:
     DM(_t_track) = R8;
     // Loading, sharing or enabling a tape can finish between transport edges.
@@ -328,8 +377,12 @@ _tape_stopped:
 _tape_motor_ready:
     CALL _tape_modulate;
     R0 = DM(T_EFF_RATE,I5); DM(_t_rate) = R0;
+    R0 = DM(RT_LENGTH,I4);
+    R0 = PASS R0; IF NE JUMP _tape_motor_span;
+    R1 = DM(_rt_running); R1 = PASS R1; IF NE CALL _tape_blank;
+_tape_motor_span:
     R0 = DM(RT_PREVIEW_END,I4); R0 = PASS R0; IF NE JUMP _tape_slice_offset;
-    CALL _tape_active_length;
+    CALL _tape_length;
     DM(_t_span) = R3;
     R1 = DM(RT_POS,I4); COMP(R1,R3); IF LT JUMP _tape_trim_pos;
     R0 = 0; DM(RT_POS,I4) = R0; DM(T_FRAC,I5) = R0;
@@ -520,14 +573,15 @@ _tape_mix:
     F2 = DM(_t_dry_r); F2 = F2 * F3; F1 = F1 + F2; DM(T_RIGHT,I0) = R1;
     R0 = DM(_t_gate); R1 = 1; COMP(R0,R1); IF NE JUMP _tape_next_sample;
     R0 = DM(_rt_written); R0 = R0 + 1; DM(_rt_written) = R0;
-    R1 = DM(_rt_goal); COMP(R0,R1); IF NE JUMP _tape_next_sample;
+    R1 = DM(_t_span); COMP(R0,R1); IF LT JUMP _tape_next_sample;
     R0 = 0; DM(_t_gate) = R0;
 _tape_next_sample:
     R5 = R5 + 1; R0 = 32; COMP(R5,R0); IF LT JUMP _tape_sample;
     COMP(R9,R11); IF LE CALL _rt_wave_merge;
     R8 = DM(_t_track); R0 = DM(_rt_writer); COMP(R8,R0); IF NE JUMP _rt_step_next;
     R0 = DM(_rt_mode); R1 = 1; COMP(R0,R1); IF NE JUMP _rt_step_next;
-    R0 = DM(_rt_written); R1 = DM(_rt_goal); COMP(R0,R1); IF LT JUMP _rt_step_next;
+    R0 = DM(_rt_armed); R0 = PASS R0; IF NE JUMP _rt_step_next;
+    R0 = DM(_rt_written); R1 = DM(_t_span); COMP(R0,R1); IF LT JUMP _rt_step_next;
     CALL _tape_close; JUMP _rt_step_next;
 
 _tape_dry_block:

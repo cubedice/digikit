@@ -38,10 +38,18 @@ describeOn('dt2','RELAY track SRC pages',()=>{
       await session.client.call('mem.cf.write', {addr:pattern+0x1db74,hex:'0004'});
       await session.client.call('mem.cf.write', {addr:0x43165130,hex:'0004'});
     };
-    return {plan,artifacts,runtime,session,rt,tap,want,fourStepMaster};
+    // T13's wet block isolates the tape from T01 in the master mix.
+    const tape = planSymbol(plan, '_rtm_tapes') + 12 * 512;
+    const wetPeak = async () => {
+      const block = await dspBytes(session, tape + 32 * 4, 64 * 4);
+      let peak = 0;
+      for (let i = 0; i < block.length; i += 4) peak = Math.max(peak, Math.abs(block.readFloatLE(i)));
+      return peak;
+    };
+    return {plan,artifacts,runtime,session,rt,tap,want,fourStepMaster,tape,wetPeak};
   }
   test('sets RATE on WAVE, edits input gain, tone and trig mode on SETUP, and performs throws', async () => {
-    const { plan, session, rt, tap, fourStepMaster } = await selectRelay();
+    const { plan, session, rt, tap, fourStepMaster, tape, wetPeak } = await selectRelay();
     const status = () => dspWords(session, planSymbol(plan, '_relay_status'), 14);
     // Both tracks fire on step 3, just outside a two-step loop. T13 was
     // cleared by selectRelay. Give T01 only that one reference note.
@@ -56,10 +64,15 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     await tap('TRIG 3');
     await tap('RECORD');
     await rt.ui.tap('TRIG 13', { held: 'TRK', until: { drained: true } });
-    await toggleStep3();
     await tap('AMP');
     await tap('SRC');
-    const tape = planSymbol(plan, '_rtm_tapes') + 12 * 512;
+    const screenRows = async () => {
+      const frame = await session.client.framebufferGet({data: true});
+      return frameRows(Buffer.from(frame.data_b64!, 'base64'), 0).match(/.{128}/g)!;
+    };
+    const waveState = async () => (await screenRows()).slice(15, 20).map(row => row.slice(73, 98)).join('');
+    const stopped = await waveState();
+    expect(stopped, 'WAVE shows STOP on a new RESET track').toContain('1');
     const rate = async () => (await dspWords(session, tape + 4, 1))[0];
     const fineRate = Math.floor(1001 * 65536 / 1000);
     await session.client.inputButton(session.key('PUSH B'), true);
@@ -110,11 +123,28 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     const setMode = (ticks: number, target: number) => rt.ui.turn('ENC B', ticks, {
       until: { state: mode, done: value => value === target, what: target ? 'B selects THROW' : 'B selects RESET', withinMs: 1500 },
     });
+    // The arm belongs to the track. Read the SETUP record ring instead of
+    // inferring it from ownership of the single shared DSP writer.
+    const setupMark = async () => (await screenRows()).slice(17, 24).map(row => row.slice(82, 89)).join('');
+    const ring = ['0011100', '0111110', '1100011', '1100011', '1100011', '0111110', '0011100'].join('');
+    const markIs = (pixels: string, what: string) => ({
+      state: setupMark, done: (value: string) => value === pixels, what, withinMs: 1000,
+    });
     expect(await mode(), 'SETUP starts in RESET').toBe(0);
+    const square = await setupMark();
+    expect(square, 'RESET starts disarmed').not.toBe(ring);
     await setMode(2, 1);
+    await rt.ui.wait(markIs(ring, 'selecting THROW arms the track'));
     await setMode(-2, 0);
+    await rt.ui.wait(markIs(square, 'leaving THROW restores the unarmed RESET state'));
     await setMode(2, 1);
+    await rt.ui.wait(markIs(ring, 'returning to THROW restores its default arm'));
     await tap('SRC');
+    const armed = await waveState();
+    expect(armed, 'WAVE shows the arm without a WRITE gesture').not.toBe(stopped);
+    const waveIs = (pixels: string, what: string) => ({
+      state: waveState, done: (value: string) => value === pixels, what, withinMs: 1000,
+    });
     const sourceTrack = async () => (await dspWords(session, planSymbol(plan, '_rtm_tracks') + 12 * 64 + 14 * 4, 1))[0];
     await rt.ui.tap('TRIG 1', { held: 'PUSH A', until: {
       state: sourceTrack, done: source => source === 3, what: 'select T01 as the THROW input', withinMs: 500,
@@ -129,8 +159,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     // Measure both pointer bases on WAVE without holding SRC or turning a knob.
     // C, the waveform and the track meter can all change while a head is stuck.
     const heads = async () => {
-      const frame = await session.client.framebufferGet({data: true});
-      const rows = frameRows(Buffer.from(frame.data_b64!, 'base64'), 0).match(/.{128}/g)!;
+      const rows = await screenRows();
       const column = (y: number) => rows[y]!.slice(23, 124).indexOf('0111110');
       return [column(24), column(55)];
     };
@@ -142,8 +171,9 @@ describeOn('dt2','RELAY track SRC pages',()=>{
         return pair.every((x, i) => Math.abs(x - first![i]!) >= 8);
       }, { intervalMs: 25, withinMs: 1200, message: what });
     };
+    // Leave T13 empty during preview. An armed track alone cannot start a take.
     await rt.ui.tap('PLAY', {
-      until: {state: status, done: s => !!(s[7]! & 2), what: 'run empty tape with WRITE closed', withinMs: 1000},
+      until: {state: status, done: s => !!(s[7]! & 2), what: 'run armed THROW without trigs', withinMs: 1000},
     });
     await expectMotion('both empty-tape pointers follow PLAY within LEN');
     const preview = await status();
@@ -152,21 +182,12 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     await rt.ui.tap('STOP', {
       until: {state: heads, done: pair => pair.every(x => x === 0), what: 'STOP restores the two cues', withinMs: 1000},
     });
-    const turnWrite = (ticks: number, mode: number, what: string) => rt.ui.turn('ENC C', ticks, {
-      until: {state: status, done: s => (s[2]! & 31) === mode, what, withinMs: 1000},
-    });
-    await turnWrite(4, 17, 'clockwise C on WAVE arms blank tape');
-    await tap('SRC');
-    await turnWrite(-4, 0, 'counterclockwise C on SETUP cancels the WAVE arm');
-    await turnWrite(2, 17, 'C on SETUP can rearm after cancel');
-    await tap('SRC');
-    const armed = await status();
-    expect(armed[2]! & 31, 'THROW waits for transport when armed on blank tape').toBe(17);
-    expect(armed[7]! & 1, 'arming cannot start a stopped motor').toBe(0);
+    await rt.ui.wait(waveIs(armed, 'STOP preserves the default arm on blank tape'));
+    await toggleStep3();
     await rt.ui.tap('PLAY', {
-      until: { state: status, done: s => (s[2]! & 31) === 1, what: 'stock PLAY opens the armed first pass', withinMs: 3000 },
+      until: {state: status, done: s => !!(s[7]! & 2), what: 'start the programmed pattern', withinMs: 1000},
     });
-    expect((await status())[11]! & 2, 'the transport launch does not open the throw input').toBe(0);
+    expect((await status())[2]! & 31, 'launch waits for step 3 before claiming the writer').toBe(0);
     const inputOpen = async () => ((await status())[11]! & 2) !== 0;
     await rt.ui.wait({state: inputOpen, done: Boolean, what: 'step 3 opens the blank THROW tape', withinMs: 1500});
     await rt.ui.wait({state: inputOpen, done: open => !open, what: 'the first throw closes its input', withinMs: 1500});
@@ -177,22 +198,34 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     expect(thrown[6]!, 'the writer wraps at LEN during the first throw').toBeLessThan(Math.floor(thrown[5]! / 2));
     await expectMotion('both real tape pointers move with WRITE open');
     await tap('STOP');
+    await rt.ui.wait(waveIs(armed, 'STOP keeps the track armed after recording'));
     expect((await status())[2]! & 31, 'STOP closes the first throw').toBe(0);
+    await rt.ui.turn('ENC C', -4, {until: waveIs(stopped, 'counterclockwise C on WAVE disarms THROW')});
+    const frozen = (await status())[9];
+    const gate = planSymbol(plan, '_rtm_note_gate');
+    const noteOn = async () => !!((await dspWords(session, gate, 1))[0]! & (1 << 12));
+    await rt.ui.tap('PLAY', {
+      until: {state: noteOn, done: Boolean, what: 'the programmed T13 trig still fires with C off', withinMs: 1500},
+    });
+    expect(await inputOpen(), 'the disabled THROW refuses live input').toBe(false);
+    await rt.ui.wait({state: noteOn, done: on => !on, what: 'step 3 ends with C off', withinMs: 1500});
+    expect((await status())[2]! & 31, 'the disabled trig never claimed the writer').toBe(0);
+    await rt.ui.tap('STOP', {until: waveIs(stopped, 'the C override survives PLAY and STOP')});
+    expect((await status())[9], 'the captured take is unchanged').toBe(frozen);
+    await tap('SRC');
+    await rt.ui.wait(markIs(square, 'SETUP also shows WRITE disabled'));
+    await rt.ui.turn('ENC C', 2, {until: markIs(ring, 'clockwise C on SETUP arms THROW')});
+    await rt.ui.turn('ENC C', -4, {until: markIs(square, 'counterclockwise C on SETUP cancels the arm')});
+    await tap('SRC');
     await toggleStep3();
     // Inspect T13's wet block with WRITE closed. Master PCM would also
     // include the live T01 reference even if nothing reached the tape.
     expect((await dspBytes(session, tape + 6 * 4, 4)).readFloatLE(), 'fully wet MIX').toBe(1);
-    const wetPeak = async () => {
-      const block = await dspBytes(session, tape + 32 * 4, 64 * 4);
-      let peak = 0;
-      for (let i = 0; i < block.length; i += 4) peak = Math.max(peak, Math.abs(block.readFloatLE(i)));
-      return peak;
-    };
     await rt.ui.tap('PLAY', {
       until: {state: wetPeak, done: peak => peak > 0.001, what: 'the step-3 T01 throw replays inside LEN', withinMs: 1500},
     });
     await expectMotion('both recorded tape pointers move with WRITE closed');
-    await turnWrite(4, 2, 'C opens a manual throw on the recorded tape');
+    await rt.ui.turn('ENC C', 4, {until: waveIs(armed, 'C arms a manual throw on the recorded tape')});
     await session.client.inputButton(session.key('TRIG 13'), true);
     try {
       await rt.ui.wait({ state: inputOpen, done: Boolean, what: 'the held RELAY trig admits audio', withinMs: 1500 });
@@ -201,12 +234,14 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     }
     await rt.ui.wait({ state: inputOpen, done: open => !open, what: 'trig release closes the input', withinMs: 1500 });
     expect((await status())[2]! & 15, 'the writer stays open for feedback').toBe(2);
-    await turnWrite(-4, 0, 'C closes WRITE during playback');
+    await rt.ui.turn('ENC C', -4, {
+      until: {state: status, done: s => (s[2]! & 31) === 0, what: 'C closes WRITE during playback', withinMs: 1000},
+    });
     expect((await status())[2]! & 15, 'WRITE keeps the throw').toBe(0);
 
     await tap('STOP');
     await toggleStep3();
-    await tap('PUSH E');
+    await rt.ui.tap('PUSH E', {until: waveIs(armed, 'E toggles the disabled arm back on')});
     try {
       await rt.ui.tap('PLAY', {
         until: { state: inputOpen, done: Boolean, what: 'the sequencer trig admits audio', withinMs: 1500 },
@@ -218,9 +253,14 @@ describeOn('dt2','RELAY track SRC pages',()=>{
       await tap('STOP');
     }
     expect((await status())[2]! & 15, 'STOP keeps the sequenced throw and closes the writer').toBe(0);
+    await rt.ui.tap('PLAY', {
+      until: {state: inputOpen, done: Boolean, what: 'step 3 records again after STOP without rearming', withinMs: 1500},
+    });
+    await tap('STOP');
+    await rt.ui.tap('PUSH E', {until: waveIs(stopped, 'E toggles the preserved arm off')});
   }, 180000);
   test('records on WAVE, follows stock transport, shortens the tape and clears it from SETUP',async()=>{
-    const {plan,artifacts,session,rt,tap,fourStepMaster}=await selectRelay();
+    const {plan,artifacts,session,rt,tap,fourStepMaster,tape,wetPeak}=await selectRelay();
     const status=()=>dspWords(session,planSymbol(plan,'_relay_status'),14);
     const trackRow=planSymbol(plan,'_rtm_tracks')+12*64;
     const motor=async()=>(await dspWords(session,trackRow+3*4,1))[0]!;
@@ -243,17 +283,16 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     // A four-step master on the disposable emulator pattern exercises the same
     // recording boundary as a long master while keeping the sample transfer short.
     await fourStepMaster();
-    const tape=planSymbol(plan,'_rtm_tapes')+12*512;
     const tapeWord=(offset:number)=>async()=>(await dspWords(session,tape+offset*4,1))[0]!;
     const lenWord=tapeWord(31);
     const turnUntil=(enc:string,delta:number,state:()=>Promise<number>,want:number,what:string)=>
       rt.ui.turn(enc,delta,{until:{state,done:(v)=>v===want,withinMs:500,what}});
     const lenTurn=(delta:number,want:number,what:string)=>turnUntil('ENC G',delta,lenWord,want,what);
-    await lenTurn(-4,32768,'LEN sets the playback region before WRITE');
+    await lenTurn(-4,32768,'LEN sets the two-step RESET recording before WRITE');
     await turnUntil('ENC E',2,tapeWord(102),16384,'WRITE can be cued on blank tape');
     await turnUntil('ENC F',2,tapeWord(103),32768,'PLAY can be cued within LEN on blank tape');
     expect((await status())[5], 'setting the heads leaves the tape empty').toBe(0);
-    await turnUntil('ENC E',-2,tapeWord(102),0,'WRITE can return to the start on blank tape');
+    await turnUntil('ENC E',2,tapeWord(102),0,'the blank RESET writer wraps at LEN');
     await rt.ui.tap('PUSH F',{until:{
       state:tapeWord(103),done:v=>v===0,withinMs:500,what:'HOME returns the blank tape playback cue to zero'
     }});
@@ -265,27 +304,42 @@ describeOn('dt2','RELAY track SRC pages',()=>{
       state:status,done:v=>(v[2]!&31)===1,withinMs:1500,what:'stock PLAY starts the cued first pass'
     }});
     const capture = await status();
+    const position = planSymbol(plan, '_pattern_position_info');
+    const clock = () => dspWords(session, position, 9);
+    const start = await clock();
+    expect(start[7], 'RESET starts on master step 1').toBe(0);
     expect(await lenWord(), 'capture retains the selected LEN').toBe(32768);
     await lenTurn(2,49152,'LEN can grow during capture');
     await lenTurn(-2,32768,'LEN can shrink during capture');
     expect((await status())[2]! & 15,'LEN leaves the first pass open').toBe(1);
-    expect(await lenWord(), 'LEN sets the playback region during capture').toBe(32768);
+    expect(await lenWord(), 'LEN restores the two-step recording region during capture').toBe(32768);
     const writer=await dspWords(session,planSymbol(plan,'_rtm_tracks')+12*64,16);
     expect(writer[14],'recorder source is track 1').toBe(3);
     await session.client.call('pcm.tap',{action:'start'});
     await tap('TRIG 1',100);
     const source=await session.client.call<{peak:number}>('pcm.tap',{action:'report'});
     expect(source.peak,'T01 reference sounds during recording').toBeGreaterThan(0.001);
+    // Count actual sequencer boundaries so a late close on the next pattern
+    // cannot pass by eventually reaching the same displayed step.
+    const closed = await pollUntil(rt.clock, async () => ({
+      edges: ((await clock())[3]! - start[3]!) >>> 0, writer: (await status())[2]! & 31,
+    }), s => s.edges > 2 || (s.edges === 2 && !s.writer), {
+      intervalMs: 10, withinMs: 1500, message: 'the two-step RESET take closes during master step 3',
+    });
+    expect(closed, 'RESET releases the writer before step 4').toEqual({edges: 2, writer: 0});
     await rt.ui.tap('TRIG 13',{held:'TRK',until:{ms:55,why:REDRAW}});
-    for(let i=0;i<40 && ((await status())[2]! & 15);++i)
-      await rt.ui.wait({ms:200,why:'wait for the complete pattern-length tape'});
     const recorded=await status();
-    expect(recorded[2]! & 15,'first pass closes after one pattern: '+JSON.stringify(recorded)).toBe(0);
+    expect(recorded[2]! & 31,'the completed RESET take stays closed').toBe(0);
     expect(recorded[4]! & 255).toBe(12);
     expect(recorded[11]! >>> 8).toBe(4);
-    expect(recorded[5], 'LEN preserves the full recorded length').toBe(capture[5]);
+    expect(recorded[5], 'LEN preserves the full backing tape').toBe(capture[5]);
     expect(recorded[5],JSON.stringify(recorded)).toBeGreaterThan(0);
     expect(recorded[6], 'playback comes up with the selected length').toBeLessThan(Math.floor(recorded[5]!/2));
+    expect((await dspBytes(session,tape+6*4,4)).readFloatLE(), 'RESET plays only the wet tape').toBe(1);
+    await pollUntil(rt.clock, wetPeak, peak => peak > 0.001, {
+      intervalMs: 10, withinMs: Math.ceil(recorded[5]! / 96) + 100,
+      message: 'the T01 hit replays inside LEN before expanding the tape',
+    });
     await rt.ui.turn('ENC G',4,{until:{ms:120,why:REDRAW}});
     expect((await dspWords(session,tape+31*4,1))[0], 'the rest of the recorded take is still available').toBe(0);
     for(let i=0;i<24 && await fileState()!==5;++i) await rt.ui.wait({ms:150,why:REDRAW});
@@ -299,6 +353,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     const changeTrack=(n:number)=>rt.ui.tap('TRIG '+n,{held:'TRK',until:{ms:100,why:REDRAW}});
     const roundTrip=async()=>{await changeTrack(1);await changeTrack(13);};
     await transport('STOP','stock STOP parks the recorded tape');
+    await rt.ui.turn('ENC C',-2,{until:{ms:120,why:REDRAW}});
     await tap('PUSH C');
     expect(await motor(),'pressing C on WAVE cannot restart the tape').toBe(0);
     const parked=(await status())[6];
@@ -407,6 +462,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     await session.client.call('pcm.tap',{action:'start'});
     await transport('PLAY','stock PLAY opens the homed tape without a RELAY trig');
     await rt.ui.wait({ms:Math.ceil(recorded[5]!/48)+100,why:'listen to a complete tape lap'});
+    expect((await status())[2]! & 31,'C off keeps the RESET take in playback').toBe(0);
     const audio=await session.client.call<{peak:number;non_finite:number}>('pcm.tap',{action:'report'});
     expect(audio.non_finite).toBe(0);
     expect(audio.peak,'the recorded reference plays with the source note released').toBeGreaterThan(0.001);
@@ -463,12 +519,15 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     expect((await status())[2]! & 15).toBe(2);
     await roundTrip();
     expect((await status())[2]! & 15,'punch survives track selection').toBe(2);
-    await tap('PUSH E');
-    expect((await status())[2]! & 15).toBe(0);
     await changeTrack(1);
     await transport('STOP','stock STOP parks the tape while another track is selected');
+    expect((await status())[2]! & 31,'STOP releases the active RESET writer').toBe(0);
     await transport('PLAY','stock PLAY starts the populated track without selecting or trigging it');
+    await rt.ui.wait({state:status,done:s=>(s[2]!&31)===2 && ((s[2]!>>>8)&255)===12,
+      what:'the manually armed RESET punch resumes on T13 without another press',withinMs:1500});
     await changeTrack(13);
+    await tap('PUSH E');
+    expect((await status())[2]! & 15,'E finishes the resumed RESET punch').toBe(0);
     await tap('PUSH C');
     expect(await motor(),'C on WAVE cannot stop a running transport').toBe(1);
     await transport('STOP','park the heads for an exact length edit');

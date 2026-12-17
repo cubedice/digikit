@@ -16,7 +16,7 @@ it('latches actual note edges through idle and command frames', async () => {
   const rig = await RawRig.open({
     objects: [{ text: readFileSync(path.join(root, bridge), 'utf8').replaceAll('\r\n', '\n'),
       includes: [headers], base: 0xb90000 }],
-    externs: { _rtm_note_gate: gate },
+    externs: { _rtm_note_gate: gate, _rt_tried: gate + 4 },
     returnSw: 0xb9f100,
   });
   async function edges(attack: number, release: number, command = 0) {
@@ -32,7 +32,9 @@ it('latches actual note edges through idle and command frames', async () => {
     rig.poke(gate / 4, 0);
     expect(await edges(0x0004, 0)).toBe(0x0004);
     expect(await edges(0, 0, 0x524c5431)).toBe(0x0004);
+    rig.poke(gate / 4 + 1, 0x000c);
     expect(await edges(0x8004, 0x0004)).toBe(0x8004);
+    expect(await rig.peek(gate / 4 + 1, 1), 'only the new trig can retry a busy writer').toEqual([8]);
     expect(await edges(0, 0x8000)).toBe(0x0004);
     expect(await edges(0, 0xffff)).toBe(0);
   } finally {

@@ -76,8 +76,8 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
       rig.poke(ext / 4 + 32 + i, f2w(hit && !i ? -0.25 : 0));
     }
   }
-  async function block(op = 0, source = 0, rate = 0, arg = 0, end = 0) {
-    [0, ++sequence, op, track, source, rate, arg, end].forEach((v, i) => rig.poke(cmd / 4 + i, v >>> 0));
+  async function block(op = 0, source = 0, rate = 0, arg = 0, end = 0, target = track) {
+    [0, ++sequence, op, target, source, rate, arg, end].forEach((v, i) => rig.poke(cmd / 4 + i, v >>> 0));
     const b = await rig.call(
       sequence === 1 ? '_rtm_capture' : '_rtm_block',
       { M6: 1, M5: 0 },
@@ -466,7 +466,8 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     expect((await block()).status[6]).not.toBe(b.status[6]);
     expect(await sample(64)).toBe(0x1000e000);
 
-    // A shorter LEN during the first pass only takes effect once the full take is printed.
+    // Shorten a first RESET pass behind the current clock. Keep the partial
+    // slow-write cell, but do not admit another sample after the new cutoff.
     rig.poke(clock + 5, 0);
     await block(14);
     await block(9);
@@ -490,23 +491,15 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     for (let i = 0; i < 32; ++i) rig.poke(ext / 4 + i, f2w(0.5));
     const shortFraction = (shortFrames * 65536) / captureFrames;
     b = await block(11, plain, slowQ16, 65536, shortFraction << 16);
-    expect(b.status[2]! & 15).toBe(1);
+    expect(b.status[2]! & 15, 'the shorter LEN closes the first recording immediately').toBe(0);
     expect(b.status[5]).toBe(captureFrames);
-    expect(slip(b.status), 'pending LEN leaves the recording heads in place').toBe(240);
-    b = await block(16, 0, 0, 8, captureFrames);
-    expect(slip(b.status), 'PLAY still seeks within the full recording').toBe(248);
-    for (let i = 4; i < captureFrames / 32; ++i) b = await block();
-    expect(b.status[2]! & 15).toBe(0);
-    expect(b.status[5]).toBe(captureFrames);
-    expect(await rig.peek(tape + 16, 1), 'full-length PLAY seek is retired at close').toEqual([0]);
-    // The first old sample and final new sample of this cell contribute equally.
-    expect(await sample(partialFrame), 'LEN preserves the partial write').toBe(0x30000000);
-    expect(await sample(50), 'frames beyond the playback prefix are recorded').toBe(0x40000000);
+    expect(await sample(partialFrame), 'LEN preserves the final partial write').toBe(0x20000000);
+    expect(await sample(50), 'unwritten frames remain silent').toBe(0);
 
     for (let i = 0; i < 5; ++i) {
       b = await block();
       expect(b.status[6]).toBeLessThan(shortFrames);
-      expect(slip(b.status), 'earlier seek cannot read outside the shortened tape').toBe(0);
+      expect(slip(b.status), 'earlier seek stays inside the shortened tape').toBe(16);
       expect(b.audio.every(Number.isFinite)).toBe(true);
     }
 
@@ -613,8 +606,7 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     rig.poke(bus, 0);
     rig.poke(bus + 32, 0);
 
-    // Cue blank tape in pattern steps before opening WRITE. The reader uses
-    // the eventual LEN even while the recorder runs across the full take.
+    // The first RESET recording and both cued heads use LEN immediately.
     rig.poke(clock + 5, 0);
     await block(14);
     await block(9);
@@ -629,13 +621,130 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     expect(b.status[6], 'first block starts printing at frame 64').toBe(96);
     expect((b.status[6]! + slip(b.status)) % 512, 'reader starts at frame 128').toBe(160);
     input();
-    for (let i = 1; i < 16; ++i) b = await block();
-    expect(b.status[2]! & 15).toBe(0);
-    expect(b.status[5], 'one full cycle is retained').toBe(512);
+    for (let i = 1; i < 7; ++i) b = await block();
+    expect(b.status[2]! & 15).toBe(1);
+    b = await block();
+    expect(b.status[2]! & 15, 'LEN ends recording at frame 256').toBe(0);
+    expect(b.status[5], 'the backing store retains full pattern capacity').toBe(512);
     expect(await sample(0)).toBe(0);
     expect(await sample(64)).toBe(0x4000e000);
     b = await block();
     expect((b.status[6]! + slip(b.status)) % 256, 'the PLAY cue survives the shorter playback wrap').toBe(160);
+
+    // A panel arm survives STOP. A THROW waits for a note without tying up
+    // the recorder, then starts at the moving head rather than frame zero.
+    rig.poke(clock + 5, 0);
+    await block(14);
+    await block(9);
+    await block(17);
+    await block(16);
+    const armed = 1 << 30;
+    const grid = 0x8000 | 8;
+    const half = (32768 << 16) | grid;
+    await block(11, throwTrack, 65536, oneLap | armed, half);
+    patternStart(8);
+    for (let i = 0; i < 3; ++i) b = await block();
+    expect(b.status[2]! & 31).toBe(0);
+    expect(b.status[5]).toBe(0);
+    expect(b.status[6], 'empty THROW reports the next write position').toBe(96);
+    rig.poke(bus, f2w(0.375));
+    rig.poke(noteGate, 1 << track);
+    b = await block();
+    expect(b.status[6]).toBe(128);
+    expect(b.status[11]! & 2).toBe(2);
+    rig.poke(clock + 5, 0);
+    b = await block();
+    expect(b.status[2]! & 31).toBe(0);
+    expect(await sample(96)).toBe(0x30000000);
+    expect(await sample(0)).toBe(0);
+    patternStart(8);
+    expect((await block()).status[2]! & 31).toBe(0);
+    rig.poke(noteGate, 1 << track);
+    expect((await block()).status[2]! & 31, 'second THROW without rearming').toBe(2);
+    b = await block(11, throwTrack, 65536, oneLap, 32768 << 16);
+    expect(b.status[2]! & 31).toBe(0);
+    rig.poke(clock + 5, 0);
+    await block();
+    patternStart(8);
+    rig.poke(noteGate, 1 << track);
+    expect((await block()).status[2]! & 31, 'manual disarm survives PLAY').toBe(0);
+
+    // RESET retries an aborted take, closes after LEN and stays in playback
+    // until the next transport start. Knob edits cannot reopen the writer.
+    rig.poke(clock + 5, 0);
+    await block();
+    await block(9);
+    b = await block(11, plain, 65536, 65536 | armed, half);
+    expect(b.status[2]! & 31).toBe(17);
+    b = await block(11, plain, 65536, 32768 | armed, half);
+    expect(b.status[2]! & 31, 'a head edit cannot complete an empty pending take').toBe(17);
+    patternStart(8);
+    await block();
+    rig.poke(clock + 5, 0);
+    expect((await block()).status[5]).toBe(0);
+    await block(14);
+    patternStart(8);
+    for (let i = 0; i < 7; ++i) b = await block();
+    expect(b.status[2]! & 31).toBe(1);
+    expect((await block()).status[2]! & 31).toBe(0);
+    expect((await block(11, plain, 65536, 32768 | armed, half)).status[2]! & 31).toBe(0);
+    rig.poke(clock + 5, 0);
+    await block();
+    patternStart(8);
+    expect((await block()).status[2]! & 31, 'explicit RESET arm resumes overdubbing').toBe(2);
+    await block(11, plain, 65536, 32768, 32768 << 16);
+    rig.poke(clock + 5, 0);
+    await block();
+    patternStart(8);
+    expect((await block()).status[2]! & 31, 'disabled RESET stays off').toBe(0);
+
+    // A mode change can leave the arm high. It must still replace the
+    // transport trigger with the note trigger and release RESET ownership.
+    rig.poke(clock + 5, 0);
+    await block();
+    await block(11, plain, 65536, 65536 | armed, half);
+    await block(14);
+    await block(11, throwTrack, 65536, oneLap | armed, half);
+    patternStart(8);
+    expect((await block()).status[2]! & 31, 'RESET to THROW waits for a trig').toBe(0);
+    rig.poke(noteGate, 1 << track);
+    expect((await block()).status[11]! & 2, 'the new THROW arm takes the first note').toBe(2);
+
+    // An idle THROW leaves the recorder free for a second track. If a note
+    // collides with that RESET pass, its tail must not start a delayed take.
+    const second = track + 1;
+    rig.poke(clock + 5, 0);
+    await block();
+    b = await block(11, plain, 65536, 65536 | armed, half, second);
+    expect(b.status[2]! & 0xffff).toBe((second << 8) | 17);
+    patternStart(8);
+    rig.poke(noteGate, 1 << track);
+    for (let i = 0; i < 7; ++i) b = await block();
+    expect(b.status[2]! & 0xffff, 'the RESET track owns the active writer').toBe((second << 8) | 1);
+    await block();
+    expect((await block()).status[2]! & 31, 'a held tail cannot take over').toBe(0);
+    rig.poke(noteGate, 0);
+    await block();
+    rig.poke(noteGate, 1 << track);
+    expect((await block()).status[2]! & 0xffff, 'the next THROW note can punch in').toBe((track << 8) | 2);
+
+    // The write position must follow the virtual motor, including reverse
+    // travel, on a loop that does not evenly divide the master pattern.
+    rig.poke(clock + 5, 0);
+    await block();
+    await block(11, plain, 65536, 65536, 0, second);
+    await block(9);
+    await block(11, throwTrack, -32768, oneLap | armed, (24576 << 16) | grid);
+    patternStart(8);
+    for (let i = 0; i < 16; ++i) b = await block();
+    expect(b.status[6], 'three-step loop has 192 frames, reverse travel was 256').toBe(128);
+    patternStart(8);
+    rig.poke(noteGate, 1 << track);
+    b = await block();
+    expect(b.status[6], 'a new master lap does not reset the virtual writer').toBe(112);
+    rig.poke(clock + 5, 0);
+    await block();
+    expect(await sample(128), 'first admitted frame is at the previewed head').toBe(0x30000000);
   } finally {
     await rig.close();
   }

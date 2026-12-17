@@ -2,6 +2,7 @@
 #include "dk_relay_transfer.inc"
 .SECTION/PM seg_pmco;
 .EXTERN _rtm_note_gate;
+.EXTERN _rt_tried;
 .GLOBAL _relay_receive;
 _relay_receive:
     R0 = I3;
@@ -21,6 +22,9 @@ _relay_receive:
     R0 = FEXT R2 BY 0:16;
     R1 = R1 OR R0;
     DM(_rtm_note_gate) = R1;
+    // A retrigger gets a fresh claim even when off and on share a block.
+    R0 = PASS R0; IF EQ JUMP _rx_timing;
+    R1 = DM(_rt_tried); R0 = NOT R0; R1 = R1 AND R0; DM(_rt_tried) = R1;
     JUMP _rx_timing;
 _rx_legacy_timing:
     // An older frame producer sends the original constant instead of note edges.

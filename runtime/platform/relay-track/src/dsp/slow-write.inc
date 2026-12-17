@@ -35,7 +35,7 @@ _tape_slow_departure:
     R0 = DM(_t_delta); R0 = PASS R0; IF NE JUMP _tape_slow_pack;
     // Retain a final partial cell when the fixed first pass completes.
     R0 = DM(_t_gate); R1 = 1; COMP(R0,R1); IF NE JUMP _tape_advance;
-    R0 = DM(_rt_written); R0 = R0 + 1; R1 = DM(_rt_goal);
+    R0 = DM(_rt_written); R0 = R0 + 1; R1 = DM(_t_span);
     COMP(R0,R1); IF NE JUMP _tape_advance;
 _tape_slow_pack:
     CALL _tape_slow_print;
