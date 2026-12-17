@@ -315,6 +315,13 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     await rt.ui.tap('PUSH F',{until:{
       state:tapeWord(103),done:v=>v===0,withinMs:500,what:'HOME returns the blank tape playback cue to zero'
     }});
+    const { device, firmware } = session.options;
+    const muteAddress = await word(session, portAnchorAddress(device, firmware, 'cf.track_sequence.site.audio_mute_lit'));
+    const toggleMute = (track: number, muted: boolean) => rt.ui.tap('TRIG ' + track, { held: 'FUNC', until: {
+      state: async () => !!((await word(session, muteAddress)) & (1 << (track - 1))), done: value => value === muted,
+      what: 'FUNC + TRIG ' + track + (muted ? ' mutes' : ' unmutes') + ' the track', withinMs: 1000,
+    } });
+    await toggleMute(1, true);
     await rt.ui.tap('PUSH E',{until:{
       state:status,done:v=>(v[2]!&31)===17,withinMs:500,what:'WRITE waits for the stock transport'
     }});
@@ -334,19 +341,23 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     expect(await lenWord(), 'LEN restores the two-step recording region during capture').toBe(32768);
     const writer=await dspWords(session,planSymbol(plan,'_rtm_tracks')+12*64,16);
     expect(writer[14],'recorder source is track 1').toBe(3);
+    // Keep T01 muted through two complete LEN wraps. The first real hit
+    // must reach tape without another WRITE gesture or transport restart.
+    await pollUntil(rt.clock, clock, now => ((now[3]! - start[3]!) >>> 0) >= 4, {
+      intervalMs: 15, withinMs: 1500, message: 'two silent RESET laps on the stock sequencer',
+    });
+    expect((await status())[2]! & 31, 'RESET stays in REC past the first LEN').toBe(1);
+    expect(await wetPeak(), 'the muted input left the tape silent').toBeLessThan(0.0001);
+    await toggleMute(1, false);
     await session.client.call('pcm.tap',{action:'start'});
     await tap('TRIG 1',100);
     const source=await session.client.call<{peak:number}>('pcm.tap',{action:'report'});
     expect(source.peak,'T01 reference sounds during recording').toBeGreaterThan(0.001);
-    // Count actual sequencer boundaries so a late close on the next pattern
-    // cannot pass by eventually reaching the same displayed step.
-    const closed = await pollUntil(rt.clock, async () => ({
-      edges: ((await clock())[3]! - start[3]!) >>> 0, writer: (await status())[2]! & 31,
-    }), s => s.edges > 2 || (s.edges === 2 && !s.writer), {
-      intervalMs: 10, withinMs: 1500, message: 'the two-step RESET take closes during master step 3',
-    });
-    expect(closed, 'RESET releases the writer before step 4').toEqual({edges: 2, writer: 0});
     await rt.ui.tap('TRIG 13',{held:'TRK',until:{ms:55,why:REDRAW}});
+    expect((await status())[2]! & 31, 'unmuting the source leaves REC active').toBe(1);
+    await rt.ui.turn('ENC C',-2,{until:{
+      state:status,done:s=>(s[2]!&31)===0,what:'C closes continuous RESET without stopping playback',withinMs:1000,
+    }});
     const recorded=await status();
     expect(recorded[2]! & 31,'the completed RESET take stays closed').toBe(0);
     expect(recorded[4]! & 255).toBe(12);
@@ -372,7 +383,6 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     const changeTrack=(n:number)=>rt.ui.tap('TRIG '+n,{held:'TRK',until:{ms:100,why:REDRAW}});
     const roundTrip=async()=>{await changeTrack(1);await changeTrack(13);};
     await transport('STOP','stock STOP parks the recorded tape');
-    await rt.ui.turn('ENC C',-2,{until:{ms:120,why:REDRAW}});
     await tap('PUSH C');
     expect(await motor(),'pressing C on WAVE cannot restart the tape').toBe(0);
     const parked=(await status())[6];
@@ -537,19 +547,13 @@ describeOn('dt2','RELAY track SRC pages',()=>{
 
     // Monitor the stock T13 output bus. The master can include other tracks,
     // and the tape's internal wet block can keep running while muted.
-    const { device, firmware } = session.options;
     const bus = portAnchorAddress(device, firmware, 'dsp.fx.value.send.track_bus') + 12 * 0x100;
-    const muteAddress = await word(session, portAnchorAddress(device, firmware, 'cf.track_sequence.site.audio_mute_lit'));
-    const toggleMute = (muted: boolean) => rt.ui.tap('TRIG 13', { held: 'FUNC', until: {
-      state: async () => !!((await word(session, muteAddress)) & (1 << 12)), done: value => value === muted,
-      what: muted ? 'FUNC + TRIG 13 mutes RELAY' : 'FUNC + TRIG 13 unmutes RELAY', withinMs: 1000,
-    } });
     const lapMs = Math.ceil(frames / 48);
     const waitForOutput = (message: string) => pollUntil(rt.clock, () => blockPeak(bus), peak => peak > 0.001, {
       intervalMs: 20, withinMs: lapMs + 200, message,
     });
     const playingPeak = await waitForOutput('T13 plays the captured note without trigs');
-    await toggleMute(true);
+    await toggleMute(13, true);
     await rt.ui.wait({ state: () => blockPeak(bus), done: peak => peak < playingPeak * 0.01,
       what: 'the output ramp and stock filter settle', withinMs: 500 });
     const muteStart = await rt.clock.now();
@@ -562,7 +566,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     }, elapsed => elapsed >= lapMs, { intervalMs: 20, withinMs: lapMs + 200, message: 'sample T13 through a muted lap' });
     expect(mutedPeak, 'muting T13 silences the loop across the whole lap').toBeLessThan(playingPeak * 0.01);
     expect(positions.size, 'the muted tape keeps moving').toBeGreaterThan(1);
-    await toggleMute(false);
+    await toggleMute(13, false);
     await waitForOutput('unmuting T13 restores the loop without a new trig');
     await tap('PUSH E');
     expect((await status())[2]! & 15).toBe(2);
@@ -675,10 +679,10 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     }});
     await tap('TRIG 1',100);
     await rt.ui.tap('TRIG 13',{held:'TRK',until:{drained:true}});
+    await transport('STOP','stop and keep the new RESET recording before saving');
     const recorded=await pollUntil(rt.clock,status,
       s=>(s[2]!&15)===0 && (s[4]!&255)===12 && s[5]!>0 && (s[11]!>>>8)===4,
       {withinMs:2500,message:'RELAY has a four-step tape to save'});
-    await transport('STOP','stop the recorded tape before saving');
     const relaySymbol=await loadedServiceSymbols(session,plan,['relay']);
     const fileState=()=>word(session,relaySymbol('relay_files'));
     await pollUntil(rt.clock,fileState,s=>s===5,

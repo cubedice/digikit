@@ -13,9 +13,10 @@ keeps writing. Unmute to hear it in time. The source track still follows its own
 With WRITE open, turn FDBK below 100 to fade old audio on each pass. WAVE shows the new peaks as the
 write head crosses the tape. Close WRITE to keep the loop as it is.
 
-- **RESET starts disarmed.** Arm and press PLAY to record one loop at the selected LEN. The first pass ends
-  automatically and the tape repeats. Leave WRITE armed and press STOP then PLAY to overdub the selected
-  loop until you stop or disarm. An interrupted first take starts fresh on the next PLAY.
+- **RESET starts disarmed.** Arm and press PLAY to record. REC stays on as the heads wrap at LEN and
+  overdub each lap. If the source track starts muted, unmute it on any lap to capture its next sounds.
+  Disarm to keep listening or press STOP to park the tape. Both keep what you recorded, even part of
+  the first lap. After STOP, press PLAY to resume overdubbing if WRITE is still armed.
 - **THROW starts armed.** Press PLAY. The first note trig on the RELAY track claims the shared recorder.
   Each note lets the selected input through for its duration.
   After STOP then PLAY, the armed track waits for another note. Only one track can record at a time.

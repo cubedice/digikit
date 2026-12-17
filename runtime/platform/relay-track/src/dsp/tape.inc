@@ -68,7 +68,8 @@ _tape_tone_set:
 _tape_loop_setting:
     R0 = LSHIFT R0 BY -16; R1 = DM(T_LOOP_Q16,I5); COMP(R0,R1); IF EQ JUMP _tape_arm_setting;
     R7 = R0; CALL _tape_length; DM(T_LOOP_Q16,I5) = R7;
-    // A live LEN cut can put the end behind the current first-pass clock.
+    // Only timed commands count _rt_written. A live LEN cut can put the
+    // end behind that clock. Latched WRITE just fits the heads below.
     // Publish before printing even one more sample into the shorter loop.
     R0 = DM(_rt_mode); R1 = 1; COMP(R0,R1); IF NE JUMP _tape_resize;
     R0 = DM(_rt_writer); COMP(R0,R8); IF NE JUMP _tape_resize;
@@ -144,7 +145,7 @@ _tape_prepare:
     R8 = DM(_rt_writer); CALL _rt_row;
     CALL _tape_row; R0 = 0; DM(T_STOPPED,I5) = R0; DM(T_WRITE_COUNT,I5) = R0;
     DM(T_TONE_L,I5) = R0; DM(T_TONE_R,I5) = R0;
-    DM(_t_throw_started) = R0;
+    DM(_t_punch_started) = R0;
     R0 = DM(_rt_goal); DM(RT_LENGTH,I4) = R0;
     R0 = RLY_WRITER; DM(RT_SLOT,I4) = R0;
     R0 = 0; DM(_rt_armed) = R0; DM(RT_PREVIEW_END,I4) = R0;
@@ -170,9 +171,8 @@ _tape_first_position:
     R1 = DM(T_BLANK_FRAC,I5); DM(T_FRAC,I5) = R1;
     JUMP _rt_advance;
 _tape_finish_write:
-    // An arm with no throw leaves the previous tape revision intact.
-    R0 = DM(T_THROW,I5); R0 = PASS R0; IF EQ JUMP _tape_close;
-    R0 = DM(_t_throw_started); R0 = PASS R0; IF EQ JUMP _rt_abort;
+    // An untriggered THROW or a parked arm has no writes to publish.
+    R0 = DM(_t_punch_started); R0 = PASS R0; IF EQ JUMP _rt_abort;
 _tape_close:
     // Publish the complete private tape even for a punch lasting one frame.
     R8 = DM(_rt_writer); CALL _rt_row; CALL _tape_row;
@@ -419,17 +419,26 @@ _tape_monitor_ready:
 _tape_write_gate:
     R2 = 1; DM(_t_admit) = R2;
     R0 = PASS R0; IF EQ JUMP _tape_write_mode;
-    R1 = DM(T_THROW,I5); R1 = PASS R1; IF EQ JUMP _tape_write_mode;
+    R1 = DM(T_THROW,I5); R1 = PASS R1; IF NE JUMP _tape_throw_gate;
+    // A latched RESET writes continuously, even on blank tape. LEN wraps
+    // the motor. Only a separate one-shot record command uses gate 1.
+    R1 = 2; COMP(R0,R1); IF EQ JUMP _tape_reset_punch;
+    R1 = DM(_rt_reset_track); R3 = DM(_t_track); R3 = R3 + 1;
+    COMP(R1,R3); IF NE JUMP _tape_write_mode;
+_tape_reset_punch:
+    R1 = DM(_t_rate); JUMP _tape_punch;
+_tape_throw_gate:
     // Read the real track note before the independent output envelope.
     R1 = DM(_rtm_note_gate); R2 = DM(_t_track); R2 = -R2; R1 = LSHIFT R1 BY R2;
     R2 = 1; R1 = R1 AND R2; DM(_t_admit) = R1;
     R3 = DM(_t_rate); R3 = PASS R3; IF EQ R1 = R1 XOR R1;
     DM(_t_throw_input) = R1;
-    R1 = PASS R1; IF EQ JUMP _tape_throw_tail;
-    DM(_t_throw_started) = R2;
-_tape_throw_tail:
-    R1 = DM(_t_throw_started); R1 = PASS R1;
-    // Once a throw begins, keep printing feedback with the source gated off.
+_tape_punch:
+    // Once started, keep printing feedback even between THROW notes.
+    R1 = PASS R1; IF EQ JUMP _tape_punch_tail;
+    DM(_t_punch_started) = R2;
+_tape_punch_tail:
+    R1 = DM(_t_punch_started); R1 = PASS R1;
     R0 = 2; IF EQ R0 = R0 XOR R0;
 _tape_write_mode:
     DM(_t_gate) = R0;
@@ -649,7 +658,7 @@ _tape_tone_sample:
 .VAR _t_gate;
 .VAR _t_admit;
 .VAR _t_throw_input;
-.VAR _t_throw_started;
+.VAR _t_punch_started;
 .VAR _t_dry_l;
 .VAR _t_dry_r;
 .VAR _t_wet_l;

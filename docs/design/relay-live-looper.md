@@ -22,7 +22,7 @@ WRITE opens the record head. As each piece of tape passes, the head **replaces**
 
 ### Three ways to play it
 
-- **Layer a phrase.** In RESET, pick EXT LR, set LEN to 8 steps, RATE to +1× and FDBK to 100%. Turn C clockwise and press PLAY to record. After eight steps the tape repeats. Press STOP then PLAY and sing a harmony over the first take. Turn C counterclockwise to keep both layers and listen.
+- **Layer a phrase.** In RESET, pick EXT LR, set LEN to 8 steps, RATE to +1× and FDBK to 100%. Turn C clockwise and press PLAY. Sing a phrase for eight steps, then sing a harmony over it on the next lap. Turn C counterclockwise to keep both layers and listen.
 - **Make a dotted echo.** On a recorded 16-step tape at 120 BPM, turn F three steps behind WRITE. Set FDBK and MIX to 50%, open WRITE and play one hit. The dry hit is immediate, and the first wet hit follows 375 ms later.
 - **Play the tape with trigs.** Record a phrase in RESET, disarm WRITE and place note trigs on steps 1 and 9. Each trig resets the tape. Turn RATE negative to hear it backwards, or turn LEN down to repeat the start of the take.
 
@@ -32,7 +32,7 @@ WRITE opens the record head. As each piece of tape passes, the head **replaces**
 
 | Mode | Default | What PLAY does with WRITE armed |
 |---|---|---|
-| RESET | Off | Records the selected LEN on blank tape or overdubs that loop on an existing take. No note trig is needed. |
+| RESET | Off | Records continuously and overdubs each lap until you disarm or stop. No note trig is needed. |
 | THROW | On | Waits for a note on the RELAY track. The recorder stays available to other tracks until that first note. |
 
 Changing modes selects the new mode’s default. Each track remembers its arm setting during the session. Recalling a saved Sound restores its TRIG mode and applies that mode’s arm default.
@@ -47,7 +47,7 @@ Changing modes selects the new mode’s default. Each track remembers its arm se
 | D | **FDBK** sets how much playback returns to the record head, from 0 to 100%. | **TONE** filters the feedback. Turn down for progressively darker repeats or up to OPEN for unfiltered repeats. |
 | E | **WRITE**. On blank tape, turn to cue the writer within LEN. On recorded tape, turn to move it by steps. Press to toggle the arm setting. | Same. |
 | F | **HOME**. On blank tape, turn to cue the reader within LEN. On recorded tape, turn to move it by steps. Press once to return it to the beginning. | Same. |
-| G | **LEN** sets the recording and playback length from one step to a full pattern. You can choose it before the first take, during capture or on recorded tape. | **CLEAR**. Press to open a confirmation for this track. YES clears its tape from RAM. NO cancels. |
+| G | **LEN** sets where the heads wrap, from one step to a full pattern. You can choose it before the first take, during capture or on recorded tape. | **CLEAR**. Press to open a confirmation for this track. YES clears its tape from RAM. NO cancels. |
 | H | **MIX** blends the monitored source and tape. With MAIN selected, it sets the tape playback level. Default 100%. | Same. |
 
 The top pointer points down at the write head, and the bottom pointer points up at the play head. On empty tape, PLAY previews their travel against the master pattern at the selected RATE, even with WRITE closed. STOP returns the preview to the cues. Hold SRC to check for **EMPTY**. The preview neither creates a take nor changes the cues. Once the tape starts recording, WAVE follows the actual audio positions.
@@ -77,9 +77,9 @@ On the stock MOD page, turn DEST and choose a RELAY target in the SRC group. DEP
 
 ### Tape length, motion and reset
 
-**First take in RESET.** On blank tape, turn C clockwise to arm the first recording. With the transport stopped, press PLAY to begin on the first master step 1. With the sequencer already running, recording begins at the next master step 1. The master step count, scale and tempo at that boundary determine the full tape capacity. On a 32-step pattern at 120 BPM and 1× scale, LEN 8 records for one second and starts repeating. LEN 32 records for four seconds. Infinite or unavailable master length displays SET PAT LEN. Insufficient room displays RAM FULL and the available seconds. Either refusal leaves existing audio intact. [Playing-pattern timing](../findings/365-loop-transport-and-playing-pattern.md)
+**First take in RESET.** On blank tape, turn C clockwise to arm the first recording. With the transport stopped, press PLAY to begin on master step 1. With the sequencer already running, recording begins at the next master step 1. The master step count, scale and tempo at that boundary determine the full tape capacity. On a 32-step pattern at 120 BPM, 1× scale and RATE +1×, a lap takes one second at LEN 8 or four seconds at LEN 32. Infinite or unavailable master length displays SET PAT LEN. Insufficient room displays RAM FULL and the available seconds. Either refusal leaves existing audio intact. [Playing-pattern timing](../findings/365-loop-transport-and-playing-pattern.md)
 
-**LEN sets the loop from the start.** In RESET and THROW, both heads and their cues wrap inside LEN, including during the first recording. At +1×, RESET records one lap from the write cue and switches to playback. RATE changes or reset trigs can revisit a section during that window. Turn C counterclockwise during the first capture to cancel and disarm.
+**LEN sets the loop from the start.** In RESET and THROW, both heads and their cues wrap inside LEN, including during the first recording. In RESET, **REC** stays on across every wrap. If you start with T09 muted as the input, you can let several silent laps pass, unmute T09 and capture its next sounds without touching WRITE or the transport.
 
 Turn G on WAVE to change LEN live. A shorter loop returns each out-of-range head to frame zero. Each head still inside the new loop keeps its phase. The tape retains the full pattern’s capacity. Increasing LEN exposes any audio already there, and unwritten frames are silent. At half speed one lap takes twice as long and sounds an octave lower.
 
@@ -89,7 +89,7 @@ Turn G on WAVE to change LEN live. A shorter loop returns each out-of-range head
 
 **RESET trigs reset tape phase.** A fired sequencer note or manual note trig places WRITE at frame zero. With aligned heads, the first audible frame is also frame zero. With PLAY three steps behind WRITE on a forward 16-step loop, the first audible frame is at the start of recorded step 14. After STOP, playback resumes on the next transport PLAY. During WRITE, a trig relocates the writer with the record gate still open. A brief transition suppresses reset clicks. [jroo alt-reset, p. 23](https://jroo.co/s/jroo-loop-documentation-latest.pdf#page=23)
 
-**After a RESET pass.** The first complete take switches to playback. It can repeat for any number of laps without another write. If you leave WRITE armed, STOP then PLAY starts an overdub at frame zero that repeats within LEN until you disarm or stop. STOP during that overdub keeps the completed writes. STOP during an incomplete first take discards that pass and the next PLAY retries it. Turn C counterclockwise to prevent another recording.
+**Ending a RESET recording.** Turn C counterclockwise or press E to disarm and hear the loop repeat unchanged. Press STOP to park the heads and keep WRITE armed. Either action keeps the audio already written, even partway through the first lap. If WRITE is still armed, the next PLAY begins overdubbing at frame zero.
 
 Rests, skipped notes, lock-only steps and note releases keep phase. Stock AMP still shapes audibility. A pattern change with the same RELAY sound preserves phase until a trig fires. Transport PLAY starts populated RELAY tracks together at frame zero, including tracks without note trigs. Selecting another track preserves the tape position, write gate and playback level. Completed waveforms stay available until the tape changes.
 
@@ -132,7 +132,7 @@ The shared tape pool provides 8,372,224 stereo PCM16 frames at 48 kHz, about 174
 6. Record EXT, isolated tracks and MAIN. Verify that MAIN captures the final stereo mix and that its dry monitor is silent. Check self-routing and circular route refusal.
 7. Switch pages and tracks during a punch. On a stopped tape, move each head separately and verify both pointers remain visible. Turn E, F, G and H and check each cell shows its value, then returns to its caption. Shorten LEN with just one head outside its new length, verify that head returns to the start and the other keeps its phase, then restore the full take. Use transport PLAY and STOP with the RELAY track selected and with another track selected. Check the C status and press F to home the reader in both states. Check monitoring and new recording at 0 dB and +6 dB.
 8. Save, reboot and load onto another track in a different-length pattern. Verify the full take, recorded step grid and selected loop length.
-9. In RESET, arm, stop a partial first pass and press PLAY to retry. Let it complete and verify clean playback before STOP then PLAY starts an overdub. Switch to THROW and check that only the first fired note claims the recorder on each run. In both modes, disarm with C, cycle STOP and PLAY and verify the tape stays unchanged. Press E to rearm.
-10. On a 16-step pattern at 120 BPM and +1×, set LEN 4. Check that both blank-tape cues wrap after four steps in both modes. Verify that the first RESET recording closes after 500 ms and repeats. Increase LEN to 16 and check that the remaining twelve steps are silent.
+9. In RESET, start a new take and press STOP partway through the first lap. Verify that the recorded audio survives and PLAY resumes overdubbing. Repeat with C to disarm mid-lap and verify playback continues. Switch to THROW and check that only the first fired note claims the recorder on each run. In both modes, disarm with C, cycle STOP and PLAY and verify the tape stays unchanged. Press E to rearm.
+10. On a 16-step pattern at 120 BPM and +1×, set LEN 4. Check that both blank-tape cues wrap after four steps in both modes. In RESET on T13, start recording with T09 selected as the input and muted. Verify REC stays on through multiple 500 ms laps. Unmute T09, play a hit, disarm and verify the hit repeats on T13 alone. Increase LEN to 16 and check that the remaining twelve steps are silent.
 
 [Track machine source](../../modules/machine/digikit/relay-machine/src/module.c)

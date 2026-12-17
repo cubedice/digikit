@@ -444,10 +444,7 @@ _rt_cmd_finish:
     R1 = DM(_rt_mode); R1 = PASS R1; IF EQ JUMP _rt_schedule;
     R0 = DM(_rt_armed); R0 = PASS R0; IF NE JUMP _rt_cancel;
     CALL _tape_row; R0 = DM(T_ACTIVE,I5); R0 = PASS R0; IF EQ JUMP _rt_legacy_finish;
-    R0 = 2; COMP(R1,R0); IF EQ JUMP _rt_finish_tape;
-    R0 = DM(T_THROW,I5); R0 = PASS R0; IF EQ JUMP _rt_cancel;
-    R0 = 1; COMP(R1,R0); IF NE JUMP _rt_cancel;
-_rt_finish_tape:
+    R0 = 3; COMP(R1,R0); IF EQ JUMP _rt_cancel;
     CALL _tape_finish_write; JUMP _rt_schedule;
 _rt_legacy_finish:
     R0 = DM(_rt_len); R2 = 5; COMP(R0,R2); IF NE JUMP _rt_toggle;
@@ -611,10 +608,7 @@ _rt_stop:
     R1 = DM(_rt_armed); R1 = PASS R1; IF NE JUMP _rt_stop_abort;
     R8 = DM(_rt_writer); CALL _tape_row; R1 = DM(T_ACTIVE,I5); R1 = PASS R1;
     IF EQ JUMP _rt_legacy_stop;
-    R1 = 2; COMP(R0,R1); IF EQ JUMP _rt_stop_finish;
-    R1 = DM(T_THROW,I5); R1 = PASS R1; IF EQ JUMP _rt_stop_abort;
-    R1 = 1; COMP(R0,R1); IF NE JUMP _rt_stop_abort;
-_rt_stop_finish:
+    R1 = 3; COMP(R0,R1); IF EQ JUMP _rt_stop_abort;
     CALL _tape_finish_write; JUMP _rt_stop_tracks;
 _rt_legacy_stop:
     R1 = 1; COMP(R0,R1); IF NE JUMP _rt_stop_abort;

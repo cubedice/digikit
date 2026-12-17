@@ -669,27 +669,54 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     rig.poke(noteGate, 1 << track);
     expect((await block()).status[2]! & 31, 'manual disarm survives PLAY').toBe(0);
 
-    // RESET retries an aborted take, closes after LEN and stays in playback
-    // until the next transport start. Knob edits cannot reopen the writer.
+    // Reproduce T09 unmuting after two silent laps of a nine-step RESET
+    // loop on a 32-step pattern. The route stays selected on every tick.
     rig.poke(clock + 5, 0);
     await block();
     await block(9);
-    b = await block(11, plain, 65536, 65536 | armed, half);
+    const t09 = 11, sourceBus = bus + 8 * 64;
+    const nineSteps = 18432 << 16, source = plain | t09 | (50 << 12);
+    rig.poke(timing / 4 + 1, 1024);
+    rig.poke(timing / 4, 1 << 8);
+    for (let i = 0; i < 64; ++i) rig.poke(sourceBus + i, 0);
+    b = await block(11, source, 65536, 65536 | armed, nineSteps | 0x8020);
     expect(b.status[2]! & 31).toBe(17);
+    patternStart(32);
+    for (let i = 0; i < 18; ++i) b = await block(0, t09);
+    expect(b.status[2]! & 31, 'REC stays open through two silent laps').toBe(1);
+    expect(b.status[6], 'both laps wrapped at step nine').toBe(0);
+    rig.poke(timing / 4, 0);
+    rig.poke(sourceBus, f2w(0.375));
+    rig.poke(sourceBus + 32, f2w(-0.125));
+    await block(0, t09);
+    rig.poke(sourceBus, 0);
+    rig.poke(sourceBus + 32, 0);
+    for (let i = 0; i < 9; ++i) b = await block(0, t09);
+    expect(b.audio[0], 'a later lap plays the unmuted source').toBe(0.375);
+    expect(b.audio[32]).toBe(-0.125);
+    b = await block(11, source, 65536, 65536 | armed, 4096 << 16);
+    expect(b.status[2]! & 31, 'shortening LEN keeps REC open').toBe(1);
+    b = await block(11, source, 65536, 65536, 4096 << 16);
+    expect(b.status[2]! & 31, 'disarm closes the writer').toBe(0);
+    expect(await sample(0), 'the new material decays at 50% feedback').toBe(0x1800f800);
+    expect(await sample(288), 'the rest of the master stays empty').toBe(0);
+
+    // STOP keeps a partial first take and the latch. PLAY resumes the overdub.
+    rig.poke(clock + 5, 0);
+    await block();
+    await block(14);
+    await block(9);
+    rig.poke(timing / 4 + 1, 512);
+    await block(11, plain, 65536, 65536 | armed, half);
     b = await block(11, plain, 65536, 32768 | armed, half);
     expect(b.status[2]! & 31, 'a head edit cannot complete an empty pending take').toBe(17);
+    input(true);
     patternStart(8);
     await block();
+    input();
     rig.poke(clock + 5, 0);
-    expect((await block()).status[5]).toBe(0);
-    await block(14);
-    patternStart(8);
-    for (let i = 0; i < 7; ++i) b = await block();
-    expect(b.status[2]! & 31).toBe(1);
-    expect((await block()).status[2]! & 31).toBe(0);
-    expect((await block(11, plain, 65536, 32768 | armed, half)).status[2]! & 31).toBe(0);
-    rig.poke(clock + 5, 0);
-    await block();
+    expect((await block()).status[5]).toBe(512);
+    expect(await sample(0)).toBe(0x4000e000);
     patternStart(8);
     expect((await block()).status[2]! & 31, 'explicit RESET arm resumes overdubbing').toBe(2);
     await block(11, plain, 65536, 32768, 32768 << 16);
@@ -721,7 +748,7 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     rig.poke(noteGate, 1 << track);
     for (let i = 0; i < 7; ++i) b = await block();
     expect(b.status[2]! & 0xffff, 'the RESET track owns the active writer').toBe((second << 8) | 1);
-    await block();
+    await block(11, plain, 65536, 65536, 32768 << 16, second);
     expect((await block()).status[2]! & 31, 'a held tail cannot take over').toBe(0);
     rig.poke(noteGate, 0);
     await block();
