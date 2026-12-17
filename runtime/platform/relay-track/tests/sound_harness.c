@@ -104,6 +104,29 @@ int32_t dk_ui_toast(dk_ui *ui, const char *message)
 static SaStore store;
 static u8 sound[0x450], record[SR_BYTES];
 static u32 serial;
+static u32 project, live_project, kit, puts, no_relay;
+static u8 card[sizeof work];
+u32 work_project(void)
+{
+    return project;
+}
+u32 work_live_project(void)
+{
+    return live_project;
+}
+int dkc_settings_get(const u8 *key, u32 n, u8 *out, u32 cap)
+{
+    assert(n == 13 && !memcmp(key, "relay/work/v1", n) && cap == sizeof card);
+    memcpy(out, card, cap);
+    return cap;
+}
+int dkc_settings_put(const u8 *key, u32 n, const u8 *value, u32 size)
+{
+    assert(n == 13 && !memcmp(key, "relay/work/v1", n) && size == sizeof card);
+    ++puts;
+    memcpy(card, value, size);
+    return 0;
+}
 /* A legacy D1 RELAY Sound payload with its original 38-byte CRC. */
 static const u8 legacy_sound[SR_LEGACY_BYTES] = {
     0xd1, 0x52, 0x4c, 0x59, 0x02, 0x00, 0x25, 0x00, 0x20, 0x13, 0x58, 0x21, 0x1d, 0x00,
@@ -137,12 +160,12 @@ SaStore *ip_sa_store(void)
 }
 u32 ip_current_machine_sound(unsigned t, unsigned type)
 {
-    return !t && type == sound[0xa2] ? (u32)(uintptr_t)sound : 0;
+    return !no_relay && !t && type == sound[0xa2] ? (u32)(uintptr_t)sound : 0;
 }
 int sa_slot(const SaStore *s, uintptr_t addr)
 {
     (void)s;
-    return addr == (uintptr_t)sound ? 0 : -1;
+    return addr == (uintptr_t)sound ? (int)(16 * kit) : -1;
 }
 u32 sa_seq(const SaStore *s, uintptr_t addr)
 {
@@ -181,6 +204,190 @@ static void tick(void)
 {
     for (unsigned i = 0; i < 16; ++i)
         tape_sound_tick();
+}
+// Keep only the settings card, plus an optional explicitly saved Sound.
+static void cold_boot(const u8 *saved)
+{
+    track = head = count = initialized = work_window = work_applying = work_quiet = 0;
+    work_pending = work_edited = work_boot_project = work_last_block = 0;
+    page = SRC_WAVE;
+    relay_type = sound[0xa2] = 21;
+    file_track = 16;
+    relay_files.state = RF_IDLE;
+    latest[8] = latest[10] = 0;
+    memset(settings, 0, sizeof settings);
+    memset(binding, 0, sizeof binding);
+    memset(&work, 0, sizeof work);
+    memset(status, 0, sizeof status);
+    serial = saved != 0;
+    if (saved)
+        memcpy(record, saved, SR_LEGACY_BYTES);
+    tick();
+}
+static void restart_settings(void)
+{
+    // The firmware layout puts the stamp before the name. A full-width
+    // name does not have a terminator, and all 16 bytes are significant.
+    u8 header[28] = {0}, listing[20] = "ABCDEFGHIJKLMNOP";
+    listing[16] = 0x12;
+    listing[19] = 0x34;
+    memcpy(header + 8, listing + 16, 4);
+    memcpy(header + 12, listing, 16);
+    u32 named = work_identity(5, listing, listing + 16);
+    assert(named && named == work_live_identity(5, header));
+    assert(!work_live_identity(-1, header) && named != work_live_identity(6, header));
+    header[27] ^= 1;
+    assert(work_live_identity(5, header) != named);
+    header[27] ^= 1;
+    header[11] ^= 1;
+    assert(work_live_identity(5, header) != named);
+    header[12] = 0;
+    assert(!work_live_identity(5, header));
+    project = 42;
+    cold_boot(0);
+    assert(!serial && !puts && settings[0].rate == RATE_ONE);
+    settings[0].input = 12;
+    settings[0].tone = 41;
+    settings[0].feedback = 47;
+    settings[0].mix = 65;
+    settings[0].rate = -753;
+    settings[0].loop_q16 = 32768;
+    settings[0].armed = 1;
+    // Even if the current recording has an associated file, no sample
+    // number or live motor position can become a boot-time reference.
+    binding[0].folder = 3;
+    binding[0].take = 123;
+    status[5] = 8000000;
+    status[11] = 16 << 8;
+    turn(5, 2);
+    turn(6, 4);
+    assert(settings[0].write_offset == 500000 && settings[0].play_offset == 1000000);
+    assert(!puts);
+    tick();
+    assert(puts == 1);
+    struct TapeRecord saved;
+    assert(decode_tape(work.row[0].controls, &saved) && !saved.take && !saved.source &&
+           !saved.grid);
+    cold_boot(0);
+    assert(settings[0].input == 12 && settings[0].rate == -753 && settings[0].mix == 65 &&
+           settings[0].feedback == 47 && settings[0].tone == 41 && settings[0].loop_q16 == 32768);
+    assert(!settings[0].armed && settings[0].cue[0] == 4096 && settings[0].cue[1] == 16384);
+    assert(work_window == WORK_GRACE);
+    assert(!binding[0].take && relay_files.state == RF_IDLE && serial &&
+           decode_tape(record, &saved) && !saved.take && saved.rate == -753);
+    tick();
+    assert(puts == 1);
+    // A deliberate reload wins, even within the boot window.
+    serial = 0;
+    tick();
+    tick();
+    assert(settings[0].rate == RATE_ONE);
+    // The project's own audio and grid win over a newer working edit.
+    cold_boot(legacy_sound);
+    assert(relay_files.action == RF_LOAD && relay_files.source == 2 && relay_files.number == 37);
+    tape_loaded();
+    tick();
+    assert(settings[0].rate == -753 && binding[0].take == 37 && binding[0].grid == 32);
+    // First kit scan with no card listing: use the matching live project.
+    project = 0;
+    live_project = 42;
+    cold_boot(0);
+    assert(settings[0].rate == -753 && settings[0].input == 12 && !work_pending);
+    assert(binding[0].generation == 1 && serial && !work_applying && puts == 1);
+    u32 adopted = serial;
+    project = 42;
+    tick();
+    assert(serial == adopted && settings[0].rate == -753); // only once
+    // An available listing takes precedence over stale live memory.
+    ++project;
+    cold_boot(0);
+    assert(!serial && settings[0].input == 0);
+    assert(work_window == WORK_WINDOW); // A different project cannot shorten the search.
+    --project;
+    kit = 1;
+    project = 0;
+    cold_boot(0);
+    assert(!serial && work_pending == 1 && !work_window);
+    project = 42;
+    tick();
+    assert(!serial && !work_pending && settings[0].input == 0);
+    cold_boot(0);
+    assert(!serial && settings[0].input == 0);
+    kit = 0;
+    // A kit can be ready before the project directory on hardware.
+    // Even a delay longer than the window must work.
+    project = 0;
+    live_project = 43;
+    cold_boot(0);
+    for (unsigned i = 0; i < 100; ++i)
+        tick();
+    pp_position[2] += 2 * WORK_WINDOW;
+    tick();
+    assert(binding[0].sound && !serial && work_pending == 1 && !work_window);
+    live_project = 0;
+    pp_position[2] = UINT32_MAX - 20;
+    project = 42;
+    tick();
+    assert(settings[0].rate == -753 && work_window == WORK_GRACE && !work_pending);
+    assert(serial && settings[0].cue[0] == 4096 && settings[0].cue[1] == 16384);
+    pp_position[2] += WORK_GRACE;
+    tick();
+    assert(!work_window);
+    // A take that the saved Sound loads before the directory is ready
+    // must not be reloaded or dropped when its controls arrive.
+    project = 0;
+    cold_boot(legacy_sound);
+    assert(file_track == 0 && loading_tape);
+    tape_loaded();
+    tick();
+    assert(binding[0].take == 37 && settings[0].rate != -753);
+    project = 42;
+    tick();
+    assert(file_track == 16 && binding[0].take == 37 && binding[0].grid == 32);
+    assert(settings[0].rate == -753 && !binding[0].pending);
+    // Loading a Sound while waiting cancels recovery.
+    project = 0;
+    cold_boot(0);
+    ++serial;
+    memcpy(record, card + 8, SR_LEGACY_BYTES);
+    tick();
+    serial = 0;
+    tick();
+    project = 42;
+    tick();
+    assert(!work_pending && !serial && settings[0].input == 0);
+    // A track that was absent at startup cannot recover on a later load.
+    no_relay = 1;
+    cold_boot(0);
+    assert(work_pending == 1 && work_window == WORK_WINDOW && !binding[0].sound);
+    pp_position[2] += WORK_WINDOW;
+    no_relay = 0;
+    tick();
+    assert(!work_pending && !serial && settings[0].input == 0);
+    card[8 + 10] ^= 1;
+    cold_boot(0);
+    assert(!serial && settings[0].input == 0 && puts == 1);
+    card[8 + 10] ^= 1;
+    // A newer knob turn while the project name is pending takes priority.
+    project = 0;
+    cold_boot(0);
+    turn(2, 2);
+    assert(!work_pending && work_edited == 1 && settings[0].rate == 1010);
+    project = 42;
+    tick();
+    tick();
+    assert(!work_edited && puts == 2 && settings[0].rate == 1010);
+    cold_boot(0);
+    assert(settings[0].rate == 1010);
+    // A second edit before the card listing arrives can persist too.
+    project = 0;
+    live_project = 42;
+    cold_boot(0);
+    turn(2, 2);
+    tick();
+    assert(!work_pending && !work_edited && puts == 3);
+    cold_boot(0);
+    assert(settings[0].rate == 1020);
 }
 static void snapshot(uint16_t *packet, const u32 words[14])
 {
@@ -231,6 +438,8 @@ int main(void)
     assert(decode_tape(old_caller.payload, &legacy) && legacy.source == 2 && legacy.take == 37 &&
            legacy.grid == 32 && legacy.rate == -730 && legacy.loop_q16 == 32768 &&
            legacy.tone == 100 && !legacy.throw_mode && !legacy.gain_db_code && legacy.gain == 88);
+    assert(!legacy.cue[0] && !legacy.cue[1] && legacy.write_offset == UINT32_MAX &&
+           legacy.play_offset == UINT32_MAX);
     binding[0].sequence = serial;
     settings[0].rate = -731;
     settings[0].tone = 33;
@@ -254,6 +463,10 @@ int main(void)
     assert(file_track == 0 && relay_files.action == RF_SAVE && !rtm_can_save(binding[0].sound));
     relay_files.number = 37;
     relay_files.grid = 32;
+    settings[0].cue[0] = 8192;
+    settings[0].cue[1] = 32768;
+    settings[0].write_offset = 0x123456;
+    settings[0].play_offset = 0x234567;
     publish_sound(0); /* A parameter edit retains the file's Sound owner. */
     assert(rtm_accept_saved_tape(0));
     relay_files.state = RF_SAVED;
@@ -262,6 +475,8 @@ int main(void)
     assert(tape_saved());
     assert(decode_tape(record, &value) && value.take == 37 && value.grid == 32 &&
            rtm_can_save(binding[0].sound));
+    assert(value.write_offset == 0x123456 && value.play_offset == 0x234567 &&
+           value.cue[0] == 8192 && value.cue[1] == 32768);
 
     // An identical association replaced in-place must supersede a queued
     // save as well as an in-flight write. Before or after the UI sees it,
@@ -317,6 +532,10 @@ int main(void)
            settings[0].mix == 29 && settings[0].spacing == 12288 && binding[0].grid == 32 &&
            settings[0].loop_q16 == 32768 && settings[0].input == RT_INPUT_MAIN &&
            settings[0].gain_db_code == RT_GAIN_DB_STEPS);
+    assert(settings[0].write_offset == 0x123456 && settings[0].play_offset == 0x234567);
+    const struct Command *heads = &queue[(head + count - 1) & 7];
+    assert(restoring_heads(0) && !restoring_heads(1) && heads->operation == RT_RESTORE_HEADS &&
+           heads->arg == 0x123456 && heads->end == 0x234567 && heads->length == 0x80002000u);
     head = count = 0;
     turn(4, 2);
     assert(settings[0].tone == 34 && settings[0].feedback == 33);
@@ -336,10 +555,18 @@ int main(void)
     turn(1, 2);
     assert(decode_tape(record, &value) && value.gain_db_code == 1 && value.gain == 13);
     binding[0].incoming = legacy;
+    // A recall cannot apply just the settings when its heads would not fit.
+    head = 1;
+    count = 7;
+    assert(!restore_controls(0) && count == 7 && settings[0].write_offset == 0x123456);
+    count = 6;
     assert(restore_controls(0));
     assert(settings[0].gain == 88 && !settings[0].gain_db_code);
-    const struct Command *restored = &queue[(head + count - 1) & 7];
+    const struct Command *restored = &queue[(head + count - 2) & 7];
     assert((restored->arg >> RT_GAIN_DB_SHIFT) == 0 && ((restored->source >> 5) & 127) == 88);
+    assert(count == 8 && queue[0].operation == RT_RESTORE_HEADS && !queue[0].length &&
+           queue[0].arg == UINT32_MAX && queue[0].end == UINT32_MAX);
+    count = head = 0;
     settings[0].tone = 34;
     page = SRC_WAVE;
     turn(4, 2);
@@ -427,6 +654,7 @@ int main(void)
     assert(!decode_tape(record, &value));
     sound[0xa2] = 17;
     assert(rtm_can_save((u32)(uintptr_t)sound));
+    sound[0xa2] = 21;
     head = count = 0;
     status[4] = track;
     status[5] = 512;
@@ -438,11 +666,14 @@ int main(void)
     assert(count == 2 && queue[0].operation == RT_SEEK_WRITE && (int)queue[0].arg == -32);
     assert(queue[1].operation == RT_SEEK_READ && queue[1].arg == 96);
     assert(settings[track].write_offset == 480 && settings[track].play_offset == 96);
+    assert(decode_tape(record, &value) && value.write_offset == 480 && value.play_offset == 96);
     press(43);
     assert(count == 2);
     press(46);
     assert(count == 3 && queue[2].operation == RT_HOME_READ && queue[2].end == 512);
     assert(settings[track].write_offset == 480 && settings[track].play_offset == 0);
+    assert(decode_tape(record, &value) && value.write_offset == 480 && value.play_offset == 0);
+    sound[0xa2] = 17;
     press(43);
     assert(count == 3);
     status[2] = 1;
@@ -498,6 +729,10 @@ int main(void)
     assert(count == 3 && queue[1].operation == RT_SEEK_WRITE && !queue[1].end &&
            queue[1].arg == 24576);
     assert(queue[2].operation == RT_SEEK_READ && !queue[2].end && queue[2].arg == 32768);
+    u8 blank_record[SR_LEGACY_BYTES];
+    encode_tape(blank_record, settings, 0, 0, 0);
+    assert(decode_tape(blank_record, &value) && value.cue[0] == 24576 && value.cue[1] == 32768 &&
+           value.write_offset == UINT32_MAX && value.play_offset == UINT32_MAX);
     uint8_t blank[64][128] = {0};
     draw(0, blank[0], 255);
     assert(has_text(33, 58, "0.7") && has_text(59, 58, "0.5") && has_text(85, 58, "8"));
@@ -898,5 +1133,6 @@ int main(void)
     press(10);
     assert(!confirm && count == 1 && queue[0].operation == RT_CLEAR && queue[0].track == track &&
            queue[0].arg == 0);
+    restart_settings();
     return 0;
 }

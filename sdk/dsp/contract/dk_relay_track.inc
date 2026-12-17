@@ -41,6 +41,9 @@
 #define RT_SEEK_WRITE 17
 #define RT_HOME_READ 18
 #define RT_INPUT_MAIN 19
+// Sound recall: length packs WRITE/PLAY Q16 cues (low/high), arg and end
+// are their frame starts. A negative start uses its corresponding cue.
+#define RT_RESTORE_HEADS 20
 // RT_SETTINGS argument: spacing in bits 0–16, tone loss in 17–23, throw in 24.
 #define RT_THROW_SHIFT 24
 // Bits 25–29: zero uses the source word's legacy percent gain; 1..25 select -18..+6 dB.

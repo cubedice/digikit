@@ -653,6 +653,15 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     expect(b.audio[48]).toBe(-0.25);
     rig.poke(clock + 5, 0);
     expect(heads((await block()).status)).toEqual([96, 48]);
+    // Sound recall restores both starts in one command, including a take
+    // saved before the panel ever resolved its blank-tape Q16 cues.
+    const savedCues = (32768 << 16) | 8192;
+    b = await block(20, 0, savedCues, -1, -1);
+    expect(heads(b.status), 'WRITE uses the full tape, PLAY uses LEN').toEqual([64, 128]);
+    b = await block(20, 0, savedCues, 256, 17);
+    expect(heads(b.status), 'out-of-range WRITE does not clear PLAY').toEqual([0, 17]);
+    b = await block(20, 0, savedCues, 96, 48);
+    expect(heads(b.status), 'recorded starts override the blank cues').toEqual([96, 48]);
     await block(18, 0, 0, 0, 256);
     patternStart(8);
     expect(heads((await block()).status), 'F press homes only the reader').toEqual([128, 32]);
@@ -816,6 +825,14 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     rig.poke(clock + 5, 0);
     await block();
     expect(await sample(128), 'first admitted frame is at the previewed head').toBe(0x30000000);
+
+    await block(9);
+    await block(11, plain, 65536, 65536, 32768 << 16);
+    b = await block(20, 0, savedCues, -1, -1);
+    expect(b.status[5], 'restoring blank cues creates no tape').toBe(0);
+    patternStart(8);
+    b = await block(15, 0, 0, 512, 8);
+    expect(heads(b.status), 'the next take uses both recalled blank cues').toEqual([96, 160]);
   } finally {
     await rig.close();
   }

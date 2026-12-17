@@ -147,6 +147,7 @@ _rt_control:
     R1 = RT_SEEK_READ; COMP(R6,R1); IF EQ JUMP _tape_seek;
     R1 = RT_SEEK_WRITE; COMP(R6,R1); IF EQ JUMP _tape_seek;
     R1 = RT_HOME_READ; COMP(R6,R1); IF EQ JUMP _tape_seek;
+    R1 = RT_RESTORE_HEADS; COMP(R6,R1); IF EQ JUMP _tape_restore_heads;
     R1 = RT_FOCUS; COMP(R6,R1); IF EQ JUMP _rt_schedule;
     R1 = DM(4,I0);
     DM(RT_SOURCE,I4) = R1;
@@ -529,6 +530,7 @@ _rt_cmd_clear:
     R0 = DM(RT_LANES,I4); R0 = R0 XOR R1; DM(RT_LANES,I4) = R0;
     JUMP _rt_dirty;
 _rt_clear_all:
+    CALL _tape_restore_cues;
     CALL _rt_release_track; JUMP _rt_dirty;
 _rt_release_track:
     DM(_rt_clear_track) = R8;

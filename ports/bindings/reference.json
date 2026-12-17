@@ -21830,7 +21830,8 @@
       "sig": "u32 ()",
       "subsystem": "project",
       "users": [
-        "core/services/project"
+        "core/services/project",
+        "core/services/relay"
       ],
       "was": []
     },
@@ -22020,7 +22021,8 @@
       "users": [
         "core/runtime",
         "core/services/track-keyboard",
-        "core/services/instrument"
+        "core/services/instrument",
+        "core/services/relay"
       ],
       "was": [
         "cf.project.fn.get",

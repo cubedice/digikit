@@ -118,6 +118,8 @@ At 120 BPM, put snare hits on steps 5 and 13 of a 16-step pattern. Use the snare
 | Load an older take | Preserve the exact stored frames. If its grid is missing, use the destination’s finite master step count, or one step if unavailable. Initialize new controls to their defaults. Preserve the grid on the next save. |
 | Clear a track | Release its tape from the shared RAM pool. Save the Sound or project to retain the empty tape assignment. |
 
+**Restart recovery.** After a panel edit, RELAY keeps one settings record per track in DigiKit settings under `relay/work/v1`. Wait a few seconds for the delayed card write. Only the first matching RELAY Sound during startup can recover it. The match includes the project slot, name, save stamp and kit Sound slot. A later project or Sound load uses its own controls. The stock project remains unchanged. The working copy has no audio or sample reference. WRITE starts at the mode default and E/F start positions carry over as fractions even when the tape is empty.
+
 **Saving a fresh recording.** Close WRITE and use the stock Sound or project Save command. RELAY writes the stereo sample and shows **SAVE SOUND AGAIN**. Repeat the original save to store its reference. Panel changes such as RATE, LEN and MIX reuse the recorded sample. [Native sample format](../../packages/dksample/src/lib.rs)
 
 The shared tape pool provides 8,372,224 stereo PCM16 frames at 48 kHz, about 174 seconds. Multiple tracks can play together while one records. If another track owns the recorder, RELAY shows **REC ON Txx**. A punch creates a private writable revision. Tracks sharing a saved revision keep their own audio when one of them records or clears its tape. [Pool layout](../../runtime/platform/relay-storage/README.md)
