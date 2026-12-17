@@ -7,6 +7,8 @@ struct TapeRecord {
     unsigned source, take, grid, input, gain, feedback, mix, spacing, hits, sensitivity, loop_q16;
     unsigned tone, throw_mode, gain_db_code;
     int rate;
+    unsigned write_offset, play_offset;
+    uint16_t cue[2];
 };
 struct TapeBinding {
     u32 sound, sequence, generation;
@@ -58,19 +60,20 @@ static int decode_tape(const u8 *p, struct TapeRecord *v)
     v->throw_mode = p[RELAY_TRIGGER_AT];
     v->gain_db_code = p[RELAY_GAIN_DB_AT];
     v->spacing = p[15] ? 65536 : get16(p + 16);
+    // Zero is the blank-tape cue sentinel, including older Sounds whose
+    // reserved bytes are all zero. Recorded frames are stored one-based.
+    v->cue[0] = get16(p + 27);
+    v->cue[1] = get16(p + 29);
+    v->write_offset = ((p[31] << 16) | get16(p + 32)) - 1u;
+    v->play_offset = ((p[34] << 16) | get16(p + 35)) - 1u;
     return v->source < 16 && v->take <= 9999 && v->grid <= 1024 && v->input <= RT_INPUT_MAIN && v->hits <= 1 &&
            v->sensitivity <= 8 && v->gain <= 100 && v->gain_db_code <= RT_GAIN_DB_STEPS &&
            v->feedback <= 100 && v->mix <= 100 &&
            v->rate >= -RATE_LIMIT && v->rate <= RATE_LIMIT && v->tone <= 100 && v->throw_mode <= 1;
 }
-static int store_sound(unsigned t, unsigned folder, unsigned take, unsigned grid)
+static void encode_tape(u8 *bytes, const struct Settings *s, unsigned folder, unsigned take,
+                        unsigned grid)
 {
-    struct TapeBinding *b = binding + t;
-    SaStore *store = ip_sa_store();
-    if (!store || !b->sound || b->pending)
-        return 0;
-    const struct Settings *s = settings + t;
-    u8 bytes[SR_LEGACY_BYTES];
     for (unsigned i = 0; i < SR_LEGACY_BYTES; ++i)
         ((volatile u8 *)bytes)[i] = 0;
     bytes[0] = 0xd1;
@@ -94,7 +97,27 @@ static int store_sound(unsigned t, unsigned folder, unsigned take, unsigned grid
     bytes[RELAY_TONE_AT] = 100 - s->tone;
     bytes[RELAY_TRIGGER_AT] = s->throw_mode;
     bytes[RELAY_GAIN_DB_AT] = s->gain_db_code;
+    put16(bytes + 27, s->cue[0]);
+    put16(bytes + 29, s->cue[1]);
+    // All 8,372,224 tape frames fit in 24 bits. UINT32_MAX + 1 wraps to
+    // zero for a cue that has not yet been resolved against the tape.
+    unsigned writer = take ? s->write_offset + 1u : 0;
+    unsigned reader = take ? s->play_offset + 1u : 0;
+    bytes[31] = writer >> 16;
+    put16(bytes + 32, writer);
+    bytes[34] = reader >> 16;
+    put16(bytes + 35, reader);
     put16(bytes + RELAY_CRC_AT, record_check(bytes));
+}
+#include "work-copy.inc"
+static int store_sound(unsigned t, unsigned folder, unsigned take, unsigned grid)
+{
+    struct TapeBinding *b = binding + t;
+    SaStore *store = ip_sa_store();
+    if (!store || !b->sound || b->pending)
+        return 0;
+    u8 bytes[SR_LEGACY_BYTES];
+    encode_tape(bytes, settings + t, folder, take, grid);
     u32 sr = dkrt_irq_mask();
     u32 sequence = 0;
     if (ip_current_machine_sound(t, relay_type) == b->sound &&
@@ -120,7 +143,8 @@ static int store_sound(unsigned t, unsigned folder, unsigned take, unsigned grid
 static void publish_sound(unsigned t)
 {
     const struct TapeBinding *b = binding + t;
-    store_sound(t, b->folder, b->take, b->grid);
+    if (store_sound(t, b->folder, b->take, b->grid))
+        work_edit(t);
 }
 static int save_tape(unsigned t, unsigned hits, unsigned sens)
 {
@@ -198,7 +222,15 @@ static int restore_controls(unsigned t)
     struct TapeBinding *b = binding + t;
     struct TapeRecord *r = &b->incoming;
     struct Settings *s = settings + t;
-    s->input = r->input == 3 + t ? 0 : r->input;
+    unsigned input = route_ok(t, r->input) ? r->input : 0;
+    // Reserve the pair together. The DSP must know LEN and RATE before
+    // placing the saved starts, including on an offscreen track.
+    u32 sr = dkrt_irq_mask();
+    if (count > 6) {
+        dkrt_irq_restore(sr);
+        return 0;
+    }
+    s->input = input;
     s->hits = r->hits;
     s->sensitivity = r->sensitivity;
     s->gain = r->gain;
@@ -210,13 +242,24 @@ static int restore_controls(unsigned t)
     s->rate = r->rate;
     s->tone = r->tone;
     s->armed = s->throw_mode = r->throw_mode;
-    if (!send_to(t, RT_SETTINGS, 0, r->grid))
-        return 0;
-    s->write_offset = s->play_offset = 0;
+    s->write_offset = r->write_offset;
+    s->play_offset = r->play_offset;
+    s->cue[0] = r->cue[0];
+    s->cue[1] = r->cue[1];
+    send_to(t, RT_SETTINGS, 0, r->grid);
+    send_to(t, RT_RESTORE_HEADS, s->write_offset, s->play_offset);
     b->folder = r->source;
     b->take = r->take;
     b->grid = r->grid;
     b->pending = b->discard = 0;
+    dkrt_irq_restore(sr);
+    if (track == t)
+        redraw = 1;
+    if (work_applying & (1u << t)) {
+        work_applying &= ~(1u << t);
+        // A subsequent explicit save should include the recovered edits.
+        store_sound(t, b->folder, b->take, b->grid);
+    }
     return 1;
 }
 static void share_result(unsigned t, unsigned error)
@@ -319,11 +362,13 @@ static void tape_sound_tick(void)
     SaStore *store = ip_sa_store();
     if (!store)
         return;
+    work_tick();
     unsigned t = next;
     next = (next + 1) & 15;
     u32 sound = ip_current_machine_sound(t, relay_type);
     struct TapeBinding *b = binding + t;
-    if (!sound || sa_slot(store, sound) < 0) {
+    int slot = sound ? sa_slot(store, sound) : -1;
+    if (slot < 0) {
         // A different machine must not inherit an armed recorder on this track.
         if (!sound && settings[t].armed) {
             settings[t].armed = 0;
@@ -332,6 +377,13 @@ static void tape_sound_tick(void)
         }
         mod_ready &= ~(1u << t);
         return;
+    }
+    // The project directory can become available after the kit at boot.
+    u32 scope = 0;
+    if (!b->sound && work_window < WORK_WINDOW && work.row[t].scope) {
+        scope = work_scope(slot);
+        if (!scope)
+            return;
     }
     // Only the unused base mirrors are neutralized. Stock LFO routing and
     // depth belong to the Sound, and effective offsets live in its DSP frame.
@@ -374,6 +426,8 @@ static void tape_sound_tick(void)
             incoming.rate = RATE_ONE;
             incoming.tone = 100;
             incoming.throw_mode = incoming.gain_db_code = 0;
+            incoming.write_offset = incoming.play_offset = UINT32_MAX;
+            incoming.cue[0] = incoming.cue[1] = 0;
             int valid = has && decode_tape(payload, &incoming);
             if (has && !valid) {
                 say("SOUND DATA ERROR");
@@ -384,6 +438,9 @@ static void tape_sound_tick(void)
                 if (!incoming.grid)
                     incoming.grid = 1;
             }
+            work_applying &= ~(1u << t);
+            if (work_restore(t, scope, &incoming))
+                valid = 1;
             b->has_record = has;
             for (unsigned i = 0; has && i < SR_LEGACY_BYTES; ++i)
                 b->record[i] = payload[i];

@@ -108,7 +108,8 @@ static int send_to(unsigned track, unsigned op, unsigned arg, unsigned end)
         command.arg = s->spacing | (100 - s->tone) << 17 | s->throw_mode << RT_THROW_SHIFT |
                       s->gain_db_code << RT_GAIN_DB_SHIFT | s->armed << RT_ARM_SHIFT;
         command.end = (end & 65535) | fallback | s->loop_q16 << 16;
-    }
+    } else if (op == RT_RESTORE_HEADS || op == RT_CLEAR)
+        command.length = s->cue[0] | (u32)s->cue[1] << 16;
     // Combine adjacent detents without changing the command already in flight.
     if (count > 1 && (op == RT_SEEK_READ || op == RT_SEEK_WRITE)) {
         struct Command *tail = &queue[(head + count - 1) & 7];
@@ -173,6 +174,23 @@ static unsigned offset_frames(unsigned offset, unsigned cue, unsigned length)
 {
     return offset == UINT32_MAX ? fraction_frames(length, cue) : offset;
 }
+// Preserve a start selected on recorded tape as a portable blank-tape cue
+// too. The longest tape fits in 23 bits, but offset * 65536 would overflow.
+static unsigned cue_fraction(unsigned offset, unsigned span)
+{
+    if (offset >= span)
+        return 0;
+    unsigned cue = 0;
+    for (unsigned i = 0; i < 16; ++i) {
+        cue <<= 1;
+        offset <<= 1;
+        if (offset >= span) {
+            ++cue;
+            offset -= span;
+        }
+    }
+    return cue;
+}
 static void fit_offsets(struct Settings *s, unsigned total)
 {
     unsigned span = loop_frames(total, s->loop_q16);
@@ -182,6 +200,16 @@ static void fit_offsets(struct Settings *s, unsigned total)
         s->write_offset = 0;
     if (s->play_offset >= span)
         s->play_offset = 0;
+}
+// A reply from before a recall still describes the old tape's length.
+static int restoring_heads(unsigned t)
+{
+    for (unsigned i = 0; i < count; ++i) {
+        const struct Command *c = queue + ((head + i) & 7);
+        if (c->operation == RT_RESTORE_HEADS && c->track == t)
+            return 1;
+    }
+    return 0;
 }
 static unsigned loop_steps(unsigned steps, unsigned loop_q16)
 {
@@ -330,11 +358,6 @@ void relay_ui_pass(void)
     if (focused) {
         status[4] = track;
         read_offset = latest_read_offset;
-        struct Settings *s = settings + track;
-        if (!status[5])
-            s->write_offset = s->play_offset = UINT32_MAX;
-        else
-            fit_offsets(s, status[5]);
     }
     seen = received;
     unsigned batch = wave_bank;
@@ -347,6 +370,13 @@ void relay_ui_pass(void)
             share_result(queue[head].track, latest[13] & 255);
         head = (head + 1) & 7;
         --count;
+    }
+    if (focused && !restoring_heads(track)) {
+        struct Settings *s = settings + track;
+        if (!status[5])
+            s->write_offset = s->play_offset = UINT32_MAX;
+        else
+            fit_offsets(s, status[5]);
     }
     dkrt_irq_restore(sr);
     if (ack && pending_settings) {
@@ -634,7 +664,7 @@ static const char *gain_text(char *out, const struct Settings *s)
     *p = 0;
     return out;
 }
-static int route_ok(unsigned input);
+static int route_ok(unsigned destination, unsigned input);
 static unsigned grid(void)
 {
     unsigned n = status[4] == track && status[5] ? status[11] >> 8 : 0;
@@ -652,6 +682,7 @@ static void set_cue(unsigned enc, unsigned fraction)
         s->write_offset = UINT32_MAX;
     else
         s->play_offset = UINT32_MAX;
+    publish_sound(track);
     redraw = 1;
 }
 // C sets a direction, E toggles. The latch survives a closed writer and STOP.
@@ -691,7 +722,7 @@ static void turn(unsigned enc, int delta)
         int input = clamp((int)s->input + delta, RT_INPUT_MAIN);
         if (input == (int)track + 3)
             input += delta < 0 ? -1 : 1;
-        if (!route_ok(input))
+        if (!route_ok(track, input))
             return;
         s->input = input;
     } else if (enc == 1) {
@@ -746,6 +777,8 @@ static void turn(unsigned enc, int delta)
                 unsigned origin = enc == 5 ? status[5] : loop_frames(status[5], s->loop_q16);
                 int pos = (int)(offset_frames(*offset, s->cue[enc - 5], origin) % length) + shift;
                 *offset = (pos + (int)length) % (int)length;
+                s->cue[enc - 5] = cue_fraction(*offset, origin);
+                publish_sound(track);
                 redraw = 1;
             }
         } else {
@@ -768,8 +801,11 @@ static void turn(unsigned enc, int delta)
         if (s->loop_q16 == length)
             return;
         s->loop_q16 = length;
-        if (status[4] == track && status[5])
+        if (status[4] == track && status[5]) {
             fit_offsets(s, status[5]);
+            s->cue[0] = cue_fraction(s->write_offset, status[5]);
+            s->cue[1] = cue_fraction(s->play_offset, loop_frames(status[5], length));
+        }
         redraw = 1;
     } else if (enc == 8)
         s->mix = clamp((int)s->mix + delta, 100);
@@ -818,6 +854,8 @@ static void press(unsigned key)
     else if (key == 46 && status[4] == track && status[5]) {
         if (send(RT_HOME_READ, 0, loop_frames(status[5], current_loop_q16()))) {
             settings[track].play_offset = 0;
+            settings[track].cue[1] = 0;
+            publish_sound(track);
             redraw = 1;
         }
     } else if (key == 46)
@@ -826,9 +864,9 @@ static void press(unsigned key)
         clear_tape(0);
 }
 extern u32 ip_current_machine_sound(u32 track, u32 type);
-static int route_ok(unsigned input)
+static int route_ok(unsigned destination, unsigned input)
 {
-    unsigned visited = 1u << track;
+    unsigned visited = 1u << destination;
     while (input >= 3 && input < 19) {
         unsigned source = input - 3;
         if (visited & (1u << source)) {
@@ -1298,7 +1336,7 @@ int relay_trig(u8 *e)
         if (key - 25 == track)
             say("SAME TRACK");
         else {
-            if (!route_ok(key - 22))
+            if (!route_ok(track, key - 22))
                 return 1;
             settings[track].input = key - 22;
             send(RT_SETTINGS, 0, 0);

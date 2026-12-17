@@ -35,6 +35,17 @@ and D sets feedback TONE. GAIN defaults to 0 dB and applies to the dry monitor a
 sets the track's output level. To start over, close WRITE and press G (**CLEAR**). The prompt names the track.
 YES clears its tape from RAM. NO cancels. Samples already saved on the +Drive remain available.
 
+## After a restart
+
+Save the project once with RELAY assigned to the track. DigiKit then remembers the last edited
+settings for each RELAY track, including the input, LEN and both head starts. Give it a few seconds
+after the last edit before powering off. Start up in the same saved project and kit to recover them.
+WRITE follows the mode's normal startup behavior. RESET starts disarmed and THROW starts armed.
+
+The working copy leaves your saved project alone. **Unsaved audio is lost on restart.** To keep
+a new recording, close WRITE and save the Sound or project. When **SAVE SOUND AGAIN** appears,
+repeat the same save to store the sample reference.
+
 Relay requires the DigiKit Relay track adapter (`core/relay-track`).
 
 [Controls and signal flow](../../../../docs/design/relay-live-looper.md)

@@ -21830,7 +21830,8 @@
       "sig": "u32 ()",
       "subsystem": "project",
       "users": [
-        "core/services/project"
+        "core/services/project",
+        "core/services/relay"
       ],
       "was": []
     },

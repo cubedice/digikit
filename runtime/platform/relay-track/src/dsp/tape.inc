@@ -251,6 +251,20 @@ _tape_cue_frames:
 _tape_place_read:
     R1 = DM(RT_POS,I4); R2 = R2 - R1; CALL _tape_fold; R4 = R2;
     CALL _tape_base_offset; R2 = R4 - R2; CALL _tape_fold; DM(T_SLIP,I5) = R2; RTS;
+// On CLEAR, the last live edits become the new blank-tape positions.
+_tape_restore_cues:
+    CALL _tape_row;
+    R0 = DM(5,I0); R1 = FEXT R0 BY 0:16; DM(T_CUE_WRITE,I5) = R1;
+    R0 = LSHIFT R0 BY -16; DM(T_CUE_READ,I5) = R0; RTS;
+// A cue saved before the track was focused may have no absolute position.
+_tape_restore_heads:
+    CALL _tape_restore_cues;
+    R3 = DM(RT_LENGTH,I4); R3 = PASS R3; IF EQ JUMP _rt_schedule;
+    R2 = DM(6,I0); R2 = PASS R2; IF LT CALL _tape_cue_frames; DM(T_START_WRITE,I5) = R2;
+    CALL _tape_length;
+    R1 = DM(T_CUE_READ,I5); R2 = DM(7,I0); R2 = PASS R2; IF LT CALL _tape_cue_frames;
+    DM(T_START_READ,I5) = R2;
+    CALL _tape_fit_starts; CALL _tape_rewind; JUMP _rt_schedule;
 // Seek end=0 carries an absolute blank-tape cue. Positive end is a live span.
 _tape_seek:
     CALL _tape_row;
