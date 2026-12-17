@@ -194,6 +194,16 @@ ${ampDone}`,
     expect(await rig.peek(row + 1, 1)).toEqual([21]);
     expect(await rig.peek(helperRow + 1, 1)).toEqual([51]);
 
+    // The borrowed voice follows the tape owner's mute. Its pitch and phase
+    // keep advancing with no attack or new MIDI note at unmute.
+    const mute = tapes / 4 + owner * 128 + 107;
+    rig.poke(mute, 3);
+    expect(await render(lead)).toEqual(silence);
+    expect(await render(second)).toEqual(silence);
+    rig.poke(mute, 0);
+    expect(await render(lead)).toEqual(expected(0, 1));
+    expect(await render(second)).toEqual(expected(0, 2));
+
     rig.poke(ampPointer / 4, ampRecords);
     amp(owner, 4, 32, 1e-8);
     expect(await render(lead)).toEqual(expected(32, 1)); // Still held.

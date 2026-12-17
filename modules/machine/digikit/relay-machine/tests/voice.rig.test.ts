@@ -7,6 +7,7 @@ const root = path.resolve(import.meta.dirname, '../../../../..');
 const headers = path.join(root, 'sdk/dsp/contract');
 const trackContract = readFileSync(path.join(headers, 'dk_relay_track.inc'), 'utf8');
 const throwWord = Number(trackContract.match(/^#define T_THROW (\d+)$/m)?.[1]);
+const muteWord = Number(trackContract.match(/^#define T_MUTE (\d+)$/m)?.[1]);
 
 it('latches actual note edges through idle and command frames', async () => {
   const bridge = 'runtime/platform/relay-track/src/dsp/bridge.s';
@@ -16,7 +17,7 @@ it('latches actual note edges through idle and command frames', async () => {
   const rig = await RawRig.open({
     objects: [{ text: readFileSync(path.join(root, bridge), 'utf8').replaceAll('\r\n', '\n'),
       includes: [headers], base: 0xb90000 }],
-    externs: { _rtm_note_gate: gate },
+    externs: { _rtm_note_gate: gate, _rt_tried: gate + 4 },
     returnSw: 0xb9f100,
   });
   async function edges(attack: number, release: number, command = 0) {
@@ -30,9 +31,18 @@ it('latches actual note edges through idle and command frames', async () => {
   }
   try {
     rig.poke(gate / 4, 0);
+    rig.poke(packet - 1, 0x80010013);
     expect(await edges(0x0004, 0)).toBe(0x0004);
+    const timing = rig.data._relay_timing! / 4;
+    expect(await rig.peek(timing, 1)).toEqual([0x8001]);
+    expect(await rig.peek(timing + 3, 1)).toEqual([19]);
+    rig.poke(packet - 1, 19);
     expect(await edges(0, 0, 0x524c5431)).toBe(0x0004);
+    expect(await rig.peek(timing, 1)).toEqual([0]);
+    expect(await rig.peek(timing + 3, 1), 'unmuting does not create a beat').toEqual([19]);
+    rig.poke(gate / 4 + 1, 0x000c);
     expect(await edges(0x8004, 0x0004)).toBe(0x8004);
+    expect(await rig.peek(gate / 4 + 1, 1), 'only the new trig can retry a busy writer').toEqual([8]);
     expect(await edges(0, 0x8000)).toBe(0x0004);
     expect(await edges(0, 0xffff)).toBe(0);
   } finally {
@@ -74,7 +84,11 @@ it('renders separate stereo tracks at the recorder phase and retires a cleared t
   }
   try {
     for(let i=0;i<256;++i) rig.poke(tracks/4+i,0);
-    for(let t=0;t<16;++t)rig.poke((tracks+0x1000)/4+t*128,0);
+    for (let t = 0; t < 16; ++t) {
+      const row = (tracks + 0x1000) / 4 + t * 128;
+      rig.poke(row, 0);
+      rig.poke(row + muteWord, 0);
+    }
     await pool('RESET');
     for (const [bank, length] of [[0, 41], [2, 5]]) {
       await pool('BEGIN');
@@ -105,6 +119,26 @@ it('renders separate stereo tracks at the recorder phase and retires a cleared t
     rig.poke(tracks / 4 + 1, 15);
     await note(a, 0);
     expect((await rig.peek(tracks / 4 + 1))[0]).toBe(15);
+    // The owner is monitoring the input while the motor is parked. A mute
+    // must leave the voice alive and the next track untouched.
+    rig.poke(tracks / 4 + 3, 0);
+    rig.poke(tape + 11, 1);
+    rig.poke(tape + 14, 0); // T_TAIL_BLOCK
+    for (let i = 0; i < 32; ++i) {
+      rig.poke(tape + 32 + i, 0x3f000000);
+      rig.poke(tape + 64 + i, 0xbe800000);
+    }
+    const scaled = (level: (i: number) => number) =>
+      [16384, -8192].map(v => Array.from({length: 32}, (_, i) => v * level(i)));
+    rig.poke(tape + muteWord, 1);
+    expect(await render(a)).toEqual(scaled(i => (31 - i) / 32));
+    rig.poke(tape + muteWord, 3);
+    expect(await render(a)).toEqual([Array(32).fill(0), Array(32).fill(0)]);
+    expect(await render(b)).toEqual(expected(32, 5, 200));
+    rig.poke(tape + muteWord, 2);
+    expect(await render(a)).toEqual(scaled(i => (i + 1) / 32));
+    rig.poke(tape + muteWord, 0);
+    expect(await render(a)).toEqual(scaled(() => 1));
     rig.poke(tape, 0);
     await pool('CLEAR', 9);
     expect(await render(a, true)).toEqual([Array(32).fill(0), Array(32).fill(0)]);

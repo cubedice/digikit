@@ -277,6 +277,7 @@ _re_xcommit:
     DM(RT_UNDONE,I4) = R0; DM(RT_UNDOABLE,I4) = R0; DM(RT_ARM_PLAY,I4) = R0;
     DM(RT_DIRTY,I4) = R0; DM(RT_AUDITION,I4) = R0; DM(RT_PREVIEW_END,I4) = R0;
     CALL _tape_row; DM(T_SLIP,I5) = R0; DM(T_FRAC,I5) = R0;
+    CALL _tape_clear_starts;
     R1 = -1; DM(_rt_load) = R1; JUMP _re_xreply;
 _re_xabort:
     R0 = DM(_rt_load);

@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <string.h>
 const u32 rows_info[19];
+volatile u32 pp_position[16];
 struct RelayFiles relay_files;
 static unsigned rotary_cells, text_count, rotary_value[8];
 static unsigned native_focus_bits;
@@ -181,6 +182,24 @@ static void tick(void)
     for (unsigned i = 0; i < 16; ++i)
         tape_sound_tick();
 }
+static void snapshot(uint16_t *packet, const u32 words[14])
+{
+    u32 hash = 0;
+    for (unsigned i = 1; i < 14; ++i)
+        hash = hash * 31 + words[i];
+    hash ^= hash >> 16;
+    for (unsigned i = 0; i < 14; ++i) {
+        unsigned row = i < 8 ? 17 + i / 2 : 29 + (i - 8) / 2,
+                 k = (0x60 + 0x54 * row + (i & 1) * 4) / 2;
+        u32 word = words[i];
+        if (i == 3)
+            word |= hash << 24;
+        if (i == 13)
+            word |= (hash >> 8) << 24;
+        packet[k] = word;
+        packet[k + 1] = word >> 16;
+    }
+}
 int main(void)
 {
     relay_type = sound[0xa2] = 21;
@@ -302,9 +321,12 @@ int main(void)
     turn(4, 2);
     assert(settings[0].tone == 34 && settings[0].feedback == 33);
     unsigned gain_arg = RT_GAIN_DB_STEPS << RT_GAIN_DB_SHIFT;
-    assert(queue[0].arg == (12288u | 66u << 17 | 1u << RT_THROW_SHIFT | gain_arg));
+    const unsigned arm = 1u << RT_ARM_SHIFT;
+    assert(settings[0].armed);
+    assert(queue[0].arg == (12288u | 66u << 17 | 1u << RT_THROW_SHIFT | gain_arg | arm));
     turn(2, -2);
-    assert(!settings[0].throw_mode && queue[1].arg == (12288u | 66u << 17 | gain_arg));
+    assert(!settings[0].throw_mode && !settings[0].armed &&
+           queue[1].arg == (12288u | 66u << 17 | gain_arg));
     status[2] = 17; /* The selected trigger role cannot change mid-arm. */
     turn(2, 2);
     assert(!settings[0].throw_mode);
@@ -342,6 +364,41 @@ int main(void)
     count -= 2;
     assert(send(RT_RECORD, 100, 4) && !pending_settings && count == 8);
     assert(queue[0].operation == RT_SETTINGS && queue[1].operation == RT_RECORD);
+    // C controls WRITE across both pages. Detents can arrive before
+    // the DSP acknowledges the preceding turn or E press.
+    head = count = 0;
+    status[2] = 0;
+    page = SRC_WAVE;
+    turn(3, -2);
+    assert(!count);
+    page = SRC_SETUP;
+    turn(3, 4);
+    page = SRC_WAVE;
+    turn(3, 2);
+    assert(count == 1 && queue[0].operation == RT_SETTINGS && (queue[0].arg & arm) &&
+           (queue[0].end & 65535) == (RT_ARM_GRID | 16));
+    turn(3, -2);
+    page = SRC_SETUP;
+    turn(3, -6);
+    assert(count == 2 && queue[1].operation == RT_SETTINGS && !(queue[1].arg & arm));
+    page = SRC_WAVE;
+    press(45);
+    turn(3, 2);
+    assert(count == 2 && (queue[1].arg & arm) && settings[0].armed);
+    head = count = 0;
+    status[2] = 17;
+    turn(3, 2);
+    turn(3, -2);
+    assert(count == 1 && !(queue[0].arg & arm) && !settings[0].armed);
+    status[2] = 0;
+    page = SRC_SETUP;
+    turn(2, 2);
+    assert(settings[0].armed && settings[0].throw_mode);
+    press(45);
+    turn(4, 2);
+    assert(!settings[0].armed && !(queue[1].arg & arm));
+    turn(2, -2);
+    page = SRC_WAVE;
     // Fast turns land on a musical ratio before continuing on the next turn.
     head = count = 0;
     settings[0].rate = 490;
@@ -406,17 +463,25 @@ int main(void)
     turn(6, 2);
     assert(count == 2 && queue[1].operation == RT_SEEK_READ && queue[1].end == 256 &&
            queue[1].arg == 32);
-    // An edit during the first pass selects the eventual playback region.
-    // The recording and its head controls still use the whole take.
+    // Even the first RESET pass seeks within the selected LEN.
     head = count = redraw = 0;
     status[2] = 1;
     settings[0].loop_q16 = 0;
     turn(7, -16);
     assert(settings[0].loop_q16 == 32768 && redraw);
     assert(count == 1 && queue[0].operation == RT_SETTINGS && queue[0].end == (32768u << 16));
-    assert(current_loop_q16() == 0);
+    assert(current_loop_q16() == 32768);
     turn(6, 2);
-    assert(count == 2 && queue[1].operation == RT_SEEK_READ && queue[1].end == 512);
+    assert(count == 2 && queue[1].operation == RT_SEEK_READ && queue[1].end == 256);
+    // The same first write in THROW already uses LEN for seek and HOME.
+    head = count = 0;
+    settings[0].throw_mode = 1;
+    assert(current_loop_q16() == 32768);
+    turn(6, 2);
+    press(46);
+    assert(count == 2 && queue[0].end == 256 && queue[0].arg == 32);
+    assert(queue[1].operation == RT_HOME_READ && queue[1].end == 256);
+    settings[0].throw_mode = 0;
     status[2] = 0;
     assert(current_loop_q16() == 32768);
     // Cue blank tape even if the last reply still describes a different track.
@@ -431,18 +496,18 @@ int main(void)
     turn(5, -2);
     turn(6, 8);
     assert(count == 3 && queue[1].operation == RT_SEEK_WRITE && !queue[1].end &&
-           queue[1].arg == 57344);
+           queue[1].arg == 24576);
     assert(queue[2].operation == RT_SEEK_READ && !queue[2].end && queue[2].arg == 32768);
     uint8_t blank[64][128] = {0};
     draw(0, blank[0], 255);
-    assert(has_text(33, 58, "1.7") && has_text(59, 58, "0.5") && has_text(85, 58, "8"));
-    assert(blank[24][109] && blank[55][49] && !strcmp(header_text, "T01 EMPTY"));
+    assert(has_text(33, 58, "0.7") && has_text(59, 58, "0.5") && has_text(85, 58, "8"));
+    assert(blank[24][61] && blank[55][49] && !strcmp(header_text, "T01 EMPTY"));
     page = SRC_SETUP;
     turn(7, -2);
     assert(settings[0].loop_q16 == 32768); // G is a push action on this page.
     text_count = 0;
     draw(0, blank[0], 255);
-    assert(rotary_value[4] == 111 && rotary_value[5] == 63);
+    assert(rotary_value[4] == 95 && rotary_value[5] == 63);
     status[4] = track;
     status[5] = 96000;
     status[2] = 1;
@@ -450,7 +515,7 @@ int main(void)
         status[6] = position;
         text_count = 0;
         draw(0, blank[0], 255);
-        assert(has_text(33, 58, "1.7") && has_text(59, 58, "0.5"));
+        assert(has_text(33, 58, "0.7") && has_text(59, 58, "0.5"));
     }
     status[5] = status[2] = 0;
     press(46);
@@ -463,7 +528,55 @@ int main(void)
     status[5] = status[11] = 0;
     settings[0].loop_q16 = 0;
     turn(7, -16);
-    assert(settings[0].loop_q16 == 32768 && count == 1 && current_loop_q16() == 0);
+    assert(settings[0].loop_q16 == 32768 && count == 1 && current_loop_q16() == 32768);
+    settings[0].cue[0] = 57344;
+    // Switching to THROW fits an old WRITE cue outside LEN to zero. Turning
+    // back one step selects the last playable step, stored against the pattern.
+    settings[0].throw_mode = 1;
+    text_count = 0;
+    draw(0, blank[0], 255);
+    assert(has_text(33, 58, "0.0"));
+    text_count = 0;
+    turn(5, -2);
+    assert(settings[0].cue[0] == 28672 && queue[1].arg == 28672);
+    turn(5, 2);
+    assert(!settings[0].cue[0] && !queue[1].arg);
+
+    // Preview empty tape at step 4 plus 50 audio blocks. The clock wraps,
+    // and both cues and the WRITE command queue must stay unchanged.
+    status[7] = 2;
+    pp_position[5] = 3;
+    pp_position[7] = 3;
+    pp_position[8] = 16;
+    pp_position[10] = UINT32_MAX - 9;
+    pp_position[12] = 40;
+    assert(blank_travel(96000, RATE_ONE) == 13380);
+    assert(blank_travel(96000, -RATE_ONE / 2) == -6690);
+    assert(!blank_travel(96000, 0));
+    int old_rate = settings[0].rate;
+    settings[0].rate = RATE_ONE;
+    settings[0].cue[1] = 32768;
+    status[6] = 19600; // THROW phase from the DSP, including 50 elapsed blocks.
+    for (unsigned armed = 0; armed <= 1; ++armed) {
+        status[2] = armed ? 17 : 0;
+        text_count = 0;
+        draw(0, blank[0], 255);
+        assert(blank[24][45] && blank[55][69] && !blank[24][26]);
+        assert(has_text(33, 58, "0.0") && has_text(59, 58, "0.5"));
+        assert(!settings[0].cue[0] && settings[0].cue[1] == 32768 && count == 2);
+    }
+    pp_position[7] += 8;
+    assert(preview_head(0, blank_travel(96000, RATE_ONE), 32768) == 13380);
+    assert(preview_head(0, blank_travel(96000, -RATE_ONE), 32768) == 19388);
+    pp_position[5] = 2;
+    assert(!blank_travel(96000, RATE_ONE));
+    pp_position[5] = 3;
+    status[7] = 0;
+    assert(!blank_travel(96000, RATE_ONE));
+    settings[0].rate = old_rate;
+    settings[0].cue[1] = 0;
+    text_count = header_frame = 0;
+    settings[0].throw_mode = 0;
     // Older or imported tapes can lack their recorded grid.
     head = count = 0;
     status[2] = 0;
@@ -475,18 +588,7 @@ int main(void)
     // Accept an intact wire snapshot, then drop a reused row with its old tag.
     uint16_t packet[0x600] = {0}, native[0x401] = {0};
     u32 words[14] = {0x524c5932, 4, 0, 1000, 1u << 16, 512, 96, 1u << 16};
-    u32 hash = 0;
-    for (unsigned i = 1; i < 14; ++i)
-        hash = hash * 31 + words[i];
-    hash ^= hash >> 16;
-    words[3] |= hash << 24;
-    words[13] |= (hash >> 8) << 24;
-    for (unsigned i = 0; i < 14; ++i) {
-        unsigned row = i < 8 ? 17 + i / 2 : 29 + (i - 8) / 2,
-                 k = (0x60 + 0x54 * row + (i & 1) * 4) / 2;
-        packet[k] = words[i];
-        packet[k + 1] = words[i] >> 16;
-    }
+    snapshot(packet, words);
     relay_reply_frame(packet);
     assert(received == 1 && latest[5] == 512);
     packet[847] = 0; // zero the running mask inside a previously signed reply
@@ -543,26 +645,76 @@ int main(void)
     assert(pixels[24][26] && pixels[26][26] && pixels[53][26] && pixels[55][26]);
     assert(!pixels[26][25] && !pixels[53][25]); // both tips readable over a full-scale start
 
+    // One step in 128 must have visible travel, with peaks and LEN on
+    // the same scale from the first pass.
+    memset(pixels, 0, sizeof(pixels));
+    draw_waveform(pixels[0], &wave, 0, 12800, 100, 50, 85);
+    assert(pixels[24][37] && pixels[55][46] && pixels[26][49]);
+    assert(pixels[34][35] && !pixels[34][55]);
+    memset(pixels, 0, sizeof(pixels));
+    draw_waveform(pixels[0], &wave, 0, 12800, 12800, 6400, 3200);
+    assert(pixels[24][73] && pixels[55][49]);
+
     // Capture one telemetry window across the loop boundary without losing its
     // previously measured column or coloring the unwritten middle of the tape.
+    settings[track].loop_q16 = 0;
     status[2] = 1;
-    status[6] = 22;
-    status[12] = 1190;
-    status[13] = (u32)wave.peaks[0] << 8;
-    preview_waveform();
+    struct WaveBatch windows = {1, {{1190, 22, wave.peaks[0]}}};
+    preview_waveform(&windows);
     assert(live_track == track && live_peaks[0] == wave.peaks[0] &&
            live_peaks[2] == wave.peaks[0] && live_peaks[119] == wave.peaks[0] &&
            live_peaks[30] == RELAY_WAVE_EMPTY);
     status[2] = 0;
-    preview_waveform();
+    preview_waveform(&windows);
     assert(live_track == 16); // A canceled recording never becomes the fallback waveform.
-    status[2] = 2;
-    status[12] = 590;
+    windows.windows[0].first = 590;
     settings[track].loop_q16 = 32768;
-    preview_waveform();
-    assert(live_peaks[0] == wave.peaks[0] && live_peaks[2] == wave.peaks[0] &&
-           live_peaks[59] == wave.peaks[0] && live_peaks[60] == RELAY_WAVE_EMPTY &&
-           live_peaks[119] == RELAY_WAVE_EMPTY);
+    for (unsigned mode = 1; mode <= 2; ++mode) {
+        status[2] = mode;
+        settings[track].throw_mode = mode == 1;
+        preview_waveform(&windows);
+        assert(live_peaks[0] == wave.peaks[0] && live_peaks[2] == wave.peaks[0] &&
+               live_peaks[59] == wave.peaks[0] && live_peaks[60] == RELAY_WAVE_EMPTY &&
+               live_peaks[119] == RELAY_WAVE_EMPTY);
+        // Two windows share one bin. A later visit replaces it, including
+        // silence, without touching the border just outside the loop.
+        words[2] = mode;
+        words[5] = 1200;
+        words[12] = 22;
+        words[6] = 25;
+        words[13] = 0xa060u << 8;
+        snapshot(packet, words);
+        for (unsigned copy = 0; copy < 4; ++copy)
+            relay_reply_frame(packet);
+        words[12] = 25;
+        words[6] = 30;
+        words[13] = RELAY_WAVE_SILENT << 8;
+        snapshot(packet, words);
+        relay_reply_frame(packet);
+        assert(wave_batches[wave_bank].count == 2);
+        preview_waveform(&wave_batches[wave_bank]);
+        assert(live_peaks[2] == 0xff00 && live_peaks[3] == RELAY_WAVE_EMPTY);
+        redraw = 0;
+        struct WaveBatch decay = {2, {{590, 10, 0xc040}, {10, 30, RELAY_WAVE_SILENT}}};
+        preview_waveform(&decay);
+        assert(redraw && live_peaks[59] == 0xc040 && live_peaks[0] == 0xc040 &&
+               live_peaks[1] == RELAY_WAVE_SILENT && live_peaks[2] == RELAY_WAVE_SILENT &&
+               live_peaks[60] == RELAY_WAVE_EMPTY);
+        memset(pixels, 0, sizeof(pixels));
+        draw_waveform(pixels[0], 0, 1, 1200, 600, 120, 300);
+        assert(pixels[33][26] && !pixels[32][26]); // −6 dB stays half-height.
+        // Reverse wraps in the opposite direction, also ending exclusively.
+        struct WaveBatch reverse = {1, {{9, 589, RELAY_WAVE_SILENT}}};
+        preview_waveform(&reverse);
+        assert(live_peaks[0] == RELAY_WAVE_SILENT && live_peaks[59] == RELAY_WAVE_SILENT &&
+               live_peaks[58] == RELAY_WAVE_EMPTY);
+    }
+    // A single-bin loop must not retain a lifetime maximum.
+    settings[track].loop_q16 = 512;
+    struct WaveBatch tiny = {2, {{0, 0, 0xff00}, {0, 0, 0x9060}}};
+    preview_waveform(&tiny);
+    assert(live_peaks[0] == 0x9060);
+    settings[track].loop_q16 = 32768;
 
     // WAVE opens on the timeline. The moving pointers and the user-set offsets are independent.
     settings[track].rate = -500;

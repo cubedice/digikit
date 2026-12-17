@@ -120,8 +120,8 @@ pp_record_frames:
 pp_record_steps:
     movea.l rt_img+108,%a1
     jmp (%a1)
-    .globl pp_record_timing
-pp_record_timing:
+    .globl rtm_record_timing
+rtm_record_timing:
     movea.l rt_img+112,%a1
     jmp (%a1)
     .bss

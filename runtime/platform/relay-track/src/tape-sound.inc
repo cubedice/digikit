@@ -209,7 +209,7 @@ static int restore_controls(unsigned t)
     s->loop_q16 = r->loop_q16;
     s->rate = r->rate;
     s->tone = r->tone;
-    s->throw_mode = r->throw_mode;
+    s->armed = s->throw_mode = r->throw_mode;
     if (!send_to(t, RT_SETTINGS, 0, r->grid))
         return 0;
     s->write_offset = s->play_offset = 0;
@@ -324,6 +324,12 @@ static void tape_sound_tick(void)
     u32 sound = ip_current_machine_sound(t, relay_type);
     struct TapeBinding *b = binding + t;
     if (!sound || sa_slot(store, sound) < 0) {
+        // A different machine must not inherit an armed recorder on this track.
+        if (!sound && settings[t].armed) {
+            settings[t].armed = 0;
+            if (!send_to(t, RT_SETTINGS, 0, 0))
+                pending_settings |= 1u << t;
+        }
         mod_ready &= ~(1u << t);
         return;
     }

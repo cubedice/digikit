@@ -181,6 +181,16 @@ mark = "D"
 rule = "fw/track-sequence:cf_window_hash"
 
 [[anchor]]
+name = "cf.track_sequence.site.audio_pattern_mute_lit"
+cpu = "cf"
+kind = "code"
+addr = 0x4002e1dc
+len = 4
+sha256 = "ceb3fd26398374204e3342f53d4c08751523cbab52435642f8a7e4ba2d743e75"
+mark = "D"
+rule = "fw/track-sequence:cf_window_hash"
+
+[[anchor]]
 name = "cf.track_sequence.site.audio_solo_lit"
 cpu = "cf"
 kind = "code"

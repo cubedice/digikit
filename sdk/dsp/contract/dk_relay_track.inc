@@ -46,6 +46,10 @@
 // Bits 25–29: zero uses the source word's legacy percent gain; 1..25 select -18..+6 dB.
 #define RT_GAIN_DB_SHIFT 25
 #define RT_GAIN_DB_STEPS 25
+// RT_SETTINGS bit 30 is a live arm, independent of recorder ownership.
+// In end, bit 15 marks a fallback grid for a blank tape, never a saved take's grid.
+#define RT_ARM_SHIFT 30
+#define RT_ARM_GRID 32768
 #define T_STRIDE_SHIFT 9
 #define T_ACTIVE 0
 #define T_RATE 1
@@ -77,6 +81,10 @@
 #define T_LEFT 32
 #define T_RIGHT 64
 #define T_THROW 101
+// Owner output mute, current block in bit 0 and preceding block in bit 1.
+#define T_MUTE 107
+// A real RESET note requests one rewind at the motor's next block boundary.
+#define T_REWIND 108
 
 // Recorder status error codes.
 #define RL_RAM_FULL 1

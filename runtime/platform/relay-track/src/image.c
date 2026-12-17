@@ -6,6 +6,21 @@
 typedef uint32_t u32;
 typedef uint16_t u16;
 extern void pp_record_timing(u32 out[4]);
+extern const volatile u32 rtm_audio_mute_lit, rtm_audio_solo_lit, rtm_pattern_mute_lit;
+
+/* A running tape has no further sequencer trigs for the stock mute to suppress.
+ * Sample the same masks as the audio ISR, including the currently playing row.
+ * Only changes in the beat serial matter. Keep its low half and use the other
+ * half for the 16 output mutes, even during file transfers. The image provides
+ * both ends of this encoding. The service just forwards the four words. */
+void rtm_record_timing(u32 out[4])
+{
+    pp_record_timing(out);
+    u32 solo = *(const volatile u32 *)(uintptr_t)rtm_audio_solo_lit;
+    u32 muted = solo ? ~solo : *(const volatile u32 *)(uintptr_t)rtm_audio_mute_lit;
+    muted |= *(const volatile u16 *)(uintptr_t)rtm_pattern_mute_lit;
+    out[3] = (out[3] & 0xffffu) | (muted << 16);
+}
 
 /* relay_write_frame without the service: the timing words and no command (files.c writes the same when nothing is pending), so
  * the DSP engine sees an idle tape transport and never a stale command. */
@@ -13,7 +28,7 @@ void relay_idle_frame(uintptr_t queue, u32 at)
 {
     volatile u16 *dst = (volatile u16 *)(queue + 4 * at + 2);
     u32 timing[4];
-    pp_record_timing(timing);
+    rtm_record_timing(timing);
     for (unsigned i = 0; i < 4; ++i) {
         dst[0] = (u16)timing[i];
         dst[2] = (u16)(timing[i] >> 16);

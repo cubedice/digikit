@@ -46,17 +46,13 @@ _rv_bind_motor:
     R1 = PASS R1;
     IF NE JUMP _rv_note_done;
     R1 = DM(RT_LENGTH,I0); R1 = PASS R1; IF EQ JUMP _rv_note_done;
-    // During a punch the recorder alone advances the writer's position.
-    R1 = DM(RT_SLOT,I0); R2 = RLY_WRITER; COMP(R1,R2);
-    IF EQ JUMP _rv_note_done;
     R2 = DM(6,I1); I2 = R2; R2 = DM(T_ACTIVE,I2); R2 = PASS R2; IF EQ JUMP _rv_legacy_note;
     R2 = DM(T_THROW,I2); R2 = PASS R2; IF NE JUMP _rv_note_done;
-    R2 = DM(RT_PLAYING,I0); R2 = PASS R2; IF EQ JUMP _rv_note_done;
-_rv_tape_reset:
-    DM(T_FRAC,I2) = R0; DM(T_SLIP,I2) = R0; DM(RT_PREVIEW_END,I0) = R0;
-    R2 = DM(T_LAST_L,I2); DM(12,I2) = R2; R2 = DM(T_LAST_R,I2); DM(13,I2) = R2;
-    R2 = 16; DM(T_RESET,I2) = R2; JUMP _rv_reset;
+    // The motor moves both heads together, including during a live punch.
+    R2 = DM(RT_PLAYING,I0); DM(T_REWIND,I2) = R2; JUMP _rv_note_done;
 _rv_legacy_note:
+    R1 = DM(RT_SLOT,I0); R2 = RLY_WRITER; COMP(R1,R2);
+    IF EQ JUMP _rv_note_done;
     R1 = DM(RT_TRIG,I0);
     R1 = PASS R1;
     IF NE JUMP _rv_note_done;
@@ -219,8 +215,7 @@ _rv_sample: DM(I3,M6) = R0;
     DM(1,I1) = R0;
     R9 = R9 - R2;
     IF NE JUMP _rv_span;
-    R0 = DK_STEREO;
-    JUMP (M13,I13);
+    JUMP _rv_output;
 
 _rv_render_head:
     R6 = R0 - 1;
@@ -342,8 +337,7 @@ _rv_head_gain:
     DM(1,I1) = R12;
     R9 = R9 - 1;
     IF NE JUMP _rv_head_sample;
-    R0 = DK_STEREO;
-    JUMP (M13,I13);
+    JUMP _rv_output;
 
 // R12 is an already bounded frame. Return raw-scale left/right in F1/F0,
 // or a negative R2 on failure. A zero pointer is a valid silent COW group.
@@ -378,12 +372,40 @@ _rv_tape:
     // The motor can stop inside this block. Deliver its last samples and fade.
     R0 = DM(RT_PLAYING,I0); R1 = DM(T_MONITOR,I2); R0 = R0 OR R1;
     R1 = DM(T_TAIL_BLOCK,I2); R0 = R0 OR R1; IF EQ JUMP _rv_empty;
-    R0 = I2; R1 = 128; R0 = R0 + R1; I0 = R0; R0 = R0 + R1; I2 = R0;
-    R0 = DM(2,I1); I3 = R0; R0 = DM(3,I1); I1 = R0;
+    R0 = DM(T_MUTE,I2); R1 = 3; COMP(R0,R1); IF EQ JUMP _rv_muted_tape;
+    R0 = I2; R1 = 128; R0 = R0 + R1; I0 = R0; R0 = R0 + R1;
+    R2 = DM(2,I1); I2 = R2; R2 = DM(3,I1); I3 = R2; I1 = R0;
     R2 = 32; LCNTR = R2, DO _rv_tape_sample UNTIL LCE;
-        R0 = DM(I0,M6); R1 = DM(I2,M6); DM(I3,M6) = R0;
-_rv_tape_sample: DM(I1,M6) = R1;
+        R0 = DM(I0,M6); R1 = DM(I1,M6); DM(I2,M6) = R0;
+_rv_tape_sample: DM(I3,M6) = R1;
+
+// I2/I3 point past the rendered stereo block. Borrowed heads read the
+// owner's tape too. Fade only the output, once per edge, without retiring
+// the carrier or rewinding a head on unmute.
+_rv_output:
+    I0 = R5; R0 = DM(6,I0); I0 = R0;
+    R0 = DM(T_MUTE,I0); R0 = PASS R0; IF EQ JUMP _rv_stereo;
+    MODIFY(I2,-128); MODIFY(I3,-128);
+    R1 = 3; COMP(R0,R1); IF EQ JUMP _rv_muted;
+    R2 = 0; R3 = 0x3d000000; // ramp up by 1/32
+    R1 = 1; COMP(R0,R1); IF NE JUMP _rv_ramp;
+    R2 = 0x3f800000; R3 = 0xbd000000;
+_rv_ramp:
+    LCNTR = 32, DO _rv_fade UNTIL LCE;
+        F2 = F2 + F3;
+        F0 = DM(0,I2); F1 = DM(0,I3);
+        F0 = F0 * F2; F1 = F1 * F2; DM(I2,M6) = R0;
+_rv_fade: DM(I3,M6) = R1;
+_rv_stereo:
     R0 = DK_STEREO; JUMP (M13,I13);
+_rv_muted_tape:
+    R0 = DM(2,I1); I2 = R0; R0 = DM(3,I1); I3 = R0;
+_rv_muted:
+    R0 = 0;
+    LCNTR = 32, DO _rv_zero UNTIL LCE;
+        DM(I2,M6) = R0;
+_rv_zero: DM(I3,M6) = R0;
+    JUMP _rv_stereo;
 _rv_empty:
     R9 = 32;
 _rv_silence_tail:

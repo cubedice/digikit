@@ -2,6 +2,7 @@
 #include "dk_relay_transfer.inc"
 .SECTION/PM seg_pmco;
 .EXTERN _rtm_note_gate;
+.EXTERN _rt_tried;
 .GLOBAL _relay_receive;
 _relay_receive:
     R0 = I3;
@@ -21,6 +22,9 @@ _relay_receive:
     R0 = FEXT R2 BY 0:16;
     R1 = R1 OR R0;
     DM(_rtm_note_gate) = R1;
+    // A retrigger gets a fresh claim even when off and on share a block.
+    R0 = PASS R0; IF EQ JUMP _rx_timing;
+    R1 = DM(_rt_tried); R0 = NOT R0; R1 = R1 AND R0; DM(_rt_tried) = R1;
     JUMP _rx_timing;
 _rx_legacy_timing:
     // An older frame producer sends the original constant instead of note edges.
@@ -29,7 +33,11 @@ _rx_legacy_timing:
 _rx_timing:
     R2 = DM(-3,I0); DM(1,I1) = R2;
     R2 = DM(-2,I0); DM(2,I1) = R2;
-    R2 = DM(-1,I0); DM(3,I1) = R2;
+    // The recorder image supplies a mute mask alongside the beat serial.
+    // Keep the mask out of the comparison that starts quantized passes.
+    R2 = DM(-1,I0);
+    R1 = LSHIFT R2 BY -16; DM(0,I1) = R1;
+    R2 = FEXT R2 BY 0:16; DM(3,I1) = R2;
     I1 = _relay_request;
     R2 = DM(0,I0);
     R1 = RT_MAGIC;

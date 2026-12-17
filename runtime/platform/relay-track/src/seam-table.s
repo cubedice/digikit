@@ -33,7 +33,7 @@ relay_image:
     .long mf_src_register
     .long pp_record_frames
     .long pp_record_steps
-    .long pp_record_timing
+    .long rtm_record_timing
     .long rows_info
     .long pp_position
     .long rtm_mod_rate

@@ -37,6 +37,7 @@ struct Settings {
     int rate;
     unsigned gain, feedback, mix, spacing; // 65536 is one complete lap.
     unsigned loop_q16, tone, throw_mode, gain_db_code;
+    unsigned armed; // Session control. Sound recall starts with the mode's default.
     // Manual offsets in frames. UINT32_MAX keeps the blank-tape cue until length is known.
     unsigned write_offset, play_offset;
     uint16_t cue[2]; // WRITE as a fraction of the full pattern, PLAY as a fraction of LEN.
@@ -53,7 +54,21 @@ static int travel[8];
 static enum { RATE_RELEASED, RATE_HELD, RATE_TURNED } rate_gesture;
 static unsigned pending_settings, focused_encoders, paint_values;
 static uint16_t live_peaks[RELAY_WAVE_BINS];
-static unsigned live_track = 16, live_frames, live_revision, live_mode;
+static unsigned live_track = 16, live_frames, live_revision, live_mode, live_reference;
+static unsigned live_next, live_bin, live_span;
+/* The DSP holds each write window for four replies. Keep the distinct windows
+ * between UI passes so a short transient or a quiet overwrite isn't skipped.
+ * The interrupt fills one bank while the UI bins the other. */
+struct WaveWindow {
+    u32 first, next, peak;
+};
+enum { WAVE_WINDOWS = 8 };
+struct WaveBatch {
+    unsigned count;
+    struct WaveWindow windows[WAVE_WINDOWS];
+};
+static volatile struct WaveBatch wave_batches[2];
+static volatile unsigned wave_bank;
 static volatile u32 latest[14], received;
 static u32 status[14], seen, read_offset;
 static volatile u32 latest_read_offset;
@@ -63,7 +78,7 @@ static unsigned scan_slot = 48, scan_revision;
 static void num(char *s, unsigned n);
 static void refresh_waveform(void);
 static void refresh_launch(void);
-static void preview_waveform(void);
+static void preview_waveform(const volatile struct WaveBatch *batch);
 static const char *notice;
 static unsigned redraw = 1;
 extern dk_ui *dk_ui_core_handle(void);
@@ -80,6 +95,7 @@ static int send_to(unsigned track, unsigned op, unsigned arg, unsigned end)
     if (track >= 16)
         return 0;
     struct Settings *s = &settings[track];
+    unsigned fallback = op == RT_SETTINGS && s->armed && !end ? RT_ARM_GRID | pp_record_steps() : 0;
     u32 sr = dkrt_irq_mask();
     if (!++sequence)
         ++sequence;
@@ -90,8 +106,8 @@ static int send_to(unsigned track, unsigned op, unsigned arg, unsigned end)
             command.source |= relay_type << 26;
         command.length = (u32)(s->rate * 65536 / RATE_ONE);
         command.arg = s->spacing | (100 - s->tone) << 17 | s->throw_mode << RT_THROW_SHIFT |
-                      s->gain_db_code << RT_GAIN_DB_SHIFT;
-        command.end = (end & 65535) | s->loop_q16 << 16;
+                      s->gain_db_code << RT_GAIN_DB_SHIFT | s->armed << RT_ARM_SHIFT;
+        command.end = (end & 65535) | fallback | s->loop_q16 << 16;
     }
     // Combine adjacent detents without changing the command already in flight.
     if (count > 1 && (op == RT_SEEK_READ || op == RT_SEEK_WRITE)) {
@@ -106,7 +122,8 @@ static int send_to(unsigned track, unsigned op, unsigned arg, unsigned end)
     }
     if (count > 1 && op == RT_SETTINGS && !end) {
         struct Command *tail = &queue[(head + count - 1) & 7];
-        if (tail->operation == op && tail->track == track && !(tail->end & 65535)) {
+        if (tail->operation == op && tail->track == track &&
+            (!(tail->end & 65535) || (tail->end & RT_ARM_GRID))) {
             *tail = command;
             dkrt_irq_restore(sr);
             return 1;
@@ -173,13 +190,9 @@ static unsigned loop_steps(unsigned steps, unsigned loop_q16)
     unsigned shown = (steps * loop_q16 + 32768) >> 16;
     return shown ? shown : 1;
 }
-static int first_pass(void)
-{
-    return (status[2] & 15) == 1 && (status[2] >> 8) == track;
-}
 static unsigned current_loop_q16(void)
 {
-    return first_pass() ? 0 : settings[track].loop_q16;
+    return settings[track].loop_q16;
 }
 static int writing_here(void)
 {
@@ -204,6 +217,30 @@ int rtm_write_command(volatile uint16_t *dst)
  * holds a snapshot for four blocks (its relay-status.inc): a copy of the reply can hold rows 17 to 20 of one block and
  * rows 29 to 31 of another (finding 399), and a copy of two blocks of one snapshot is whole. */
 u32 relay_control_replies, relay_control_refused;
+static void collect_waveform(const u32 *words)
+{
+    volatile struct WaveBatch *batch = &wave_batches[wave_bank];
+    unsigned mode = words[2] & 31, owner = words[2] >> 8;
+    if ((mode != 1 && mode != 2) || owner != (words[4] & 255)) {
+        batch->count = 0;
+        return;
+    }
+    if (words[2] != latest[2] || owner != (latest[4] & 255) || words[5] != latest[5] ||
+        words[9] != latest[9])
+        batch->count = 0;
+    else if (words[12] == latest[12] && words[6] == latest[6] && words[13] == latest[13])
+        return;
+    unsigned peak = words[13] >> 8;
+    if (peak == RELAY_WAVE_EMPTY)
+        return;
+    unsigned i = batch->count;
+    if (i == WAVE_WINDOWS)
+        --i;
+    batch->windows[i].first = words[12];
+    batch->windows[i].next = words[6];
+    batch->windows[i].peak = peak;
+    batch->count = i + 1;
+}
 void relay_reply_frame(const volatile uint16_t *p)
 {
     relay_files_reply(p);
@@ -229,6 +266,7 @@ void relay_reply_frame(const volatile uint16_t *p)
     latest_read_offset = (words[2] >> 16) | ((words[4] & 0xff00) << 8);
     words[2] &= 0xffff;
     words[4] &= 0xffff00ff;
+    collect_waveform(words);
     for (unsigned i = 0; i < 14; ++i)
         latest[i] = words[i];
     ++received;
@@ -295,10 +333,13 @@ void relay_ui_pass(void)
         struct Settings *s = settings + track;
         if (!status[5])
             s->write_offset = s->play_offset = UINT32_MAX;
-        else if (!first_pass())
+        else
             fit_offsets(s, status[5]);
     }
     seen = received;
+    unsigned batch = wave_bank;
+    wave_bank ^= 1;
+    wave_batches[wave_bank].count = 0;
     int ack = count && queue[head].sequence == latest[1];
     unsigned ack_track = ack ? queue[head].track : 16;
     if (ack) {
@@ -350,7 +391,7 @@ void relay_ui_pass(void)
         view_pending = 0;
     refresh_launch();
     if (focused) {
-        preview_waveform();
+        preview_waveform(&wave_batches[batch]);
         refresh_waveform();
     }
 }
@@ -465,7 +506,53 @@ static const struct RelayOverview *current_wave(void)
         return 0;
     return rtm_wave(track, status[9], status[5]);
 }
-static void preview_waveform(void)
+static unsigned wave_reference(unsigned reference, uint16_t wave)
+{
+    int down = 128 - (int)(wave & 255), up = (int)(wave >> 8) - 128;
+    int peak = down > up ? down : up;
+    return peak > (int)reference ? (unsigned)peak : reference;
+}
+static void print_window(const volatile struct WaveWindow *window, unsigned span)
+{
+    unsigned first = window->first % span, next = window->next % span;
+    unsigned reverse = (next + span - first) % span > span / 2;
+    /* The next head position is exclusive. A nonempty window returning
+     * exactly to its start has written a full lap. */
+    unsigned last = reverse ? (next + 1) % span : (next ? next - 1 : span - 1);
+    unsigned end = (span - 1) * RELAY_WAVE_BINS / live_frames;
+    unsigned bin = first * RELAY_WAVE_BINS / live_frames;
+    unsigned stop = last * RELAY_WAVE_BINS / live_frames;
+    unsigned join = span == live_span && first == live_next && bin == live_bin;
+    if (first == next) {
+        bin = 0;
+        stop = end;
+        join = 0;
+    } else if (!end && (reverse ? next > first || first == span - 1 : next < first || !first))
+        join = 0; // A very short LEN can wrap inside a single bin.
+    uint16_t wave = window->peak;
+    live_reference = wave_reference(live_reference, wave);
+    for (;;) {
+        /* Only adjacent windows within the same visit to a bin share
+         * extrema. A new pass replaces the tape, including silent writes. */
+        uint16_t peak = join ? relay_wave_join(live_peaks[bin], wave) : wave;
+        if (peak != live_peaks[bin]) {
+            live_peaks[bin] = peak;
+            if (page != SRC_SETUP)
+                redraw = 1;
+        }
+        if (bin == stop)
+            break;
+        join = 0;
+        if (reverse)
+            bin = bin ? bin - 1 : end;
+        else
+            bin = bin == end ? 0 : bin + 1;
+    }
+    live_span = first == next ? 0 : span;
+    live_bin = stop;
+    live_next = next;
+}
+static void preview_waveform(const volatile struct WaveBatch *batch)
 {
     unsigned mode = status[2] & 31, length = status[5], revision = status[9];
     if ((status[2] >> 8) != track || (mode != 1 && mode != 2) || !length) {
@@ -475,6 +562,13 @@ static void preview_waveform(void)
     }
     if (live_track != track || live_frames != length || live_revision != revision ||
         live_mode != mode) {
+        if (live_track != track || live_frames != length || live_revision + 1 != revision ||
+            mode != 2)
+            live_reference = 4;
+        const struct RelayOverview *base = mode == 2 ? current_wave() : 0;
+        live_span = 0;
+        for (unsigned i = 0; base && i < RELAY_WAVE_BINS; ++i)
+            live_reference = wave_reference(live_reference, base->peaks[i]);
         for (unsigned i = 0; i < RELAY_WAVE_BINS; ++i)
             ((volatile uint16_t *)live_peaks)[i] = RELAY_WAVE_EMPTY;
         live_track = track;
@@ -482,29 +576,9 @@ static void preview_waveform(void)
         live_revision = revision;
         live_mode = mode;
     }
-    uint16_t wave = (uint16_t)(status[13] >> 8);
-    if (wave == RELAY_WAVE_EMPTY)
-        return;
-    unsigned span = mode == 1 ? length : loop_frames(length, settings[track].loop_q16);
-    unsigned first = status[12] % span, last = status[6] % span;
-    if ((last + span - first) % span > span / 2) {
-        unsigned swap = first;
-        first = last;
-        last = swap;
-    }
-    first = first * RELAY_WAVE_BINS / length;
-    last = last * RELAY_WAVE_BINS / length;
-    unsigned end = (span - 1) * RELAY_WAVE_BINS / length;
-    for (unsigned bin = first;; bin = bin == end ? 0 : bin + 1) {
-        uint16_t peak = relay_wave_join(live_peaks[bin], wave);
-        if (peak != live_peaks[bin]) {
-            live_peaks[bin] = peak;
-            if (page != SRC_SETUP)
-                redraw = 1;
-        }
-        if (bin == last)
-            break;
-    }
+    unsigned span = loop_frames(length, current_loop_q16());
+    for (unsigned i = 0; i < batch->count; ++i)
+        print_window(&batch->windows[i], span);
 }
 static void refresh_waveform(void)
 {
@@ -580,6 +654,26 @@ static void set_cue(unsigned enc, unsigned fraction)
         s->play_offset = UINT32_MAX;
     redraw = 1;
 }
+// C sets a direction, E toggles. The latch survives a closed writer and STOP.
+static void set_write(unsigned wanted)
+{
+    struct Settings *s = settings + track;
+    if (s->armed == wanted)
+        return;
+    if (wanted && !s->throw_mode) {
+        // Only one RESET can own the next PLAY. Idle THROW tracks wait for a note.
+        for (unsigned t = 0; t < 16; ++t) {
+            if (t != track && ((settings[t].armed && !settings[t].throw_mode) ||
+                               ((status[2] & 15) && (status[2] >> 8) == t))) {
+                say("RECORDER BUSY");
+                return;
+            }
+        }
+    }
+    s->armed = wanted;
+    send(RT_SETTINGS, 0, 0);
+    redraw = 1;
+}
 static void turn(unsigned enc, int delta)
 {
     if (enc > 8 || !enc || confirm)
@@ -615,7 +709,7 @@ static void turn(unsigned enc, int delta)
             say("END WRITE FIRST");
             return;
         }
-        s->throw_mode = mode;
+        s->armed = s->throw_mode = mode;
     } else if (enc == 2) {
         int fine = rate_gesture == RATE_TURNED;
         int rate =
@@ -632,6 +726,9 @@ static void turn(unsigned enc, int delta)
             }
         }
         s->rate = rate;
+    } else if (enc == 3) {
+        set_write(delta > 0);
+        return;
     } else if (enc == 4) {
         unsigned *value = page == SRC_SETUP ? &s->tone : &s->feedback;
         *value = clamp((int)*value + delta, 100);
@@ -652,10 +749,14 @@ static void turn(unsigned enc, int delta)
                 redraw = 1;
             }
         } else {
-            int steps = enc == 5 ? grid() : loop_steps(grid(), s->loop_q16);
-            int step = ((s->cue[enc - 5] * steps + 32768) >> 16) % steps;
-            int next = (step + delta % steps + steps) % steps;
-            set_cue(enc, (next * 65536 + steps / 2) / steps);
+            // WRITE stays in pattern coordinates, even when THROW limits its travel to LEN.
+            int pattern = grid(), loop = loop_steps(pattern, s->loop_q16);
+            int units = enc == 5 ? pattern : loop;
+            int step = (s->cue[enc - 5] * units + 32768) >> 16;
+            if (step >= loop)
+                step = 0;
+            int next = (step + delta % loop + loop) % loop;
+            set_cue(enc, (next * 65536 + units / 2) / units);
         }
         return;
     } else if (enc == 7 && page != SRC_SETUP) {
@@ -667,7 +768,7 @@ static void turn(unsigned enc, int delta)
         if (s->loop_q16 == length)
             return;
         s->loop_q16 = length;
-        if (status[4] == track && status[5] && !first_pass())
+        if (status[4] == track && status[5])
             fit_offsets(s, status[5]);
         redraw = 1;
     } else if (enc == 8)
@@ -713,7 +814,7 @@ static void press(unsigned key)
         return;
     }
     if (key == 45)
-        send(RT_WRITE, pp_record_frames(0), pp_record_steps());
+        set_write(!settings[track].armed);
     else if (key == 46 && status[4] == track && status[5]) {
         if (send(RT_HOME_READ, 0, loop_frames(status[5], current_loop_q16()))) {
             settings[track].play_offset = 0;
@@ -780,13 +881,28 @@ static void draw_waveform(u8 *b, const struct RelayOverview *overview, unsigned 
     }
     fxv_box(b, left - 1, top + 1, 2, 1, 1);
     fxv_box(b, left + cols - 1, top + 1, 2, 1, 1);
+    // One step of a long pattern can occupy less than a single pixel.
+    // Keep at least a quarter of the timeline for the active loop.
+    unsigned bins = RELAY_WAVE_BINS;
+    /* Hold the recording scale through overdubs and the completed scan.
+     * Rescaling each redraw makes uniform feedback decay look constant. */
+    unsigned reference = live_track == track && live_frames == total &&
+                                 (live || (overview && live_revision + 1 == status[9]))
+                             ? live_reference
+                             : 4;
+    if (span && span < total / 4) {
+        unsigned visible = 4 * span;
+        bins = (visible * RELAY_WAVE_BINS + total - 1) / total;
+        total = visible;
+    }
     uint16_t columns[cols];
     /* Enlarge quiet tape by up to 32x, then scale to the strongest visible peak. */
-    unsigned reference = 4;
     for (unsigned col = 0; col < (unsigned)cols; ++col) {
-        unsigned bin = col * RELAY_WAVE_BINS / cols;
+        unsigned bin = col * bins / cols, end = (col + 1) * bins / cols;
+        if (end == bin)
+            ++end; // Repeat a bin when the magnified overview is coarser than the OLED.
         uint16_t wave = RELAY_WAVE_EMPTY;
-        for (; bin < (col + 1) * RELAY_WAVE_BINS / cols; ++bin) {
+        for (; bin < end; ++bin) {
             uint16_t peak = live ? live_peaks[bin] : RELAY_WAVE_EMPTY;
             if (peak == RELAY_WAVE_EMPTY && overview)
                 peak = overview->peaks[bin];
@@ -795,10 +911,7 @@ static void draw_waveform(u8 *b, const struct RelayOverview *overview, unsigned 
         if (wave == RELAY_WAVE_EMPTY)
             wave = RELAY_WAVE_SILENT;
         columns[col] = wave;
-        int down = 128 - (int)(wave & 255), up = (int)(wave >> 8) - 128;
-        int peak = down > up ? down : up;
-        if (peak > (int)reference)
-            reference = (unsigned)peak;
+        reference = wave_reference(reference, wave);
     }
     unsigned gain = (((middle - top - 1) << 8) + reference / 2) / reference;
     for (unsigned col = 0; col < (unsigned)cols; ++col) {
@@ -874,18 +987,43 @@ static void transport_mark(u8 *b, unsigned writing, unsigned waiting)
         fxv_box(b, x + 1, y + 1, 5, 5, 1);
     }
 }
+/* Empty tape has no audio motor. Preview the cued heads against the playing
+ * master step, interpolating between its boundaries using the audio block clock.
+ * No tape allocation, recording command or change to the saved cues is involved. */
+static int blank_travel(unsigned frames, int rate)
+{
+    if (!rate || !(status[7] & 2))
+        return 0;
+    u32 sr = dkrt_irq_mask();
+    unsigned flags = pp_position[5], step = pp_position[7], steps = pp_position[8];
+    unsigned blocks = pp_position[12] - pp_position[10];
+    dkrt_irq_restore(sr);
+    if ((flags & 3) != 3 || !steps || steps > 1024 || step >= steps || frames < steps)
+        return 0;
+    unsigned per_step = frames / steps;
+    // 32 frames per block, 1024 subdivisions per step. Stop at the next boundary.
+    unsigned sub = blocks > (per_step - 1) / 32 ? 1023 : blocks * 32768 / per_step;
+    int phase = ((step * 1024 + sub) << 6) / steps;
+    return phase * rate / RATE_ONE;
+}
+static unsigned preview_head(int cue, int travel, int span)
+{
+    int head = (cue + travel) % span;
+    return head < 0 ? head + span : head;
+}
 static void draw(u8 *view, u8 *b, unsigned values)
 {
     const struct Settings *s = settings + track;
     unsigned setup = page == SRC_SETUP;
     unsigned writing = writing_here();
-    unsigned total = status[4] == track ? status[5] : 0, loop_end = loop_frames(total, s->loop_q16);
-    unsigned span = first_pass() ? total : loop_end;
+    unsigned total = status[4] == track ? status[5] : 0, span = loop_frames(total, s->loop_q16);
     unsigned write = span ? status[6] % span : 0, read = span ? (write + read_offset) % span : 0;
     unsigned planned = total ? 0 : pp_record_frames(0);
+    unsigned limit = s->loop_q16 ? s->loop_q16 : 65536;
+    unsigned write_cue = s->cue[0] < limit ? s->cue[0] : 0;
     unsigned write_offset = span ? offset_frames(s->write_offset, s->cue[0], total) % span
-                                 : fraction_frames(planned, s->cue[0]);
-    unsigned play_offset = span ? offset_frames(s->play_offset, s->cue[1], loop_end) % span
+                                 : fraction_frames(planned, write_cue);
+    unsigned play_offset = span ? offset_frames(s->play_offset, s->cue[1], span) % span
                                 : fraction_frames(loop_frames(planned, s->loop_q16), s->cue[1]);
     unsigned steps = grid(), length = loop_steps(steps, s->loop_q16);
     char rate[7], feedback[4], mix[4], gain[8], len[8], write_at[8], read_at[8];
@@ -895,6 +1033,8 @@ static void draw(u8 *view, u8 *b, unsigned values)
     const char *transport = status[7] & 2 ? "PLAY" : "STOP";
     if (writing)
         transport = admitting ? "IN" : (status[2] & 16) ? "ARMED" : "REC";
+    else if (s->armed)
+        transport = "ARMED";
     const char *const labels[8] = {setup ? "GAIN" : "INPT",
                                    setup ? "TRIG" : "RATE",
                                    transport,
@@ -929,10 +1069,11 @@ static void draw(u8 *view, u8 *b, unsigned values)
     /* Keep the native header, track column and page indicators. */
     fxv_box(b, 16, 10, 108, 54, 0);
     if (setup) {
-        transport_mark(b, writing, (status[2] & 16) || (s->throw_mode && !admitting));
+        transport_mark(b, writing || s->armed,
+                       !writing || (status[2] & 16) || (s->throw_mode && !admitting));
         ip_src_draw_rotary(view, b, 0, gain_step(s) * 127 / RT_GAIN_DB_STEPS);
         ip_src_draw_rotary(view, b, 3, s->tone * 127 / 100);
-        ip_src_draw_rotary(view, b, 4, span ? write_offset * 127 / span : s->cue[0] * 127u >> 16);
+        ip_src_draw_rotary(view, b, 4, span ? write_offset * 127 / span : write_cue * 127 / limit);
         ip_src_draw_rotary(view, b, 5, span ? play_offset * 127 / span : s->cue[1] * 127u >> 16);
         ip_src_draw_rotary(view, b, 7, s->mix * 127 / 100);
         fxv_text(b, 59, 18, trigger, 1);
@@ -981,12 +1122,20 @@ static void draw(u8 *view, u8 *b, unsigned values)
             o = rtm_wave(track, live_revision, live_frames);
         if (!o && !live)
             o = rtm_wave_pending(track, status[9], total);
-        if (planned) {
-            unsigned fraction = s->loop_q16 ? s->loop_q16 : 65536;
-            draw_waveform(b, 0, 0, 65536, fraction, s->cue[0],
-                          fraction_frames(fraction, s->cue[1]));
+        if (planned && s->throw_mode) {
+            // The DSP clocks the blank loop at the effective rate. Its phase
+            // survives pattern wraps even when LEN does not divide the pattern.
+            unsigned loop = loop_frames(planned, s->loop_q16);
+            unsigned phase = (status[7] & 2) ? status[6] : 0;
+            draw_waveform(b, 0, 0, planned, loop, (write_offset + phase) % loop,
+                          (play_offset + phase) % loop);
+        } else if (planned) {
+            int travel = blank_travel(planned, s->rate);
+            unsigned reader = fraction_frames(limit, s->cue[1]);
+            draw_waveform(b, 0, 0, 65536, limit, preview_head(write_cue, travel, limit),
+                          preview_head(reader, travel, limit));
         } else
-            draw_waveform(b, o, live, total, loop_end, write, read);
+            draw_waveform(b, o, live, total, span, write, read);
     }
 
     if (confirm == CONFIRM_CLEAR) {
@@ -1090,8 +1239,11 @@ int rtm_src(u8 *view, unsigned action, u8 *data)
     }
     if (action == 1 || action == 5) {
         unsigned values = visible_values(view);
-        if (action == 5)
-            return redraw || values != paint_values ? 2 : 1;
+        if (action == 5) {
+            // The normal SRC refresh throttle also drives a moving blank tape.
+            int preview = page == SRC_WAVE && !status[5] && (status[7] & 2) && settings[t].rate;
+            return redraw || values != paint_values || preview ? 2 : 1;
+        }
         draw(view, data, values);
         paint_values = values;
         redraw = 0;
@@ -1101,7 +1253,9 @@ int rtm_src(u8 *view, unsigned action, u8 *data)
     if (action == 3) {
         if (!key || key > 8)
             return 0;
-        if (!confirm && key != 3 && !(page == SRC_SETUP && key == 7)) {
+        if (key == 3)
+            turn(key, (int)v);
+        else if (!confirm && !(page == SRC_SETUP && key == 7)) {
             turn(key, (int)v);
             focused_encoders |= 1u << (key - 1);
             ip_src_focus_touch(view + 0x94, key - 1);
@@ -1126,7 +1280,7 @@ int rtm_src(u8 *view, unsigned action, u8 *data)
     dk_fw_view_invalidate(view);
     return 1;
 }
-// Pressing STOP while already stopped cancels a pending WRITE arm on any SRC page.
+// A second STOP releases the current writer without changing the track's arm.
 void rtm_stop_key(u32 flags)
 {
     if (configured && (fxv_key_flags(flags) & FXV_PRESS) && !dk_fw_input_key_down(FXV_FUNC) &&
