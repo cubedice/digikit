@@ -64,9 +64,10 @@ _tape_tone_set:
     R0 = DM(7,I0); R1 = FEXT R0 BY 0:16; R1 = PASS R1; IF GT DM(T_GRID,I5) = R1;
     R0 = LSHIFT R0 BY -16; R1 = DM(T_LOOP_Q16,I5); COMP(R0,R1); IF EQ JUMP _rt_schedule;
     R7 = R0; CALL _tape_length; DM(T_LOOP_Q16,I5) = R7;
-    // First-pass record and monitor still span the full tape.
+    // Only RESET defers a LEN edit until the end of its first pass.
     R0 = DM(_rt_mode); R1 = 1; COMP(R0,R1); IF NE JUMP _tape_resize;
-    R0 = DM(_rt_writer); COMP(R0,R8); IF EQ JUMP _rt_schedule;
+    R0 = DM(_rt_writer); COMP(R0,R8); IF NE JUMP _tape_resize;
+    R0 = DM(T_THROW,I5); R0 = PASS R0; IF EQ JUMP _rt_schedule;
 _tape_resize:
     R3 = PASS R3; IF GT CALL _tape_fit_heads;
     JUMP _rt_schedule;
@@ -93,7 +94,10 @@ _tape_transition:
 _tape_open:
     R0 = DM(_rt_mode); R1 = 1; COMP(R0,R1); IF NE JUMP _tape_clone;
     R0 = DM(_t_arm_grid); R1 = DM(_rt_running); R1 = PASS R1; IF EQ JUMP _tape_grid_ready;
-    I0 = _pattern_position_info; R0 = DM(8,I0);
+    // PLAY can precede the first valid step marker. Keep the armed grid
+    // until the clock packet actually carries a valid master length.
+    I0 = _pattern_position_info; R1 = DM(5,I0); R2 = 1; R1 = R1 AND R2;
+    IF NE R0 = DM(8,I0);
 _tape_grid_ready:
     R1 = 1; R0 = MAX(R0,R1); DM(T_GRID,I5) = R0;
     R0 = 0; DM(T_SLIP,I5) = R0; DM(T_FRAC,I5) = R0; DM(RT_POS,I4) = R0; DM(T_LAST_L,I5) = R0; DM(T_LAST_R,I5) = R0;
@@ -115,10 +119,13 @@ _tape_prepare:
     DM(RT_PLAYING,I4) = R0;
     R0 = DM(_rt_mode); R1 = 1; COMP(R0,R1); IF NE JUMP _rt_advance;
     R1 = DM(T_CUE_WRITE,I5); R0 = DM(T_CUE_READ,I5); R0 = R0 OR R1; IF EQ JUMP _rt_advance;
-    // Capture still runs for the full latched duration. Only its write origin moves.
+    // WRITE cues are stored against the full take, PLAY cues against LEN.
     R3 = DM(RT_LENGTH,I4); CALL _tape_cue_frames; DM(RT_POS,I4) = R2;
     CALL _tape_length; R1 = DM(T_CUE_READ,I5); CALL _tape_cue_frames;
-    R3 = DM(RT_LENGTH,I4); CALL _tape_place_read;
+    // Fit a stale WRITE cue to the active region before computing head spacing.
+    R0 = DM(T_THROW,I5); R0 = PASS R0; IF EQ R3 = DM(RT_LENGTH,I4);
+    R1 = DM(RT_POS,I4); COMP(R1,R3); R0 = 0; IF GE DM(RT_POS,I4) = R0;
+    CALL _tape_place_read;
     JUMP _rt_advance;
 _tape_finish_write:
     // An arm with no throw leaves the previous tape revision intact.
@@ -128,8 +135,9 @@ _tape_close:
     // Publish the complete private tape even for a punch lasting one frame.
     R8 = DM(_rt_writer); CALL _rt_row; CALL _tape_row;
     CALL _tape_slow_close;
-    // A shortened playback region cannot inherit an offset in full-tape coordinates.
+    // Only the first RESET pass needs to convert full-tape offsets to LEN.
     R0 = DM(_rt_mode); R1 = 1; COMP(R0,R1); IF NE JUMP _tape_publish;
+    R0 = DM(T_THROW,I5); R0 = PASS R0; IF NE JUMP _tape_publish;
     R0 = DM(T_LOOP_Q16,I5); R0 = PASS R0; IF EQ JUMP _tape_publish;
     R3 = DM(RT_LENGTH,I4); CALL _tape_fit_heads;
     R1 = DM(T_CUE_WRITE,I5); R0 = DM(T_CUE_READ,I5); R0 = R0 OR R1; IF EQ JUMP _tape_publish;
@@ -176,6 +184,8 @@ _tape_rate_offset:
 _tape_active_length:
     R0 = DM(_rt_mode); R1 = 1; COMP(R0,R1); IF NE JUMP _tape_length;
     R0 = DM(_rt_writer); COMP(R0,R8); IF NE JUMP _tape_length;
+    // A blank THROW is a continuous punch. Both heads wrap at LEN from the first block.
+    R0 = DM(T_THROW,I5); R0 = PASS R0; IF NE JUMP _tape_length;
     R3 = DM(RT_LENGTH,I4); RTS;
 _tape_length:
     R3 = DM(RT_LENGTH,I4); R0 = 4; COMP(R3,R0); IF LE RTS;

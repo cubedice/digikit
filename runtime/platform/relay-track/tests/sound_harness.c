@@ -417,6 +417,15 @@ int main(void)
     assert(current_loop_q16() == 0);
     turn(6, 2);
     assert(count == 2 && queue[1].operation == RT_SEEK_READ && queue[1].end == 512);
+    // The same first write in THROW already uses LEN for seek and HOME.
+    head = count = 0;
+    settings[0].throw_mode = 1;
+    assert(current_loop_q16() == 32768);
+    turn(6, 2);
+    press(46);
+    assert(count == 2 && queue[0].end == 256 && queue[0].arg == 32);
+    assert(queue[1].operation == RT_HOME_READ && queue[1].end == 256);
+    settings[0].throw_mode = 0;
     status[2] = 0;
     assert(current_loop_q16() == 32768);
     // Cue blank tape even if the last reply still describes a different track.
@@ -464,6 +473,18 @@ int main(void)
     settings[0].loop_q16 = 0;
     turn(7, -16);
     assert(settings[0].loop_q16 == 32768 && count == 1 && current_loop_q16() == 0);
+    // Switching to THROW fits an old WRITE cue outside LEN to zero. Turning
+    // back one step selects the last playable step, stored against the pattern.
+    settings[0].throw_mode = 1;
+    text_count = 0;
+    draw(0, blank[0], 255);
+    assert(has_text(33, 58, "0.0"));
+    text_count = 0;
+    turn(5, -2);
+    assert(settings[0].cue[0] == 28672 && queue[1].arg == 28672);
+    turn(5, 2);
+    assert(!settings[0].cue[0] && !queue[1].arg);
+    settings[0].throw_mode = 0;
     // Older or imported tapes can lack their recorded grid.
     head = count = 0;
     status[2] = 0;
@@ -556,13 +577,16 @@ int main(void)
     status[2] = 0;
     preview_waveform();
     assert(live_track == 16); // A canceled recording never becomes the fallback waveform.
-    status[2] = 2;
     status[12] = 590;
     settings[track].loop_q16 = 32768;
-    preview_waveform();
-    assert(live_peaks[0] == wave.peaks[0] && live_peaks[2] == wave.peaks[0] &&
-           live_peaks[59] == wave.peaks[0] && live_peaks[60] == RELAY_WAVE_EMPTY &&
-           live_peaks[119] == RELAY_WAVE_EMPTY);
+    for (unsigned mode = 1; mode <= 2; ++mode) {
+        status[2] = mode;
+        settings[track].throw_mode = mode == 1;
+        preview_waveform();
+        assert(live_peaks[0] == wave.peaks[0] && live_peaks[2] == wave.peaks[0] &&
+               live_peaks[59] == wave.peaks[0] && live_peaks[60] == RELAY_WAVE_EMPTY &&
+               live_peaks[119] == RELAY_WAVE_EMPTY);
+    }
 
     // WAVE opens on the timeline. The moving pointers and the user-set offsets are independent.
     settings[track].rate = -500;

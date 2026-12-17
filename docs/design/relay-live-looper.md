@@ -34,7 +34,7 @@ WRITE opens the record head. As each piece of tape passes, the head **replaces**
 | B | **RATE** runs both heads from −2× to +2× in 0.01× steps. Hold and turn for 0.001× steps. Press once to restore +1×. | **TRIG** selects RESET counterclockwise or THROW clockwise. Close WRITE before changing modes. |
 | C | **Transport / recorder status.** Shows PLAY or STOP during playback and ARMED, REC or IN while writing. Use the Digitakt transport keys to start and stop. | Same. |
 | D | **FDBK** sets how much playback returns to the record head, from 0 to 100%. | **TONE** filters the feedback. Turn down for progressively darker repeats or up to OPEN for unfiltered repeats. |
-| E | **WRITE**. On blank tape, turn to cue the writer anywhere in the pattern. On recorded tape, turn to move it by steps. Press to arm, cancel an arm, or punch in or out. | Same. |
+| E | **WRITE**. On blank tape, turn to cue the writer within the pattern in RESET or within LEN in THROW. On recorded tape, turn to move it by steps. Press to arm, cancel an arm, or punch in or out. | Same. |
 | F | **HOME**. On blank tape, turn to cue the reader within LEN. On recorded tape, turn to move it by steps. Press once to return it to the beginning. | Same. |
 | G | **LEN** sets the playback length from one step to a full pattern. You can choose it before the first take, during capture or on recorded tape. | **CLEAR**. Press to open a confirmation for this track. YES clears its tape from RAM. NO cancels. |
 | H | **MIX** blends the monitored source and tape. With MAIN selected, it sets the tape playback level. Default 100%. | Same. |
@@ -64,7 +64,7 @@ On the stock MOD page, turn DEST and choose a RELAY target in the SRC group. DEP
 
 ### Tape length, motion and reset
 
-**One pattern of tape.** Press WRITE on blank tape to arm a first recording. With the transport stopped, press PLAY to begin on the first master step 1. With the sequencer already running, recording begins at the next master step 1. The first pass uses the finite master step count, scale and tempo of the pattern that starts at that boundary. A 32-step pattern at 120 BPM and 1× scale makes four seconds of tape, even if this track cycles every eight steps. Infinite or unavailable master length displays SET PAT LEN. Insufficient room displays RAM FULL and the available seconds. Either refusal leaves existing audio intact. [Playing-pattern timing](../findings/365-loop-transport-and-playing-pattern.md)
+**One pattern of tape in RESET.** Press WRITE on blank tape to arm a first recording. With the transport stopped, press PLAY to begin on the first master step 1. With the sequencer already running, recording begins at the next master step 1. The first pass uses the finite master step count, scale and tempo of the pattern that starts at that boundary. A 32-step pattern at 120 BPM and 1× scale makes four seconds of tape, even if this track cycles every eight steps. Infinite or unavailable master length displays SET PAT LEN. Insufficient room displays RAM FULL and the available seconds. Either refusal leaves existing audio intact. [Playing-pattern timing](../findings/365-loop-transport-and-playing-pattern.md)
 
 Digitakt PLAY runs the motor at the selected RATE. In RESET, the first WRITE opens for one pattern's latched duration. At the default +1× it records exactly one lap from the cued write position. Rate changes or reset trigs can revisit a section during that window. Untouched frames stay silent. Press WRITE during first capture to cancel. LEN changes the number of steps the heads loop over after capture. Shortening LEN returns each out-of-range head to frame zero. Each head still inside the new loop keeps its phase. A LEN edit during the first pass sets the playback region while recording continues through the full pattern. Restoring LEN brings the rest of the take back into playback. At half speed one lap takes twice as long and sounds an octave lower.
 
@@ -84,7 +84,9 @@ A punch can span many laps. To start over, close WRITE, open SETUP and press G (
 
 ### Trig-controlled input throws
 
-On SETUP, turn B clockwise to **THROW**, then press E to arm WRITE. On a blank track the tape starts at the usual first-pass boundary and keeps running until you finish WRITE. On an existing tape, WRITE opens during playback or waits for PLAY when the transport is stopped. Hold a note on the RELAY track to admit its selected source. A fired sequencer note admits it for the stock note gate, including microtiming, conditions, retrigs and note length. The playhead keeps its phase when the note fires.
+On SETUP, turn B clockwise to **THROW**, then press E to arm WRITE. During playback the tape starts moving immediately, even on a blank track. With the transport stopped, WRITE waits for PLAY. Both heads loop within **SRC LEN** from the first lap. Turning G on WAVE changes that span while WRITE is open. The underlying tape still has room for the whole pattern.
+
+Hold a note on the RELAY track to admit its selected source. A fired sequencer note admits it for the stock note gate, including microtiming, conditions, retrigs and **TRIG LEN**. The playhead keeps its phase when the note fires. For example, set INPT to T01 and SRC LEN to four steps on an eight-step pattern. At +1× with both heads at the start, a RELAY note on step 5 records the T01 sound into the beginning of the loop. With MIX and FDBK at 100%, listen for it four steps later.
 
 Once the first throw starts, feedback continues between notes. The dry monitor follows MIX throughout. Press WRITE again to keep the tape, or press STOP to keep it and stop the motor. Closing an arm that received no input gate keeps the prior take. **RESET** and **TONE OPEN** are the defaults for older Sounds.
 

@@ -555,6 +555,64 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
     expect(b.status[9]).toBe(revision);
     expect(await sample(64)).toBe(0x4000e000);
 
+    // An eight-step pattern with four steps of THROW. The only note falls
+    // in the second half. The T01 bus stays hot even when its gate is shut.
+    rig.poke(clock + 5, 0);
+    await block(14);
+    await block(9);
+    input();
+    const t01 = 3;
+    const throwTrack = plain | t01 | (100 << 12);
+    const oneLap = (1 << 24) | 65536;
+    await block(11, throwTrack, 65536, oneLap, 32768 << 16);
+    const bus = (ext + 4096) / 4;
+    rig.poke(bus, f2w(0.375));
+    rig.poke(bus + 32, f2w(-0.125));
+    b = await block(15, t01, 0, captureFrames, 8);
+    expect(b.status[2]! & 31).toBe(17);
+    rig.poke(clock + 5, 2); // PLAY before the first valid master step.
+    rig.poke(clock + 8, 0);
+    b = await block();
+    expect(b.status[11]! >>> 8, 'keep the armed grid on early PLAY').toBe(8);
+    patternStart(8);
+    for (let i = 1; i < 4; ++i) await block();
+    rig.poke(noteGate, 1 << track);
+    b = await block();
+    expect(b.status[11]! & 2).toBe(2);
+    rig.poke(noteGate, 0);
+    for (let i = 1; i < 4; ++i) await block();
+    b = await block();
+    expect(b.audio[0], 'the late T01 hit repeats after LEN, with WRITE still open').toBeCloseTo(0.375, 5);
+    expect(b.audio[32]).toBeCloseTo(-0.125, 5);
+    expect(b.status[6]).toBe(32);
+    b = await block(11, throwTrack, 65536, oneLap, 16384 << 16);
+    expect(b.status[6], 'a live edit to two steps wraps both heads').toBe(0);
+    rig.poke(clock + 5, 0);
+    b = await block();
+    expect(b.status[2]! & 15).toBe(0);
+    expect(b.status[5]).toBe(captureFrames);
+    expect(await sample(0)).toBe(0x3000f000);
+    expect(await sample(32), 'closed gate rejects the next T01 hit').toBe(0);
+    expect(await sample(128), 'the rest of the pattern stays empty').toBe(0);
+
+    // Arm a fresh THROW with a note already firing away from step one.
+    await block(9);
+    await block(17, 0, 0, 49152); // Stale WRITE cue outside the two-step loop.
+    await block(16, 0, 0, 32768); // PLAY should remain one step ahead.
+    patternStart(8);
+    rig.poke(clock + 7, 3);
+    rig.poke(noteGate, 1 << track);
+    b = await block(15, t01, 0, captureFrames, 8);
+    expect(b.status[11]! & 2, 'the arm block admits the sequenced note').toBe(2);
+    rig.poke(noteGate, 0);
+    expect(b.status[6]).toBe(32);
+    expect(slip(b.status)).toBe(32);
+    b = await block(15, t01);
+    expect(slip(b.status), 'closing preserves the live offset').toBe(32);
+    expect(await sample(0)).toBe(0x3000f000);
+    rig.poke(bus, 0);
+    rig.poke(bus + 32, 0);
+
     // Cue blank tape in pattern steps before opening WRITE. The reader uses
     // the eventual LEN even while the recorder runs across the full take.
     rig.poke(clock + 5, 0);

@@ -6,8 +6,11 @@ marks the play head, even while stopped. Turn a knob to see its value or hold SR
 The transport’s PLAY key starts recorded tapes and STOP stops them. C shows the transport or recorder state on both SRC pages.
 Press E to arm or punch, and F to return the playback head to the start. Turn E or F to move the corresponding head.
 With the transport stopped, WRITE waits for PLAY.
-Before the first take, turn G on WAVE to choose the playback length. Turn E to cue the writer anywhere in
-the pattern and F to cue the reader within that length. The first take records a complete pattern.
+Turn G on WAVE to choose the loop length. In RESET, the first take records a complete pattern.
+Turn E to cue the writer anywhere in the pattern and F to cue the reader within LEN.
+In THROW, both heads loop within LEN from the start. Press E during playback to arm immediately.
+A note trig on the RELAY track lets the selected input through for the note's duration.
+Press E again or STOP to keep the recording.
 Shortening a recorded loop sends each head outside the new length to the start. A head inside the new loop continues
 from its current position.
 

@@ -173,13 +173,14 @@ static unsigned loop_steps(unsigned steps, unsigned loop_q16)
     unsigned shown = (steps * loop_q16 + 32768) >> 16;
     return shown ? shown : 1;
 }
-static int first_pass(void)
+/* A blank THROW already runs as a loop. Only RESET fills a whole pattern first. */
+static int first_reset_pass(void)
 {
-    return (status[2] & 15) == 1 && (status[2] >> 8) == track;
+    return (status[2] & 15) == 1 && (status[2] >> 8) == track && !settings[track].throw_mode;
 }
 static unsigned current_loop_q16(void)
 {
-    return first_pass() ? 0 : settings[track].loop_q16;
+    return first_reset_pass() ? 0 : settings[track].loop_q16;
 }
 static int writing_here(void)
 {
@@ -295,7 +296,7 @@ void relay_ui_pass(void)
         struct Settings *s = settings + track;
         if (!status[5])
             s->write_offset = s->play_offset = UINT32_MAX;
-        else if (!first_pass())
+        else if (!first_reset_pass())
             fit_offsets(s, status[5]);
     }
     seen = received;
@@ -485,7 +486,7 @@ static void preview_waveform(void)
     uint16_t wave = (uint16_t)(status[13] >> 8);
     if (wave == RELAY_WAVE_EMPTY)
         return;
-    unsigned span = mode == 1 ? length : loop_frames(length, settings[track].loop_q16);
+    unsigned span = loop_frames(length, current_loop_q16());
     unsigned first = status[12] % span, last = status[6] % span;
     if ((last + span - first) % span > span / 2) {
         unsigned swap = first;
@@ -652,10 +653,15 @@ static void turn(unsigned enc, int delta)
                 redraw = 1;
             }
         } else {
-            int steps = enc == 5 ? grid() : loop_steps(grid(), s->loop_q16);
-            int step = ((s->cue[enc - 5] * steps + 32768) >> 16) % steps;
+            // WRITE stays in pattern coordinates, even when THROW limits its travel to LEN.
+            int pattern = grid(), loop = loop_steps(pattern, s->loop_q16);
+            int units = enc == 5 ? pattern : loop;
+            int steps = enc == 5 && !s->throw_mode ? pattern : loop;
+            int step = (s->cue[enc - 5] * units + 32768) >> 16;
+            if (step >= steps)
+                step = 0;
             int next = (step + delta % steps + steps) % steps;
-            set_cue(enc, (next * 65536 + steps / 2) / steps);
+            set_cue(enc, (next * 65536 + units / 2) / units);
         }
         return;
     } else if (enc == 7 && page != SRC_SETUP) {
@@ -667,7 +673,7 @@ static void turn(unsigned enc, int delta)
         if (s->loop_q16 == length)
             return;
         s->loop_q16 = length;
-        if (status[4] == track && status[5] && !first_pass())
+        if (status[4] == track && status[5] && !first_reset_pass())
             fit_offsets(s, status[5]);
         redraw = 1;
     } else if (enc == 8)
@@ -880,11 +886,13 @@ static void draw(u8 *view, u8 *b, unsigned values)
     unsigned setup = page == SRC_SETUP;
     unsigned writing = writing_here();
     unsigned total = status[4] == track ? status[5] : 0, loop_end = loop_frames(total, s->loop_q16);
-    unsigned span = first_pass() ? total : loop_end;
+    unsigned span = first_reset_pass() ? total : loop_end;
     unsigned write = span ? status[6] % span : 0, read = span ? (write + read_offset) % span : 0;
     unsigned planned = total ? 0 : pp_record_frames(0);
+    unsigned limit = s->throw_mode && s->loop_q16 ? s->loop_q16 : 65536;
+    unsigned write_cue = s->cue[0] < limit ? s->cue[0] : 0;
     unsigned write_offset = span ? offset_frames(s->write_offset, s->cue[0], total) % span
-                                 : fraction_frames(planned, s->cue[0]);
+                                 : fraction_frames(planned, write_cue);
     unsigned play_offset = span ? offset_frames(s->play_offset, s->cue[1], loop_end) % span
                                 : fraction_frames(loop_frames(planned, s->loop_q16), s->cue[1]);
     unsigned steps = grid(), length = loop_steps(steps, s->loop_q16);
@@ -932,7 +940,7 @@ static void draw(u8 *view, u8 *b, unsigned values)
         transport_mark(b, writing, (status[2] & 16) || (s->throw_mode && !admitting));
         ip_src_draw_rotary(view, b, 0, gain_step(s) * 127 / RT_GAIN_DB_STEPS);
         ip_src_draw_rotary(view, b, 3, s->tone * 127 / 100);
-        ip_src_draw_rotary(view, b, 4, span ? write_offset * 127 / span : s->cue[0] * 127u >> 16);
+        ip_src_draw_rotary(view, b, 4, span ? write_offset * 127 / span : write_cue * 127 / limit);
         ip_src_draw_rotary(view, b, 5, span ? play_offset * 127 / span : s->cue[1] * 127u >> 16);
         ip_src_draw_rotary(view, b, 7, s->mix * 127 / 100);
         fxv_text(b, 59, 18, trigger, 1);
@@ -983,7 +991,7 @@ static void draw(u8 *view, u8 *b, unsigned values)
             o = rtm_wave_pending(track, status[9], total);
         if (planned) {
             unsigned fraction = s->loop_q16 ? s->loop_q16 : 65536;
-            draw_waveform(b, 0, 0, 65536, fraction, s->cue[0],
+            draw_waveform(b, 0, 0, 65536, fraction, write_cue,
                           fraction_frames(fraction, s->cue[1]));
         } else
             draw_waveform(b, o, live, total, loop_end, write, read);

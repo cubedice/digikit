@@ -184,6 +184,9 @@ _rt_other_boundary:
     COMP(R0,R1); IF GE JUMP _rt_record_block;
     JUMP _rt_start;
 _rt_first_boundary:
+    // A running THROW must admit the current note, even before the next
+    // master step one. Keep the normal timing and pool checks in _rt_start.
+    R0 = DM(T_THROW,I5); R0 = PASS R0; IF NE JUMP _rt_start;
     R0 = DM(_rt_len); R0 = PASS R0;
     IF NE JUMP _rt_fixed_boundary;
     R0 = DM(_rt_first); JUMP _rt_check_boundary;
