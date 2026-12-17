@@ -40,6 +40,9 @@ YES clears its tape from RAM. NO cancels. Samples already saved on the +Drive re
 Save the project once with RELAY assigned to the track. DigiKit then remembers the last edited
 settings for each RELAY track, including the input, LEN and both head starts. Give it a few seconds
 after the last edit before powering off. Start up in the same saved project and kit to recover them.
+RELAY checks the project in memory when the kit loads. If it cannot confirm a match yet,
+it waits for the card listing. Turning a control or changing the Sound takes priority over
+a pending restore.
 WRITE follows the mode's normal startup behavior. RESET starts disarmed and THROW starts armed.
 
 The working copy leaves your saved project alone. **Unsaved audio is lost on restart.** To keep

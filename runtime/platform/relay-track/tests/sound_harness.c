@@ -104,11 +104,15 @@ int32_t dk_ui_toast(dk_ui *ui, const char *message)
 static SaStore store;
 static u8 sound[0x450], record[SR_BYTES];
 static u32 serial;
-static u32 project, kit, puts, no_relay;
+static u32 project, live_project, kit, puts, no_relay;
 static u8 card[sizeof work];
 u32 work_project(void)
 {
     return project;
+}
+u32 work_live_project(void)
+{
+    return live_project;
 }
 int dkc_settings_get(const u8 *key, u32 n, u8 *out, u32 cap)
 {
@@ -222,6 +226,23 @@ static void cold_boot(const u8 *saved)
 }
 static void restart_settings(void)
 {
+    // The firmware layout puts the stamp before the name. A full-width
+    // name does not have a terminator, and all 16 bytes are significant.
+    u8 header[28] = {0}, listing[20] = "ABCDEFGHIJKLMNOP";
+    listing[16] = 0x12;
+    listing[19] = 0x34;
+    memcpy(header + 8, listing + 16, 4);
+    memcpy(header + 12, listing, 16);
+    u32 named = work_identity(5, listing, listing + 16);
+    assert(named && named == work_live_identity(5, header));
+    assert(!work_live_identity(-1, header) && named != work_live_identity(6, header));
+    header[27] ^= 1;
+    assert(work_live_identity(5, header) != named);
+    header[27] ^= 1;
+    header[11] ^= 1;
+    assert(work_live_identity(5, header) != named);
+    header[12] = 0;
+    assert(!work_live_identity(5, header));
     project = 42;
     cold_boot(0);
     assert(!serial && !puts && settings[0].rate == RATE_ONE);
@@ -267,24 +288,43 @@ static void restart_settings(void)
     tape_loaded();
     tick();
     assert(settings[0].rate == -753 && binding[0].take == 37 && binding[0].grid == 32);
+    // First kit scan with no card listing: use the matching live project.
+    project = 0;
+    live_project = 42;
+    cold_boot(0);
+    assert(settings[0].rate == -753 && settings[0].input == 12 && !work_pending);
+    assert(binding[0].generation == 1 && serial && !work_applying && puts == 1);
+    u32 adopted = serial;
+    project = 42;
+    tick();
+    assert(serial == adopted && settings[0].rate == -753); // only once
+    // An available listing takes precedence over stale live memory.
     ++project;
     cold_boot(0);
     assert(!serial && settings[0].input == 0);
     assert(work_window == WORK_WINDOW); // A different project cannot shorten the search.
     --project;
     kit = 1;
+    project = 0;
+    cold_boot(0);
+    assert(!serial && work_pending == 1 && !work_window);
+    project = 42;
+    tick();
+    assert(!serial && !work_pending && settings[0].input == 0);
     cold_boot(0);
     assert(!serial && settings[0].input == 0);
     kit = 0;
     // A kit can be ready before the project directory on hardware.
     // Even a delay longer than the window must work.
     project = 0;
+    live_project = 43;
     cold_boot(0);
     for (unsigned i = 0; i < 100; ++i)
         tick();
     pp_position[2] += 2 * WORK_WINDOW;
     tick();
     assert(binding[0].sound && !serial && work_pending == 1 && !work_window);
+    live_project = 0;
     pp_position[2] = UINT32_MAX - 20;
     project = 42;
     tick();
@@ -339,6 +379,15 @@ static void restart_settings(void)
     assert(!work_edited && puts == 2 && settings[0].rate == 1010);
     cold_boot(0);
     assert(settings[0].rate == 1010);
+    // A second edit before the card listing arrives can persist too.
+    project = 0;
+    live_project = 42;
+    cold_boot(0);
+    turn(2, 2);
+    tick();
+    assert(!work_pending && !work_edited && puts == 3);
+    cold_boot(0);
+    assert(settings[0].rate == 1020);
 }
 static void snapshot(uint16_t *packet, const u32 words[14])
 {

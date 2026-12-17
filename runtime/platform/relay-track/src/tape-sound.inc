@@ -385,18 +385,13 @@ static void tape_sound_tick(void)
         mod_ready &= ~(1u << t);
         return;
     }
-    // Admit the stock Sound immediately. If the directory arrives later,
-    // apply just the controls to that same, still untouched Sound.
+    // Resolve the working copy on the first kit scan, or later against
+    // the same untouched Sound if the project identity was unavailable.
     u32 scope = 0;
     if (work_edited & bit)
         work_edit(t);
-    if ((work_pending & bit) && work_boot_project) {
-        u32 project = work_project();
-        if (project) {
-            work_pending &= ~bit;
-            if (project == work_boot_project)
-                scope = work_scope(project, slot);
-        }
+    if (work_pending & bit) {
+        scope = work_claim(t, slot);
         if (scope && b->sound) {
             if (work_restore(t, scope, &b->incoming) && !b->pending)
                 b->pending = 4;
