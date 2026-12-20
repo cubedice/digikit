@@ -19,7 +19,7 @@ import { seedModules } from '@digi/regression/runtime/card-seed.ts';
 // DIGI_CANOPY_PATTERN_PROOF selects unsafe emulator-only modules, never hardware.
 vi.setConfig({ hookTimeout: 600_000 });
 const enabled = process.env.DIGI_CANOPY_PATTERN_TEST === '1' || process.env.DIGI_CANOPY_PATTERN_PROOF === '1';
-if (enabled) {
+function prepare() {
   const proof = process.env.DIGI_CANOPY_PATTERN_PROOF === '1';
   const options = liveOptions('dt2', { fresh: true });
   const fixtureRoot = fs.realpathSync(path.join(repoRoot(), 'out'));
@@ -36,9 +36,13 @@ if (enabled) {
       throw new Error('Refusing to remove an unowned card fixture');
     fs.rmSync(owned, { recursive: true });
   });
-  const h = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, cardSeed!), dsp: 'sharc', restart: false });
+  const h = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, cardSeed), dsp: 'sharc', restart: false });
+  return { h, moduleFile, proof };
+}
 
-  test('saved CANOPY settings follow each pattern Sound when switching patterns', { timeout: 900_000 }, async () => {
+const fixture = enabled ? prepare() : undefined;
+test.runIf(fixture !== undefined)('saved CANOPY settings follow each pattern Sound when switching patterns', { timeout: 900_000 }, async () => {
+    const { h, moduleFile, proof } = fixture!;
     const session = h.session;
     const artifacts = path.join(repoRoot(), 'out/canopy-pattern-ownership', path.basename(session.runDir));
     fs.mkdirSync(artifacts, { recursive: true });
@@ -143,6 +147,3 @@ if (enabled) {
     expect(evidence.returnedSecond, 'A02 restores its own saved CANOPY settings').toEqual(evidence.second);
     await session.expectNoFault('CANOPY pattern Sound ownership');
   });
-} else {
-  test.skip('CANOPY pattern ownership experiment is opt-in', () => {});
-}

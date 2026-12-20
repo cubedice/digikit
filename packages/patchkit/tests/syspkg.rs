@@ -366,9 +366,9 @@ mod menu_part {
             needed.iter().any(|n| n.starts_with("dkrt_")),
             "the menu calls the runtime: {needed:?}"
         );
-        // a runtime call of the menu is an export of abi.toml; the rest are core/ui calls, and, in the fork, the instrument settings rows of core/instrument-play
-        // (`dk_app_instrument_settings_rows`, `dk_app_instrument_module_settings`), which the package itself defines (`package/menu_link.rs`, through the
-        // `instrument` link rows of the resident table)
+        // a runtime call of the menu is an export of abi.toml; the rest are core/ui calls, the package's own model (`dkm_*`, `src/dkm_browser.h`: package-internal, not an ABI export)
+        // the block clock that the SDK's drawing components read, and the compiler's memcpy and memset that their struct copies call (the package's Rust runtime defines both)
+        // and the instrument settings callbacks provided through the resident link rows.
         let exported = exports();
         let package = package();
         let own: Vec<&str> = package
@@ -384,9 +384,12 @@ mod menu_part {
         for n in &needed {
             assert!(
                 n.starts_with("dk_ui_")
-                    || exported.contains(n)
-                    || (n.starts_with("dk_app_instrument_") && own.contains(&n.as_str())),
-                "{n} is neither a core/ui call, an export of abi.toml nor an instrument row the package defines"
+                    || n.starts_with("dkm_")
+                    || n == "dk_time_blocks"
+                    || ((n == "memcpy" || n == "memset" || n.starts_with("dk_app_instrument_"))
+                        && own.contains(&n.as_str()))
+                    || exported.contains(n),
+                "{n} is neither a core/ui call, a package-internal call nor an export of abi.toml"
             );
         }
         // the package alone does not define them (it would link without the menu, and have no menu); with the part every one is defined

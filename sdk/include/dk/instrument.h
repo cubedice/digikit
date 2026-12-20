@@ -3,8 +3,8 @@
  * cannot be attached to this declaration yet. */
 #ifndef DK_INSTRUMENT_H
 #define DK_INSTRUMENT_H
-#include <dk/gen/instrument.h>
-#include <dk/page.h>
+#include <dk/shared/instrument.h>
+#include <dk/page/page.h>
 
 /* Optional input extension used by the single-instance playback adapter.
  * Descriptor/reset ABI remains V2. A process callback accepts version=3 and

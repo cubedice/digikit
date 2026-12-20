@@ -42,7 +42,7 @@ afterAll(() => {
 });
 const h = withSession({
   ...options,
-  cardImage: () => seededCard('dt2', options.firmware, cardSeed!),
+  cardImage: () => seededCard('dt2', options.firmware, cardSeed),
   dsp: 'sharc',
   restart: false,
 });

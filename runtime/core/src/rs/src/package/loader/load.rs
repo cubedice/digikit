@@ -352,10 +352,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         image_size: u32,
         selection: u32,
     ) -> i32 {
-        let keys = match crate::package::collect::KeysCopy::from_bytes(core::slice::from_raw_parts(
-            keys,
-            keys_size as usize,
-        )) {
+        let keys = match crate::package::collect::KeysCopy::from_bytes(
+            core::slice::from_raw_parts(keys, keys_size as usize),
+            0, // a persistent instrument is always a content module
+        ) {
             Ok(k) => k,
             Err(e) => return e,
         };

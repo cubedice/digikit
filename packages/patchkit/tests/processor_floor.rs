@@ -29,6 +29,7 @@ fn opts() -> dkm::Options {
         service: None,
         served: vec![],
         payloads: vec![],
+        identity: None,
     }
 }
 

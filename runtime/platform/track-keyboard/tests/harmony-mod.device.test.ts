@@ -282,7 +282,7 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
           )
             notes.push(pitch);
         }
-        return ordered ? notes : notes.sort((a, b) => a - b);
+        return ordered ? notes : notes.toSorted((a, b) => a - b);
       };
       const chord = async (trigger: number | string, wanted: number[], label: string, held?: () => Promise<void>) => {
         const play = (down: boolean) => typeof trigger === 'string' ? edge(trigger, down) : root(trigger, down);
@@ -808,7 +808,7 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
           (notes) => notes.length === 3,
           { emulatedMs: 1500, intervalMs: 10, message: 'MAP audition chord ' + (index + 1) },
         );
-        expect(played.sort((a, b) => a - b)).toEqual(expected);
+        expect(played.toSorted((a, b) => a - b)).toEqual(expected);
         if (index === 1) {
           await playhead(5);
           const settled = await pollEmulated(session, pixels, (frame) => previewRoot(frame) === editorRoot(am), {
@@ -916,7 +916,7 @@ describeOn('dt2', 'track keyboard harmony in the native MOD picker', () => {
       }
       const local = pitches(await outgoing(), true);
       expect(local, 'the selected track plays C then Am').toEqual(
-        [...sequence[0]!, ...sequence[1]!].sort((a, b) => a - b),
+        [...sequence[0]!, ...sequence[1]!].toSorted((a, b) => a - b),
       );
       await light(13, 0x41);
       await pollEmulated(session, pixels, (frame) => chordRow(frame) === editor, {

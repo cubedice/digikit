@@ -98,7 +98,7 @@ it('prints spaced stereo echoes, punches immediately, parks, reverses and undoes
         ' ' +
         Object.entries(rig.symbols)
           .filter(([, v]) => v <= b.final_pc)
-          .sort((a, b) => b[1] - a[1])[0],
+          .toSorted((a, b) => b[1] - a[1])[0],
     ).toBe('breakpoint');
     const statusWords = b.reads[0]!.map((word) => {
       if (word === null) throw new Error('Unreadable RELAY tape status word');

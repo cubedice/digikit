@@ -79,9 +79,9 @@ test('shipped packages with the same basename are read and replaced by full modu
   const files = { [firstPath]: SINE, [secondPath]: sameName };
   const catalog = {
     modules: [
-      { ...index.modules[0]!, devices: { [A]: { file: firstPath, size: SINE.length, sha256: sha(SINE) } } },
+      { ...index.modules[0], devices: { [A]: { file: firstPath, size: SINE.length, sha256: sha(SINE) } } },
       {
-        ...index.modules[0]!,
+        ...index.modules[0],
         id: 'acme/sine',
         devices: { [A]: { file: secondPath, size: sameName.length, sha256: sha(sameName) } },
       },
@@ -199,8 +199,8 @@ test('where the toolchain loads, a .dkmod is read and kept; the toolchain is loa
     { name: 'a.dkmod', data: PACKAGE },
     { name: 'b.dkmod', data: PACKAGE },
   ]);
-  assert.match(lines[0]!, /Added a\.dkmod \(em\/demo 1\.0\.0\)/);
-  assert.match(lines[1]!, /Added b\.dkmod/);
+  assert.match(lines[0], /Added a\.dkmod \(em\/demo 1\.0\.0\)/);
+  assert.match(lines[1], /Added b\.dkmod/);
   assert.equal(loads, 1);
   const target = { device: A, runtimeVersion: '1', sdkVersion: '1' };
   const entries = await modules.list(target);
@@ -223,6 +223,6 @@ test('where the toolchain is not available, a .dkmod is refused with the message
     { name: 'a.dkmod', data: PACKAGE },
     { name: 'mine.dkm', data: dkm('test/sine') },
   ]);
-  assert.match(lines[0]!, /Importing \.dkmod files on the site is not supported yet/);
-  assert.match(lines[1]!, /Added mine\.dkm/);
+  assert.match(lines[0], /Importing \.dkmod files on the site is not supported yet/);
+  assert.match(lines[1], /Added mine\.dkm/);
 });

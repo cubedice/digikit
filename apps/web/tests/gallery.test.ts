@@ -50,7 +50,7 @@ test.each(['aaa', 'zzz'])('publishing %s/shot keeps both packs and the historica
       assert.equal(command, 'pack-all');
       const outputFlag = args.indexOf('--out');
       assert.ok(outputFlag >= 0);
-      const destination = args[outputFlag + 1]!;
+      const destination = args[outputFlag + 1];
       return args
         .slice(outputFlag + 2)
         .map((id) => {

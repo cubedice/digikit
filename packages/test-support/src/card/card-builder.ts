@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import { cachedCard, cardKey, fileSha } from './card-cache.ts';
 import { buildBaseImage } from './card-store.ts';
 import { sha } from './upload-bytes.ts';

@@ -23,7 +23,7 @@ export const readProfile = (dir) =>
     ? []
     : readdirSync(dir)
         .filter((file) => /^nx-profile(?:-\d+)?\.json$/.test(file))
-        .sort()
+        .toSorted()
         .flatMap((file) => {
           try {
             const profile = JSON.parse(readFileSync(join(dir, file), 'utf8'));

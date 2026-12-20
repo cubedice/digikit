@@ -38,7 +38,7 @@ afterAll(() => {
 });
 const h = withSession({
   ...options,
-  cardImage: () => seededCard('dt2', options.firmware, cardSeed!),
+  cardImage: () => seededCard('dt2', options.firmware, cardSeed),
   dsp: 'sharc',
   restart: false,
 });
@@ -132,7 +132,7 @@ test('CANOPY plays and records trig locks', { timeout: 900_000 }, async () => {
   await edge('TRIG 5', true);
   try {
     const refresh = await Promise.all(Array.from({ length: 8 }, (_, i) => cf('ip_src_refresh', i)));
-    const view = refresh[3] ? await word(refresh[3]! + 8) : 0;
+    const view = refresh[3] ? await word(refresh[3] + 8) : 0;
     const seq = view ? await word(view + 0x6c) : 0;
     log.heldBefore = {
       refresh,

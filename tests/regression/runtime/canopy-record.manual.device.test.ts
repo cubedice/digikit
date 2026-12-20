@@ -43,7 +43,7 @@ afterAll(() => {
 });
 const h = withSession({
   ...options,
-  cardImage: () => seededCard('dt2', options.firmware, cardSeed!),
+  cardImage: () => seededCard('dt2', options.firmware, cardSeed),
   dsp: 'sharc',
   restart: false,
 });
@@ -147,7 +147,7 @@ test('CANOPY records keyboard presses', { timeout: 900_000 }, async () => {
       for (const v of await voices()) if (v.gate === 1 && v.hz > 0) seen.set(v.token, semitone(v.hz));
       await waitEmulated(session, 30);
     }
-    const notes = [...new Set([...seen.values()].map((n) => Math.round(n * 10) / 10))].sort((a, b) => a - b);
+    const notes = [...new Set([...seen.values()].map((n) => Math.round(n * 10) / 10))].toSorted((a, b) => a - b);
     log[label] = { tokens: seen.size, notes };
     console.info(label, log[label]);
     return notes;
@@ -244,7 +244,7 @@ test('CANOPY records keyboard presses', { timeout: 900_000 }, async () => {
   await waitEmulated(session, 700);
   await key('TRIG 12');
   await listen;
-  const recordedNotes = [...new Set([...heard.values()].map((n) => Math.round(n * 10) / 10))].sort((a, b) => a - b);
+  const recordedNotes = [...new Set([...heard.values()].map((n) => Math.round(n * 10) / 10))].toSorted((a, b) => a - b);
   log.recording = { tokens: heard.size, notes: recordedNotes, handed: await cf('ip_panel_recorded') };
   console.info('recording', log.recording);
   expect(await cf('ip_panel_recorded'), 'live-recorded presses go to the stock note action').toBe(2);
@@ -279,7 +279,7 @@ test('CANOPY records keyboard presses', { timeout: 900_000 }, async () => {
     const until = (await guestClock.now()) + ms;
     while ((await guestClock.now()) < until) {
       const gated = (await voices()).filter((v) => v.gate === 1 && v.hz > 0).map((v) => Math.round(semitone(v.hz)));
-      if (gated.length > most.length) most = gated.sort((a, b) => a - b);
+      if (gated.length > most.length) most = gated.toSorted((a, b) => a - b);
       await waitEmulated(session, 30);
     }
     return most;
@@ -402,7 +402,7 @@ test('CANOPY records keyboard presses', { timeout: 900_000 }, async () => {
     const until = (await guestClock.now()) + 9_000;
     while ((await guestClock.now()) < until) {
       const g = (await voices()).filter((v) => v.gate === 1 && v.hz > 0).map((v) => Math.round(semitone(v.hz)));
-      if (g.length) stepPlayed.push(g.sort((a, b) => a - b));
+      if (g.length) stepPlayed.push(g.toSorted((a, b) => a - b));
       await waitEmulated(session, 30);
     }
   }

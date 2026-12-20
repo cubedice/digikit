@@ -55,7 +55,7 @@ function fixture({
     // handler complete independently and much later.
     setTimeout(() => {
       const [channel, bit] = code <= 48 ? [Math.floor((code - 1) / 8), (code - 1) % 8] : [6, code === 49 ? 1 : 0];
-      mask[channel!] = down ? mask[channel!]! | (1 << bit!) : mask[channel!]! & ~(1 << bit!);
+      mask[channel] = down ? mask[channel]! | (1 << bit) : mask[channel]! & ~(1 << bit);
     }, 80);
     setTimeout(() => {
       count = 0;

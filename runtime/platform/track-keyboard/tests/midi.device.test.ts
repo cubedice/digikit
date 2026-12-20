@@ -192,7 +192,7 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
         noteEvents(wire)
           .filter((note) => note.on === on)
           .map((note) => note.pitch)
-          .sort((left, right) => left - right);
+          .toSorted((left, right) => left - right);
       const expectChord = async (send: (down: boolean) => Promise<unknown>, want: number[], label: string) => {
         await outgoing();
         const wire: number[] = [];
@@ -394,14 +394,14 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
           expect(replay, replay.map((event) => (event.on ? '+' : '-') + event.pitch).join(' ')).toHaveLength(12);
           const notePitch = (a: { pitch: number }, b: { pitch: number }) => a.pitch - b.pitch;
           const dm7 = [62, 65, 69, 72];
-          expect(replay.slice(0, 4).sort(notePitch)).toEqual(dm7.map((pitch) => ({ pitch, on: true })));
+          expect(replay.slice(0, 4).toSorted(notePitch)).toEqual(dm7.map((pitch) => ({ pitch, on: true })));
           expect(replay.slice(4, 8)).toEqual([
             { pitch: 65, on: false },
             { pitch, on: true },
             { pitch, on: false },
             { pitch: 65, on: true },
           ]);
-          expect(replay.slice(8).sort(notePitch)).toEqual(dm7.map((pitch) => ({ pitch, on: false })));
+          expect(replay.slice(8).toSorted(notePitch)).toEqual(dm7.map((pitch) => ({ pitch, on: false })));
         } finally {
           await tap('STOP');
         }

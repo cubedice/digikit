@@ -22,7 +22,7 @@ function servicesOf(modules: SeedModule[]): CardService[] {
     if (!packed && !needs) throw new Error(`${file} has no ${path.basename(servicesSidecar(file))}: name its services`);
     for (const service of packed ? neededServices([file]) : needs!.map(serviceOf)) found.set(service.service, service);
   }
-  return [...found.values()].sort((x, y) => x.service.localeCompare(y.service));
+  return [...found.values()].toSorted((x, y) => x.service.localeCompare(y.service));
 }
 
 /**

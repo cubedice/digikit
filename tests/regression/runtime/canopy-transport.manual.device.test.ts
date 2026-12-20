@@ -45,7 +45,7 @@ test.each([false, true])(
         gate: bytes.readUInt32LE(index * 32 + 4),
       }))
         .filter((voice) => voice.token !== 0)
-        .sort((a, b) => a.token - b.token);
+        .toSorted((a, b) => a.token - b.token);
     };
     if (bound) {
       expect(plan.modules).toContain('test/instrument-session@0.1.0');

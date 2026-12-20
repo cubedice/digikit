@@ -176,7 +176,7 @@ interface VoiceBuild {
 const builds = new Map<string, VoiceBuild>();
 
 function build(defines: readonly string[], r: VoiceRoutine, externs: Record<string, number> = {}): VoiceBuild {
-  const key = JSON.stringify([[...defines].sort(), r.text, r.base, r.symbol, Object.entries(externs).sort()]);
+  const key = JSON.stringify([defines.toSorted(), r.text, r.base, r.symbol, Object.entries(externs).toSorted()]);
   let b = builds.get(key);
   if (!b) {
     const moddir = path.resolve(path.dirname(VOICE_CORE), '../..');

@@ -75,7 +75,7 @@ for (const name of ['magic', 'version', 'size', 'closing', 'checksum', 'duplicat
   if (name === 'size') packet[2] = 252;
   if (name === 'closing') packet[62] = 3;
   packet[63] = checksum(packet);
-  if (name === 'checksum') packet[63] = (packet[63]! ^ 1) >>> 0;
+  if (name === 'checksum') packet[63] = (packet[63] ^ 1) >>> 0;
   invalids[name] = packet;
   requests[name] = {
     transport: true,

@@ -153,7 +153,7 @@ describeOn('dt2', 'track 10 arpeggio phase', () => {
       // normally release relative to their grid slot.
       const earlyGates = gates.filter((gate) => gate.boundary < beforeGateEdit).map((gate) => gate.duration);
       const extendedGates = gates.filter((gate) => gate.boundary > afterGateEdit).map((gate) => gate.releaseFromSlot);
-      const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
+      const median = (values: number[]) => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]!;
       const offsetsMs = onsets.map((hit) => hit.residual / ticksPerMs);
       const nativeSlots = onsets.map((hit) => [hit.step, hit.slot]);
       console.info('Track 10 1/32 native phase', {

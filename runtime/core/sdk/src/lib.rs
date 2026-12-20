@@ -69,9 +69,11 @@ pub use gen_sdk::load::*;
 pub use gen_sdk::api;
 pub mod time;
 pub use gen_sdk::api::HostCmdFn;
+pub use gen_sdk::input;
 pub use gen_sdk::keys;
 pub use gen_sdk::records;
 pub use gen_sdk::sample_pool;
+pub use gen_sdk::shortcuts;
 
 // `DkrtStatus`, `DkrtPool`, `DkrtHealth`, `DkrtStoreEntry`, `DkrtModule`, `DkrtFx`, `DkrtSelection`, `DkrtBootInfo`, `DkrtDiag` and the scan and fit
 // structs, with `STATE_*`, `MOD_*`, `HEALTH_*`, `SEL_PATH`, `SAFE_*`, `CARD_*` and `DIAG_MAGIC`, are in `gen_abi`.
@@ -128,7 +130,7 @@ pub mod fault;
 /// Written by `patchkit gen` from `sdk/sdk.toml` (`gen_sdk.rs`), with the runtime version.
 #[rustfmt::skip]
 mod gen_sdk;
-pub use gen_sdk::{limits, logk, proto, OPTIONAL_COUNT};
+pub use gen_sdk::{limits, logk, proto, rows, OPTIONAL_COUNT};
 
 mod command;
 mod mailbox;

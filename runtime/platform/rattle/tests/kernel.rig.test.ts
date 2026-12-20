@@ -266,7 +266,7 @@ describe('RATTLE kernel', () => {
     cost.silentTail = per(await engaged({ drive: 6, sag: 2, mix: 0.5, cab: 1 }, () => () => 0, 1, 3));
     cost.silent = per(await engaged({ drive: 6, sag: 2, mix: 0.5, cab: 1 }, () => () => 0, 160, 3));
     // the other site: 16 tracks with records routed to PRE
-    cost.post = ((await kernel.block('post', stereo(0.3, 0))).call.instructions - cost.idlePost!) / 32;
+    cost.post = ((await kernel.block('post', stereo(0.3, 0))).call.instructions - cost.idlePost) / 32;
     cost.worst = Math.max(cost.ramp, cost.full, cost.partial, cost.crossfade);
     // Each pass of one track (both of its blocks), called on its own with the registers the work sets up; each includes its RTS.
     await engaged({ drive: 6, sag: 2, mix: 0.5 }, (b) => stereo(0.3, b), 2, 4);

@@ -46,7 +46,7 @@ test('live carrier renders held keys and retires each release independently', as
       gate: bytes.readUInt32LE(index * 32 + 4),
     }))
       .filter((voice) => voice.token !== 0)
-      .sort((a, b) => a.token - b.token);
+      .toSorted((a, b) => a.token - b.token);
   };
   await expect.poll(() => word(0), { timeout: 30_000, interval: 100 }).toBe(1);
   await expect.poll(() => word(1), { timeout: 10_000 }).toBe(1);
@@ -129,7 +129,7 @@ test('live carrier renders held keys and retires each release independently', as
     expect(mirror.unknown).toBe(0);
     return {
       source,
-      sourceType: validSource ? await byte(source! + 0xa2) : null,
+      sourceType: validSource ? await byte(source + 0xa2) : null,
       rowType: await byte(0x80003cd0),
       dspType: Buffer.from(mirror.hex, 'hex').readUInt16LE(),
     };

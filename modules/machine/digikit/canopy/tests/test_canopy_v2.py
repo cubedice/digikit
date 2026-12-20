@@ -209,7 +209,7 @@ def make_canopy(canopy_object):
     from a new core's registers, as a run of its own would. The calls run on the
     native SHARC core when its library is built (pk_sharc.session_backend)."""
     linked, sections, initial, obj, symbols, protected = canopy_object
-    # Descriptor word 8 is max_cycles_process (sdk/include/dk/gen/instrument.h).
+    # Descriptor word 8 is max_cycles_process (sdk/include/dk/shared/instrument.h).
     process_budget = initial[symbols["_canopy_descriptor"] // 4 + 8]
     session = _template(canopy_object).fork(pk_sharc.session_backend())
 

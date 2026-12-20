@@ -64,7 +64,7 @@ describeOn('dt2', 'core/rattle stats', () => {
       try {
         const words = await dspWords(session, stats + 16 + 24 * ROWS[0]!, 24);
         const calls = await dspWords(session, planSymbol(image.plan, '_rt_calls'), 1);
-        const row = (r: number) => words.slice(6 * r, 6 * r + 6).map((w) => w!);
+        const row = (r: number) => words.slice(6 * r, 6 * r + 6).map((w) => w);
         return { pre: row(0), post: row(1), silent: row(2), full: row(3), rattleCalls: calls[0]! };
       } finally {
         await session.client.call('run.mode', { mode: 'free' });

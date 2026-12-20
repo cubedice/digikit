@@ -477,7 +477,7 @@ export class PrismRig {
   /** The wet mailbox after a block: its samples when PRISM's count moved. */
   private async readWet(take: Take, b: number): Promise<void> {
     const at = this.fx.built.data._loop_wet!;
-    const words = (await this.fx.peek(at, LOOP.LW_WORDS!)).map((w) => w ?? 0);
+    const words = (await this.fx.peek(at, LOOP.LW_WORDS)).map((w) => w ?? 0);
     if (words[LOOP.LW_SEQ!] === this.wetSeq) return;
     this.wetSeq = words[LOOP.LW_SEQ!]!;
     for (let k = 0; k < BLOCK; k++) {
@@ -488,12 +488,12 @@ export class PrismRig {
 
   /** The words of the wet mailbox as they are. */
   async wetWords(): Promise<number[]> {
-    return (await this.fx.peek(this.fx.built.data._loop_wet!, LOOP.LW_WORDS!)).map((w) => w ?? 0);
+    return (await this.fx.peek(this.fx.built.data._loop_wet!, LOOP.LW_WORDS)).map((w) => w ?? 0);
   }
 
   /** The live send before PRISM replaces its input with the loop. */
   async sendWords(): Promise<number[]> {
-    return (await this.fx.peek(this.fx.built.data._loop_send!, LOOP.LI_WORDS!)).map((w) => w ?? 0);
+    return (await this.fx.peek(this.fx.built.data._loop_send!, LOOP.LI_WORDS)).map((w) => w ?? 0);
   }
 
   /** Write one word of the tap or the wet mailbox (a case that writes what the loop effect would). */
@@ -670,7 +670,7 @@ export function envelope(
 ): { low: number; high: number; median: number } {
   const levels: number[] = [];
   for (let a = from; a + win <= to; a += win / 2) levels.push(rms(x, a, a + win));
-  const sorted = [...levels].sort((p, q) => p - q);
+  const sorted = levels.toSorted((p, q) => p - q);
   const median = sorted[sorted.length >> 1]!;
   return { low: sorted[0]! / median, high: sorted.at(-1)! / median, median };
 }

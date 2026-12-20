@@ -62,5 +62,5 @@ export function pitches(raw: Buffer, from: number, n = 16384, count = 6): number
   return peaks
     .slice(0, count)
     .map((p) => Math.round((69 + 12 * Math.log2((p.bin * RATE) / n / 440)) * 10) / 10)
-    .sort((a, b) => a - b);
+    .toSorted((a, b) => a - b);
 }

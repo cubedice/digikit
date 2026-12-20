@@ -59,7 +59,7 @@ describeOn('dt2', 'core/rattle parameter locks: save, cold boot and load', () =>
       await waitEmulated(session, 6000);
       await r.shot('project-loaded');
       const lanes = await r.lanesOf();
-      const indices1 = Array.from({ length: 80 }, (_, l) => lanes.header(l)).filter((h) => h[1] === 0).map((h) => h[0]!).sort((a, b) => a - b);
+      const indices1 = Array.from({ length: 80 }, (_, l) => lanes.header(l)).filter((h) => h[1] === 0).map((h) => h[0]!).toSorted((a, b) => a - b);
       const loaded = { s5: lanes.locks(0, 4), s3: lanes.locks(0, 2), s9: lanes.locks(0, 8), track3: lanes.locks(2, live.ratSteps[0]!), indices1, savedWork, info: await r.info() };
       report.cold = loaded;
       save();

@@ -389,7 +389,7 @@ describeOn('dt2', 'core/rattle step 4e: the DSP follows the Sound as stock OVER 
         await call('run.mode', { mode: 'paused' });
         try {
           const w = await dspWords(session, stats + 16 + 24 * ROWS, 12);
-          return { pre: w.slice(0, 6).map((x) => x!), post: w.slice(6, 12).map((x) => x!), counters: await counters() };
+          return { pre: w.slice(0, 6).map((x) => x), post: w.slice(6, 12).map((x) => x), counters: await counters() };
         } finally {
           await call('run.mode', { mode: 'free' });
         }

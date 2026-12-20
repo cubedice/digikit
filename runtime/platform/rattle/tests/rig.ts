@@ -105,7 +105,7 @@ export class Kernel {
     });
     const where = Object.entries(this.rig.symbols)
       .filter(([, pc]) => pc <= call.final_pc)
-      .sort((a, b) => b[1] - a[1])[0];
+      .toSorted((a, b) => b[1] - a[1])[0];
     const near = Object.entries(this.rig.symbols)
       .filter(([, pc]) => Math.abs(pc - call.final_pc) < 0x80)
       .map(([name, pc]) => `${name}@${(pc - call.final_pc).toString(16)}`)
