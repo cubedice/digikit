@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { expect, test } from 'vitest';
 import { settingsValue } from '@digi/dk-session';
-import { frameRows, pollUntil } from '@digi/test-support';
+import { frameRows, pollUntil, viewClassOf } from '@digi/test-support';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { inspectFxBoot, shot, withPreparedFxSession } from '@digi/regression/runtime/fx-session.ts';
 import { dspBytes, dspWords } from '@digi/regression/runtime/dsp-state.ts';
@@ -11,7 +11,7 @@ import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { loadedServiceSymbols } from '@digi/regression/runtime/loaded-service-symbols.ts';
 import { emulatorRead } from '@digi/test-support/device';
 import { panelLedIndex, portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
-import { loadPanelProject, withSaveStall } from '@digi/regression/runtime/project-menus.ts';
+import { loadPanelProject, openProjectSave, withSaveStall } from '@digi/regression/runtime/project-menus.ts';
 import { diffSlot, slotSectors, soundRecords, typeAt } from '@digi/regression/runtime/project-slot.ts';
 import { settingsRecord } from '@digi/regression/runtime/settings-mailbox.ts';
 
@@ -174,8 +174,8 @@ describeOn('dt2','RELAY track SRC pages',()=>{
       state: setupMark, done: (value: string) => value === pixels, what, withinMs: 1000,
     });
     expect(await mode(), 'SETUP starts in RESET').toBe(0);
-    const square = await setupMark();
-    expect(square, 'RESET starts disarmed').not.toBe(ring);
+    const square = '0000000' + '0111110'.repeat(5) + '0000000';
+    await rt.ui.wait(markIs(square, 'RESET starts disarmed'));
     await setMode(2, 1);
     await rt.ui.wait(markIs(ring, 'selecting THROW arms the track'));
     await setMode(-2, 0);
@@ -716,23 +716,18 @@ describeOn('dt2','RELAY track SRC pages',()=>{
       const hits = probes.find(p => p.label === 'save-return')?.hits ?? [];
       return hits.filter(hit => hit.stack[2] != null && Number(hit.stack[2]) === slot).length;
     };
-    const slot = portAnchorAddress(device, firmware, 'cf.project.value.slot_byte');
-    const read = emulatorRead(session);
     const startSave = async () => {
-      // An unassigned project needs a slot and a name. Subsequent saves
-      // go straight to confirmation, with no extra YES on the main screen.
-      const named = (await read(slot, 1))[0]! < 0x80;
       const previous = await completedSaves();
-      await rt.ui.tap('SETTINGS', {held: 'FUNC', until: {view: named ? 'confirm' : 'project_list'}});
-      if (!named) await rt.ui.tap('YES', {until: {view: 'name_editor'}});
+      await openProjectSave(rt);
       await withSaveStall(session, () => rt.ui.tap('YES', {until: {
         state: () => completedSaves(), done: count => count > previous,
         what: 'the project save returns from writing Temp', withinMs: 15_000,
       }}));
     };
-    const mainView = (await rt.ui.stack())[0]!.view;
+    // Saving can recreate the top view. The stock idle stack ends in HelpBubbleView.
+    const idle = viewClassOf(device, 'help_bubble');
     const saveDialogClosed = () => rt.ui.wait({
-      state: async () => (await rt.ui.stack())[0]?.view, done: top => top === mainView,
+      state: async () => (await rt.ui.stack())[0]?.vptr, done: top => top === idle,
       withinMs: 10_000, what: 'the stock project save returns to the track',
     });
     await session.client.call('pc.probe.set', {

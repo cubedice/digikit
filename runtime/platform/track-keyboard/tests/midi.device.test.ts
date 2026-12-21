@@ -450,10 +450,8 @@ describeOn('dt2', 'shared track keyboard MIDI ingress proof', () => {
       const linkCaptures = mkdtempSync(join(captures, 'chord-links-'));
       const gridSelection = (frame: Uint8Array, column: number) => {
         const x = 19 + column * 30;
-        // The stock invert primitive rounds both ends of the 23-pixel highlight.
-        return [18, 24].every(
-          (y) => litPixels(frame, x - 10, x + 11, y, y + 1) === 21 && litPixels(frame, x - 11, x + 12, y, y + 1) === 21,
-        );
+        // The canvas inverts the full rectangle, including its four corners.
+        return [18, 24].every((y) => litPixels(frame, x - 11, x + 12, y, y + 1) === 23);
       };
       const nextEntry = (frame: Uint8Array) => litPixels(frame, 11, 28, 32, 33) === 17;
       const piano = (frame: Uint8Array) => litPixels(frame, 8, 119, 38, 39) > 75;

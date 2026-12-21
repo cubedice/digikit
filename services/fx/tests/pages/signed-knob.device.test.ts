@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { rows } from '@digi/regression/runtime/dsp-state.ts';
 import { SINE } from '@digi/regression/runtime/fixtures.ts';
 import { createFxKitUi } from '@digi/regression/runtime/fx-kit-ui.ts';
+import { acknowledgedPanel } from '@digi/regression/runtime/panel-ack.ts';
 import { bits, mainPage, openPages, pageKit } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { inspectFxBoot, selectSine, shot, withPreparedFxSession } from '@digi/regression/runtime/fx-session.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
@@ -83,10 +84,13 @@ for (const device of DEVICES) {
       expect(await words()).toEqual([0, bits(1)]);
       await mainPage(runtime);
 
-      // The MIX endpoints: approach, sixty fast events, settle.
+      // The stock decoder discards every turn for 40 ticks at counter wrap,
+      // long enough to swallow the entire 120 ms burst (finding 58).
+      const panel = acknowledgedPanel(runtime.session, { clock: runtime.clock });
       const endpoint = async (near: number, direction: number, target: number, tag: string) => {
         await ui.fxPage(3);
         await kit.setRaw('LEVEL', 7, near);
+        await panel.turnsOpen(encoder('LEVEL'));
         for (let i = 0; i < 60; i++) {
           await runtime.session.client.inputTurn(encoder('LEVEL'), direction * 8);
           await runtime.ui.wait({ ms: 2, why: 'fast encoder events: the legacy burst spacing' });
