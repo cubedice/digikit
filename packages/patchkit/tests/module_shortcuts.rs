@@ -11,8 +11,9 @@ use patchkit::module_shortcuts::{ActionDecl, ActionKind, ModuleShortcuts};
 
 const RODATA: &[u8] = b"mantra\0Mantra page\0density\0Density\0nope\0";
 
-/// The bytes of `.text` in the fixture: they come first in the image, so an export's image offset is its `.data` offset plus this.
 const TEXT_BYTES: u32 = 8;
+/// ColdFire keeps writable data off the last instruction cache line.
+const DATA_START: u32 = TEXT_BYTES.next_multiple_of(16);
 
 fn word(v: &mut Vec<u8>, w: u32) {
     v.extend_from_slice(&w.to_be_bytes());
@@ -206,17 +207,17 @@ fn a_packed_module_exports_its_tables_by_name_hash_with_no_flag_bits() {
     assert_eq!(
         exports(&[(16, 22)]),
         sorted(vec![
-            (name_hash("dk_module_actions"), TEXT_BYTES + 16),
-            (name_hash("dk_module_actions_count"), TEXT_BYTES + 96),
-            (name_hash("dk_module_key_bindings"), TEXT_BYTES + 100),
-            (name_hash("dk_module_key_bindings_count"), TEXT_BYTES + 112),
+            (name_hash("dk_module_actions"), DATA_START + 16),
+            (name_hash("dk_module_actions_count"), DATA_START + 96),
+            (name_hash("dk_module_key_bindings"), DATA_START + 100),
+            (name_hash("dk_module_key_bindings_count"), DATA_START + 112),
         ])
     );
     assert_eq!(
         exports(&[]),
         sorted(vec![
-            (name_hash("dk_module_actions"), TEXT_BYTES + 16),
-            (name_hash("dk_module_actions_count"), TEXT_BYTES + 96),
+            (name_hash("dk_module_actions"), DATA_START + 16),
+            (name_hash("dk_module_actions_count"), DATA_START + 96),
         ])
     );
 }
