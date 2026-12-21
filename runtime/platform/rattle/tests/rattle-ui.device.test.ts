@@ -188,7 +188,7 @@ describeOn('dt2', 'core/rattle Track FX controls', () => {
       expect([s0.drive, s0.tone, s0.sag, s0.cab, s0.out, s0.rout], 'the initial values').toEqual([40, 64, 20, 1, 0, 0]);
       await waitEmulated(session, 150);
       const cooked = await dspWords(session, rec, 10);
-      report.cookedRat = cooked.map((w) => w!.toString(16));
+      report.cookedRat = cooked.map((w) => w.toString(16));
       expect(cooked[0]! >>> 24, 'a version 1 record').toBe(1);
       expect(w2f(cooked[2]!), 'mix = RAT / 127').toBeCloseTo(100 / 127, 5);
       expect(cooked[8], 'track 1').toBe(0);
@@ -224,7 +224,7 @@ describeOn('dt2', 'core/rattle Track FX controls', () => {
       report.wetSettings = wetSettings;
       await waitEmulated(session, 150);
       const wetRec = await dspWords(session, rec, 10);
-      report.cookedWet = wetRec.map((w) => w!.toString(16));
+      report.cookedWet = wetRec.map((w) => w.toString(16));
       expect(wetRec[1], 'PRE, BOX').toBe(2);
       expect(w2f(wetRec[2]!), 'RAT 127 is the full mix').toBeCloseTo(1, 6);
       expect(Math.abs(w2f(wetRec[3]!) / driveCurve(110).drive - 1), 'DRIVE 110').toBeLessThan(3e-4);

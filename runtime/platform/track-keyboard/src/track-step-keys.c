@@ -617,12 +617,15 @@ static void detail_key(dk_key key)
                                                    : FIELD_VELOCITY;
 }
 
-static int32_t key(void *arg, dk_key key, uint32_t flags)
+static int32_t input(void *arg, const dk_input_event *event)
 {
     (void)arg;
     if (editor.closing)
         return 1;
-    bool down = (flags & DK_UI_KEY_DOWN) != 0;
+    if (event->kind != DK_INPUT_KEY)
+        return 0;
+    dk_key key = event->control;
+    bool down = (event->flags & DK_INPUT_FLAG_DOWN) != 0;
     if (key == DK_KEY_PLAY || key == DK_KEY_STOP)
         return 0;
     if (key >= DK_KEY_TRIG1 && key <= DK_KEY_TRIG12) {
@@ -709,7 +712,8 @@ bool tk_step_keys_open(const TkNotesDraft *notes, const TkSeedNote *root, const 
     focus_voicing();
     editor.grid = true;
     editor.dirty = editor.closing = editor.details = false;
-    const dk_ui_view_desc desc = {.draw = draw, .key = key, .closed = closed};
+    const dk_ui_view_desc desc = {
+        .size = sizeof desc, .id = "step-keys", .draw = draw, .input = input, .closed = closed};
     editor.view = dk_ui_view_open(ui, &desc);
     return editor.view != NULL;
 }

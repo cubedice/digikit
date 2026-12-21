@@ -121,7 +121,7 @@ describeOn('dt2', 'DTII Overloop: an armed pattern change', () => {
     };
     // the home's crossfader (core/loop-control), not the page's copy of it, which is a callback old: a turn read against the
     // copy can be sent twice
-    const xfad = () => cf('loop_control_raw', L.LP_XFAD!);
+    const xfad = () => cf('loop_control_raw', L.LP_XFAD);
     const setXfad = async (target: number) => {
       for (let attempt = 0; attempt < 40; attempt++) {
         const error = target - (await xfad());

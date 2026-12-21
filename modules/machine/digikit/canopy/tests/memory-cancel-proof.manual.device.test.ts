@@ -17,7 +17,7 @@ import { seedModules } from '@digi/regression/runtime/card-seed.ts';
 // Synthetic command, one-byte LZ4 payload, worker task: does not prove
 // the real transport, command-task identity, complete rollback, or hardware.
 vi.setConfig({ hookTimeout: 600_000 });
-if (process.env.DIGI_CANOPY_MEMORY_CANCEL === '1') {
+function prepare() {
   const options = liveOptions('dt2', { fresh: true });
   const fixtureRoot = fs.realpathSync(path.join(repoRoot(), 'out'));
   const cardSeed = fs.mkdtempSync(path.join(fixtureRoot, 'canopy-memory-card-'));
@@ -33,9 +33,14 @@ if (process.env.DIGI_CANOPY_MEMORY_CANCEL === '1') {
       throw new Error('Refusing to remove an unowned card fixture');
     fs.rmSync(owned, { recursive: true });
   });
-  const h = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, cardSeed!), dsp: 'sharc', restart: false });
-  test('memory recall refusal takes the stock cancellation path and returns',
+  const h = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, cardSeed), dsp: 'sharc', restart: false });
+  return { h, moduleFile };
+}
+
+const fixture = process.env.DIGI_CANOPY_MEMORY_CANCEL === '1' ? prepare() : undefined;
+test.runIf(fixture !== undefined)('memory recall refusal takes the stock cancellation path and returns',
     { timeout: 600_000 }, async () => {
+      const { h, moduleFile } = fixture!;
       const session = h.session;
       const artifacts = path.join(repoRoot(), 'out/canopy-memory-cancel', path.basename(session.runDir));
       fs.mkdirSync(artifacts, { recursive: true });
@@ -116,6 +121,3 @@ if (process.env.DIGI_CANOPY_MEMORY_CANCEL === '1') {
       expect([await word('src_state', index * 48 + 6), await word('src_state', index * 48 + 8), await word('src_state', index * 48 + 9)], 'edited SRC values remain intact').toEqual(selected);
       await session.expectNoFault('synthetic memory recall cancellation');
     });
-} else {
-  test.skip('CANOPY synthetic memory recall experiment is opt-in', () => {});
-}

@@ -101,8 +101,8 @@ test('bound instrument uploads, initializes and retires before memory release', 
   await writeWord(input, 1);
   const status = planSymbol(plan, 'DKRT_INSTRUMENT_LOAD');
   const word = (n: number) => session.client.memPeek(status + 4 * n);
-  const waitPhase = async (phase: number) =>
-    expect
+  const waitPhase = async (phase: number) => {
+    await expect
       .poll(
         async () => {
           await session.expectNoFault('instrument lifecycle');
@@ -113,6 +113,7 @@ test('bound instrument uploads, initializes and retires before memory release', 
         { timeout: 30_000, interval: 100 },
       )
       .toBe(phase);
+  };
   try {
     await waitPhase(3);
   } catch (error) {

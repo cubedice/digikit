@@ -214,7 +214,7 @@ describeOn('dt2', 'DTII Overloop: a queued change and the transport', () => {
       // the tap carries no loop: PRISM at LOOP hears silence
       const tapWords = await dspWords(session, planSymbol(plan, '_loop_tap'), L.LT_WORDS!);
       expect(tapWords[L.LT_FLAGS!]! & L.LT_AUDIBLE!, 'the tap says no loop is mixed').toBe(0);
-      expect(tapWords.slice(L.LT_LEFT!).every((w) => w === 0), 'and its samples are 0').toBe(true);
+      expect(tapWords.slice(L.LT_LEFT).every((w) => w === 0), 'and its samples are 0').toBe(true);
       silentTo = await mark();
       await key(session, true);
       await advance(session, 400);
@@ -253,7 +253,7 @@ describeOn('dt2', 'DTII Overloop: a queued change and the transport', () => {
 
     // The two words while the change was queued: the scheduled pattern moves to pattern 2 a step before the playing one.
     const changed = (pick: (s: Sample) => number) => {
-      const at = samples.find((s) => pick(s) !== pick(before!));
+      const at = samples.find((s) => pick(s) !== pick(before));
       expect(at, 'the word changes after the change is queued').toBeDefined();
       return at!.frame;
     };

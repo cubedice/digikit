@@ -7,7 +7,10 @@ test('a borrowed session forwards held panel input in order and waits on its own
   try {
     const { ui, clock } = sessionRt(rig.session);
     const before = await clock.now();
-    await ui.tap('SRC', { held: 'FUNC', until: { drained: true } });
+    await ui.tap('SRC', {
+      held: 'FUNC',
+      until: { state: async () => rig.presses(), done: (events) => events.at(-1) === `up:${rig.code('FUNC')}` },
+    });
     expect(rig.presses()).toEqual([`down:${rig.code('FUNC')}`, `tap:${rig.code('SRC')}`, `up:${rig.code('FUNC')}`]);
     await ui.wait({ ms: 25, why: 'exercise the borrowed session clock' });
     expect((await clock.now()) - before).toBeGreaterThanOrEqual(25);

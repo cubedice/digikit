@@ -14,7 +14,6 @@ import { selectTrack } from '@digi/regression/runtime/fx-track-ui.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { instrumentSymbols } from '@digi/regression/runtime/instrument-symbols.ts';
-import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { PH, advance, chooseTracks, openPrismPage, setPrism, tap } from './ui-helpers.ts';
 
@@ -172,13 +171,18 @@ describeOn('dt2', 'DTII PRISM alongside CANOPY and Overloop', () => {
     expect((await dsp('_ir_rows', 16))[0], 'CANOPY instance is admitted').toBe(3);
     record(artifacts, 'storage-and-registration', { banks, legacy, storage, boot });
 
-    // Only CANOPY is a machine in this inventory. Stock chooser DOWN clamps at
-    // its final entry, matching the existing CANOPY native acceptance setup.
-    await selectTrack(sessionRt(session), 1);
-    await pickSine(sessionRt(session), 20);
+    // CANOPY is the only runtime machine. Start at the top and use the DTII's
+    // first runtime position so every DOWN actually moves the chooser.
+    await selectTrack(runtime, 1);
+    await pickSine(runtime, undefined, 12);
     // CANOPY's host state is in services/instrument.dks (docs/plans/fork-image-diet.md)
     const sym = await instrumentSymbols(session, plan);
-    expect(await word(session, sym('ip_control')), 'native chooser selected the admitted instrument').toBe(3);
+    await runtime.ui.wait({
+      state: () => word(session, sym('ip_control')),
+      done: (value) => value === 3,
+      what: 'native chooser selected the admitted instrument',
+      withinMs: 5000,
+    });
 
     // PRISM is a send effect: it hears CANOPY's track 1, chosen on its page with G held and TRIG 1.
     const chainAtStart = await rows(session, plan, context.slots);
@@ -221,7 +225,7 @@ describeOn('dt2', 'DTII PRISM alongside CANOPY and Overloop', () => {
     record(artifacts, 'loop-taken', heldLoop);
     expect(heldLoop).toMatchObject({ loop: true, armed: false, count: 1, gain: 1 });
     expect(Math.abs(heldLoop.loopFrames - 96000), 'a cycle of 16 steps at 120 BPM, to a block').toBeLessThanOrEqual(32);
-    expect(await cf('loop_ui_values', LOOP.LP_XFAD!), 'the home has set the crossfader to LOOP').toBe(127);
+    expect(await cf('loop_ui_values', LOOP.LP_XFAD), 'the home has set the crossfader to LOOP').toBe(127);
     // at LOOP the loop alone is heard: the note of CANOPY and its echoes, with no key down
     const loopAudio = await audio('loop-alone', false);
 
@@ -229,7 +233,7 @@ describeOn('dt2', 'DTII PRISM alongside CANOPY and Overloop', () => {
     // Frame-targeted audio capture leaves the emulator paused. The encoder acknowledgement needs the UI loop to run.
     await session.client.call('run.mode', { mode: 'free' });
     const { turn } = acknowledgedPanel(session);
-    const xfad = () => cf('loop_control_raw', LOOP.LP_XFAD!);
+    const xfad = () => cf('loop_control_raw', LOOP.LP_XFAD);
     for (let attempt = 0; attempt < 40; attempt++) {
       const delta = 64 - (await xfad());
       if (!delta) break;
@@ -245,7 +249,7 @@ describeOn('dt2', 'DTII PRISM alongside CANOPY and Overloop', () => {
     await session.client.call('run.mode', { mode: 'paused' });
     await openPrismPage(session, planSymbol(plan, 'phrase_ui_debug'));
     await tap(session, 'PUSH C', 120);
-    expect(await cf('phrase_ui_values', PH.PH_P_HOLD!), 'HOLD on the press of C').toBe(1);
+    expect(await cf('phrase_ui_values', PH.PH_P_HOLD), 'HOLD on the press of C').toBe(1);
     await advance(session, 500);
     const beforeLoop = await loop(),
       beforePhrase = await phrase();

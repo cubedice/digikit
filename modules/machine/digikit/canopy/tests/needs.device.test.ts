@@ -44,7 +44,7 @@ describeOn('dt2', 'CANOPY needs on the DT2', () => {
       throw new Error('Refusing to remove an unowned card fixture');
     fs.rmSync(owned, { recursive: true });
   });
-  const h = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, cardSeed!), dsp: 'sharc', restart: false });
+  const h = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, cardSeed), dsp: 'sharc', restart: false });
 
   test('the load takes what the needs say, and the MODULES page shows them', { timeout: 600_000 }, async () => {
     const { session } = h;

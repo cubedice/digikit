@@ -21,28 +21,30 @@ import { seedModules } from '@digi/regression/runtime/card-seed.ts';
 // does not establish correctness for unobserved or partial Sound copies.
 vi.setConfig({ hookTimeout: 600_000 });
 const enabled = process.env.DIGI_CANOPY_SOUND_PROOF === '1';
-if (enabled) {
-const options = liveOptions('dt2', { fresh: true });
-const fixtureRoot = fs.realpathSync(path.join(repoRoot(), 'out'));
-const cardSeed = enabled ? fs.mkdtempSync(path.join(fixtureRoot, 'canopy-lifetime-card-')) : undefined;
-const moduleFile = moduleArtifact('dt2', 'digikit/canopy');
-beforeAll(async () => {
-  if (!cardSeed) return;
-  for (const name of ['1-sine220.wav', '2-sine880.wav', '3-noise.wav'])
-    fs.copyFileSync(path.join(liveSampleFolder('dt2')!, name), path.join(cardSeed, name));
-  await seedModules(cardSeed, 'dt2', [{ file: moduleFile, name: 'canopy.dkm', needs: ['machines', 'instrument'] }]);
-});
-afterAll(() => {
-  if (!cardSeed) return;
-  const owned = fs.realpathSync(cardSeed);
-  if (path.dirname(owned) !== fixtureRoot || !path.basename(owned).startsWith('canopy-lifetime-card-'))
-    throw new Error('Refusing to remove an unowned card fixture');
-  fs.rmSync(owned, { recursive: true });
-});
-const h = withSession({ ...options, cardImage: cardSeed ? () => seededCard('dt2', options.firmware, cardSeed) : undefined, dsp: 'sharc', restart: false });
+function prepare() {
+  const options = liveOptions('dt2', { fresh: true });
+  const fixtureRoot = fs.realpathSync(path.join(repoRoot(), 'out'));
+  const cardSeed = fs.mkdtempSync(path.join(fixtureRoot, 'canopy-lifetime-card-'));
+  const moduleFile = moduleArtifact('dt2', 'digikit/canopy');
+  beforeAll(async () => {
+    for (const name of ['1-sine220.wav', '2-sine880.wav', '3-noise.wav'])
+      fs.copyFileSync(path.join(liveSampleFolder('dt2')!, name), path.join(cardSeed, name));
+    await seedModules(cardSeed, 'dt2', [{ file: moduleFile, name: 'canopy.dkm', needs: ['machines', 'instrument'] }]);
+  });
+  afterAll(() => {
+    const owned = fs.realpathSync(cardSeed);
+    if (path.dirname(owned) !== fixtureRoot || !path.basename(owned).startsWith('canopy-lifetime-card-'))
+      throw new Error('Refusing to remove an unowned card fixture');
+    fs.rmSync(owned, { recursive: true });
+  });
+  const h = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, cardSeed), dsp: 'sharc', restart: false });
+  return { h, moduleFile };
+}
 
-test.skipIf(!enabled)('switching away invalidates the Sound handle and a new CANOPY starts with defaults',
+const fixture = enabled ? prepare() : undefined;
+test.runIf(fixture !== undefined)('switching away invalidates the Sound handle and a new CANOPY starts with defaults',
   { timeout: 900_000 }, async () => {
+    const { h, moduleFile } = fixture!;
     const session = h.session;
     const artifacts = path.join(repoRoot(), 'out/canopy-lifetime', path.basename(session.runDir));
     fs.mkdirSync(artifacts, { recursive: true });
@@ -146,6 +148,3 @@ test.skipIf(!enabled)('switching away invalidates the Sound handle and a new CAN
     }, { timeout: 30_000, message: 'new CANOPY starts with its own default settings' }).toEqual(evidence.defaults);
     await session.expectNoFault('CANOPY Sound type lifetime');
   });
-} else {
-  test.skip('CANOPY Sound lifetime proof is opt-in', () => {});
-}

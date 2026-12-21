@@ -71,7 +71,10 @@ describeOn('dt2', 'core/rattle', () => {
     expect([rec, l1End - rec], "the kernel's data opens dsp.l1").toEqual([L1[0], 4 * 1140]);
     const unknown = async (a: number, b: number) => {
       let n = 0;
-      for (; a < b; a += 0x8000) n += ((await rpc(session, 'dsp.peek', { addr: a, len: Math.min(0x8000, b - a) })) as { unknown: number }).unknown;
+      for (; a < b; a += 0x8000) {
+        const block = await rpc<{ unknown: number }>(session, 'dsp.peek', { addr: a, len: Math.min(0x8000, b - a) });
+        n += block.unknown;
+      }
       return n;
     };
     const l1Boot = {

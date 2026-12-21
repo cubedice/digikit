@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { repoRoot, type Session } from '@digi/test-support';
+import { repoRoot } from '@digi/test-support';
+import type { Session } from '@digi/test-support/device/session';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { seedModules, seedServices } from '@digi/regression/runtime/card-seed.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
@@ -361,7 +362,9 @@ async function chooserRig(session: Session) {
     const soundByte = async (byte: 2 | 3) => ((await word(session, TRACK_OBJ_WORD)) >>> (8 * (3 - byte))) & 0xff;
     /** The highlighted row (0 to 5) of MACHINE SEL, read from the OLED, or -1 when no single row of its list is inverted. */
     const cursor = async () => {
-      const frame = Buffer.from((await session.client.framebufferGet()).data_b64!, 'base64');
+      const { data_b64 } = await session.client.framebufferGet();
+      if (!data_b64) throw new Error('MACHINE SEL framebuffer is missing');
+      const frame = Buffer.from(data_b64, 'base64');
       const lit = (x: number, y: number) => ((frame[7 - (y >> 3) + 8 * x]! >> (y & 7)) & 1) === 1;
       const rows = Array.from({ length: 6 }, (_, row) => {
         let on = 0;
@@ -552,10 +555,10 @@ describeOn('dt2', 'RATTLE insert sites: filter and sample machines', () => {
     save('placement', placement);
     await sweep(7, -1);
     const { skip, highpass } = placement;
-    expect(skip!.post, 'a step at POST reaches the output').toBeGreaterThan(0.05);
-    expect(skip!.pre / skip!.post, 'with the filter skipped, a step at PRE reaches the output').toBeGreaterThan(0.5);
-    expect(highpass!.post / skip!.post, 'a step at POST passes the highpass').toBeGreaterThan(0.8);
-    expect(Math.abs(highpass!.pre) / highpass!.post, 'the highpass removes a step at PRE').toBeLessThan(0.1);
+    expect(skip.post, 'a step at POST reaches the output').toBeGreaterThan(0.05);
+    expect(skip.pre / skip.post, 'with the filter skipped, a step at PRE reaches the output').toBeGreaterThan(0.5);
+    expect(highpass.post / skip.post, 'a step at POST passes the highpass').toBeGreaterThan(0.8);
+    expect(Math.abs(highpass.pre) / highpass.post, 'the highpass removes a step at PRE').toBeLessThan(0.1);
   });
 });
 
@@ -775,7 +778,7 @@ describeOn('dt2', 'RATTLE insert sites: a helper track', () => {
     expect(new Set([...at.k9, ...at.k11]).has('mixed'), 'each key is wholly in one pair of blocks').toBe(false);
     expect(at.k9[0], 'PRE and POST agree').toBe(at.k9[1]);
     expect(at.k11[0]).toBe(at.k11[1]);
-    expect([at.k9[0], at.k11[0]].sort(), 'one key on the owner, one on the helper').toEqual(['helper', 'owner']);
+    expect([at.k9[0], at.k11[0]].toSorted(), 'one key on the owner, one on the helper').toEqual(['helper', 'owner']);
     await session.expectNoFault('RATTLE sites: a helper track');
   });
 });

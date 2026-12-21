@@ -1,4 +1,4 @@
-import { deviceKeys, emulatorClock, Input, MS, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
+import { deviceKeys, emulatorClock, Input, MS, readViewStack, viewClassOf, viewStackFacts } from '@digi/test-support';
 import type { Session } from '@digi/test-support/device/session';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { emulatorRead } from '@digi/test-support/device/boot-window-emulator';
@@ -14,7 +14,7 @@ export function sessionRt(session: Session): Pick<TestRuntime, 'session' | 'ui' 
   const clock = emulatorClock(session);
   let facts: ReturnType<typeof viewStackFacts> | undefined;
   const views = async () => {
-    facts ??= viewStackFacts(session.options.device as Device);
+    facts ??= viewStackFacts(session.options.device);
     if (!facts) throw new Error(`no view stack facts for ${session.options.device}`);
     return readViewStack(emulatorRead(session), facts);
   };
@@ -28,6 +28,7 @@ export function sessionRt(session: Session): Pick<TestRuntime, 'session' | 'ui' 
       () => {},
       session,
       views,
+      (name) => viewClassOf(session.options.device, name),
     ),
   };
 }

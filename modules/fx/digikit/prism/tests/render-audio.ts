@@ -328,7 +328,7 @@ async function render(c: Case, outdir: string): Promise<string> {
   const right = new Float32Array(blocks * BLOCK);
   const mixLeft = new Float32Array(blocks * BLOCK);
   const mixRight = new Float32Array(blocks * BLOCK);
-  const moves = [...(c.moves ?? [])].sort((a, b) => a[0] - b[0]);
+  const moves = (c.moves ?? []).toSorted((a, b) => a[0] - b[0]);
   rig.set({ ...DEFAULTS, mix: 1, ...c.start });
   let done = 0;
   let worst = 0;

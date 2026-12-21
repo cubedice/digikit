@@ -1,17 +1,17 @@
 import path from 'node:path';
 import { expect, test } from 'vitest';
 import { settingsValue } from '@digi/dk-session';
-import { frameRows, pollUntil } from '@digi/test-support';
+import { frameRows, pollUntil, viewClassOf } from '@digi/test-support';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { inspectFxBoot, shot, withPreparedFxSession } from '@digi/regression/runtime/fx-session.ts';
 import { dspBytes, dspWords } from '@digi/regression/runtime/dsp-state.ts';
-import { pickSine, REDRAW, viewChange } from '@digi/regression/runtime/panel-waits.ts';
+import { pickSine, REDRAW } from '@digi/regression/runtime/panel-waits.ts';
 import { word } from '@digi/regression/runtime/guest-access.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { loadedServiceSymbols } from '@digi/regression/runtime/loaded-service-symbols.ts';
-import { sessionRt } from '@digi/regression/runtime/session-rt.ts';
-import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
-import { loadPanelProject } from '@digi/regression/runtime/project-menus.ts';
+import { emulatorRead } from '@digi/test-support/device';
+import { panelLedIndex, portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
+import { loadPanelProject, openProjectSave, withSaveStall } from '@digi/regression/runtime/project-menus.ts';
 import { diffSlot, slotSectors, soundRecords, typeAt } from '@digi/regression/runtime/project-slot.ts';
 import { settingsRecord } from '@digi/regression/runtime/settings-mailbox.ts';
 
@@ -23,20 +23,47 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     usedCard:true,initial:'empty',presets:{empty:{seedProject:true,selection:['modules/m0.dkm']}}
   });
   async function selectRelay() {
-    const {fixture,plan,artifacts}=ctx, runtime=fixture.runtime, session=runtime.session, rt=sessionRt(session);
-    const boot=await inspectFxBoot(runtime,plan,[id],artifacts,'boot',[0],{afterEpoch:runtime.epoch-1});
+    const {fixture,plan,artifacts}=ctx, rt=fixture.runtime, session=rt.session;
+    const boot=await inspectFxBoot(rt,plan,[id],artifacts,'boot',[0],{afterEpoch:rt.epoch-1});
     const want=boot.modules[0]!.types[0];
+    const {device, firmware} = session.options;
+    const anchor = (name: string) => portAnchorAddress(device, firmware, name);
+    const selectedAddress = await word(session, anchor('cf.track_keys.site.midi_selected_lit'));
+    const changeTrack = (track: number) => rt.ui.tap(`TRIG ${track}`, {held: 'TRK', until: {
+      state: () => word(session, selectedAddress), done: value => value === track - 1,
+      what: `the panel selects track ${track}`, withinMs: 1500,
+    }});
     // Keep the seeded 440 Hz reference on T01 and record it on a fresh T13.
-    await rt.ui.tap('TRIG 13',{held:'TRK',until:{ms:200,why:REDRAW}});
+    await changeTrack(13);
     const selected=async()=>((await word(session,ctx.profile.track_type_word+12*0x450))>>>8)&255;
-    for(const down of [7,8,6]){await pickSine(runtime,down,12);if(await selected()===want)break;}
+    for(const down of [7,8,6]){await pickSine(rt,down,12);if(await selected()===want)break;}
     expect(await selected()).toBe(want);
     const tap=(key:string,ms=200)=>rt.ui.tap(key,{until:{ms,why:REDRAW}});
-    // The seeded factory pattern has T13 trigs. Clear the track through Grid
-    // Recording so the stock sequencer updates its cached events as well.
-    await tap('RECORD');
-    await rt.ui.tap('PLAY', {held:'FUNC', until:{drained:true}});
-    await tap('RECORD');
+    // Clear through Grid Recording so the stock sequencer updates its cached
+    // events too. Bit 0 of each big-endian step flag is the stock trig bit.
+    const read = emulatorRead(session);
+    const recordLed = 2 * panelLedIndex(device, 'RECORD');
+    const grid = (on: boolean) => rt.ui.tap('RECORD', {until: {
+      state: async () => (await session.leds()).leds.slice(recordLed, recordLed + 2),
+      done: value => (value !== '01') === on, what: on ? 'enter grid recording' : 'leave grid recording', withinMs: 1500,
+    }});
+    const trigs = async (track: number) => {
+      const pattern = await word(session, anchor('cf.sequencer.value.pattern_ptr'));
+      const at = pattern + (track - 1) * anchor('cf.sequencer.value.track_record_size');
+      const page = await read(at, 16 * 2);
+      return page.reduce((mask, byte, i) => (i & 1) ? mask | ((byte & 1) << (i >> 1)) : mask, 0);
+    };
+    const clearTrack = (track: number) => rt.ui.tap('PLAY', {held: 'FUNC', until: {
+      state: () => trigs(track), done: flags => flags === 0,
+      what: `clear track ${track} on the grid`, withinMs: 1500,
+    }});
+    const step3 = (track: number, enabled: boolean) => rt.ui.tap('TRIG 3', {until: {
+      state: () => trigs(track), done: flags => flags === (enabled ? 4 : 0),
+      what: `track ${track} has ${enabled ? 'only step 3' : 'no trigs'}`, withinMs: 1500,
+    }});
+    await grid(true);
+    await clearTrack(13);
+    await grid(false);
     expect(await selected(), 'clearing the test sequence preserves the RELAY Sound').toBe(want);
     const fourStepMaster = async () => {
       const pattern = (await session.client.memPeek(0x4316501c))!;
@@ -52,24 +79,30 @@ describeOn('dt2','RELAY track SRC pages',()=>{
       return peak;
     };
     const wetPeak = () => blockPeak(tape + 32 * 4);
-    return {plan,artifacts,runtime,session,rt,tap,want,fourStepMaster,tape,wetPeak,blockPeak};
+    const input = async () => (await dspWords(session, planSymbol(plan, '_rtm_tracks') + 12 * 64 + 14 * 4, 1))[0]!;
+    const selectSource = (withinMs = 1000) => rt.ui.tap('TRIG 1', {held: 'PUSH A', until: {
+      state: input, done: value => value === 3, what: 'T01 feeds RELAY', withinMs,
+    }});
+    return {plan,artifacts,session,rt,tap,want,fourStepMaster,tape,wetPeak,blockPeak,
+      changeTrack,grid,clearTrack,step3,input,selectSource};
   }
   test('sets RATE on WAVE, edits input gain, tone and trig mode on SETUP, and performs throws', async () => {
-    const { plan, session, rt, tap, fourStepMaster, tape, wetPeak } = await selectRelay();
+    const { plan, session, rt, tap, fourStepMaster, tape, wetPeak, changeTrack, grid, clearTrack, step3,
+      input, selectSource } = await selectRelay();
     const status = () => dspWords(session, planSymbol(plan, '_relay_status'), 14);
     // Both tracks fire on step 3, just outside a two-step loop. T13 was
     // cleared by selectRelay. Give T01 only that one reference note.
-    const toggleStep3 = async () => {
-      await tap('RECORD');
-      await tap('TRIG 3');
-      await tap('RECORD');
+    const setThrow = async (enabled: boolean) => {
+      await grid(true);
+      await step3(13, enabled);
+      await grid(false);
     };
-    await rt.ui.tap('TRIG 1', { held: 'TRK', until: { drained: true } });
-    await tap('RECORD');
-    await rt.ui.tap('PLAY', {held:'FUNC',until:{drained:true}});
-    await tap('TRIG 3');
-    await tap('RECORD');
-    await rt.ui.tap('TRIG 13', { held: 'TRK', until: { drained: true } });
+    await changeTrack(1);
+    await grid(true);
+    await clearTrack(1);
+    await step3(1, true);
+    await grid(false);
+    await changeTrack(13);
     await tap('AMP');
     await tap('SRC');
     const screenRows = async () => {
@@ -83,7 +116,11 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     const fineRate = Math.floor(1001 * 65536 / 1000);
     await session.client.inputButton(session.key('PUSH B'), true);
     try {
-      await rt.ui.wait({ drained: true });
+      // Fine mode replaces the RATE slider with the signed, three-decimal value.
+      await rt.ui.wait({
+        state: async () => (await screenRows())[17]!.slice(49, 70),
+        done: row => row.includes('1') && row.includes('0'), what: 'holding B replaces the RATE bar with digits', withinMs: 1500,
+      });
       await rt.ui.turn('ENC B', 2, {
         until: { state: rate, done: value => value === fineRate, what: 'held RATE moves by 0.001×' },
       });
@@ -137,8 +174,8 @@ describeOn('dt2','RELAY track SRC pages',()=>{
       state: setupMark, done: (value: string) => value === pixels, what, withinMs: 1000,
     });
     expect(await mode(), 'SETUP starts in RESET').toBe(0);
-    const square = await setupMark();
-    expect(square, 'RESET starts disarmed').not.toBe(ring);
+    const square = '0000000' + '0111110'.repeat(5) + '0000000';
+    await rt.ui.wait(markIs(square, 'RESET starts disarmed'));
     await setMode(2, 1);
     await rt.ui.wait(markIs(ring, 'selecting THROW arms the track'));
     await setMode(-2, 0);
@@ -151,10 +188,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     const waveIs = (pixels: string, what: string) => ({
       state: waveState, done: (value: string) => value === pixels, what, withinMs: 1000,
     });
-    const sourceTrack = async () => (await dspWords(session, planSymbol(plan, '_rtm_tracks') + 12 * 64 + 14 * 4, 1))[0];
-    await rt.ui.tap('TRIG 1', { held: 'PUSH A', until: {
-      state: sourceTrack, done: source => source === 3, what: 'select T01 as the THROW input', withinMs: 500,
-    } });
+    await selectSource(500);
     await fourStepMaster();
     await rt.ui.turn('ENC G', -4, {
       until: {
@@ -189,7 +223,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
       until: {state: heads, done: (pair: number[]) => pair.every(x => x === 0), what: 'STOP restores the two cues', withinMs: 1000},
     });
     await rt.ui.wait(waveIs(armed, 'STOP preserves the default arm on blank tape'));
-    await toggleStep3();
+    await setThrow(true);
     await rt.ui.tap('PLAY', {
       until: {state: status, done: s => !!(s[7]! & 2), what: 'start the programmed pattern', withinMs: 1000},
     });
@@ -198,7 +232,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     await rt.ui.wait({state: inputOpen, done: Boolean, what: 'step 3 opens the blank THROW tape', withinMs: 1500});
     await rt.ui.wait({state: inputOpen, done: open => !open, what: 'the first throw closes its input', withinMs: 1500});
     const thrown = await status();
-    expect(await sourceTrack(), 'THROW records T01').toBe(3);
+    expect(await input(), 'THROW records T01').toBe(3);
     expect(thrown[2]! & 31, 'the first pass stays open for feedback').toBe(1);
     expect(thrown[11]! >>> 8, 'the full take spans four steps').toBe(4);
     expect(thrown[6]!, 'the writer wraps at LEN during the first throw').toBeLessThan(Math.floor(thrown[5]! / 2));
@@ -223,7 +257,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     await rt.ui.turn('ENC C', 2, {until: markIs(ring, 'clockwise C on SETUP arms THROW')});
     await rt.ui.turn('ENC C', -4, {until: markIs(square, 'counterclockwise C on SETUP cancels the arm')});
     await tap('SRC');
-    await toggleStep3();
+    await setThrow(false);
     // Inspect T13's wet block with WRITE closed. Master PCM would also
     // include the live T01 reference even if nothing reached the tape.
     expect((await dspBytes(session, tape + 6 * 4, 4)).readFloatLE(), 'fully wet MIX').toBe(1);
@@ -264,7 +298,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     expect((await status())[2]! & 15, 'WRITE keeps the throw').toBe(0);
 
     await tap('STOP');
-    await toggleStep3();
+    await setThrow(true);
     await rt.ui.tap('PUSH E', {until: waveIs(armed, 'E toggles the disabled arm back on')});
     try {
       await rt.ui.tap('PLAY', {
@@ -284,7 +318,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     await rt.ui.tap('PUSH E', {until: waveIs(stopped, 'E toggles the preserved arm off')});
   }, 180000);
   test('records on WAVE, follows stock transport, shortens the tape and clears it from SETUP',async()=>{
-    const {plan,artifacts,session,rt,tap,fourStepMaster,tape,wetPeak,blockPeak}=await selectRelay();
+    const {plan,artifacts,session,rt,tap,fourStepMaster,tape,wetPeak,blockPeak,changeTrack,input,selectSource}=await selectRelay();
     const status=()=>dspWords(session,planSymbol(plan,'_relay_status'),14);
     const trackRow=planSymbol(plan,'_rtm_tracks')+12*64;
     const motor=async()=>(await dspWords(session,trackRow+3*4,1))[0]!;
@@ -303,7 +337,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     expect(empty[7]! & 1,'C cannot start a voice').toBe(0);
     expect(empty[13]! & 255,'C does not raise a recorder error').toBe(0);
     expect(await fileState(),'C does not start saving').toBe(initialFileState);
-    await rt.ui.tap('TRIG 1',{held:'PUSH A',until:{ms:200,why:REDRAW}});
+    await selectSource();
     // A four-step master on the disposable emulator pattern exercises the same
     // recording boundary as a long master while keeping the sample transfer short.
     await fourStepMaster();
@@ -358,7 +392,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     await tap('TRIG 1',100);
     const source=await session.client.call<{peak:number}>('pcm.tap',{action:'report'});
     expect(source.peak,'T01 reference sounds during recording').toBeGreaterThan(0.001);
-    await rt.ui.tap('TRIG 13',{held:'TRK',until:{ms:55,why:REDRAW}});
+    await changeTrack(13);
     expect((await status())[2]! & 31, 'unmuting the source leaves REC active').toBe(1);
     await rt.ui.turn('ENC C',-2,{until:{
       state:status,done:s=>(s[2]!&31)===0,what:'C closes continuous RESET without stopping playback',withinMs:1000,
@@ -385,7 +419,6 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     const audible=(envelope:number)=>envelope!==0x8080 && envelope!==0x00ff;
     expect(pairs.some(x=>audible(x>>>16) || audible(x&0xffff)),
       'waveform contains the recorded reference, status '+JSON.stringify(recorded)).toBe(true);
-    const changeTrack=(n:number)=>rt.ui.tap('TRIG '+n,{held:'TRK',until:{ms:100,why:REDRAW}});
     const roundTrip=async()=>{await changeTrack(1);await changeTrack(13);};
     await transport('STOP','stock STOP parks the recorded tape');
     await tap('PUSH C');
@@ -634,10 +667,9 @@ describeOn('dt2','RELAY track SRC pages',()=>{
       expect((await status())[6]).toBeLessThan(Math.floor(recorded[5]!/2));
     }
     await transport('STOP','the transport stops the shortened loop');
-    const sourceIndex=async()=> (await dspWords(session,planSymbol(plan,'_rtm_tracks')+12*64+14*4,1))[0];
     // A native encoder event is limited to 31 detents and input moves one slot per two.
-    for(let i=0;i<3 && await sourceIndex()!==19;++i) await turn('ENC A',16);
-    expect(await sourceIndex(), 'MAIN is selectable on the waveform page').toBe(19);
+    for(let i=0;i<3 && await input()!==19;++i) await turn('ENC A',16);
+    expect(await input(), 'MAIN is selectable on the waveform page').toBe(19);
     await shot(session,artifacts,'wave');
     await tap('SRC');
     await tap('PUSH C');
@@ -685,13 +717,18 @@ describeOn('dt2','RELAY track SRC pages',()=>{
       return hits.filter(hit => hit.stack[2] != null && Number(hit.stack[2]) === slot).length;
     };
     const startSave = async () => {
-      await rt.ui.tap('SETTINGS', {held: 'FUNC', until: viewChange('project save dialog')});
-      await rt.ui.tap('YES', {until: viewChange('project slot or save confirmation')});
-      await rt.ui.tap('YES', {until: {drained: true}});
+      const previous = await completedSaves();
+      await openProjectSave(rt);
+      await withSaveStall(session, () => rt.ui.tap('YES', {until: {
+        state: () => completedSaves(), done: count => count > previous,
+        what: 'the project save returns from writing Temp', withinMs: 15_000,
+      }}));
     };
-    const mainDepth = (await rt.ui.stack()).length;
+    // Saving can recreate the top view. The stock idle stack ends in HelpBubbleView.
+    const idle = viewClassOf(device, 'help_bubble');
     const saveDialogClosed = () => rt.ui.wait({
-      view: now => now.length <= mainDepth, withinMs: 10_000, what: 'the stock project save returns to the track',
+      state: async () => (await rt.ui.stack())[0]?.vptr, done: top => top === idle,
+      withinMs: 10_000, what: 'the stock project save returns to the track',
     });
     await session.client.call('pc.probe.set', {
       keep: 16, probes: [{pc: saveReturn, label: 'save-return', stack: 3}],
@@ -702,7 +739,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
 
   test('restores controls after STOP and restart without saving audio or changing project 001', async () => {
     const relay = await selectRelay();
-    const {plan, artifacts, runtime, session, rt, tap, want, fourStepMaster, tape} = relay;
+    const {plan, artifacts, session, rt, tap, want, fourStepMaster, tape, changeTrack, input, selectSource} = relay;
     const savedProjects = async (tag: string) => {
       const overlay = path.join(artifacts, `relay-${tag}.overlay.bin`);
       await session.client.call('card.overlay', {path: overlay});
@@ -714,9 +751,6 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     const save = await projectSave(relay);
     try {
       await save.startSave();
-      await pollUntil(rt.clock, () => save.completedSaves(), count => count > 0, {
-        withinMs: 15_000, message: 'the baseline project save completes through Temp',
-      });
       await save.saveDialogClosed();
       expect(await save.completedSaves(0), 'the baseline also saved slot 001').toBeGreaterThan(0);
     } finally {
@@ -727,7 +761,6 @@ describeOn('dt2','RELAY track SRC pages',()=>{
       'a named project contains the original RELAY Sound').toBe(true);
 
     const tapeWord = (offset: number) => async () => (await dspWords(session, tape + offset * 4, 1))[0]!;
-    const input = async () => (await dspWords(session, planSymbol(plan, '_rtm_tracks') + 12 * 64 + 14 * 4, 1))[0]!;
     const gain = async () => (await dspBytes(session, tape + 4 * 4, 4)).readFloatLE();
     const rate = tapeWord(1), length = tapeWord(31), writer = tapeWord(102), reader = tapeWord(103);
     const controls = async () => ({
@@ -737,9 +770,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     await tap('AMP');
     await tap('SRC');
     await fourStepMaster();
-    await rt.ui.tap('TRIG 1', {held: 'PUSH A', until: {
-      state: input, done: v => v === 3, what: 'T01 feeds RELAY', withinMs: 1000,
-    }});
+    await selectSource();
     await rt.ui.turn('ENC B', 12, {until: {
       state: rate, done: v => v > 65536, what: 'raise the playback rate above unity', withinMs: 1000,
     }});
@@ -767,7 +798,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
       state: report, done: s => (s[2]! & 31) === 1, what: 'capture the new take', withinMs: 1500,
     }});
     await tap('TRIG 1', 100);
-    await rt.ui.tap('TRIG 13', {held: 'TRK', until: {drained: true}});
+    await changeTrack(13);
     await rt.ui.tap('STOP', {until: {
       state: report, done: s => !(s[2]! & 15) && !!(s[8]! & s[10]! & (1 << 28)),
       what: 'T13 holds an unsaved take', withinMs: 2500,
@@ -778,7 +809,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     // legacy Sound payloads. It must never contain a take reference.
     await session.client.call('run.mode', {mode: 'free'});
     await pollUntil(rt.clock, async () => {
-      const rec = await settingsRecord(runtime.dk);
+      const rec = await settingsRecord(rt.dk);
       const work = settingsValue(rec.raw, 'relay/work/v1');
       if (!work || work.length !== 4 + 16 * 44) return null;
       const buf = Buffer.from(work);
@@ -801,13 +832,13 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     // firmware boot region. The seeded card can boot its original kit. In
     // that case load the saved, unedited assignment from slot 001.
     const epoch = Number((await session.status()).epoch);
-    await runtime.dk.restart();
-    await runtime.dk.waitForBoot();
-    await inspectFxBoot(runtime, plan, [id], artifacts, 'relay-recovery-boot', [0], {afterEpoch: epoch});
+    await rt.dk.restart();
+    await rt.dk.waitForBoot();
+    await inspectFxBoot(rt, plan, [id], artifacts, 'relay-recovery-boot', [0], {afterEpoch: epoch});
     const machine = async () => ((await word(session, ctx.profile.track_type_word + 12 * 0x450)) >>> 8) & 255;
     if (await machine() !== want) await loadPanelProject(rt);
     expect(await machine(), 'the saved kit assigns RELAY to T13').toBe(want);
-    await rt.ui.tap('TRIG 13', {held: 'TRK', until: {drained: true}});
+    await changeTrack(13);
     await tap('AMP');
     await tap('SRC');
     await pollUntil(rt.clock, controls, c =>
@@ -820,7 +851,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
 
   test('saves a recorded tape and recalls it through the stock project Temp pattern',async()=>{
     const relay = await selectRelay();
-    const {plan,session,rt,tap,fourStepMaster}=relay;
+    const {plan,session,rt,tap,fourStepMaster,changeTrack,selectSource}=relay;
     const status=()=>dspWords(session,planSymbol(plan,'_relay_status'),14);
     const trackRow=planSymbol(plan,'_rtm_tracks')+12*64;
     const motor=async()=>(await dspWords(session,trackRow+3*4,1))[0]!;
@@ -829,7 +860,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     });
     await tap('AMP');
     await tap('SRC');
-    await rt.ui.tap('TRIG 1',{held:'PUSH A',until:{drained:true}});
+    await selectSource();
     // Set the fixture's master length to four steps, as in the WAVE case.
     await fourStepMaster();
     await rt.ui.tap('PUSH E',{until:{
@@ -839,7 +870,7 @@ describeOn('dt2','RELAY track SRC pages',()=>{
       state:status,done:s=>(s[2]!&31)===1,withinMs:1500,what:'transport starts RELAY capture',
     }});
     await tap('TRIG 1',100);
-    await rt.ui.tap('TRIG 13',{held:'TRK',until:{drained:true}});
+    await changeTrack(13);
     await transport('STOP','stop and keep the new RESET recording before saving');
     const recorded=await pollUntil(rt.clock,status,
       s=>(s[2]!&15)===0 && (s[4]!&255)===12 && s[5]!>0 && (s[11]!>>>8)===4,
@@ -902,14 +933,14 @@ describeOn('dt2','RELAY track SRC pages',()=>{
     const clearedRevision=(await status())[9];
     const loadedReference=()=>word(session,planSymbol(plan,'ip_sa_info')+4*4);
     const beforeReload=await loadedReference();
-    await rt.ui.tap('NO',{held:'FUNC',until:{drained:true}});
     try {
-      await pollUntil(rt.clock,
-        async()=>({row:await status(),references:await loadedReference()}),
-        ({row,references})=>references>beforeReload && (row[4]! & 255)===12 &&
+      await rt.ui.tap('NO', {held: 'FUNC', until: {
+        state: async () => ({row:await status(),references:await loadedReference()}),
+        done: ({row,references}) => references>beforeReload && (row[4]! & 255)===12 &&
           row[5]===recorded[5] && row[9]!==clearedRevision && (row[11]!>>>8)===4 &&
           (row[10]! & (1<<(16+12)))===0,
-        {withinMs:15_000,message:'the native Temp reload restores the complete tape from +Drive'});
+        withinMs:15_000, what:'the native Temp reload restores the complete tape from +Drive',
+      }});
     } catch (error) {
       console.info('RELAY recall state',{
         saved:await activeTake(),file:await fileState(),beforeReload,

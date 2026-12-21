@@ -35,7 +35,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const fixtureRoots = globSync('tests/fixtures/modules/**/build/*.dko.prov.json', { cwd: ROOT }).map((p) =>
   dirname(dirname(p)),
 );
-const TREES = ['runtime', 'services', ...new Set(fixtureRoots.sort())];
+const TREES = ['runtime', 'services', ...new Set(fixtureRoots.toSorted())];
 
 const log = (msg) => console.error(`ci-objects: ${msg}`);
 const timed = (label, fn) => {
@@ -92,7 +92,7 @@ function manifest() {
   const files = {};
   for (const tree of TREES)
     for (const p of buildFiles(join(ROOT, tree))) files[relative(ROOT, p).split('\\').join('/')] = sha256(p);
-  return Object.fromEntries(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1)));
+  return Object.fromEntries(Object.entries(files).toSorted(([a], [b]) => (a < b ? -1 : 1)));
 }
 
 function main() {

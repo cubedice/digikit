@@ -38,7 +38,7 @@ import { SYSTEM_PACKAGE_PATH } from '../../packages/workbench-core/src/runtime/s
 // stdout is the JSON result: the boot window wait of a session logs with console.info, which must go to stderr
 console.info = console.error;
 
-const FIRMWARE: Record<Device, string> = { dt2: '1.17', dn2: '1.12' };
+const FIRMWARE: Record<Exclude<Device, 'st'>, string> = { dt2: '1.17', dn2: '1.12' };
 
 const { values } = parseArgs({
   options: {
@@ -63,7 +63,7 @@ if ((values.device !== 'dn2' && values.device !== 'dt2') || !values.module || !v
 if (values.dsp !== 'zero' && values.dsp !== 'sharc') throw new Error(usage);
 // A persistent V2 instrument commits only after its DSP acknowledged the instance: such a module needs the real DSP (`--dsp sharc`).
 const dsp: 'zero' | 'sharc' = values.dsp;
-const device: Device = values.device;
+const device: Exclude<Device, 'st'> = values.device;
 
 /** Runs the patchkit binary BIN with stdin input (this tool is no Nx task, so it spawns the binary itself). */
 const patchkitExec =
@@ -135,7 +135,7 @@ try {
   for (const file of values.port ?? []) await dk.put(`ports/${path.basename(file)}`, fs.readFileSync(file));
   await dk.select(paths);
   await dk.restart();
-  await dk.waitForBoot(undefined, dsp === 'sharc' ? 180_000 : undefined);
+  await dk.waitForBoot(dsp === 'sharc' ? 180_000 : undefined);
   const events = new RuntimeEvents(dk, emulatorClock(s));
   await events.listen({ fromBoot: true });
   const modules = await dk.modules();
@@ -158,7 +158,9 @@ try {
   const latched: number[] = Array.from({ length: result.commit.machineRows }, () => 0);
   const log = await dk.readLog();
   for (const e of log) {
-    if (e.kind === latchKind && e.args[0] === index && e.args[1]! < latched.length) latched[e.args[1]!] = e.args[2]!;
+    const [owner, row, value] = e.args;
+    if (e.kind === latchKind && owner === index && row !== undefined && value !== undefined && row < latched.length)
+      latched[row] = value;
   }
   // the rows the module's effects take (`MODULE_FX_ROWS`, logged by the fx service in its declare pass; absent for a module without an effect page): they are not in the record block
   const fxKind = (LOG_KIND as Record<string, number>).MODULE_FX_ROWS;

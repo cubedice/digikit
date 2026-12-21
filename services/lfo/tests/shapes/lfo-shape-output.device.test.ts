@@ -1,11 +1,9 @@
 import { expect, test } from 'vitest';
 import { RuntimeEvents } from '@digi/dk-session';
-import { pollUntil } from '@digi/test-support';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { REDRAW, stableFrameHash } from '@digi/regression/runtime/panel-waits.ts';
 import { captureRemoteOled } from '@digi/regression/runtime/remote.ts';
-import { sendCc } from '@digi/regression/runtime/midi.ts';
 import { bootWith, pinFrame, shapeWords, SHAPE_A, SHAPE_B, storePath } from './lfo-cards.ts';
 import {
   BAD,
@@ -62,12 +60,7 @@ cardRigs(
       await rig.setWave(WAVE.RAND);
       // O8: the MIDI CC path stops at the stock maximum as well
       await rig.setWave(2);
-      await sendCc(rt, 1, 106, FIRST_SHAPE);
-      await pollUntil(rt.clock, () => rig.word(KNOB_WORD.WAVE), (got) => got === WAVE.RAND << 8, {
-        withinMs: 1000,
-        intervalMs: 20,
-        message: 'CC 106 = 7 stores the stock maximum RAND without a shape',
-      });
+      await rig.setWave(FIRST_SHAPE, WAVE.RAND);
       for (const wave of [WAVE.TRI, WAVE.SINE, WAVE.SQR, WAVE.SAW, WAVE.RAMP]) {
         await rig.setWave(wave);
         const samples = await rig.sample(dest, READS, GAP_MS);
@@ -111,12 +104,7 @@ cardRigs(
       const rand = await rig.sample(dest, READS, GAP_MS);
       expect(fitShape(rand, (p) => evalTable(RAMP_SAMPLES, p)).err, 'RAND is not the table').toBeGreaterThan(BAD);
       // O8: with a shape loaded the MIDI CC path reaches the shape numbers
-      await sendCc(rt, 1, 106, FIRST_SHAPE);
-      await pollUntil(rt.clock, () => rig.word(KNOB_WORD.WAVE), (got) => got === FIRST_SHAPE << 8, {
-        withinMs: 1000,
-        intervalMs: 20,
-        message: 'CC 106 = 7 stores WAVE 0x0700 with a shape loaded',
-      });
+      await rig.setWave(FIRST_SHAPE);
       await rt.session.expectNoFault('shape output');
     }, 900_000);
 

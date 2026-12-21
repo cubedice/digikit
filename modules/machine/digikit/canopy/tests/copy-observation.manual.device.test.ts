@@ -19,28 +19,30 @@ import { seedModules } from '@digi/regression/runtime/card-seed.ts';
 // modules are unsafe for hardware. A snapshot alone proves no ownership.
 vi.setConfig({ hookTimeout: 600_000 });
 const enabled = process.env.DIGI_CANOPY_COPY_TRACE === '1';
-if (enabled) {
-const options = liveOptions('dt2', { fresh: true });
-const fixtureRoot = fs.realpathSync(path.join(repoRoot(), 'out'));
-const cardSeed = enabled ? fs.mkdtempSync(path.join(fixtureRoot, 'canopy-copy-trace-card-')) : undefined;
-const moduleFile = moduleArtifact('dt2', 'digikit/canopy');
-beforeAll(async () => {
-  if (!cardSeed) return;
-  for (const name of ['1-sine220.wav', '2-sine880.wav', '3-noise.wav'])
-    fs.copyFileSync(path.join(liveSampleFolder('dt2')!, name), path.join(cardSeed, name));
-  await seedModules(cardSeed, 'dt2', [{ file: moduleFile, name: 'canopy.dkm', needs: ['machines', 'instrument'] }]);
-});
-afterAll(() => {
-  if (!cardSeed) return;
-  const owned = fs.realpathSync(cardSeed);
-  if (path.dirname(owned) !== fixtureRoot || !path.basename(owned).startsWith('canopy-copy-trace-card-'))
-    throw new Error('Refusing to remove an unowned card fixture');
-  fs.rmSync(owned, { recursive: true });
-});
-const h = withSession({ ...options, cardImage: cardSeed ? () => seededCard('dt2', options.firmware, cardSeed) : undefined, dsp: 'sharc', restart: false });
+function prepare() {
+  const options = liveOptions('dt2', { fresh: true });
+  const fixtureRoot = fs.realpathSync(path.join(repoRoot(), 'out'));
+  const cardSeed = fs.mkdtempSync(path.join(fixtureRoot, 'canopy-copy-trace-card-'));
+  const moduleFile = moduleArtifact('dt2', 'digikit/canopy');
+  beforeAll(async () => {
+    for (const name of ['1-sine220.wav', '2-sine880.wav', '3-noise.wav'])
+      fs.copyFileSync(path.join(liveSampleFolder('dt2')!, name), path.join(cardSeed, name));
+    await seedModules(cardSeed, 'dt2', [{ file: moduleFile, name: 'canopy.dkm', needs: ['machines', 'instrument'] }]);
+  });
+  afterAll(() => {
+    const owned = fs.realpathSync(cardSeed);
+    if (path.dirname(owned) !== fixtureRoot || !path.basename(owned).startsWith('canopy-copy-trace-card-'))
+      throw new Error('Refusing to remove an unowned card fixture');
+    fs.rmSync(owned, { recursive: true });
+  });
+  const h = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, cardSeed), dsp: 'sharc', restart: false });
+  return { h, moduleFile };
+}
 
-test.skipIf(!enabled)('save an edited CANOPY state for Sound-copy instruction tracing',
+const fixture = enabled ? prepare() : undefined;
+test.runIf(fixture !== undefined)('save an edited CANOPY state for Sound-copy instruction tracing',
   { timeout: 900_000 }, async () => {
+    const { h, moduleFile } = fixture!;
     const session = h.session;
     const artifacts = path.join(repoRoot(), 'out/canopy-copy-trace', path.basename(session.runDir));
     fs.mkdirSync(artifacts, { recursive: true });
@@ -132,6 +134,3 @@ test.skipIf(!enabled)('save an edited CANOPY state for Sound-copy instruction tr
     console.log(`CANOPY copy trace snapshot: ${artifacts}`);
     await session.expectNoFault('CANOPY Sound copy trace snapshot');
   });
-} else {
-  test.skip('CANOPY Sound copy observation proof is opt-in', () => {});
-}

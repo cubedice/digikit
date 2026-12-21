@@ -13,6 +13,7 @@ mod gen_limits;
 #[cfg(any(test, feature = "fixtures"))]
 pub mod fixtures;
 mod hooks;
+mod identity;
 mod inferred_needs;
 /// The fork's persistent V2 instruments of a DSP section (versions 7 and 8): the rules of the format.
 pub mod instrument;
@@ -25,7 +26,6 @@ pub mod peer_voice;
 mod record_tail;
 mod records;
 mod resources;
-mod shortcuts_table;
 pub mod table;
 #[cfg(test)]
 mod table_fixtures;
@@ -40,8 +40,10 @@ pub use firmware::*;
 /// `MAX_CF_IMPORTS`, `MAX_VOICES`, `MAX_FX`, `MAX_STATE_VOICES`, `MAX_STATE_BYTES`, `GRANULE`, `DSP_SLACK`, `ARENA_HDR`).
 pub use gen_limits::*;
 pub use hooks::*;
+pub use identity::{category_of, type_of, Identity, AUTHOR_BYTES, IDENTITY_BYTES};
 pub use inferred_needs::{
-    arena_block, instrument_section_needs, needs_of, needs_of_v2, Needs, V2Needs,
+    arena_block, instrument_section_needs, listing_of, needs_of, needs_of_v2, HardNeeds, Listing,
+    Needs, V2Needs,
 };
 pub use instrument::InstrumentNeeds;
 pub use keys::{group_in, Group, GroupRef, KeyId, KeyList, GROUP_HEAD};
@@ -52,10 +54,6 @@ pub use package_header::PackageHeader;
 pub use record_tail::{imports_ui, record_block_bytes, record_tail, RecordTail, UI_IMPORT};
 pub use records::{KindDecl, Payload, MAX_PAYLOADS, PAYLOAD_BYTES};
 pub use resources::{aggregate, limit_kind, limit_src, scale_src, Resource, RESOURCE_BYTES};
-pub use shortcuts_table::{
-    action_kind, ActionItem, KeyBindingItem, ShortcutsTable, ACTION_BYTES, ACTION_LABEL_BYTES,
-    KEY_BINDING_BYTES,
-};
 pub use table::{table_size, tag, HeaderError, Table, H_KEYS_OFF, H_KEYS_SIZE};
 pub use table_write::{keys_size, set_payload_offsets, write_keys, write_table};
 pub use tail_recipe::*;

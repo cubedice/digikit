@@ -508,6 +508,16 @@
         },
         {
           "claims": {
+            "param_rows": 1
+          },
+          "dsp": null,
+          "generic": false,
+          "kind": 7,
+          "len": 84,
+          "name": "param_v2"
+        },
+        {
+          "claims": {
             "types": 1,
             "voice_rows": 1
           },
@@ -553,7 +563,7 @@
         }
       ],
       "service": "machines",
-      "version": "0.13.1"
+      "version": "0.13.2"
     },
     {
       "hash": "0xf4bd82be",
@@ -585,7 +595,7 @@
       "pools": [],
       "records": [],
       "service": "sequencer",
-      "version": "0.16.2"
+      "version": "0.16.4"
     },
     {
       "hash": "0xcc015000",

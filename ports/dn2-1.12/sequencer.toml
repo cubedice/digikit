@@ -11,6 +11,16 @@ mark = "D"
 rule = "fw/sequencer:cf_func"
 
 [[anchor]]
+name = "cf.sequencer.site.grid_trig_led"
+cpu = "cf"
+kind = "code"
+addr = 0x4006ad2a
+len = 6
+sha256 = "28bc8af4fbad93b2533605037442b00002c8f70765714d2b9d2d7be20cb258e2"
+mark = "D"
+rule = "fw/sequencer:cf_func"
+
+[[anchor]]
 name = "cf.sequencer.site.isr_build_trig_call"
 cpu = "cf"
 kind = "code"
@@ -76,6 +86,28 @@ mark = "D"
 rule = "fw/sequencer:cf_literal"
 
 [[anchor]]
+name = "cf.sequencer.value.pattern_track_flag"
+cpu = "cf"
+kind = "value"
+addr = 0x42c5ba2c
+src = 0x400d9f8a
+len = 4
+sha256 = "cb7a01a2d2a56fd2b829d9c07add07966d576daefe6bf8aaa3c9965bf369377b"
+mark = "D"
+rule = "fw/sequencer:cf_literal"
+
+[[anchor]]
+name = "cf.sequencer.value.previous_pattern_ptr"
+cpu = "cf"
+kind = "value"
+addr = 0x42c5b9a8
+src = 0x400d9fc4
+len = 4
+sha256 = "0a41def4d75cf0a1983a4ad0a235392359fed73cbd15eb6dd6df438c37ca0a54"
+mark = "D"
+rule = "fw/sequencer:cf_literal"
+
+[[anchor]]
 name = "cf.sequencer.value.step_list_offset"
 cpu = "cf"
 kind = "value"
@@ -118,6 +150,16 @@ len = 4
 sha256 = "520b56c2398bf0b096c8819810157468b612f3f141c437c5a493628c14dc92f6"
 mark = "D"
 rule = "fw/sequencer:cf_imm"
+
+[[hook]]
+name = "cf.sequencer.hook.grid_trig_led"
+site = "cf.sequencer.site.grid_trig_led"
+mode = "replace"
+len = 6
+kind = "tail"
+check = "28bc8af4fbad93b2"
+tail = ["copy 0 6"]
+resume = 0
 
 [[hook]]
 name = "cf.sequencer.hook.isr_build_trig_call"

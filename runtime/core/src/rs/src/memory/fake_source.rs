@@ -13,6 +13,7 @@ pub(crate) struct FakeSource {
     /// The block of each request, in the order of `asked`.
     pub asked_for: Vec<Block>,
     answers: Vec<Option<Span>>,
+    heap_bytes: Option<u32>,
 }
 
 impl FakeSource {
@@ -32,7 +33,14 @@ impl FakeSource {
             asked: Vec::new(),
             asked_for: Vec::new(),
             answers,
+            heap_bytes: None,
         }
+    }
+
+    /// The same source over a heap of `bytes`.
+    pub(crate) fn of_heap(mut self, bytes: u32) -> FakeSource {
+        self.heap_bytes = Some(bytes);
+        self
     }
 }
 
@@ -42,6 +50,10 @@ impl MemorySource for FakeSource {
         self.asked_for.push(block);
         let at = (self.asked.len() - 1).min(self.answers.len() - 1);
         self.answers[at]
+    }
+
+    fn heap_bytes(&self) -> Option<u32> {
+        self.heap_bytes
     }
 }
 

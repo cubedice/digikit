@@ -42,7 +42,7 @@ describeOn('dt2', 'CANOPY pattern SysEx on the DT2', () => {
       throw new Error('Refusing to remove an unowned card fixture');
     fs.rmSync(owned, { recursive: true });
   });
-  const h = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, cardSeed!), dsp: 'sharc', restart: false });
+  const h = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, cardSeed), dsp: 'sharc', restart: false });
 
   /** The SysEx messages (F0 ... F7) in a captured USB MIDI stream; other MIDI is dropped. */
   function sysexOnly(stream: number[]): Buffer {
@@ -102,7 +102,7 @@ describeOn('dt2', 'CANOPY pattern SysEx on the DT2', () => {
     // {bytes: count, hex}; the first call starts the capture. The emulator does not
     // model the USB peripheral, and the send stops after 4032 bytes (finding 351).
     const usbOut = async () =>
-      [...Buffer.from(((await session.client.call('midi.usb.out')) as { hex: string }).hex, 'hex')];
+      [...Buffer.from((await session.client.call<{ hex: string }>('midi.usb.out')).hex, 'hex')];
     await usbOut();
     await p.sysexSendPattern();
     const stream: number[] = [];

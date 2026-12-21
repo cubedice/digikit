@@ -5,7 +5,7 @@
    not load there: its DSP imports that adapter's mailbox). The page is core/loop-display's, so these knobs are never seen.
    Saved kits keep the effect by module id + effect id: never rename either (the adapters find the row by that id). */
 #include <dk/core/module.h>
-#include <dk/gen/page_consts.h>
+#include <dk/page/gen/page_consts.h>
 #include "module_ids.h"
 
 static int32_t init(dk_module_ctx *ctx)

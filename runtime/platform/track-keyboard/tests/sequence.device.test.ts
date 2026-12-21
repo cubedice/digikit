@@ -297,11 +297,12 @@ describeOn('dt2', 'shared arpeggiator stock sequence', () => {
         } finally {
           await edge('TRIG 9', false);
         }
-        await pollEmulated(session, async () => noteOff(await read(), note!), Boolean, {
+        if (!note) throw new Error('Missing note-on for the paired release');
+        await pollEmulated(session, async () => noteOff(await read(), note), Boolean, {
           emulatedMs: 3000,
           message: 'the paired release stayed on the original output',
         });
-        expect(noteOff(await readOther(), note!)).toBe(false);
+        expect(noteOff(await readOther(), note)).toBe(false);
       }
     } finally {
       await setPorts(initialMask ?? 0);

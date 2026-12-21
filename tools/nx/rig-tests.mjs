@@ -233,7 +233,7 @@ const importedModules = (root, base = '.') => {
       if (owner && owner !== root) out.add(`{workspaceRoot}/${owner}/**/*`);
     }
   }
-  return [...out].sort();
+  return [...out].toSorted();
 };
 
 // Projects whose tests place code at bases of their own, or assemble sources that are no module's (the adapters, the stereo hooks, the
@@ -274,6 +274,7 @@ export const rigTarget = (workspaceRoot, root, moduleInputs, moduleId) => {
       '{workspaceRoot}/sdk/dsp/**/*',
       ...NOT_DOCS_OR_CONFIG,
       '{workspaceRoot}/sdk/decl/**/*.toml',
+      '{workspaceRoot}/sdk/proto/**/*.proto',
       '{workspaceRoot}/sdk/include/**/*',
       ...sharcProfiles,
       '{workspaceRoot}/tools/patchkit/toolchain/pins.toml',

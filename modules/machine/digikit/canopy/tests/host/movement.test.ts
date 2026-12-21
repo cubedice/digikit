@@ -91,7 +91,7 @@ test('three octaves and seeded random stay bounded and repeatable', () => {
   expect(a).toEqual(b);
   const pitches = new Set(a.map((e) => e.note));
   expect(pitches.size).toBe(9);
-  expect([...pitches].sort((x, y) => x! - y!)).toEqual([60, 64, 67, 72, 76, 79, 84, 88, 91]);
+  expect([...pitches].toSorted((x, y) => x! - y!)).toEqual([60, 64, 67, 72, 76, 79, 84, 88, 91]);
   expect(new Set(a.map((e) => e.token)).size).toBe(a.length);
 });
 test('triplets retain rational remainder over a long run', () => {

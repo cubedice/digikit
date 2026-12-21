@@ -42,7 +42,7 @@ afterAll(() => {
   }
   fs.rmSync(owned, { recursive: true });
 });
-const h = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, cardSeed!), dsp: 'sharc', restart: false });
+const h = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, cardSeed), dsp: 'sharc', restart: false });
 test('CANOPY runs on any track, and up to four instances play at once', async () => {
   const root = repoRoot(),
     image = path.resolve(root, process.env.CANOPY_TRACK_IMAGE ?? 'out/patch/canopy-any-track-release.syx');
@@ -88,7 +88,7 @@ test('CANOPY runs on any track, and up to four instances play at once', async ()
     const b = await peek(state + instance * 2976, 192);
     return Array.from({ length: 6 }, (_, i) => ({ token: b.readUInt32LE(i * 32), gate: b.readUInt32LE(i * 32 + 4) }))
       .filter((v) => v.token !== 0 && !(v.gate & 4))
-      .sort((a, b) => a.token - b.token);
+      .toSorted((a, b) => a.token - b.token);
   };
   const voices = () => voicesOf(0);
   const NONE = 0xffffffff;

@@ -160,7 +160,7 @@ final-output gate.
 | Pattern timing | Overloop bridge publishes committed master-grid boundaries | Validated finer clock for subdivisions, triplets and swing |
 | Settings | Device-wide runtime store, called on the UI task; no public DKM settings API | Bounded module-owned settings access and explicit presets |
 
-Source evidence: [machine ABI](../../sdk/include/dk/gen/machine.h), [DTII profile](../../devices/digitakt-ii.toml), [machine adapter](../../runtime/platform/dsp-voice/src/dsp/dsp-voice.s), [MIDI declarations](../../ports/fw/midi.toml), [upload analysis](../findings/43-digikit-upload.md), [typed descriptor validation](../../packages/patchkit/src/typed.rs), [module authoring](../MODULE-AUTHORING.md), [pattern-position ABI](../../sdk/include/dk/pattern_position.h), and [settings implementation](../../runtime/core/src/rs/src/settings.rs).
+Source evidence: [machine ABI](../../sdk/include/dk/machines/gen/machine.h), [DTII profile](../../devices/digitakt-ii.toml), [machine adapter](../../runtime/platform/dsp-voice/src/dsp/dsp-voice.s), [MIDI declarations](../../ports/fw/midi.toml), [upload analysis](../findings/43-digikit-upload.md), [typed descriptor validation](../../packages/patchkit/src/typed.rs), [module authoring](../MODULE-AUTHORING.md), [pattern-position ABI](../../sdk/include/dk/pattern_position.h), and [settings implementation](../../runtime/core/src/rs/src/settings.rs).
 
 The USB hook's declaration still describes SysEx. Pinned 1.17 component execution
 now confirms that the cable-0 byte parser also queues complete channel messages,
@@ -278,7 +278,7 @@ Add an opt-in V2 contract in `sdk/sdk.toml`, generate its C/assembly bindings, a
 
 The semantic contract below now has an experimental binary layout in
 `sdk/sdk.toml` under `[instrument]`, with generated C and assembly bindings in
-`sdk/include/dk/gen/instrument.h`, `sdk/include/dk/gen/instrument_consts.h` and
+`sdk/include/dk/shared/instrument.h`, `sdk/include/dk/shared/instrument_consts.h` and
 `sdk/dsp/contract/dk_instrument.inc`. The input is 72 bytes; the separate `DKIT` descriptor
 is 48 bytes. Normalized events have six 32-bit words and require zero sample
 offset. The descriptor declares track count, per-track state, bounded events and

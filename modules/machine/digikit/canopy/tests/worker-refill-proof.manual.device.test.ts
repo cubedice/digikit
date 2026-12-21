@@ -15,7 +15,7 @@ import { seedModules } from '@digi/regression/runtime/card-seed.ts';
 
 // Disposable emulator-only worker scheduler fixture. Never select on hardware.
 vi.setConfig({ hookTimeout: 600_000 });
-if (process.env.DIGI_CANOPY_WORKER_REFILL === '1') {
+function prepare() {
   const options = liveOptions('dt2', { fresh: true });
   const fixtureRoot = fs.realpathSync(path.join(repoRoot(), 'out'));
   const cardSeed = fs.mkdtempSync(path.join(fixtureRoot, 'canopy-worker-card-'));
@@ -31,8 +31,13 @@ if (process.env.DIGI_CANOPY_WORKER_REFILL === '1') {
       throw new Error('Refusing to remove an unowned card fixture');
     fs.rmSync(owned, { recursive: true });
   });
-  const h = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, cardSeed!), dsp: 'sharc', restart: false });
-  test('real worker retries failed refill with interrupts enabled', { timeout: 600_000 }, async () => {
+  const h = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, cardSeed), dsp: 'sharc', restart: false });
+  return { h, moduleFile };
+}
+
+const fixture = process.env.DIGI_CANOPY_WORKER_REFILL === '1' ? prepare() : undefined;
+test.runIf(fixture !== undefined)('real worker retries failed refill with interrupts enabled', { timeout: 600_000 }, async () => {
+    const { h, moduleFile } = fixture!;
     const session = h.session;
     const artifacts = path.join(repoRoot(), 'out/canopy-worker-refill', path.basename(session.runDir));
     fs.mkdirSync(artifacts, { recursive: true });
@@ -97,6 +102,3 @@ if (process.env.DIGI_CANOPY_WORKER_REFILL === '1') {
     expect(second[15]).toBe(0);
     await session.expectNoFault('worker refill fixture');
   });
-} else {
-  test.skip('CANOPY worker refill experiment is opt-in', () => {});
-}

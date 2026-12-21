@@ -15,10 +15,15 @@ import { waitEmulated } from '@digi/regression/runtime/port-compat.ts';
 // Sound record, then four isolated synthetic Sound load/save calls use it.
 // This is not a project roundtrip or a complete persistence implementation.
 vi.setConfig({ hookTimeout: 600_000 });
-if (process.env.DIGI_CANOPY_OPAQUE_PROOF === '1') {
+function prepare() {
   const options = liveOptions('dt2', { fresh: true });
   const h = withSession({ ...options, dsp: 'sharc', restart: false });
-  test('opaque Sound bytes survive stock serialization with CANOPY absent', { timeout: 600_000 }, async () => {
+  return { h };
+}
+
+const fixture = process.env.DIGI_CANOPY_OPAQUE_PROOF === '1' ? prepare() : undefined;
+test.runIf(fixture !== undefined)('opaque Sound bytes survive stock serialization with CANOPY absent', { timeout: 600_000 }, async () => {
+    const { h } = fixture!;
     const session = h.session;
     const artifacts = path.join(repoRoot(), 'out/canopy-opaque-proof', path.basename(session.runDir));
     fs.mkdirSync(artifacts, { recursive: true });
@@ -55,6 +60,3 @@ if (process.env.DIGI_CANOPY_OPAQUE_PROOF === '1') {
     expect(evidence.result).toEqual([0, 1, 0, 31, 31, 31, 31, 0]);
     await session.expectNoFault('synthetic opaque Sound roundtrip');
   });
-} else {
-  test.skip('CANOPY opaque Sound proof is opt-in', () => {});
-}

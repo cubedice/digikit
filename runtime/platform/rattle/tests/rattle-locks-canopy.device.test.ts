@@ -10,7 +10,7 @@ import { waitInstrumentReady } from '@digi/regression/runtime/instrument-ready.t
 import { liveSampleFolder, seededCard } from '@digi/regression/runtime/live-card.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
-import { viewChange } from '@digi/regression/runtime/panel-waits.ts';
+import { openProjectSave } from '@digi/regression/runtime/project-menus.ts';
 import { waitEmulated } from '@digi/regression/runtime/port-compat.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { prepareRuntimePlanModulesOffline } from '@digi/regression/runtime/runtime-plan-modules.ts';
@@ -174,18 +174,20 @@ describeOn('dt2', 'core/rattle parameter locks beside CANOPY', () => {
           reloadSteps: reloadSteps.filter((s) => (probes.find((p) => p.label === s.label)?.count ?? 0) > 0).map((s) => s.label),
         };
       };
-      const { ui } = sessionRt(session);
+      const rt = sessionRt(session);
+      const { ui } = rt;
       const open = await ui.stack();
-      await ui.tap('SETTINGS', { held: 'FUNC', until: viewChange('project save dialog') });
-      await ui.tap('YES', { until: viewChange('project slot or save confirmation') });
-      await ui.tap('YES', { until: { drained: true } }); // Save from the name editor, or no-op on the main screen.
-      await pollEmulated(session, async () => {
-        const callbacks = await storageCallbacks();
-        report.save = callbacks;
-        return callbacks;
-      }, ({ savedSlots }) => savedSlots.some((slot) => slot !== null && Number(slot) === 0x80), {
-        emulatedMs: 10_000,
-        message: 'the stock project save returned from writing Temp',
+      await openProjectSave(rt);
+      await ui.tap('YES', {
+        until: {
+          state: storageCallbacks,
+          done: (callbacks) => {
+            report.save = callbacks;
+            return callbacks.savedSlots.some((slot) => slot !== null && Number(slot) === 0x80);
+          },
+          withinMs: 10_000,
+          what: 'the stock project save returned from writing Temp',
+        },
       });
       // The save task can remove its dialog while the emulator reads the view list.
       await pollEmulated(session, () => ui.stack(), (stack) => stack.length > 0 && stack.length <= open.length, {

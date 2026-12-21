@@ -271,12 +271,12 @@ export class LoopRig {
 
   /** The tap's words as they are (LT_WORDS). */
   async tapWords(): Promise<number[]> {
-    return (await this.fx.peek(this.fx.built.data._loop_tap!, LP.LT_WORDS!)).map((x) => x ?? 0);
+    return (await this.fx.peek(this.fx.built.data._loop_tap!, LP.LT_WORDS)).map((x) => x ?? 0);
   }
 
   /** The captured PRISM send tap (LT_WORDS), separate from the full master tap. */
   async sendTapWords(): Promise<number[]> {
-    return (await this.fx.peek(this.fx.built.data._loop_send_tap!, LP.LT_WORDS!)).map((x) => x ?? 0);
+    return (await this.fx.peek(this.fx.built.data._loop_send_tap!, LP.LT_WORDS)).map((x) => x ?? 0);
   }
 
   /** Copy the current raw send mailbox PRISM left before the master block. */

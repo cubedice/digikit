@@ -44,7 +44,7 @@ test('held C and G preserve phase and gain while E is released', async () => {
     const b = Buffer.from(r.hex, 'hex');
     return Array.from({ length: 4 }, (_, i) => ({ token: b.readUInt32LE(i * 32), gate: b.readUInt32LE(i * 32 + 4) }))
       .filter((v) => v.token !== 0)
-      .sort((a, b) => a.token - b.token);
+      .toSorted((a, b) => a.token - b.token);
   };
   const key = (name: string) => tap(session, (down) => session.client.inputButton(session.key(name), down), 300, 1200);
   const modified = async (modifier: string, name: string) => {

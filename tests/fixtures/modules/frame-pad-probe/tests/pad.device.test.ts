@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { repoRoot, Session } from '@digi/test-support';
+import { repoRoot } from '@digi/test-support';
+import type { Session } from '@digi/test-support/device/session';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { seedModules } from '@digi/regression/runtime/card-seed.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';

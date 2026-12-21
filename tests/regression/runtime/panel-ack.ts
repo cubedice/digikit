@@ -17,7 +17,7 @@ const DAEMON_NO = 12;
 const DEAF_TICKS = 40;
 const TICK_WRAP = 0x1000;
 
-/** Panel edges acknowledged by the guest, for slow free-running device tests.
+/** Panel edges acknowledged by the guest. Stepped fixtures supply their own clock.
  * The native key decoder queues changed-bit events before publishing its previous
  * mask (DT2 1.17: queue-send 0x4011e4a2, mask store 0x4011e502; finding 58).
  * An empty queue can still have a handler in flight, so wait for the next UI
@@ -30,14 +30,15 @@ const TICK_WRAP = 0x1000;
  * test presses NO within the daemon's hold). The daemon fires its inputs at the
  * start of a chunk, so once the UI loop has moved and nothing is scheduled it has
  * none left. */
-export function acknowledgedPanel(session: PanelSession, { timeoutMs = 30_000, pollMs = 50 } = {}) {
+export function acknowledgedPanel(
+  session: PanelSession,
+  { timeoutMs = 30_000, pollMs = 50, clock = freeClock(session) } = {},
+) {
   const { device, firmware } = session.options;
   const profile = deviceProfile(device);
   if (profile.input.backend !== 'panel-uart') throw new Error(`Unsupported panel backend for ${device}`);
   const maskLiteral = portAnchorAddress(device, firmware, 'cf.input.site.key_decoder.prev_mask_lit');
   const queueLiteral = portAnchorAddress(device, firmware, 'cf.view.site.ui_loop.queue_lit');
-
-  const clock = freeClock(session);
 
   // One emulated budget spans the decoder, queue and handler phases of an input.
   async function acknowledgement(kind: string) {

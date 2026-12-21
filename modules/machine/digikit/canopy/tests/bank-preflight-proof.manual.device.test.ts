@@ -15,7 +15,7 @@ import { seedModules } from '@digi/regression/runtime/card-seed.ts';
 
 // Synthetic native bank-loader call on DigiKit's worker; emulator only.
 vi.setConfig({ hookTimeout: 600_000 });
-if (process.env.DIGI_CANOPY_BANK_PREFLIGHT === '1') {
+function prepare() {
   const options = liveOptions('dt2', { fresh: true });
   const fixtureRoot = fs.realpathSync(path.join(repoRoot(), 'out'));
   const cardSeed = fs.mkdtempSync(path.join(fixtureRoot, 'canopy-bank-card-'));
@@ -31,8 +31,13 @@ if (process.env.DIGI_CANOPY_BANK_PREFLIGHT === '1') {
       throw new Error('Refusing to remove an unowned card fixture');
     fs.rmSync(owned, { recursive: true });
   });
-  const h = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, cardSeed!), dsp: 'sharc', restart: false });
-  test('bank reservation failure returns before any destination Sound changes', { timeout: 600_000 }, async () => {
+  const h = withSession({ ...options, cardImage: () => seededCard('dt2', options.firmware, cardSeed), dsp: 'sharc', restart: false });
+  return { h, moduleFile };
+}
+
+const fixture = process.env.DIGI_CANOPY_BANK_PREFLIGHT === '1' ? prepare() : undefined;
+test.runIf(fixture !== undefined)('bank reservation failure returns before any destination Sound changes', { timeout: 600_000 }, async () => {
+    const { h, moduleFile } = fixture!;
     const session = h.session;
     const artifacts = path.join(repoRoot(), 'out/canopy-bank-preflight', path.basename(session.runDir));
     fs.mkdirSync(artifacts, { recursive: true });
@@ -77,6 +82,3 @@ if (process.env.DIGI_CANOPY_BANK_PREFLIGHT === '1') {
     expect(result[18], 'real destination was allocated').not.toBe(0);
     await session.expectNoFault('synthetic bank preflight refusal');
   });
-} else {
-  test.skip('CANOPY synthetic bank preflight is opt-in', () => {});
-}

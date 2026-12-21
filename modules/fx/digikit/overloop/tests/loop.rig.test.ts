@@ -883,7 +883,7 @@ describe('Overloop engine: a position stream whose records come again or late (t
       given,
       delivery: (block: number) => {
         given[block] = delivery(block);
-        return given[block]!;
+        return given[block];
       },
     };
   };
