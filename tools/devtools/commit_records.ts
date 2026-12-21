@@ -135,7 +135,7 @@ try {
   for (const file of values.port ?? []) await dk.put(`ports/${path.basename(file)}`, fs.readFileSync(file));
   await dk.select(paths);
   await dk.restart();
-  await dk.waitForBoot(undefined, dsp === 'sharc' ? 180_000 : undefined);
+  await dk.waitForBoot(dsp === 'sharc' ? 180_000 : undefined);
   const events = new RuntimeEvents(dk, emulatorClock(s));
   await events.listen({ fromBoot: true });
   const modules = await dk.modules();
