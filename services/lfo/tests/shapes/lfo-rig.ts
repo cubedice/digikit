@@ -201,10 +201,10 @@ export class LfoRig {
     return halfword(this.session, deviceProfile(this.device).fx.lfo_live + 2 * index);
   }
 
-  /** Send CC `cc` on channel 1 and wait until the Sound word `word` and then its smoothed copy are `value << 8` (firmware state). */
-  private async setCc(name: string, cc: number, word: number, value: number): Promise<void> {
+  /** Wait for both the stored CC value and the copy read by the tick, including when the firmware clamps the request. */
+  private async setCc(name: string, cc: number, word: number, value: number, expected = value): Promise<void> {
     await sendCc(this.rt, 1, cc, value);
-    const want = value << 8;
+    const want = expected << 8;
     // what the poll saw, for the failure message: the first and last Sound word read (no extra read on the pass path)
     let first: number | undefined;
     let seen: number | undefined;
@@ -246,9 +246,9 @@ export class LfoRig {
     await this.setCc(knob, KNOB_CC[knob], KNOB_WORD[knob], value);
   }
 
-  /** WAVE to wave number `n`: the word is `n << 8`. With a shape loaded the CC reaches the shape numbers; the stock maximum is RAND. */
-  async setWave(n: number): Promise<void> {
-    await this.set('WAVE', n);
+  /** A shape number sent without the service is clamped to RAND. */
+  async setWave(n: number, expected = n): Promise<void> {
+    await this.setCc('WAVE', KNOB_CC.WAVE, KNOB_WORD.WAVE, n, expected);
   }
 
   /** The 32-bit phase accumulator of LFO 1 of voice slot `slot`. */
