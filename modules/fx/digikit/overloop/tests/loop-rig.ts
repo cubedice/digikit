@@ -648,7 +648,7 @@ export class LoopRig {
   }
 
   async staged(): Promise<number[]> {
-    return (await this.fx.peek(this.fx.built.data._aux_v1!, AX.AX_WORDS!)).map((x) => x ?? 0);
+    return (await this.fx.peek(this.fx.built.data._aux_v1!, AX.AX_WORDS)).map((x) => x ?? 0);
   }
 
   /** The dry send before the master adapter increments its block counter. */
