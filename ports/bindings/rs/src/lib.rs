@@ -1410,6 +1410,11 @@ pub mod track_keys {
     // cf.track_keys.fn.note_off: no sig yet
 
     // cf.track_keys.fn.note_on: no sig yet
+
+    // cf.track_keys.fn.scene_lfo: no sig yet
+
+    /// Apply temporary offsets to the LFO controls for the duration of the stock tick.
+    pub type SceneLfoCallHook = unsafe extern "C" fn(rows: *mut u16, tempo: u32, triggers: u32);
 }
 
 pub mod track_steps {

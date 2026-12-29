@@ -18,6 +18,8 @@ relay_vec_table:
     .long rtm_stop_key
     .long relay_trig
     .long rtm_help_draw
+    .long relay_scene_value
+    .long relay_scene_apply
     .text
     .even
     .globl dkrt_image_file_abort

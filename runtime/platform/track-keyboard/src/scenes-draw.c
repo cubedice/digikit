@@ -1,7 +1,7 @@
 /* SCENES owns the full opaque view. Firmware coordinates count up from the bottom.
  * Use only the latched control values. Looking at the sounding voice here would
  * make every step lock or LFO repaint the panel. */
-#include "scenes.h"
+#include "scenes-catalog.h"
 
 #include "dk_fw_draw.h"
 #include "dk_fw_text.h"
@@ -12,17 +12,33 @@
 
 static const char *parameter(unsigned id)
 {
-    if (id < SC_FX)
-        return id & 1u ? "DRFT" : "FOLD";
-    return id == SC_FX ? "HALO" : "COLR";
+    const ScDef *d = sc_def(id);
+    return d ? d->label : "-";
 }
 
 static void label(uint8_t *b, uint8_t *font, int x, int y, unsigned id)
 {
-    if (id < SC_FX)
-        dk_fw_text_draw_box(b, font, x, y, 0, 0, 0, "T%02d %s", 1 + (int)id / 2, parameter(id));
-    else
-        dk_fw_text_draw_box(b, font, x, y, 0, 0, 0, "FX  %s", parameter(id));
+    const ScDef *item = sc_def(id);
+    if (item && item->page >= SC_MOD1 && item->page <= SC_MOD3) {
+        const char *param = item->knob == 2 ? "FAD" : parameter(id);
+        dk_fw_text_draw_box(b, font, x, y, 0, 0, 0, "T%02d %d%s", 1 + (int)sc_owner(id),
+                            item->page - SC_MOD1 + 1, param);
+    } else if (sc_owner(id) < 16)
+        dk_fw_text_draw_box(b, font, x, y, 0, 0, 0, "T%02d %s", 1 + (int)sc_owner(id),
+                            parameter(id));
+    else {
+        const ScDef *d = sc_def(id);
+        const char *prefix = !d                                          ? "FX"
+                             : d->page == SC_CHORUS                      ? "CHR"
+                             : d->page == SC_DELAY                       ? "DEL"
+                             : d->page == SC_REVERB                      ? "REV"
+                             : d->page == SC_MASTER                      ? "MST"
+                             : d->page == SC_INPUT || d->page == SC_SEND ? "IN "
+                             : d->page == SC_MIX                         ? "MIX"
+                             : d->page == SC_OVERLOOP                    ? "OVL"
+                                                                         : "FX ";
+        dk_fw_text_draw_box(b, font, x, y, 0, 0, 0, "%s %s", prefix, parameter(id));
+    }
 }
 
 static void hint(uint8_t *b, uint8_t *font, const char *s)
@@ -137,7 +153,7 @@ static void list(const ScenePanel *p, uint8_t *b, uint8_t *font)
     dk_fw_text_draw_box(b, font, 125, 45, 2, 0, 0, edit ? "SCENE" : "B");
 
     if (!p->count) {
-        dk_fw_text_draw_box(b, font, 64, 24, 1, 0, 0, edit ? "USE CANOPY OR PRISM" : "NO LOCKS");
+        dk_fw_text_draw_box(b, font, 64, 24, 1, 0, 0, edit ? "NO TARGETS" : "NO LOCKS");
         hint(b, font, "NO BACK");
         return;
     }
@@ -179,11 +195,10 @@ static void list(const ScenePanel *p, uint8_t *b, uint8_t *font)
 
 static void page(const ScenePanel *p, uint8_t *b, uint8_t *font)
 {
-    if (p->page == 2)
-        dk_fw_text_draw_box(b, font, 21, 57, 0, 0, 0, "PRISM");
+    if (sc_page_key(p->page) == SC_SEND_KEY || p->page >= SC_INPUT)
+        dk_fw_text_draw_box(b, font, 21, 57, 0, 0, 0, "%s", sc_title(p->page));
     else
-        dk_fw_text_draw_box(b, font, 21, 57, 0, 0, 0, "T%02d %s", p->track + 1,
-                            p->page ? "DETAIL" : "VOICE");
+        dk_fw_text_draw_box(b, font, 21, 57, 0, 0, 0, "T%02d %s", p->track + 1, sc_title(p->page));
     /* The 4 x 2 grid uses the stock knob centres. Each rail compares the
      * scene (thumb) to LIVE (tick). Unsupported cells cannot change the kit. */
     bool available = false;

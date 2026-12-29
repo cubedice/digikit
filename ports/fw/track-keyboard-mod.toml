@@ -96,3 +96,35 @@ rule = { kind = "cf_func", hash = "21e1bf77112e0e09a5971262fa313b11", offset = 0
 mark = "D"
 users = ["core/services/track-keyboard"]
 doc = "Base address of the MIDI LFO states. Each track uses three 0x28-byte states in LFO order."
+
+# DTII 1.17. Immediately after smoothing, before stock modulation.
+[[site]]
+name = "cf.track_keys.site.scene_lfo_call"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "e17112316e2cef97a3ebdd4ec57cc849", offset = 0xc10, len = 6 }
+mark = "D"
+users = ["core/track-keyboard"]
+doc = "The block ISR calls the three audio LFOs on its smoothed rows, tempo and trigger mask."
+
+[[hook]]
+name = "cf.track_keys.hook.scene_lfo_call"
+site = "cf.track_keys.site.scene_lfo_call"
+cpu = "cf"
+devices = ["dt2"]
+mode = "retarget"
+regs = { in = [], clobbers = ["ccr"] }
+handler = { sig = "void (u16 *rows, u32 tempo, u32 triggers)", args = ["sp+4", "sp+8", "sp+12"] }
+context = "interrupt"
+mark = "D"
+users = ["core/track-keyboard"]
+doc = "Apply temporary offsets to the LFO controls for the duration of the stock tick."
+
+[[fn]]
+name = "cf.track_keys.fn.scene_lfo"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "b121ea94a360f3ab5670cbda5f32a501", offset = 0, len = 4 }
+mark = "D"
+users = ["core/track-keyboard"]
+doc = "Stock audio LFO tick called by the scene wrapper."

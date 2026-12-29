@@ -139,8 +139,16 @@ describeOn('dt2', 'SCENES on the DTII panel', () => {
         await tap('SRC');
         const change = before.drift <= 100 ? 24 : -24;
         await turn(8, change);
-        // The scene carrier is a pair of signed bytes for each admitted track.
-        const drift = async () => (await read(sym('scene_pair'), 1))[0]!;
+        // Inspect the published packet, not a draft or the previously sent half.
+        const drift = async () => {
+          const packet = sym('scene_frames') + 72 * (await word(session, sym('scene_index')));
+          const header = await word(session, packet);
+          if (!header) return 0;
+          const first = await word(session, packet + 4);
+          expect(header >>> 16).toBe(0x5343);
+          expect((first >>> 8) & 63).toBe(2);
+          return first & 255;
+        };
         const waitFor = (value: number) =>
           pollEmulated(session, drift, (v) => v === (value & 255), {
             emulatedMs: 1500,
@@ -148,12 +156,34 @@ describeOn('dt2', 'SCENES on the DTII panel', () => {
           });
         await waitFor(change);
         await shot('voice');
+        // Pair a custom parameter with an ordinary AMP pan. Inspect the
+        // real outgoing row after smoothing, and the independent kit value.
+        const kitPan = async () => {
+          const kit = await word(session, 0x80004704);
+          return (await read(kit + 0x34 + 0x14 + 2 * 58, 1))[0]!;
+        };
+        const pan = await kitPan();
+        const move = pan > 95 ? -24 : 24;
+        const checkPan = async (delta: number) => {
+          await pollEmulated(
+            session,
+            async () => (await read((await word(session, sym('projected'))) + 0x128, 1))[0]!,
+            (v) => v === pan + delta,
+            { emulatedMs: 2500, message: 'T1 AMP pan in the projected audio frame' },
+          );
+          expect(await kitPan()).toBe(pan);
+        };
+        await tap('AMP');
+        await turn(7, move);
+        await checkPan(move);
+        await shot('amp');
         await tap('NO');
         await shot('edit');
         await tap('YES');
         await waitFor(0);
         await turn(9, 25);
         await waitFor(change / 4);
+        await checkPan(move / 4);
         await pollEmulated(
           session,
           async () => Buffer.from((await session.leds()).leds, 'hex')[24 + 2],
@@ -215,6 +245,7 @@ describeOn('dt2', 'SCENES on the DTII panel', () => {
         await tap('RIGHT');
         await tap('TRIG 2');
         await waitFor(change);
+        await checkPan(move);
         await shot('loaded');
         await tap('NO');
         await waitFor(0);

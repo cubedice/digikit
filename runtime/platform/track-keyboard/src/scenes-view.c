@@ -1,6 +1,6 @@
-/* DTII performance view. Only the UI pass publishes changed parameter pairs.
+/* DTII performance view. Only the UI pass publishes changed controls.
  * The key walker keeps releases with their presses even after the view closes. */
-#include "scenes-model.h"
+#include "scenes-catalog.h"
 #include "scenes-view.h"
 #include "pattern-page.h"
 #include "split-view.h"
@@ -11,10 +11,6 @@
 #include <dk/shared/keys.h>
 #include "dk_fw_input.h"
 #include "dk_fw_view.h"
-#define SCENE_OPTIONAL
-#include "../../instrument-play/src/cf/scene.h"
-#include "../../phrase-control/src/scene.h"
-
 #ifdef __m68k__
 #pragma GCC optimize("no-jump-tables")
 #endif
@@ -33,7 +29,7 @@ static struct {
 } view;
 
 static struct {
-    int8_t from[SC_TARGETS], applied[SC_TARGETS], to[SC_TARGETS];
+    ScValues from, applied, to;
     uint32_t start, duration;
 } ramp;
 
@@ -63,63 +59,70 @@ static const char *load(void)
     return NULL;
 }
 
-static bool bases(bool catalog)
+static bool bases_changed(void)
 {
-    bool changed = false;
-    unsigned count = catalog ? SC_TARGETS : scenes.panel.count;
-    for (unsigned j = 0; j < count; ++j) {
-        unsigned i = catalog ? j : scenes.list[j];
-        int value = -1;
-        if (i < SC_FX) {
-            if (instrument_scene_value && instrument_scene_apply)
-                value = instrument_scene_value(i / 2, i & 1u ? SCENE_DRFT : SCENE_FOLD);
-        } else if (phrase_scene_value && phrase_scene_apply) {
-            value = phrase_scene_value(i == SC_FX ? SCENE_HALO : SCENE_COLR);
-        }
-        uint8_t base = value < 0 || value > 127 ? SC_NONE : (uint8_t)value;
-        if (scenes.base[i] != base) {
-            scenes.base[i] = base;
-            changed = true;
-        }
+    for (unsigned j = 0; j < scenes.panel.count; ++j) {
+        const ScEntry *e = &scenes.list[j];
+        int value = sc_read(e->id);
+        if (e->base != (value < 0 || value > 127 ? SC_NONE : value))
+            return true;
     }
-    return changed;
+    return false;
 }
 
-/* Ramp from the last values actually sent. Skip unchanged tracks, including
- * all traffic on a static panel. The audio adapters retain ownership of their
- * base values, step locks and normal parameter smoothing. */
+static int find(const ScValues *v, unsigned id)
+{
+    for (unsigned i = 0; i < v->n; i++)
+        if (v->locks[i].id == id)
+            return v->locks[i].offset;
+    return 0;
+}
+
+static bool equal(const ScValues *a, const ScValues *b)
+{
+    if (a->n != b->n)
+        return false;
+    for (unsigned i = 0; i < a->n; i++)
+        if (a->locks[i].id != b->locks[i].id || a->locks[i].offset != b->locks[i].offset)
+            return false;
+    return true;
+}
+
+/* Prioritize the incoming pair if a rapid succession of punches would
+ * exceed the wire budget. Omitted addresses immediately return to LIVE. */
 static void publish(uint32_t now)
 {
     if (!ramp.duration)
         return;
     unsigned elapsed = now - ramp.start;
-    for (unsigned i = 0; i < SC_TARGETS; i += 2) {
-        bool changed = false;
-        for (unsigned j = i; j <= i + 1; ++j) {
-            int value = ramp.to[j];
-            if (elapsed < ramp.duration) {
-                int from = ramp.from[j];
-                value = from + (value - from) * (int)elapsed / (int)ramp.duration;
+    ScValues values = {0};
+    if (elapsed >= ramp.duration) {
+        values = ramp.to;
+        ramp.duration = 0;
+    } else {
+        for (unsigned side = 0; side < 2; side++) {
+            const ScValues *v = side ? &ramp.from : &ramp.to;
+            for (unsigned i = 0; i < v->n && values.n < SC_UNION; i++) {
+                unsigned id = v->locks[i].id;
+                int end = side ? find(&ramp.to, id) : v->locks[i].offset;
+                if (side && end)
+                    continue;
+                int start = side ? v->locks[i].offset : find(&ramp.from, id);
+                int amount = start + (end - start) * (int)elapsed / (int)ramp.duration;
+                if (amount)
+                    values.locks[values.n++] = (ScLock){id, amount};
             }
-            if (ramp.applied[j] != value) {
-                changed = true;
-                ramp.applied[j] = (int8_t)value;
-            }
-        }
-        if (changed) {
-            if (i < SC_FX && instrument_scene_apply)
-                instrument_scene_apply(i / 2, ramp.applied[i], ramp.applied[i + 1]);
-            if (i == SC_FX && phrase_scene_apply)
-                phrase_scene_apply(ramp.applied[i], ramp.applied[i + 1]);
         }
     }
-    if (elapsed >= ramp.duration)
-        ramp.duration = 0;
+    if (!equal(&values, &ramp.applied)) {
+        ramp.applied = values;
+        sc_send(&ramp.applied);
+    }
 }
 
 static void release(void)
 {
-    memset(ramp.to, 0, sizeof ramp.to);
+    ramp.to.n = 0;
     ramp.duration = 1;
     publish(ramp.start + 1);
 }
@@ -127,9 +130,9 @@ static void release(void)
 static void refresh(unsigned duration)
 {
     uint32_t now = dkrt_blocks();
-    if (!tk_bytes_equal(scenes.target, ramp.to, SC_TARGETS)) {
-        memcpy(ramp.from, ramp.applied, SC_TARGETS);
-        memcpy(ramp.to, scenes.target, SC_TARGETS);
+    if (!equal(&scenes.target, &ramp.to)) {
+        ramp.from = ramp.applied;
+        ramp.to = scenes.target;
         ramp.start = now;
         ramp.duration = duration;
     }
@@ -158,7 +161,6 @@ void tk_scenes_open(uint8_t track)
     view.last_turn = view.last_scan - 100;
     scenes.panel.track = track;
     scenes.panel.pattern = pattern;
-    bases(true);
     sc_start(&scenes);
     refresh(RAMP);
 }
@@ -198,7 +200,6 @@ bool tk_scenes_tick(void)
     if (p->pattern != pattern) {
         view.moved |= view.pushed;
         release();
-        bases(true);
         sc_pattern(&scenes, (uint8_t)pattern);
         view.notice = now;
         redraw = true;
@@ -211,7 +212,7 @@ bool tk_scenes_tick(void)
     if (scan || (view.selecting && !selecting)) {
         view.last_scan = now;
         uint8_t track = tk_pattern_page_track();
-        if (bases(p->edit != 0)) {
+        if (bases_changed()) {
             sc_rescan(&scenes);
             redraw = true;
         }
@@ -286,23 +287,23 @@ static bool press(unsigned key, bool func)
     }
     if (!ready())
         return false;
-    if (func && !(p->edit && key == DK_KEY_FX))
+    if (func && !(p->edit && (key == DK_KEY_FX || key == DK_KEY_MOD)))
         return false;
     if (key >= DK_KEY_TRIG1 && key <= DK_KEY_TRIG16) {
-        /* A new endpoint, punch or draft may use a currently unobserved
-         * track. Otherwise only the sounding rows are polled. */
-        if (!p->edit && bases(true))
-            sc_rescan(&scenes);
         sc_pad(&scenes, key - DK_KEY_TRIG1 + 1, true);
     } else if (key >= DK_KEY_ENC1 && key <= DK_KEY_ENC8) {
         if (p->mode == SC_PAGE)
             view.pushed |= 1u << (key - DK_KEY_ENC1);
         return true;
     } else if ((key >= DK_KEY_YES && key <= DK_KEY_RIGHT) ||
-               (p->edit && (key == DK_KEY_SRC || (func && key == DK_KEY_FX)))) {
+               (p->edit && key >= DK_KEY_SRC && key <= DK_KEY_MOD)) {
         /* A click belongs to the cell that was down. Changing pages or
          * leaving the editor must not clear a different lock on key up. */
         view.moved |= view.pushed;
+        if (func && key == DK_KEY_FX)
+            key = SC_SEND_KEY;
+        if (func && key == DK_KEY_MOD)
+            key = SC_MIX_KEY;
         if (!sc_key(&scenes, key)) {
             tk_scenes_close();
             return true;
@@ -326,8 +327,6 @@ static void lift(unsigned key)
         return;
     ScenePanel *p = &scenes.panel;
     if (key >= DK_KEY_TRIG1 && key <= DK_KEY_TRIG16) {
-        if (p->punch == key - DK_KEY_TRIG1 + 1)
-            bases(true);
         sc_pad(&scenes, key - DK_KEY_TRIG1 + 1, false);
     } else if (key >= DK_KEY_ENC1 && key <= DK_KEY_ENC8) {
         unsigned id = key - DK_KEY_ENC1;
@@ -336,7 +335,7 @@ static void lift(unsigned key)
             sc_click(&scenes, id);
         view.pushed &= ~bit;
         view.moved &= ~bit;
-    } else if ((key == DK_KEY_SRC && p->page < 2) || (key == DK_KEY_FX && p->page == 2)) {
+    } else if (key >= DK_KEY_SRC && key <= DK_KEY_MOD && p->mode == SC_PAGE) {
         p->values = false;
     } else
         return;

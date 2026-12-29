@@ -1,4 +1,4 @@
-#include "scenes-model.h"
+#include "scenes-catalog.h"
 #include "track-memory.h"
 #include <dk/shared/keys.h>
 
@@ -16,16 +16,18 @@ static int letter(char c)
     return -1;
 }
 
-/* SCN1 followed by occupied slots only. Each slot has a 1-based number,
- * six padded ASCII bytes, count and pairs of (parameter, signed amount).
+/* SCN2 followed by occupied slots only. Each slot has a 1-based number,
+ * six padded ASCII bytes, count and tuples of (big-endian parameter, signed amount).
  * Decode into an unpublished bank. Refuse unfamiliar or damaged data. */
 bool sc_decode(SceneBank *out, const uint8_t *data, int size)
 {
     memset(out, 0, sizeof(*out));
     if (!size)
         return true;
-    if (size < 4 || size > SC_BYTES || !tk_bytes_equal(data, "SCN1", 4))
+    if (size < 4 || size > SC_BYTES || !tk_bytes_equal(data, "SCN", 3) ||
+        (data[3] != '1' && data[3] != '2'))
         return false;
+    bool legacy = data[3] == '1';
     for (int i = 4; i < size;) {
         if (size - i < 8)
             return false;
@@ -39,12 +41,14 @@ bool sc_decode(SceneBank *out, const uint8_t *data, int size)
                 return false;
         }
         q->n = data[i++];
-        if (!q->n || q->n > SC_LOCKS || size - i < 2 * q->n)
+        if (!q->n || q->n > SC_LOCKS || size - i < (legacy ? 2 : 3) * q->n)
             return false;
         for (unsigned j = 0; j < q->n; ++j) {
-            uint8_t id = data[i++];
+            unsigned id = data[i++];
+            if (!legacy)
+                id = (id << 8) | data[i++];
             int8_t amount = (int8_t)data[i++];
-            if (id >= SC_TARGETS || !amount || amount == INT8_MIN ||
+            if ((legacy && id >= SC_LEGACY) || !sc_def(id) || !amount || amount == INT8_MIN ||
                 (j && id <= q->locks[j - 1].id))
                 return false;
             q->locks[j].id = id;
@@ -58,7 +62,7 @@ bool sc_decode(SceneBank *out, const uint8_t *data, int size)
 
 unsigned sc_encode(const SceneBank *bank, uint8_t *data)
 {
-    memcpy(data, "SCN1", 4);
+    memcpy(data, "SCN2", 4);
     unsigned n = 4;
     for (unsigned k = 0; k < SC_SLOTS; ++k) {
         const Scene *q = &bank->slots[k];
@@ -69,6 +73,7 @@ unsigned sc_encode(const SceneBank *bank, uint8_t *data)
             data[n++] = q->name[i] ? (uint8_t)q->name[i] : ' ';
         data[n++] = q->n;
         for (unsigned i = 0; i < q->n; ++i) {
+            data[n++] = q->locks[i].id >> 8;
             data[n++] = q->locks[i].id;
             data[n++] = (uint8_t)q->locks[i].offset;
         }
@@ -111,10 +116,15 @@ static void set(Scenes *s, unsigned id, int amount)
     }
 }
 
-static uint8_t absolute(uint8_t base, int amount)
+static uint8_t absolute(unsigned id, uint8_t base, int amount)
 {
+    if (base == SC_NONE)
+        return SC_NONE;
+    unsigned key = sc_def(id)->key;
+    int low = key == 25 ? 4 : 0;
+    int high = sc_high(key) >> 8;
     int value = base + amount;
-    return base == SC_NONE ? SC_NONE : value < 0 ? 0 : value > 127 ? 127 : value;
+    return value < low ? low : value > high ? high : value;
 }
 
 static const Scene *slot(const Scenes *s, unsigned n)
@@ -122,34 +132,43 @@ static const Scene *slot(const Scenes *s, unsigned n)
     return n ? &s->bank.slots[n - 1] : NULL;
 }
 
-static SceneRow row(const Scenes *s, unsigned id)
+static ScEntry *lookup(Scenes *s, unsigned id)
 {
-    if (id >= SC_TARGETS)
-        return (SceneRow){.id = SC_NONE};
+    for (unsigned i = 0; i < s->panel.count; i++)
+        if (s->list[i].id == id)
+            return &s->list[i];
+    return NULL;
+}
+
+static int amount(const Scenes *s, const ScEntry *e)
+{
     const ScenePanel *p = &s->panel;
-    const uint8_t base = s->base[id];
-    const int edit = p->edit ? offset(&s->draft, id) : 0;
-    return (SceneRow){.id = id,
-                      .base = base,
-                      .a = absolute(base, s->pair[id][0]),
-                      .b = absolute(base, s->pair[id][1]),
-                      .value = absolute(base, p->edit ? edit : s->target[id]),
-                      .locked = edit != 0};
+    if (p->edit)
+        return offset(&s->draft, e->id);
+    if (p->punch)
+        return offset(slot(s, p->punch), e->id);
+    if (p->bypass)
+        return 0;
+    int mix = e->pair[0] * (100 - p->mix) + e->pair[1] * p->mix;
+    return (mix + (mix < 0 ? -50 : 50)) / 100;
 }
 
-static uint8_t page_target(const ScenePanel *p, unsigned i)
+static SceneRow row(Scenes *s, unsigned id)
 {
-    if (p->page == 2)
-        return i == 4 ? SC_FX : i == 3 ? SC_FX + 1 : SC_NONE;
-    if (p->page == 1 && i == 1)
-        return 2 * p->track;
-    if (p->page == 0 && i == 7)
-        return 2 * p->track + 1;
-    return SC_NONE;
+    const ScEntry *e = lookup(s, id);
+    if (!e)
+        return (SceneRow){.id = SC_NONE};
+    int delta = amount(s, e);
+    return (SceneRow){.id = id,
+                      .base = e->base,
+                      .a = absolute(id, e->base, e->pair[0]),
+                      .b = absolute(id, e->base, e->pair[1]),
+                      .value = absolute(id, e->base, delta),
+                      .locked = s->panel.edit && delta};
 }
 
-/* Rendering and audio use the same interpolation. Apply the signed amount
- * to each trig's own value on the sound path, not the clipped panel reading. */
+/* The edit list can show a whole track. The audio side only sees nonzero
+ * changes, bounded by the union of the two scenes. */
 static void sc_refresh(Scenes *s)
 {
     ScenePanel *p = &s->panel;
@@ -157,34 +176,25 @@ static void sc_refresh(Scenes *s)
     p->left = a ? a->name : "LIVE";
     p->right = b ? b->name : "LIVE";
     p->name = held ? held->name : p->mode == SC_NAME ? s->name : s->draft.name;
-    memset(s->target, 0, sizeof s->target);
-    if (held || p->edit) {
-        const Scene *solo = held ? held : &s->draft;
-        if (!p->compare)
-            for (unsigned i = 0; i < solo->n; ++i) {
-                unsigned id = solo->locks[i].id;
-                if (s->base[id] != SC_NONE)
-                    s->target[id] = solo->locks[i].offset;
-            }
-    } else if (!p->bypass) {
-        /* The fader only visits the active pair's union. No scene search
-         * or compatibility probe is needed on a turn. */
-        for (unsigned i = 0; i < p->count; ++i) {
-            unsigned id = s->list[i];
-            if (s->base[id] == SC_NONE)
+    s->target.n = 0;
+    if (!p->compare) {
+        for (unsigned i = 0; i < p->count; i++) {
+            const ScEntry *e = &s->list[i];
+            if (e->base == SC_NONE)
                 continue;
-            int mix = s->pair[id][0] * (100 - p->mix) + s->pair[id][1] * p->mix;
-            s->target[id] = (int8_t)((mix + (mix < 0 ? -50 : 50)) / 100);
+            int delta = amount(s, e);
+            if (delta)
+                s->target.locks[s->target.n++] = (ScLock){e->id, delta};
         }
     }
     p->top = p->cursor == SC_NONE || p->cursor < 2 || p->count < 4 ? 0
              : p->cursor + 2 >= p->count                           ? p->count - 3
                                                                    : p->cursor - 1;
     for (unsigned i = 0; i < 3 && i + p->top < p->count; ++i)
-        p->rows[i] = row(s, s->list[i + p->top]);
+        p->rows[i] = row(s, s->list[i + p->top].id);
     if (p->mode == SC_PAGE)
         for (unsigned i = 0; i < 8; ++i)
-            p->knobs[i] = row(s, page_target(p, i));
+            p->knobs[i] = row(s, sc_cell(s, i));
 }
 
 /* List order is stable across knob turns. Only rebuild on navigation,
@@ -196,29 +206,34 @@ static void sc_rebuild(Scenes *s)
     for (unsigned i = 0; i < SC_SLOTS; ++i)
         if (s->bank.slots[i].n)
             p->stored |= 1u << i;
-    const Scene *ends[] = {slot(s, p->a), slot(s, p->b)};
-    memset(s->pair, 0, sizeof s->pair);
-    for (unsigned side = 0; side < 2; ++side) {
-        const Scene *q = ends[side];
-        if (q)
-            for (unsigned i = 0; i < q->n; ++i)
-                s->pair[q->locks[i].id][side] = q->locks[i].offset;
-    }
+    const Scene *solo = p->edit ? &s->draft : slot(s, p->punch);
+    const Scene *ends[] = {solo ? solo : slot(s, p->a), solo ? NULL : slot(s, p->b)};
     p->count = p->missing = 0;
-    for (unsigned i = 0; i < SC_TARGETS; ++i) {
-        bool used = p->edit    ? offset(&s->draft, i) != 0
-                    : p->punch ? offset(slot(s, p->punch), i) != 0
-                               : s->pair[i][0] || s->pair[i][1];
-        if (used) {
-            s->list[p->count++] = i;
-            if (s->base[i] == SC_NONE)
+    for (unsigned side = 0; side < 2; side++) {
+        const Scene *q = ends[side];
+        if (!q)
+            continue;
+        for (unsigned j = 0; j < q->n; j++) {
+            unsigned id = q->locks[j].id;
+            ScEntry *e = lookup(s, id);
+            if (e)
+                continue;
+            unsigned i = p->count++;
+            while (i && s->list[i - 1].id > id) {
+                s->list[i] = s->list[i - 1];
+                i--;
+            }
+            int base = sc_read(id);
+            if (base < 0 || base > 127) {
+                base = SC_NONE;
                 ++p->missing;
+            }
+            s->list[i] =
+                (ScEntry){id, base, {offset(slot(s, p->a), id), offset(slot(s, p->b), id)}};
         }
     }
     if (p->edit)
-        for (unsigned i = 0; i < SC_TARGETS; ++i)
-            if (s->base[i] != SC_NONE && !offset(&s->draft, i))
-                s->list[p->count++] = i;
+        sc_candidates(s);
     if (p->mode != SC_NAME && p->cursor != SC_NONE && p->cursor >= p->count)
         p->cursor = p->count ? p->count - 1 : 0;
     sc_refresh(s);
@@ -229,12 +244,12 @@ static void sc_rebuild(Scenes *s)
 void sc_rescan(Scenes *s)
 {
     ScenePanel *p = &s->panel;
-    uint8_t id = p->mode == SC_EDIT && p->cursor < p->count ? s->list[p->cursor] : SC_NONE;
+    unsigned id = p->mode == SC_EDIT && p->cursor < p->count ? s->list[p->cursor].id : SC_NONE;
     sc_rebuild(s);
     if (id == SC_NONE)
         return;
     for (unsigned i = 0; i < p->count; ++i) {
-        if (s->list[i] == id) {
+        if (s->list[i].id == id) {
             p->cursor = i;
             sc_refresh(s);
             break;
@@ -266,10 +281,22 @@ void sc_track(Scenes *s, uint8_t track)
     if (track >= SC_SLOTS)
         return;
     p->track = track;
+    if (p->edit)
+        sc_rebuild(s);
+    if (p->mode == SC_PAGE) {
+        bool available = false;
+        for (unsigned i = 0; i < 8; i++)
+            available |= sc_cell(s, i) != SC_NONE;
+        if (!available) {
+            unsigned page = sc_next_page(s, sc_page_key(p->page));
+            if (page != SC_NONE)
+                p->page = page;
+        }
+    }
     p->focus = SC_NONE;
     if (p->mode == SC_EDIT)
         for (unsigned i = 0; i < p->count; ++i)
-            if (s->list[i] / 2 == track) {
+            if (sc_owner(s->list[i].id) == track) {
                 p->cursor = i;
                 break;
             }
@@ -414,8 +441,14 @@ bool sc_key(Scenes *s, unsigned key)
         return true;
     }
     if (p->mode == SC_EDIT || p->mode == SC_PAGE) {
-        if (key == DK_KEY_SRC || key == DK_KEY_FX) {
-            unsigned page = key == DK_KEY_FX ? 2 : p->mode == SC_PAGE && p->page == 0;
+        if ((key >= DK_KEY_SRC && key <= DK_KEY_MOD) || key == SC_SEND_KEY || key == SC_MIX_KEY) {
+            // A machine or effect may just have finished loading.
+            sc_rescan(s);
+            unsigned page = sc_next_page(s, key);
+            if (page == SC_NONE) {
+                p->notice = "NO TARGETS";
+                return true;
+            }
             navigate(s, SC_PAGE);
             p->page = page;
             p->values = true;
@@ -445,7 +478,7 @@ bool sc_key(Scenes *s, unsigned key)
         else if (key == DK_KEY_DOWN && p->cursor + 1 < p->count)
             ++p->cursor;
         else if (key == DK_KEY_LEFT && p->edit && !p->compare && p->cursor < p->count)
-            set(s, s->list[p->cursor], 0);
+            set(s, s->list[p->cursor].id, 0);
         else if (key == DK_KEY_RIGHT && p->edit) {
             if (p->cursor == SC_NONE && !p->compare) {
                 for (int i = 0; i < 6; ++i)
@@ -493,18 +526,19 @@ void sc_turn(Scenes *s, unsigned encoder, int delta)
     else {
         unsigned id;
         if (p->mode == SC_EDIT && !p->compare && encoder == 8 && p->cursor < p->count)
-            id = s->list[p->cursor];
+            id = s->list[p->cursor].id;
         else if (p->mode == SC_PAGE && encoder < 8) {
             id = p->knobs[encoder].id;
             p->focus = encoder;
         } else
             return;
-        if (id >= SC_TARGETS || s->base[id] == SC_NONE) {
+        const ScEntry *entry = lookup(s, id);
+        if (!entry || entry->base == SC_NONE) {
             p->notice = "UNAVAILABLE";
             return;
         }
-        int base = s->base[id], current = absolute(base, offset(&s->draft, id));
-        set(s, id, absolute(current, delta) - base);
+        int base = entry->base, current = absolute(id, base, offset(&s->draft, id));
+        set(s, id, absolute(id, current, delta) - base);
     }
     sc_refresh(s);
 }

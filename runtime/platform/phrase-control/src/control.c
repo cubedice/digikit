@@ -10,7 +10,7 @@ extern int dkrt_settings_get(const char *, void *, u32);
 extern int dkrt_settings_put(const char *, const void *, u32);
 
 static u32 raw[PH_PARAM_COUNT], control[2][PH_CONTROL_WORDS];
-static int32_t scene_halo, scene_color;
+static int8_t scene_amount[8];
 static volatile u32 published;
 static u32 owner, page_code, row_index, generation;
 static u32 frame, reply_frame, status[PH_STATUS_WORDS];
@@ -217,17 +217,22 @@ static void publish(void)
     W(PH_C_SIZE, PH_CONTROL_WORDS * 4);
     W(PH_C_ENABLED, owner != 0);
     W(PH_C_ZONE, raw[PH_P_ZONE] + 1);
-    W(PH_C_RATE, bits((float)raw[PH_P_RATE] / (float)PH_RATE_MAX));
+    int rate = (int)raw[PH_P_RATE] + scene_amount[SCENE_RATE] * (PH_RATE_MAX / 127);
+    W(PH_C_RATE, bits((float)(rate < 0             ? 0
+                              : rate > PH_RATE_MAX ? PH_RATE_MAX
+                                                   : rate) /
+                      (float)PH_RATE_MAX));
     u32 route = raw[PH_P_ROUTE];
     W(PH_C_FLAGS, (raw[PH_P_SYNC] ? PH_F_SYNC : 0) | (raw[PH_P_FLIP] ? PH_F_FLIP : 0) |
                       (raw[PH_P_HOLD] ? PH_F_HOLD : 0) | (route ? PH_F_PING_PONG : 0) |
                       (route == PH_ROUTE_SWAP ? PH_F_SWAP : 0));
     /* SYNC_TIME is filled in per block from the tempo (sync_frames). */
-    W(PH_C_RPTS, bits(repeats(raw[PH_P_RPTS])));
-    W(PH_C_COLR, bits(colour(scene_value(PH_P_COLR, scene_color))));
-    W(PH_C_HALO, bits((float)scene_value(PH_P_HALO, scene_halo) / 127.0f));
-    W(PH_C_SKEW, route == PH_ROUTE_PONG ? 0 : bits(centred(raw[PH_P_SKEW])));
-    W(PH_C_MIX, bits((float)raw[PH_P_MIX] / 127.0f));
+    W(PH_C_RPTS, bits(repeats(scene_value(PH_P_RPTS, scene_amount[SCENE_RPTS]))));
+    W(PH_C_COLR, bits(colour(scene_value(PH_P_COLR, scene_amount[SCENE_COLR]))));
+    W(PH_C_HALO, bits((float)scene_value(PH_P_HALO, scene_amount[SCENE_HALO]) / 127.0f));
+    W(PH_C_SKEW,
+      route == PH_ROUTE_PONG ? 0 : bits(centred(scene_value(PH_P_SKEW, scene_amount[SCENE_SKEW]))));
+    W(PH_C_MIX, bits((float)scene_value(PH_P_MIX, scene_amount[SCENE_MIX]) / 127.0f));
     W(PH_C_INPUT, raw[PH_P_INPT]);
     /* PH_C_XFADE and PH_C_ARM_SEQ stay 0: the crossfader and ARM are the loop effect's (core/loop-control). */
     W(PH_C_OWNER_ROW, row_index);
@@ -243,19 +248,31 @@ int32_t phrase_scene_value(u32 param)
     if (!owner)
         return -1;
     if (param == SCENE_HALO)
-        return (int32_t)raw[PH_P_HALO];
+        return raw[PH_P_HALO];
     if (param == SCENE_COLR)
-        return (int32_t)raw[PH_P_COLR];
+        return raw[PH_P_COLR];
+    if (param == SCENE_RATE && !raw[PH_P_SYNC])
+        return (raw[PH_P_RATE] * 127 + PH_RATE_MAX / 2) / PH_RATE_MAX;
+    if (param == SCENE_RPTS)
+        return raw[PH_P_RPTS];
+    if (param == SCENE_SKEW && raw[PH_P_ROUTE] != PH_ROUTE_PONG)
+        return raw[PH_P_SKEW];
+    if (param == SCENE_MIX)
+        return raw[PH_P_MIX];
     return -1;
 }
 
-void phrase_scene_apply(int32_t halo, int32_t color)
+void phrase_scene_apply(const int8_t *amount)
 {
-    if (!owner || (halo == scene_halo && color == scene_color))
+    if (!owner)
         return;
-    scene_halo = halo;
-    scene_color = color;
-    publish();
+    int changed = 0;
+    for (unsigned i = 2; i < 8; i++) {
+        changed |= scene_amount[i] != amount[i];
+        scene_amount[i] = amount[i];
+    }
+    if (changed)
+        publish();
 }
 
 /* The fx service calls this for the one effect that imports the control mailbox, when its page is registered, and
@@ -265,7 +282,8 @@ void phrase_bind(u32 own, u32 physical_row, u32 native_page, const char *module,
     if (owner == own && own && page_code == native_page)
         return;
     owner = 0;
-    scene_halo = scene_color = 0;
+    for (unsigned i = 0; i < 8; i++)
+        scene_amount[i] = 0;
     page_code = 0;
     raw[PH_P_HOLD] = 0;
     ++generation;

@@ -18,10 +18,11 @@ enum {
     SC_PAGE
 };
 
-enum { SC_SLOTS = 16, SC_LOCKS = 16, SC_FX = 32, SC_TARGETS = 34, SC_NONE = 255 };
+enum { SC_SLOTS = 16, SC_LOCKS = 16, SC_FX = 32, SC_LEGACY = 34, SC_NONE = 255 };
 
 typedef struct {
-    uint8_t id, base, a, b, value;
+    uint16_t id;
+    uint8_t base, a, b, value;
     bool locked;
 } SceneRow;
 

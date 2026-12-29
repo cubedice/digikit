@@ -82,14 +82,28 @@ void loop_control_pass(void)
 /* The fx service's question (its `[[info]]` entry), once a UI pass for every effect that is loaded: the raw values of the
  * effect ID, on the kit's scale (a value 0 .. 127 in the high byte), when this home holds them. NATIVE_PAGE is the FX page
  * of that effect. */
+static int32_t scene_blend;
+int32_t loop_scene_value(void)
+{
+    return dkrt_loop_page() ? (int32_t)raw[LP_XFAD] : -1;
+}
+void loop_scene_apply(int32_t delta)
+{
+    scene_blend = delta;
+}
+
 int fx_held_values(u32 id, u32 native_page, u16 *out)
 {
     if (id != LOOP_EFFECT)
         return 0;
+    if (asked >= STALE || page != native_page)
+        scene_blend = 0;
     page = native_page;
     asked = 0;
     for (u32 j = 0; j < 8; ++j)
         out[j] = j < LP_COUNT ? (u16)(raw[j] << 8) : 0;
+    int blend = (int)raw[LP_XFAD] + scene_blend;
+    out[LP_XFAD] = (u16)((blend < 0 ? 0 : blend > 127 ? 127 : blend) << 8);
     return 1;
 }
 

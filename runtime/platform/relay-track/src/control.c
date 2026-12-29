@@ -90,11 +90,21 @@ static void say(const char *s)
     redraw = 1;
     notice = s;
 }
+extern u32 ip_current_machine_sound(u32 track, u32 type);
+static int8_t scene_offsets[16][5];
+static unsigned scene_mask;
+static void scene_settings(struct Settings *out, unsigned t);
+
 static int send_to(unsigned track, unsigned op, unsigned arg, unsigned end)
 {
     if (track >= 16)
         return 0;
     struct Settings *s = &settings[track];
+    struct Settings temporary;
+    if (op == RT_SETTINGS && (scene_mask & (1u << track))) {
+        scene_settings(&temporary, track);
+        s = &temporary;
+    }
     unsigned fallback = op == RT_SETTINGS && s->armed && !end ? RT_ARM_GRID | pp_record_steps() : 0;
     u32 sr = dkrt_irq_mask();
     if (!++sequence)
@@ -645,6 +655,64 @@ static unsigned gain_step(const struct Settings *s)
         ++i;
     return i;
 }
+/* Only RT_SETTINGS uses this copy. Never touch arm, head positions, LEN,
+ * tape commands or the Sound being saved. Give scenes the same coalescing
+ * and retry rules as knob turns without changing the focused track. */
+static void scene_settings(struct Settings *out, unsigned t)
+{
+    const int8_t *d = scene_offsets[t];
+    *out = settings[t];
+    int rate = d[0] * 2 * RATE_LIMIT;
+    out->rate =
+        (int)clamp(out->rate + RATE_LIMIT + (rate + (rate < 0 ? -63 : 63)) / 127, 2 * RATE_LIMIT) -
+        RATE_LIMIT;
+    out->feedback = clamp((int)out->feedback + (d[1] * 100 + (d[1] < 0 ? -63 : 63)) / 127, 100);
+    out->mix = clamp((int)out->mix + (d[2] * 100 + (d[2] < 0 ? -63 : 63)) / 127, 100);
+    out->tone = clamp((int)out->tone + (d[4] * 100 + (d[4] < 0 ? -63 : 63)) / 127, 100);
+    if (d[3]) {
+        unsigned step = clamp((int)gain_step(out) +
+                                  (d[3] * (int)RT_GAIN_DB_STEPS + (d[3] < 0 ? -63 : 63)) / 127,
+                              RT_GAIN_DB_STEPS);
+        out->gain_db_code = step;
+        out->gain = gain_percent[step > GAIN_UNITY ? GAIN_UNITY : step];
+    }
+}
+int32_t relay_scene_value(u32 t, u32 param)
+{
+    if (t >= 16 || !initialized || !relay_type || !(mod_ready & (1u << t)) ||
+        !ip_current_machine_sound(t, relay_type))
+        return -1;
+    const struct Settings *s = &settings[t];
+    if (param == 0)
+        return ((s->rate + RATE_LIMIT) * 127 + RATE_LIMIT) / (2 * RATE_LIMIT);
+    if (param == 1)
+        return (s->feedback * 127 + 50) / 100;
+    if (param == 2)
+        return (s->mix * 127 + 50) / 100;
+    if (param == 3)
+        return (gain_step(s) * 127 + RT_GAIN_DB_STEPS / 2) / RT_GAIN_DB_STEPS;
+    if (param == 4)
+        return (s->tone * 127 + 50) / 100;
+    return -1;
+}
+void relay_scene_apply(u32 t, const int8_t *d)
+{
+    if (t >= 16)
+        return;
+    unsigned changed = 0, active = 0, bit = 1u << t;
+    for (unsigned i = 0; i < 5; i++) {
+        changed |= scene_offsets[t][i] != d[i];
+        scene_offsets[t][i] = d[i];
+        active |= d[i] != 0;
+    }
+    scene_mask = (scene_mask & ~bit) | (active << t);
+    if (!changed || !initialized || !relay_type || !ip_current_machine_sound(t, relay_type))
+        return;
+    if (send_to(t, RT_SETTINGS, 0, 0))
+        pending_settings &= ~bit;
+    else
+        pending_settings |= bit;
+}
 static const char *gain_text(char *out, const struct Settings *s)
 {
     if (!s->gain_db_code && !s->gain)
@@ -863,7 +931,6 @@ static void press(unsigned key)
     else if (key == 47 && page == SRC_SETUP)
         clear_tape(0);
 }
-extern u32 ip_current_machine_sound(u32 track, u32 type);
 static int route_ok(unsigned destination, unsigned input)
 {
     unsigned visited = 1u << destination;

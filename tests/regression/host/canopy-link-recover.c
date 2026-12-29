@@ -82,7 +82,7 @@ static void scene_targets_follow_admission(void)
     pad_family = CP_FAMILY_FM;
     cur = &inst[0];
     assert(instrument_scene_value(10, SCENE_FOLD) == 24);
-    assert(instrument_scene_value(10, 2) == -1);
+    assert(instrument_scene_value(10, 0) == -1);
     ip_tracks[1] = IP_NONE;
     assert(instrument_scene_value(10, SCENE_FOLD) == -1);
     assert(instrument_scene_value(16, SCENE_DRFT) == -1);

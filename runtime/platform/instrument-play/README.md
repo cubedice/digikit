@@ -196,23 +196,24 @@ native Sound/pattern persistence. Those Stage 5 acceptance tasks remain open.
 
 ## SCENES performance offsets
 
-The track-keyboard service reads the unmodulated value of DRFT on each
-admitted track and FOLD on wavetable, FM and Sync. It sends signed changes
-to the instrument service (image seam version 11) independently of the
-Sound, preset, SRC revision and note queue.
+SCENES reads each admitted track's unmodulated controls. The instrument
+service (image seam version 12) double-buffers a snapshot independently
+of the Sound, preset, SRC revision and note queue.
 
-When the 18-word note-lock sideband at ring byte `0x9b4` is free, the
-service can publish an `SCN1` frame. Word 0 is `0x53434e31`. Words 1–8
-each carry two tracks, even index in the low half, with signed FOLD in
-the low byte of each half and signed DRFT in the high byte. Word 9 checks
-the payload by rotating the running word left by five and XORing each
-payload word, starting at the magic. The tail is zero. A `CLK1` note
-always takes the full region, retaining the preceding scene while it is
-in flight. A zero or invalid scene frame restores live playback.
+When the 18-word note-lock region at ring byte `0x9b4` is free, the service
+can send a snapshot. Word 0 contains `0x5343` in the upper half and four
+track numbers (four bits each, first track in the low nibble). Words
+1–16 each carry two changes, low half first. A change has a two-bit track
+index, six-bit MOD ID (63 for native tune) and signed eight-bit offset.
+ID zero terminates the list. Word 17 checks the payload by rotating the
+running word left by five and XORing each payload word, starting at the
+header. A `CLK1` note takes the whole region and retains the last snapshot.
+A zero or invalid frame restores live playback.
 
-The DSP reads the frame once per block. It applies the track's offsets
-to scratch after Sound and step locks, before native MOD, leaving the
-accepted bank intact. Its FOLD check uses the effective locked family.
+The DSP reads the frame once per block. It applies changes to scratch
+after Sound and step locks, before native MOD. The MOD catalog supplies
+the field, limits, scalar copies and voice checks for the effective locked
+family. No scene writes back to the accepted bank.
 
 ## Stock MOD integration
 

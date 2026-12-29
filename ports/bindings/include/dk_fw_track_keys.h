@@ -13,5 +13,8 @@
 /* cf.track_keys.fn.midi_mode: no sig yet */
 /* cf.track_keys.fn.note_off: no sig yet */
 /* cf.track_keys.fn.note_on: no sig yet */
+/* cf.track_keys.fn.scene_lfo: no sig yet */
+/* Apply temporary offsets to the LFO controls for the duration of the stock tick. */
+typedef void dk_fw_track_keys_scene_lfo_call_hook(uint16_t *rows, uint32_t tempo, uint32_t triggers);
 
 #endif

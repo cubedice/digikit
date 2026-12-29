@@ -3,31 +3,68 @@
 
 #include "scenes.h"
 
-/* A bank belongs to one project image. IDs 0..31 are pairs (FOLD, DRFT)
- * for each track. 32 and 33 address PRISM (HALO, COLR). */
+enum {
+    SC_VOICE,
+    SC_ENV,
+    SC_PHRASE,
+    SC_DETAIL,
+    SC_SAMPLE,
+    SC_RELAY,
+    SC_SETUP,
+    SC_FILTER,
+    SC_WIDTH,
+    SC_AMP,
+    SC_TRACK_FX,
+    SC_RATTLE,
+    SC_MOD1,
+    SC_MOD2,
+    SC_MOD3,
+    SC_CHORUS,
+    SC_DELAY,
+    SC_REVERB,
+    SC_OVERLOOP,
+    SC_MIX,
+    SC_INPUT,
+    SC_SEND,
+    SC_MASTER,
+    SC_PAGES,
+};
+
+/* A project stores a stable address and signed gesture per changed knob. */
+typedef struct {
+    uint16_t id;
+    int8_t offset;
+} ScLock;
 typedef struct {
     char name[7];
     uint8_t n;
-    struct {
-        uint8_t id;
-        int8_t offset;
-    } locks[SC_LOCKS];
+    ScLock locks[SC_LOCKS];
 } Scene;
 
 typedef struct {
     Scene slots[SC_SLOTS];
 } SceneBank;
 
-enum { SC_BYTES = 4 + SC_SLOTS * (8 + 2 * SC_LOCKS) };
+enum { SC_BYTES = 4 + SC_SLOTS * (8 + 3 * SC_LOCKS), SC_UNION = 2 * SC_LOCKS, SC_ROWS = 200 };
+typedef struct {
+    uint8_t n;
+    ScLock locks[SC_UNION];
+} ScValues;
+typedef struct {
+    uint16_t id;
+    uint8_t base;
+    int8_t pair[2];
+} ScEntry;
 
 typedef struct {
     SceneBank bank;
     Scene draft;
     ScenePanel panel;
-    uint8_t base[SC_TARGETS], list[SC_TARGETS];
+    ScEntry list[SC_ROWS];
+    uint16_t cells[SC_PAGES][8];
     char name[7];
     uint8_t held[SC_SLOTS], held_count;
-    int8_t pair[SC_TARGETS][2], target[SC_TARGETS];
+    ScValues target;
 } Scenes;
 
 /* The bank codec accepts a missing project key as the empty bank. */

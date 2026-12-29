@@ -86,6 +86,12 @@ static void sweep(ScenePanel *p)
     }
 }
 
+int sc_read(unsigned id)
+{
+    (void)id;
+    return -1;
+}
+
 int main(void)
 {
     ScenePanel p = {.name = "BITE", .left = "DUST", .right = "BLOOM", .edit = 2};
@@ -132,7 +138,7 @@ int main(void)
     p.compare = false;
     p.count = 0;
     paint(&p);
-    assert(shown("USE CANOPY OR PRISM"));
+    assert(shown("NO TARGETS"));
     p.mode = SC_CLEAR;
     paint(&p);
     assert(shown("CLEAR SCENE 02?"));

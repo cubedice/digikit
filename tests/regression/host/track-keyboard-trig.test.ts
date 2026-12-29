@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { test } from 'vitest';
 
 test.each([
-  ['scenes', ['scenes-model', 'scenes-view']],
-  ['scenes-draw', ['scenes-draw']],
+  ['scenes', ['scenes-model', 'scenes-catalog', 'scenes-control', 'scenes-view']],
+  ['scenes-draw', ['scenes-catalog', 'scenes-draw']],
 ] as const)(
   '%s uses the performance panel without changing the underlying sound',
   (name, sources) => {

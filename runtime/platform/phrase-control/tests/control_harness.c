@@ -748,22 +748,25 @@ static void colour_formats(void)
 static void scene_offsets(void)
 {
     phrase_bind(0, 0, 0, 0, 0);
-    phrase_scene_apply(99, 99);
+    phrase_scene_apply((int8_t[8]){0, 0, 99, 99});
     assert(phrase_scene_value(SCENE_HALO) == -1);
     phrase_bind(2, 2, 0x21, "fixture/phrase", "TEST");
     assert(!dkrt_phrase_set(PH_P_HALO, 16));
     assert(!dkrt_phrase_set(PH_P_COLR, 96));
     unsigned old = writes;
-    phrase_scene_apply(80, -32);
+    phrase_scene_apply((int8_t[8]){0, 0, 80, -32});
     assert(f(word(PH_C_HALO)) == 96.0f / 127.0f && f(word(PH_C_COLR)) == 0.0f);
     assert(phrase_scene_value(SCENE_HALO) == 16 && phrase_scene_value(SCENE_COLR) == 96);
     assert(phrase_scene_value(0) == -1);
-    phrase_scene_apply(-127, 127);
+    phrase_scene_apply((int8_t[8]){0, 0, 0, 0, -127, 127, 127, 127});
+    assert(f(word(PH_C_RATE)) == 0 && f(word(PH_C_RPTS)) == 1 && f(word(PH_C_MIX)) == 1);
+    assert(f(word(PH_C_SKEW)) == 1);
+    phrase_scene_apply((int8_t[8]){0, 0, -127, 127});
     assert(f(word(PH_C_HALO)) == 0.0f && f(word(PH_C_COLR)) == 1.0f);
-    phrase_scene_apply(0, 0);
+    phrase_scene_apply((int8_t[8]){0, 0, 0, 0});
     assert(f(word(PH_C_HALO)) == 16.0f / 127.0f && f(word(PH_C_COLR)) == 0.5f);
     assert(writes == old);
-    phrase_scene_apply(80, -32);
+    phrase_scene_apply((int8_t[8]){0, 0, 80, -32});
     /* Neither a save while active nor rebinding the owner can latch the gesture. */
     assert(!dkrt_phrase_set(PH_P_MIX, 33));
     phrase_bind(0, 0, 0, 0, 0);

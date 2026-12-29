@@ -40,10 +40,11 @@ Leave grid, step and live recording before opening **PTN + MOD** from a
 normal track page. PLAY and STOP still control the pattern.
 
 1. Select a CANOPY track. Press **PTN + MOD**, then **YES**, then **TRIG 2**.
-2. Press **SRC** and turn **H** for DRFT. Press **SRC** again for DETAIL
-   and use **B** for FOLD on wavetable, FM or sync voices. Use **TRK +
-   TRIG** to switch tracks. With PRISM loaded, **FUNC + FX** gives you
-   **D** for COLR and **E** for HALO. Hold the page key to see values.
+2. Press **SRC** and turn **H** for DRFT. On wavetable, FM or sync voices,
+   press **SRC** until DETAIL appears and turn **B** for FOLD. Press **AMP**
+   and turn **G** for pan. Use **TRK + TRIG** to switch tracks. With PRISM
+   loaded, **FUNC + FX** gives you **D** for COLR and **E** for HALO.
+   Hold the page key to see values.
    Click a knob to remove its change. A dash means unavailable.
 3. Press **NO** to see the lock list. Use **↑/↓** to select a row,
    **LEVEL/DATA** to adjust, **←** to clear and **→** to compare with
@@ -63,20 +64,46 @@ normal track page. PLAY and STOP still control the pattern.
 | **↑** | Inspect A, the mix and B. Scroll with **↑/↓**, then press **NO** to go back. |
 | **NO** or **PTN + MOD** | Return to the track page and release all offsets. Reopen and press **↓** to resume a parked pair. |
 
-Each lock is a signed change. For example, moving FOLD from 24 to 80
-stores +56. Halfway from LIVE, the normal sound plays at 52 and a trig
-locked to 44 plays at 72, before modulation. Values clamp at 0 and 127.
+**Finding a control.** While editing, press the same page key again to
+cycle its pages. Only pages with available controls appear. Stored changes
+come first in the list, followed by knobs for the selected track and global
+effects. The number before an LFO label in the list identifies its lane.
+
+| Press | Continuous controls |
+| --- | --- |
+| SRC | Stock sampler tune, crossfade, start, length, loop position and level where available |
+| SRC on CANOPY | VOICE, ENV and DETAIL follow the voice. Includes wavetable position and scan, FM balance, depth and feedback, Sync amount, window, pulse widths and carrier tuning, timbre envelopes, drift, fold, all three biases, pad/arp mix, tune and level |
+| SRC on RELAY | RATE, FDBK, MIX, then GAIN and TONE on SETUP |
+| FLTR | Filter envelope and machine controls, then base, width, delay and key tracking |
+| AMP | The current AHD or ADSR envelope, delay, pan and volume |
+| FX | Bit reduction, overdrive, sample rate reduction and three sends, then RATTLE drive, tone, sag, output and RAT |
+| MOD | Speed, fade, phase or slew and depth for each of the three LFOs |
+| FUNC + FX | PRISM free rate, repeats, color, halo, skew and mix, stock chorus, delay and reverb, and OVERLOOP crossfade |
+| FUNC + MOD | MIX with the selected track level on A, master overdrive and pattern volume, then external input levels, pan, sends and compressor controls |
+
+Each lock is a signed change. Moving FOLD from 24 to 80 stores +56. Halfway
+from LIVE, the normal sound plays at 52 and a trig locked to 44 plays at 72.
+For wide or bipolar controls the scene scale runs from 0 to 127 across the
+knob's range. The stock sampler retains its narrower limits. SCENES changes
+the live result while preserving the unmodified Sound, kit and parameter locks.
 Changing pattern keeps the pair and cancels any open draft. Incompatible
 parameters are skipped and marked missing in the inspector. They return
 when the matching voice is available.
 
-Use a matching DTII 1.17 image and card services including
-`track-keyboard.dks`, `project.dks` and, for CANOPY, `instrument.dks`.
-On a new, unsaved project, **PROJECT NOT READY** means you should save
-the project once, then reopen SCENES. If the project cannot accept a
-bank update, the previous bank and the open draft are retained. SCENES only
-controls CANOPY DRFT and FOLD and PRISM COLR and HALO in this version.
-It leaves routing, recording and the underlying sounds untouched.
+Only controls you turn are stored. The two scenes can cover up to 32
+different controls between them. Machine and sample selection, clock
+divisions, ratio lists, modes, routing, mutes, transport, recording, tape
+seeks and step-based lengths stay under direct control. A scene cannot
+create a loop. PRISM rate is unavailable while synced and SKEW is unavailable
+in PONG.
+
+Use matching DTII 1.17 firmware and card services including
+`track-keyboard.dks`, `project.dks`, `instrument.dks` for CANOPY and
+`relay.dks` for RELAY. On a new, unsaved project, **PROJECT NOT READY**
+means you should save the project once, then reopen SCENES. If the project
+cannot accept a bank update, the previous bank and the open draft are retained.
+The reader accepts the original SCN1 bank. The next edit writes SCN2,
+which requires this version or newer.
 
 ### Choose the notes and motion
 

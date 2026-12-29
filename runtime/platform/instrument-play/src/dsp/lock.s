@@ -405,7 +405,7 @@ _iv_lock_clear:
     DM(0, I0) = R0;
     DM(6, I0) = R0;
     RTS;
-// SCN1 shares only *idle* note-lock frames. Consume a checked snapshot
+// SCENES shares only *idle* note-lock frames. Consume a checked snapshot
 // before running any slots. CLK1 retains the last scene while the ordered
 // note packet is in flight. All other frames (including zero) release it.
 // I3 is the stock frame, as for _iv_portamento_frame. Never retain I3.
@@ -422,11 +422,13 @@ _iv_scene_frame:
     R2 = 0x434c4b31;
     COMP(R1,R2);
     IF EQ RTS;
-    R2 = 0x53434e31;
-    COMP(R1,R2);
+    R4 = PASS R1;
+    R2 = LSHIFT R1 BY -16;
+    R3 = 0x5343;
+    COMP(R2,R3);
     IF NE JUMP _iv_scene_live;
     I1 = _iv_scene_pairs;
-    LCNTR = 8, DO _iv_scene_check UNTIL LCE;
+    LCNTR = 16, DO _iv_scene_check UNTIL LCE;
     R2 = DM(I0,M6);
     DM(I1,M6) = R2;
     R3 = LSHIFT R1 BY 5;
@@ -437,8 +439,7 @@ _iv_scene_check:
     R2 = DM(0,I0);
     COMP(R1,R2);
     IF NE JUMP _iv_scene_live;
-    R0 = 1;
-    DM(_iv_scene_enabled) = R0;
+    DM(_iv_scene_enabled) = R4;
     RTS;
 _iv_scene_live:
     R0 = 0;
@@ -815,78 +816,92 @@ _iv_lock_overlay_done:
     JUMP _iv_scene_overlay;
 _iv_lock_overlay_none:
     R0 = PASS R4;
+// The directory fits four admitted tracks. Only copy a control bank
+// after matching a nonempty entry. R9 survives the catalog application.
+.EXTERN _iv_mod_scene_target;
 _iv_scene_overlay:
     R1 = DM(_iv_scene_enabled);
     R1 = PASS R1;
     IF EQ RTS;
-    R1 = DM(_iv_track);
-    R2 = LSHIFT R1 BY -4;
-    R2 = PASS R2;
-    IF NE RTS;
-    R2 = LSHIFT R1 BY -1;
-    R2 = LSHIFT R2 BY 2;
-    R3 = _iv_scene_pairs;
-    R2 = R2 + R3;
-    I0 = R2;
+    I0 = R0;
     R2 = DM(0,I0);
-    R1 = FEXT R1 BY 0:1;
+    R2 = FEXT R2 BY 0:8;
+    R3 = 11;
+    COMP(R2,R3);
+    IF NE RTS;
+    DM(_iv_scene_source) = R0;
+    R9 = 0;
+_iv_scene_entry:
+    R1 = 32;
+    COMP(R9,R1);
+    IF GE JUMP _iv_scene_done;
+    R1 = LSHIFT R9 BY -1;
+    R1 = LSHIFT R1 BY 2;
+    R2 = _iv_scene_pairs;
+    R1 = R1 + R2;
+    I1 = R1;
+    R2 = DM(0,I1);
+    R1 = FEXT R9 BY 0:1;
     R1 = LSHIFT R1 BY 4;
     R1 = -R1;
     R2 = LSHIFT R2 BY R1;
-    R2 = FEXT R2 BY 0:16;
-    R2 = PASS R2;
-    IF EQ RTS;
-    I0 = R0;
-    R1 = DM(0,I0);
-    R1 = FEXT R1 BY 0:8;
-    R3 = 11;
+    R9 = R9 + 1;
+    R14 = FEXT R2 BY 8:6;
+    R14 = PASS R14;
+    IF EQ JUMP _iv_scene_done;
+    R1 = FEXT R2 BY 14:2;
+    R1 = LSHIFT R1 BY 2;
+    R1 = -R1;
+    R3 = DM(_iv_scene_enabled);
+    R1 = LSHIFT R3 BY R1;
+    R1 = FEXT R1 BY 0:4;
+    R3 = DM(_iv_track);
     COMP(R1,R3);
-    IF NE RTS; // SCENES only targets the CPSB layout.
-    R1 = _iv_lock_controls;
-    COMP(R0,R1);
+    IF NE JUMP _iv_scene_entry;
+    R8 = LSHIFT R2 BY 24;
+    R8 = ASHIFT R8 BY -24;
+    R11 = _iv_lock_controls;
+    R1 = DM(_iv_scene_source);
+    COMP(R1,R11);
     IF EQ JUMP _iv_scene_scratch;
-    // With no step locks, the input is the immutable accepted bank.
-    R0 = PASS R1;
-    I1 = R0;
+    I0 = R1;
+    I1 = R11;
     LCNTR = 32, DO _iv_scene_copy UNTIL LCE;
     R1 = DM(I0,M6);
 _iv_scene_copy:
     DM(I1,M6) = R1;
+    DM(_iv_scene_source) = R11;
 _iv_scene_scratch:
-    I0 = R0;
-    R3 = 0;
-    R4 = 127;
-    R5 = 0xffff0000;
-    // DRFT is duplicated in the scalar bank. Preserve the packed high
-    // halves (including scan rate, pulse width and wavetable FM depth).
-    R6 = LSHIFT R2 BY 16;
-    R6 = ASHIFT R6 BY -24;
-    R7 = DM(19,I0);
-    R8 = FEXT R7 BY 0:16;
-    R8 = R8 + R6;
-    R8 = MAX(R8,R3);
-    R8 = MIN(R8,R4);
-    DM(3,I0) = R8;
-    R7 = R7 AND R5;
-    R7 = R7 OR R8;
-    DM(19,I0) = R7;
-    R7 = DM(1,I0);
-    R8 = 2;
-    COMP(R7,R8);
-    IF LT RTS; // Velvet and Reed, including a different locked wave.
-    R6 = LSHIFT R2 BY 24;
-    R6 = ASHIFT R6 BY -24;
-    R7 = DM(28,I0);
-    R8 = FEXT R7 BY 0:16;
-    R8 = R8 + R6;
-    R8 = MAX(R8,R3);
-    R8 = MIN(R8,R4);
-    R7 = R7 AND R5;
-    R7 = R7 OR R8;
-    DM(28,I0) = R7;
+    R1 = 63;
+    COMP(R14,R1);
+    IF NE JUMP _iv_scene_catalog;
+    // CPSB carries native TUNE in biased 8.8 semitones.
+    I0 = R11;
+    R1 = DM(0,I0);
+    R2 = LSHIFT R1 BY -16;
+    R8 = LSHIFT R8 BY 8;
+    R2 = R2 + R8;
+    R3 = 0x400;
+    R2 = MAX(R2,R3);
+    R3 = 0x7c00;
+    R2 = MIN(R2,R3);
+    R2 = LSHIFT R2 BY 16;
+    R1 = FEXT R1 BY 0:16;
+    R1 = R1 OR R2;
+    DM(0,I0) = R1;
+    JUMP _iv_scene_entry;
+_iv_scene_catalog:
+    R1 = 36;
+    COMP(R14,R1);
+    IF GT JUMP _iv_scene_entry;
+    CALL _iv_mod_scene_target;
+    JUMP _iv_scene_entry;
+_iv_scene_done:
+    R0 = DM(_iv_scene_source);
     RTS;
 .SECTION/DM seg_dmda;
-.PKBSS _iv_scene_pairs, 32;
+.PKBSS _iv_scene_source, 4;
+.PKBSS _iv_scene_pairs, 64;
 .PKBSS _iv_scene_enabled, 4;
 .PKBSS _iv_lock_staged, 4;
 .PKBSS _iv_lock_glide_ticket, 4;

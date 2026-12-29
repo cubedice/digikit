@@ -209,11 +209,99 @@ int32_t instrument_scene_value(uint32_t track, uint32_t param)
     const IpInst *in = owner(track);
     if (!initialized || !healthy || !in || in->phase != 3 || ip_tracks[IDX(in)] != track)
         return -1;
-    if (param == SCENE_DRFT)
+    if (!param || param >= IM_TARGET_COUNT || (unsigned)in->pad_family > CP_FAMILY_SYNC)
+        return -1;
+    static const struct {
+        uint8_t mask, min;
+        uint16_t max;
+    } bounds[IM_TARGET_COUNT] = {
+#define CANOPY_MOD_TARGET(id, saved, name, symbol, mask, word, hi, scalar, low, high, flags)       \
+    [id] = {mask, low, high},
+#include "../../../mod-destinations/src/canopy-mod-targets.inc"
+#undef CANOPY_MOD_TARGET
+    };
+    if (!(bounds[param].mask & (1u << in->pad_family)))
+        return -1;
+    int value;
+    switch (param) {
+    case IM_DRIFT:
         return in->pad_drift;
-    if (param == SCENE_FOLD && in->pad_family >= CP_FAMILY_WT)
+    case IM_FOLD:
         return in->pad_fold;
-    return -1;
+    case IM_COLOR:
+        return in->pad_color;
+    case IM_MIX:
+        return in->arp_mix;
+    case IM_BIA1:
+    case IM_BIA2:
+    case IM_BIA3:
+        return (cp_fold_bias(in->fold_bias, param - IM_BIA1) + 15) * 127 / 30;
+    case IM_WT_POS:
+        value = in->wt[1];
+        break;
+    case IM_WT_SCAN_DEPTH:
+        value = in->wt[2];
+        break;
+    case IM_WT_SCAN_RATE:
+        if (in->wt[6])
+            return -1;
+        value = in->wt[3];
+        break;
+    case IM_WT_ENV:
+        value = in->wt[7];
+        break;
+    case IM_WT_ATTACK:
+        return in->wt[8];
+    case IM_WT_RELEASE:
+        return in->wt[9];
+    case IM_WT_VELOCITY:
+        value = in->wt[10];
+        break;
+    case IM_WT_FM_DEPTH:
+        value = in->wtfm[0];
+        break;
+    case IM_WT_FM_ENV:
+        value = in->wtfm[2];
+        break;
+    case IM_FM_DEPTH:
+        return in->fm[0];
+    case IM_FM_BAL:
+        value = in->fm[2];
+        break;
+    case IM_FM_FEEDBACK:
+        value = in->fm[5];
+        break;
+    case IM_TIMBRE_ENV:
+        value = in->pad_family == CP_FAMILY_SYNC ? in->sync_env + 100 : in->fm[10];
+        break;
+    case IM_TIMBRE_ATTACK:
+    case IM_TIMBRE_DECAY:
+    case IM_TIMBRE_SUSTAIN:
+    case IM_TIMBRE_RELEASE:
+        value = in->fm[6 + param - IM_TIMBRE_ATTACK];
+        break;
+    case IM_FM_VELOCITY:
+        value = in->fm[11];
+        break;
+    case IM_SYNC_AMOUNT:
+        return in->sync_amount;
+    case IM_SYNC_WINDOW:
+        return in->sync_window;
+    case IM_SYNC_SOURCE_PW:
+        value = 50 + in->sync_waveform.source_pw;
+        break;
+    case IM_SYNC_CARRIER_PW:
+        value = 50 + in->sync_waveform.carrier_pw;
+        break;
+    case IM_SYNC_CARRIER_TUNE:
+        value = 768 + in->sync_waveform.carrier_tune;
+        break;
+    default:
+        return -1;
+    }
+    int min = bounds[param].min, span = bounds[param].max - min;
+    return span > 0 && value >= min && value <= min + span ? ((value - min) * 127 + span / 2) / span
+                                                           : -1;
 }
 
 uint32_t instrument_src_unavailable(uint32_t track, uint32_t machine_type)

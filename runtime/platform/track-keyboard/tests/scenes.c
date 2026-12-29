@@ -1,4 +1,5 @@
-#include "../src/scenes-model.h"
+#include "../src/scenes-catalog.h"
+#include "../../instrument-play/src/cf/scene.h"
 #include "../src/scenes-view.h"
 #include "../src/pattern-page.h"
 #include "../src/track-pattern-fw.h"
@@ -15,7 +16,7 @@ static uint32_t now, epoch = 1, pattern, changes, writes;
 static uint8_t screen, data[SC_BYTES], selected = 10;
 static unsigned size;
 static bool visible, selecting, full, armed, func, missing;
-static int applied[SC_TARGETS];
+static int applied[SC_LEGACY];
 static ScenePanel frame;
 
 uint32_t dkrt_project_epoch(void)
@@ -38,30 +39,50 @@ int32_t dkrt_project_put(uint32_t token, const char *key, const void *buf, uint3
     ++writes;
     return 0;
 }
+uintptr_t sc_test_kit;
+static unsigned lfo_checked;
+void sc_frame(uint16_t *frame);
+int sc_frame_active(void);
+void sc_lfo(uint16_t *rows, uint32_t tempo, uint32_t triggers);
+void sc_stock_lfo(uint16_t *rows, uint32_t tempo, uint32_t triggers)
+{
+    assert(tempo == 7 && triggers == 13);
+    assert(rows[17 + 8] == 0x7ffe && rows[17 + 71 + 19] == 0x0f00);
+    rows[17 + 36] += 12;
+    lfo_checked++;
+}
+
 int32_t instrument_scene_value(uint32_t track, uint32_t param)
 {
+    if (param != SCENE_FOLD && param != SCENE_DRFT)
+        return -1;
     if (track == 10 && !missing)
-        return param ? 32 : 24;
+        return param == SCENE_DRFT ? 32 : 24;
     if (track == 11)
-        return param ? 36 : 12;
+        return param == SCENE_DRFT ? 36 : 12;
     return -1;
 }
-void instrument_scene_apply(uint32_t track, int32_t fold, int32_t drift)
+void instrument_scene_apply(const ScCanopy *packet)
 {
-    assert(track == 10 || track == 11);
-    applied[2 * track] = fold;
-    applied[2 * track + 1] = drift;
+    memset(applied, 0, SC_FX * sizeof(int));
+    for (unsigned i = 0; i < packet->count; i++) {
+        unsigned word = (packet->words[1 + i / 2] >> (16 * (i % 2))) & 65535;
+        unsigned t = (packet->words[0] >> (4 * (word >> 14))) & 15;
+        unsigned id = word >> 8 & 63;
+        assert(t == 10 || t == 11);
+        assert(id == 7 || id == 2);
+        applied[2 * t + (id == 2)] = (int8_t)word;
+    }
     ++changes;
 }
 int32_t phrase_scene_value(uint32_t param)
 {
-    assert(param == 2 || param == 3);
-    return param == 2 ? 16 : 64;
+    return param == 2 ? 16 : param == 3 ? 64 : -1;
 }
-void phrase_scene_apply(int32_t halo, int32_t color)
+void phrase_scene_apply(const int8_t *v)
 {
-    applied[32] = halo;
-    applied[33] = color;
+    applied[32] = v[2];
+    applied[33] = v[3];
     ++changes;
 }
 uint32_t dkrt_blocks(void)
@@ -182,18 +203,25 @@ static void exercise(void)
     tap(DK_KEY_TRIG2);
     assert(frame.notice && !writes);
     edit(2);
-    tap(DK_KEY_DOWN);
-    tap(DK_KEY_DOWN);
-    assert(frame.rows[frame.cursor - frame.top].id == 22);
+    // Only the selected track and the global controls follow the locks.
+    assert(frame.count == 4 && frame.rows[0].id == 20);
+    selected = 11;
+    tick(151);
+    assert(frame.rows[0].id == 22);
+    selected = 10;
+    tick(151);
     missing = true;
     tick(160);
-    assert(frame.cursor == 0 && frame.rows[0].id == 22);
+    assert(frame.count == 2 && frame.rows[0].id == 32);
     missing = false;
+    selected = 11;
     tick(160);
-    assert(frame.cursor == 2 && frame.rows[frame.cursor - frame.top].id == 22);
+    selected = 10;
+    tick(160);
+    assert(frame.cursor == 0 && frame.rows[0].id == 20);
     tap(DK_KEY_SRC);
     tap(DK_KEY_SRC);
-    assert(frame.mode == SC_PAGE && frame.page == 1 && frame.knobs[1].base == 24);
+    assert(frame.mode == SC_PAGE && frame.page == SC_DETAIL && frame.knobs[1].base == 24);
     tk_scenes_turn(2, 56, false);
     tick(6);
     assert(applied[20] == 28);
@@ -231,12 +259,15 @@ static void exercise(void)
     assert(applied[20] == 28 && applied[23] == -12 && applied[32] == 40);
     assert(frame.rows[0].value == 52 && frame.rows[1].value == 24 && frame.rows[2].value == 56);
 
+    selected = 10;
+    tick(160);
     edit(1);
     turn(9, -16);
-    for (int i = 0; i < 3; ++i)
-        tap(DK_KEY_DOWN);
+    selected = 11;
+    tick(160);
+    tap(DK_KEY_DOWN);
     turn(9, 8);
-    for (int i = 0; i < 4; ++i)
+    while (frame.cursor != SC_NONE)
         tap(DK_KEY_UP);
     assert(frame.cursor == SC_NONE);
     tap(DK_KEY_RIGHT);
@@ -366,18 +397,98 @@ static void codec(void)
     assert(!memcmp(&read, &bank, sizeof bank));
     assert(!sc_decode(&read, data, -1));
     assert(!sc_decode(&read, data, len - 1));
-    data[14] = data[12];
+    data[16] = data[13]; // duplicate id
     assert(!sc_decode(&read, data, len));
-    data[14] = SC_TARGETS;
+    data[16] = SC_NONE;
     assert(!sc_decode(&read, data, len));
-    data[14] = 2;
-    data[4 + 40] = 1;
+    data[16] = 2;
+    data[4 + 56] = 1;
     assert(!sc_decode(&read, data, len));
+    const uint8_t v1[] = {'S', 'C', 'N', '1', 4, 'O', 'L', 'D', ' ', ' ', ' ', 2, 23, 12, 32, 245};
+    assert(sc_decode(&read, v1, sizeof v1));
+    assert(read.slots[3].locks[1].offset == -11);
+    len = sc_encode(&read, data);
+    assert(data[3] == '2' && sc_decode(&bank, data, len) && !memcmp(&bank, &read, sizeof bank));
+}
+
+static void stock(void)
+{
+    static uint16_t kit[0x5600 / 2], saved[0x5600 / 2];
+    sc_test_kit = (uintptr_t)kit;
+    uint8_t *sound = (uint8_t *)kit + 0x34;
+    uint16_t *v = kit + 0x48 / 2;
+    v[36] = 0x2371;
+    v[58] = 0x4000;
+    v[60] = 0x100;
+    v[25] = 0x4000;
+    kit[0x14 / 2] = 0x6000;
+    kit[0x4534 / 2 + 35] = 0x3500;
+    memcpy(saved, kit, sizeof saved);
+    assert(sc_read(sc_id(0, 36)) == 35 && sc_read(sc_id(0, SC_LEVEL)) == 96);
+    assert(sc_read(sc_id(0, SC_BUS + 35)) == 53);
+    assert(sc_read(sc_id(0, 51)) < 0 && sc_read(sc_id(0, 53)) == 0);
+    ScValues targets = {.n = 8,
+                        .locks = {{sc_id(0, 36), 20},
+                                  {sc_id(0, 58), -127},
+                                  {sc_id(0, SC_LEVEL), -10},
+                                  {sc_id(0, 25), 127},
+                                  {sc_id(0, SC_BUS + 35), -5},
+                                  {sc_id(0, 8), 127},
+                                  {sc_id(1, 19), -1},
+                                  {sc_id(15, 67), 22}}};
+    sc_send(&targets);
+    assert(sc_frame_active());
+    uint16_t frame[0x401] = {0}, lfo[17 + 71 * 16] = {0};
+    lfo[17 + 71 + 19] = 0x1000;
+    sc_lfo(lfo, 7, 13);
+    assert(lfo_checked == 1 && lfo[17 + 71 + 19] == 0x1000 && !lfo[25] && lfo[17 + 36] == 12);
+    frame[0xfc / 2] = 0x3023; // cutoff after a step lock, not the kit value
+    frame[0x128 / 2] = 0x4000;
+    frame[0x74 / 2] = 0x6000;
+    frame[0xda / 2] = 0x4000;
+    frame[0x6ee / 2] = 0x3500;
+    sc_frame(frame);
+    assert(frame[0xfc / 2] == 0x4423 && frame[0x128 / 2] == 0 && frame[0x74 / 2] == 0x5600);
+    assert(frame[0x6ee / 2] == 0x3000 && frame[0xda / 2] == 0x7c00 &&
+           frame[(0x136 + 15 * 0x60) / 2] == 0x1600);
+    assert(!memcmp(kit, saved, sizeof kit));
+    sc_send(&(ScValues){0});
+    assert(!sc_frame_active());
+    // Every direct page uses the same stable ID as a lock in the list.
+    Scenes s = {0};
+    sc_start(&s);
+    sc_key(&s, DK_KEY_YES);
+    sc_pad(&s, 1, true);
+    unsigned keys[] = {DK_KEY_SRC, DK_KEY_FLTR, DK_KEY_AMP, DK_KEY_FX,
+                       DK_KEY_MOD, SC_SEND_KEY, SC_MIX_KEY};
+    for (unsigned i = 0; i < sizeof keys / sizeof *keys; i++) {
+        sc_key(&s, keys[i]);
+        assert(s.panel.mode == SC_PAGE && sc_page_key(s.panel.page) == keys[i]);
+    }
+    sc_key(&s, DK_KEY_FLTR);
+    sc_turn(&s, 4, 23);
+    assert(s.target.n == 1 && s.target.locks[0].id == sc_id(0, 36));
+    sc_key(&s, DK_KEY_MOD);
+    sc_key(&s, DK_KEY_MOD);
+    sc_turn(&s, 7, 12);
+    assert(s.target.n == 2);
+    sc_key(&s, SC_MIX_KEY);
+    sc_turn(&s, 0, -20);
+    assert(s.target.n == 3);
+    SceneBank bank;
+    s.bank.slots[0] = s.draft;
+    size = sc_encode(&s.bank, data);
+    assert(sc_decode(&bank, data, size));
+    assert(bank.slots[0].n == 3 && bank.slots[0].locks[0].id == sc_id(0, 16));
+    sound[0xa2] = 5;
+    assert(sc_read(sc_id(0, 36)) == -1);
+    sc_test_kit = 0;
 }
 
 int main(void)
 {
     exercise();
     codec();
+    stock();
     return 0;
 }

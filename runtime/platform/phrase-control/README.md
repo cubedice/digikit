@@ -46,10 +46,10 @@ The defaults are ZONE ECHO, RATE in the middle, RPTS 48, COLR uncoloured (96), S
 1/1, and straight feedback. A stored RATIO above 12 is read as 12. HOLD is transient. These settings are global and
 independent of Elektron kits, sounds, and projects.
 
-SCENES can offset HALO and COLR for the bound effect. The provider adds
+SCENES can offset free RATE, RPTS, COLR, HALO, SKEW and MIX for the bound effect. The provider adds
 these signed offsets just before converting the outgoing control words,
 clamped to 0–127. The raw knobs, route and settings record stay unchanged.
-Bypass sets both offsets to zero. Unbinding the owner also clears them.
+Bypass sets all offsets to zero. Unbinding the owner also clears them.
 
 ## Transport
 

@@ -68,29 +68,36 @@ void ip_lock_frame_words(uint32_t words[ML_WORDS]);
 static void scene_frames(const MiTransport *locked, const uint32_t note[ML_WORDS])
 {
     uint32_t words[ML_WORDS];
-    instrument_scene_apply(10, 20, -8);
-    instrument_scene_apply(11, -50, 100);
-    instrument_scene_apply(16, 1, 1);
+    ScCanopy scene = {0};
+    sc_canopy_add(&scene, 10, 7, 20);
+    sc_canopy_add(&scene, 10, 2, -8);
+    sc_canopy_add(&scene, 11, 7, -50);
+    sc_canopy_add(&scene, 11, 2, 100);
+    sc_canopy_add(&scene, 16, 1, 1);
+    instrument_scene_apply(&scene);
     assert(!masked);
     ip_lock_frame_words(words);
-    assert(words[0] == 0x53434e31u && words[6] == 0x64cef814u);
+    assert(words[0] == 0x534300ba && words[1] == 0x02f80714 && words[2] == 0x426447ce);
     uint32_t check = words[0];
-    for (unsigned i = 1; i <= 8; ++i) {
-        if (i != 6)
+    for (unsigned i = 1; i < 17; i++) {
+        if (i > 2)
             assert(!words[i]);
         check = ((check << 5) | (check >> 27)) ^ words[i];
     }
-    assert(words[9] == check);
+    assert(words[17] == check);
     /* A paired lock, including a retry, always gets the entire region. */
     mi_transport = *locked;
     ip_lock_frame_words(words);
     for (unsigned i = 0; i < ML_WORDS; ++i)
         assert(words[i] == note[i]);
     mi_transport.pending = 0;
-    instrument_scene_apply(10, 0, 0);
+    scene = (ScCanopy){0};
+    sc_canopy_add(&scene, 11, 7, -50);
+    sc_canopy_add(&scene, 11, 2, 100);
+    instrument_scene_apply(&scene);
     ip_lock_frame_words(words);
-    assert(words[0] == 0x53434e31u && words[6] == 0x64ce0000u);
-    instrument_scene_apply(11, 0, 0);
+    assert(words[0] == 0x5343000b && words[1] == 0x026407ce);
+    instrument_scene_apply(&(ScCanopy){0});
     ip_lock_frame_words(words);
     for (unsigned i = 0; i < ML_WORDS; ++i)
         assert(!words[i]);
