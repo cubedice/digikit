@@ -305,24 +305,31 @@ static ModValues automatic;
 static void combine(void)
 {
     static LiveValues out;
+    static int16_t sum[TOTAL];
     out.n = manual.n;
-    for (unsigned i = 0; i < manual.n; ++i)
+    for (unsigned i = 0; i < manual.n; ++i) {
         out.locks[i] = manual.locks[i];
+        sum[i] = manual.locks[i].offset;
+    }
     for (unsigned i = 0; i < automatic.n; ++i) {
         ScLock lock = automatic.locks[i];
         unsigned j = 0;
         while (j < out.n && out.locks[j].id != lock.id)
             ++j;
-        if (j == out.n)
+        if (j == out.n) {
             out.locks[out.n++] = lock;
-        else {
-            int sum = out.locks[j].offset + lock.offset;
-            if (!sum)
-                out.locks[j] = out.locks[--out.n];
-            else
-                out.locks[j].offset = sum < -127 ? -127 : sum > 127 ? 127 : sum;
+            sum[j] = 0;
         }
+        sum[j] += lock.offset;
     }
+    /* Opposite lanes cancel before saturation, independently of lane order. */
+    unsigned n = 0;
+    for (unsigned i = 0; i < out.n; i++) {
+        int v = sum[i];
+        if (v)
+            out.locks[n++] = (ScLock){out.locks[i].id, v < -127 ? -127 : v > 127 ? 127 : v};
+    }
+    out.n = n;
     publish(&out);
 }
 

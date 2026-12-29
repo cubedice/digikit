@@ -39,7 +39,7 @@ void sc_candidates(Scenes *s);
 unsigned sc_high(unsigned key);
 int sc_read(unsigned id);
 void sc_send(const ScValues *v);
-enum { MOD_CAP = 16 };
+enum { MOD_CAP = 16 * 4 };
 typedef struct {
     unsigned n;
     ScLock locks[MOD_CAP];

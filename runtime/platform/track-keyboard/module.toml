@@ -62,7 +62,7 @@ sources = ["src/track-valid.c", "src/track-config.c", "src/track-pattern.c", "sr
   "src/track-timeline.c", "src/track-step-keys.c", "src/track-keyboard.c", "src/tonnetz.c", "src/track-pool.c", "src/track-pool-fw.c", "src/track-pool-hooks.s", "src/trig-title.s", "src/trig-view.c", "src/chord-edit.c", "src/progression-view.c", "src/progression-draw.c", "src/image.c", "src/seam.s", "src/seam-table.s", "src/track-mod.s", "src/track-mod-save.s",
   "src/pattern-page.c", "src/performance.c", "src/performance-view.c", "src/live-chord.c", "src/track-midi.c", "src/tonnetz-draw.c",
   "src/scenes-catalog.c", "src/scenes-control.c", "src/scenes-model.c", "src/scenes-view.c", "src/scenes-draw.c",
-  "src/mod-lanes.c", "src/mod-panel.c",
+  "src/mod-lanes.c", "src/mod-panel.c", "src/motion.c", "src/motion-store.c",
   "src/split-view.c", "src/split-play.c", "src/track-fill.s"]
 place = "cf.expansion"
 devices = ["dt2"]

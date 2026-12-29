@@ -1,5 +1,6 @@
 #include "../src/scenes-catalog.h"
 #include "../src/mod-lanes.h"
+#include "../src/motion.h"
 #include "../src/track-pool.h"
 #include "../../instrument-play/src/cf/scene.h"
 #include "../src/scenes-view.h"
@@ -27,6 +28,13 @@ int tk_pattern_fw_index(uint32_t address)
 }
 static uint8_t follow[160];
 static unsigned follow_n;
+static uint8_t motion_data[1024];
+static unsigned motion_n;
+uint32_t pp_record_frames(uint32_t bars)
+{
+    assert(!bars);
+    return 16 * 32 * 100;
+}
 
 uint32_t dkrt_project_epoch(void)
 {
@@ -34,6 +42,13 @@ uint32_t dkrt_project_epoch(void)
 }
 int32_t dkrt_project_get(uint32_t token, const char *key, void *buf, uint32_t cap)
 {
+    if (!strncmp(key, "motion", 6)) {
+        if (strcmp(key, "motion0045"))
+            return 0;
+        assert(token == epoch && cap >= motion_n);
+        memcpy(buf, motion_data, motion_n);
+        return motion_n;
+    }
     if (!strncmp(key, "follow", 6)) {
         assert(token == epoch && cap >= follow_n);
         if (strcmp(key, "follow004"))
@@ -47,6 +62,14 @@ int32_t dkrt_project_get(uint32_t token, const char *key, void *buf, uint32_t ca
 }
 int32_t dkrt_project_put(uint32_t token, const char *key, const void *buf, uint32_t n)
 {
+    if (!strncmp(key, "motion", 6)) {
+        assert(!strcmp(key, "motion0045") && n <= sizeof motion_data);
+        if (full || token != epoch)
+            return -1;
+        memcpy(motion_data, buf, n);
+        motion_n = n;
+        return 0;
+    }
     if (!strncmp(key, "follow", 6)) {
         if (full || token != epoch)
             return -1;
@@ -616,11 +639,138 @@ static void follower(void)
     sc_test_kit = 0;
 }
 
+static void motion_clock(unsigned seq, unsigned step, unsigned blocks)
+{
+    pp_position[3] = seq;
+    pp_position[5] = 3;
+    pp_position[6] = 5;
+    pp_position[7] = step;
+    pp_position[8] = 16;
+    pp_position[10] = 100;
+    pp_position[12] = 100 + blocks;
+    tick(48);
+}
+
+static int audible(void)
+{
+    uint16_t frame[0x401] = {0};
+    unsigned f = 0xfc / 2 + 48 * 10;
+    frame[f] = 64 * 256;
+    sc_frame(frame);
+    return (frame[f] >> 8) - 64;
+}
+
+static void motion(void)
+{
+    static uint16_t kit[0x5600 / 2];
+    sc_test_kit = (uintptr_t)kit;
+    /* All three lanes, Follow and a manual scene can hit the same
+     * destination. A saturating add per lane would give a different value. */
+    unsigned id = sc_id(10, 36);
+    sc_send(&(ScValues){.n = 1, .locks = {{id, 100}}});
+    sc_modulate(&(ModValues){.n = 4, .locks = {{id, 100}, {id, -100}, {id, -100}, {id, 17}}});
+    assert(audible() == 17);
+    sc_modulate(&(ModValues){.n = 4, .locks = {{id, -100}, {id, 17}, {id, 100}, {id, -100}}});
+    assert(audible() == 17);
+    sc_send(&(ScValues){0});
+    sc_modulate(&(ModValues){0});
+    assert(!sc_frame_active());
+    follow_n = 0;
+    ++epoch;
+    pattern = 4;
+    selected = 10;
+    visible = true;
+    mod_open(10);
+    tap(DK_KEY_PAGE);
+    assert(motion_panel()->lane == 1);
+    /* Three steps do not divide this 16-step pattern. The take starts
+     * one pattern after the transport and should wrap from that point. */
+    mod_turn(2, -13);
+    mod_turn(5, -1);
+    tap(DK_KEY_ENC8);
+    assert(motion_panel()->state == MOTION_ARMED);
+    mod_turn(9, -32);
+    motion_clock(15, 15, 0);
+    assert(!audible());
+    motion_clock(16, 0, 0);
+    assert(audible() == -32 && motion_panel()->state == MOTION_TAKE);
+    mod_turn(9, 48);
+    motion_clock(16, 0, 1);
+    assert(motion_point(0) == -32);
+    motion_clock(16, 0, 25);
+    assert(audible() == 16);
+    motion_clock(17, 1, 0);
+    motion_clock(18, 2, 0);
+    assert(audible() == 16 && motion_panel()->state == MOTION_TAKE);
+    motion_clock(19, 3, 0);
+    assert(audible() == -32 && motion_panel()->dirty && !motion_n);
+    assert(motion_panel()->value == motion_point(motion_panel()->edit));
+    mod_turn(5, 1);
+    motion_clock(19, 3, 12);
+    assert(audible() == -8 || audible() == -9 || audible() == -10);
+    full = true;
+    tap(DK_KEY_YES);
+    assert(motion_panel()->dirty && !motion_n);
+    full = false;
+    tap(DK_KEY_YES);
+    assert(!motion_panel()->dirty && motion_n == 22);
+    motion_clock(22, 6, 0);
+    assert(audible() == -32);
+    tap(DK_KEY_PAGE);
+    assert(motion_panel()->lane == 2);
+    mod_turn(8, 8);
+    tap(DK_KEY_YES);
+    tap(DK_KEY_NO);
+    pp_position[5] = 0;
+    tick(60);
+    assert(!sc_frame_active());
+    ++epoch;
+    ++pp_position[4];
+    motion_clock(23, 0, 0);
+    assert(audible() == -24);
+    visible = true;
+    mod_open(10);
+    tap(DK_KEY_PAGE);
+    tap(DK_KEY_ENC8);
+    assert(motion_panel()->state == MOTION_ARMED);
+    motion_clock(39, 0, 0);
+    mod_turn(9, -50);
+    tick(30);
+    assert(audible() == -42);
+    pp_position[5] = 0;
+    tick(40);
+    assert(!audible() && !motion_panel()->dirty);
+    motion_clock(40, 0, 0);
+    assert(audible() == -24);
+    tap(DK_KEY_ENC7);
+    tap(DK_KEY_NO);
+    assert(audible() == -24);
+    tap(DK_KEY_ENC7);
+    tap(DK_KEY_YES);
+    assert(audible() == 8);
+    tap(DK_KEY_PAGE);
+    tap(DK_KEY_PAGE);
+    assert(motion_panel()->lane == 3);
+    mod_turn(2, 112);
+    mod_turn(7, 127);
+    mod_turn(8, -70);
+    assert(motion_point(127) == -70);
+    tap(DK_KEY_YES);
+    tap(DK_KEY_NO);
+    ++epoch;
+    motion_data[5] = 0;
+    tick(42);
+    assert(!sc_frame_active());
+    pp_position[5] = 0;
+    sc_test_kit = 0;
+}
+
 int main(void)
 {
     exercise();
     codec();
     stock();
     follower();
+    motion();
     return 0;
 }
