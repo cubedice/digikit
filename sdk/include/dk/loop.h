@@ -18,7 +18,6 @@ uint32_t dkrt_aux_confirm(uint32_t mode);
 void dkrt_aux_turn(uint32_t send, int32_t delta);
 void dkrt_aux_push(uint32_t send);
 
-
 /* The native FX page code of the loop effect's page, or 0 while no loop effect is loaded. */
 uint32_t dkrt_loop_page(void);
 /* A raw value (LP_XFAD: the crossfader, 0 LIVE .. 127 LOOP; the others are the home's counters), 0 for no such index. */
