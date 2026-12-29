@@ -69,6 +69,8 @@ def run(fold, first, second):
     # every block inspects two tracks for the quiet mask: the module starts with zeroed data, and the cursors are idle
     payload = {symbols[name] // 4: 0 for name in symbols}
     payload.update({(0x241484 + 0x1D8 * voice) // 4: 0 for voice in range(32)})
+    for ring in (RING, RING + 0x1000):
+        payload[(ring + SUFFIX - 4) // 4] = 0
     for i, v in enumerate(first):
         payload[(RING + SUFFIX) // 4 + i] = v
     for i, v in enumerate(second):
@@ -159,6 +161,46 @@ def quiet_session(fold):
         session.poke((0x241484 + 0x1D8 * voice) // 4, 0)
         session.poke((0x241484 + 0x1D8 * voice) // 4 + 0x76, 0)
     return session, symbols
+
+
+def test_follow_post_fold_stereo_peak_round_robin_and_quiet_ack(fold):
+    session, symbols = quiet_session(fold)
+    reply = DATA + 0x1000
+    ring = (RING + SUFFIX) // 4
+    for i, v in enumerate(words({1: 0})):
+        session.poke(ring + i, v)
+
+    def send(mask, corrupt=0):
+        tag = (mask ^ (mask >> 8) ^ 0xA5) & 255
+        session.poke(ring - 1, 0xC7000000 | (tag << 16) | (mask ^ corrupt))
+        session.call("_tk_pool_receive", {"I3": RING}, max_steps=800)
+
+    def read():
+        call = session.call("_tk_pool_quiet_reply", {"I4": reply}, max_steps=500)
+        assert call["halt"]["reason"] == "breakpoint"
+        return tuple(session.peek((reply + 0x60) // 4 + i) for i in range(2))
+
+    send(0x8001)
+    send(0, 1)
+    session.poke(BUS // 4 + 63, sample(-0.25))
+    session.poke(BUS // 4 + 64 + 63, sample(-0.5))
+    session.poke(BUS // 4 + 64 * 15, sample(0.125))
+    session.call("_tk_pool_fold", {}, max_steps=5000)
+    assert session.peek(BUS // 4 + 63) == sample(-0.75)
+    for seq, track, level in [(1, 0, 0.75), (2, 15, 0.125), (3, 0, 0.0)]:
+        word, check = read()
+        assert word == (sample(level) & 0xFFFF0000) | 0x4F20 | track
+        assert check == ((0xB16D ^ (word >> 16) ^ (track ^ 0x471) ^ seq) << 16) | seq
+    session.poke(symbols["_tk_pool_quiet_serial"] // 4, 42)
+    session.poke(symbols["_tk_pool_quiet_phase"] // 4, 4)
+    assert read()[0] & 0xFF00 == 0x4B00
+    send(0)
+    session.poke(symbols["_tk_pool_quiet_phase"] // 4, 1)
+    assert read()[0] & 0xFF00 == 0x4B00
+    send(1)
+    session.poke(symbols["_tk_follow_lease"] // 4, 1)
+    session.call("_tk_pool_fold", {}, max_steps=5000)
+    assert session.peek(symbols["_tk_follow_mask"] // 4) == 0
 
 
 def test_three_sounding_helpers_fit_the_fold_budget(fold):

@@ -311,6 +311,11 @@ uint32_t tk_pattern_fw_revision(void)
     return revision;
 }
 
+int tk_pattern_fw_index(uint32_t address)
+{
+    return slot(address);
+}
+
 uint32_t tk_pattern_fw_selected_index(void)
 {
     uintptr_t project = tk_fw_project();

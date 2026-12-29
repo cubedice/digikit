@@ -1,4 +1,6 @@
 #include "../src/scenes-catalog.h"
+#include "../src/mod-lanes.h"
+#include "../src/track-pool.h"
 #include "../../instrument-play/src/cf/scene.h"
 #include "../src/scenes-view.h"
 #include "../src/pattern-page.h"
@@ -18,6 +20,13 @@ static unsigned size;
 static bool visible, selecting, full, armed, func, missing;
 static int applied[SC_LEGACY];
 static ScenePanel frame;
+volatile uint32_t pp_position[16];
+int tk_pattern_fw_index(uint32_t address)
+{
+    return (int)address - 1;
+}
+static uint8_t follow[160];
+static unsigned follow_n;
 
 uint32_t dkrt_project_epoch(void)
 {
@@ -25,12 +34,27 @@ uint32_t dkrt_project_epoch(void)
 }
 int32_t dkrt_project_get(uint32_t token, const char *key, void *buf, uint32_t cap)
 {
+    if (!strncmp(key, "follow", 6)) {
+        assert(token == epoch && cap >= follow_n);
+        if (strcmp(key, "follow004"))
+            return 0;
+        memcpy(buf, follow, follow_n);
+        return follow_n;
+    }
     assert(token == epoch && !strcmp(key, "scenes") && cap >= size);
     memcpy(buf, data, size);
     return size;
 }
 int32_t dkrt_project_put(uint32_t token, const char *key, const void *buf, uint32_t n)
 {
+    if (!strncmp(key, "follow", 6)) {
+        if (full || token != epoch)
+            return -1;
+        assert(!strcmp(key, "follow004") && n <= sizeof follow);
+        memcpy(follow, buf, n);
+        follow_n = n;
+        return 0;
+    }
     assert(!strcmp(key, "scenes") && n <= SC_BYTES);
     if (full || token != epoch)
         return -1;
@@ -485,10 +509,118 @@ static void stock(void)
     sc_test_kit = 0;
 }
 
+static void sample(unsigned track, unsigned peak, unsigned seq, unsigned corrupt)
+{
+    uint16_t reply[52] = {0}, *p = reply + 48;
+    p[0] = 0x4f20 | track;
+    p[1] = peak;
+    p[2] = seq;
+    p[3] = 0xb16d ^ peak ^ (track ^ 0x471) ^ seq ^ corrupt;
+    tk_pool_link_reply(reply);
+}
+
+static void follower(void)
+{
+    static uint16_t kit[0x5600 / 2];
+    sc_test_kit = (uintptr_t)kit;
+    pattern = 4;
+    selected = 10;
+    visible = true;
+    mod_open(selected);
+    assert(mod_panel()->open && !mod_panel()->draft.enabled);
+    mod_turn(1, 1);
+    mod_turn(2, 15);
+    mod_turn(6, -100);
+    mod_turn(7, -3);
+    mod_turn(8, -127);
+    uint16_t tx[4 * TK_POOL_LINK_WORDS] = {0};
+    tk_pool_link_write((uintptr_t)tx, 0);
+    assert(tx[1] == 0x8000 && tx[3] == 0xc725);
+    assert(mod_panel()->draft.key == 36 && mod_panel()->draft.depth == -63);
+    sample(15, 0x3f00, 1, 1);
+    tick(5);
+    assert(!sc_frame_active());
+    sample(15, 0x3f00, 2, 0);
+    sample(15, 0, 3, 0); // A short transient between UI passes survives.
+    tick(6);
+    unsigned f = 0xfc / 2 + 48 * 10;
+    uint16_t out[0x401] = {0};
+    out[f] = 0x6000;
+    sc_frame(out);
+    assert(out[f] == 0x4000);
+    ScValues hand = {.n = 1, .locks = {{sc_id(10, 36), 12}}};
+    sc_send(&hand);
+    out[f] = 0x6000;
+    sc_frame(out);
+    assert(out[f] == 0x4c00);
+    sc_send(&(ScValues){0});
+    out[f] = 0x6000;
+    sc_frame(out);
+    assert(out[f] == 0x4000);
+    tick(8);
+    assert(!sc_frame_active());
+    full = true;
+    tap(DK_KEY_YES);
+    assert(!follow_n && mod_panel()->dirty);
+    full = false;
+    tap(DK_KEY_YES);
+    tap(DK_KEY_NO);
+    assert(!mod_panel()->open && follow_n);
+    sample(15, 0x3f80, 4, 0);
+    tick(10);
+    out[f] = 0x6000;
+    sc_frame(out);
+    assert(out[f] == 0x2100);
+    for (unsigned i = 0; i < 50; i++)
+        sample(15, 0x3f80, 4, 0);
+    tick(50);
+    assert(!sc_frame_active());
+    pp_position[5] = 3;
+    pp_position[6] = 5;
+    pattern = 7;
+    tick(48); // queued, old pattern still audible
+    sample(15, 0x3f80, 5, 0);
+    tick(12);
+    assert(sc_frame_active());
+    pp_position[6] = 8;
+    tick(10);
+    assert(!sc_frame_active());
+    pp_position[5] = 0;
+    pattern = 4;
+    ++epoch;
+    tick(55);
+    visible = true;
+    mod_open(selected);
+    assert(mod_panel()->draft.source == 15 && mod_panel()->draft.depth == -63);
+    mod_turn(3, 2);
+    mod_turn(4, -2);
+    assert(mod_panel()->draft.key == 58);
+    mod_turn(5, 36);
+    mod_turn(6, 36);
+    sample(15, 0x3f80, 6, 0);
+    tick(100);
+    out[f + 22] = 0x6000;
+    sc_frame(out);
+    assert(out[f + 22] > 0x2100 && out[f + 22] < 0x6000);
+    sample(15, 0, 7, 0);
+    tick(100);
+    uint16_t before = out[f + 22];
+    out[f + 22] = 0x6000;
+    sc_frame(out);
+    assert(out[f + 22] > before && out[f + 22] < 0x6000);
+    tap(DK_KEY_NO);
+    ++epoch;
+    follow[0] = 'X';
+    tick(40);
+    assert(!sc_frame_active());
+    sc_test_kit = 0;
+}
+
 int main(void)
 {
     exercise();
     codec();
     stock();
+    follower();
     return 0;
 }

@@ -1,6 +1,7 @@
 /* A borrowed bitmap and text sink. Exercise the same frame transitions the
  * encoder and pads produce, without a firmware image. */
 #include "../src/scenes.h"
+#include "../src/mod-lanes.h"
 #include "dk_fw_draw.h"
 #include "dk_fw_text.h"
 
@@ -86,10 +87,23 @@ static void sweep(ScenePanel *p)
     }
 }
 
+static ModPanel mod;
+const ModPanel *mod_panel(void)
+{
+    return &mod;
+}
+bool sc_limited(void)
+{
+    return false;
+}
+unsigned mod_ms(unsigned knob)
+{
+    return knob * knob / 8;
+}
 int sc_read(unsigned id)
 {
     (void)id;
-    return -1;
+    return 0;
 }
 
 int main(void)
@@ -165,5 +179,10 @@ int main(void)
     p.focus = 4;
     paint(&p);
     assert(shown("96") && shown("HALO +80"));
+    mod = (ModPanel){.track = 15, .meter = 100, .draft = {1, 0, 36, 127, 127, 32, -127}};
+    count = 0;
+    mod_draw(&bitmap, &font);
+    assert(shown("FOLLOW") && shown("T16") && shown("T01") && shown("FREQ") && shown("-127") &&
+           pixels[27][123]);
     return 0;
 }

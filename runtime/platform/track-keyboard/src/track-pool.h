@@ -86,6 +86,9 @@ const uint16_t *tk_pool_link_project(const uint16_t *src);
 void tk_pool_link_reply(const volatile uint16_t *reply);
 uint16_t tk_pool_link_quiet(uint32_t *observed, uint32_t *now);
 bool tk_pool_link_ready(void);
+/* UI task: subscribe to post-fold peaks, consume a block maximum in Q14. */
+void tk_pool_listen(uint16_t mask);
+unsigned tk_pool_peak(unsigned track);
 
 /* DTII 1.17 UI task. Saved groups admit at rest, AUTO follows note demand. */
 struct TkNativeKit;

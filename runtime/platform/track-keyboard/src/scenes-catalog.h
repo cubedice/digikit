@@ -26,6 +26,9 @@ typedef struct {
     char label[5];
 } ScDef;
 const ScDef *sc_def(unsigned id);
+/* Pick one compatible destination in panel order. */
+unsigned sc_select(unsigned track, unsigned key, bool by_page, int delta);
+unsigned sc_at(unsigned track, unsigned page, unsigned knob);
 unsigned sc_id(unsigned track, unsigned key);
 unsigned sc_owner(unsigned id);
 const char *sc_title(unsigned page);
@@ -36,4 +39,11 @@ void sc_candidates(Scenes *s);
 unsigned sc_high(unsigned key);
 int sc_read(unsigned id);
 void sc_send(const ScValues *v);
+enum { MOD_CAP = 16 };
+typedef struct {
+    unsigned n;
+    ScLock locks[MOD_CAP];
+} ModValues;
+void sc_modulate(const ModValues *v);
+bool sc_limited(void);
 #endif

@@ -4,6 +4,7 @@
 #include "progression-view.h"
 #include "split-view.h"
 #include "scenes-view.h"
+#include "mod-lanes.h"
 #include "track-pattern-fw.h"
 #include "track-capture.h"
 #include "trig-view.h"
@@ -22,7 +23,7 @@ extern const uint32_t tk_trig_label_font;
 
 enum { TRACK = 16, PATTERN = 23 };
 bool tk_pattern_page_pending;
-enum Editor { CHORDS, SPLIT, SCENES };
+enum Editor { CHORDS, SPLIT, SCENES, LANES };
 static enum Editor request, showing;
 static bool request_builder;
 static uint8_t request_track = TK_TRACKS, request_page;
@@ -128,7 +129,7 @@ static bool shortcut(bool scenes)
 {
     bool split = dk_fw_input_key_down(TRACK);
     bool pattern = dk_fw_input_key_down(PATTERN);
-    if (split == pattern || (scenes && split))
+    if (split == pattern)
         return false;
     uint8_t *selector = NULL;
     if (parameter_track(&selector, split) >= TK_TRACKS || !selector)
@@ -137,7 +138,7 @@ static bool shortcut(bool scenes)
      * to KeyboardView. TrackSelectionView closes itself on TRK release. */
     if (!split)
         close_view(selector);
-    request = scenes ? SCENES : split ? SPLIT : CHORDS;
+    request = scenes ? (split ? LANES : SCENES) : split ? SPLIT : CHORDS;
     request_builder = false;
     request_track = TK_TRACKS;
     tk_pattern_page_pending = true;
@@ -178,7 +179,9 @@ void tk_pattern_page_close(void)
 
 static void dismiss(void)
 {
-    if (showing == SCENES)
+    if (showing == LANES)
+        mod_close();
+    else if (showing == SCENES)
         tk_scenes_close();
     else if (showing == SPLIT)
         tk_split_view_close();
@@ -209,6 +212,10 @@ static void draw(uint8_t *view, uint8_t *bitmap)
     if (pattern >= 128)
         return;
     uint8_t *font = (uint8_t *)(uintptr_t)tk_trig_label_font;
+    if (showing == LANES) {
+        mod_draw(bitmap, font);
+        return;
+    }
     if (showing == SCENES) {
         tk_scenes_paint(bitmap, font);
         return;
@@ -245,7 +252,7 @@ static void draw(uint8_t *view, uint8_t *bitmap)
 static uint32_t key(uint8_t *view, uint8_t *event)
 {
     /* SCENES claims its edges in the key walker, ahead of the sequencer. */
-    if (showing == SCENES)
+    if (showing == SCENES || showing == LANES)
         return 0;
     uint32_t code = read_u32(event + EVENT_NUMBER);
     /* A normal page key returns to stock navigation. TRK, PTN and their
@@ -265,6 +272,10 @@ static uint32_t key(uint8_t *view, uint8_t *event)
 /* The encoder walker passes the secondary interface, four bytes into View. */
 static uint32_t turn(uint8_t *receiver, uint8_t *event)
 {
+    if (showing == LANES) {
+        mod_turn(read_u32(event + EVENT_NUMBER), (int32_t)read_u32(event + EVENT_VALUE));
+        return 1;
+    }
     if (showing == SCENES) {
         tk_scenes_turn(read_u32(event + EVENT_NUMBER), (int32_t)read_u32(event + EVENT_VALUE),
                        event[EVENT_PUSHED] != 0);
@@ -282,13 +293,14 @@ void tk_pattern_page_open(void)
 {
     /* Keep the stock selector on top until it sees TRK up. Never push a new
      * editor over one which has closed but is still on the stack. */
-    if (!tk_pattern_page_pending || (request == SPLIT && dk_fw_input_key_down(TRACK)) ||
+    bool track_shortcut = request == SPLIT || request == LANES;
+    if (!tk_pattern_page_pending || (track_shortcut && dk_fw_input_key_down(TRACK)) ||
         (panel && panel[0x30]))
         return;
     /* The decoder can publish TRK up before TrackSelectionView receives
      * the release. Consuming the request in that gap loses the shortcut:
      * the selector still hides the parameter page. */
-    if (request == SPLIT) {
+    if (track_shortcut) {
         uint8_t *selector = NULL;
         parameter_track(&selector, true);
         if (selector)
@@ -316,9 +328,10 @@ void tk_pattern_page_open(void)
     uint8_t *block = ui_new_block(sizeof(View), &fw_confirm_cb_vt);
     if (block) {
         uint8_t *v = block + 0x10;
-        dk_fw_view_view_ctor(v, request == SCENES  ? "PatternScenes"
-                                : request == SPLIT ? "KeyboardSplit"
-                                                   : "PatternChords");
+        dk_fw_view_view_ctor(v, request == LANES    ? "TrackMod"
+                                : request == SCENES ? "PatternScenes"
+                                : request == SPLIT  ? "KeyboardSplit"
+                                                    : "PatternChords");
         static uint32_t primary[VT_WORDS], encoder[5];
         if (!primary[2]) {
             for (int i = 0; i < VT_WORDS; ++i)
@@ -337,7 +350,9 @@ void tk_pattern_page_open(void)
         if (ui_push_shared(block)) {
             panel = v;
             showing = request;
-            if (showing == SCENES)
+            if (showing == LANES)
+                mod_open(track);
+            else if (showing == SCENES)
                 tk_scenes_open(track);
             else if (showing == SPLIT)
                 tk_split_view_open(v);
@@ -346,7 +361,8 @@ void tk_pattern_page_open(void)
             return;
         }
     }
-    tk_split_notice(request == SCENES  ? "SCENES UNAVAILABLE"
-                    : request == SPLIT ? "SPLIT UNAVAILABLE"
-                                       : "CHORDS UNAVAILABLE");
+    tk_split_notice(request == LANES    ? "MOD UNAVAILABLE"
+                    : request == SCENES ? "SCENES UNAVAILABLE"
+                    : request == SPLIT  ? "SPLIT UNAVAILABLE"
+                                        : "CHORDS UNAVAILABLE");
 }

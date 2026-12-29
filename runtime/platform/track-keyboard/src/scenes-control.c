@@ -34,9 +34,15 @@ typedef struct {
     int16_t amount;
     uint8_t track, type, filter;
 } Adjustment;
+enum { TOTAL = SC_UNION + MOD_CAP };
+typedef struct {
+    unsigned n;
+    ScLock locks[TOTAL];
+} LiveValues;
+static bool limited;
 typedef struct {
     uint8_t n, lfos;
-    Adjustment words[SC_UNION];
+    Adjustment words[TOTAL];
 } Native;
 static Native live[2];
 static volatile unsigned published;
@@ -183,19 +189,19 @@ void sc_frame(uint16_t *frame)
 /* LFO parameters never cross the DSP link. The stock tick receives the
  * smoothed mirror, writes destinations into it and returns. Undo only our
  * contribution, preserving any additional modulation of these same rows. */
-static int16_t actual[SC_UNION];
+static int16_t actual[TOTAL];
 void sc_lfo(uint16_t *rows, uint32_t tempo, uint32_t triggers)
 {
     const Native *n = &live[published];
     for (unsigned i = 0; i < n->lfos; i++) {
-        const Adjustment *a = n->words + SC_UNION - 1 - i;
+        const Adjustment *a = n->words + TOTAL - 1 - i;
         unsigned old = rows[a->word], value = clamp(old, a->amount, 0, a->high);
         actual[i] = (int)value - (int)old;
         rows[a->word] = value;
     }
     sc_stock_lfo(rows, tempo, triggers);
     for (unsigned i = 0; i < n->lfos; i++) {
-        const Adjustment *a = n->words + SC_UNION - 1 - i;
+        const Adjustment *a = n->words + TOTAL - 1 - i;
         rows[a->word] = clamp(rows[a->word], -actual[i], 0, a->high);
     }
 }
@@ -211,7 +217,7 @@ static void native_add(Native *n, unsigned t, unsigned k, int delta)
     int change = delta * 256;
     if (hi == 0x7ffe)
         change = (delta * 32766 + (delta < 0 ? -63 : 63)) / 127;
-    unsigned pos = i < 25 ? SC_UNION - 1 - n->lfos++ : n->n++;
+    unsigned pos = i < 25 ? TOTAL - 1 - n->lfos++ : n->n++;
     n->words[pos] = (Adjustment){word(t, k),
                                  lo,
                                  hi,
@@ -223,8 +229,9 @@ static void native_add(Native *n, unsigned t, unsigned k, int delta)
 
 /* Construct a complete scene, including zeros for owners leaving the
  * pair. Each machine receives one update even if several knobs changed. */
-void sc_send(const ScValues *v)
+static void publish(const LiveValues *v)
 {
+    limited = false;
     static uint16_t last_rat, last_tape;
     static bool last_phrase, last_loop, last_can;
     uint16_t rat = 0, tape = 0;
@@ -248,8 +255,11 @@ void sc_send(const ScValues *v)
             rat |= 1u << t;
         else if ((k >= SC_CAN && k < SC_RAT) ||
                  (k == 25 && instrument_scene_value && instrument_scene_value(t, 2) >= 0)) {
-            if (instrument_scene_value && instrument_scene_value(t, 2) >= 0)
+            if (instrument_scene_value && instrument_scene_value(t, 2) >= 0) {
+                unsigned count = packet.count;
                 sc_canopy_add(&packet, t, k == 25 ? SC_CAN_TUNE : k - SC_CAN, delta);
+                limited |= packet.count == count;
+            }
         } else
             native_add(n, t, k, delta);
     }
@@ -286,4 +296,49 @@ void sc_send(const ScValues *v)
     last_phrase = phrase;
     last_loop = loop != 0;
     last_can = packet.count != 0;
+}
+
+/* Two independent publishers. Sum coincident destinations before clamping.
+ * Scene bypass releases only its own layer. */
+static ScValues manual;
+static ModValues automatic;
+static void combine(void)
+{
+    static LiveValues out;
+    out.n = manual.n;
+    for (unsigned i = 0; i < manual.n; ++i)
+        out.locks[i] = manual.locks[i];
+    for (unsigned i = 0; i < automatic.n; ++i) {
+        ScLock lock = automatic.locks[i];
+        unsigned j = 0;
+        while (j < out.n && out.locks[j].id != lock.id)
+            ++j;
+        if (j == out.n)
+            out.locks[out.n++] = lock;
+        else {
+            int sum = out.locks[j].offset + lock.offset;
+            if (!sum)
+                out.locks[j] = out.locks[--out.n];
+            else
+                out.locks[j].offset = sum < -127 ? -127 : sum > 127 ? 127 : sum;
+        }
+    }
+    publish(&out);
+}
+
+void sc_send(const ScValues *v)
+{
+    manual = *v;
+    combine();
+}
+
+void sc_modulate(const ModValues *v)
+{
+    automatic = *v;
+    combine();
+}
+
+bool sc_limited(void)
+{
+    return limited;
 }
