@@ -215,7 +215,12 @@ export class LoopRig {
   static async open(o: LoopRigOptions = {}): Promise<LoopRig> {
     const frames = o.frames ?? 16384;
     const fx = await FxRig.open([{ pc: '_bl_process', state: '', desc: '_bl_desc', params: [0, 0, 0, 0] }], {
-      sources: ['../src/dsp/overloop.s', '../src/dsp/send.s', '../../../../../runtime/platform/relay-input/src/dsp/aux.s', 'provider.s'].map((file) => path.join(HERE, file)),
+      sources: [
+        '../src/dsp/overloop.s',
+        '../src/dsp/send.s',
+        '../../../../../runtime/platform/relay-input/src/dsp/aux-send.s',
+        'provider.s',
+      ].map((file) => path.join(HERE, file)),
       stepLimit: 400_000,
       recordStores: o.stores ?? false,
     });

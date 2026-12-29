@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { RawRig } from '@digi/sharc-rig-kit';
 
 const tap = readFileSync(path.resolve(import.meta.dirname, '../src/dsp/input.s'), 'utf8').replaceAll('\r\n', '\n');
-const aux = readFileSync(path.resolve(import.meta.dirname, '../src/dsp/aux.s'), 'utf8');
+const aux = readFileSync(path.resolve(import.meta.dirname, '../src/dsp/aux-send.s'), 'utf8');
 const includes = [path.resolve('sdk/dsp/contract')];
 const objects = [{ text: tap, includes, base: 0xb90000 }, { text: aux, includes, base: 0xb92000 }];
 const data = 0x20110000;

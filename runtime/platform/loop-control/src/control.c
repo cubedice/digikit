@@ -31,7 +31,7 @@ static volatile u32 taken_count;
 /* The native FX page of the loop effect, as the fx service last said, and the UI passes since it said so. */
 static u32 page, asked = 2 * STALE;
 #include "wave.inc"
-#include "aux.inc"
+#include "aux-control.inc"
 /* Diagnostics for the device test: status updates taken, and loops the home has seen. For a read on the device (the block
  * interrupt writes them): replies with the carrier's magic, and those refused by the check or the state (a copy that holds
  * rows of two blocks, finding 399). */
