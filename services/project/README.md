@@ -36,3 +36,13 @@ Differences from the shortcuts template:
 - Re-entry and the I/O task are two cases: re-entry (a call that arrives while the owner is in a call) is refused by the busy state; the I/O task never needs the owner, because the
   state it works on is not in it. Every host write test drives the job cell with a real posted job (`tests/job.rs` pins the phases).
 - `service-check` still reports `src/records.rs` missing: the service has no record kind, and the check requires the file.
+
+## Project-only values for resident editors
+
+The resident `dkrt_project_epoch`, `dkrt_project_get` and `dkrt_project_put` calls run on the UI task. They use the existing overlay with the owner `core/platform`
+and never read or write the global settings record. A value such as the SCENES bank uses a regular data entry in the live project image. A successful stock save
+persists the data. Missing keys are empty. The normal 1024-byte value limit and the shared project capacity apply.
+
+An overlay read with empty owner, empty key and a four-byte buffer asks for the current image epoch in big-endian order. These inputs are invalid for module keys,
+so an older service cannot accidentally advertise support. An absent service, unknown epoch, ignored image or transition to a different project disables access.
+The resident caller passes the epoch back for each read and write. A stale editor gets `E_CHANGED` without touching the new project's data.

@@ -7,6 +7,7 @@
 #include "../../../runtime/platform/midi-events/src/cf/lock-wire.h"
 #include "../../../runtime/platform/instrument-play/src/cf/preset.h"
 #include "../../../runtime/platform/instrument-play/src/cf/shared-notes.h"
+#include "../../../runtime/platform/instrument-play/src/cf/scene.h"
 #include <stddef.h>
 
 static IsnQueue shared;
@@ -62,6 +63,38 @@ extern volatile uint32_t ip_lock_enabled, ip_lock_capture_error;
 void ip_lock_capture(uint32_t track, IlpEvent *event);
 int ip_lock_take(uint32_t track, IlpSnapshot *out);
 void instrument_lock_discard(void);
+void ip_lock_frame_words(uint32_t words[ML_WORDS]);
+
+static void scene_frames(const MiTransport *locked, const uint32_t note[ML_WORDS])
+{
+    uint32_t words[ML_WORDS];
+    instrument_scene_apply(10, 20, -8);
+    instrument_scene_apply(11, -50, 100);
+    instrument_scene_apply(16, 1, 1);
+    assert(!masked);
+    ip_lock_frame_words(words);
+    assert(words[0] == 0x53434e31u && words[6] == 0x64cef814u);
+    uint32_t check = words[0];
+    for (unsigned i = 1; i <= 8; ++i) {
+        if (i != 6)
+            assert(!words[i]);
+        check = ((check << 5) | (check >> 27)) ^ words[i];
+    }
+    assert(words[9] == check);
+    /* A paired lock, including a retry, always gets the entire region. */
+    mi_transport = *locked;
+    ip_lock_frame_words(words);
+    for (unsigned i = 0; i < ML_WORDS; ++i)
+        assert(words[i] == note[i]);
+    mi_transport.pending = 0;
+    instrument_scene_apply(10, 0, 0);
+    ip_lock_frame_words(words);
+    assert(words[0] == 0x53434e31u && words[6] == 0x64ce0000u);
+    instrument_scene_apply(11, 0, 0);
+    ip_lock_frame_words(words);
+    for (unsigned i = 0; i < ML_WORDS; ++i)
+        assert(!words[i]);
+}
 static int code_index(uint32_t code)
 {
     const uint8_t codes[ILP_LANES] = {0xcb, 0xcc, 0xce, 0xcf, 0xd0};
@@ -373,6 +406,7 @@ int main(void)
     uint32_t side[ML_WORDS], n = 99, source_valid = 99, sound_controls = 99;
     uint16_t decoded[MI_LOCKS] = {0}, source_out[MI_SOURCE_VALUES] = {0}, sound_tune = 99;
     assert(ml_encode(&transport, packet, side));
+    scene_frames(&transport, side);
     assert(ml_decode(side, packet, decoded, &n, source_out, &source_valid, &sound_controls,
                      &sound_tune) &&
            n == 2 && !source_valid && !sound_controls && !sound_tune && decoded[0] == pair[0] &&

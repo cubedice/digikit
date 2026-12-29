@@ -1,6 +1,7 @@
 /* ISR-safe handoff from the DT2 due-event consumer to the frame sender. */
 #include "src-lock-event.h"
 #include "instances.h"
+#include "scene.h"
 #include "../../../midi-events/src/cf/bridge.h"
 #include "../../../midi-events/src/cf/lock-wire.h"
 extern uint32_t dkrt_irq_mask(void);
@@ -107,17 +108,57 @@ void instrument_lock_discard(void)
         pending[i].serial = 0;
 }
 
-/* Frame tail immediately preceding the ordinary instrument packet. It is
- * always cleared when no snapshot is paired with the retained packet. */
+/* When the note sideband is idle, send a snapshot of the scene offsets.
+ * The ISR always gets a complete pair for a track. There is no config
+ * revision, ACK, Sound mutation or event in the performance path. */
+static volatile uint16_t scene_pair[MI_TRACKS];
+static volatile uint32_t scene_tracks;
+
+static uint32_t scene_byte(int32_t value)
+{
+    return (uint8_t)(value < -127 ? -127 : value > 127 ? 127 : value);
+}
+
+void instrument_scene_apply(uint32_t track, int32_t fold, int32_t drift)
+{
+    if (track >= MI_TRACKS)
+        return;
+    uint16_t pair = (uint16_t)(scene_byte(fold) | (scene_byte(drift) << 8));
+    uint32_t sr = dkrt_irq_mask();
+    scene_pair[track] = pair;
+    if (pair)
+        scene_tracks |= 1u << track;
+    else
+        scene_tracks &= ~(1u << track);
+    dkrt_irq_restore(sr);
+}
+
+/* Frames carrying a note's locks always win. The DSP retains the previous
+ * scene while CLK1 occupies this region. Zero is an explicit return to LIVE.
+ * SCN1: eight pairs of tracks, lower track in low16, signed DRFT:FOLD. */
+void ip_lock_frame_words(uint32_t words[ML_WORDS])
+{
+    for (uint32_t i = 0; i < ML_WORDS; ++i)
+        words[i] = 0;
+    if (ip_lock_enabled && ml_encode(&mi_transport, mi_transport.words, words))
+        return;
+    if (!scene_tracks)
+        return;
+    uint32_t check = words[0] = 0x53434e31u;
+    for (uint32_t i = 0; i < MI_TRACKS; i += 2) {
+        uint32_t word = scene_pair[i] | ((uint32_t)scene_pair[i + 1] << 16);
+        words[i / 2 + 1] = word;
+        check = ((check << 5) | (check >> 27)) ^ word;
+    }
+    words[9] = check;
+}
+
 void instrument_write_lock_frame(uint32_t tx, uint32_t entry)
 {
     if (!tx || (tx & 3u) || entry != 0x9b4u / 2u)
         return;
     uint32_t words[ML_WORDS];
-    for (uint32_t i = 0; i < ML_WORDS; ++i)
-        words[i] = 0;
-    if (ip_lock_enabled)
-        (void)ml_encode(&mi_transport, mi_transport.words, words);
+    ip_lock_frame_words(words);
     volatile uint16_t *queue = (volatile uint16_t *)(uintptr_t)tx;
     for (uint32_t i = 0; i < ML_WORDS; ++i) {
         queue[2u * (entry + 2u * i) + 1u] = (uint16_t)words[i];

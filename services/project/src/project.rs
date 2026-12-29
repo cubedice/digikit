@@ -75,6 +75,15 @@ impl<H: Host> Project<H> {
 
     /// `dk_settings_get` on the project scope.
     pub fn scope_get(&self, id: &[u8], key: &[u8], out: &mut [u8]) -> i32 {
+        // Empty owner and key are illegal for module settings. A resident editor
+        // uses this read to detect support and to pin its work to one image.
+        if id.is_empty() && key.is_empty() && out.len() == 4 {
+            let epoch = self
+                .engine
+                .editor_epoch(&self.host, self.host.hook_record());
+            out.copy_from_slice(&epoch.to_be_bytes());
+            return 4;
+        }
         self.engine.scope_get(id, key, out)
     }
 

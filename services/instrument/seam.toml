@@ -5,8 +5,8 @@
 # word i of the table the service filled it with, or does `absent` while the slot is 0 (no service loaded): `rts`, `zero`
 # (d0 = 0), `minus1` (d0 = -1) or `jmp:SYMBOL` (the stock handler or an image function, with the caller's arguments).
 # Changing the order or the count changes the layout: bump `version`.
-# Match the shared CpPreset Sound and track-keyboard layout.
-version = 10
+# Version 11 appends SCENES value and offset calls.
+version = 11
 
 [[vector]]
 slot = "instrument_vec"
@@ -54,6 +54,8 @@ entries = [
     ["instrument_mod_code", "zero"],
     ["instrument_mod_target", "zero"],
     ["instrument_mod_available", "zero"],
+    ["instrument_scene_value", "minus1"],
+    ["instrument_scene_apply", "rts"],
 ]
 
 [[vector]]

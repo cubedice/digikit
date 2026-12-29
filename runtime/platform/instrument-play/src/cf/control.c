@@ -16,6 +16,7 @@
 #include "../../../keyboard-panel/src/cf/src-clock.h"
 #include "src-mod.h"
 #include "instances.h"
+#include "scene.h"
 #include "shared-notes.h"
 #include "work-copy.h"
 #if defined(__m68k__)
@@ -201,6 +202,18 @@ uint32_t instrument_mod_sound_family(const void *native_sound)
 int instrument_track_owned(uint32_t track)
 {
     return for_track(track) != 0;
+}
+
+int32_t instrument_scene_value(uint32_t track, uint32_t param)
+{
+    const IpInst *in = owner(track);
+    if (!initialized || !healthy || !in || in->phase != 3 || ip_tracks[IDX(in)] != track)
+        return -1;
+    if (param == SCENE_DRFT)
+        return in->pad_drift;
+    if (param == SCENE_FOLD && in->pad_family >= CP_FAMILY_WT)
+        return in->pad_fold;
+    return -1;
 }
 
 uint32_t instrument_src_unavailable(uint32_t track, uint32_t machine_type)

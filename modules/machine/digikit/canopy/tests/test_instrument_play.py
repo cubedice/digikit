@@ -65,7 +65,7 @@ def playback_object():
 .PKDATA _test_metadata, 24;
 .PKDATA _test_values, 128;
 .PKDATA _test_output, 128;
-.PKDATA _test_glide_frame, 2124; // 0x804-byte native frame then the 18-word sideband
+.PKDATA _test_glide_frame, 2556; // through the last note-lock/scene word at 0x9f8
 .PKDATA _test_post_gains, 128;
 .PKDATA _test_post_samples, 128;
 .PKDATA _test_post_count, 4;
@@ -124,6 +124,7 @@ _test_status_process:
         "_iv_lock_commit",
         "_iv_lock_clear",
         "_iv_lock_overlay",
+        "_iv_scene_frame",
     ]
     for i, entry in enumerate(entries):
         source += f"""
@@ -346,6 +347,82 @@ def test_lock_overlay_preserves_base_and_combines_with_native_mod(playback):
     call(11)
     assert call(12, R4=symbols["_test_values"]) == symbols["_test_values"]
     assert get("_test_values", 32) == bank
+
+
+def scene_frame(pair_index, pair):
+    pairs = [0] * 8
+    pairs[pair_index] = pair
+    check = 0x53434E31
+    for word in pairs:
+        check = (((check << 5) | (check >> 27)) & 0xFFFFFFFF) ^ word
+    return [0x53434E31, *pairs, check]
+
+
+def test_scenes_reach_a_sustained_canopy_voice_without_reconfiguration(playback):
+    call, put, get, reset, configure, events, _ = playback
+    bank = wavetable_fm_bank()
+    bank[3] = 0
+    bank[19] &= 0xFFFF0000
+    bank[28] &= 0xFFFF0000
+    assert reset() == 1
+    call(0)
+    assert configure(values=bank) == 1
+    call(0)
+    assert events([(1, 1, 60, 100, 0, 0)]) == 1
+    call(0)
+    assert get("_test_state", 128)[127] == 0
+    assert get("_cp_drift") == [0]
+    put("_test_glide_frame", [0] * (0x9B4 // 4) + scene_frame(0, 0x7F7F))
+    call(0)
+    assert get("_test_state", 128)[127] == 0x3F800000  # full FOLD, 1.0
+    assert get("_cp_drift")[0] != 0
+    assert any(get("_iv_output", 32))
+    put("_test_glide_frame", [0] * (0x9B4 // 4 + 1))
+    call(0)
+    assert get("_test_state", 128)[127] == 0
+    assert get("_iv_controls", 32) == bank and get("_iv_revision") == [1]
+    assert get("_iv_result") == [0] and any(get("_iv_output", 32))
+
+
+def test_scenes_follow_tracks_after_step_locks_without_changing_the_bank(playback):
+    call, put, get, _, _, _, symbols = playback
+    bank = wavetable_fm_controls(fm_depth=72, rate=810)
+    bank[3] = 36
+    bank[19] = (810 << 16) | 36
+    bank[28] = (72 << 16) | 24
+    put("_test_values", bank)
+    base, scratch = symbols["_test_values"], symbols["_iv_lock_controls"]
+
+    def receive(words):
+        put("_test_glide_frame", [0] * (0x9B4 // 4) + words)
+        call(13, I3=symbols["_test_glide_frame"])
+
+    # Track 11 gets +20 FOLD, -8 DRFT and 12 gets -50 FOLD, +100 DRFT.
+    frame = scene_frame(5, 0x64CEF814)
+    receive(frame)
+    assert call(12, R4=base) == base  # untouched track
+    put("_iv_track", [10])
+    assert call(12, R4=base) == scratch
+    v = get("_iv_lock_controls", 32)
+    assert v[28] == (72 << 16) | 44
+    assert v[19] == (810 << 16) | 28 and v[3] == 28
+    assert call(12, R4=base) == scratch and get("_iv_lock_controls", 32) == v
+    put("_iv_track", [11])
+    assert call(12, R4=base) == scratch
+    v = get("_iv_lock_controls", 32)
+    assert v[28] == 72 << 16 and v[3] == 127
+    put("_iv_track", [10])
+    receive([0x434C4B31])  # CLK1 owns the sideband for this block.
+    put("_iv_lock_slots", [2, (37 << 10) | 44, (3 << 10) | 5, 0, 0, 0])
+    assert call(12, R4=base) == scratch
+    v = get("_iv_lock_controls", 32)
+    assert v[28] == (72 << 16) | 64 and v[3] == 0
+    call(11)
+    receive([*frame[:-1], frame[-1] ^ 1])
+    assert call(12, R4=base) == base
+    receive(frame)
+    receive([0])
+    assert call(12, R4=base) == base and get("_test_values", 32) == bank
 
 
 def test_retired_arp_clock_and_bpm_locks_cannot_override_pattern_tempo(playback):

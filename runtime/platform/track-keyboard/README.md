@@ -25,11 +25,58 @@ or playing. MIDI tracks use the configured output channel.
 | A chord you can transpose by playing different roots | Choose **BUILD** with H on ARP or KEYS and press H for [Chord Builder](#build-chords) |
 | A set of notes with your own order and velocities | Press H in PLAY or USER and choose [LEARN NOTES](#learn-notes-for-one-track-or-trig) |
 | The chord on one trig | Hold the step in grid recording and press **FUNC + H** on ARP or KEYS |
+| A live morph across tracks and send FX | **PTN + MOD** for [SCENES](#perform-with-scenes) |
 
 **KEYS** on TRIG is a settings page for one track. **KEYS** inside
 Pattern Chords is a layout for playing the chord at the selected step.
 **BUILD** controls what a root key plays on one track. Use **LINKS** to
 have other tracks play parts of that chord.
+
+### Perform with SCENES
+
+A scene changes up to 16 controls across the pattern. The project has 16
+scene slots. **LIVE** means the sound you would hear without any scene.
+Leave grid, step and live recording before opening **PTN + MOD** from a
+normal track page. PLAY and STOP still control the pattern.
+
+1. Select a CANOPY track. Press **PTN + MOD**, then **YES**, then **TRIG 2**.
+2. Press **SRC** and turn **H** for DRFT. Press **SRC** again for DETAIL
+   and use **B** for FOLD on wavetable, FM or sync voices. Use **TRK +
+   TRIG** to switch tracks. With PRISM loaded, **FUNC + FX** gives you
+   **D** for COLR and **E** for HALO. Hold the page key to see values.
+   Click a knob to remove its change. A dash means unavailable.
+3. Press **NO** to see the lock list. Use **↑/↓** to select a row,
+   **LEVEL/DATA** to adjust, **←** to clear and **→** to compare with
+   LIVE. Select the name above the first row and press **→** to rename.
+   Choose letters with LEVEL/DATA, move with **←/→** and accept with **YES**.
+4. Press **YES** to keep the draft or **NO** from the list to discard it.
+   Removing every change from a stored scene asks for a second **YES**.
+   The first scene goes to B with A at LIVE. Turn **LEVEL/DATA** to morph.
+5. **Save the project** to keep the bank after a restart. The fader,
+   assignments, held pads and unaccepted edits are temporary.
+
+| While performing | What happens |
+| --- | --- |
+| **←** or **→**, then a stored TRIG | Set A or B. Choose **YES** instead of a pad for LIVE. |
+| Hold a stored TRIG | Punch in that scene. The most recently pressed pad wins. Release to return to the earlier pad or the fader. The hollow thumb shows where you will land. |
+| **↓** | Bypass or resume. You can move the fader while bypassed. |
+| **↑** | Inspect A, the mix and B. Scroll with **↑/↓**, then press **NO** to go back. |
+| **NO** or **PTN + MOD** | Return to the track page and release all offsets. Reopen and press **↓** to resume a parked pair. |
+
+Each lock is a signed change. For example, moving FOLD from 24 to 80
+stores +56. Halfway from LIVE, the normal sound plays at 52 and a trig
+locked to 44 plays at 72, before modulation. Values clamp at 0 and 127.
+Changing pattern keeps the pair and cancels any open draft. Incompatible
+parameters are skipped and marked missing in the inspector. They return
+when the matching voice is available.
+
+Use a matching DTII 1.17 image and card services including
+`track-keyboard.dks`, `project.dks` and, for CANOPY, `instrument.dks`.
+On a new, unsaved project, **PROJECT NOT READY** means you should save
+the project once, then reopen SCENES. If the project cannot accept a
+bank update, the previous bank and the open draft are retained. SCENES only
+controls CANOPY DRFT and FOLD and PRISM COLR and HALO in this version.
+It leaves routing, recording and the underlying sounds untouched.
 
 ### Choose the notes and motion
 

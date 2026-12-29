@@ -67,6 +67,27 @@ static void src_fallback_reports_admission_state(void)
     assert(instrument_src_unavailable(12, 16) == 0);
 }
 
+static void scene_targets_follow_admission(void)
+{
+    /* Editing a non-selected track reads its base, never the foreground Sound. */
+    ip_tracks[1] = inst[1].track = inst[1].bound = 10;
+    inst[1].pad_fold = 24;
+    inst[1].pad_drift = 36;
+    inst[1].phase = 2;
+    assert(instrument_scene_value(10, SCENE_DRFT) == -1);
+    inst[1].phase = 3;
+    assert(instrument_scene_value(10, SCENE_DRFT) == 36);
+    assert(instrument_scene_value(10, SCENE_FOLD) == -1);
+    cur = &inst[1];
+    pad_family = CP_FAMILY_FM;
+    cur = &inst[0];
+    assert(instrument_scene_value(10, SCENE_FOLD) == 24);
+    assert(instrument_scene_value(10, 2) == -1);
+    ip_tracks[1] = IP_NONE;
+    assert(instrument_scene_value(10, SCENE_FOLD) == -1);
+    assert(instrument_scene_value(16, SCENE_DRFT) == -1);
+}
+
 int main(void)
 {
     admitted = 1;
@@ -112,6 +133,7 @@ int main(void)
     }
     assert(ip_recoveries == RECOVER_LIMIT && mi_transport.faults);
     config_follows_revision();
+    scene_targets_follow_admission();
     src_fallback_reports_admission_state();
     return 0;
 }

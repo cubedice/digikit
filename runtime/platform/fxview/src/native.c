@@ -36,6 +36,8 @@ void fxv_param_draw(uint8_t *, uint8_t *);
 extern int phrase_dispatch_trig(uint8_t *) OPTIONAL;
 extern int relay_trig(uint8_t *) OPTIONAL;
 extern bool tk_prog_transport_key(uint32_t, uint32_t) OPTIONAL;
+extern int tk_scenes_key(uint32_t, uint32_t) OPTIONAL;
+extern int tk_scenes_led(uint32_t) OPTIONAL;
 extern int tk_picker_key(uint32_t, uint32_t) OPTIONAL;
 extern int tk_picker_led(uint32_t) OPTIONAL;
 extern int phrase_led_claim(uint32_t) OPTIONAL;
@@ -72,6 +74,8 @@ uint32_t fxv_key_filter(uint8_t *manager, uint8_t *event)
     (void)manager;
     uint32_t key = *(uint32_t *)(event + 12);
     const uint32_t flags = *(uint32_t *)(event + 16);
+    if (tk_scenes_key && tk_scenes_key(key, flags))
+        return 1;
     /* CHORDS owns local transport before the stock grid and transport views.
      * Its STOP must also leave a pending RELAY write alone. */
     if (key >= 19 && key <= 21 && tk_prog_transport_key && transport_key(key, flags))
@@ -93,7 +97,9 @@ void fxv_panel_led(uint8_t *manager, uint32_t logical, uint32_t layer, uint32_t 
     /* KEYBOARD (2) belongs to Split, RECORD through STOP (10–12) to CHORDS.
      * Phrase only uses TRIG and PAGE. */
     if (logical == 2 || (logical >= 10 && logical <= 12) || (logical >= 26 && logical < 50)) {
-        int claim = tk_picker_led ? tk_picker_led(logical) : -1;
+        int claim = tk_scenes_led && logical >= 26 && logical < 42 ? tk_scenes_led(logical) : -1;
+        if (claim < 0 && tk_picker_led)
+            claim = tk_picker_led(logical);
         if (claim < 0 && logical >= 26 && phrase_led_claim)
             claim = phrase_led_claim(logical);
         if (claim >= 0) {

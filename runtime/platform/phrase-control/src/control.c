@@ -1,6 +1,7 @@
 /* The control provider of the phrase effect (PRISM): its settings, the control words it publishes once a block and the
  * status it gets back (layout: sdk/dsp/contract/dk_phrase.inc, version 3). No audio is read on the ColdFire. */
 #include <dk/phrase.h>
+#include "scene.h"
 typedef uint32_t u32;
 typedef uint16_t u16;
 extern u32 dkrt_irq_mask(void);
@@ -9,6 +10,7 @@ extern int dkrt_settings_get(const char *, void *, u32);
 extern int dkrt_settings_put(const char *, const void *, u32);
 
 static u32 raw[PH_PARAM_COUNT], control[2][PH_CONTROL_WORDS];
+static int32_t scene_halo, scene_color;
 static volatile u32 published;
 static u32 owner, page_code, row_index, generation;
 static u32 frame, reply_frame, status[PH_STATUS_WORDS];
@@ -198,6 +200,12 @@ static float colour(u32 v)
         return (float)v * (1.5f / PH_COLR_CLEAN) - 1.0f;
     return 0.5f + (float)(v - PH_COLR_CLEAN) * (0.5f / (127 - PH_COLR_CLEAN));
 }
+/* Raw holds the knobs, including while another parameter is saved mid-morph. */
+static u32 scene_value(u32 param, int32_t delta)
+{
+    int32_t base = (int32_t)raw[param];
+    return delta < -base ? 0 : delta > 127 - base ? 127 : (u32)(base + delta);
+}
 static void publish(void)
 {
     u32 next = published ^ 1, *c = control[next];
@@ -216,8 +224,8 @@ static void publish(void)
                       (route == PH_ROUTE_SWAP ? PH_F_SWAP : 0));
     /* SYNC_TIME is filled in per block from the tempo (sync_frames). */
     W(PH_C_RPTS, bits(repeats(raw[PH_P_RPTS])));
-    W(PH_C_COLR, bits(colour(raw[PH_P_COLR])));
-    W(PH_C_HALO, bits((float)raw[PH_P_HALO] / 127.0f));
+    W(PH_C_COLR, bits(colour(scene_value(PH_P_COLR, scene_color))));
+    W(PH_C_HALO, bits((float)scene_value(PH_P_HALO, scene_halo) / 127.0f));
     W(PH_C_SKEW, route == PH_ROUTE_PONG ? 0 : bits(centred(raw[PH_P_SKEW])));
     W(PH_C_MIX, bits((float)raw[PH_P_MIX] / 127.0f));
     W(PH_C_INPUT, raw[PH_P_INPT]);
@@ -230,6 +238,26 @@ static void publish(void)
     dkrt_irq_restore(sr);
 }
 
+int32_t phrase_scene_value(u32 param)
+{
+    if (!owner)
+        return -1;
+    if (param == SCENE_HALO)
+        return (int32_t)raw[PH_P_HALO];
+    if (param == SCENE_COLR)
+        return (int32_t)raw[PH_P_COLR];
+    return -1;
+}
+
+void phrase_scene_apply(int32_t halo, int32_t color)
+{
+    if (!owner || (halo == scene_halo && color == scene_color))
+        return;
+    scene_halo = halo;
+    scene_color = color;
+    publish();
+}
+
 /* The fx service calls this for the one effect that imports the control mailbox, when its page is registered, and
  * with owner 0 when the effect leaves. physical_row is the row of the effect table, native_page the FX page code. */
 void phrase_bind(u32 own, u32 physical_row, u32 native_page, const char *module, const char *name)
@@ -237,6 +265,7 @@ void phrase_bind(u32 own, u32 physical_row, u32 native_page, const char *module,
     if (owner == own && own && page_code == native_page)
         return;
     owner = 0;
+    scene_halo = scene_color = 0;
     page_code = 0;
     raw[PH_P_HOLD] = 0;
     ++generation;

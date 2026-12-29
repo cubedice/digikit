@@ -12,12 +12,21 @@
     "dkrt-svc-instrument",
     "core/services/track-keyboard",
     "dkrt-svc-track-keyboard",
+    "core/services/project",
+    "dkrt-svc-project",
     "core/services/machines",
     "dkrt-svc-machines",
     "core/runtime-package"
   ],
   "metadata": {
     "runtimeAcceptance": [
+      {
+        "files": ["scenes.device.test.ts"],
+        "devices": ["dt2"],
+        "dsp": "sharc",
+        "modules": ["digikit/canopy", "core/services/machines", "core/services/instrument", "core/services/track-keyboard", "core/services/project"],
+        "patchModules": ["core/instrument-play", "core/track-keyboard", "core/health"]
+      },
       {
         "files": [
           "needs.device.test.ts"

@@ -745,6 +745,33 @@ static void colour_formats(void)
         assert(dkrt_phrase_get(PH_P_COLR) == cases[i].loaded);
     }
 }
+static void scene_offsets(void)
+{
+    phrase_bind(0, 0, 0, 0, 0);
+    phrase_scene_apply(99, 99);
+    assert(phrase_scene_value(SCENE_HALO) == -1);
+    phrase_bind(2, 2, 0x21, "fixture/phrase", "TEST");
+    assert(!dkrt_phrase_set(PH_P_HALO, 16));
+    assert(!dkrt_phrase_set(PH_P_COLR, 96));
+    unsigned old = writes;
+    phrase_scene_apply(80, -32);
+    assert(f(word(PH_C_HALO)) == 96.0f / 127.0f && f(word(PH_C_COLR)) == 0.0f);
+    assert(phrase_scene_value(SCENE_HALO) == 16 && phrase_scene_value(SCENE_COLR) == 96);
+    assert(phrase_scene_value(0) == -1);
+    phrase_scene_apply(-127, 127);
+    assert(f(word(PH_C_HALO)) == 0.0f && f(word(PH_C_COLR)) == 1.0f);
+    phrase_scene_apply(0, 0);
+    assert(f(word(PH_C_HALO)) == 16.0f / 127.0f && f(word(PH_C_COLR)) == 0.5f);
+    assert(writes == old);
+    phrase_scene_apply(80, -32);
+    /* Neither a save while active nor rebinding the owner can latch the gesture. */
+    assert(!dkrt_phrase_set(PH_P_MIX, 33));
+    phrase_bind(0, 0, 0, 0, 0);
+    phrase_bind(3, 2, 0x21, "fixture/phrase", "TEST");
+    assert(f(word(PH_C_HALO)) == 16.0f / 127.0f && f(word(PH_C_COLR)) == 0.5f);
+    assert(dkrt_phrase_get(PH_P_MIX) == 33 && writes == old + 1);
+}
+
 int main(void)
 {
     /* no owner: nothing is published as enabled and nothing can be set */
@@ -802,5 +829,6 @@ int main(void)
            !dkrt_phrase_get(PH_P_XFAD) && dkrt_phrase_get(PH_P_TRKS) == PH_TRACKS_ALL);
     tracks();
     colour_formats();
+    scene_offsets();
     return 0;
 }

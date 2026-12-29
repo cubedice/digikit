@@ -405,6 +405,46 @@ _iv_lock_clear:
     DM(0, I0) = R0;
     DM(6, I0) = R0;
     RTS;
+// SCN1 shares only *idle* note-lock frames. Consume a checked snapshot
+// before running any slots. CLK1 retains the last scene while the ordered
+// note packet is in flight. All other frames (including zero) release it.
+// I3 is the stock frame, as for _iv_portamento_frame. Never retain I3.
+.GLOBAL _iv_scene_frame;
+.EXTERN _iv_track;
+_iv_scene_frame:
+    R0 = I3;
+    R0 = PASS R0;
+    IF EQ JUMP _iv_scene_live;
+    R1 = 0x9b4;
+    R0 = R0 + R1;
+    I0 = R0;
+    R1 = DM(I0,M6);
+    R2 = 0x434c4b31;
+    COMP(R1,R2);
+    IF EQ RTS;
+    R2 = 0x53434e31;
+    COMP(R1,R2);
+    IF NE JUMP _iv_scene_live;
+    I1 = _iv_scene_pairs;
+    LCNTR = 8, DO _iv_scene_check UNTIL LCE;
+    R2 = DM(I0,M6);
+    DM(I1,M6) = R2;
+    R3 = LSHIFT R1 BY 5;
+    R1 = LSHIFT R1 BY -27;
+    R1 = R1 OR R3;
+_iv_scene_check:
+    R1 = R1 XOR R2;
+    R2 = DM(0,I0);
+    COMP(R1,R2);
+    IF NE JUMP _iv_scene_live;
+    R0 = 1;
+    DM(_iv_scene_enabled) = R0;
+    RTS;
+_iv_scene_live:
+    R0 = 0;
+    DM(_iv_scene_enabled) = R0;
+    RTS;
+
 // Apply the slot's absolute values to private scratch before native MOD.
 // R4=accepted bank, R0=base or scratch. Clobbers R0..15/I0..2.
 .GLOBAL _iv_lock_overlay;
@@ -772,11 +812,82 @@ _iv_lock_overlay_rate:
     DM(19, I0) = R0;
 _iv_lock_overlay_done:
     R0 = _iv_lock_controls;
-    RTS;
+    JUMP _iv_scene_overlay;
 _iv_lock_overlay_none:
     R0 = PASS R4;
+_iv_scene_overlay:
+    R1 = DM(_iv_scene_enabled);
+    R1 = PASS R1;
+    IF EQ RTS;
+    R1 = DM(_iv_track);
+    R2 = LSHIFT R1 BY -4;
+    R2 = PASS R2;
+    IF NE RTS;
+    R2 = LSHIFT R1 BY -1;
+    R2 = LSHIFT R2 BY 2;
+    R3 = _iv_scene_pairs;
+    R2 = R2 + R3;
+    I0 = R2;
+    R2 = DM(0,I0);
+    R1 = FEXT R1 BY 0:1;
+    R1 = LSHIFT R1 BY 4;
+    R1 = -R1;
+    R2 = LSHIFT R2 BY R1;
+    R2 = FEXT R2 BY 0:16;
+    R2 = PASS R2;
+    IF EQ RTS;
+    I0 = R0;
+    R1 = DM(0,I0);
+    R1 = FEXT R1 BY 0:8;
+    R3 = 11;
+    COMP(R1,R3);
+    IF NE RTS; // SCENES only targets the CPSB layout.
+    R1 = _iv_lock_controls;
+    COMP(R0,R1);
+    IF EQ JUMP _iv_scene_scratch;
+    // With no step locks, the input is the immutable accepted bank.
+    R0 = PASS R1;
+    I1 = R0;
+    LCNTR = 32, DO _iv_scene_copy UNTIL LCE;
+    R1 = DM(I0,M6);
+_iv_scene_copy:
+    DM(I1,M6) = R1;
+_iv_scene_scratch:
+    I0 = R0;
+    R3 = 0;
+    R4 = 127;
+    R5 = 0xffff0000;
+    // DRFT is duplicated in the scalar bank. Preserve the packed high
+    // halves (including scan rate, pulse width and wavetable FM depth).
+    R6 = LSHIFT R2 BY 16;
+    R6 = ASHIFT R6 BY -24;
+    R7 = DM(19,I0);
+    R8 = FEXT R7 BY 0:16;
+    R8 = R8 + R6;
+    R8 = MAX(R8,R3);
+    R8 = MIN(R8,R4);
+    DM(3,I0) = R8;
+    R7 = R7 AND R5;
+    R7 = R7 OR R8;
+    DM(19,I0) = R7;
+    R7 = DM(1,I0);
+    R8 = 2;
+    COMP(R7,R8);
+    IF LT RTS; // Velvet and Reed, including a different locked wave.
+    R6 = LSHIFT R2 BY 24;
+    R6 = ASHIFT R6 BY -24;
+    R7 = DM(28,I0);
+    R8 = FEXT R7 BY 0:16;
+    R8 = R8 + R6;
+    R8 = MAX(R8,R3);
+    R8 = MIN(R8,R4);
+    R7 = R7 AND R5;
+    R7 = R7 OR R8;
+    DM(28,I0) = R7;
     RTS;
 .SECTION/DM seg_dmda;
+.PKBSS _iv_scene_pairs, 32;
+.PKBSS _iv_scene_enabled, 4;
 .PKBSS _iv_lock_staged, 4;
 .PKBSS _iv_lock_glide_ticket, 4;
 .PKBSS _iv_lock_staging, 100;

@@ -201,7 +201,7 @@
     "store": {
       "globs": [
         "runtime/core/src/rs/src/storage/**",
-        "runtime/core/src/rs/src/{store_cmds,settings,sdk_files}.rs",
+        "runtime/core/src/rs/src/{store_cmds,settings,project_settings,sdk_files}.rs",
         "runtime/core/src/rs/src/resident/{card,store,store_writer,sdk_files,settings}.rs",
         "runtime/core/src/rs/src/package/resident/{card,store,store_writer,sdk_files,settings}.rs",
         "runtime/core/src/cf/*/storage.s",
