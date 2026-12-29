@@ -100,6 +100,7 @@ static void mix(u16 *out, const u16 *other, u32 first, u32 last)
 }
 /* One block's control words as the provider sends them, for a position suffix whose word 5 holds TEMPO120 in its upper
  * half (phrase_write_frame itself only moves these words into the frame queue, whose 32-bit address a host has not). */
+volatile u32 loop_aux_command;
 static u32 block[PH_CONTROL_WORDS];
 static u32 sent(u32 tempo120, u32 name)
 {
@@ -268,12 +269,17 @@ static void sync_times(void)
     assert(dkrt_phrase_set(PH_P_RATIO, PH_SYNC_UNITY) == 0);
     assert(sent(14400, PH_C_TEMPO_120) == 14400);
     /* the frame as the DSP checks it: the sequence at both ends, the checksum over the first 63 words */
+    assert(sent(14400, PH_C_AUX) == 0);
+    loop_aux_command = 0x5101007fu;
     u32 check = PH_CHECK_SALT, seq = sent(14400, PH_C_SEQ);
+    assert(block[PH_C_AUX / 4] == loop_aux_command);
     for (u32 i = 0; i < 63; ++i)
         check ^= block[i];
     assert(block[63] == check);
     assert(block[PH_C_SEQ_END / 4] == seq);
+    loop_aux_command = 0;
     assert(sent(14400, PH_C_SEQ) == seq + 1);
+    assert(block[PH_C_AUX / 4] == 0);
 }
 
 static void status_assembly(void)

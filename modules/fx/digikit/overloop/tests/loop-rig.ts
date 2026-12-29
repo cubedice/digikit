@@ -168,6 +168,8 @@ export class LoopRig {
   /** stores of the module's code outside its own memory, buffers and mailboxes, as text (with `stores`) */
   readonly foreign: string[] = [];
   aux = 0;
+  /** The real PRISM reply for this block when the two engines run together. */
+  auxStatus?: readonly number[];
   owner = 1;
   sendAccepted = true;
   sendError = 0;
@@ -628,6 +630,10 @@ export class LoopRig {
     this.fx.poke(control + PH.PH_C_OWNER_ROW!, 1);
     this.fx.poke(control + PH.PH_C_OWNER_GENERATION!, this.owner);
     this.fx.poke(control + PH.PH_C_AUX!, this.aux);
+    if (this.auxStatus) {
+      this.auxStatus.forEach((v, i) => this.fx.poke(status + 4 * i, v));
+      return;
+    }
     this.fx.poke(status + PH.PH_S_MAGIC!, PH.PH_STATUS_MAGIC!);
     this.fx.poke(status + PH.PH_S_VERSION!, PH.PH_VERSION!);
     this.fx.poke(status + PH.PH_S_ERROR!, this.sendError);
