@@ -56,6 +56,7 @@
 #define LS_GAIN 6
 // LS_STEPS: the steps of the pattern the loop came from, the steps of the pattern that plays (from bit 8) and its step
 // (from bit 16); the last two are 0 while no pattern is followed.
+// The high byte carries AUX status (dk_aux.inc).
 #define LS_STEPS 9
 #define LS_CAPACITY 10
 // Display overview of the rolling record (zero from older engines). T is the number of recorded frames, modulo 2^32.

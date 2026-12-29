@@ -145,5 +145,8 @@
 #define OL_MAIN_JUMP 85
 #define OL_MAIN_OLD 86
 #define OL_MAIN_TF 87
-#define OL_STATE_WORDS 88
-#define OL_STATE_BYTES 352
+// Ticket granted by the resident adapter and its reply to the performance page.
+#define OL_AUX_TICKET 88
+#define OL_AUX_STATUS 89
+#define OL_STATE_WORDS 90
+#define OL_STATE_BYTES 360

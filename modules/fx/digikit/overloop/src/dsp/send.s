@@ -13,6 +13,8 @@
 .EXTERN _ol_mix_block;
 
 _ol_send_init:
+    R0 = 0;
+    DM(OL_AUX_TICKET,I5) = R0;
     CALL _loop_send_base;
     R1 = DM(OL_N,I5);
     R2 = LI_BANK_BYTES / 8;
@@ -141,4 +143,61 @@ _ol_send_mix:
     R0 = DM(OL_MAIN_TF,I5); DM(OL_TF,I5) = R0;
     R0 = 1;
     DM(OL_SEND_SET,I5) = R0;
+    RTS;
+
+// Stage the record itself (live or already crossfaded), not the held-only
+// tap. OL_W has not advanced yet. Keep R7 and the waveform extrema R9..R12.
+#include "dk_aux.inc"
+.GLOBAL _ol_stage;
+.EXTERN _aux_v1;
+_ol_stage:
+    I4 = _aux_v1;
+    R0 = DM(AX_READY,I4);
+    R0 = PASS R0;
+    IF EQ RTS;
+    CALL _ol_send_pointers;
+    I0 = _aux_v1;
+    MODIFY(I0,AX_LEFT) (NW);
+    I1 = _aux_v1;
+    MODIFY(I1,AX_RIGHT) (NW);
+    R3 = DM(AX_LEVEL,I4);
+    R4 = DM(AX_STEP,I4);
+    R5 = DM(AX_RAMP,I4);
+    R6 = 0x3f7ae148;
+    R8 = 0xbf7ae148;
+    R13 = 0;
+    R14 = 0x7fffffff;
+    LCNTR = DK_BLOCK, DO _ol_stage_end UNTIL LCE;
+        R5 = PASS R5;
+        IF LE JUMP _ol_stage_pair;
+        F3 = F3 + F4;
+        R5 = R5 - 1;
+        IF EQ R3 = DM(AX_TARGET,I4);
+_ol_stage_pair:
+        R0 = DM(I2,M6);
+        R1 = DM(I3,M6);
+        F0 = F0 * F3;
+        F1 = F1 * F3;
+        R2 = R0 AND R14;
+        R13 = MAX(R13,R2);
+        R2 = R1 AND R14;
+        R13 = MAX(R13,R2);
+        F0 = MAX(F0,F8);
+        F1 = MAX(F1,F8);
+        F0 = MIN(F0,F6);
+        F1 = MIN(F1,F6);
+        DM(I0,M6) = R0;
+_ol_stage_end: DM(I1,M6) = R1;
+    DM(AX_RAMP,I4) = R5;
+    DM(AX_LEVEL,I4) = R3;
+    R0 = 0x7f800000;
+    COMP(R13,R0);
+    IF GE RTS;
+    R0 = 375;
+    COMP(R13,R6);
+    IF GE DM(AX_PEAK_HOLD,I4) = R0;
+    R0 = DM(OL_BLOCK,I5);
+    DM(AX_BLOCK,I4) = R0;
+    R0 = 1;
+    DM(AX_STAGED,I4) = R0;
     RTS;

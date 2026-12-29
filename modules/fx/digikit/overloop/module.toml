@@ -1,6 +1,6 @@
 [module]
 id = "digikit/overloop"
-version = "0.5.2"
+version = "0.6.0"
 name = "Overloop"
 category = "fx"
 type = "fx"
@@ -46,6 +46,6 @@ rig_skip = "reads core/loop-storage and core/pattern-position data the rig does 
 "machines.param_rows" = 0
 "machines.page_rows" = 0
 "core.arena" = 436
-"fx.cost" = 9169
+"fx.cost" = 10014
 "fx.param_rows" = 5
 "fx.send_rows" = 0

@@ -19,6 +19,7 @@ conflicts = []
 [[object]]
 path = "build/control-cf.dko.json"
 sources = ["src/control.c"]
+optional = ["loop_aux_command"]
 place = "cf.expansion"
 devices = ["dt2"]
 

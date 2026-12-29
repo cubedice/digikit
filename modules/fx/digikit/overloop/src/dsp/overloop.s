@@ -44,6 +44,8 @@
 .EXTERN _ol_send_mix;
 .EXTERN _ol_send_record;
 .EXTERN _ol_send_preserve;
+.EXTERN _aux_begin_v1;
+.EXTERN _ol_stage;
 
 _bl_process:
     I5 = R4;
@@ -210,6 +212,20 @@ _ol_ctl_store:
     // notes of that step do.
 _ol_track:
     CALL _ol_send_check;
+    R4 = DM(OL_PARAMS,I5);
+    R5 = DM(OL_SEND_NOW,I5);
+    R6 = DM(OL_BLOCK,I5);
+    R8 = DM(OL_LOOP,I5);
+    R9 = DM(OL_AUX_TICKET,I5);
+    CALL _aux_begin_v1;
+    DM(OL_AUX_TICKET,I5) = R1;
+    DM(OL_AUX_STATUS,I5) = R2;
+    R0 = PASS R0;
+    IF EQ JUMP _ol_position;
+    R0 = 0;
+    DM(OL_VALID,I5) = R0;
+    DM(OL_SEND_VALID,I5) = R0;
+_ol_position:
     I4 = _pattern_position_info;
     R0 = DM(0,I4);
     R1 = 0x50504f53;
@@ -802,6 +818,8 @@ _ol_record:
         F11 = MIN(F11,F8), DM(M2,I4) = R8;
 _ol_record_end: F12 = MAX(F12,F8), DM(I4,M6) = R4;
 _ol_record_advance:
+    CALL _ol_stage;
+    R0 = DM(OL_W,I5);
     R1 = DK_BLOCK;
     R0 = R0 + R1;
     R2 = 0;
@@ -975,6 +993,9 @@ _ol_status_loop:
     R0 = LSHIFT R0 BY 16;
     R2 = R2 OR R0;
 _ol_status_steps:
+    R0 = DM(OL_AUX_STATUS,I5);
+    R0 = LSHIFT R0 BY 24;
+    R2 = R2 OR R0;
     DM(LS_STEPS,I4) = R2;
     // this block is finished: the send effect sees it in its next block
     I4 = _loop_wet;
@@ -1347,5 +1368,5 @@ _ol_wave_q:
 .VAR _bl_desc1 = DK_FX_V1;
 .VAR _bl_desc2 = LP_COUNT;
 .VAR _bl_desc3 = OL_STATE_BYTES;
-.VAR _bl_desc4 = 2;
+.VAR _bl_desc4 = 3;
 .VAR _bl_desc5 = 0;

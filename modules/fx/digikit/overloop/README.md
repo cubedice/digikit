@@ -8,7 +8,7 @@ underneath, unheard. Turn the crossfader to LIVE to bring the new pattern in.
 Steps 1 to 4 of [the redesign](../../../../docs/plans/prism-overloop-redesign.md) are built: this module is step 3
 ([finding 360](../../../../docs/findings/360-overloop-automatic-loop.md)), and in step 4 it carries PRISM's output past its
 crossfader and gives PRISM the loop ([finding 361](../../../../docs/findings/361-prism-loop-input-and-return.md)). Digitakt II
-OS 1.17, proven on the SHARC-only rig and on the emulated device. Nothing ran on hardware, and nobody has listened.
+OS 1.17. The earlier loop engine ran on the SHARC rig and in the emulator. The AUX addition below has host and rig coverage only.
 
 With PRISM active, Overloop records its selected track send alongside the master mix. Both captures follow the same
 playhead and crossfader. The master loop plays the whole mix, and PRISM's LOOP input plays the recorded send.
@@ -19,6 +19,9 @@ FUNC + FX opens the FX pages; Overloop's is one of them.
 
 | Control | Does |
 | --- | --- |
+| A: press, turn, press | Choose and confirm AUX OUT while stopped |
+| F: turn / press | SEND 0–127 / CUT or resume sending |
+| G: press | SAFE, silence reserved sends until re-confirmed. The return stays locked |
 | E: press | ARM: the next pattern change keeps the cycle that was playing. One-shot: the change uses it up. A second press takes it back |
 | E: turn | right arms, left takes the arm back (turned further it stays) |
 | H, or LEVEL | XFAD, the crossfader: 0 is LIVE (the input, untouched), 127 is LOOP (the loop alone) |
@@ -34,7 +37,7 @@ length is known). The cursor wraps and replaces the previous pass. An armed chan
 with its audio. The ticks at the edges follow the loop playhead. STOP keeps the frozen picture and DROP returns to the
 live view. The line below shows what the loop does (`NO LOOP`, the cycle length or the capture limit, `NO LINK` when the
 engine does not report). On the bottom row, E is ARM (a ring, filled while armed, its caption `ARMD` inverted) and H is
-XFAD (its slider shows the crossfade as heard); F and G are the stock empty cells. As on the stock pages, a turned cell's
+XFAD (its slider shows the crossfade as heard); F shows the send and G shows LOCK. As on the stock pages, a turned cell's
 caption shows its value for a moment, and FUNC + FX held shows both values.
 
 What happens, case by case:
@@ -67,6 +70,40 @@ pattern change. Nothing of Overloop is saved; after a restart there is no loop a
 
 A kit saved with an earlier Overloop holds values for its four old knobs (REC, START, FADE, LENGTH). They are not read
 any more: the kit loads as any kit does and changes nothing in Overloop.
+
+## Kaoss output (experimental, 0.6.0)
+
+Use the matching DigiKit build for DT2 1.17 with both Overloop and native PRISM, for example
+`canopy-overloop-prism-relay`. The module imports new resident symbols and needs a rebuilt image.
+With only Overloop installed the ordinary stereo path still works. No output routing is saved in the kit.
+
+1. Turn monitoring down. Leave the Korg output disconnected from the Digitakt. Use the Korg headphones.
+   For ordinary stereo insert, leave AUX OFF and use Stereo on the NTS-3.
+2. For a selective send, enable native PRISM, select tracks with G + TRIG and set its MIX to zero.
+   Stop, DROP any loop, press A on Overloop, turn to SPLIT, press A again. The send starts at zero.
+3. Connect both outputs to the Korg stereo input with two ¼-inch TS plugs to 3.5 mm stereo TRS.
+   Use PRISM Split in FX1 alone, serial, Mono off, Release Silent. Touch the pad and press PERFORM to
+   latch. Raise F slowly. Bypass or a program change can put the raw send in the right ear.
+4. ARM and change patterns. The held selection stays with the captured loop. H brings in the new
+   selection with the new mix. Press F to cut new input and leave the Korg tail ringing.
+   Press G to silence the reserved send. To recover, stop, check PRISM, DROP and confirm again.
+   Turn levels down and unplug before confirming OFF or restarting.
+
+| AUX OUT | L | R |
+| --- | --- | --- |
+| OFF (boot) | Normal left | Normal right |
+| SPLIT | Half the sum of the master channels | Half the sum of the trimmed selection |
+| STEREO | Trimmed selection left | Trimmed selection right |
+
+STEREO reserves both jacks for a separate mixer. Check headphone and USB behavior on hardware before use.
+The shared master is restored after the converter. The external wet output is heard only downstream.
+G shows LOCK because native EXT isolation has yet to be established. No ADC signal is added to the mix.
+
+The checked PRISM control frame carries the command. A new confirmation invalidates the recording window.
+Overloop stages the blended selection before the writer advances. Trim targets 0.5 × (F/127)² over 240 frames.
+The resident converter hook checks the block stamp, owners, callback results and samples before substituting the
+send. A missing, failed or invalid block silences the reserved send until a new confirmation. Test the actual
+converter, startup, STOP/CONTINUE, unloading either effect, bypass and physical jack isolation before live use.
 
 ## How it works
 

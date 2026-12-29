@@ -9,6 +9,15 @@
 #define DK_LOOP_H
 #include <stdint.h>
 #include "../../dsp/contract/dk_loop.inc"
+#include "../../dsp/contract/dk_aux.inc"
+
+/* Volatile performance controls. Turn F or G, cut with F and panic with G.
+ * Only the AUX OUT picker may allocate or release jacks. */
+uint32_t dkrt_aux_command(void);
+uint32_t dkrt_aux_confirm(uint32_t mode);
+void dkrt_aux_turn(uint32_t send, int32_t delta);
+void dkrt_aux_push(uint32_t send);
+
 
 /* The native FX page code of the loop effect's page, or 0 while no loop effect is loaded. */
 uint32_t dkrt_loop_page(void);

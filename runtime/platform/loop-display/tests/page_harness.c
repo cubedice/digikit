@@ -3,6 +3,25 @@
 #include <string.h>
 #include "../src/model.h"
 /* The home: the values as the page sets them, and the engine's status as the home last had it. */
+static uint32_t command;
+uint32_t dkrt_aux_command(void)
+{
+    return command;
+}
+uint32_t dkrt_aux_confirm(uint32_t route)
+{
+    command = AX_TAG | (route << AX_MODE_SHIFT);
+    return 1;
+}
+void dkrt_aux_push(uint32_t send)
+{
+    command ^= send ? AX_CUT : AX_PANIC;
+}
+void dkrt_aux_turn(uint32_t send, int32_t delta)
+{
+    if (command)
+        command += (uint32_t)delta << (send ? 0 : 8);
+}
 static uint32_t xfad, arms, drops, st_words[LS_WORDS], st_fresh;
 static uint16_t wave_override[LS_WAVE_COLUMNS];
 static uint32_t write_column = LS_WAVE_COLUMNS;
@@ -361,7 +380,7 @@ static void rendering(void)
             ld_render(&p, &c, 0, 0);
             /* the line under the timeline and the two captions; ARMD inverted while ARM is on */
             assert(d.inverted == ((states[i] & LS_ARMED) ? 1u : 0u));
-            assert(d.texts == 3);
+            assert(d.texts == 5);
         }
     /* The cells at the stock centres, captions on the bottom row: ARM in E, XFAD in H. */
     assert(LD_CELL_E == 33 + 26 * (LD_E - 4) && LD_CELL_H == 33 + 26 * (LD_H - 4));
@@ -403,13 +422,8 @@ static void rendering(void)
     assert(d.dots[12][25] && d.dots[13][25] && d.dots[13][26] && d.dots[14][25] && !d.dots[15][25]);
     assert(d.dots[12][121] && d.dots[13][121] && d.dots[13][120] && !d.dots[15][121]);
     assert(!d.dots[11][60] && !d.dots[33][60]);
-    /* The stock placeholder in F and G: a dotted square, 17 pixels a side. */
-    for (int x = LD_CELL_F - 8; x <= LD_CELL_G + 8; ++x) {
-        int cx = x < 72 ? LD_CELL_F : LD_CELL_G, dx = x - cx;
-        assert(d.dots[40][x] == (dx >= -7 && dx <= 7 && (dx & 1)));
-        assert(d.dots[41][x] == (dx == -8 || dx == 8));
-        assert(!d.dots[42][x]);
-    }
+    int trim_y;
+    assert(where(&d, "OFF", &trim_y) == LD_CELL_F && where(&d, "RTN", &trim_y) == LD_CELL_G);
     /* ARM is on: its ring is filled and its caption ARMD inverted; XFAD's caption, its rail and knob. */
     assert(d.dots[47][LD_CELL_E] && d.dots[42][LD_CELL_E] && !d.dots[44][LD_CELL_E - 3]);
     int y_caption = 0;
@@ -485,6 +499,19 @@ int main(void)
     texts();
     rendering();
     waveform_cursor();
+    LoopUi ui;
+    init(&ui);
+    assert(ld_key(&ui, LD_PUSH, LD_PRESS, 0) == LD_OWN && ui.picking);
+    assert(ld_turn(&ui, LD_A, 1) == LD_OWN && ui.choice == AX_SPLIT);
+    ld_key(&ui, LD_PUSH, LD_RELEASE, 0);
+    ld_key(&ui, LD_PUSH, LD_PRESS, 0);
+    assert(!ui.picking && (command >> 24 & AX_ROUTE) == AX_SPLIT);
+    ld_turn(&ui, LD_F, 45);
+    ld_key(&ui, LD_PUSH + LD_F, LD_PRESS, 0);
+    ld_key(&ui, LD_PUSH + LD_F, LD_REPEAT, 0);
+    assert((command & 255) == (45 | AX_CUT));
+    ld_key(&ui, LD_PUSH + LD_G, LD_PRESS, 0);
+    assert(command & AX_PANIC);
     puts("loop page: ok");
     return 0;
 }

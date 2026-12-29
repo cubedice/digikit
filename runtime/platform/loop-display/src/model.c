@@ -64,6 +64,12 @@ uint32_t ld_key(LoopUi *s, uint32_t key, uint32_t flags, uint32_t func)
     }
     if (!s->active)
         return LD_PASS;
+    if (key == LD_NO && s->picking && !func) {
+        s->picking = 0;
+        own(s, key, 1);
+        ++s->revision;
+        return LD_OWN;
+    }
     if (key == LD_NO && func) {
         dkrt_loop_drop();
         ++s->revision;
@@ -71,6 +77,19 @@ uint32_t ld_key(LoopUi *s, uint32_t key, uint32_t flags, uint32_t func)
         return LD_OWN;
     }
     if (key >= LD_PUSH && key < LD_PUSH + 8) {
+        if (key == LD_PUSH + LD_A) {
+            if (!s->picking) {
+                s->choice = (dkrt_aux_command() >> AX_MODE_SHIFT) & AX_ROUTE;
+                s->picking = 1;
+            } else if (dkrt_aux_confirm(s->choice)) {
+                s->picking = 0;
+            }
+            ++s->revision;
+        } else if (key == LD_PUSH + LD_F || key == LD_PUSH + LD_G) {
+            dkrt_aux_push(key == LD_PUSH + LD_F);
+            s->picking = 0;
+            ++s->revision;
+        }
         /* E and H: ARM, or the arm taken back */
         if (key == LD_PUSH + LD_E || key == LD_PUSH + LD_H) {
             uint32_t beat;
@@ -85,6 +104,17 @@ uint32_t ld_turn(LoopUi *s, uint32_t encoder, int32_t delta)
 {
     if (!s->active || encoder > LD_LEVEL)
         return LD_PASS;
+    if (encoder == LD_A && s->picking && delta) {
+        if (delta > 0 && s->choice < AX_STEREO)
+            ++s->choice;
+        if (delta < 0 && s->choice)
+            --s->choice;
+        ++s->revision;
+    }
+    if (encoder == LD_F || encoder == LD_G) {
+        dkrt_aux_turn(encoder == LD_F, delta);
+        ++s->revision;
+    }
     if (encoder == LD_E && delta)
         arm_to(s, delta > 0);
     if (encoder == LD_H || encoder == LD_LEVEL) {
@@ -168,6 +198,8 @@ void ld_page(const uint32_t *st, uint32_t fresh, uint32_t xfad, LoopPage *p)
                    : loop          ? "LOOP"
                    : armed         ? "ARMED"
                                    : "IDLE");
+    p->aux[0] = 0;
+    p->send = p->rtn = p->cut = p->flags = 0;
     p->armed = armed;
     p->loop = loop;
     p->link_error = !fresh;
@@ -242,17 +274,41 @@ static void marker(const LoopCanvas *c, int x, int dir)
         box(c, x, y, 1, 1, 1);
     box(c, dir > 0 ? x : x - 1, LD_WAVE_TOP + 1, 2, 1, 1);
 }
-/* The stock placeholder of a cell without a control: a dotted square, 17 pixels a side, in the bottom row. */
-static void placeholder(const LoopCanvas *c, int x)
+void ld_aux(const LoopUi *ui, const uint32_t *st, LoopPage *p)
 {
-    for (int i = -7; i <= 7; i += 2) {
-        box(c, x + i, 40, 1, 1, 1);
-        box(c, x + i, 56, 1, 1, 1);
-    }
-    for (int y = 41; y <= 55; y += 2) {
-        box(c, x - 8, y, 1, 1, 1);
-        box(c, x + 8, y, 1, 1, 1);
-    }
+    uint32_t cmd = dkrt_aux_command(), flags = st[LS_STEPS] >> 24;
+    uint32_t mode = flags & AX_ROUTE;
+    p->flags = flags;
+    p->send = cmd & LP_MAX;
+    p->rtn = (cmd >> 8) & LP_MAX;
+    p->cut = cmd & AX_CUT;
+    if (ui->picking)
+        copy(p->aux, flags & AX_MOVING         ? "STOP FIRST"
+                     : ui->choice && p->loop   ? "DROP FIRST"
+                     : ui->choice == AX_SPLIT  ? "AUX OUT > SPLIT"
+                     : ui->choice == AX_STEREO ? "AUX OUT > STEREO"
+                     : mode                    ? "UNPLUG > OFF"
+                                               : "AUX OUT > OFF");
+    else if ((flags & AX_NO_SEND) && (flags & AX_SAFE) && !(cmd & AX_PANIC))
+        copy(p->aux, "SAFE - CHECK PRISM");
+    else if ((cmd & AX_PANIC) || (flags & AX_SAFE))
+        copy(p->aux, "SAFE - PRESS A");
+    else if (mode)
+        copy(p->aux, p->cut ? "CUT" : mode == AX_SPLIT ? "SPLIT  L MIX R FX" : "L/R SEND ONLY");
+    else if (cmd && (cmd >> AX_MODE_SHIFT & AX_ROUTE))
+        copy(p->aux, flags & AX_NO_SEND ? "CHECK PRISM" : "AUX WAIT");
+}
+static void trim_icon(const LoopCanvas *c, int x, uint32_t gain, const char *name, int peak,
+                      int value)
+{
+    char n[12];
+    number(n, gain);
+    box(c, x - 8, 54, 17, 1, 1);
+    if (gain >= 11)
+        box(c, x - 8, 54 - (int)(gain * 12 / LP_MAX), 17, (int)(gain * 12 / LP_MAX), 1);
+    if (peak)
+        box(c, x - 8, 40, 17, 1, 1);
+    text(c, x, 59, value ? n : name, 1);
 }
 /* ARM's graphic: a ring, filled at its centre while ARM is on. */
 static void arm_icon(const LoopCanvas *c, int x, int armed)
@@ -323,12 +379,20 @@ void ld_render(const LoopPage *p, const LoopCanvas *c, int show_values, uint32_t
     /* what the loop does: NO LINK while the engine does not report */
     text(c, (LD_WAVE_LEFT + LD_WAVE_RIGHT) / 2, LD_LINE_Y,
          p->link_error ? p->state
+         : *p->aux     ? p->aux
          : *p->line2   ? p->line2
                        : p->line1,
          1);
     arm_icon(c, LD_CELL_E, (int)p->armed);
-    placeholder(c, LD_CELL_F);
-    placeholder(c, LD_CELL_G);
+    int active = (p->flags & AX_ROUTE) && !(p->flags & AX_SAFE);
+    trim_icon(c, LD_CELL_F, !active || p->cut ? 0 : p->send,
+              p->cut   ? "CUT"
+              : active ? "SEND"
+                       : "OFF",
+              p->flags & AX_SEND_PEAK, active && (show_values || (focus >> LD_F & 1)));
+    trim_icon(c, LD_CELL_G, p->rtn, p->flags & AX_EXT_LOCK ? "LOCK" : "RTN",
+              p->flags & AX_RETURN_PEAK,
+              active && !(p->flags & AX_EXT_LOCK) && (show_values || (focus >> LD_G & 1)));
     fader_icon(c, LD_CELL_H, p->fader);
     /* the captions: ARM (ARMD inverted while it is on) and XFAD, or their values */
     if (show_values || ((focus >> LD_E) & 1))

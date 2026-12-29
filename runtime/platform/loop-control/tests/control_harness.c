@@ -642,6 +642,28 @@ int main(void)
     dkrt_loop_xfad(10);
     report(8, LS_LOOP | LS_HELD, 1);
     assert(dkrt_loop_get(LP_XFAD) == LP_MAX && dkrt_loop_get(LP_SEEN) == 1);
+    assert(!dkrt_aux_confirm(AX_SPLIT)); /* held */
+    report(9, 0, 1);
+    status[LS_STEPS] = (u32)AX_MOVING << 24;
+    assert(!dkrt_aux_confirm(AX_SPLIT));
+    status[LS_STEPS] = 0;
+    assert(dkrt_aux_confirm(AX_SPLIT));
+    dkrt_aux_turn(1, 127);
+    assert(!(dkrt_aux_command() & 65535)); /* wait for the DSP */
+    aux_observe(AX_SPLIT | AX_EXT_LOCK);
+    status[LS_STEPS] = (AX_SPLIT | AX_EXT_LOCK) << 24;
+    dkrt_aux_turn(1, 150);
+    dkrt_aux_turn(0, 33);
+    dkrt_aux_push(1);
+    assert((dkrt_aux_command() & 65535) == (127 | AX_CUT));
+    dkrt_aux_push(1);
+    dkrt_aux_turn(1, -50);
+    assert((dkrt_aux_command() & 65535) == 77);
+    dkrt_aux_push(0);
+    dkrt_aux_turn(1, 30);
+    assert((dkrt_aux_command() & 65535) == AX_PANIC);
+    assert(dkrt_aux_confirm(AX_OFF));
+    assert(!(dkrt_aux_command() & 65535));
     reply_hook();
     wave_history();
     reply_order();

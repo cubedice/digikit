@@ -43,6 +43,8 @@ function defines(file: string): Record<string, number> {
 }
 /** The engine's state layout and constants (src/overloop.h) and the contract (sdk/dsp/contract/dk_loop.inc). */
 export const OL = defines(path.join(HERE, '../src/overloop.h'));
+export const AX = defines(path.join(HERE, '../../../../../sdk/dsp/contract/dk_aux.inc'));
+const PH = defines(path.join(HERE, '../../../../../sdk/dsp/contract/dk_phrase.inc'));
 export const LP = defines(path.join(HERE, '../../../../../sdk/dsp/contract/dk_loop.inc'));
 
 /** A signal: the two sides' samples at a frame, or one value for both. */
@@ -165,6 +167,10 @@ export class LoopRig {
   xfad = 0;
   /** stores of the module's code outside its own memory, buffers and mailboxes, as text (with `stores`) */
   readonly foreign: string[] = [];
+  aux = 0;
+  owner = 1;
+  sendAccepted = true;
+  sendError = 0;
   private armSeq = 0;
   private dropSeq = 0;
   private seen = 0;
@@ -207,7 +213,7 @@ export class LoopRig {
   static async open(o: LoopRigOptions = {}): Promise<LoopRig> {
     const frames = o.frames ?? 16384;
     const fx = await FxRig.open([{ pc: '_bl_process', state: '', desc: '_bl_desc', params: [0, 0, 0, 0] }], {
-      sources: ['../src/dsp/overloop.s', '../src/dsp/send.s', 'provider.s'].map((file) => path.join(HERE, file)),
+      sources: ['../src/dsp/overloop.s', '../src/dsp/send.s', '../../../../../runtime/platform/relay-input/src/dsp/aux.s', 'provider.s'].map((file) => path.join(HERE, file)),
       stepLimit: 400_000,
       recordStores: o.stores ?? false,
     });
@@ -561,6 +567,7 @@ export class LoopRig {
         take.dryLeft[b * BLOCK + k] = l;
         take.dryRight[b * BLOCK + k] = r;
       }
+      if (this.aux) this.writeAux();
       this.writeSend();
       this.writeWet(take, b);
       this.writePosition();
@@ -604,6 +611,33 @@ export class LoopRig {
       this.clock += BLOCK;
     }
     return take;
+  }
+
+  /** The phrase row and the status of a completed SEND. Its actual callback is tested in the pair rig. */
+  private writeAux(): void {
+    const control = this.fx.built.data._phrase_control_info!;
+    const status = this.fx.built.data._phrase_status!;
+    const current = this.clock / BLOCK + 1;
+    this.fx.setRowWord(1, 0, 0xb91000);
+    this.fx.setRowWord(1, 3, 1);
+    this.fx.setRowWord(1, 12, this.sendAccepted ? 1 : 0);
+    this.fx.setRowWord(1, 18, 1);
+    this.fx.poke(control + PH.PH_C_MAGIC!, PH.PH_CONTROL_MAGIC!);
+    this.fx.poke(control + PH.PH_C_VERSION!, PH.PH_VERSION!);
+    this.fx.poke(control + PH.PH_C_ENABLED!, 1);
+    this.fx.poke(control + PH.PH_C_OWNER_ROW!, 1);
+    this.fx.poke(control + PH.PH_C_OWNER_GENERATION!, this.owner);
+    this.fx.poke(control + PH.PH_C_AUX!, this.aux);
+    this.fx.poke(status + PH.PH_S_MAGIC!, PH.PH_STATUS_MAGIC!);
+    this.fx.poke(status + PH.PH_S_VERSION!, PH.PH_VERSION!);
+    this.fx.poke(status + PH.PH_S_ERROR!, this.sendError);
+    this.fx.poke(status + PH.PH_S_OWNER_GENERATION!, this.owner);
+    this.fx.poke(status + PH.PH_S_HEARTBEAT!, current);
+    this.fx.poke(status + PH.PH_S_SEQ_END!, current);
+  }
+
+  async staged(): Promise<number[]> {
+    return (await this.fx.peek(this.fx.built.data._aux_v1!, AX.AX_WORDS!)).map((x) => x ?? 0);
   }
 
   /** The dry send before the master adapter increments its block counter. */
@@ -658,6 +692,7 @@ export class LoopRig {
       state,
       { address: built.data._fx_scratch!, bytes: 256 },
       { address: built.data._loop_ui_status!, bytes: 64 },
+      { address: built.data._aux_v1!, bytes: 320 },
       { address: built.data._loop_tap!, bytes: 272 },
       { address: built.data._loop_send_tap!, bytes: 4 * LP.LT_WORDS! },
       // of the wet mailbox only its own count

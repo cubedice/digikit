@@ -31,6 +31,7 @@ static volatile u32 taken_count;
 /* The native FX page of the loop effect, as the fx service last said, and the UI passes since it said so. */
 static u32 page, asked = 2 * STALE;
 #include "wave.inc"
+#include "aux.inc"
 /* Diagnostics for the device test: status updates taken, and loops the home has seen. For a read on the device (the block
  * interrupt writes them): replies with the carrier's magic, and those refused by the check or the state (a copy that holds
  * rows of two blocks, finding 399). */
@@ -77,6 +78,8 @@ void loop_control_pass(void)
         ++age;
     if (asked < 2 * STALE)
         ++asked;
+    if (age >= STALE || asked >= STALE)
+        aux_expire();
 }
 
 /* The fx service's question (its `[[info]]` entry), once a UI pass for every effect that is loaded: the raw values of the
@@ -105,6 +108,7 @@ static void loop_control_status(const u32 *words)
     ++loop_control_updates;
     for (u32 i = 0; i < LS_WORDS; ++i)
         status[i] = words[i];
+    aux_observe(words[LS_STEPS] >> 24);
     u32 count = (words[LS_STATE] >> LS_COUNT_SHIFT) & LP_MAX;
     if (count != raw[LP_SEEN]) {
         raw[LP_SEEN] = count;
