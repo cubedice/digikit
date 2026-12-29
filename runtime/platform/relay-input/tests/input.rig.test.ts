@@ -123,7 +123,7 @@ it.each([1, 2])('reserves the converter only, fails closed and keeps the monitor
   try {
     const slot = rig.data._aux_v1! / 4;
     const row = externs._fx_table / 4;
-    const stereo = (l: number, r: number) => [...Array(32).fill(l), ...Array(32).fill(r)];
+    const stereo = (l: number, r: number) => Array.from({ length: 64 }, (_, i) => (i < 32 ? l : r));
     const monitor = stereo(0x3e800000, 0x3f400000);
     const send = stereo(0x3f000000, 0xbe800000);
     const success = mode === 1 ? stereo(0x3f000000, 0x3e000000) : send;
