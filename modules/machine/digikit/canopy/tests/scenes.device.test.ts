@@ -249,6 +249,56 @@ describeOn('dt2', 'SCENES on the DTII panel', () => {
         await shot('loaded');
         await tap('NO');
         await waitFor(0);
+
+        // A separate MOD lane listens to T1's audio and moves T2's pan
+        // after its view closes. No SCENES endpoint is active here.
+        const openMod = async () => {
+          // Auditioning T1 can make it the current track. Explicitly return
+          // to the receiving track before each visit.
+          await edge('TRK', true);
+          try {
+            await tap('TRIG 2');
+          } finally {
+            await edge('TRK', false);
+          }
+          await edge('TRK', true);
+          try {
+            await tap('MOD');
+          } finally {
+            await edge('TRK', false);
+          }
+          await pollEmulated(session, top, (v) => v === 'TrackMod', {
+            emulatedMs: 2500,
+            message: 'TRK + MOD opened the receiving track',
+          });
+        };
+        await openMod();
+        await turn(3, 2); // FLTR to AMP
+        await turn(4, -2); // ATK back through VOL to PAN
+        await turn(7, 24);
+        await turn(1, 1);
+        const listening = async () => (await read(sym('listening'), 2))[1]!;
+        await pollEmulated(session, listening, (v) => v === 1, { emulatedMs: 1800, message: 'T1 stereo tap enabled' });
+        await shot('follow');
+        await tap('YES');
+        await tap('NO');
+        expect(await listening()).toBe(1);
+        const pan2 = (await word(session, 0x80004704)) + 0x34 + 0x450 + 0x14 + 2 * 58;
+        const dry = (await read(pan2, 1))[0]!;
+        const outgoing = async () => (await read((await word(session, sym('projected'))) + 0x188, 1))[0]!;
+        await edge('TRIG 1', true);
+        try {
+          await pollEmulated(session, outgoing, (v) => v > dry, { emulatedMs: 2500, message: 'T1 audio moves T2 pan' });
+          expect((await read(pan2, 1))[0]).toBe(dry);
+        } finally {
+          await edge('TRIG 1', false);
+        }
+        await openMod();
+        await turn(1, -1);
+        await pollEmulated(session, listening, (v) => v === 0, { emulatedMs: 1800, message: 'T2 releases source T1' });
+        await tap('YES');
+        await tap('NO');
+        expect(await listening()).toBe(0);
       } finally {
         await shot('last');
       }

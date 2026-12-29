@@ -249,6 +249,45 @@ void sc_candidates(Scenes *s)
     }
 }
 
+unsigned sc_at(unsigned track, unsigned page, unsigned knob)
+{
+    for (unsigned i = 0; i < COUNT; i++) {
+        const ScDef *d = &controls[i];
+        if (d->page == page && d->knob == knob && sc_read(sc_id(track, d->key)) >= 0)
+            return d->key;
+    }
+    return 0;
+}
+
+unsigned sc_select(unsigned track, unsigned key, bool by_page, int delta)
+{
+    const ScDef *d = sc_def(sc_id(track, key));
+    int step = delta < 0 ? -1 : 1;
+    unsigned page = d ? d->page : SC_FILTER, knob = d ? d->knob : 4;
+    unsigned count = delta < 0 ? -delta : delta;
+    if (count > 8)
+        count = 8;
+    for (unsigned n = 0; n < count; n++) {
+        for (int j = 0; j < (by_page ? SC_PAGES : 8); j++) {
+            if (by_page)
+                page = (page + SC_PAGES + step) % SC_PAGES;
+            else
+                knob = (knob + 8 + step) % 8;
+            unsigned found = 0;
+            if (by_page) {
+                for (knob = 0; knob < 8 && !found; knob++)
+                    found = sc_at(track, page, knob);
+            } else
+                found = sc_at(track, page, knob);
+            if (found) {
+                key = found;
+                break;
+            }
+        }
+    }
+    return key;
+}
+
 unsigned sc_cell(const Scenes *s, unsigned knob)
 {
     return s->cells[s->panel.page][knob];

@@ -2,6 +2,7 @@
  * The key walker keeps releases with their presses even after the view closes. */
 #include "scenes-catalog.h"
 #include "scenes-view.h"
+#include "mod-lanes.h"
 #include "pattern-page.h"
 #include "split-view.h"
 #include "track-memory.h"
@@ -185,6 +186,8 @@ void tk_scenes_paint(uint8_t *bitmap, uint8_t *font)
 
 bool tk_scenes_tick(void)
 {
+    if (mod_tick())
+        return true;
     if (!view.active)
         return false;
     uint32_t now = dkrt_blocks();
@@ -261,8 +264,10 @@ int tk_scenes_led(uint32_t logical)
 static bool press(unsigned key, bool func)
 {
     ScenePanel *p = &scenes.panel;
-    if (key == DK_KEY_MOD && !func && dk_fw_input_key_down(DK_KEY_PTN) &&
-        !dk_fw_input_key_down(DK_KEY_TRK)) {
+    if (mod_key(key, func))
+        return true;
+    if (key == DK_KEY_MOD && !func &&
+        (dk_fw_input_key_down(DK_KEY_PTN) != dk_fw_input_key_down(DK_KEY_TRK))) {
         if (view.active && p->edit) {
             p->notice = "YES KEEP  NO CANCEL";
             refresh(RAMP);
@@ -355,7 +360,8 @@ int tk_scenes_key(uint32_t key, uint32_t flags)
         }
         return 1;
     }
-    if ((!view.active && key != DK_KEY_MOD) || fxv_key_flags(flags) != FXV_PRESS ||
+    if ((!view.active && !mod_panel()->open && key != DK_KEY_MOD) ||
+        fxv_key_flags(flags) != FXV_PRESS ||
         !press(key, (flags & 2u) || dk_fw_input_key_down(DK_KEY_FUNC)))
         return 0;
     *word |= bit;

@@ -26,11 +26,50 @@ or playing. MIDI tracks use the configured output channel.
 | A set of notes with your own order and velocities | Press H in PLAY or USER and choose [LEARN NOTES](#learn-notes-for-one-track-or-trig) |
 | The chord on one trig | Hold the step in grid recording and press **FUNC + H** on ARP or KEYS |
 | A live morph across tracks and send FX | **PTN + MOD** for [SCENES](#perform-with-scenes) |
+| One track’s loudness moving a knob on another | Select the receiving track, then **TRK + MOD** for [Follow](#follow-another-tracks-loudness) |
 
 **KEYS** on TRIG is a settings page for one track. **KEYS** inside
 Pattern Chords is a layout for playing the chord at the selected step.
 **BUILD** controls what a root key plays on one track. Use **LINKS** to
 have other tracks play parts of that chord.
+
+### Follow another track’s loudness
+
+Select the **receiving track** and press **TRK + MOD**. For example,
+choose T11 to duck a pad when a kick on T01 hits. Follow uses the peak
+of the source's stereo audio, including its polyphonic voices. The meter
+shows the envelope after gain, attack and release. No trig is needed on
+the receiver to update its controls.
+
+| Knob | What to set |
+| --- | --- |
+| A MODE | ON to preview the lane, OFF to bypass it |
+| B FROM | Source T01–T16 |
+| C PAGE | Group of available controls, such as AMP, FLTR or a CANOPY page |
+| D DEST | One destination within that group |
+| E ATK | How quickly the envelope rises, in milliseconds |
+| F REL | How slowly it returns to zero, in milliseconds |
+| G GAIN | Input sensitivity, 1×–32×. This leaves the source volume alone. |
+| H DEP | Signed change at full envelope, −127 to +127 |
+
+For ducking, set **AMP / VOL**, attack **0 ms**, release around **160 ms**
+and depth **−48**. Adjust GAIN until the meter responds to the kick.
+For a rhythmic filter, choose **FLTR / FREQ** with a positive depth on a
+partly closed filter. Try **DETAIL / FOLD** on a CANOPY wavetable voice
+to brighten it with every hit.
+
+**YES** keeps your settings. **NO** leaves the editor and discards any
+changes since the last YES. An accepted lane keeps playing outside the
+editor. Each receiving track has one Follow lane per pattern. A queued
+pattern takes over on its first audible step. Save the project to keep
+the lanes after a restart. An unavailable destination stays silent until
+its machine returns. A failed save leaves your draft open.
+
+Follow shares the [control list](#perform-with-scenes) with SCENES.
+It adds its own offset and never moves the scene fader. Bypassing or
+closing SCENES leaves Follow active. The 32 simultaneous CANOPY source
+changes on the audio link are shared, with manual scenes taking priority.
+The editor shows **CANOPY LIMIT** if a change will not fit.
 
 ### Perform with SCENES
 

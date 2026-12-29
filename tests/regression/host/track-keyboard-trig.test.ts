@@ -5,8 +5,11 @@ import { join } from 'node:path';
 import { test } from 'vitest';
 
 test.each([
-  ['scenes', ['scenes-model', 'scenes-catalog', 'scenes-control', 'scenes-view']],
-  ['scenes-draw', ['scenes-catalog', 'scenes-draw']],
+  [
+    'scenes',
+    ['scenes-model', 'scenes-catalog', 'scenes-control', 'scenes-view', 'mod-lanes', 'track-pool-fw', 'track-pool'],
+  ],
+  ['scenes-draw', ['scenes-catalog', 'scenes-draw', 'mod-panel']],
 ] as const)(
   '%s uses the performance panel without changing the underlying sound',
   (name, sources) => {
@@ -18,6 +21,8 @@ test.each([
         'cc',
         [
           '-std=c11',
+          '-ffunction-sections',
+          '-Wl,--gc-sections',
           '-O2',
           '-Wall',
           '-Wextra',

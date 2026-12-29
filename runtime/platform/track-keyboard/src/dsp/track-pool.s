@@ -14,15 +14,41 @@
 .GLOBAL _tk_pool_receive;
 .EXTERN _cs_receive;
 _tk_pool_receive:
-    R0 = _cs_receive;
-    R0 = PASS R0;
-    IF EQ JUMP _tk_pool_map;
     R0 = I3;
     R1 = TK_CHORD_SUFFIX;
     R0 = R0 + R1;
     I0 = R0;
     R1 = DM(0,I0);
-    CALL _cs_receive;
+    R2 = LSHIFT R1 BY -24;
+    R3 = 0xc7;
+    COMP(R2,R3);
+    IF EQ JUMP _tk_follow_select;
+    R0 = _cs_receive;
+    R0 = PASS R0;
+    IF NE CALL _cs_receive;
+    JUMP _tk_pool_map;
+_tk_follow_select:
+    R2 = FEXT R1 BY 0:8;
+    R3 = FEXT R1 BY 8:8;
+    R4 = FEXT R1 BY 16:8;
+    R2 = R2 XOR R3;
+    R2 = R2 XOR R4;
+    R3 = 0xa5;
+    COMP(R2,R3);
+    IF NE JUMP _tk_pool_map;
+    R2 = 512;
+    DM(_tk_follow_lease) = R2;
+    R1 = FEXT R1 BY 0:16;
+    R2 = DM(_tk_follow_mask);
+    COMP(R1,R2);
+    IF EQ JUMP _tk_pool_map;
+    DM(_tk_follow_mask) = R1;
+    R2 = 0;
+    DM(_tk_follow_cursor) = R2;
+    I0 = _tk_follow_peaks;
+    LCNTR = 16, DO _tk_follow_clear UNTIL LCE;
+        DM(0,I0) = R2;
+_tk_follow_clear: MODIFY(I0,1) (NW);
 _tk_pool_map:
     R0 = I3;
     R1 = TK_POOL_SUFFIX;
@@ -203,6 +229,9 @@ _tk_pool_next_bus:
     R3 = LSHIFT R3 BY -4;
     JUMP _tk_pool_bus;
 _tk_pool_restore:
+    R5 = DM(_tk_follow_mask);
+    R5 = PASS R5;
+    IF NE CALL _tk_follow_scan;
     R7 = DM(_tk_pool_i0);
     I0 = R7;
     R7 = DM(_tk_pool_i1);
@@ -303,16 +332,88 @@ _tk_pool_quiet_next:
     DM(_tk_pool_quiet_serial) = R0;
     RTS;
 
+// Measure the finished stereo signal after folding polyphonic helpers.
+// Hold the peak until a free reply. A lost disable expires on its own.
+_tk_follow_scan:
+    R0 = DM(_tk_follow_lease);
+    R0 = R0 - 1;
+    DM(_tk_follow_lease) = R0;
+    IF EQ JUMP _tk_follow_expired;
+    R6 = TK_TRACK_BUS;
+    I1 = _tk_follow_peaks;
+_tk_follow_bus:
+    BTST R5 BY 0;
+    IF SZ JUMP _tk_follow_next;
+    I0 = R6;
+    R4 = DM(0,I1);
+    R0 = DM(I0,M6);
+    LCNTR = 63, DO _tk_follow_sample UNTIL LCE;
+        R0 = FEXT R0 BY 0:31;
+_tk_follow_sample: R4 = MAX(R4,R0), R0 = DM(I0,M6);
+    R0 = FEXT R0 BY 0:31;
+    R4 = MAX(R4,R0);
+    DM(0,I1) = R4;
+_tk_follow_next:
+    MODIFY(I1,1) (NW);
+    R0 = 0x100;
+    R6 = R6 + R0;
+    R5 = LSHIFT R5 BY -1;
+    R5 = PASS R5;
+    IF NE JUMP _tk_follow_bus;
+    RTS;
+_tk_follow_expired:
+    DM(_tk_follow_mask) = R0;
+    RTS;
+
 // DSP-link calls this only when its own transfer ID is zero. I4 is the
 // outgoing reply. The idle link ACK cell holds the low-halfword-first packet.
 .GLOBAL _tk_pool_quiet_reply;
 _tk_pool_quiet_reply:
+    // Reserve two slots in eight for the unchanged quiet ACK.
+    R3 = DM(_tk_follow_mask);
+    R3 = PASS R3;
+    IF EQ JUMP _tk_pool_ack;
+    R0 = DM(_tk_pool_quiet_phase);
+    R0 = FEXT R0 BY 0:2;
+    R0 = PASS R0;
+    IF EQ JUMP _tk_pool_ack;
+    R6 = DM(_tk_follow_cursor);
+_tk_follow_find:
+    R5 = -R6;
+    R0 = LSHIFT R3 BY R5;
+    BTST R0 BY 0;
+    IF NOT SZ JUMP _tk_follow_found;
+    R6 = R6 + 1;
+    R6 = FEXT R6 BY 0:4;
+    JUMP _tk_follow_find;
+_tk_follow_found:
+    R0 = R6 + 1;
+    R0 = FEXT R0 BY 0:4;
+    DM(_tk_follow_cursor) = R0;
+    R0 = LSHIFT R6 BY 2;
+    R3 = _tk_follow_peaks;
+    R0 = R0 + R3;
+    I2 = R0;
+    R3 = DM(0,I2);
+    R0 = 0;
+    DM(0,I2) = R0;
+    R3 = LSHIFT R3 BY -16;
+    R0 = DM(_tk_follow_serial);
+    R0 = R0 + 1;
+    R0 = FEXT R0 BY 0:16;
+    DM(_tk_follow_serial) = R0;
+    R5 = 0x0471;
+    R6 = R6 XOR R5; // tag XOR 0x4b51 below gives 0x4f20 | track
+    R5 = 0xb16d;
+    JUMP _tk_pool_pack;
+_tk_pool_ack:
     R0 = DM(_tk_pool_quiet_serial);
     R0 = PASS R0;
     IF EQ RTS;
     R3 = DM(_tk_pool_quiet_mask);
     R6 = DM(_tk_pool_tag);
     R5 = 0x32f7;
+_tk_pool_pack:
     R5 = R5 XOR R3;
     R5 = R5 XOR R0;
     R5 = R5 XOR R6;
@@ -329,6 +430,11 @@ _tk_pool_quiet_reply:
     RTS;
 
 .SECTION/DM seg_dmda;
+.VAR _tk_follow_mask;
+.VAR _tk_follow_lease;
+.VAR _tk_follow_cursor;
+.VAR _tk_follow_serial;
+.VAR _tk_follow_peaks[16];
 .VAR _tk_pool_mask;
 .VAR _tk_pool_owners_low;
 .VAR _tk_pool_owners_high;

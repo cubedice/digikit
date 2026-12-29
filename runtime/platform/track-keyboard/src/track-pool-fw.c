@@ -96,9 +96,85 @@ static uint32_t chord_next(void)
     return 0;
 }
 
+/* A separate type in the rotating chord word. Send a new subscription
+ * once, refresh it in idle slots and lease it for 512 DSP blocks. */
+static volatile uint16_t listening;
+static volatile struct {
+    uint32_t at;
+    uint16_t peak, last;
+} meters[16];
+
+void tk_pool_listen(uint16_t mask)
+{
+    /* An unsubscribed source cannot be updated by the reply interrupt.
+     * Drop its old maximum before allowing a new subscription. */
+    unsigned added = mask & ~listening;
+    for (unsigned i = 0; added; ++i, added >>= 1)
+        if (added & 1u)
+            meters[i].peak = meters[i].last = 0;
+    listening = mask;
+}
+
+static uint32_t control_word(void)
+{
+    static uint16_t last;
+    static unsigned due;
+    unsigned mask = listening;
+    if (last == mask && (!mask || --due))
+        return chord_next();
+    last = mask;
+    due = 96;
+    unsigned tag = (mask ^ (mask >> 8) ^ 0xa5u) & 255;
+    return 0xc7000000u | (tag << 16) | mask;
+}
+
+unsigned tk_pool_peak(unsigned track)
+{
+    if (track >= 16)
+        return 0;
+#ifdef __m68k__
+    extern uint32_t dkrt_irq_mask(void);
+    extern void dkrt_irq_restore(uint32_t);
+    uint32_t sr = dkrt_irq_mask();
+#endif
+    unsigned peak = meters[track].peak;
+    meters[track].peak = 0;
+    unsigned age = reply_clock - meters[track].at;
+    if (meters[track].last > peak)
+        peak = meters[track].last;
+#ifdef __m68k__
+    dkrt_irq_restore(sr);
+#endif
+    if (age > 44 || peak >= 0x7f80 || peak < (113u << 7))
+        return 0;
+    if (peak >= 0x3f80)
+        return 16384;
+    return ((128u + (peak & 127)) << 7) >> (127 - (peak >> 7));
+}
+
+static void meter_reply(const volatile uint16_t *p, uint32_t now)
+{
+    static uint16_t last_seq;
+    static uint32_t received;
+    unsigned track = p[0] & 15;
+    uint16_t value = p[1], seq = p[2], distance = seq - last_seq;
+    if (!(listening & (1u << track)) || (value & 0x8000u) ||
+        (uint16_t)(0xb16d ^ value ^ (track ^ 0x471) ^ seq) != p[3] ||
+        (received && (!distance || (distance >= 0x8000 && now - received < 44))))
+        return;
+    last_seq = seq;
+    received = now;
+    if (value >= 0x7f80)
+        value = 0;
+    if (now - meters[track].at > 44 || value > meters[track].peak)
+        meters[track].peak = value;
+    meters[track].last = value;
+    meters[track].at = now;
+}
+
 void tk_pool_link_write(uintptr_t tx, unsigned entry)
 {
-    uint32_t chord = chord_next();
+    uint32_t chord = control_word();
     *(volatile uint16_t *)(tx + 4u * entry + 2u) = (uint16_t)chord;
     *(volatile uint16_t *)(tx + 4u * entry + 6u) = (uint16_t)(chord >> 16);
     entry += TK_POOL_CHORD_ENTRIES;
@@ -144,6 +220,10 @@ void tk_pool_link_reply(const volatile uint16_t *reply)
 {
     enum { ACK = 0x60 / 2, MAGIC = 0x4b51, SALT = 0x32f7 };
     uint32_t now = ++reply_clock;
+    if (listening && reply && (reply[ACK] & 0xfff0u) == 0x4f20u) {
+        meter_reply(reply + ACK, now);
+        return;
+    }
     if (!reply || (reply[ACK] & 0xff00u) != (MAGIC & 0xff00u))
         return;
     uint8_t tag = (uint8_t)(reply[ACK] ^ MAGIC);
