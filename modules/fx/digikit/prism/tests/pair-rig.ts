@@ -111,6 +111,7 @@ export class PairRig {
       }
       if (this.overloop) {
         this.loop.pokeSend(await this.prism.sendWords());
+        if (this.loop.aux) this.loop.auxStatus = await this.prism.status();
         this.loop.wet = {
           signal: (k) => [p.wetLeft[k - at]!, p.wetRight[k - at]!],
           stale: !wrote,

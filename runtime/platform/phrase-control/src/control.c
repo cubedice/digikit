@@ -463,11 +463,14 @@ static u32 tempo_of(u32 flags)
 }
 /* The control words of this block: the published ones, the tempo and the SYNC time from the position suffix's word 5, the
  * block sequence at both ends and the checksum the DSP side checks. */
+extern volatile u32 loop_aux_command __attribute__((weak));
 static void frame_words(u32 *c, u32 position_flags)
 {
     for (u32 i = 0; i < PH_CONTROL_WORDS; ++i)
         c[i] = control[published][i];
     u32 tempo = tempo_of(position_flags);
+    if (&loop_aux_command)
+        c[PH_C_AUX / 4] = loop_aux_command;
     c[PH_C_TEMPO_120 / 4] = tempo;
     c[PH_C_SYNC_TIME / 4] = sync_frames(tempo);
     c[PH_C_SEQ / 4] = c[PH_C_SEQ_END / 4] = frame;

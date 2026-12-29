@@ -8,6 +8,7 @@ import path from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
 import { f2w, w2f } from '../../../../../packages/sharc-rig-kit/src/index.ts';
 import {
+  AX,
   BLOCK,
   DEVICE_FRAMES,
   FS,
@@ -534,6 +535,93 @@ describe('Overloop engine: the boundary cases', () => {
     });
   });
 
+  test('AUX sends the rolling selection once, across capture, CUT, the fade and a quick re-arm', async () => {
+    await withRig({ frames: 4096, stores: true }, async (rig) => {
+      rig.send = () => 0.75;
+      await rig.run(12);
+      rig.aux = AX.AX_TAG! | (AX.AX_SPLIT! << 24) | (1 << 16);
+      await rig.run(1);
+      expect((await rig.state(OL.OL_SEND_VALID!))[0]).toBe(BLOCK);
+      expect((await rig.state(OL.OL_VALID!))[0]).toBe(BLOCK);
+      rig.aux |= 127;
+      rig.send = () => [0.4, 0];
+      rig.wet = { signal: () => 0.3 };
+      rig.start(A);
+      await rig.run(blocks(CYCLE), () => -0.1);
+      const read = async () => {
+        const w = await rig.staged();
+        expect(w[AX.AX_BLOCK!]).toBe(rig.clock / BLOCK);
+        return [w2f(w[AX.AX_LEFT!]!), w2f(w[AX.AX_RIGHT!]!)];
+      };
+      expect((await read())[0]).toBeCloseTo(0.2, 6);
+      rig.arm();
+      rig.changeAtEnd(B);
+      await rig.run(blocks(CYCLE), () => -0.1);
+      rig.send = () => [0, 0.8];
+      await rig.run(1, () => -0.2);
+      expect((await rig.status()).loop).toBe(true);
+      expect((await read())[0]).toBeCloseTo(0.2, 6);
+      expect((await read())[1]).toBe(0);
+      rig.setXfad(64);
+      await rig.run(9);
+      const mid = await read();
+      expect(mid[0]).toBeCloseTo(0.2 * 64 / 127, 6);
+      expect(mid[1]).toBeCloseTo(0.4 * 63 / 127, 6);
+      rig.aux |= AX.AX_CUT!;
+      await rig.run(9);
+      expect(await read()).toEqual([0, 0]);
+      rig.arm();
+      rig.changeAtEnd(C);
+      await rig.run(blocks(CYCLE));
+      rig.aux &= ~AX.AX_CUT!;
+      await rig.run(10);
+      expect((await rig.status()).count).toBe(2);
+      const again = await read();
+      expect(again[0]).toBeCloseTo(mid[0]!, 6);
+      expect(again[1]).toBeCloseTo(mid[1]!, 6);
+      rig.pause();
+      await rig.run(10);
+      expect((await read())[0]).toBe(0);
+      rig.resume();
+      await rig.run(11);
+      expect((await read())[0]).toBeGreaterThan(0);
+      rig.stop();
+      await rig.run(10);
+      expect((await read())[0]).toBe(0);
+      rig.drop();
+      await rig.run(2);
+      expect((await rig.status()).loop).toBe(false);
+      expect(rig.foreign).toEqual([]);
+    });
+  });
+
+  test.each(['disabled', 'owner', 'stamp', 'link', 'panic'])('AUX latches SAFE on %s', async (why) => {
+    await withRig({}, async (rig) => {
+      rig.aux = AX.AX_TAG! | (AX.AX_STEREO! << 24) | (1 << 16);
+      rig.send = () => 0;
+      await rig.run(2);
+      expect((await rig.staged())[AX.AX_READY!]).toBe(1);
+      if (why === 'disabled') rig.sendAccepted = false;
+      if (why === 'owner') rig.owner++;
+      if (why === 'stamp') rig.send = undefined;
+      if (why === 'link') rig.sendError = 6;
+      if (why === 'panic') rig.aux |= AX.AX_PANIC!;
+      await rig.run(1);
+      rig.sendAccepted = true;
+      rig.send = () => 0.4;
+      rig.sendError = 0;
+      rig.aux &= ~AX.AX_PANIC!;
+      await rig.run(1);
+      const w = await rig.staged();
+      expect(w[AX.AX_MODE!]).toBe(AX.AX_STEREO);
+      expect(w[AX.AX_FAULT!]).toBe(AX.AX_SAFE);
+      expect(w[AX.AX_READY!]).toBe(0);
+      rig.aux += 1 << 16;
+      await rig.run(1);
+      expect((await rig.staged())[AX.AX_READY!]).toBe(1);
+    });
+  });
+
   test.each([
     [false, false],
     [true, false],
@@ -541,7 +629,10 @@ describe('Overloop engine: the boundary cases', () => {
   ])('START during a crossfade and playback across the seam, with wet return %s and selected send %s', async (wet, send) => {
     // The short bank makes preservation run in the same block as the restart, fade and wet mix.
     await withRig({ frames: 4096, tap: true }, async (rig) => {
-      if (send) rig.send = SOUND_A;
+      if (send) {
+        rig.send = SOUND_A;
+        rig.aux = AX.AX_TAG! | (AX.AX_SPLIT! << 24) | (1 << 16);
+      }
       // This START is block 322 of the performance. Place it at the end of
       // a 16-block display interval so packing its extrema also runs here.
       await rig.run(13);
@@ -552,6 +643,7 @@ describe('Overloop engine: the boundary cases', () => {
       rig.stop();
       await rig.run(2, SOUND_B);
       rig.setXfad(30);
+      if (send) rig.aux |= 127;
       rig.start(B);
       expect((rig.clock / BLOCK + 1) % 16).toBe(0);
       const moving = await rig.run(blocks(STEP), SOUND_B);

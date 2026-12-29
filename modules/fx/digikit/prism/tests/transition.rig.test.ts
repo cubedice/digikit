@@ -5,8 +5,8 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { afterAll, describe, expect, test } from 'vitest';
-import type { Pattern } from '../../overloop/tests/loop-rig.ts';
-import { BLOCK, FS, TRIM, f2w, levelAt, peak, rms, sum, type Signal } from './engine-rig.ts';
+import { AX, type Pattern } from '../../overloop/tests/loop-rig.ts';
+import { BLOCK, FS, PH, TRIM, f2w, w2f, levelAt, peak, rms, sum, type Signal } from './engine-rig.ts';
 import { BOOST, PairRig, differ, type PairTake } from './pair-rig.ts';
 
 const measures: string[] = [];
@@ -264,5 +264,46 @@ describe('PRISM and Overloop: where PRISM is heard', () => {
         expect(levelAt(wet, HZ_A, from) / selectedLevel, 'INPT LIVE stops echoing the old track').toBeLessThan(1e-3);
       }
     }, 4096);
+  });
+});
+
+test('AUX follows the native PRISM callback at MIX zero, including the captured selection and link faults', async () => {
+  await withPair(async (pair) => {
+    const selectedA: Signal = () => [0.25, 0];
+    const selectedB: Signal = () => [0, 0.5];
+    pair.prism.set({ ...ECHO, mix: 0 });
+    pair.prism.pokeControl(PH.PH_C_OWNER_GENERATION! / 4, pair.loop.owner);
+    await pair.run(4, SOUND_A, selectedA);
+    pair.loop.aux = AX.AX_TAG! | (AX.AX_SPLIT! << 24) | (1 << 16);
+    await pair.run(1, SOUND_A, selectedA);
+    pair.loop.aux |= 127;
+    pair.loop.start(A);
+    await pair.run(CYCLE / BLOCK, SOUND_A, selectedA);
+    const check = async (l: number, r: number) => {
+      const staged = await pair.loop.staged();
+      expect(staged[AX.AX_FAULT!]).toBe(0);
+      expect(staged[AX.AX_STAGED!]).toBe(1);
+      expect(staged[AX.AX_BLOCK!]).toBe(pair.clock / BLOCK);
+      for (let k = 0; k < BLOCK; k++) {
+        expect(w2f(staged[AX.AX_LEFT! + k]!)).toBeCloseTo(l * 0.5 / BOOST, 6);
+        expect(w2f(staged[AX.AX_RIGHT! + k]!)).toBeCloseTo(r * 0.5 / BOOST, 6);
+      }
+    };
+    await check(0.25, 0);
+    pair.loop.arm();
+    pair.loop.changeAtEnd(B);
+    await pair.run(CYCLE / BLOCK, SOUND_A, selectedA);
+    await pair.run(2, SOUND_B, selectedB);
+    expect((await pair.loop.status()).loop).toBe(true);
+    await check(0.25, 0);
+    pair.loop.setXfad(0);
+    await pair.run(10, SOUND_B, selectedB);
+    await check(0, 0.5);
+    // A broken version returns success and silence. The earlier mailbox write must still be rejected.
+    pair.prism.pokeControl(PH.PH_C_VERSION! / 4, 0);
+    await pair.run(1, SOUND_B, selectedB);
+    const invalid = await pair.loop.staged();
+    expect(invalid[AX.AX_STAGED!]).toBe(0);
+    expect(invalid[AX.AX_FAULT!]).toBe(AX.AX_SAFE);
   });
 });

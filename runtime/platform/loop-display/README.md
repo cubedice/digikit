@@ -13,8 +13,8 @@ holds no value of its own. The engine is `digikit/overloop`; the behaviour is de
  │OVL│ ¦  ▂█▆      ▅▂      ▃█▅          ¦   highest positive peak on either channel
  ╰───╯ ¦──▀█▀──────█▀──────▀█▀──────────¦   centre line with negative peaks below
               LOOP 16 ST 2.00 S           what the loop does: length, capture limit, NO LOOP, NO LINK
-         ◯      ⁘⁘⁘     ⁘⁘⁘    ▮─────┤    E: ARM's ring (filled while armed), F and G: the stock empty cells, H: XFAD
-        ARM                    XFAD       captions at the stock places; their values after a turn or with FUNC + FX
+         ◯      ⁘⁘⁘     ⁘⁘⁘    ▮─────┤    E: ARM's ring (filled while armed), F and G: send and return status, H: XFAD
+        ARM     SEND    LOCK    XFAD       captions at the stock places; their values after a turn or with FUNC + FX
 ```
 
 | State | Waveform | Line under it |
@@ -44,7 +44,10 @@ from there; below a second they are in milliseconds.
 | press H | ARM, or take the arm back (as on PRISM's page) |
 | H, or LEVEL | XFAD, a step a tick, 0 (LIVE) to 127 (LOOP) |
 | FUNC + NO | drop the loop |
-| A to D, F, G, their presses | taken by the page, without effect |
+| press A, turn A, press A | select and confirm OFF / SPLIT / STEREO while stopped |
+| turn F, press F | adjust SEND, toggle CUT |
+| press G | latch SAFE. Return level is locked |
+| B to D, their presses | taken by the page, without effect |
 
 ARM is a counter in the home: each change of it toggles the engine. So that a turn of several ticks moves it once, the page
 counts the state it asked for until the status shows it (`ld_observe`, each time the page reads the status), the status is

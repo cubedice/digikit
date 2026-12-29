@@ -54,6 +54,8 @@
 #define PH_C_SIZE 8
 #define PH_C_SEQ 12
 #define PH_C_ENABLED 16
+// Optional, checked AUX v1 command. Zero leaves the normal stereo pair alone.
+#define PH_C_AUX 20
 // The engine's controls. A value out of range is clamped; a float that is not finite is a link fault.
 //   ZONE      int 1..8    the time range. A change crossfades.
 //   RATE      float 0..1  the position inside the zone: time = low * (high / low) ^ RATE. A change glides.

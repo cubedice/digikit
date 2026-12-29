@@ -23,6 +23,8 @@ static int drawn_fresh, drawn_values;
 static uint32_t focus_mask(uint8_t *view)
 {
     return (fxv_focus_active(view, LD_E) ? 1u << LD_E : 0) |
+           (fxv_focus_active(view, LD_F) ? 1u << LD_F : 0) |
+           (fxv_focus_active(view, LD_G) ? 1u << LD_G : 0) |
            (fxv_focus_active(view, LD_H) ? 1u << LD_H : 0);
 }
 
@@ -40,6 +42,8 @@ static int context(uint8_t *view)
 {
     uint32_t page = fxv_page(view);
     ui.active = mine(page) && view == fxv_visible_view();
+    if (!ui.active)
+        ui.picking = 0;
     for (uint32_t i = 0; i < LP_COUNT; ++i)
         loop_ui_values[i] = dkrt_loop_get(i);
     loop_ui_debug[6] = ui.active;
@@ -56,6 +60,7 @@ int loop_fxv_draw(uint8_t *view, uint8_t *bitmap, int header_only)
     ld_observe(&ui, loop_ui_snapshot, (uint32_t)fresh);
     LoopCanvas c = {bitmap, fxv_box, fxv_text};
     ld_page(loop_ui_snapshot, (uint32_t)fresh, dkrt_loop_get(LP_XFAD), &loop_ui_page);
+    ld_aux(&ui, loop_ui_snapshot, &loop_ui_page);
     int values = fxv_values_shown(view);
     uint32_t focus = focus_mask(view);
     ld_render(&loop_ui_page, &c, values, focus);
@@ -86,8 +91,8 @@ int loop_fxv_turn(uint8_t *view, uint8_t *event)
         return 0;
     /* the stock handler does not see the turn: start the focus of the cell it moved, as the stock pages do (LEVEL moves
      * XFAD, H's cell) */
-    if (encoder - 1 == LD_E)
-        fxv_focus_touch(view, LD_E);
+    if (encoder - 1 >= LD_E && encoder - 1 <= LD_G)
+        fxv_focus_touch(view, encoder - 1);
     else if (encoder - 1 == LD_H || encoder - 1 == LD_LEVEL)
         fxv_focus_touch(view, LD_H);
     ++loop_ui_debug[4];

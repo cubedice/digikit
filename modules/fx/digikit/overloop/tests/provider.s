@@ -29,3 +29,5 @@ _loop_send_base:
 .PKDATA _loop_wet, 272;
 .PKDATA _loop_send, 272;
 .PKDATA _loop_send_tap, 272;
+.PKDATA _phrase_status, 128;
+.PKDATA _phrase_control_info, 256;
