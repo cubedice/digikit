@@ -119,3 +119,22 @@ rtm_help_draw:
     jmp (%a1)
 1:
     rts
+    .globl relay_scene_value
+relay_scene_value:
+    move.l slot.relay_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 48(%a1),%a1
+    jmp (%a1)
+1:
+    moveq #-1,%d0
+    rts
+    .globl relay_scene_apply
+relay_scene_apply:
+    move.l slot.relay_vec,%d0
+    beq.s 1f
+    movea.l %d0,%a1
+    movea.l 52(%a1),%a1
+    jmp (%a1)
+1:
+    rts

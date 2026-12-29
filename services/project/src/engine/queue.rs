@@ -138,6 +138,11 @@ impl WorkQueue {
             && self.save_wait.is_none()
     }
 
+    /// The UI must stop using the previous project's data while its replacement waits.
+    pub(super) fn load_pending(&self) -> bool {
+        self.load.is_some()
+    }
+
     /// Queue what the hooks recorded. A later setter call or save replaces an earlier one that was not started.
     pub fn add(&mut self, records: &HookRecords) {
         if let Some(slot) = records.slot_set {

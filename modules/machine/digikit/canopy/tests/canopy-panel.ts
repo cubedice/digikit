@@ -216,6 +216,7 @@ export function canopyPanel(session: Session, plan: RuntimePlan, sym: (name: str
     key,
     shot,
     leaveMenus,
+    admitted,
     chooseCanopy,
     voicePage,
     sound,

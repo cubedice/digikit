@@ -1,6 +1,7 @@
 /* ISR-safe handoff from the DT2 due-event consumer to the frame sender. */
 #include "src-lock-event.h"
 #include "instances.h"
+#include "scene.h"
 #include "../../../midi-events/src/cf/bridge.h"
 #include "../../../midi-events/src/cf/lock-wire.h"
 extern uint32_t dkrt_irq_mask(void);
@@ -107,17 +108,43 @@ void instrument_lock_discard(void)
         pending[i].serial = 0;
 }
 
-/* Frame tail immediately preceding the ordinary instrument packet. It is
- * always cleared when no snapshot is paired with the retained packet. */
+/* Compute checksums on the UI task and swap a completed buffer. No ACK,
+ * reconfiguration or kit mutation on a fader turn. The ISR still gives
+ * note locks priority. Zero releases all previous addresses. */
+static uint32_t scene_frames[2][ML_WORDS];
+static volatile uint32_t scene_index;
+_Static_assert(ML_WORDS == 18, "scene wire size");
+
+void instrument_scene_apply(const ScCanopy *packet)
+{
+    unsigned next = scene_index ^ 1;
+    uint32_t *out = scene_frames[next];
+    uint32_t check = out[0] = packet->words[0];
+    for (unsigned i = 1; i < 17; i++) {
+        out[i] = packet->words[i];
+        check = ((check << 5) | (check >> 27)) ^ out[i];
+    }
+    out[17] = check;
+    uint32_t sr = dkrt_irq_mask();
+    scene_index = next;
+    dkrt_irq_restore(sr);
+}
+
+void ip_lock_frame_words(uint32_t words[ML_WORDS])
+{
+    if (ip_lock_enabled && ml_encode(&mi_transport, mi_transport.words, words))
+        return;
+    const uint32_t *packet = scene_frames[scene_index];
+    for (unsigned i = 0; i < ML_WORDS; i++)
+        words[i] = packet[i];
+}
+
 void instrument_write_lock_frame(uint32_t tx, uint32_t entry)
 {
     if (!tx || (tx & 3u) || entry != 0x9b4u / 2u)
         return;
     uint32_t words[ML_WORDS];
-    for (uint32_t i = 0; i < ML_WORDS; ++i)
-        words[i] = 0;
-    if (ip_lock_enabled)
-        (void)ml_encode(&mi_transport, mi_transport.words, words);
+    ip_lock_frame_words(words);
     volatile uint16_t *queue = (volatile uint16_t *)(uintptr_t)tx;
     for (uint32_t i = 0; i < ML_WORDS; ++i) {
         queue[2u * (entry + 2u * i) + 1u] = (uint16_t)words[i];

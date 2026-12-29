@@ -784,6 +784,16 @@ static void follow_cases(void)
           rattle_settings[7].rat == 20);
     f = frame();
     CHECK(f.track == 7 && !f.step && f.rat == 20 && f.drive == d.drive);
+    CHECK(rattle_scene_value(7, RATTLE_CELL_RAT) == 20);
+    CHECK(rattle_scene_value(7, RATTLE_CELL_ROUT) < 0);
+    rattle_scene_apply(7, (s8[8]){100, -12, 4, 1, -127, 1, 0, 33});
+    f = frame();
+    CHECK(f.track == 7 && f.rat == 53 && f.drive == 127 && f.tone == 52 && f.sag == 24);
+    CHECK(f.cors == 50 && rattle_settings[7].rat == 20 &&
+          rattle_scene_value(7, RATTLE_CELL_DRIVE) == 40);
+    rattle_scene_apply(7, (s8[8]){0});
+    f = frame();
+    CHECK(f.track == 7 && f.rat == 20 && f.drive == 40 && f.cors == (25u + 18u) * 2u);
     printf("ok\n");
 }
 

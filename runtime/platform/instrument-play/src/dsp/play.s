@@ -44,11 +44,13 @@
 .EXTERN _iv_portamento_frame;
 .EXTERN _iv_portamento;
 .EXTERN _iv_lock_glide_ticket;
+.EXTERN _iv_scene_frame;
 
 // This adapter is absent from ordinary images. Linking it is the trusted
 // instrument capability; binding the session must precede lifecycle work.
 _instrument_carrier_prepare:
     CALL _iv_portamento_frame;
+    CALL _iv_scene_frame;
     R0 = 0;
     DM(_instrument_ui_status) = R0;
     I0 = _ir_rows;

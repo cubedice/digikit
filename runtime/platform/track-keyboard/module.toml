@@ -32,6 +32,12 @@ tick = true
 name = "boot_need_track_keyboard"
 symbol = "tk_image"
 
+# SCENES uses the project service even if the active modules have no settings.
+# Never fall back to the global settings record when the file isn't installed.
+[[info]]
+name = "boot_need_project"
+symbol = "tk_scenes_open"
+
 # services/track-keyboard.dks fills the slot word with its vector table (`tk_vec_table`); the forwarders of seam.s read it and take
 # the stock path while it is 0. The service reads the image table `tk_image` (seam-table.s) at setup. Both are generated from
 # services/track-keyboard/seam.toml.
@@ -50,11 +56,12 @@ name = "tk_image"
 # compiled into the service file (services/track-keyboard/dks).
 [[object]]
 path = "build/track-keyboard.dko.json"
-optional = ["rtm_is_type", "cp_valid", "ilp_event_pair", "instrument_lock_source", "instrument_locked_sound", "instrument_src_track_keyboard", "instrument_track_keyboard_lanes", "instrument_track_keyboard_legacy", "instrument_track_keyboard_locked_note", "instrument_track_keyboard_controller", "instrument_track_owned", "ip_glide_live_event", "rattle_lock_entry", "rattle_lock_load"]
+optional = ["rtm_is_type", "cp_valid", "ilp_event_pair", "instrument_lock_source", "instrument_locked_sound", "instrument_src_track_keyboard", "instrument_track_keyboard_lanes", "instrument_track_keyboard_legacy", "instrument_track_keyboard_locked_note", "instrument_track_keyboard_controller", "instrument_track_owned", "ip_glide_live_event", "rattle_lock_entry", "rattle_lock_load", "instrument_scene_value", "instrument_scene_apply", "phrase_scene_value", "phrase_scene_apply", "loop_scene_value", "loop_scene_apply", "relay_scene_value", "relay_scene_apply", "rattle_scene_value", "rattle_scene_apply"]
 sources = ["src/track-valid.c", "src/track-config.c", "src/track-pattern.c", "src/track-pattern-fw.c", "src/track-record.c", "src/track-pattern-hooks.s",
   "src/track-step-hooks.s", "src/track-step-fw.c", "src/track-midi-hooks.s", "src/track-sequence-hooks.s",
   "src/track-timeline.c", "src/track-step-keys.c", "src/track-keyboard.c", "src/tonnetz.c", "src/track-pool.c", "src/track-pool-fw.c", "src/track-pool-hooks.s", "src/trig-title.s", "src/trig-view.c", "src/chord-edit.c", "src/progression-view.c", "src/progression-draw.c", "src/image.c", "src/seam.s", "src/seam-table.s", "src/track-mod.s", "src/track-mod-save.s",
   "src/pattern-page.c", "src/performance.c", "src/performance-view.c", "src/live-chord.c", "src/track-midi.c", "src/tonnetz-draw.c",
+  "src/scenes-catalog.c", "src/scenes-control.c", "src/scenes-model.c", "src/scenes-view.c", "src/scenes-draw.c",
   "src/split-view.c", "src/split-play.c", "src/track-fill.s"]
 place = "cf.expansion"
 devices = ["dt2"]
@@ -84,8 +91,10 @@ tk_trig_stock_title = "cf.page.site.track_trig_stock_title"
 tk_trig_title_ctor = "cf.string.fn.std_string.ctor"
 tk_trig_stock_parameter = "cf.page.site.track_trig_stock_parameter"
 tk_fw_project = "cf.project.fn.singleton"
+tk_seq_record_ui_lit = "cf.track_sequence.site.record_ui_lit"
 tk_fw_alloc = "cf.mem.fn.new"
 tk_fw_free = "cf.mem.fn.free"
+sc_stock_lfo = "cf.track_keys.fn.scene_lfo"
 tk_mod_audio_resume = "cf.track_keys.site.mod_audio_apply"
 tk_mod_audio_tail = "cf.track_keys.site.mod_audio_tail"
 tk_mod_midi_resume = "cf.track_keys.site.mod_midi_apply"
@@ -175,6 +184,14 @@ op = "write"
 anchor = "cf.page.site.track_trig_turn_interface_slot"
 value = "tk_trig_turn_interface"
 width = 4
+
+[[op]]
+op = "hook"
+hook = "cf.track_keys.hook.scene_lfo_call"
+to = "sc_lfo"
+
+[[claim]]
+resource = "cf.track_keys.site.scene_lfo_call"
 
 [[op]]
 op = "hook"

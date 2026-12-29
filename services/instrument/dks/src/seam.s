@@ -41,6 +41,8 @@ instrument_vec_table:
     .long instrument_mod_code
     .long instrument_mod_target
     .long instrument_mod_available
+    .long instrument_scene_value
+    .long instrument_scene_apply
     .globl midi_vec_table
 midi_vec_table:
     .long mi_legacy_channel_message

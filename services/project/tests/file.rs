@@ -93,6 +93,12 @@ fn the_tick_and_the_exports_reach_the_one_instance_that_start_made() {
     tick();
     // SAFETY: as above
     unsafe { assert_eq!(file::glue::dk_project_status(), 0) };
+    // A live provider can answer the editor query even with no project bound.
+    let mut epoch = [0xff; 4];
+    let get = file::glue::SCOPE.get;
+    let none = core::ptr::null();
+    assert_eq!(unsafe { get(none, 0, none, 0, epoch.as_mut_ptr(), 4) }, 4);
+    assert_eq!(u32::from_be_bytes(epoch), 0);
     assert_eq!(passes(), Some(2), "both ticks reached the same instance");
     // a second start is refused and leaves the instance as it is
     assert!(dk_svc_start().is_err());

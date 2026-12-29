@@ -414,6 +414,21 @@ int main(void)
     tick();
     assert(binding[0].sound == (uintptr_t)sound);
 
+    // The wire settings can move together, without recalling a take,
+    // touching the underlying Sound or sending a transport command.
+    head = count = 0;
+    struct Settings original = settings[0];
+    unsigned revision = serial;
+    assert(relay_scene_value(0, 0) >= 0 && relay_scene_value(1, 0) < 0);
+    relay_scene_apply(0, (int8_t[5]){-127, -127, -127, -127, -127});
+    assert(count == 1 && queue[0].operation == RT_SETTINGS && queue[0].track == 0);
+    assert(queue[0].length == (u32)(-2 * 65536) && !(queue[0].source & 0x3ffffe0u));
+    assert(!memcmp(&settings[0], &original, sizeof original) && revision == serial);
+    relay_scene_apply(0, (int8_t[5]){0});
+    assert(count == 2 && queue[1].operation == RT_SETTINGS && queue[1].length == 65536);
+    assert(!memcmp(&settings[0], &original, sizeof original) && revision == serial);
+    head = count = 0;
+
     /* Model the original v2 service's 40-byte buffer surrounded by nonzero
      * stack data. Let the 44-byte shared store write/read across the seam. */
     struct {

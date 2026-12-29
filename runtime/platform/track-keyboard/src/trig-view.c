@@ -4,6 +4,7 @@
 #include "track-pool.h"
 #include "progression-view.h"
 #include "pattern-page.h"
+#include "scenes-view.h"
 #include "split-view.h"
 #include "performance-view.h"
 #include "trig-view.h"
@@ -1205,6 +1206,8 @@ void tk_trig_refresh_keys(void)
 {
     if (tk_pattern_page_pending)
         tk_pattern_page_open();
+    if (tk_scenes_tick())
+        return;
     if (pool_track < TK_TRACKS) {
         if (!chord_refresh_due())
             return;

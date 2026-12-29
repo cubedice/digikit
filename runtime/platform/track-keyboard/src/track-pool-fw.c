@@ -116,16 +116,28 @@ void tk_pool_link_write(uintptr_t tx, unsigned entry)
     }
 }
 
+extern int sc_frame_active(void) __attribute__((weak));
+extern void sc_frame(uint16_t *frame) __attribute__((weak));
 const uint16_t *tk_pool_link_project(const uint16_t *src)
 {
     const volatile uint32_t *packet = maps[published].words;
-    if (!src || !(packet[0] & 0xffffu))
+    int scene = sc_frame_active && sc_frame && sc_frame_active();
+    int helpers = (packet[0] & 0xffffu) != 0;
+    if (!src || (!scene && !helpers))
         return src;
+#ifdef __m68k__
+    if (!projected)
+        return src;
+#endif
+    memcpy(projected, src, TK_POOL_NATIVE_HALFWORDS * sizeof(*projected));
+    if (scene)
+        sc_frame(projected);
+    if (!helpers)
+        return projected;
     uint32_t snapshot[TK_POOL_WORDS];
     for (unsigned word = 0; word < TK_POOL_WORDS; ++word)
         snapshot[word] = packet[word];
-    memcpy(projected, src, TK_POOL_NATIVE_HALFWORDS * sizeof(*projected));
-    return tk_pool_project_frame(projected, snapshot) ? projected : src;
+    return tk_pool_project_frame(projected, snapshot) || scene ? projected : src;
 }
 
 void tk_pool_link_reply(const volatile uint16_t *reply)

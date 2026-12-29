@@ -4,6 +4,43 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'vitest';
 
+test.each([
+  ['scenes', ['scenes-model', 'scenes-catalog', 'scenes-control', 'scenes-view']],
+  ['scenes-draw', ['scenes-catalog', 'scenes-draw']],
+] as const)(
+  '%s uses the performance panel without changing the underlying sound',
+  (name, sources) => {
+    const temp = mkdtempSync(join(tmpdir(), 'digikit-scenes-'));
+    try {
+      const module = 'runtime/platform/track-keyboard';
+      const binary = join(temp, name);
+      execFileSync(
+        'cc',
+        [
+          '-std=c11',
+          '-O2',
+          '-Wall',
+          '-Wextra',
+          '-Werror',
+          '-fsanitize=undefined',
+          '-no-pie',
+          '-Iports/bindings/include',
+          '-Isdk/include',
+          ...sources.map((source) => join(module, 'src', source + '.c')),
+          join(module, 'tests', name + '.c'),
+          '-o',
+          binary,
+        ],
+        { timeout: 20_000 },
+      );
+      execFileSync(binary, { timeout: 10_000 });
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
+  },
+  30_000,
+);
+
 test('TRIG views keep stock controls separate from custom edits and held-step locks', () => {
   const temp = mkdtempSync(join(tmpdir(), 'digikit-track-keyboard-trig-'));
   try {

@@ -29211,6 +29211,41 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x4013961e",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_track_keys_scene_lfo",
+        "rust": "dkfw::track_keys::scene_lfo"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Stock audio LFO tick called by the scene wrapper.",
+      "file": "devices/fw/track-keyboard-mod.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.track_keys.fn.scene_lfo",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "subsystem": "track_keys",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x40139b54"
           }
         ]
@@ -29456,6 +29491,51 @@
         ]
       },
       "site": "cf.track_keys.site.mod_sound_save",
+      "subsystem": "track_keys",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4002e91c"
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_track_keys_scene_lfo_call_hook",
+        "gas": "dk_fw_track_keys_scene_lfo_call_hook",
+        "rust": "dkfw::track_keys::SceneLfoCallHook"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Apply temporary offsets to the LFO controls for the duration of the stock tick.",
+      "file": "devices/fw/track-keyboard-mod.toml",
+      "handler": {
+        "args": [
+          "sp+4",
+          "sp+8",
+          "sp+12"
+        ],
+        "sig": "void (u16 *rows, u32 tempo, u32 triggers)"
+      },
+      "kind": "hook",
+      "mark": "D",
+      "mode": "retarget",
+      "name": "cf.track_keys.hook.scene_lfo_call",
+      "regs": {
+        "clobbers": [
+          "ccr"
+        ],
+        "in": []
+      },
+      "sig": "void (u16 *rows, u32 tempo, u32 triggers)",
+      "site": "cf.track_keys.site.scene_lfo_call",
       "subsystem": "track_keys",
       "users": [
         "core/track-keyboard"
@@ -30240,6 +30320,37 @@
           "kind": "cf_window_hash",
           "len": 4,
           "offset": 12
+        }
+      },
+      "subsystem": "track_keys",
+      "users": [
+        "core/track-keyboard"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4002e91c",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The block ISR calls the three audio LFOs on its smoothed rows, tempo and trigger mask.",
+      "file": "devices/fw/track-keyboard-mod.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.track_keys.site.scene_lfo_call",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 3088
         }
       },
       "subsystem": "track_keys",
@@ -42825,7 +42936,7 @@
       "name": "text"
     },
     {
-      "count": 47,
+      "count": 50,
       "cpu": "cf",
       "file": "devices/fw/track-keyboard-mod-save.toml",
       "meaning": "track keyboard note ownership and native dispatch",

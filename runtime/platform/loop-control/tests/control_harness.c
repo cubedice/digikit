@@ -587,6 +587,14 @@ int main(void)
            held[LP_SEEN] == 0);
     for (u32 j = LP_COUNT; j < 8; ++j)
         assert(held[j] == 0);
+    assert(loop_scene_value() == 100);
+    loop_scene_apply(-30);
+    assert(fx_held_values(LOOP_EFFECT, 15, held) && held[LP_XFAD] == 70 << 8);
+    assert(held[LP_ARM] == 1 << 8 && held[LP_DROP] == 2 << 8 && dkrt_loop_get(LP_XFAD) == 100);
+    loop_scene_apply(127);
+    assert(fx_held_values(LOOP_EFFECT, 15, held) && held[LP_XFAD] == 127 << 8);
+    loop_scene_apply(0);
+    assert(fx_held_values(LOOP_EFFECT, 15, held) && held[LP_XFAD] == 100 << 8);
     held[0] = 0x1234;
     assert(fx_held_values(0x1234, 16, held) == 0 && held[0] == 0x1234);
     assert(fx_held_values(0, 16, held) == 0);

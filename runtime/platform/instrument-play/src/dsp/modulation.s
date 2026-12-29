@@ -197,6 +197,8 @@ _iv_mod_pad_clock:
 _iv_mod_apply:
     R0 = LSHIFT R4 BY 2;
     R1 = _iv_mod_controls;
+    R10 = PASS R10;
+    IF LT R1 = R11;
     R0 = R0 + R1;
     I1 = R0;
     R12 = DM(0, I1);
@@ -206,10 +208,19 @@ _iv_mod_apply:
     R2 = R7 - R6;
     F2 = FLOAT R2;
     F8 = FLOAT R8;
+    R10 = PASS R10;
+    IF LT JUMP _iv_mod_scene_scale;
     F3 = 0.00006103515625; // native bipolar carrier scale: 1/16384
     F8 = F8 * F3;
     F8 = F8 * F2;
     R8 = TRUNC F8;
+    JUMP _iv_mod_add;
+_iv_mod_scene_scale:
+    F3 = 0.007874015748031496; // signed scene units / 127
+    F8 = F8 * F3;
+    F8 = F8 * F2;
+    R8 = FIX F8;
+_iv_mod_add:
     R1 = R1 + R8;
     COMP(R1, R6);
     IF LT R1 = R6;
@@ -234,10 +245,14 @@ _iv_mod_apply:
 _iv_mod_duplicate:
     R2 = LSHIFT R2 BY 2;
     R0 = _iv_mod_controls;
+    R10 = PASS R10;
+    IF LT R0 = R11;
     R2 = R2 + R0;
     I0 = R2;
     DM(0, I0) = R1;
 _iv_mod_next:
+    R10 = PASS R10;
+    IF LT RTS;
     R15 = PASS R15;
     IF NE JUMP _iv_mod_expanded_next;
     R0 = 20;
@@ -384,6 +399,12 @@ _iv_mod_expanded_sum:
 _iv_mod_expanded_sum_next:
     R3 = R3 + 1;
     JUMP _iv_mod_expanded_sum;
+// R10=-1 distinguishes a scene edit from a MOD lane. R11 points to
+// lock scratch. R14, R8 are the catalog ID and signed relative amount.
+// Use the same field limits, voice guards, sync flags and scalar copies.
+.GLOBAL _iv_mod_scene_target;
+_iv_mod_scene_target:
+    R10 = -1;
 _iv_mod_expanded_target:
     R8 = PASS R8;
     IF EQ JUMP _iv_mod_expanded_next;
@@ -392,8 +413,12 @@ _iv_mod_expanded_target:
     R0 = R0 + R1;
     I0 = R0;
     R0 = DM(0, I0);
-    I0 = _iv_mod_controls;
+    R1 = _iv_mod_controls;
+    R10 = PASS R10;
+    IF LT R1 = R11;
+    I0 = R1;
     R2 = DM(1, I0); // family may have changed in this trig's lock overlay
+    R2 = FEXT R2 BY 0:8;
     R1 = FEXT R0 BY 11:5;
     R3 = 1;
     R3 = LSHIFT R3 BY R2;
@@ -446,6 +471,8 @@ _iv_mod_expanded_bias:
     R5 = R14 - R0;
     JUMP _iv_mod_fold_bias;
 _iv_mod_expanded_next:
+    R10 = PASS R10;
+    IF LT RTS;
     R10 = R10 + 1;
     R0 = 3;
     COMP(R10, R0);
@@ -457,16 +484,27 @@ _iv_mod_fold_bias:
     // Signed five-bit fields occupy CPSB word 29 below the WT FM ratio.
     R2 = 5;
     R5 = R5 * R2 (SSI);
-    I0 = _iv_mod_controls;
+    R0 = _iv_mod_controls;
+    R10 = PASS R10;
+    IF LT R0 = R11;
+    I0 = R0;
     R12 = DM(29, I0);
     R0 = -R5;
     R1 = LSHIFT R12 BY R0;
     R1 = LSHIFT R1 BY 27;
     R1 = ASHIFT R1 BY -27;
     F8 = FLOAT R8;
+    R10 = PASS R10;
+    IF LT JUMP _iv_mod_scene_bias;
     F2 = 0.0018310546875; // signed span 30 at the native 1/16384 scale
     F8 = F8 * F2;
     R8 = TRUNC F8;
+    JUMP _iv_mod_add_bias;
+_iv_mod_scene_bias:
+    F2 = 0.23622047244094488;
+    F8 = F8 * F2;
+    R8 = FIX F8;
+_iv_mod_add_bias:
     R1 = R1 + R8;
     R2 = -15;
     R1 = MAX(R1, R2);

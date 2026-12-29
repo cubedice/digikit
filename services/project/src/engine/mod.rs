@@ -143,6 +143,22 @@ impl ProjectService {
         self.bound.epoch()
     }
 
+    /// The token for a resident editor. Zero means no usable project, including the
+    /// interval from the stock slot change until the new image has been installed.
+    pub fn editor_epoch<E: Env + ?Sized>(&self, env: &E, hooks: &HookRecord) -> u32 {
+        if !self.bound.is_bound()
+            || self.bound.is_ignored()
+            || self.queue.load_pending()
+            || (self.stage == Stage::Listing && self.scan.scan_for() == ScanFor::Load)
+            || hooks.read(env).slot_flag != 0
+        {
+            return 0;
+        }
+        // A first stock save can adopt the initial working copy without
+        // installing an image. Epoch zero is valid for that bound project.
+        self.epoch().wrapping_add(1)
+    }
+
     /// The name of the current project (16 bytes as read), `E_NOT_FOUND` without one.
     pub fn current(&self) -> Result<(u32, [u8; 16]), i32> {
         self.bound.current()

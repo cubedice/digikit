@@ -4,6 +4,8 @@
 #include "track-service.h"
 
 enum { TK_CAPTURE_OFF, TK_CAPTURE_LIVE, TK_CAPTURE_STEP, TK_CAPTURE_HELD };
+/* Shared by the resident performance panels and the sequencer service. */
+enum { RECORD_ACTIVE = 0x269, RECORD_GRID = 0x270, RECORD_LIVE = 0x271, RECORD_STEP = 0x272 };
 /* A live recorder placement sampled when the chord changes. */
 typedef struct {
     uint8_t step;

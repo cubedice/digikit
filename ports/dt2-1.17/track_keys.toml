@@ -101,6 +101,16 @@ mark = "D"
 rule = "fw/track-keys:cf_window_hash"
 
 [[anchor]]
+name = "cf.track_keys.fn.scene_lfo"
+cpu = "cf"
+kind = "code"
+addr = 0x4013961e
+len = 4
+sha256 = "113d7d273d960e160432424a308cfa6f91d9afba235ff28c03bfb0aea8198d9e"
+mark = "D"
+rule = "fw/track-keyboard-mod:cf_func"
+
+[[anchor]]
 name = "cf.track_keys.site.audio_dispatch_entry"
 cpu = "cf"
 kind = "code"
@@ -331,6 +341,16 @@ mark = "D"
 rule = "fw/track-keys:cf_window_hash"
 
 [[anchor]]
+name = "cf.track_keys.site.scene_lfo_call"
+cpu = "cf"
+kind = "code"
+addr = 0x4002e91c
+len = 6
+sha256 = "04fdd99b350441cd642dc529370e7a8f4a13c0a3bdff28e1b6677b457038c11f"
+mark = "D"
+rule = "fw/track-keyboard-mod:cf_func"
+
+[[anchor]]
 name = "cf.track_keys.site.wire_append"
 cpu = "cf"
 kind = "code"
@@ -451,6 +471,12 @@ name = "cf.track_keys.hook.mod_sound_save"
 site = "cf.track_keys.site.mod_sound_save"
 mode = "replace"
 clobbers = ["d0", "ccr"]
+
+[[hook]]
+name = "cf.track_keys.hook.scene_lfo_call"
+site = "cf.track_keys.site.scene_lfo_call"
+mode = "retarget"
+clobbers = ["ccr"]
 
 [[hook]]
 name = "cf.track_keys.hook.wire_off"

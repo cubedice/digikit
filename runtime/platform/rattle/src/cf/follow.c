@@ -265,6 +265,43 @@ static u32 pick(u32 mask)
     return 0;
 }
 
+/* Keep the retrigger and step lock paths intact. Only the wire copy
+ * receives a scene. Zero RAT is also the default for a fresh Sound. */
+static s8 scene[RATTLE_TRACKS][RATTLE_CONTROLS];
+static u32 scene_mask;
+
+int rattle_scene_value(u32 t, u32 cell)
+{
+    if (t >= RATTLE_TRACKS || cell >= RATTLE_CONTROLS || rattle_control(cell)->kind != RATTLE_KNOB)
+        return -1;
+    u32 sound = rattle_track_sound(t);
+    if (!sound)
+        return -1;
+    RattleSettings value;
+    rattle_sound_values(sound, &value);
+    if (!(value.flags & RATTLE_ON))
+        rattle_defaults(&value, 0);
+    int v = rattle_get(&value, cell);
+    return cell == RATTLE_CELL_OUT ? ((v + 18) * 127 + 12) / 24 : v;
+}
+
+void rattle_scene_apply(u32 t, const s8 *amount)
+{
+    if (t >= RATTLE_TRACKS)
+        return;
+    u32 sr = dkrt_irq_mask(), active = 0, changed = 0;
+    for (u32 i = 0; i < RATTLE_CONTROLS; i++) {
+        s8 v = rattle_control(i)->kind == RATTLE_KNOB ? amount[i] : 0;
+        changed |= scene[t][i] != v;
+        scene[t][i] = v;
+        active |= v != 0;
+    }
+    scene_mask = (scene_mask & ~(1u << t)) | (active << t);
+    if (changed)
+        queue(t, 0);
+    dkrt_irq_restore(sr);
+}
+
 /* core/dsp-link, in the block interrupt before the stock driver sends the frame: one track's update into the pad (frame entry `pad`)
  * and tail word 18 (entries `word`, `word` + 1), the data halves of the driver's queue (4 bytes an entry, the data in the low half). */
 void rattle_write_frame(u32 queue_addr, u32 pad, u32 word)
@@ -282,7 +319,24 @@ void rattle_write_frame(u32 queue_addr, u32 pad, u32 word)
     }
     rt_pend &= ~(1u << t);
     rt_steps &= ~(1u << t);
-    rattle_frame_encode(&w, &p, t, step, &rattle_settings[t]);
+    RattleSettings local;
+    const RattleSettings *settings = &rattle_settings[t];
+    if (scene_mask & (1u << t)) {
+        if (settings->flags & RATTLE_ON)
+            copy(&local, settings);
+        else
+            rattle_defaults(&local, 0);
+        for (unsigned i = 0; i < RATTLE_CONTROLS; i++) {
+            int delta = scene[t][i];
+            if (!delta)
+                continue;
+            if (i == RATTLE_CELL_OUT)
+                delta = (delta * 24 + (delta < 0 ? -63 : 63)) / 127;
+            rattle_put(&local, i, rattle_get(&local, i) + delta);
+        }
+        settings = &local;
+    }
+    rattle_frame_encode(&w, &p, t, step, settings);
     RT_HALF(queue_addr + 4u * word + 2u) = (u16)w;
     RT_HALF(queue_addr + 4u * (word + 1u) + 2u) = (u16)(w >> 16);
     RT_HALF(queue_addr + 4u * pad + 2u) = (u16)p;

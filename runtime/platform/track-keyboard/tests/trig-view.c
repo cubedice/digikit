@@ -90,6 +90,11 @@ static struct {
 } learn_screen;
 bool tk_pattern_page_pending;
 
+bool tk_scenes_tick(void)
+{
+    return false;
+}
+
 bool tk_pattern_page_shortcut(void)
 {
     split_requested = track_down;
