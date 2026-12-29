@@ -27,6 +27,7 @@ or playing. MIDI tracks use the configured output channel.
 | The chord on one trig | Hold the step in grid recording and press **FUNC + H** on ARP or KEYS |
 | A live morph across tracks and send FX | **PTN + MOD** for [SCENES](#perform-with-scenes) |
 | One track’s loudness moving a knob on another | Select the receiving track, then **TRK + MOD** for [Follow](#follow-another-tracks-loudness) |
+| A repeating knob movement | **TRK + MOD**, then **PAGE** for [Motion](#record-a-motion-lane) |
 
 **KEYS** on TRIG is a settings page for one track. **KEYS** inside
 Pattern Chords is a layout for playing the chord at the selected step.
@@ -70,6 +71,44 @@ It adds its own offset and never moves the scene fader. Bypassing or
 closing SCENES leaves Follow active. The 32 simultaneous CANOPY source
 changes on the audio link are shared, with manual scenes taking priority.
 The editor shows **CANOPY LIMIT** if a change will not fit.
+
+### Record a Motion lane
+
+Select the receiving track, press **TRK + MOD**, then **PAGE** to move
+from Follow through **MOTION 1/3**, **2/3**, **3/3** and back. Each lane
+controls one destination on this track or a global effect. All three can
+play together and they can sit alongside Follow and manual SCENES.
+
+1. Choose a group with **C** and a destination with **D**. Try **AMP / PAN**.
+   Set **B** to 8 steps. Leave the pattern stopped for the first pass.
+2. Click **H** to arm. Turn **LEVEL/DATA** to −32. Press **PLAY** and sweep
+   through center to +32. If the sequencer is already playing, recording
+   waits for the next pattern step 1. A pass lasts exactly LEN steps and
+   switches to loop playback automatically. The display draws the take.
+3. Press **YES** to keep the lane. Press **NO** to leave it playing in the
+   background. Save the project to keep the pattern's lanes after restart.
+
+| Knob | What to set |
+| --- | --- |
+| A MODE | Turn the lane on or off without erasing the curve |
+| B LEN | 1–128 master steps. Changing length stretches the existing shape. |
+| C PAGE and D DEST | Choose the group and parameter, as on Follow |
+| E CURV | STEP holds each point. SLIDE interpolates into the next point and across the loop seam. |
+| F DEP | +127 gives full movement. Zero is dry and negative values invert the curve. |
+| G PNT | Select a point to edit. Click G and confirm with YES to erase this lane. |
+| H VAL or LEVEL/DATA | Set a signed offset from −127 to +127. Click H to arm or cancel a take. |
+
+**NO** during a take cancels only that take. **STOP** during recording
+also cancels it. Outside recording, **NO** discards any changes since YES.
+Finish the draft before changing pages. **STOP** releases Motion offsets.
+Playback restarts with the transport. A pattern switch loads that pattern's
+own lanes and discards an unaccepted draft.
+
+Each lane stores up to 128 points, four per step for 1–32 steps, two for
+33–64 steps and one for 65–128 steps. The underline marks the point being
+edited. The moving line shows playback. Recordings use the project’s
+shared settings space. If it fills, the previous saved lanes remain intact
+and the editor keeps the new take open.
 
 ### Perform with SCENES
 

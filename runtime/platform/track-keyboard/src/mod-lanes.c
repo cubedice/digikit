@@ -1,6 +1,7 @@
 /* Independent modulation lanes, live even with the parameter view closed.
  * Only the UI task owns the project data and the modulation snapshot. */
 #include "mod-lanes.h"
+#include "motion.h"
 #include "pattern-page.h"
 #include "track-memory.h"
 #include "track-pattern-fw.h"
@@ -129,6 +130,7 @@ static void select_track(unsigned track)
     panel.draft = lanes.tracks[track];
     if (!panel.draft.key)
         panel.draft = (Follow){0, 0, 36, 0, 36, 4, 64};
+    motion_page(track, 0);
     subscribe();
 }
 
@@ -165,6 +167,7 @@ static void bind(uint32_t now, bool force)
     memset(lanes.tracks, 0, sizeof lanes.tracks);
     memset(lanes.env, 0, sizeof lanes.env);
     lanes.valid = epoch && store(false);
+    motion_bind(epoch, pattern);
     if (was && !lanes.valid)
         mod_close();
     if (panel.open) {
@@ -195,6 +198,7 @@ void mod_close(void)
     if (!panel.open)
         return;
     panel.open = false;
+    motion_page(0, 0);
     if (panel.dirty)
         lanes.env[panel.track] = 0;
     subscribe();
@@ -218,6 +222,24 @@ bool mod_key(unsigned key, bool func)
 {
     if (!panel.open || func || tk_pattern_page_selecting() || !tk_pattern_page_visible())
         return false;
+    const MotionPanel *m = motion_panel();
+    if (key == DK_KEY_PAGE) {
+        if (m->lane ? m->dirty || m->state != MOTION_IDLE : panel.dirty) {
+            if (!m->lane)
+                panel.notice = "YES KEEP   NO UNDO";
+        } else {
+            panel.notice = NULL;
+            motion_page(panel.track, (m->lane + 1) % (MOTION_LANES + 1));
+        }
+        invalidate();
+        return true;
+    }
+    if (m->lane && (key == DK_KEY_YES || key == DK_KEY_ENC7 || key == DK_KEY_ENC8 ||
+                    (key == DK_KEY_NO && m->state != MOTION_IDLE))) {
+        motion_key(key);
+        invalidate();
+        return true;
+    }
     if (key == DK_KEY_YES) {
         commit();
         invalidate();
@@ -235,10 +257,17 @@ bool mod_key(unsigned key, bool func)
 
 void mod_turn(unsigned knob, int delta)
 {
-    if (!panel.open || !knob || knob > 8 || !delta || tk_pattern_page_selecting())
+    if (!panel.open || !knob || knob > 9 || !delta || tk_pattern_page_selecting())
+        return;
+    delta = bound(delta, -255, 255);
+    if (motion_panel()->lane) {
+        motion_turn(knob, delta);
+        invalidate();
+        return;
+    }
+    if (knob > 8)
         return;
     Follow *r = &panel.draft;
-    delta = bound(delta, -255, 255);
     panel.notice = NULL;
     switch (knob) {
     case 1:
@@ -313,18 +342,22 @@ bool mod_tick(void)
     bind(now, false);
     if (panel.open && tk_pattern_page_recording())
         mod_close();
+    static ModValues out;
+    out.n = 0;
+    static bool moved;
+    moved |= motion_tick(&out);
     if (panel.open && !tk_pattern_page_selecting() && now - lanes.paint >= 40) {
         /* A pad audition can select the source in the native track model.
          * Keep the receiver pinned for the lifetime of this visit. */
         unsigned value = (lanes.env[panel.track] * 100u + 8192u) / 16384u;
-        if (panel.meter != value) {
+        if (motion_panel()->lane ? moved : panel.meter != value) {
+            moved = false;
             panel.meter = value;
             invalidate();
         }
         lanes.paint = now;
     }
-    if (lanes.enabled || lanes.sent.n) {
-        ModValues out = {0};
+    if (lanes.enabled || out.n || lanes.sent.n) {
         if (lanes.enabled)
             render(now - lanes.last, &out);
         bool changed = out.n != lanes.sent.n;

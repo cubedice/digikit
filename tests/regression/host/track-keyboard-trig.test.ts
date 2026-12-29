@@ -7,7 +7,17 @@ import { test } from 'vitest';
 test.each([
   [
     'scenes',
-    ['scenes-model', 'scenes-catalog', 'scenes-control', 'scenes-view', 'mod-lanes', 'track-pool-fw', 'track-pool'],
+    [
+      'scenes-model',
+      'scenes-catalog',
+      'scenes-control',
+      'scenes-view',
+      'mod-lanes',
+      'track-pool-fw',
+      'track-pool',
+      'motion',
+      'motion-store',
+    ],
   ],
   ['scenes-draw', ['scenes-catalog', 'scenes-draw', 'mod-panel']],
 ] as const)(

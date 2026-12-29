@@ -299,6 +299,45 @@ describeOn('dt2', 'SCENES on the DTII panel', () => {
         await tap('YES');
         await tap('NO');
         expect(await listening()).toBe(0);
+
+        // Capture positive and negative offsets using the panel, with
+        // the real sequencer clock driving both recording and replay.
+        await openMod();
+        await tap('PAGE');
+        await turn(2, -8); // eight steps
+        await turn(3, 2);
+        await turn(4, -2); // AMP PAN
+        await tap('PUSH H');
+        await turn(9, 24);
+        await shot('motion-armed');
+        const hear = (sign: number) =>
+          pollEmulated(session, outgoing, (v) => sign * (v - dry) >= 10, {
+            emulatedMs: 4000,
+            message: 'T2 Motion pan offset, sign ' + sign,
+          });
+        await tap('PLAY');
+        try {
+          await pollEmulated(session, outgoing, (v) => v === dry + 24, {
+            emulatedMs: 3500,
+            message: 'Motion first recorded pan offset',
+          });
+          await turn(9, -24);
+          await turn(9, -24);
+          await hear(-1);
+          await hear(1);
+          await shot('motion-loop');
+          await tap('YES');
+          await tap('NO');
+          await pollEmulated(session, top, (name) => name !== '' && name !== 'TrackMod', {
+            emulatedMs: 1800,
+            message: 'Motion closed before the background playback check',
+          });
+          await hear(-1);
+          await hear(1);
+          expect((await read(pan2, 1))[0]).toBe(dry);
+        } finally {
+          await tap('STOP');
+        }
       } finally {
         await shot('last');
       }

@@ -2,6 +2,7 @@
  * encoder and pads produce, without a firmware image. */
 #include "../src/scenes.h"
 #include "../src/mod-lanes.h"
+#include "../src/motion.h"
 #include "dk_fw_draw.h"
 #include "dk_fw_text.h"
 
@@ -88,6 +89,19 @@ static void sweep(ScenePanel *p)
 }
 
 static ModPanel mod;
+static MotionPanel motion;
+const MotionPanel *motion_panel(void)
+{
+    return &motion;
+}
+unsigned motion_count(unsigned steps)
+{
+    return steps;
+}
+int motion_point(unsigned i)
+{
+    return i % 2 ? 127 : -127;
+}
 const ModPanel *mod_panel(void)
 {
     return &mod;
@@ -184,5 +198,25 @@ int main(void)
     mod_draw(&bitmap, &font);
     assert(shown("FOLLOW") && shown("T16") && shown("T01") && shown("FREQ") && shown("-127") &&
            pixels[27][123]);
+    motion = (MotionPanel){.lane = 3,
+                           .draft = {.key = 58, .steps = 128, .enabled = 1},
+                           .running = true,
+                           .play = 127,
+                           .edit = 127};
+    count = 0;
+    mod_draw(&bitmap, &font);
+    assert(shown("MOTION 3/3") && shown("PAN") && shown("128") && pixels[18][127]);
+    motion.dirty = true;
+    count = 0;
+    mod_draw(&bitmap, &font);
+    assert(shown("YES TO KEEP"));
+    motion.state = MOTION_ARMED;
+    count = 0;
+    mod_draw(&bitmap, &font);
+    assert(shown("ARM"));
+    motion.state = MOTION_TAKE;
+    count = 0;
+    mod_draw(&bitmap, &font);
+    assert(shown("REC"));
     return 0;
 }
